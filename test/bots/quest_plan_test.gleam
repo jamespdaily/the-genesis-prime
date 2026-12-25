@@ -52,6 +52,7 @@ import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
+import shared/quest/prerequisite_support
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -1206,6 +1207,36 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
   )
 }
 
+pub fn a_press_waits_the_longest_time_that_an_earlier_press_of_its_spell_holds_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 73605's activate spell 34681 opens an interaction (castMethod 5) and Creature2
+  // 73463's, 85452, opens none (castMethod 0); each row sets the spell's own cooldown. The
+  // client opens no new interaction for 1000 ms after the last (`0x14039ce20`).
+  let rows = [
+    #(73_605, 34_681, 0, 0, 1000),
+    #(73_605, 34_681, 0, 1500, 1500),
+    #(73_605, 34_681, 5000, 1500, 5000),
+    #(73_463, 85_452, 0, 0, 0),
+    #(73_463, 85_452, 0, 1500, 1500),
+    #(73_463, 85_452, 5000, 1500, 5000),
+  ]
+  use #(creature, spell4_id, own_ms, cooldown_ms, wait_ms) <- list.each(rows)
+  use tables <- fixture_tables.changed(table: "Spell4", id: spell4_id, with: [
+    #("spellCoolDown", Integer(own_ms)),
+  ])
+  assert quest_plan.activation_wait_ms(tables:, creature:, cooldown_ms:)
+    == wait_ms
+    as {
+      "the wait of Creature2 "
+      <> int.to_string(creature)
+      <> " with its spell's own cooldown of "
+      <> int.to_string(own_ms)
+      <> " ms and a global one of "
+      <> int.to_string(cooldown_ms)
+      <> " ms"
+    }
+}
+
 pub fn the_departure_takes_the_terminal_of_the_bots_veteran_landing_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
@@ -1614,6 +1645,7 @@ pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left
       let #(passed, taken) = after_the_passes(sources:, log:, budget: 400)
       let assert Accept(quest_id: taken, ..) = taken
         as "the first offered quest whose slots all have actions is accepted"
+      let fixture_sources = zone_sources()
       let offered_in_order =
         quest2.all(tables)
         |> list.sort(fn(left, right) {
@@ -1622,7 +1654,10 @@ pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left
             other -> other
           }
         })
-        |> list.filter(fn(row) { offered(log:, quest: row.id) == Ok(Nil) })
+        |> list.filter(fn(row) {
+          quest_plan.offered(sources: fixture_sources, log:, quest_id: row.id)
+          == Ok(Nil)
+        })
         |> list.map(fn(row) { row.id })
       assert list.take_while(offered_in_order, fn(id) { id != taken })
         == list.map(passed, fn(aside) { aside.quest_id })
@@ -1811,7 +1846,7 @@ pub fn the_bots_asker_reads_the_checker_the_connections_does_test() -> Nil {
   assert asker.checker.achievements == Some(dict.new())
     as "the asker's checker holds a copy of the achievements, an empty one"
   assert asker.checker.book
-    == ability_book.bag(loadout: family.loadout, level: 5, house_item: False)
+    == ability_book.bag(loadout: family.loadout, level: 5)
     as "the asker's checker holds the class's ability bag at the log's level"
   assert asker.checker.book != [] as "the bag is not empty"
   assert asker.player == quest_plan.wearer_of(tables:, family:, log:).player
@@ -2826,8 +2861,8 @@ pub fn no_quest_with_the_flag_in_the_fixture_is_ever_accepted_test() -> Nil {
         }
       }
     })
-  assert without_receiver == [3721]
-    as "3721 is the one flagged quest of the fixture no creature receives"
+  assert without_receiver == [3721, 3724, 3725]
+    as "3721, 3724 and 3725 are the flagged quests of the fixture no creature receives"
   // The client offers the turn-in in a receiver's own dialog (0x140553030, a unit dialog), so
   // past the landing a flagged quest none of whose receivers stands is a stop too: Quest2 3712
   // (flags 1) has the one receiver Creature2 12677.
@@ -3106,12 +3141,19 @@ pub fn a_not_read_quest_is_kept_with_its_gap_test() -> Nil {
   // deadline: 10 s measured: an edited row over the fixture tables
   use <- owned_test.run(60_000)
   // No Quest2 row of the 12 rows' zones is one the server cannot decide, so 3480 (flags 4,
-  // nothing else refuses it) is edited to hold the contract flag 0x80000, which the server
-  // does not read (`quest.contract`, `Gap` `Contract`).
-  fixture_tables.changed(
-    table: "Quest2",
-    id: 3480,
-    with: [#("flags", Integer(4 + quest_rule.contract_flag))],
+  // nothing else refuses it) is edited to name Prerequisite 4106, whose only condition is a
+  // type the server does not read (`quest.unread_gaps`, `Gap` `PrerequisiteType`).
+  let assert [unread, ..] = prerequisite_support.unread_types()
+    as "the client's Prerequisite types include some the server does not read"
+  fixture_tables.changes(
+    edits: [
+      #("Quest2", 3480, [#("prerequisiteId", Integer(4106))]),
+      #("Prerequisite", 4106, [
+        #("prerequisiteTypeId0", Integer(unread)),
+        #("prerequisiteTypeId1", Integer(0)),
+        #("prerequisiteTypeId2", Integer(0)),
+      ]),
+    ],
     body: fn(tables) {
       let sources =
         quest_plan_support.zone_sources_over(
@@ -3120,14 +3162,47 @@ pub fn a_not_read_quest_is_kept_with_its_gap_test() -> Nil {
         )
       let assert Ok(refusals) =
         quest_plan.refused(sources:, log: departed_from_10528())
-        as "the contract flag is a gap, not a missing row"
+        as "an unread type is a gap, not a missing row"
       assert list.contains(
         refusals.refused,
-        quest_plan.NotRead(quest_id: 3480, gap: quest_rule.Contract),
+        quest_plan.NotRead(
+          quest_id: 3480,
+          gap: quest_rule.PrerequisiteType(prerequisite_type: unread),
+        ),
       )
         as "3480 is kept with the gap it hit"
       assert !list.contains(refusals.offered, 3480)
         as "a quest the check cannot decide is not offered"
+    },
+  )
+}
+
+pub fn a_contract_the_contracts_manager_does_not_hold_is_declined_with_17_test() -> Nil {
+  // deadline: 10 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // 3480 (flags 4, nothing else refuses it) is edited to hold the contract flag 0x80000. The
+  // fixture has no periodic group for it, so the contracts manager does not list it and the
+  // client's ContractCanAccept refuses it: check 17 (`quest.contract`).
+  fixture_tables.changed(
+    table: "Quest2",
+    id: 3480,
+    with: [#("flags", Integer(4 + quest_row.contract_flag))],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        )
+      let assert Ok(refusals) =
+        quest_plan.refused(sources:, log: departed_from_10528())
+        as "a refused contract is a refusal, not a missing row"
+      assert list.contains(
+        refusals.refused,
+        quest_plan.Declined(quest_id: 3480, code: 17),
+      )
+        as "3480 is kept with the code 17 it hit"
+      assert !list.contains(refusals.offered, 3480)
+        as "a refused contract is not offered"
     },
   )
 }
@@ -3315,16 +3390,17 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
   // deadline: 10 s measured: an edited row over the fixture tables
   use <- owned_test.run(60_000)
   // A Prerequisite row that nests itself cannot be loaded (a row the tables lack fails the
-  // check with code 12 instead). 3480 is edited to name 4106, and 4106 to nest itself, so the
+  // check with code 12 instead). 2239 is a row no other fixture row names, since a creature's
+  // would fail the load itself. 3480 is edited to name it, and it to nest itself, so the
   // check of 3480 cannot be made: the plan stops with the check's words, and the account of the
   // log is that same stop, not a partial count (`ChecksUnreadable`).
   fixture_tables.changes(
     edits: [
-      #("Quest2", 3480, [#("prerequisiteId", Integer(4106))]),
-      #("Prerequisite", 4106, [
+      #("Quest2", 3480, [#("prerequisiteId", Integer(2239))]),
+      #("Prerequisite", 2239, [
         #("prerequisiteTypeId0", Integer(11)),
         #("prerequisiteComparisonId0", Integer(1)),
-        #("objectId0", Integer(4106)),
+        #("objectId0", Integer(2239)),
         #("prerequisiteTypeId1", Integer(0)),
       ]),
     ],
@@ -3338,7 +3414,7 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
       let assert Stop(reason: quest_plan.UnreadableCheck(why:) as reason) =
         quest_plan.next(sources:, log:)
         as "the plan stops on the check that cannot be made"
-      assert string.contains(why, "4106")
+      assert string.contains(why, "2239")
         as {
           "the stop names the Prerequisite row that cannot be loaded: " <> why
         }

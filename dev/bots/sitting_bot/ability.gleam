@@ -28,6 +28,7 @@
 ////   (`genesis_prime/shared/combat/area.faces`).
 
 import bots/sitting_bot/sql
+import genesis_prime/data/client_folder
 import genesis_prime/data/language_file.{type LanguageFile}
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{
@@ -85,7 +86,7 @@ pub fn load_tables() -> Result(table_store.Tables, LoadFailure) {
 /// the language file of the client's other files.
 pub fn load() -> Result(Known, LoadFailure) {
   use tables <- result.try(load_tables())
-  use language <- result.map(read_language(path: table_folder.language_path()))
+  use language <- result.map(read_language(path: client_folder.language_path()))
   Known(tables:, language:)
 }
 
@@ -117,7 +118,7 @@ pub fn spell_names_of(known known: Known) -> SpellNames {
 pub fn load_spell_names() -> Result(SpellNames, LoadFailure) {
   load_spell_names_from(
     tables: table_folder.path(),
-    language: table_folder.language_path(),
+    language: client_folder.language_path(),
   )
 }
 
@@ -144,7 +145,7 @@ pub fn load_spell_names_from(
 pub fn spell_names_in(
   tables tables: table_store.Tables,
 ) -> Result(SpellNames, LoadFailure) {
-  use language <- result.map(read_language(path: table_folder.language_path()))
+  use language <- result.map(read_language(path: client_folder.language_path()))
   SpellNames(tables:, language:)
 }
 
@@ -245,7 +246,8 @@ pub fn class_choices(
 }
 
 /// The abilities of one class's loadout: the level-1 abilities and the innate at
-/// level 1, and each later ability at its unlock level.
+/// level 1, and each later ability at its unlock level, except those an AMP gates (a bar
+/// that holds one is refused while the set's AMP list lacks the AMP).
 fn held_choices(
   known known: Known,
   class_id class_id: ClassId,
@@ -256,7 +258,13 @@ fn held_choices(
     Some(innate) -> [#(1, innate.active_base)]
     None -> []
   }
-  let later = list.map(held.later, fn(unlock) { #(unlock.level, unlock.base) })
+  let later =
+    list.filter_map(held.later, fn(unlock) {
+      case unlock.gate {
+        None -> Ok(#(unlock.level, unlock.base))
+        Some(_) -> Error(Nil)
+      }
+    })
   list.map(list.flatten([level_one, innate, later]), fn(held_at) {
     let #(level, base) = held_at
     Choice(

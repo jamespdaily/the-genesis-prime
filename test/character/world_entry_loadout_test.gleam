@@ -43,6 +43,7 @@ import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/player_character_state
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/table/character_creation
@@ -67,6 +68,8 @@ import gleam/string
 import shared/item/item_charge_support
 import support/character_tables
 import support/client_tables
+import support/item_builder
+import support/vendor_support
 import tools/owned_test
 import unit/cast/cast_support
 import unitest
@@ -125,8 +128,8 @@ pub fn the_novice_weapon_is_sent_as_an_item_at_location_0_index_16_before_the_ab
     ))
   let items = world_entry_support.items_added(frames:)
   assert list.map(items, fn(added) { added.held_item.item.location })
-    == [0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4]
-    as "the equipped items come before the abilities: seven at location 0, then the three abilities, the innate and the Recall Ability item at location 4"
+    == [0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4]
+    as "the equipped items come before the abilities: seven at location 0, then the three abilities, the innate and the Recall Ability, House and Escape House items at location 4"
   let assert [weapon] =
     list.filter(items, fn(added) {
       added.held_item.item.location == 0 && added.held_item.item.bag_index == 16
@@ -222,6 +225,8 @@ pub fn one_0x1a0_sets_the_held_tier_of_each_ability_in_each_action_set_and_tier_
           list.append(class.abilities, [
             class.innate,
             recall_spells.recall_item_base,
+            recall_spells.house_item_base,
+            recall_spells.escape_item_base,
           ]),
           world_entry_support.alternate_bases(class_id: class.id, level: 1),
         ),
@@ -232,7 +237,7 @@ pub fn one_0x1a0_sets_the_held_tier_of_each_ability_in_each_action_set_and_tier_
         },
       )
     assert tiers.tiers == expected
-      as "opcode.0x1a0: an entry holds four action sets, and tier 1 is each ability's, the innate's and the Recall Ability item's first, then the first of each alternate spell's base the ability book holds"
+      as "opcode.0x1a0: an entry holds four action sets, and tier 1 is each ability's, the innate's, the Recall Ability, House and Escape House items' first, then the first of each alternate spell's base the ability book holds"
   })
   // A Spellslinger of level 15 (6 points) that saved Quick Draw at tier 2 in set 0 and Charged
   // Shot at tier 3 in set 2 holds them at those tiers, and every other entry at tier 1: the same
@@ -508,6 +513,8 @@ pub fn the_loadout_comes_after_0x19b_and_before_0x61_with_the_equipped_items_fir
       0x0111,
       0x0111,
       0x0111,
+      0x0111,
+      0x0111,
       0x01A0,
       0x019D,
       0x019F,
@@ -517,7 +524,7 @@ pub fn the_loadout_comes_after_0x19b_and_before_0x61_with_the_equipped_items_fir
       0x00F1,
       0x0061,
     ]
-    as "opcode.0xad, opcode.0x262, opcode.0x19b first as before; then the five armor pieces, the shield and the weapon, the three abilities, the innate and the Recall Ability item, their tiers, the action set and the innate button (0x19f), which all follow 0x19b (it sets the player) and come before 0x61 (it ends the entry); the rest as before"
+    as "opcode.0xad, opcode.0x262, opcode.0x19b first as before; then the five armor pieces, the shield and the weapon, the three abilities, the innate, the Recall Ability item, the House item and the Escape House item, their tiers, the action set and the innate button (0x19f), which all follow 0x19b (it sets the player) and come before 0x61 (it ends the entry); the rest as before"
 }
 
 /// The play of an Engineer of level 1 into World 3460 for whom the store holds this residence
@@ -547,68 +554,57 @@ fn ability_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
 }
 
 /// Marked guess: the House item of the recall bar (Spell4Base 22919) is the bag's next item
-/// after the Recall Ability item, sent in the entry burst that sends 0x010E, for a character
-/// that holds a residence. The client reads the bar's House button as an ability press by bag
-/// index (0x4DB or 0x9A), looking the index up among the items it holds
-/// (`opcode.0x111.ability_bag`), and enables the button on 0x010E's residence id.
-pub fn an_owners_entry_sends_the_house_item_in_the_burst_that_sends_0x010e_and_a_non_owners_does_not_test() -> Nil {
+/// after the Recall Ability item, sent in the entry burst to every character. The client reads
+/// the bar's House button as an ability press by bag index (0x4DB or 0x9A), looking the index up
+/// among the items it holds (`opcode.0x111.ability_bag`), and enables the button on 0x010E's
+/// residence id, which an owner alone is sent.
+pub fn an_entry_sends_the_house_item_to_every_character_and_0x010e_to_an_owner_only_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(class) = list.find(classes(), fn(class) { class.id == 2 })
-  let held_before =
-    list.append(class.abilities, [class.innate, recall_spells.recall_item_base])
-  let with_index = fn(bases) {
-    list.index_map(bases, fn(base, at) { #(base, at) })
-  }
-  let #(owner, owner_state) =
+  let held =
+    list.append(class.abilities, [
+      class.innate,
+      recall_spells.recall_item_base,
+      recall_spells.house_item_base,
+      recall_spells.escape_item_base,
+    ])
+    |> list.index_map(fn(base, at) { #(base, at) })
+  let #(owner, _) =
     residing(
       residence: Some(HeldResidence(
         residence_id: 5,
         housing_property_info_id: 35,
       )),
     )
-  let #(other, other_state) = residing(residence: None)
-  assert ability_items(frames: owner)
-    == with_index(list.append(held_before, [recall_spells.house_item_base]))
-    as "an owner's bag holds the House item (22919) right after the Recall Ability item (7575), at the next bag index"
-  assert ability_items(frames: other) == with_index(held_before)
-    as "a character with no residence is sent the bag it was sent before"
-  assert owner_state.house_item
-    as "the character the entry builds keeps the flag"
-  assert !other_state.house_item as "a non-owner's character does not"
+  let #(other, _) = residing(residence: None)
+  assert ability_items(frames: owner) == held
+    as "the bag holds the House item (22919) right after the Recall Ability item (7575), at the next bag index"
+  assert ability_items(frames: other) == held
+    as "a character with no residence is sent the same bag"
   assert world_entry_support.housing_basics_of(frames: owner)
     == [HousingBasics(residence_id: 5, field_2: 0, privacy: 0)]
-    as "the burst that sends the item sends 0x010E too, once"
-  let owner_ids = cast_support.ids(frames: owner)
-  let other_ids = cast_support.ids(frames: other)
-  assert list.count(owner_ids, fn(id) { id == 0x0111 })
-    == list.count(other_ids, fn(id) { id == 0x0111 }) + 1
-    as "the owner is sent one more item (0x111) than a non-owner"
-  let tiers_of = fn(frames) {
+    as "an owner is sent 0x010E once"
+  assert list.filter(cast_support.ids(frames: owner), fn(id) { id != 0x010E })
+    == cast_support.ids(frames: other)
+    as "the frames of the burst are otherwise the same for both"
+  list.each([owner, other], fn(frames) {
     let assert Ok(tiers) =
       ability_tiers.decode(
         { world_entry_support.only_frame(frames:, message_id: 0x01A0) }.body,
       )
       as "0x1a0 decodes"
-    list.filter(tiers.tiers, fn(entry) {
-      entry.spell4_base_id == recall_spells.house_item_base
-    })
-  }
-  assert tiers_of(owner)
-    == list.map([0, 1, 2, 3], fn(action_set_index) {
-      AbilityTier(
-        spell4_base_id: recall_spells.house_item_base,
-        tier: 1,
-        action_set_index:,
-      )
-    })
-    as "opcode.0x1a0: the item is a book entry like the Recall Ability item, at tier 1 in each of the four action sets"
-  assert tiers_of(other) == [] as "a non-owner's 0x1A0 names no House item"
-  assert world_entry_support.without_the_last(
-      ids: list.filter(owner_ids, fn(id) { id != 0x010E }),
-      of: 0x0111,
-    )
-    == other_ids
-    as "the frames of the burst are otherwise the non-owner's: the item comes last of the items"
+    assert list.filter(tiers.tiers, fn(entry) {
+        entry.spell4_base_id == recall_spells.house_item_base
+      })
+      == list.map([0, 1, 2, 3], fn(action_set_index) {
+        AbilityTier(
+          spell4_base_id: recall_spells.house_item_base,
+          tier: 1,
+          action_set_index:,
+        )
+      })
+      as "opcode.0x1a0: the item is a book entry like the Recall Ability item, at tier 1 in each of the four action sets"
+  })
 }
 
 /// The value a property holds, as the 32-bit float the client reads.
@@ -799,9 +795,9 @@ pub fn the_abilities_items_have_guids_of_their_own_that_are_not_0_and_not_a_held
       list.map(abilities, fn(added) { added.held_item.item.item_guid })
     let held_guids =
       list.map(held, fn(added) { added.held_item.item.item_guid })
-    assert list.length(ability_guids) == 5
-      as "opcode.0x111.ability_bag: the three abilities, the innate and the Recall Ability item"
-    assert list.length(list.unique(ability_guids)) == 5
+    assert list.length(ability_guids) == 7
+      as "opcode.0x111.ability_bag: the three abilities, the innate, the Recall Ability item, the House item and the Escape House item"
+    assert list.length(list.unique(ability_guids)) == 7
       as "opcode.0x111.guid: each ability item has a guid of its own"
     assert !list.contains(ability_guids, 0)
       as "opcode.0x111.guid: a guid is never 0"
@@ -816,46 +812,28 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
     world_entry_support.character(class: 2, faction: 166, level: 1)
   let saved = [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 12,
       item2_id: Item2Id(81_366),
       location: 1,
       bag_index: 3,
       stack_count: 5,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 5_000_000_001,
       item2_id: Item2Id(81_353),
       location: 0,
       bag_index: 16,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 7,
       item2_id: Item2Id(8535),
       location: 0,
       bag_index: 15,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
   ]
   let #(effects, played, _) =
@@ -884,8 +862,8 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
     ]
     as "opcode.0x111.guid: the message carries the item's whole 64-bit guid, so a guid above 2^32 and one at inventory 1/3 go out as saved; the items go in the order of their places, by location then bag index (the order the store reads them in, whatever the order of the list)"
   assert list.map(added, fn(added) { added.held_item.item.location })
-    == [0, 0, 1, 4, 4, 4, 4, 4]
-    as "one item added for each saved item and none more for the loadout's gear; the three abilities, the innate and the Recall Ability item (location 4, opcode.0x111.ability_bag) follow"
+    == [0, 0, 1, 4, 4, 4, 4, 4, 4, 4]
+    as "one item added for each saved item and none more for the loadout's gear; the three abilities, the innate, the Recall Ability item, the House item and the Escape House item (location 4, opcode.0x111.ability_bag) follow"
   assert list.all(added, fn(added) { added.held_item.item.item_guid != 0 })
     as "opcode.0x111.equipped_set: a guid is never 0"
   assert played.items == saved
@@ -893,9 +871,9 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
   let ids = cast_support.ids(frames:)
   let #(before_tiers, from_tiers) =
     list.split_while(ids, fn(id) { id != 0x01A0 })
-  assert list.count(before_tiers, fn(id) { id == 0x0111 }) == 8
+  assert list.count(before_tiers, fn(id) { id == 0x0111 }) == 10
     && !list.contains(from_tiers, 0x0111)
-    as "every item added, the three saved and the five bag items, comes before the tiers (0x1a0) and the action set"
+    as "every item added, the three saved and the seven bag items, comes before the tiers (0x1a0) and the action set"
   assert played.gear.weapon == Some(Item2Id(81_353))
     as "casting reads the weapon from the item held at location 0, index 16 (0x1403afb10)"
 
@@ -908,11 +886,19 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
   let frames = world_entry_support.frames_of(effects:)
   let added = world_entry_support.items_added(frames:)
   assert list.map(added, fn(added) { added.held_item.item.location })
-    == [4, 4, 4, 4, 4]
-    as "a character saved before items were stored holds no gear; its three abilities, the innate and the Recall Ability item go out at location 4 (opcode.0x111.ability_bag)"
+    == [4, 4, 4, 4, 4, 4, 4]
+    as "a character saved before items were stored holds no gear; its three abilities, the innate, the Recall Ability item, the House item and the Escape House item go out at location 4 (opcode.0x111.ability_bag)"
   assert list.map(added, fn(added) { added.held_item.item.item_id })
-    == [26_468, 25_473, 25_635, 31_779, recall_spells.recall_item_base]
-    as "SpellLevel level 1 of the Engineer, its innate's Spell4Base id and the Recall Ability item's, as with gear"
+    == [
+      26_468,
+      25_473,
+      25_635,
+      31_779,
+      recall_spells.recall_item_base,
+      recall_spells.house_item_base,
+      recall_spells.escape_item_base,
+    ]
+    as "SpellLevel level 1 of the Engineer, its innate's Spell4Base id, the Recall Ability, House and Escape House items', as with gear"
   assert list.length(
       list.filter(cast_support.ids(frames:), fn(id) {
         id == 0x01A0 || id == 0x019D
@@ -1046,18 +1032,12 @@ pub fn a_held_rolled_item_is_sent_with_its_word_at_world_entry_test() -> Nil {
   let word = 0x0100000004030201
   let rolled =
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 40,
       item2_id: Item2Id(48_170),
       location: 0,
       bag_index: 15,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: word,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.ItemWords(..store.plain_words, random_stats: word),
     )
   let items = [
     rolled,
@@ -1166,4 +1146,119 @@ pub fn starting_gear_holds_no_stand_in_test() -> Nil {
     |> list.filter(fn(item) { item_property.is_deprecated(tables:, item:) })
   assert deprecated == []
     as "no item a character starts with, named by CharacterCreation or worn by its loadout, is deprecated"
+}
+
+/// An entry tells each open set by its own 0x19D and says nothing of one that is not open
+/// (`lua.action_set_unlock`): the client keeps a set locked until a message says otherwise. Set 0
+/// is open with no stored row (the server's choice).
+pub fn entry_sends_0x19d_for_each_open_set_and_none_for_a_locked_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let action_sets =
+    store.ActionSets(
+      ..limited_action_set_support.with_rows(slots: [], tiers: [], amps: []),
+      opened_sets: [1, 3],
+    )
+  let world_entry_support.Played(effects:, ..) =
+    world_entry_support.played_in(
+      world_entry_support.joined_with_action_sets(
+        class_id: 7,
+        level: 4,
+        action_sets:,
+        unset: [],
+      ),
+    )
+  let sent =
+    world_entry_support.frames_of(effects:)
+    |> list.filter(fn(frame) { frame.message_id == action_set.message_id })
+    |> list.map(fn(frame) {
+      let assert Ok(set) = action_set.decode(frame.body) as "0x19d decodes"
+      set
+    })
+  assert list.map(sent, fn(set) {
+      #(set.action_set_index, int.bitwise_and(set.unlocked, 1), set.result)
+    })
+    == [#(0, 1, 1), #(1, 1, 1), #(3, 1, 1)]
+    as "opcode.0x19d.set_value: sets 0, 1 and 3 unlocked, and no message for set 2"
+  assert list.map(sent, fn(set) {
+      list.map(set.shortcuts, fn(shortcut) { shortcut.object_id })
+    })
+    == list.repeat([27_638, 20_684, 20_325], 3)
+    as "a set with no saved bar shows the class's three starting abilities"
+}
+
+pub fn entry_names_the_active_set_in_0x25e_and_gives_the_unit_its_bar_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows =
+    list.append(
+      limited_action_set_support.rows_of(
+        set: 0,
+        ids: limited_action_set_support.ids_a,
+      ),
+      limited_action_set_support.rows_of(
+        set: 1,
+        ids: limited_action_set_support.ids_b,
+      ),
+    )
+  let world_entry_support.Played(effects:, unit:, ..) =
+    world_entry_support.played_in(
+      world_entry_support.joined_with_action_sets(
+        class_id: 7,
+        level: 10,
+        action_sets: store.ActionSets(
+          ..limited_action_set_support.with_rows(
+            slots: rows,
+            tiers: [],
+            amps: [],
+          ),
+          opened_sets: [1],
+          active: 1,
+        ),
+        unset: [],
+      ),
+    )
+  let assert Ok(state) =
+    player_character_state.decode(
+      {
+        world_entry_support.only_frame(
+          frames: world_entry_support.frames_of(effects:),
+          message_id: player_character_state.message_id,
+        )
+      }.body,
+    )
+    as "0x25e decodes"
+  assert state.active_action_set == 1
+  assert limited_action_set_support.slot_ids(slots: unit.copies.bars.bar)
+    == limited_action_set_support.ids_b
+    as "the unit holds set 1's bar"
+}
+
+pub fn a_held_armor_with_no_stat_choice_is_sent_at_world_entry_as_version_1_with_its_rune_slot_typed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Item2 1139 is armor of quality 3 and power level 25 with no rune instance row, so the
+  // client counts one rune slot for it (`0x14040efb0`).
+  let character =
+    world_entry_support.character(class: 2, faction: 166, level: 1)
+  let armor =
+    HeldItem(
+      ..vendor_support.in_bag(guid: 900, item2_id: 1139, index: 0, count: 1),
+      words: store.ItemWords(..store.plain_words, random_stats: 0),
+    )
+  let #(effects, _) =
+    world_entry_support.entry_holding(
+      tables: character_tables.shared(),
+      character:,
+      items: list.append(world_entry_support.novice_items(character:), [armor]),
+    )
+  let assert [sent] =
+    world_entry_support.frames_of(effects:)
+    |> world_entry_support.items_added
+    |> list.filter(fn(added) { added.held_item.item.item_guid == 900 })
+    as "the armor is sent once"
+  assert sent.held_item.item.random_stats == 0x0100000000000000
+    as "0x14040bd50: a word of version 0 is unpacked to no word, so version 1 with no choice is sent"
+  assert list.contains(
+    [128, 256, 384, 512, 640, 768],
+    sent.held_item.item.rune_slots,
+  )
+    as "opcode.0x111.rune_words: slot 0 holds an element, 1 to 6, at bits 7 to 9, and no other slot a type"
 }

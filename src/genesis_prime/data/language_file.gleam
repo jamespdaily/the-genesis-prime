@@ -14,6 +14,7 @@
 import genesis_prime/data/message/bit_stream
 import gleam/bit_array
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -152,6 +153,21 @@ pub fn text(
     None -> Ok(None)
     Some(offset) -> decoded(file:, text_id:, offset:) |> result.map(Some)
   }
+}
+
+/// The texts of `ids` that the file has, by id, or the refusal of the first text that is not
+/// UTF-16 or has no terminating zero; an id the file has no text for is left out.
+pub fn texts(
+  file file: LanguageFile,
+  ids ids: List(Int),
+) -> Result(Dict(Int, String), Refusal) {
+  list.try_fold(ids, dict.new(), fn(found, text_id) {
+    use text <- result.map(text(file:, text_id:))
+    case text {
+      Some(text) -> dict.insert(found, text_id, text)
+      None -> found
+    }
+  })
 }
 
 fn found(

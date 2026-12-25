@@ -33,6 +33,7 @@ fn is_module(path: String) -> Bool {
   |> result.unwrap(False)
 }
 
-fn module_name(path: String) -> String {
+/// The name of the module a `.gleam` or `.erl` file holds, without its folders.
+pub fn module_name(path: String) -> String {
   filepath.base_name(path) |> filepath.strip_extension
 }

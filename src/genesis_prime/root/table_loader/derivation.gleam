@@ -15,11 +15,14 @@ import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
+import genesis_prime/character/quest/work_order
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/data/client_folder
+import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
@@ -28,6 +31,7 @@ import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/periodic_offers
 import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/amp_spec
@@ -66,9 +70,6 @@ import gleam/set.{type Set}
 ///   (genesis_prime/unit/spell/spell_surge).
 /// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
 ///   (genesis_prime/character/loot_take).
-/// - The spell areas: what each spell of those trees and of the tier plans strikes
-///   (genesis_prime/shared/spell/spell_area), built after the trees, which it reads from the built value: the list is in
-///   build order, and an edit rebuilds the derivations it is given in that order.
 /// - The activations: the spell each creature's right-click casts and the plans of those
 ///   spells, built after the ability trees' sources, whose missing GameFormula 414 row or
 ///   unreadable Prerequisite row fails the load (genesis_prime/shared/spell/activate).
@@ -97,6 +98,11 @@ import gleam/set.{type Set}
 ///   (genesis_prime/character/quest/tool_objective `candidate_spells`), and each spell an item
 ///   casts on its user, built after the ability trees' sources
 ///   (genesis_prime/unit/spell/shortcut_spell).
+/// - The spell areas: what each spell of the ability trees, the tier plans and the item spells
+///   that are played strikes (genesis_prime/shared/spell/spell_area), built after the trees,
+///   which it reads from the built value, and after the shortcut spells, which say which items
+///   are played: the list is in build order, and an edit rebuilds the derivations it is given
+///   in that order.
 /// - The dashes: the Spell4 of each of the four directions GameFormula 477 to 480 name and its
 ///   innate costs, whose missing rows fail the load (genesis_prime/unit/movement/dash).
 /// - The level-up fanfares: the plan of each tier of the Level Up spell, the cast a 0x07A5 is
@@ -140,6 +146,9 @@ import gleam/set.{type Set}
 ///   Contracts tracks, whose missing rows fail the load (genesis_prime/character/reward/contract_track).
 /// - The Good contract pools: the Quest2 rows of PeriodicQuestGroups 49 and 52, which must each
 ///   hold one (genesis_prime/character/reward/good_contract).
+/// - The periodic offer tree: the categories, sets, groups and quests of the client's draw of
+///   periodic quests, whose group without a set row or set without a category row fails the load
+///   (genesis_prime/shared/quest/periodic_offers).
 /// - The rotation contents: the ids of the RewardRotationContent rows of contentTypeEnum 2, which the
 ///   rotation lists an entry under, whose absence fails the load (genesis_prime/character/reward/reward_rotation).
 /// - The rested pool: GameFormula row 341's share of a kill's experience and the experience each
@@ -152,9 +161,31 @@ import gleam/set.{type Set}
 ///   (genesis_prime/character/residence/skyplot_plots).
 /// - The entries of each GenericUnlockSet row, whose scope other than 0, entry count other than one
 ///   or entry without a row fails the load (genesis_prime/character/generic_unlock).
+/// - The work-order rows: the type 38 row each Work Order quest's crafting slot takes, which the
+///   client's tables and texts join, and the quests that have none, whose texts are read from the
+///   client's text file only when a quest has a candidate row (genesis_prime/character/quest/work_order).
 /// - The loot bag index: the SalvageException flags of each Item2 and the Item2 types that have a
 ///   Salvage row, which a salvage request is judged by (genesis_prime/character/loot_bag).
 pub fn all() -> List(store.Derivation) {
+  all_reading(texts: texts_of(file: client_folder.language_path()))
+}
+
+/// The texts of the client's text file at `file`, read when the work-order rows ask, or the
+/// sentence for why they cannot be read.
+pub fn texts_of(file file: String) -> work_order.Texts {
+  fn(ids) {
+    use language <- result.try(
+      language_file.read_file(file:)
+      |> result.map_error(language_file.describe_failure(failure: _)),
+    )
+    language_file.texts(file: language, ids:)
+    |> result.map_error(language_file.describe(refusal: _))
+  }
+}
+
+/// The same as `all` with the texts the work-order rows are joined by read from `texts`, for a
+/// test whose tables have no client text file.
+pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
   [
     generic_unlock.derivation(),
     loot_bag.derivation(),
@@ -166,7 +197,6 @@ pub fn all() -> List(store.Derivation) {
     spell_plan.amp_derivation(area_checked: spell_area.checker),
     spell_surge.derivation(),
     loot_take.derivation(),
-    spell_area.derivation(),
     activate.derivation(),
     objective_link.derivation(),
     objective_action.derivation(),
@@ -177,6 +207,7 @@ pub fn all() -> List(store.Derivation) {
     passed_in_value.derivation(),
     tool_link.derivation(),
     shortcut_spell.derivation(tool_spells: tool_objective.candidate_spells),
+    spell_area.derivation(item_spells: shortcut_spell.played_item_spells),
     level_up.derivation(),
     sprint_spell.derivation(),
     sprint_spell.combat_derivation(),
@@ -196,10 +227,12 @@ pub fn all() -> List(store.Derivation) {
     creature_attack.derivation(),
     contract_track.derivation(),
     good_contract.derivation(),
+    periodic_offers.derivation(),
     reward_rotation.derivation(),
     experience.derivation(),
     skyplot_property.derivation(),
     skyplot_plots.derivation(),
+    work_order.derivation(texts:),
   ]
 }
 

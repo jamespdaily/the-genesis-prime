@@ -70,6 +70,7 @@ import tools/coverage/engine.{
 import tools/coverage/level_one_gate
 import tools/coverage/measurement.{type Measurement, HandledWithGap, Measured}
 import tools/coverage/starting_ability.{MissingRow}
+import tools/coverage/type_count
 import tools/coverage_support
 import tools/owned_test
 import unitest
@@ -250,6 +251,30 @@ pub fn a_partial_type_no_rule_reads_is_a_conflict_and_an_unused_one_a_breach_tes
     as "no row uses 99, so listing it as partial is a declaration no data supports"
 }
 
+pub fn a_table_column_engine_that_counts_zero_reports_value_zero_as_a_type_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let declared = coverage_support.engine_named("Quest objectives")
+  let assert engine.TableColumns(..) as source = declared.source
+    as "the quest objectives' types are a table's column"
+  let counting =
+    EngineDeclaration(
+      ..declared,
+      source: engine.TableColumns(..source, zero: type_count.ATypeLikeAnyOther),
+      handled: Listed(ids: [0, 13]),
+      partial: [],
+      missing: [],
+    )
+  let assert Measured(types:, rows:, zero_values:, breaches:, ..) =
+    measurement.from_values(engine: counting, values: [0, 13, 0], starting: [])
+    as "the engine's source is a table"
+  assert list.map(types, fn(line) { #(line.type_number, line.rows) })
+    == [#(0, 2), #(13, 1)]
+  assert rows == 3
+  assert zero_values == 0
+  assert breaches == []
+}
+
 const lasting_gap =
   "rows aimed by a flag with bit 8 or by 3, 5 or 7 in a spell that hits no foes or behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses"
 
@@ -413,7 +438,7 @@ pub fn the_type_11_rows_behind_a_target_prerequisite_are_counted_as_not_handled_
   assert eleven.rows == 5
   assert eleven.status
     == HandledWithGap(
-      reason: "rows aimed at another player, which the cast applies to creatures only; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses; rows with a parameter that has a factor, which the plan refuses (`ParameterNotRead`) because no rule reads a stat modifier's parameter factors into its amount (the work that builds that reading closes this gap)",
+      reason: "rows aimed at another player, which the cast applies to creatures only; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses; rows with a factor on a parameter that names the weapon or a unit's vital, or with a factor and a multiplier of 0, which the plan refuses (`ParameterNotRead`, `ModifierFactorOnZeroMultiplier`) because the client does not say what those add to the amount",
       fact_key: "Spell4Effects.effectType.11",
       unread_rows: 1,
     )
@@ -421,7 +446,7 @@ pub fn the_type_11_rows_behind_a_target_prerequisite_are_counted_as_not_handled_
   let text = checklist.render([measured])
   assert string.contains(
     text,
-    "- [x] type 11: 5 rows (83.33%); handled with a gap, 1 of its 5 rows not read: rows aimed at another player, which the cast applies to creatures only; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses; rows with a parameter that has a factor, which the plan refuses (`ParameterNotRead`) because no rule reads a stat modifier's parameter factors into its amount (the work that builds that reading closes this gap) (Spell4Effects.effectType.11)",
+    "- [x] type 11: 5 rows (83.33%); handled with a gap, 1 of its 5 rows not read: rows aimed at another player, which the cast applies to creatures only; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses; rows with a factor on a parameter that names the weapon or a unit's vital, or with a factor and a multiplier of 0, which the plan refuses (`ParameterNotRead`, `ModifierFactorOnZeroMultiplier`) because the client does not say what those add to the amount (Spell4Effects.effectType.11)",
   )
     as "the line lists the rows left out with the gap's reason"
   assert string.contains(text, "2 of 2 types handled (83.33% of rows)")
@@ -2393,6 +2418,19 @@ pub fn the_despawn_type_is_counted_read_by_the_rows_the_plan_applies_test() -> N
     as "a dropped row of a Proxy child is applied by the Proxy's route, so it is read"
 }
 
+pub fn the_despawn_coverage_pin_counts_the_activate_set_rows_as_read_and_the_rest_with_their_reasons_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let line = coverage_support.partial_line("Spell effects", type_number: 97)
+  assert line.rows == 855
+    as "table_rows -- Spell4Effects effectType=97: 855 rows"
+  let assert HandledWithGap(unread_rows:, ..) = line.status
+    as "type 97 is handled with a stated gap"
+  assert unread_rows == 376
+    as "Spell4Effects effectType=97 rows not read, of 855 rows in the table: 579 were not read when the activate cast dropped its despawn rows; 214 of them sit in a spell the activate cast names with no dataBits and no prerequisite, and 203 of those 214 are read as the used unit's removal, because their spell can be planned and a creature's use or an Activate row makes the cast a use; the other 11 (10 in a spell the plan refuses, 1 in an item spell with no Activate row) stay unread with their reason, so 579 - 203 = 376 remain, each left out with a reason by the plan or by the activate cast"
+}
+
 pub fn the_clients_752_unit_state_rows_count_with_a_stated_gap_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
@@ -2516,8 +2554,8 @@ pub fn type_38_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() 
   assert gap.fact_key == "QuestObjective.type.38"
   assert string.contains(gap.reason, "named by no quest")
     as "the gap names the rows no quest holds"
-  assert string.contains(gap.reason, "no table or text picks")
-    as "and why: nothing picks the row of a type 31 slot"
+  assert string.contains(gap.reason, "place link of the quest's text")
+    as "and what picks the row of a type 31 slot"
   assert string.contains(gap.reason, "no TradeskillSchematic2 row")
     as "and the rows with no TradeskillSchematic2 row"
   assert coverage_support.has_record(
@@ -2710,4 +2748,35 @@ pub fn type_38_gap_rows_test() -> Nil {
       <> " rows with no TradeskillSchematic2 row",
   )
     as "the entry names the rows no schematic row backs, computed from the two tables"
+}
+
+pub fn rows_13649_and_13680_stay_listed_as_gate_blocked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  let declared = coverage_support.engine_named("Quest objectives")
+  let gaps =
+    list.filter(declared.partial, fn(missing) {
+      missing.type_number == 35 || missing.type_number == 36
+    })
+  assert list.length(gaps) == 2
+    as "the engine states one gap for type 35 and one for type 36"
+  coverage_support.assert_gaps_stated(declared:, gaps:, handled: True)
+  let assert [first, second] = gaps as "the two gaps"
+  assert first.fact_key == "QuestObjective.type.35"
+    && second.fact_key == "QuestObjective.type.36"
+    as "each gap cites its type's record of the client's code"
+  assert string.contains(first.reason, "13649")
+    && string.contains(first.reason, "13680")
+    && string.contains(first.reason, "31553")
+    as "rows 13649 and 13680 (Spell4 39797, whose cast gate holds Prerequisite 31553 of type 84, which the server does not read) are listed as gate-blocked"
+  assert string.contains(first.reason, "kill")
+    && string.contains(second.reason, "hit")
+    as "the gaps state that a kill (type 35) and a hit (type 36) are not waited for"
+  use <- unitest.guard(client_tables.present())
+  assert coverage_support.partial_line("Quest objectives", type_number: 35).rows
+    == 10
+    as "table_rows -- QuestObjective type=35: 10 rows"
+  assert coverage_support.partial_line("Quest objectives", type_number: 36).rows
+    == 6
+    as "table_rows -- QuestObjective type=36: 6 rows"
 }

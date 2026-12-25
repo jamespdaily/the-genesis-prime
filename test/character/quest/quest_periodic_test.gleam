@@ -36,12 +36,14 @@ import gleam/dict
 import gleam/list
 import gleam/result
 import support/character_tables
+import support/contract_accept_support
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 import support/quest_entry_support
 import support/quest_request_support
 import support/quest_support
 import tools/owned_test
+import tools/periodic_walk
 
 /// The mask that asks check 16 alone (bit 14, `0x4000`).
 const periodic_check = 0x4000
@@ -61,14 +63,6 @@ fn group_edit(
   ])
 }
 
-/// The edit that names the group a quest belongs to.
-fn into_group(
-  quest quest_id: Int,
-  group group: Int,
-) -> #(String, Int, List(#(String, Cell))) {
-  #("Quest2", quest_id, [#("periodicQuestGroupId", Integer(group))])
-}
-
 /// Group 29 as it offers and limits, holding these quests besides its own 9713.
 fn group_29(
   offered offered: Int,
@@ -77,7 +71,7 @@ fn group_29(
 ) -> List(#(String, Int, List(#(String, Cell)))) {
   [
     group_edit(group: 29, offered:, max:),
-    ..list.map(members, fn(quest_id) { into_group(quest: quest_id, group: 29) })
+    ..list.map(members, fn(quest_id) { contract_accept_support.into_group(quest: quest_id, group: 29) })
   ]
 }
 
@@ -88,12 +82,22 @@ fn answer(
   quest quest_id: Int,
   holding rows: List(QuestRow),
 ) -> Verdict {
+  answer_after(tables:, quest: quest_id, holding: rows, days: 0)
+}
+
+/// The same for a character who entered the world this many days after the tests' entry.
+fn answer_after(
+  tables tables: table_store.Tables,
+  quest quest_id: Int,
+  holding rows: List(QuestRow),
+  days days: Int,
+) -> Verdict {
   let assert Ok(target) = quest2.get(tables:, id: Quest2Id(quest_id))
     as "the fixture holds the quest"
   let asker =
     Asker(
       ..quest_request_support.asker(log: []),
-      log: quest_entry_support.log_at_entry(rows:),
+      log: quest_entry_support.log_after_entry(rows:, days:),
     )
   let assert Ok(verdict) =
     quest.can_accept(tables:, quest: target, asker:, mask: periodic_check)
@@ -123,7 +127,7 @@ pub fn a_quest_with_no_period_passes_check_16_test() -> Nil {
   // 2347 repeats never (period 0). Put into a group that offers nothing it still passes,
   // while a quest with a period in that group is refused.
   use tables <- fixture_tables.changes(edits: [
-    into_group(quest: 2347, group: 29),
+    contract_accept_support.into_group(quest: 2347, group: 29),
     ..group_29(offered: 0, max: 0, with: [])
   ])
   assert answer(tables:, quest: 2347, holding: []) == Acceptable
@@ -263,7 +267,7 @@ pub fn a_quest_with_a_weight_of_zero_is_refused_and_one_in_no_group_row_joins_th
     as "the shipped group 1 offers every quest with no limit"
   use tables <- fixture_tables.changes(edits: [
     group_edit(group: 1, offered: 0, max: all),
-    into_group(quest: 3204, group: 999_999),
+    contract_accept_support.into_group(quest: 3204, group: 999_999),
   ])
   assert answer(tables:, quest: 1857, holding: []) == Refused(code: 16)
     as "group 0 has no row, so 1857 is in group 1, which offers none here"
@@ -292,7 +296,7 @@ pub fn a_quest_done_in_the_period_that_the_roll_does_not_offer_counts_none_test(
   let reset_time =
     quest_log.told_reset(log: quest_entry_support.log_at_entry(rows: []))
   let assert [offered] =
-    periodic_offers.roll(tree:, reset_time:).quests
+    periodic_walk.roll(tree:, reset_time:).quests
     |> dict.get(29)
     |> result.unwrap([])
     as "group 29 offers exactly one quest"
@@ -307,4 +311,30 @@ pub fn a_quest_done_in_the_period_that_the_roll_does_not_offer_counts_none_test(
     ])
     == Refused(code: 16)
     as "the offered quest done itself is refused"
+}
+
+pub fn check_16_follows_the_reset_time_for_a_group_that_offers_fewer_than_it_holds_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Group 29 holds 9713 and 9714 and offers 1. The draw of node 29 over these two children
+  // (`0x1404895e0`; `pick` is pinned to an independent MT19937) is 9714 at the daily reset
+  // 1745488800 and 9713 at the next, 1745575200.
+  use tables <- fixture_tables.changes(
+    edits: group_29(offered: 1, max: all, with: [9714]),
+  )
+  assert quest_log.told_reset(log: quest_entry_support.log_after_entry(
+      rows: [],
+      days: 1,
+    ))
+    == 1_745_575_200
+    as "an entry a day later is told the next daily reset"
+  assert answer_after(tables:, quest: 9714, holding: [], days: 0) == Acceptable
+    as "the reset 1745488800 offers 9714"
+  assert answer_after(tables:, quest: 9713, holding: [], days: 0)
+    == Refused(code: 16)
+    as "the reset 1745488800 does not offer 9713"
+  assert answer_after(tables:, quest: 9713, holding: [], days: 1) == Acceptable
+    as "the reset 1745575200 offers 9713"
+  assert answer_after(tables:, quest: 9714, holding: [], days: 1)
+    == Refused(code: 16)
+    as "the reset 1745575200 does not offer 9714"
 }

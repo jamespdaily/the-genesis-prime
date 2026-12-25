@@ -5,6 +5,7 @@ import bots/item_sweep/expect.{type Expected}
 import bots/spell_sweep/answer as spell_answer
 import bots/spell_sweep/expect as spell_expect
 import genesis_prime/data/message/cast_result
+import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/target_mechanic
 import gleam/int
 import gleam/list
@@ -29,8 +30,23 @@ pub type Gap {
   /// 1: item 74063 holds a Proxy effect and the server started no child cast inside the reply
   /// window.
   NoChildCast
+  /// 6: six items (61514, 61735, 85543, 86550, 90286 and 91771) use a spell whose Proxy rows each
+  /// sit behind a prerequisite of type 115 (Spell4 83602, 83566 or 87369), a type the server
+  /// reads for no character, and the server started no child cast inside the reply window. A
+  /// missing prerequisite rule, not a question about the bot's character.
+  NoChildCastBehindUnreadGate
+  /// 5: five items (85663, 86549, 90291, 91768 and 91964) use a spell whose Proxy rows each sit
+  /// behind a prerequisite of type 71, the caster's or the target's vital percent (Spell4 83563
+  /// or 83609), and the server started no child cast inside the reply window. Open question:
+  /// whether each gate fails for the bot's character, which the sweep does not read.
+  NoChildCastBehindGate
   /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
   NotInBag
+  /// 1: item 26828, "Test Laser Pickaxe", has a gathering tool's spell and no equip slot
+  /// (Item2.equippedSlotFlags 0). The sweep uses it from a bag, and the server drops a gathering
+  /// tool's use from outside the tool slot, so no answer comes. A player's tool is equippable,
+  /// and the client's use of one that is not worn sends a move and no use (`0x140399de0`).
+  ToolOutOfSlot
 }
 
 /// What the sweep says of one answer.
@@ -50,25 +66,28 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 1402),
+  #(NotBuilt, 1200),
   #(NotBuiltBehind(first: 17), 72),
-  #(NotBuiltBehind(first: 151), 270),
+  #(NotBuiltBehind(first: 151), 261),
   #(NotBuiltBehind(first: 281), 18),
-  #(NotBuiltBehind(first: 28), 50),
+  #(NotBuiltBehind(first: 28), 49),
   #(OutOfRange, 11),
   #(NoGroundPicked, 1),
-  #(OtherTargetGroup, 18),
+  #(OtherTargetGroup, 19),
   #(SchematicTaught, 1),
   #(NotInBag, 1),
+  #(ToolOutOfSlot, 1),
   #(NoChildCast, 1),
+  #(NoChildCastBehindUnreadGate, 6),
+  #(NoChildCastBehindGate, 5),
 ]
 
 /// The number of "no target" answers of each class in the run.
 pub const hidden_counts: List(#(Hidden, Int)) = [
-  #(LostBuff, 316),
+  #(LostBuff, 338),
   #(LostSchematic, 245),
   #(NoEffectRows, 119),
-  #(OtherEffects, 4),
+  #(OtherEffects, 7),
 ]
 
 /// The count of a class of gap in the run (0 for a class not counted).
@@ -78,9 +97,9 @@ pub fn gap_count(gap gap: Gap) -> Int {
 
 /// Of the "no target" answers, the items the use removed (the sweep's `Removed` item) and the items
 /// it left in the bag (`Kept`: Item2.maxCharges 0).
-pub const hidden_consumed = 676
+pub const hidden_consumed = 679
 
-pub const hidden_kept = 8
+pub const hidden_kept = 30
 
 /// The number of "no target" answers in the run, of every class.
 pub fn hidden_total() -> Int {
@@ -139,9 +158,10 @@ pub fn agreement(
     Used(cast: spell_answer.Refused(result:), ..) ->
       refused(row:, refusals:, result:)
     Used(cast: spell_answer.NoAnswer, ..) ->
-      Differs(why: "no answer came to the use")
-    Used(cast: spell_answer.NotPressable, ..) ->
-      Differs(why: "the use was not sent")
+      case list.contains(unworn_tools, row.item2_id) {
+        True -> Gap(gap: ToolOutOfSlot)
+        False -> Differs(why: "no answer came to the use")
+      }
     Used(..) ->
       case certain(refusals:) {
         [] -> Agrees
@@ -211,9 +231,6 @@ fn other(
 /// (`support.slot` offsets it 12 yards in x).
 pub const distance = 12.0
 
-/// The effectType of a Proxy effect: it gives a buff the use's answer does not show.
-const proxy_effect = 26
-
 /// The effectType of a GiveSchematic effect.
 const schematic_effect = 38
 
@@ -226,7 +243,7 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
         [] -> NoEffectRows
         types ->
           case
-            list.contains(types, proxy_effect),
+            list.contains(types, expect.proxy_effect),
             list.contains(types, schematic_effect)
           {
             True, _ -> LostBuff
@@ -244,11 +261,17 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
 /// not; counted as `NoChildCast`.
 const no_child_items = [74_063]
 
+/// The gathering tool the sweep can only use from a bag, counted as `ToolOutOfSlot`.
+const unworn_tools = [26_828]
+
 /// Where what a "no target" use gave stands to the rows of its spell: a Proxy effect (26) gives
 /// a child cast, a GiveSchematic effect (38) teaches a recipe, and a use whose rows hold neither
 /// gives nothing. A buff or recipe the rows do not hold, or one the rows hold and the use did not
-/// give, differs; the Proxy of an item in `no_child_items` with no child cast is the counted exception. The rows
-/// name the effect, not the schematic, so which recipe is not held to them.
+/// give, differs. A Proxy with no child cast is a counted gap in two cases: the Proxy of an item
+/// in `no_child_items`, and a Proxy whose rows each sit behind an apply prerequisite
+/// (`NoChildCastBehindUnreadGate` when one of the gates' condition types is a type the server
+/// does not read, else `NoChildCastBehindGate`). The rows name the effect, not the schematic, so
+/// which recipe is not held to them.
 pub fn gave_agreement(
   row row: Expected,
   answer answer: Answer,
@@ -256,15 +279,27 @@ pub fn gave_agreement(
 ) -> Agreement {
   case answer {
     Used(cast: spell_answer.NoTargetInReach, ..) -> {
-      let wants_buff = list.contains(row.effect_types, proxy_effect)
+      let wants_buff = list.contains(row.effect_types, expect.proxy_effect)
       let wants_schematic = list.contains(row.effect_types, schematic_effect)
       let excepted = list.contains(no_child_items, row.item2_id)
       case wants_buff, gave.buffs, wants_schematic, gave.schematics {
         True, [], _, _ if excepted -> Gap(gap: NoChildCast)
         True, [], _, _ ->
-          Differs(
-            why: "the spell has a Proxy effect (26) and the server started no child cast",
-          )
+          case row.proxy_gate_types {
+            Some(types) ->
+              case
+                list.all(types, fn(type_id) {
+                  game_prerequisite.is_read(type_id:)
+                })
+              {
+                True -> Gap(gap: NoChildCastBehindGate)
+                False -> Gap(gap: NoChildCastBehindUnreadGate)
+              }
+            None ->
+              Differs(
+                why: "the spell has a Proxy effect (26) and the server started no child cast",
+              )
+          }
         _, _, True, [] ->
           Differs(
             why: "the spell has a GiveSchematic effect (38) and the server taught no recipe",

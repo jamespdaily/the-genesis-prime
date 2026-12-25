@@ -14,10 +14,13 @@ import genesis_prime/data/message/item_charges_changed.{ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/data/message/item_removed.{ItemRemoved}
 import genesis_prime/data/message/shared_item.{SharedItem}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_refund
+import genesis_prime/shared/item/sent_words
+import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// The kind of a refund entry that is an amount a in the currency type b (`0x140569d30.refund`).
@@ -32,24 +35,47 @@ pub const consume_charge = 1
 /// "You receive" toast.
 pub const salvage = 5
 
+/// The reason of the frames that tell an item given by an account: 10 Script
+/// (`Item.CodeEnumItemUpdateReason`). A marked guess for a daily login claim and a take of the
+/// account inventory; the client's list of reasons has none for either.
+pub const script = 10
+
+/// The reason of the frames that tell the items a swap gave and got: 23 Trade
+/// (`Item.CodeEnumItemUpdateReason`).
+pub const trade = 23
+
 /// The reason of the frames that tell the materials a craft took and the item it made: 17
 /// Crafting (`Item.CodeEnumItemUpdateReason`).
 pub const crafting = 17
 
-/// 0x111 for a stored item, added for `reason`: its every stored word goes to the frame
-/// (see `item_added_frame`), and its time left is its moment less `now_unix_ms`.
+/// The reason of the frames that tell an item sent in a mail or taken from one: 20 Mail
+/// (`Item.CodeEnumItemUpdateReason`).
+pub const mail = 20
+
+/// 0x111 for a stored item, added for `reason`, with its stored words (see
+/// `item_added_frame`), the random-stat and rune slot words as `sent_words.of` gives them,
+/// and as its time left its moment less `now_unix_ms`.
 pub fn held_item_frame(
+  tables tables: table_store.Tables,
   item item: store.HeldItem,
   now_unix_ms now_unix_ms: Int,
   reason reason: Int,
 ) -> Frame {
+  let sent =
+    sent_words.of(
+      tables:,
+      item2_id: item.item2_id,
+      item_guid: item.item_guid,
+      random_stats: item.words.random_stats,
+    )
   item_added_frame(
     item_guid: item.item_guid,
     item_id: item.item2_id.value,
     location: item.location,
     bag_index: item.bag_index,
     stack_count: item.stack_count,
-    random_stats: item.words.random_stats,
+    random_stats: sent.random_stats,
+    rune_slots: sent.rune_slots,
     charges: item.words.charges,
     item_flags: item.words.item_flags,
     time_left_ms: item_expiry.time_left_ms(
@@ -62,7 +88,8 @@ pub fn held_item_frame(
 }
 
 /// 0x111 for an item the character holds, with full durability, added for `reason`,
-/// carrying the item's random-stat word as stored (`opcode.0x111.shared_item_random_stats`),
+/// carrying the item's random-stat word (`opcode.0x111.shared_item_random_stats`) and rune
+/// slot word (`opcode.0x111.rune_words`; both 0 for an ability),
 /// the charges it has left (`opcode.0x111.charges`; 0 for an ability, which has none) and
 /// its flags byte (`opcode.0x111.shared_item_unnamed`; 0 for an ability) and the milliseconds
 /// it has left to run out (`opcode.0x111.time_left`; 0 for an item that does not, and for an
@@ -75,6 +102,7 @@ pub fn item_added_frame(
   bag_index bag_index: Int,
   stack_count stack_count: Int,
   random_stats random_stats: Int,
+  rune_slots rune_slots: Int,
   charges charges: Int,
   item_flags item_flags: Int,
   time_left_ms time_left_ms: Int,
@@ -102,7 +130,7 @@ pub fn item_added_frame(
           stack_count:,
           charges:,
           random_stats:,
-          rune_slots: 0,
+          rune_slots:,
           field_10: 0,
           durability: float32.to_bits(1.0),
           dye_channels: 0,
@@ -141,6 +169,52 @@ pub fn count_changed_frame(
       item_count_changed.encode,
     )
   Frame(message_id: item_count_changed.message_id, body:)
+}
+
+/// The frames of a placement the store saved, for `reason`: the 0x111 of each stack made, then
+/// the 0x17F of each stack that grew.
+pub fn placed_frames(
+  tables tables: table_store.Tables,
+  made made: List(store.HeldItem),
+  grow grow: List(store.StackGrowth),
+  now_unix_ms now_unix_ms: Int,
+  reason reason: Int,
+) -> List(Frame) {
+  list.append(
+    list.map(made, fn(stack) {
+      held_item_frame(tables:, item: stack, now_unix_ms:, reason:)
+    }),
+    list.map(grow, fn(growth) {
+      count_changed_frame(
+        guid: growth.item_guid,
+        count: growth.new_count,
+        reason:,
+      )
+    }),
+  )
+}
+
+/// The frames of a saved write that grows before it makes: the 0x17F of each stack that grew,
+/// then the 0x111 of each made.
+pub fn grown_then_made_frames(
+  tables tables: table_store.Tables,
+  grow grow: List(store.StackGrowth),
+  made made: List(store.HeldItem),
+  now_unix_ms now_unix_ms: Int,
+  reason reason: Int,
+) -> List(Frame) {
+  list.append(
+    list.map(grow, fn(growth) {
+      count_changed_frame(
+        guid: growth.item_guid,
+        count: growth.new_count,
+        reason:,
+      )
+    }),
+    list.map(made, fn(stack) {
+      held_item_frame(tables:, item: stack, now_unix_ms:, reason:)
+    }),
+  )
 }
 
 /// The 0xCA that gives a held item's charges their new count (`opcode.0xca`); the client

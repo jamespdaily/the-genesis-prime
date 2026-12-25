@@ -262,6 +262,7 @@ pub fn union_proxy_starts_its_child_on_the_caster_and_on_each_struck_unit_test()
             spell_plan.Proxy(..proxy, gains: lender.gains)
           spell_plan.OnCaster
           | spell_plan.OnPrimaryTarget
+          | spell_plan.OnEachOtherStruck
           | spell_plan.OnEachAlly -> proxy
         }
       },
@@ -385,7 +386,7 @@ fn heals_of(
 ) -> List(#(Int, Int)) {
   list.filter_map(starts, fn(start) {
     case start.2 {
-      cast_state.Heal(vital: effect_kind.Health, amount:) -> {
+      cast_state.Heal(vital: effect_kind.Health, amount:, ..) -> {
         assert amount > 0 as "a heal gives at least a point"
         Ok(#(start.0, start.1))
       }

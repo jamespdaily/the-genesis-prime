@@ -172,7 +172,9 @@ fn invites_to(
       FromStore(
         store.ForFriendships(answer: store.CharacterFound(
           character_id: store.character_id(target),
+          account_id: store.AccountId(8),
           name:,
+          faction_id: 166,
         )),
       ),
     ),
@@ -427,7 +429,9 @@ fn marks_the_sender(
         FromStore(
           store.ForFriendships(answer: store.CharacterFound(
             character_id: store.character_id(42),
+            account_id: store.AccountId(8),
             name: "Ab Cd",
+            faction_id: 166,
           )),
         ),
       ),

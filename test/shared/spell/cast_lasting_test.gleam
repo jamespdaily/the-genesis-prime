@@ -31,7 +31,9 @@ import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
-import genesis_prime/shared/spell/lasting.{LastingRow, LifeOnly, Listed, Stack}
+import genesis_prime/shared/spell/lasting.{
+  LastingRow, LifeOnly, Listed, PerCaster, Stack,
+}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
@@ -602,7 +604,7 @@ fn stacked(
         lasts: lasts.UntilRemoved,
       ),
     ]),
-    stack: Stack(group_id: group, cap:),
+    stack: Stack(group_id: group, cap:, kind: PerCaster, priority: 100),
   )
 }
 
@@ -1316,6 +1318,7 @@ pub fn a_go_keeps_each_effect_with_its_kind_and_effect_id_on_the_node_test() -> 
                   health: 40,
                   overheal: 0,
                 ),
+                critical: False,
               )),
             ),
           ],
@@ -1809,7 +1812,7 @@ pub fn the_caster_tells_each_creature_what_its_casts_hold_on_it_test() -> Nil {
     )
   let three_cast = support.pressed_id(effects: three_effects)
   // A go gives each node the count 1, and a push off emits a stack off only for a node whose
-  // count is higher (`lasting.pushed_off`), so no cast reaches a count of 2 today: the node
+  // count is higher (`lasting.own_pushed_off`), so no cast reaches a count of 2 today: the node
   // is built by hand, and the row holds the compare's reaction to a count change, which no
   // real cast path exercises.
   let stacked_twice =
@@ -2322,6 +2325,7 @@ pub fn nullifiers_field_cast_finishes_at_its_spell_duration_with_the_0x7fe_alone
         counted_with: cast_state.WithNothing,
         from: option.None,
         fired: False,
+        placed: option.None,
       ),
       after_ms: 2000,
     )

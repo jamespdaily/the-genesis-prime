@@ -1,4 +1,4 @@
-//// The report a failed real-start test prints of a node that ended before the line it
+//// The report a failed boot test prints of a node that ended before the line it
 //// waited for (`root/unreached_report`). Expected values are the report's own words,
 //// which no client fact fixes: it is a diagnostic for a reader, so each test pins what
 //// a reader needs to find the cause: the status, the quoted text, the last quest step,

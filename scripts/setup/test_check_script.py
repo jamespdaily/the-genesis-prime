@@ -31,8 +31,10 @@ the real toolchain, the real database or the real client:
   `gleam ...` only for what compiles; a test run given `--json-report PATH` is logged with the
   path as `REPORT` (the real path is in $PLANT_LOG.report_path), and the stub copies to it the report
   planted for it in $PLANT_LOG.report.workers (the run with workers), $PLANT_LOG.report.serial (the
-  run of the tag serial) or $PLANT_LOG.report.TAG (any other tag), in unitest's own layout, and writes
-  none when no file is planted; PLANT_DIES_BEFORE_REPORT makes such a run exit 1 after it listed its
+  run of the tag serial), $PLANT_LOG.report.TAG (any other tag) or $PLANT_LOG.report.rerun (a run of
+  tests named again with one worker), in unitest's own layout, and writes
+  none when no file is planted; a run given GENESIS_TEST_TIME_FILE appends to it what is planted in
+  $PLANT_LOG.times.NAME, NAME as the report's; PLANT_DIES_BEFORE_REPORT makes such a run exit 1 after it listed its
   tests, with no report; every test run prints unitest's `N passed` line
   (N is PLANT_PASSED_FIRST for the run with no tag, PLANT_PASSED_SERIAL for the serial run,
   PLANT_PASSED_GAPS for the run of the tag gaps, PLANT_PASSED_CODE_RULE for the tag code_rule,
@@ -81,6 +83,7 @@ from test_check_workflow import legs as workflow_legs
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 CHECK = REPOSITORY / "check"
+NIGHTLY = REPOSITORY / ".github" / "workflows" / "nightly.yml"
 SCRIPTS = Path(".claude") / "skills" / "decoding-the-client" / "scripts"
 LIVE_SCRIPTS = Path(".claude") / "skills" / "playing-live" / "scripts"
 PYTHON = shutil.which("python3.13")
@@ -131,9 +134,21 @@ for argument in "$@"; do
 done
 [ -z "$limit" ] || echo "$as $args limit=$limit" >>"$PLANT_LOG.limit"
 echo "$as $args" >>"$PLANT_LOG"
-echo "$as $args GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_START=$GENESIS_TEST_SKIP_REAL_START GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=$GENESIS_TEST_SKIP_BOT_MEASURE_EXILE GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=$GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP" >>"$PLANT_LOG.environment"
+# The run's name, which is the suffix of what is planted for it: "rerun" for a run of tests named
+# again with one worker, else "serial", its tag, or "workers" for the run with no tag.
+case "$*" in
+  *"--workers 1 "*"--test "*) name=rerun ;;
+  *"--tag serial"*) name=serial ;;
+  *"--tag "*)
+    name="$*"
+    name=$(echo "${name##*--tag }" | cut -d' ' -f1)
+    ;;
+  *) name=workers ;;
+esac
+echo "$as $args GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_PROCESS=$GENESIS_TEST_SKIP_REAL_PROCESS GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=$GENESIS_TEST_SKIP_BOT_MEASURE_EXILE GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=$GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP GENESIS_TEST_SKIP_QUEST_WALK=$GENESIS_TEST_SKIP_QUEST_WALK" >>"$PLANT_LOG.environment"
 echo "$as $args shard=$GENESIS_TEST_SHARD" >>"$PLANT_LOG.shard"
 [ -z "$DATABASE_URL" ] || echo "$as $args url=$DATABASE_URL" >>"$PLANT_LOG.url"
+[ -z "$GENESIS_WHOLE_DATA" ] || echo "$as $args GENESIS_WHOLE_DATA=$GENESIS_WHOLE_DATA" >>"$PLANT_LOG.whole_data"
 if [ -n "$PLANT_RENDEZVOUS" ]; then
   rendezvous="$PLANT_LOG.rendezvous"
   mkdir -p "$rendezvous"
@@ -155,12 +170,13 @@ if [ -n "$PLANT_RENDEZVOUS" ]; then
     "run -m tools/table_generator check") touch "$rendezvous/table_generator" ;;
     "run -m squirrel check") touch "$rendezvous/squirrel" ;;
     "test -- --tag world_data") touch "$rendezvous/world_data" ;;
-    "test -- --tag real_start") touch "$rendezvous/real_start" ;;
+    "test -- --tag real_process "*) touch "$rendezvous/real_process" ;;
     "test -- --tag real_tables") touch "$rendezvous/real_tables" ;;
     "test -- --tag spell_sweep") touch "$rendezvous/spell_sweep" ;;
     "test -- --tag vendor_sweep") touch "$rendezvous/vendor_sweep" ;;
     "test -- --tag item_sweep") touch "$rendezvous/item_sweep" ;;
-    "test -- --workers "*) await glinter table_generator squirrel world_data real_start real_tables spell_sweep vendor_sweep item_sweep ;;
+    "test -- --tag quest_walk") touch "$rendezvous/quest_walk" ;;
+    "test -- --workers "*) await glinter table_generator squirrel world_data real_process real_tables spell_sweep vendor_sweep item_sweep quest_walk ;;
   esac
 fi
 case "$1" in
@@ -212,6 +228,7 @@ if [ "$1" = test ]; then
     *"--tag spell_sweep"*) echo "dots.spell_sweep table	planted row" ;;
     *"--tag vendor_sweep"*) echo "dots.vendor_sweep table	planted row" ;;
     *"--tag item_sweep"*) echo "dots.item_sweep table	planted row" ;;
+    *"--tag quest_walk"*) echo "dots.quest_walk table	planted row" ;;
   esac
   case "$*" in
     *"--tag serial"*) echo "Seed: 222" ;;
@@ -226,9 +243,11 @@ if [ "$1" = test ]; then
     *"--tag code_rule"*) passed=${PLANT_PASSED_CODE_RULE:-1} ;;
     *"--tag registry"*) passed=${PLANT_PASSED_REGISTRY:-1} ;;
     *"--tag bot_measure"*) passed=${PLANT_PASSED_BOT_MEASURE:-1} ;;
+    *"--tag real_process"*) passed=${PLANT_PASSED_REAL_PROCESS:-1} ;;
     *"--tag"*) passed=1 ;;
     *) passed=${PLANT_PASSED_FIRST:-12} ;;
   esac
+  [ "$name" != rerun ] || passed=1
   if [ "$passed" = 0 ]; then
     echo "0 passed, no failures, 4 skipped"
   else
@@ -247,6 +266,7 @@ if [ "$1" = test ]; then
       peak=$(printenv "PLANT_${tag}_LITERAL_PEAK" || echo "$peak")
       ;;
   esac
+  [ "$name" != rerun ] || peak="${PLANT_RERUN_LITERAL_PEAK:-$peak}"
   if [ -n "$GENESIS_LITERAL_PEAK_FILE" ] && [ "$peak" != none ]; then
     echo "$peak" >"$GENESIS_LITERAL_PEAK_FILE"
   fi
@@ -263,18 +283,16 @@ if [ "$1" = test ] && [ -n "$PLANT_LISTED_TESTS" ] && [ -n "$GENESIS_TEST_PROGRE
   printf 'start 1.1 %%s planted_test:one_that_ended_test\nend 1.1\n' $((now - 7)) >>"$GENESIS_TEST_PROGRESS_FILE"
   [ "$PLANT_LISTED_TESTS" = ended ] || printf 'start 1.2 %%s planted_test:one_that_hung_test\n' $((now - 5)) >>"$GENESIS_TEST_PROGRESS_FILE"
 fi
+# The own times planted for a run go to the file it is given (GENESIS_TEST_TIME_FILE), as
+# test/tools/owned_test.gleam writes them.
+if [ "$1" = test ] && [ -n "$GENESIS_TEST_TIME_FILE" ] && [ -f "$PLANT_LOG.times.$name" ]; then
+  cat "$PLANT_LOG.times.$name" >>"$GENESIS_TEST_TIME_FILE"
+fi
 # A run given --json-report PATH writes the report planted for it, as unitest writes its report
 # when the run ends; PLANT_DIES_BEFORE_REPORT: the run ends with status 1 and writes none.
 if [ "$1" = test ] && [ -n "$report" ]; then
   [ -n "$PLANT_DIES_BEFORE_REPORT" ] && exit 1
-  case "$*" in
-    *"--tag serial"*) planted="$PLANT_LOG.report.serial" ;;
-    *"--tag "*)
-      arguments="$*"
-      planted="$PLANT_LOG.report.$(echo "${arguments##*--tag }" | cut -d' ' -f1)"
-      ;;
-    *) planted="$PLANT_LOG.report.workers" ;;
-  esac
+  planted="$PLANT_LOG.report.$name"
   [ -f "$planted" ] && cp "$planted" "$report"
 fi
 # PLANT_GLEAM_TEST_ABORTS: the run dies by that signal (ABRT, as the VM does when it aborts; KILL, as the kernel does
@@ -528,7 +546,8 @@ class PlantedCheckCase(unittest.TestCase):
         command line of each start of the built code, as the erl stub saw it, `shard` the
         GENESIS_TEST_SHARD each command was given, `report_path` the path each run was given
         for its report, `limit` each command a part's own `--timeout`
-        (other than 60000) was given, and `url` the DATABASE_URL of each command that had one."""
+        (other than 60000) was given, `url` the DATABASE_URL of each command that had one, and
+        `whole_data` each command given the whole-data switch."""
         path = Path(str(self.log) + "." + suffix)
         return path.read_text() if path.exists() else ""
 
@@ -565,6 +584,7 @@ class Run:
     url: str
     report_paths: str
     limits: str
+    whole_data: str
 
     @property
     def output(self) -> str:
@@ -602,7 +622,7 @@ def shared_run(key: str, *arguments: str, client: bool = False, prepare=None, ha
             done, case.commands(), case.side_log("environment"), case.side_log("peak"), case.side_log("erl"), took,
             case.marker.exists(), seconds, left,
             case.side_log("shard"), case.side_log("url"), case.side_log("report_path"),
-            case.side_log("limit"),
+            case.side_log("limit"), case.side_log("whole_data"),
         )
     finally:
         if seconds:
@@ -697,6 +717,25 @@ class BudgetTest(unittest.TestCase):
             with self.subTest(check=name):
                 run = shared_run(name, *args)
                 self.assertRegex(run.output, r"(?m)^check passed.*, budget %ds$" % budget)
+
+    def test_the_budget_numbers_of_the_header_are_the_ones_the_script_sets(self):
+        header = header_text().replace("\n#", "")
+        script = CHECK.read_text()
+        assigned = {}
+        for name in ("budget", "fast_budget"):
+            found = re.findall(r"(?m)^%s=\$\{GENESIS_CHECK_\w+:-(\d+)\}$" % name, script)
+            self.assertEqual(len(found), 1, name)
+            assigned[name] = int(found[0])
+        caps = re.findall(r"(?m)^wall_cap=\$\{GENESIS_CHECK_WALL_CAP_SECONDS:-\$\(\((\d+) \* budget\)\)\}$", script)
+        self.assertEqual(len(caps), 1)
+        times = int(caps[0])
+        self.assertEqual(re.findall(r"GENESIS_CHECK_BUDGET_SECONDS \(default (\d+);", header), [str(assigned["budget"])])
+        self.assertEqual(re.findall(r"so the budget (\d+) s", header), [str(assigned["fast_budget"])])
+        self.assertEqual(
+            re.findall(r"cap is (\d+) times the budget, (\d+) s for the full check and (\d+) s for \./check fast", header),
+            [(str(times), str(times * assigned["budget"]), str(times * assigned["fast_budget"]))],
+        )
+        self.assertEqual((self.FULL_BUDGET, self.FAST_BUDGET), (assigned["budget"], assigned["fast_budget"]))
 
     def assert_passed_with_the_warning(self, run: Run, budget: int) -> None:
         output = run.output
@@ -906,7 +945,7 @@ class HungPartTest(unittest.TestCase):
         """The check failed, and the gleam-test part's line says it hung. (The summary
         line also names the literal-area part, which never started: it follows the tests.)"""
         self.assertNotEqual(run.done.returncode, 0, run.output)
-        self.assertRegex(failed_line(self, run.output), r"gleam-test, bot-measure-exile, bot-measure-dominion hung, still running at three times its budget of %ds" % self.BUDGET)
+        self.assertRegex(failed_line(self, run.output), r"gleam-test, real-process, bot-measure-exile, bot-measure-dominion hung, still running at three times its budget of %ds" % self.BUDGET)
         part_line = next(line for line in run.output.splitlines() if line.strip().startswith("gleam-test "))
         self.assertRegex(part_line, r"FAILED\s+hung")
         self.assertEqual(run.left_running, [], "the planted sleep is still running")
@@ -918,9 +957,9 @@ class HungPartTest(unittest.TestCase):
         run = self.hung_test_run("hung")
         self.assert_test_run_hung(run)
         lines = self.still_running_lines(run)
-        # Every run of tests hangs: the first run of gleam-test and each bot-measure part's run
-        # name the unfinished test, and only it.
-        self.assertEqual(len(lines), 3, "only the unfinished test is named, once for each hung part:\n" + run.output)
+        # Every run of tests hangs: the first run of gleam-test, the real-process part's run and
+        # each bot-measure part's run name the unfinished test, and only it.
+        self.assertEqual(len(lines), 4, "only the unfinished test is named, once for each hung part:\n" + run.output)
         for line in lines:
             # The planted test began 5 seconds before the run's own list was read, and the
             # check reads it when the hang stops it, 6 seconds into the run or later.
@@ -932,12 +971,12 @@ class HungPartTest(unittest.TestCase):
     def test_a_test_run_that_hangs_with_every_listed_test_ended_says_it_hung_outside_a_test(self):
         run = self.hung_test_run("ended")
         self.assert_test_run_hung(run)
-        self.assertEqual(self.still_running_lines(run), ["still running: no test was running: the run hung outside a test"] * 3)
+        self.assertEqual(self.still_running_lines(run), ["still running: no test was running: the run hung outside a test"] * 4)
 
     def test_a_test_run_that_hangs_before_listing_a_test_says_none_had_started(self):
         run = self.hung_test_run(None)
         self.assert_test_run_hung(run)
-        self.assertEqual(self.still_running_lines(run), ["still running: no test had started"] * 3)
+        self.assertEqual(self.still_running_lines(run), ["still running: no test had started"] * 4)
 
     def test_a_part_that_is_not_a_test_run_is_named_without_tests(self):
         self.assertEqual(self.still_running_lines(self.part_and_drop()), [])
@@ -1047,8 +1086,8 @@ class ClientSuiteTest(unittest.TestCase):
         run = shared_run("tokens-on", client=True)
         self.assertEqual(run.done.returncode, 0, run.output)
         runs = [line for line in run.environment.splitlines() if line.startswith("built test")]
-        self.assertIn("built test -- --tag client_rows --json-report REPORT GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP=", runs)
-        self.assertIn("GENESIS_TEST_SKIP_CLIENT_ROWS=1", next(line for line in runs if "--workers" in line))
+        self.assertIn("built test -- --tag client_rows --json-report REPORT GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=", runs)
+        self.assertIn("GENESIS_TEST_SKIP_CLIENT_ROWS=1", next(line for line in runs if line.startswith(FIRST_RUN)))
 
     def test_without_the_client_the_client_rows_test_never_starts(self):
         run = shared_run("full")
@@ -1415,7 +1454,7 @@ def scope_line(output: str) -> str:
 
 # The full check's parts, in the order ./check prints them after branch-current.
 EVERY_PART = [
-    "format", "gleam-build", "glinter", "generated-tables", "gleam-test", "real-start", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "real-tables", "world-data", "literal-area",
+    "format", "gleam-build", "glinter", "generated-tables", "gleam-test", "real-process", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data", "literal-area",
     "migrations", "squirrel", "client-suite", "fact-checker",
 ]
 QUICK_PARTS = ["format", "fact-checker", "gleam-build", "glinter"]
@@ -1885,13 +1924,13 @@ class SerialTestsTest(unittest.TestCase):
 
     def test_the_full_check_runs_the_serial_tests_in_a_second_run_one_at_a_time(self):
         suites = [c for c in shared_run("full").commands if c.startswith("built test")]
-        self.assertEqual(sorted(suites), sorted([FIRST_RUN, SERIAL_RUN, *BOT_MEASURE_RUNS]))
+        self.assertEqual(sorted(suites), sorted([FIRST_RUN, SERIAL_RUN, REAL_PROCESS_RUN, *BOT_MEASURE_RUNS]))
         self.assertLess(suites.index(FIRST_RUN), suites.index(SERIAL_RUN), "the serial run follows the first")
 
     def test_the_run_of_the_other_tests_skips_the_serial_ones(self):
-        runs = [line for line in shared_run("full").environment.splitlines() if line.startswith("built test") and not any(run in line for run in BOT_MEASURE_RUNS)]
-        self.assertEqual(runs[0], "%s GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1" % FIRST_RUN)
-        self.assertEqual(runs[1], "%s GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP=" % SERIAL_RUN)
+        runs = [line for line in shared_run("full").environment.splitlines() if line.startswith("built test") and not any(run in line for run in [REAL_PROCESS_RUN, *BOT_MEASURE_RUNS])]
+        self.assertEqual(runs[0], "%s GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_PROCESS=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1" % FIRST_RUN)
+        self.assertEqual(runs[1], "%s GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=" % SERIAL_RUN)
 
     def test_a_failure_in_the_serial_run_fails_the_gleam_test_part(self):
         def plant(case):
@@ -2040,7 +2079,7 @@ class LiteralAreaTest(unittest.TestCase):
         peak_log = [line for line in run.peak.splitlines() if line.startswith("built test")]
         self.assertEqual(
             sorted(peak_log),
-            sorted(["%s peak_file=given" % FIRST_RUN, "%s peak_file=" % SERIAL_RUN, *["%s peak_file=" % run for run in BOT_MEASURE_RUNS]]),
+            sorted(["%s peak_file=given" % FIRST_RUN, *["%s peak_file=" % run for run in (SERIAL_RUN, REAL_PROCESS_RUN, *BOT_MEASURE_RUNS)]]),
         )
 
     def part_at(self, part: str, test_run_peak: int, part_peak) -> Run:
@@ -2091,7 +2130,7 @@ class LiteralAreaTest(unittest.TestCase):
         run = shared_run("world-data-on", client=True, **WORLD_DATA)
         peak_log = sorted(line for line in run.peak.splitlines() if line.startswith("built test"))
         self.assertEqual(peak_log, sorted(
-            ["%s peak_file=given" % FIRST_RUN, "%s peak_file=" % SERIAL_RUN, *["%s peak_file=" % run for run in BOT_MEASURE_RUNS],
+            ["%s peak_file=given" % FIRST_RUN, "%s peak_file=" % SERIAL_RUN, *["%s peak_file=" % run for run in (REAL_PROCESS_RUN, *BOT_MEASURE_RUNS)],
              tag_run("client_rows") + " peak_file="]
             + ["%s peak_file=%s" % (tag_run(tag), "given" if part in parts_with_a_peak() else "")
                for part, tag in tagged_parts()]))
@@ -2124,11 +2163,15 @@ def test_run_report_paths(run):
 
 # The tags of the parts with a limit of its own (a row of part_limits in check): each such part's
 # run is given a report file, which the stub shows as REPORT.
-LIMITED_TAGS = ["bot_measure_exile", "bot_measure_dominion", "client_rows", "vendor_sweep", "world_data"]
+LIMITED_TAGS = ["bot_measure_exile", "bot_measure_dominion", "client_rows", "vendor_sweep", "quest_walk", "world_data"]
+
+
+# The real-process part's one run: its tag, two tests at once, with a report though it has no limit.
+REAL_PROCESS_RUN = "built test -- --tag real_process --workers 2 --json-report REPORT --no-color --timeout 60000"
 
 
 def tag_run(tag):
-    """The command of the part that runs the tag alone, with its report when its part has a limit."""
+    """The command of the part that runs the tag alone, with its report when its part has one."""
     return "built test -- --tag " + tag + (" --json-report REPORT" if tag in LIMITED_TAGS else "")
 
 
@@ -2184,7 +2227,7 @@ class ParallelPartsTest(unittest.TestCase):
 
         run = shared_run("build-fails-all", prepare=plant)
         self.assertNotIn("built run -m squirrel check", run.commands)
-        for part in ("glinter", "generated-tables", "gleam-test", "real-start", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "real-tables", "world-data", "literal-area", "squirrel"):
+        for part in ("glinter", "generated-tables", "gleam-test", "real-process", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data", "literal-area", "squirrel"):
             with self.subTest(part=part):
                 self.assertRegex(run.output, r"(?m)^  %s +skipped \(a part it needs failed: gleam-build\)" % part)
 
@@ -2221,11 +2264,12 @@ class BuiltCodeTest(unittest.TestCase):
                 SERIAL_RUN,
                 *BOT_MEASURE_RUNS,
                 tag_run("client_rows"),
-                "built test -- --tag real_start",
+                REAL_PROCESS_RUN,
                 tag_run("real_tables"),
                 "built test -- --tag spell_sweep",
                 tag_run("vendor_sweep"),
                 "built test -- --tag item_sweep",
+                tag_run("quest_walk"),
                 tag_run("world_data"),
             ]))
 
@@ -2360,7 +2404,7 @@ class TaggedPartTest(unittest.TestCase):
         run = shared_run("world-data-on", client=True, **WORLD_DATA)
         runs = [line.split(" GENESIS_TEST_SKIP_SERIAL")[0] for line in run.environment.splitlines() if line.startswith("built test")]
         self.assertEqual(sorted(runs), sorted(
-            [FIRST_RUN, SERIAL_RUN, *BOT_MEASURE_RUNS, tag_run("client_rows")] + [tag_run(tag) for _, tag in tagged_parts()]))
+            [FIRST_RUN, SERIAL_RUN, REAL_PROCESS_RUN, *BOT_MEASURE_RUNS, tag_run("client_rows")] + [tag_run(tag) for _, tag in tagged_parts()]))
         self.assertEqual(
             {line.rpartition(" shard=")[2] for line in run.shard.splitlines() if line.startswith("built test")}, {""},
             "no run of the full check is given a shard")
@@ -2401,7 +2445,7 @@ class TaggedPartTest(unittest.TestCase):
         self.assertEqual(refused.commands, [])
 
     def test_the_summary_shows_the_lines_a_sweep_part_printed_though_the_part_passed(self):
-        for part in ("spell-sweep", "vendor-sweep", "item-sweep"):
+        for part in ("spell-sweep", "vendor-sweep", "item-sweep", "quest-walk"):
             with self.subTest(part=part):
                 prefix = part.replace("-", "_")
                 run = part_run_of((part,), True)
@@ -2416,13 +2460,27 @@ class TaggedPartTest(unittest.TestCase):
         self.assertIn("\nitem_sweep table\tplanted row\n", run.output, "the summary shows the table the sweep's test printed")
         part_runs = [line for line in run.environment.splitlines() if line.startswith("built test -- --tag item_sweep")]
         self.assertEqual(len(part_runs), 1, run.environment)
-        self.assertIn("GENESIS_TEST_SKIP_ITEM_SWEEP= ", part_runs[0] + " ", "the part's own run does not skip its tag")
+        self.assertIn("GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK= ", part_runs[0] + " ", "the part's own run does not skip its tag")
         first = part_run_of(("gleam-test", "1/3"), False)
         first_runs = [line for line in first.environment.splitlines() if line.startswith("built test") and "GENESIS_TEST_SKIP_SERIAL=1" in line]
         self.assertTrue(first_runs, first.environment)
-        self.assertIn("GENESIS_TEST_SKIP_ITEM_SWEEP=1", first_runs[0], "the first run of the gleam-test part skips the item sweep's tests")
+        self.assertIn("GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1", first_runs[0], "the first run of the gleam-test part skips the item sweep's tests")
         no_client = part_run_of(("item-sweep",), False)
         self.assertNotIn("item_sweep table", no_client.output, "a part that did not run shows no line")
+
+    def test_the_quest_walk_part_runs_with_its_skip_variable_and_log_block(self):
+        run = part_run_of(("quest-walk",), True)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertIn("\nquest_walk table\tplanted row\n", run.output, "the summary shows the table the sweep's test printed")
+        part_runs = [line for line in run.environment.splitlines() if line.startswith("built test -- --tag quest_walk")]
+        self.assertEqual(len(part_runs), 1, run.environment)
+        self.assertIn("GENESIS_TEST_SKIP_QUEST_WALK= ", part_runs[0] + " ", "the part's own run does not skip its tag")
+        first = part_run_of(("gleam-test", "1/3"), False)
+        first_runs = [line for line in first.environment.splitlines() if line.startswith("built test") and "GENESIS_TEST_SKIP_SERIAL=1" in line]
+        self.assertTrue(first_runs, first.environment)
+        self.assertIn("GENESIS_TEST_SKIP_QUEST_WALK=1", first_runs[0], "the first run of the gleam-test part skips the quest walk's tests")
+        no_client = part_run_of(("quest-walk",), False)
+        self.assertNotIn("quest_walk table", no_client.output, "a part that did not run shows no line")
 
     def test_every_tagged_part_is_a_part_of_the_full_check(self):
         for part, _ in tagged_parts():
@@ -2456,7 +2514,7 @@ class TaggedPartTest(unittest.TestCase):
             with self.subTest(part=part):
                 def plant(case):
                     executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
-                        'if [ "$1" = test ] &&', 'if [ "$plain" = "test -- --tag %s" ]; then exit 1; fi\nif [ "$1" = test ] &&' % tag))
+                        'if [ "$1" = test ] &&', 'case "$plain " in "test -- --tag %s "*) exit 1 ;; esac\nif [ "$1" = test ] &&' % tag))
 
                 run = shared_run("%s-fails" % part, client=True, prepare=plant, **WORLD_DATA)
                 self.assertNotEqual(run.done.returncode, 0, run.output)
@@ -2700,12 +2758,14 @@ PART_RUNS = [
         [BUILD, "built run -m tools/table_generator check"], [], False,
     ),
     (("gleam-test", "1/3"), False, ["gleam-build", "gleam-test"], [BUILD, FIRST_RUN, SERIAL_RUN], [], False),
-    (("real-start",), True, ["gleam-build", "real-start"], [BUILD, "built test -- --tag real_start"], [], False),
+    (("real-process",), True, ["gleam-build", "real-process"], [BUILD, REAL_PROCESS_RUN], [], False),
+    (("real-process",), False, ["gleam-build", "real-process"], [BUILD, REAL_PROCESS_RUN], [], False),
     (("bot-measure-exile",), False, ["gleam-build", "bot-measure-exile"], [BUILD, BOT_MEASURE_EXILE_RUN], [], False),
     (("bot-measure-dominion",), False, ["gleam-build", "bot-measure-dominion"], [BUILD, BOT_MEASURE_DOMINION_RUN], [], False),
     (("spell-sweep",), True, ["gleam-build", "spell-sweep"], [BUILD, "built test -- --tag spell_sweep"], [], False),
     (("vendor-sweep",), True, ["gleam-build", "vendor-sweep"], [BUILD, tag_run("vendor_sweep")], [], False),
     (("item-sweep",), True, ["gleam-build", "item-sweep"], [BUILD, "built test -- --tag item_sweep"], [], False),
+    (("quest-walk",), True, ["gleam-build", "quest-walk"], [BUILD, tag_run("quest_walk")], [], False),
     (("real-tables",), True, ["gleam-build", "real-tables"], [BUILD, tag_run("real_tables")], [], False),
     (("world-data",), True, ["gleam-build", "world-data"], [BUILD, tag_run("world_data")], [], False),
     (("migrations",), False, ["migrations"], [], [], True),
@@ -2721,9 +2781,76 @@ PART_RUNS = [
 
 def part_run_of(arguments: tuple[str, ...], client: bool) -> Run:
     """The shared planted run of one part, with the world database where the part reads it."""
-    settings = WORLD_DATA if arguments == ("world-data",) else {}
+    settings = WORLD_DATA if arguments in (("world-data",), ("spawn-counts",)) else {}
     key = "%s-%s" % ("-".join(arguments).replace("/", "of"), "client" if client else "none")
     return part_run(key, *arguments, client=client, **settings)
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class RealProcessPartTest(unittest.TestCase):
+    """The tests tagged `real_process` start a node, a script or a build. They run in a part of
+    their own, two at a time, which needs no client: the tests that need it skip themselves."""
+
+    def runs_of(self, run: Run) -> list[str]:
+        return [c for c in run.commands if c.startswith("built test")]
+
+    def test_the_real_process_part_runs_only_its_tag_at_two_workers(self):
+        for key, client, settings in (("default", True, {}), ("five-workers", True, {"GENESIS_TEST_WORKERS": "5"})):
+            with self.subTest(key=key):
+                run = part_run("real-process-" + key, "real-process", client=client, **settings)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertRegex(run.output, r"(?m)^  real-process +ok\b")
+                self.assertEqual(self.runs_of(run), [REAL_PROCESS_RUN])
+
+    def test_the_first_run_skips_the_real_process_tag(self):
+        run = shared_run("full")
+        lines = [line for line in run.environment.splitlines() if line.startswith("built test")]
+        first = next(line for line in lines if line.startswith(FIRST_RUN))
+        self.assertIn("GENESIS_TEST_SKIP_REAL_PROCESS=1 ", first + " ")
+        own = [line for line in lines if line.startswith(REAL_PROCESS_RUN)]
+        self.assertEqual(len(own), 1, run.environment)
+        self.assertNotIn("GENESIS_TEST_SKIP_REAL_PROCESS=1", own[0], "the part's own run does not skip its tag")
+
+    def test_the_real_start_tag_is_the_real_process_tag(self):
+        old = re.compile(r'GENESIS_TEST_SKIP_REAL_START|\breal-start\b|--tag real_start\b|"real_start"')
+        for path in ("check", ".github/workflows/check.yml", "scripts/workflow/repeat_tests.py", "test/genesis_prime_test.gleam", "test/root/real_start_test.gleam"):
+            with self.subTest(path=path):
+                self.assertEqual(old.findall((REPOSITORY / path).read_text()), [])
+        self.assertIn('unitest.tag("real_process")', (REPOSITORY / "test" / "root" / "real_start_test.gleam").read_text())
+        refused = part_run("refused-real-start", "real-start")
+        self.assertEqual(refused.done.returncode, 2, refused.output)
+        self.assertEqual(refused.commands, [])
+
+    def test_a_real_process_part_that_ran_no_test_fails(self):
+        run = part_run("real-process-ran-nothing", "real-process", client=True, PLANT_PASSED_REAL_PROCESS="0")
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(failed_line(self, run.output), "check FAILED: real-process")
+        self.assertIn("no test tagged real_process ran", run.output)
+
+    def test_the_real_process_part_does_not_skip_without_the_client(self):
+        run = part_run_of(("real-process",), False)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(run.output, r"(?m)^  real-process +ok\b")
+        self.assertEqual(self.runs_of(run), [REAL_PROCESS_RUN])
+        full = shared_run("full")
+        self.assertIn(REAL_PROCESS_RUN, full.commands, "the full check without the client runs it too")
+
+    def test_the_fast_check_does_not_run_the_real_process_part(self):
+        for name, run in (("fast", shared_run("fast", "fast")), ("light", scoped_run("light-only", plant_light_changes))):
+            with self.subTest(scope=name):
+                self.assertFalse([c for c in run.commands if "real_process" in c], run.commands)
+                self.assertNotIn("real-process", parts_reported(run.output))
+
+    def test_a_failing_real_process_run_fails_that_part_and_no_other_and_the_serial_run_does_not_fail_it(self):
+        for tag, failed in (("real_process", "real-process"), ("serial", "gleam-test")):
+            with self.subTest(tag=tag):
+                def plant(case):
+                    executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
+                        'if [ "$1" = test ] &&', 'case "$plain " in "test -- --tag %s "*) exit 1 ;; esac\nif [ "$1" = test ] &&' % tag))
+
+                run = shared_run("without-the-client-%s-fails" % tag, prepare=plant)
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertRegex(failed_line(self, run.output), r"^check FAILED: %s$" % failed)
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
@@ -2863,7 +2990,7 @@ class PartRunTest(unittest.TestCase):
         self.assertEqual(failed_line(self, run.output), "check FAILED: real-tables")
 
     def test_a_part_run_without_the_client_skips_the_part_the_way_the_full_check_does(self):
-        for part in ("generated-tables", "real-start", "spell-sweep", "vendor-sweep", "item-sweep", "real-tables", "world-data"):
+        for part in ("generated-tables", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data"):
             with self.subTest(part=part):
                 run = part_run("no-client-" + part, part)
                 self.assertEqual(run.done.returncode, 0, run.output)
@@ -2904,7 +3031,7 @@ class PartRunTest(unittest.TestCase):
             ("real-tables",): ["literal area of the real-tables run: peak"],
             ("world-data",): ["literal area of the world-data run: peak"],
             ("glinter",): [],
-            ("real-start",): [],
+            ("real-process",): [],
         }
         for arguments, lines in expected.items():
             with self.subTest(part=arguments):
@@ -2922,8 +3049,8 @@ class PartRunTest(unittest.TestCase):
 
 
 def part_limits() -> list[tuple[str, int, list[str], str]]:
-    """The parts that run long tests, as (part, limit in ms, the tests allowed over 60 s, reason),
-    from the check's table."""
+    """The rows of the check's table of part limits, as (part, the ms the row's tests may take,
+    the tests, reason). A part may have two rows."""
     found = re.findall(r"(?ms)^part_limits='([^']*)'", CHECK.read_text())
     assert len(found) == 1, found
     return [
@@ -2932,87 +3059,313 @@ def part_limits() -> list[tuple[str, int, list[str], str]]:
     ]
 
 
+def highest_limits() -> dict[str, int]:
+    """The --timeout of each part with a row: the highest number of its rows."""
+    highest: dict[str, int] = {}
+    for part, limit, *_ in part_limits():
+        highest[part] = max(limit, highest.get(part, 0))
+    return highest
+
+
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class PartLimitTest(unittest.TestCase):
     """A part whose whole job is one long measure ends its tests at a limit of its own."""
 
     def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
         rows = part_limits()
-        self.assertEqual([part for part, *_ in rows], ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "client-suite", "world-data"])
+        self.assertEqual(
+            [part for part, *_ in rows],
+            ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "quest-walk", "client-suite",
+             "world-data", "spawn-counts", "real-process"],
+        )
         for part, limit, tests, reason in rows:
-            self.assertGreater(limit, 60000, part)
+            self.assertGreaterEqual(limit, 60000, part)
             self.assertGreater(len(reason), 20, "%s names its reason" % part)
             self.assertTrue(tests and all(test.endswith("_test") for test in tests), "%s names its tests: %s" % (part, tests))
-        limits = {part: limit for part, limit, *_ in rows}
+        limits = highest_limits()
         ran = set()
-        for arguments, client, *_ in PART_RUNS:
+        for arguments, client, *_ in [*PART_RUNS, (("spawn-counts",), True)]:
             part = arguments[0]
             run = part_run_of(arguments, client)
             tests = [c for c in run.commands if c.startswith("built test")]
             ran.update([part] if tests else [])
-            for command in tests:
-                self.assertTrue("--timeout" not in command or "--timeout 60000" in command, command)
-            if part in limits and tests:
-                self.assertEqual(
-                    [line.rsplit(" limit=", 1)[1] for line in run.limits.splitlines()], [str(limits[part])], run.limits
-                )
+            logged = [line.rsplit(" limit=", 1)[1] for line in run.limits.splitlines()]
+            if limits.get(part, 60000) == 60000:
+                self.assertEqual(logged, [], "%s keeps the runner's 60 s" % part)
+                for command in tests:
+                    if part in limits:
+                        self.assertEqual(command.count("--timeout 60000"), 1, command)
+                    else:
+                        self.assertTrue("--timeout" not in command or "--timeout 60000" in command, command)
             else:
-                self.assertEqual(run.limits, "", "%s keeps the runner's 60 s" % part)
+                self.assertEqual(logged, [str(limits[part])] * len(tests), run.limits)
         self.assertTrue(set(limits) <= ran, "each limited part ran: %s" % sorted(ran))
 
 
-# The parts with a limit of their own: the part, its tag, whether the run needs the client, its settings.
+# The parts with a row in part_limits: the part, the name its planted report and times go by (its
+# tag, or "workers" for spawn-counts, whose runs name a test each), whether the run needs the
+# client, its settings.
 LIMITED_PARTS = [
     ("bot-measure-exile", "bot_measure_exile", False, {}),
     ("bot-measure-dominion", "bot_measure_dominion", False, {}),
     ("vendor-sweep", "vendor_sweep", True, {}),
+    ("quest-walk", "quest_walk", True, {}),
     ("client-suite", "client_rows", True, {}),
     ("world-data", "world_data", True, WORLD_DATA),
+    ("spawn-counts", "workers", True, WORLD_DATA),
+    ("real-process", "real_process", False, {}),
 ]
 
 
-def limited_part_run(part: str, key: str, tests: list[tuple]) -> Run:
-    """A planted run of a part with a limit of its own whose report lists `tests`."""
-    tag, client, settings = next((tag, client, settings) for name, tag, client, settings in LIMITED_PARTS if name == part)
-    return part_run("slow-%s-%s" % (part, key), part, client=client, prepare=lambda case: plant_report(case, tag, tests), **settings)
+def plant_times(case: PlantedCheckCase, run: str, times: list[tuple]) -> None:
+    """Plants the own times the test run `run` writes, each (module, function, ms), as
+    test/tools/owned_test.gleam writes them."""
+    Path(str(case.log) + ".times." + run).write_text("".join("%s %s %d\n" % time for time in times))
+
+
+def planted_run(
+    key: str, *arguments: str, name: str = "workers", report=None, rerun=None, times=(), rerun_times=(),
+    client: bool = False, prepare=None, **settings: str,
+) -> Run:
+    """A planted `./check part ARGUMENTS` whose run `name` reports `report` with the own `times`, and
+    whose rerun, when one is made, reports `rerun` with `rerun_times`."""
+    def plant(case):
+        if report is not None:
+            plant_report(case, name, report)
+        if rerun is not None:
+            plant_report(case, "rerun", rerun)
+        plant_times(case, name, times)
+        plant_times(case, "rerun", rerun_times)
+        if prepare:
+            prepare(case)
+
+    return part_run("alone-" + key, *arguments, client=client, prepare=plant, **settings)
+
+
+def limited_part_run(part: str, key: str, tests: list[tuple], rerun: list[tuple] | None = None) -> Run:
+    """A planted run of a part with a row in part_limits whose report lists `tests`."""
+    name, client, settings = next((name, client, settings) for of, name, client, settings in LIMITED_PARTS if of == part)
+    return planted_run("slow-%s-%s" % (part, key), part, name=name, report=tests, rerun=rerun, client=client, **settings)
+
+
+def reruns(run: Run) -> list[str]:
+    """The commands of the run that name tests again with one worker."""
+    return [c for c in run.commands if c.startswith("built test") and "--workers 1 " in c and " --test " in c]
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class PartReportTest(unittest.TestCase):
-    """A part with a limit of its own writes the runner's JSON report and fails for a test that
-    ran over 60 s without being named for the part: the limit covers a whole part, so it must
-    not hide a test that slowed down."""
+    """A part with a limit of its own writes the runner's JSON report, and its limit covers a whole
+    part, so it must not hide a test that slowed down: a test no row names is held to 20 s, or to 60 s in world-data."""
 
     def test_each_part_with_a_limit_of_its_own_is_given_a_report_file(self):
         for part, tag, client, settings in LIMITED_PARTS:
             with self.subTest(part=part):
                 run = part_run_of((part,), client)
-                tests = [c for c in run.commands if c.startswith("built test") and "--tag %s" % tag in c]
-                self.assertEqual(len(tests), 1, run.commands)
-                self.assertIn("--json-report REPORT", tests[0])
+                asked = " --test " if part == "spawn-counts" else "--tag %s" % tag
+                tests = [c for c in run.commands if c.startswith("built test") and asked in c]
+                self.assertEqual(len(tests), 2 if part == "spawn-counts" else 1, run.commands)
+                for command in tests:
+                    self.assertIn("--json-report REPORT", command)
 
     def test_a_test_over_60_seconds_that_its_part_does_not_name_fails_the_part_and_is_named(self):
+        slow = [("passed", "unnamed_test", "a_slow_test", 60001)]
         for part, *_ in LIMITED_PARTS:
             with self.subTest(part=part):
-                run = limited_part_run(part, "unnamed", [("passed", "unnamed_test", "a_slow_test", 60001)])
+                run = limited_part_run(part, "unnamed", slow, rerun=slow)
                 self.assertNotEqual(run.done.returncode, 0, run.output)
                 self.assertEqual(failed_line(self, run.output), "check FAILED: " + part)
                 self.assertIn("unnamed_test a_slow_test took 60001 ms", run.output)
 
     def test_a_test_at_60_seconds_or_one_the_part_names_passes_the_part(self):
-        rows = {part: tests for part, _, tests, _ in part_limits()}
         for part, *_ in LIMITED_PARTS:
             with self.subTest(part=part):
-                at = limited_part_run(part, "at", [("passed", "at_test", "a_test", 60000)])
+                at = limited_part_run(part, "at", [("passed", "at_test", "a_test", 60000)],
+                                      rerun=[("passed", "at_test", "a_test", 100)])
                 self.assertEqual(at.done.returncode, 0, at.output)
-                named = limited_part_run(part, "named", [("passed", "named_test", rows[part][0], 120000)])
+        for number, (part, limit, tests, _) in enumerate(part_limits()):
+            with self.subTest(part=part, limit=limit):
+                named = limited_part_run(part, "named-%d" % number, [("passed", "named_test", tests[0], limit)])
                 self.assertEqual(named.done.returncode, 0, named.output)
 
     def test_a_test_named_for_another_part_does_not_pass_in_this_one(self):
         rows = {part: tests for part, _, tests, _ in part_limits()}
-        run = limited_part_run("world-data", "of-another", [("passed", "named_test", rows["vendor-sweep"][0], 120000)])
+        slow = [("passed", "named_test", rows["vendor-sweep"][0], 120000)]
+        run = limited_part_run("world-data", "of-another", slow, rerun=slow)
         self.assertNotEqual(run.done.returncode, 0, run.output)
         self.assertIn(rows["vendor-sweep"][0] + " took 120000 ms", run.output)
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class SlowAloneTest(unittest.TestCase):
+    """A test over 20 s in a part's run is run again alone, and fails its part only when it is still
+    over 20 s alone: 60 s in world-data, whose whole-table sweeps no pull request waits for."""
+
+    def test_a_test_over_20_s_in_the_report_is_run_again_alone_with_one_worker(self):
+        cases = [
+            # (case, the part, its run's name, client, settings, the report, the tests run again)
+            ("a shard's run", ("gleam-test", "2/3"), "workers", False, {},
+             [("passed", "m01_test", "a_test", 100), ("passed", "m02_test", "a_slow_test", 20001)],
+             ["m02_test.a_slow_test"]),
+            ("a tag part", ("real-process",), "real_process", False, {},
+             [("passed", "m01_test", "a_slow_test", 25000)], ["m01_test.a_slow_test"]),
+            ("93 s in a part whose limit is higher", ("world-data",), "world_data", True, WORLD_DATA,
+             [("passed", "m01_test", "a_slow_test", 93000)], ["m01_test.a_slow_test"]),
+            ("61 s in world-data", ("world-data",), "world_data", True, WORLD_DATA,
+             [("passed", "m01_test", "a_slow_test", 61000), ("passed", "m02_test", "a_sweep_test", 59000)],
+             ["m01_test.a_slow_test"]),
+            ("21 s in a shard", ("gleam-test", "2/3"), "workers", False, {},
+             [("passed", "m01_test", "a_slow_test", 21000)], ["m01_test.a_slow_test"]),
+            ("two slow tests of one run", ("gleam-test", "1/3"), "workers", False, {},
+             [("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 30000)],
+             ["m01_test.a_slow_test", "m02_test.another_test"]),
+        ]
+        for number, (case, part, name, client, settings, report, expected) in enumerate(cases):
+            with self.subTest(case):
+                passing = [("passed", *test.split("."), 100) for test in expected]
+                run = planted_run("again-%d" % number, *part, name=name, report=report, rerun=passing,
+                                  client=client, **settings)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                again = reruns(run)
+                self.assertEqual([re.findall(r" --test (\S+)", command) for command in again],
+                                 [[test] for test in expected], "one VM for each test, one after the other")
+                self.assertRegex(run.output, r"(?m)^rerun: %s: %d test\(s\) run again, each alone" % (part[0], len(expected)))
+                for command in again:
+                    self.assertEqual(re.findall(r"--workers (\S+)", command), ["1"], command)
+                    self.assertEqual(command.count("--json-report"), 1, command)
+                    if name != "workers":
+                        self.assertIn("--tag " + name, command, "a tag part keeps its tag, and with it its loads")
+                    given = [line for line in run.shard.splitlines() if line.startswith(command + " shard=")]
+                    self.assertEqual(given, [command + " shard="], "the rerun is given no shard, so it skips none of its tests")
+        with self.subTest("20,000 ms"):
+            run = planted_run("again-at-20", "gleam-test", "2/3", report=[("passed", "m01_test", "a_test", 20000)])
+            self.assertEqual(run.done.returncode, 0, run.output)
+            self.assertEqual(reruns(run), [], run.commands)
+        with self.subTest("the report of each rerun is kept beside the run's"):
+            with tempfile.TemporaryDirectory() as kept:
+                run = planted_run("again-kept", "gleam-test", "2/3",
+                                  report=[("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 25000)],
+                                  rerun=[("passed", "m01_test", "a_slow_test", 100), ("passed", "m02_test", "another_test", 100)],
+                                  CHECK_REPORT_DIR=kept)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(len(list(Path(kept).glob("*.json"))), 3, list(Path(kept).iterdir()))
+                self.assertEqual(len(list(Path(kept).glob("*.json.times"))), 3, "and the own times of each beside it")
+
+    def test_a_test_under_20_s_alone_passes_the_part_and_prints_both_times(self):
+        slow = [("passed", "m01_test", "a_slow_test", 25000)]
+        cases = [
+            ("judged by its report time", [("passed", "m01_test", "a_slow_test", 4000)], []),
+            ("judged by its own time alone", [("passed", "m01_test", "a_slow_test", 30000)],
+             [("m01_test", "a_slow_test", 4000)]),
+        ]
+        for number, (case, rerun, own) in enumerate(cases):
+            with self.subTest(case):
+                run = planted_run("under-%d" % number, "gleam-test", "2/3", report=slow, rerun=rerun, rerun_times=own)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertRegex(run.output, r"(?m)^rerun: gleam-test: m01_test a_slow_test took 25000 ms in the run and 4000 ms alone$")
+                self.assertRegex(run.output, r"(?m)^rerun: gleam-test: 1 test\(s\) run again, each alone in its own VM, in \d+ s together, VM starts and loads included$")
+        with self.subTest("59 s alone in world-data"):
+            run = limited_part_run("world-data", "at-59-alone", [("passed", "m01_test", "a_sweep_test", 61000)],
+                                   rerun=[("passed", "m01_test", "a_sweep_test", 59000)])
+            self.assertEqual(run.done.returncode, 0, run.output)
+            self.assertIn("rerun: world-data: m01_test a_sweep_test took 61000 ms in the run and 59000 ms alone", run.output)
+        with self.subTest("68 s in the report and 0.2 s of its own"):
+            run = planted_run("under-own", "gleam-test", "2/3", report=[("passed", "m01_test", "a_test", 68000)],
+                              times=[("m01_test", "a_test", 200)])
+            self.assertEqual(run.done.returncode, 0, run.output)
+            self.assertEqual(reruns(run), [], run.commands)
+
+    def test_a_test_still_over_20_s_alone_fails_the_part_naming_both_times(self):
+        run = planted_run("still-slow", "gleam-test", "2/3", report=[("passed", "m01_test", "a_slow_test", 25000)],
+                          rerun=[("passed", "m01_test", "a_slow_test", 21000)])
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
+        self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run and 21000 ms alone, over the 20000 ms", run.output)
+        with self.subTest("61 s alone in world-data"):
+            run = limited_part_run("world-data", "at-61-alone", [("passed", "m01_test", "a_sweep_test", 62000)],
+                                   rerun=[("passed", "m01_test", "a_sweep_test", 61000)])
+            self.assertNotEqual(run.done.returncode, 0, run.output)
+            self.assertIn("too slow: m01_test a_sweep_test took 62000 ms in the run and 61000 ms alone, over the 60000 ms", run.output)
+
+    def test_a_test_that_part_limits_names_is_not_run_again(self):
+        self.assertEqual({part for part, *_ in part_limits()}, {part for part, *_ in LIMITED_PARTS}, "each part with a row is a case here")
+        for number, (part, limit, tests, _) in enumerate(part_limits()):
+            with self.subTest(part=part, limit=limit):
+                # Over the time of every part, and not over the row's number.
+                report = [("passed", "named_test", test, min(limit, 60001)) for test in tests]
+                # spawn-counts counts one passed test in each of its runs.
+                if part == "spawn-counts":
+                    report = report[:1]
+                run = limited_part_run(part, "not-again-%d" % number, report)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(reruns(run), [], run.commands)
+
+    def test_a_rerun_that_finds_no_test_fails_the_part(self):
+        slow = [("passed", "m01_test", "a_slow_test", 25000)]
+        cases = [
+            ("no report", None),
+            ("a report without the test", [("passed", "m02_test", "another_test", 100)]),
+            ("the test skipped", [("skipped", "m01_test", "a_slow_test", 0)]),
+        ]
+        for number, (case, rerun) in enumerate(cases):
+            with self.subTest(case):
+                run = planted_run("finds-none-%d" % number, "gleam-test", "2/3", report=slow, rerun=rerun)
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
+                self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run, and the rerun did not run it", run.output)
+
+    def test_a_rerun_that_dies_names_only_the_tests_of_its_own_vm(self):
+        slow = [("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 25000)]
+        run = planted_run("dies", "gleam-test", "2/3", report=slow, PLANT_LISTED_TESTS="1", PLANT_GLEAM_TEST_ABORTS="KILL")
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(len(reruns(run)), 2, run.commands)
+        named = [line for line in run.output.splitlines() if re.match(r" *alone\| .*still running: ", line)]
+        self.assertEqual(len(named), 2, "each of the two VMs had one test running: %s" % named)
+
+    def test_a_report_or_times_that_cannot_be_read_fail_the_part(self):
+        report = [("passed", "m01_test", "a_test", 100)]
+        cases = [
+            ("a report cut short", ".report.workers", '{"seed": 111, "tests": [{"module"'),
+            ("a line of the times cut short", ".times.workers", "m01_test a_test 100\nm01_test a_te"),
+        ]
+        for number, (case, file, text) in enumerate(cases):
+            with self.subTest(case):
+                run = planted_run("unread-%d" % number, "gleam-test", "2/3", report=report,
+                                  prepare=lambda planted: Path(str(planted.log) + file).write_text(text))
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertIn("unread: no test can be read from the report of the part gleam-test", run.output)
+
+    def test_the_rerun_leaves_the_literal_peak_of_the_run_it_follows(self):
+        peak = 200 * 1024 * 1024
+        run = planted_run("peak", "gleam-test", "1/3", report=[("passed", "m01_test", "a_slow_test", 25000)],
+                          rerun=[("passed", "m01_test", "a_slow_test", 100)],
+                          PLANT_LITERAL_PEAK=str(peak), PLANT_RERUN_LITERAL_PEAK="1048576")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        again = reruns(run)
+        self.assertEqual(len(again), 1, run.commands)
+        self.assertIn(again[0] + " peak_file=", run.peak.splitlines(), "the rerun is given no peak file")
+        self.assertIn("literal area: peak 200 MiB", run.output)
+
+    def test_a_named_test_over_the_number_of_its_own_row_fails_the_part(self):
+        def plant_rows(case):
+            check = case.repository / "check"
+            rows = ("part_limits='world-data 450000 a_long_test a planted measure of the long row\n"
+                    "world-data 60000 a_short_test a planted measure of the short row'")
+            changed, count = re.subn(r"(?ms)^part_limits='[^']*'", lambda _: rows, check.read_text())
+            assert count == 1
+            check.write_text(changed)
+
+        for name, fails in (("a_short_test", True), ("a_long_test", False)):
+            with self.subTest(name):
+                run = planted_run("row-" + name, "world-data", name="world_data",
+                                  report=[("passed", "m01_test", name, 60001)], client=True, prepare=plant_rows, **WORLD_DATA)
+                self.assertEqual(reruns(run), [], run.commands)
+                self.assertEqual(run.limits.splitlines(), [tag_run("world_data") + " limit=450000"], "the highest number of the part's rows")
+                if fails:
+                    self.assertNotEqual(run.done.returncode, 0, run.output)
+                    self.assertIn("too slow: m01_test a_short_test took 60001 ms in the part world-data, over the 60000 ms of its row in part_limits", run.output)
+                else:
+                    self.assertEqual(run.done.returncode, 0, run.output)
 
 
 def planted_report_passing(case: PlantedCheckCase) -> None:
@@ -3061,12 +3414,12 @@ class ShardTest(unittest.TestCase):
         self.assertEqual(self.shard_given(run), {FIRST_RUN: "2/3", SERIAL_RUN: "2/3"})
         skips = {line.split(" GENESIS_TEST_SKIP_SERIAL")[0]: line for line in run.environment.splitlines() if line.startswith("built test")}
         self.assertIn(
-            "GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1",
+            "GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_PROCESS=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1",
             skips[FIRST_RUN])
         self.assertIn(
-            "GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP=",
+            "GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=",
             skips[SERIAL_RUN])
-        for arguments in (("real-start",), ("spell-sweep",), ("vendor-sweep",), ("item-sweep",), ("real-tables",), ("world-data",), ("client-suite",)):
+        for arguments in (("real-process",), ("spell-sweep",), ("vendor-sweep",), ("item-sweep",), ("quest-walk",), ("real-tables",), ("world-data",), ("client-suite",)):
             with self.subTest(part=arguments):
                 other = part_run_of(arguments, True)
                 self.assertEqual(other.done.returncode, 0, other.output)
@@ -3098,6 +3451,46 @@ class ShardTest(unittest.TestCase):
         self.assertIn("no test ran in shard 2/3", run.output)
         # The count is the report's: the run's own `N passed` line, here 12, does not make it pass.
         self.assertNotIn("no test ran", part_run("shard-first-passes", "gleam-test", "2/3", prepare=planted_report_passing).output)
+
+
+def nightly_shares() -> list[str]:
+    """The shares K/N the nightly's world-data jobs run, from the matrix of that job."""
+    found = re.search(r"(?m)^        share: \[(.*)\]$", NIGHTLY.read_text())
+    assert found, "the nightly's world-data job names its shares in one flow-style list"
+    return re.findall(r'"([^"]*)"', found.group(1))
+
+
+def planted_world_data_report(*outcomes: str):
+    def plant(case: PlantedCheckCase) -> None:
+        plant_report(case, "world_data", [(outcome, "m%02d_test" % n, "a_test", 100) for n, outcome in enumerate(outcomes, 1)])
+
+    return plant
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class WorldDataShareTest(unittest.TestCase):
+    """`./check part world-data K/N` runs the tests of the tag world_data that shard K of N owns, by
+    the rule of the gleam-test shards (test/tools/test_shard.gleam, applied by owned_test.run)."""
+
+    def test_the_world_data_part_runs_every_test_of_its_tag_once_across_its_shares_test(self):
+        shares = nightly_shares()
+        count = len(shares)
+        self.assertGreater(count, 1)
+        self.assertEqual(shares, ["%d/%d" % (number, count) for number in range(1, count + 1)], "each share of one split, once")
+        for share in shares:
+            with self.subTest(share=share):
+                run = part_run("world-data-%s" % share.replace("/", "of"), "world-data", share, client=True,
+                               prepare=planted_world_data_report("passed"), **WORLD_DATA)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                tagged = [line for line in run.shard.splitlines() if line.startswith("built test")]
+                self.assertEqual(tagged, [tag_run("world_data") + " shard=" + share], "the tag, its share, and no other run")
+        ran_nothing = part_run("world-data-share-ran-nothing", "world-data", "2/3", client=True,
+                               prepare=planted_world_data_report("skipped", "skipped"), **WORLD_DATA)
+        self.assertEqual(failed_line(self, ran_nothing.output), "check FAILED: world-data")
+        self.assertIn("no test ran in shard 2/3", ran_nothing.output)
+        whole = part_run_of(("world-data",), True)
+        self.assertEqual([line for line in whole.shard.splitlines() if line.startswith("built test")],
+                         [tag_run("world_data") + " shard="], "a part run with no share runs every test")
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
@@ -3359,6 +3752,44 @@ class QuickCheckTest(unittest.TestCase):
         self.assertEqual(guidance.done.returncode, 0, guidance.output)
         self.assertFalse([c for c in guidance.commands if c.startswith(("built test", "python3.13 -I -m unittest"))], guidance.commands)
 
+    def test_a_changed_spawn_migration_selects_the_spawn_count_tests(self):
+        # A change that adds stored creatures moves the counts two whole-data tests pin, which only the nightly
+        # ran: #2616 (a migration) and #2330 (the rule of which stored rows start) were seen there, after the merge.
+        counts = [
+            "data/table/world_data_counts_test.the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
+            "root/creature_ground_path_real_test.the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test",
+        ]
+        commands = ["built test -- --test %s --json-report REPORT --no-color" % name for name in counts]
+        migration = "priv/migrations/0999_planted_spawns.sql"
+
+        def change_migration(key, outcome):
+            def plant(case):
+                plant_ci_only(migration)(case)
+                plant_report(case, "workers", [(outcome, "m_test", "a_test", 100)])
+
+            return shared_run(key, "ci-only", "main", client=True, prepare=plant, **WORLD_DATA)
+
+        run = change_migration("ci-only-spawn-migration", "passed")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(run.output, r"(?m)^ci-only: spawn-counts because %s$" % re.escape(migration))
+        self.assertEqual([c for c in run.commands if c.startswith("built test")], commands, "one run for each test, so neither loads over the other")
+        self.assertEqual(run.whole_data.splitlines(), [c + " GENESIS_WHOLE_DATA=1" for c in commands], "the ground count is a whole-data sweep")
+        self.assertEqual(run.limits.splitlines(), [c + " limit=450000" for c in commands], "the spawn-counts row's limit: a test loads the world")
+        # A test that skipped, or is gone, counted nothing: the part fails.
+        skipped = change_migration("ci-only-spawn-skipped", "skipped")
+        self.assertNotEqual(skipped.done.returncode, 0, skipped.output)
+        self.assertRegex(failed_line(self, skipped.output), r"^check FAILED: spawn-counts$")
+        # CI's pull request run asks for the verdict alone: 0 when no changed file can move a count, so the leg stops.
+        for path, status in [
+            (migration, 1), ("src/genesis_prime/shared/creature/spawn.gleam", 1),
+            ("src/genesis_prime/shared/creature/creature_unit_type.gleam", 1),
+            ("src/genesis_prime/shared/creature/spawn_ground.gleam", 1), ("CLAUDE.md", 0),
+        ]:
+            with self.subTest(path):
+                verdict = shared_run("spawn-scope-" + path, "spawn-scope", "main", prepare=plant_changes_to(path), GITHUB_ACTIONS="true")
+                self.assertEqual(verdict.done.returncode, status, verdict.output)
+                self.assertEqual([c for c in verdict.commands if not c.startswith(("git", "psql"))], [], "the verdict starts nothing")
+
     def test_ci_only_with_no_trigger_starts_nothing(self):
         run = self.ci_only("ci-only-guidance", "CLAUDE.md", existing=("CLAUDE.md",))
         self.assertEqual(run.done.returncode, 0, run.output)
@@ -3442,6 +3873,7 @@ class QuickCheckTest(unittest.TestCase):
             "test_repeat_tests": [".github/workflows/check.yml", "test/genesis_prime_test.gleam"],
             "client-suite": [
                 "test/fixture/client_tables/**", scripts + "/**", ".claude/skills/playing-live/scripts/**",
+                "src/genesis_prime/data/message/schema.toml",
             ],
         }
         for check, paths in reads.items():

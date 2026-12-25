@@ -12,6 +12,7 @@ import gleam/string
 import scripts/workflow/play_service/play_service_support as support
 import scripts/workflow/play_service/play_service_update_support as update
 import tools/owned_test
+import unitest
 
 const login_ask = "unset auth token --user jamespdaily"
 
@@ -31,6 +32,7 @@ fn api_calls(scene: support.Scene) -> List(String) {
 
 pub fn the_updater_asks_github_with_the_token_of_jamespdaily_when_the_environment_has_none_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   push_a_commit(scene)
@@ -51,6 +53,7 @@ pub fn the_updater_asks_github_with_the_token_of_jamespdaily_when_the_environmen
 
 pub fn the_updater_asks_nothing_of_github_and_ends_with_status_1_when_gh_holds_no_token_for_jamespdaily_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("gh fails", 1),
     #("gh prints no token", 0),
@@ -81,6 +84,7 @@ pub fn the_updater_asks_nothing_of_github_and_ends_with_status_1_when_gh_holds_n
 
 pub fn a_token_in_the_environment_is_used_as_it_is_and_gh_is_not_asked_for_one_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   push_a_commit(scene)

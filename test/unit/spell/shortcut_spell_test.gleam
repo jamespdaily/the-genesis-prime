@@ -7,14 +7,16 @@
 ////   14838 -> Spell4 34985 (Basic Medishot: Heal row 69917, parameter 18); 37649 -> 34993
 ////   (Heal row 69936, tick 2,000 ms for 20,000 ms); 4730 -> 3792 (a caster-aimed type 11
 ////   BaseHealth row 6403, no parameter); 14850 -> 35022 (type 11 row 69997 with a type 18
-////   parameter, which the plan does not read, so the spell cannot be planned); 13027 -> 28682 (type 38 row 49524); 2900 -> 1664 (Activate row 2530);
+////   parameter, which the plan reads, so an item's use plays it); 13027 -> 28682 (type 38 row 49524); 2900 -> 1664 (Activate row 2530);
 ////   90021 -> 87129 (type 11 rows 227562, 227573 and 227574 holding the suspend
 ////   prerequisite 43393); 6914 -> 34776 (VitalModifier row 88371 of vital 15, 80 points of Focus,
 ////   which the plan reads); 5733 -> 5640 (a Ground kind); 6017 -> 7103 (which a quest
 ////   objective also names).
 
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Item2Id, PrerequisiteId, Spell4Id}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_special
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/player_change
@@ -46,8 +48,6 @@ type Outcome {
   Plays
   /// Planned, and an item's use is refused with a reason that names these.
   Refused(naming: List(String))
-  /// Not planned, and an item's use is refused with a reason that names these.
-  CannotPlan(naming: List(String))
   /// Not planned for an item's use: the creature's activate cast has it.
   LeftToActivations
 }
@@ -62,10 +62,8 @@ pub fn an_item_spell_is_planned_or_refused_by_its_rows_test() -> Nil {
       #(3792, Plays, "a caster-aimed type 11 row 6403 with no parameter"),
       #(
         35_022,
-        CannotPlan([
-          "UnitPropertyModifier effect 69997 with a parameter of type 18",
-        ]),
-        "Spell4Effects 69997 is a type 11 row with a type 18 parameter, which the plan does not read, so the spell cannot be planned",
+        Plays,
+        "Spell4Effects 69997 is a type 11 row with a type 18 parameter, which the plan reads",
       ),
       #(28_682, Refused(["49524", "type 38"]), "no rule reads type 38"),
       #(1664, Refused(["2530", "Activate"]), "an Activate row is a unit's use"),
@@ -94,15 +92,43 @@ pub fn an_item_spell_is_planned_or_refused_by_its_rows_test() -> Nil {
           assert planned_spell(planned) == Ok(spell4_id) as why
           assert names(refusal, naming) as why
         }
-        CannotPlan(naming:) -> {
-          assert is_unplanned(planned) as why
-          assert names(refusal, naming) as why
-        }
         LeftToActivations -> {
           assert planned_spell(planned) == Error(Nil) as why
           assert refusal == Error(Nil) as why
         }
       }
+    },
+  )
+}
+
+/// An item spell whose row the plan refuses stays unplanned: the item's use of Spell4 35022 plays
+/// it (its type 11 row 69997 holds a type 18 parameter, which the plan reads), and the same row
+/// with a parameter of type 6, a factor on the weapon that the plan leaves open, cannot be
+/// planned, so the use names the row and its parameter and the press-aim answer is the plan not
+/// built (`aimed_or_why`). The edit is on the real row: `table_rows -- Spell4Effects 69997`.
+pub fn an_item_spell_with_a_weapon_factor_row_cannot_be_planned_and_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert shortcut_spell.aimed_or_why(
+      shortcuts: shortcut_spell.shortcuts(tables: fixture_tables.shared()),
+      spell4_id: 35_022,
+    )
+    == Error(shortcut_spell.AimedAtTheCaster)
+    as "Spell4 35022 plans as it is, aimed at the caster"
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 69_997,
+    with: [#("parameterType00", Integer(6))],
+    body: fn(tables) {
+      let shortcuts = shortcut_spell.shortcuts(tables:)
+      let assert Ok(CannotBePlanned(why:)) =
+        shortcut_spell.planned_of(shortcuts:, spell4_id: 35_022)
+        as "a weapon factor leaves the spell unplanned"
+      assert string.contains(why, "69997")
+        && string.contains(why, "parameter of type 6")
+        as "the reason names the row and its parameter"
+      assert shortcut_spell.aimed_or_why(shortcuts:, spell4_id: 35_022)
+        == Error(shortcut_spell.PlanNotBuilt(why:))
+        as "the press-aim answer is the plan not built, with the same reason"
     },
   )
 }
@@ -132,14 +158,6 @@ fn planned_spell(
     Ok(Aimed(..)) | Ok(CannotBePlanned(..)) | Ok(shortcut_spell.NoSpell4Row) ->
       Error(Nil)
     Error(Nil) -> Error(Nil)
-  }
-}
-
-fn is_unplanned(planned: Result(shortcut_spell.Planned, Nil)) -> Bool {
-  case planned {
-    Ok(CannotBePlanned(..)) -> True
-    Ok(Planned(..)) | Ok(Aimed(..)) | Ok(shortcut_spell.NoSpell4Row) -> False
-    Error(Nil) -> False
   }
 }
 
@@ -267,7 +285,7 @@ pub fn the_six_healing_potions_and_brace_for_impact_are_played_on_the_user_and_g
       == []
       as "nothing lands on another unit"
     case gives, starts {
-      Heal, [cast_state.Heal(vital: effect_kind.Health, amount:)] -> {
+      Heal, [cast_state.Heal(vital: effect_kind.Health, amount:, ..)] -> {
         assert amount > 0 as "the potion heals the user"
       }
       Absorb, [cast_state.HeldChange(player_change.Absorb(amount:, ..))] -> {
@@ -308,7 +326,8 @@ pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
     {
       shortcut_spell.PlayedOnUser(teaches:, ..) -> Ok(teaches)
       shortcut_spell.NotBuilt(why:) -> Error(why)
-      shortcut_spell.OnAUnit -> Error("cast at a unit")
+      shortcut_spell.OnAUnit | shortcut_spell.PlayedAtAUnit(..) ->
+        Error("cast at a unit")
     }
   }
   let shared = fixture_tables.shared()
@@ -379,8 +398,11 @@ pub fn the_same_spell_teaches_by_item_and_stays_unread_elsewhere_test() -> Nil {
     with: [#("data", Integer(36_956))],
     body: fn(tables) {
       let shortcuts = shortcut_spell.shortcuts(tables:)
-      let assert shortcut_spell.PlayedOnUser(spell: through_the_item, teaches:) =
-        shortcut_spell.item_spell_of(shortcuts:, spell4_id: 36_956)
+      let assert shortcut_spell.PlayedOnUser(
+        open_sets: [],
+        spell: through_the_item,
+        teaches:,
+      ) = shortcut_spell.item_spell_of(shortcuts:, spell4_id: 36_956)
         as "the item entry plays Spell4 36956"
       assert teaches == [982] as "and teaches the recipe its type 38 row names"
       let assert Ok(Planned(spell: through_the_objective)) =
@@ -403,6 +425,79 @@ pub fn the_same_spell_teaches_by_item_and_stays_unread_elsewhere_test() -> Nil {
         as "the row stays unread in the plan"
       assert string.contains(why, "78310") && string.contains(why, "type 38")
         as "with the row and its type named"
+    },
+  )
+}
+
+/// Item2 41263 casts Spell4 67740, whose one type 20 row, Spell4Effects 170048, names set 1
+/// (`Spell4Effects.effectType.20`): the press carries the set and no go applies the row. A set the
+/// client has no place for (4 and above) leaves the item refused with the row named.
+pub fn an_unlock_item_press_opens_the_set_its_row_names_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let played = fn(tables) {
+    shortcut_spell.item_spell_of(
+      shortcuts: shortcut_spell.shortcuts(tables:),
+      spell4_id: 67_740,
+    )
+  }
+  let assert shortcut_spell.PlayedOnUser(spell:, teaches:, open_sets:) =
+    played(fixture_tables.shared())
+    as "the item entry plays Spell4 67740"
+  assert open_sets == [1] as "it opens the set its row names"
+  assert teaches == [] && spell.effects == []
+    as "it teaches nothing and a go applies nothing: the set goes to the character by the press"
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 170_048,
+    with: [#("dataBits00", Integer(4))],
+    body: fn(tables) {
+      let assert shortcut_spell.NotBuilt(why:) = played(tables)
+        as "a row naming a fifth set leaves the item refused"
+      assert string.contains(why, "170048") as "with the row named"
+    },
+  )
+}
+
+/// Each unlock item, by Item2 -> ItemSpecial.spell4IdOnActivate, its spell's caster prerequisite
+/// (one condition: type 239, comparison 2, "this set is not open") and its one type 20 row, all on
+/// the same set.
+pub fn every_unlock_item_opens_one_set_by_one_effect_type_20_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  let shortcuts = shortcut_spell.shortcuts(tables:)
+  list.each(
+    [
+      #(41_266, 67_532, 36_091, 0),
+      #(41_263, 67_740, 36_092, 1),
+      #(41_264, 67_741, 36_093, 2),
+      #(41_265, 67_742, 36_094, 3),
+    ],
+    fn(row) {
+      let #(item2_id, spell4_id, prerequisite_id, action_set) = row
+      let assert Ok(item) = item2.get(tables:, id: Item2Id(item2_id))
+      let assert Ok(special) =
+        item_special.get(tables:, id: item2.item_special_id00(item))
+      assert item_special.spell4_id_on_activate(special) == Spell4Id(spell4_id)
+      let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
+      assert spell4.prerequisite_id_caster_cast(spell)
+        == PrerequisiteId(prerequisite_id)
+      let assert Ok(asked) =
+        prerequisite_table.get(tables:, id: PrerequisiteId(prerequisite_id))
+      assert #(
+          asked.prerequisite_type_id0,
+          asked.prerequisite_comparison_id0,
+          asked.value0,
+          asked.prerequisite_type_id1,
+        )
+        == #(239, 2, action_set, 0)
+      assert spell_plan.effects_of(sources:, spell4_id:)
+        |> list.map(fn(effect) { #(effect.effect_type, effect.data_bits00) })
+        == [#(20, action_set)]
+      let assert shortcut_spell.PlayedOnUser(open_sets:, ..) =
+        shortcut_spell.item_spell_of(shortcuts:, spell4_id:)
+        as "the item's use plays its spell"
+      assert open_sets == [action_set]
     },
   )
 }

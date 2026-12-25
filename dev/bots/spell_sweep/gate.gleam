@@ -6,14 +6,13 @@
 //// a line of it to the client: it holds the server to what it answered then, so a change of
 //// answer is seen, and does not say that an answer is right.
 
-import bots/spell_sweep/answer
 import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/int
 import gleam/list
 import gleam/order
 import gleam/string
 
-/// One line of the baseline: the class, the tier-1 spell, the result word and whether the
+/// One line of the baseline: the class, the row's Spell4 id, the result word and whether the
 /// real client checks the spell by sight.
 pub type Line {
   Line(class_id: Int, spell4_id: Int, result: String, sample: Bool)
@@ -27,8 +26,8 @@ pub type Run {
 /// The classes the sweep seats, the client's Class ids.
 pub const classes = [1, 2, 3, 4, 5, 7]
 
-/// The text of a file that holds a line of the table on each of its lines: the class, the tier-1
-/// Spell4 id, the result word and `sample` when the real client checks the spell, else `-`,
+/// The text of a file that holds a line of the table on each of its lines: the class, the row's Spell4 id, the
+/// result word and `sample` when the real client checks the spell, else `-`,
 /// separated by tabs.
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) {
@@ -68,10 +67,17 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
   })
 }
 
-/// How far a result word goes: a refusal, no answer or a spell not pressed is 0, a press that
-/// found no target 1, a cast or an effect 2.
+/// The word of a row the plans leave out whose press the server refuses as an unknown spell
+/// (4), or at a tier above 1 does not cast: the baseline holds the row and the plans' choice
+/// not to build it. A row that becomes planned is a rise (a note); one that becomes unplanned is
+/// a fall (a failure).
+pub const unplanned_word = "unplanned"
+
+/// How far a result word goes: a spell the plans leave out is -1, a refusal or no answer is
+/// 0, a press that found no target 1, a cast or an effect 2.
 pub fn rank(result result: String) -> Int {
   case result {
+    word if word == unplanned_word -> -1
     "cast" | "effect" -> 2
     "no target" -> 1
     _ -> 0
@@ -82,8 +88,7 @@ pub fn rank(result result: String) -> Int {
 /// in rank fails, naming its class, its Spell4 id and both results: a lower rank is worse, and
 /// another word of the same rank (a refusal that became another refusal or silence) is a change
 /// a player would meet. A strict rise is a note that says to re-baseline. A spell the baseline
-/// or the run lacks fails, and so does a run that seated fewer than the six classes. A spell
-/// not pressed is compared by equality.
+/// or the run lacks fails, and so does a run that seated fewer than the six classes.
 pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
   let seated = list.filter(classes, list.contains(run.seated, _))
   let not_seated = case list.length(seated) == list.length(classes) {
@@ -126,20 +131,11 @@ fn judge(was was: Line, now now: Line) -> Verdict {
   case was.result == now.result {
     True -> Verdict([], [])
     False ->
-      case
-        was.result == answer.not_pressable_word
-        || now.result == answer.not_pressable_word
-      {
-        True -> Verdict([named("a spell's pressability changed")], [])
-        False ->
-          case int.compare(rank(now.result), rank(was.result)) {
-            order.Lt -> Verdict([named("it does worse")], [])
-            order.Eq -> Verdict([named("it answers differently")], [])
-            order.Gt ->
-              Verdict([], [
-                named("it does better, re-baseline to " <> now.result),
-              ])
-          }
+      case int.compare(rank(now.result), rank(was.result)) {
+        order.Lt -> Verdict([named("it does worse")], [])
+        order.Eq -> Verdict([named("it answers differently")], [])
+        order.Gt ->
+          Verdict([], [named("it does better, re-baseline to " <> now.result)])
       }
   }
 }

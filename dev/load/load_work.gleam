@@ -104,8 +104,9 @@ fn event(kind kind: String, handlers handlers: List(Handler)) -> Row {
   Row(kind:, variant: None, handlers:, parts: [])
 }
 
-/// The rows: a handler for each kind of the map's `Message` (the map's `step` dispatches
-/// each), the handlers of the events its shell gives it, the steps the handlers share, and the
+/// The rows: a handler for each kind of the map's `Message`, of its `Told` and of its
+/// `CharacterTold` (the map's `step` dispatches each: a `Tells` through `told_by`, a
+/// `FromCharacter` through `character_told`), the handlers of the events its shell gives it, the steps the handlers share, and the
 /// work of `step` itself. Pair decisions are called by `moved` only, so they print under it.
 pub fn rows() -> List(Row) {
   [
@@ -117,7 +118,7 @@ pub fn rows() -> List(Row) {
       handlers: [handler("moved", 5)],
       parts: [handler("pair_decided", 4)],
     ),
-    message("Ready", [handler("ready", 3)]),
+    message("Ready", [handler("ready", 4)]),
     message("StealthChanged", [handler("stealth_changed", 3)]),
     message("LifeChanged", [handler("life_changed", 3)]),
     message("VisibilityChanged", [handler("visibility_changed", 4)]),
@@ -125,14 +126,17 @@ pub fn rows() -> List(Row) {
     message("Summon", [handler("summoned", 5)]),
     message("Snapshot", [handler("snapshot_taken", 6)]),
     message("Broadcast", [handler("broadcast", 4)]),
-    message("Relay", [handler("relayed", 5)]),
+    message("Relay", [handler("relayed", 6)]),
     message("Expired", [handler("expired", 3)]),
+    message("Slain", [handler("killed", 4)]),
     message("TellCreature", [handler("told_creature", 5)]),
     message("PlayerSnapshot", [handler("player_snapshot_taken", 5)]),
     message("PlayerBroadcast", [handler("player_broadcast", 3)]),
     message("TellLanding", [handler("landing_told", 4)]),
     message("Say", [handler("line_said", 3)]),
     message("Look", [handler("looked", 2)]),
+    message("ClaimChair", [handler("chair_claimed", 3)]),
+    message("ReleaseChair", [handler("chair_released", 3)]),
     event("Started", [handler("started", 1)]),
     event("Unit started", [handler("unit_started", 3)]),
     event("Unit not started", [handler("unit_not_started", 3)]),
@@ -144,7 +148,10 @@ pub fn rows() -> List(Row) {
     event("Shared: objects decided", [handler("objects_decided", 5)]),
     event("Shared: spawns decided", [handler("spawns_decided", 5)]),
     event("Shared: rings decided", [handler("rings_decided", 2)]),
-    event("The step's own dispatch", [handler("step", 2)]),
+    event("The step's own dispatch", [
+      handler("step", 2),
+      handler("told_by", 3),
+    ]),
   ]
 }
 

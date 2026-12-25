@@ -18,7 +18,9 @@ inputs:
 runs:
   using: composite
   steps:
-    # Pulled again once when the registry fails.
+    # Pulled again once when the registry fails. The database is thrown away with the runner, so it never waits for the
+    # disk: with the defaults one checkpoint synced 94,443 files in 5.3 s, past the 5 s a test's query may take. It logs
+    # what takes over a second, and the part leg prints that.
     - name: Start Postgres
       shell: bash
       run: |
@@ -26,7 +28,8 @@ runs:
           docker rm -f postgres 2> /dev/null || true
           docker run -d --name postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
             --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15 \
-            postgres:18 || return 1
+            postgres:18 -c fsync=off -c full_page_writes=off -c synchronous_commit=off \
+            -c log_min_duration_statement=1000 -c log_lock_waits=on || return 1
           for _ in $(seq 60); do
             [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && return 0
             sleep 1
@@ -71,15 +74,19 @@ runs:
           [ "${{ inputs.oracle }}" = true ] || echo "GENESIS_NO_ORACLE=1"
         } >> "$GITHUB_ENV"
     # The client scripts' tests and the fact checker's name rule disassemble WildStar64.exe.
-    # llvm-18 comes from Ubuntu's own repositories; the runner's Microsoft one can answer 403
-    # and stop apt-get update. Installed again once when apt fails.
+    # The runner's image has llvm-18, so apt runs only where the tool is missing. It comes from Ubuntu's own
+    # repositories; the runner's Microsoft one can answer 403 and stop apt-get update. Installed again once
+    # when apt fails, and each call has a time limit: a mirror that stops answering holds apt until the job ends.
     - name: Install llvm-objdump
       if: ${{ inputs.client == 'true' }}
       shell: bash
       run: |
         install_llvm() {
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends llvm-18
+          sudo timeout -k 10 120 apt-get update &&
+            sudo timeout -k 10 240 apt-get install -y --no-install-recommends llvm-18
         }
-        install_llvm || install_llvm
+        if [ ! -x /usr/lib/llvm-18/bin/llvm-objdump ]; then
+          install_llvm || install_llvm
+        fi
         echo "GENESIS_LLVM_OBJDUMP=/usr/lib/llvm-18/bin/llvm-objdump" >> "$GITHUB_ENV"

@@ -17,11 +17,11 @@
 ////   the old level held), with one 0x01A0 book entry of the bases and the alternates they name;
 ////   `XpPerLevel.minXpForLevel` puts level 4 at 2860, level 5 at 4320 and level 6 at 6280.
 ////   `SpellLevel.spell4Id.no_prerequisite` gives the rows and bases of `ability_book_test`: the
-////   Spellslinger's Runic Healing (1155, Spell4Base 23012, Spell4 38507) has no plan
-////   (`spell_plan.unplanned`), the others named here do, Fissure (614, Spell4Base 26038) among
-////   them.
-//// - `opcode.0x7fc`: a press of a bag slot whose base has no plan is refused with result 4, the
-////   unknown spell (`0x14039a040`); `0x1403bb040`: the client's own availability check reads the
+////   Spellslinger's Runic Healing (1155, Spell4Base 23012, Spell4 38507) among them, and
+////   Fissure (614, Spell4Base 26038).
+//// - `opcode.0x7fc`: a press of a bag slot that holds nothing is refused with result 4, the
+////   unknown spell (`0x14039a040`); an ability with no plan is refused the same, which
+////   `spell_sweep_rule_test.unplanned_abilities_refused_unknown_spell_test` holds; `0x1403bb040`: the client's own availability check reads the
 ////   unit's level.
 //// - `opcode.0x169`: the points to spend, then the total; `XpPerLevel.abilityPointsPerLevel` is
 ////   0 for IDs 1 to 9 and 1 for IDs 10 to 50, so the total is 0 up to level 9, 1 at 10, 2 at 11
@@ -103,6 +103,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import support/message_support
 import support/place_support
 import support/quest_support
@@ -645,10 +646,10 @@ fn properties_of_a_rise(
   let told =
     list.filter_map(done.outs, fn(out) {
       case out {
-        unit_out.TellMap(connection_exchange.AskGame(exchange.TellBroadcast(
+        unit_out.TellMap(connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
           news:,
           ..,
-        ))) -> Ok(news.news)
+        )))) -> Ok(news.news)
         _ -> Error(Nil)
       }
     })
@@ -700,18 +701,11 @@ pub fn level_rows_1_test() -> Nil {
       level: 3,
       items: [
         store.HeldItem(
+          ..item_builder.held_item(),
           item_guid: 9,
           item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 27_106)),
           location: 0,
           bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
         ),
         ..worn
       ],
@@ -776,8 +770,8 @@ fn pressed_at_entry(
 pub fn experience_book_rows_1_test() -> Nil {
   use <- owned_test.run(60_000)
   // The Medic's second rise, 4 to 5, grants only the level it crosses: SpellLevel 1087 is the
-  // level 5 row and goes in slot 6, the slot after the first rise's (SpellLevel 614, slot 5,
-  // after the three abilities, the innate and the Recall Ability item), and nothing the first
+  // level 5 row and goes in slot 8, the slot after the first rise's (SpellLevel 614, slot 7,
+  // after the three abilities, the innate, the Recall Ability item, the House item and the Escape House item), and nothing the first
   // rise sent is sent again.
   let #(entered, rules) = driver.a_character_of(class_id: 4, level: 3)
   let #(first, outs) =
@@ -787,8 +781,8 @@ pub fn experience_book_rows_1_test() -> Nil {
   assert list.map(book_support.added_in(frames: written(outs)), fn(added) {
       #(added.bag_index, added.base)
     })
-    == [#(5, 26_038)]
-    as "the first rise grants SpellLevel 614's base at slot 5"
+    == [#(7, 26_038)]
+    as "the first rise grants SpellLevel 614's base at slot 7"
   let #(first, _) =
     stepped(state: first, rules:, messages: [
       #(
@@ -810,25 +804,23 @@ pub fn experience_book_rows_1_test() -> Nil {
   assert list.map(book_support.added_in(frames:), fn(added) {
       #(added.bag_index, added.base)
     })
-    == [#(6, 25_692)]
-    as "SpellLevel 1087 is the level 5 row and goes in slot 6"
+    == [#(8, 25_692)]
+    as "SpellLevel 1087 is the level 5 row and goes in slot 8"
   assert book_support.tiers_in(frames:)
     == book_support.tiers_of(bases: [25_692])
     as "nothing the first rise sent is sent again"
-  // The Medic's 5 to 6 gives 25530 at slot 7 (SpellLevel 1191, Mending Probes), 25579 at
-  // slot 8 (1194, Crisis Wave) and 38210 at slot 9 (1221, Emission), each with a plan. The
+  // The Medic's 5 to 6 gives 25530 at slot 9 (SpellLevel 1191, Mending Probes), 25579 at
+  // slot 10 (1194, Crisis Wave) and 38210 at slot 11 (1221, Emission), each with a plan. The
   // Spellslinger's 5 to 6 gives 23012 (SpellLevel 1155, Runic Healing, Spell4 38507), which
-  // has none: its Spell4 row 70180 holds a VitalModifier of vital 9, which the plan does not
-  // read. The table says the player holds it, so it is granted, and its press is refused
-  // unknown (opcode.0x7fc, result 4).
+  // has one: the VitalModifier of vital 9 in Spell4 70180 is read as slot 4, the Spell Power.
   let frames = granted_by_a_rise(class_id: 4, from: 5, to: 6)
   assert list.map(book_support.added_in(frames:), fn(added) { added.bag_index })
-    == [7, 8, 9]
+    == [9, 10, 11]
     as "all three are granted"
   assert book_support.tiers_in(frames:)
     == book_support.tiers_of(bases: [25_530, 25_579, 38_210])
     as "and their book entry is sent"
-  list.each([7, 8, 9], fn(bag_index) {
+  list.each([9, 10, 11], fn(bag_index) {
     let #(refused, started) =
       pressed_at_entry(class_id: 4, level: 6, bag_index:)
     assert refused == []
@@ -847,15 +839,12 @@ pub fn experience_book_rows_1_test() -> Nil {
     )
   let assert Ok(runic_healing) = runic_healing
     as "the 5 to 6 rise grants Runic Healing, Spell4Base 23012"
-  assert pressed_at_entry(
-      class_id: 7,
-      level: 6,
-      bag_index: runic_healing.bag_index,
-    ).0
-    == [4]
-    as "opcode.0x7fc: Runic Healing is granted, since the table says the player holds it, and its press has no plan, so it is refused unknown (result 4)"
+  let #(refused, started) =
+    pressed_at_entry(class_id: 7, level: 6, bag_index: runic_healing.bag_index)
+  assert refused == [] && list.contains(started, 0x07FD)
+    as "opcode.0x7fd: Runic Healing has a plan, so its press starts its cast"
   // The new ability is in the caster's bag and the ability-known prerequisite's book in the
-  // same session: the Spellslinger's slot 5 holds nothing at level 3 and SpellLevel 1012's base
+  // same session: the Spellslinger's slot 7 holds nothing at level 3 and SpellLevel 1012's base
   // after the rise to 4, with the alternate Spell4 34756 names, base 54909, in the book.
   let tables = character_tables.shared()
   let held = fn(level) {
@@ -871,10 +860,10 @@ pub fn experience_book_rows_1_test() -> Nil {
   }
   let #(before, before_checker) = held(3)
   let #(after, after_checker) = held(4)
-  assert list.drop(before.abilities, 5) == []
-    as "before the rise the bag holds the three abilities, the innate and the Recall Ability item"
-  assert list.drop(after.abilities, 5) == [Spell4BaseId(20_718)]
-    as "after it, the level 4 ability is at bag index 5 (SpellLevel 1012)"
+  assert list.drop(before.abilities, 7) == []
+    as "before the rise the bag holds the three abilities, the innate, the Recall Ability item, the House item and the Escape House item"
+  assert list.drop(after.abilities, 7) == [Spell4BaseId(20_718)]
+    as "after it, the level 4 ability is at bag index 7 (SpellLevel 1012)"
   assert !list.contains(before.book, Spell4BaseId(20_718))
     && !list.contains(before_checker.book, Spell4BaseId(20_718))
     as "the book held neither the base nor its alternate before"
@@ -882,12 +871,12 @@ pub fn experience_book_rows_1_test() -> Nil {
     && list.contains(after.book, Spell4BaseId(54_909))
     && list.contains(after_checker.book, Spell4BaseId(20_718))
     as "the cast rule's book holds the base and its alternate, and the ability-known prerequisite's holds the base"
-  assert pressed_at_entry(class_id: 7, level: 3, bag_index: 5).0 == [4]
-    as "opcode.0x7fc: slot 5 holds nothing at level 3, so the press is refused unknown"
+  assert pressed_at_entry(class_id: 7, level: 3, bag_index: 7).0 == [4]
+    as "opcode.0x7fc: slot 7 holds nothing at level 3, so the press is refused unknown"
   let #(refused, started) =
-    pressed_at_entry(class_id: 7, level: 4, bag_index: 5)
+    pressed_at_entry(class_id: 7, level: 4, bag_index: 7)
   assert refused == [] && list.contains(started, 0x07FD)
-    as "opcode.0x7fd: after the rise the press at slot 5 starts the plan-built cast"
+    as "opcode.0x7fd: after the rise the press at slot 7 starts the plan-built cast"
 }
 
 // ---- the tutorial chain ----
@@ -937,6 +926,7 @@ fn entering_with_the_chain(
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )
@@ -1366,6 +1356,8 @@ pub fn action_set_rows_1_test() -> Nil {
       tiered_rules,
       limited.tiering([#(27_638, 2)]),
       store.ActionSets(
+        active: 0,
+        opened_sets: [],
         slots: limited.rows_of(set: 0, ids: limited.ids_a),
         tiers: [
           store.AbilityTierRow(action_set: 0, spell4_base_id: 27_638, tier: 2),

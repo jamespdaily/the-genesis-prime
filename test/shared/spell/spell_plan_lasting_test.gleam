@@ -331,8 +331,14 @@ pub fn a_spell_reads_its_spell_groups_and_its_stack_group_and_cap_test() -> Nil 
   assert spell.groups
     == [6, 8, 19, 21, 23, 26, 94, 47, 235, 179, 237, 246, 333, 337, 609]
     as "Spell4 32893 names Spell4GroupList 321, whose non-zero groups these are in column order"
-  assert spell.stack == Stack(group_id: 2, cap: 0)
-    as "Spell4 32893 names Spell4StackGroup 2, whose stackCap is 0"
+  assert spell.stack
+    == Stack(
+      group_id: 2,
+      cap: 0,
+      kind: lasting.OtherStackType(type_enum: 4),
+      priority: 100,
+    )
+    as "Spell4 32893 names Spell4StackGroup 2, whose stackCap is 0 and stackTypeEnum 4, and holds stackPriority 100"
 }
 
 pub fn a_spell_with_no_group_or_stack_row_ids_holds_none_test() -> Nil {
@@ -345,7 +351,9 @@ pub fn a_spell_with_no_group_or_stack_row_ids_holds_none_test() -> Nil {
       ]),
     )
   assert spell.groups == []
-  assert spell.stack == Stack(group_id: 0, cap: 0)
+  assert spell.stack
+    == Stack(group_id: 0, cap: 0, kind: lasting.PerCaster, priority: 100)
+    as "no group: cap 0, per caster; Spell4 32893's stackPriority is 100"
 }
 
 pub fn a_stack_group_the_tables_lack_fails_the_load_naming_it_test() -> Nil {
@@ -401,8 +409,9 @@ pub fn power_charge_holds_its_fluff_and_80383_removes_3_stacks_of_it_test() -> N
       ),
     ]
     as "Spell4Effects 96819: type 17, targetFlags 1, flags 2 (trace §4)"
-  assert power_charge.stack == Stack(group_id: 1450, cap: 2)
-    as "Spell4 42569 names stack group 1450, whose stackCap is 2 (Spell4StackGroup.stackCap)"
+  assert power_charge.stack
+    == Stack(group_id: 1450, cap: 2, kind: lasting.PerCaster, priority: 100)
+    as "Spell4 42569 names stack group 1450 (stackCap 2, stackTypeEnum 1) and holds stackPriority 100"
   let assert Ok(actuator_build) =
     list.find(tree, fn(spell) { spell.spell4_id == Spell4Id(80_383) })
     as "80383 is in Discharge's tree"
@@ -422,8 +431,14 @@ pub fn power_charge_holds_its_fluff_and_80383_removes_3_stacks_of_it_test() -> N
       ),
     ]
     as "Spell4Effects 212836: type 80, Spell4 42569, 3 stacks, aimed at the caster"
-  assert actuator_build.stack == Stack(group_id: 2, cap: 0)
-    as "Spell4 80383 is in stack group 2, cap 0"
+  assert actuator_build.stack
+    == Stack(
+      group_id: 2,
+      cap: 0,
+      kind: lasting.OtherStackType(type_enum: 4),
+      priority: 300,
+    )
+    as "Spell4 80383 names stack group 2 (cap 0, type 4) and holds stackPriority 300"
   Nil
 }
 
@@ -723,45 +738,61 @@ pub fn a_state_until_removed_on_another_unit_is_dropped_and_the_spell_plans_test
     as "a row on the caster is read, not dropped"
 }
 
-pub fn the_six_spells_held_only_by_an_until_removed_state_plan_as_they_did_test() -> Nil {
+pub fn the_six_spells_held_only_by_an_until_removed_state_plan_and_the_aura_among_them_keeps_its_row_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let sources = spell_plan.sources_of(tables:)
   // Each spell and its one CCStateSet row on another unit held until removed
   // (`table_rows -- Spell4Effects <id>`: flags bit 2, no prerequisite); the plan before the
   // held states were read held that row as a control and nothing else refused the spell.
+  // Five of the spells never end (Spell4Base castMethod 0, or 8 for Spell4 76102, with a
+  // spellDuration of 0) and drop the row; Spell4 41514 is an aura of 10000 ms (castMethod 10)
+  // and keeps its row, which the aura's node ends.
   list.each(
     [
-      #(35_436, 212_028),
-      #(39_059, 84_841),
-      #(41_514, 93_296),
-      #(29_217, 163_681),
-      #(34_212, 191_134),
-      #(76_102, 197_063),
+      #(35_436, 212_028, True),
+      #(39_059, 84_841, True),
+      #(41_514, 93_296, False),
+      #(29_217, 163_681, True),
+      #(34_212, 191_134, True),
+      #(76_102, 197_063, True),
     ],
     fn(spell) {
-      let #(spell4_id, effect_id) = spell
+      let #(spell4_id, effect_id, dropped) = spell
       let assert Ok(planned) =
         spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
         as {
           "Spell4 "
           <> int.to_string(spell4_id)
-          <> " plans: its only refusal was the until-removed row, which the plan drops"
+          <> " plans: its only refusal was the until-removed row"
         }
-      assert planned.dropped_controls == [Spell4EffectsId(effect_id)]
-        as {
-          "Spell4Effects "
-          <> int.to_string(effect_id)
-          <> " is the row Spell4 "
-          <> int.to_string(spell4_id)
-          <> " drops"
-        }
-      assert list.filter(
+      let held =
+        list.filter(
           spell_plan.payloads(spell: planned, as_kind: spell_plan.as_control),
           fn(control) { control.effect_id == Spell4EffectsId(effect_id) },
         )
-        == []
-        as "and no control of the plan holds it"
+      case dropped {
+        True -> {
+          assert planned.dropped_controls == [Spell4EffectsId(effect_id)]
+            as {
+              "Spell4Effects "
+              <> int.to_string(effect_id)
+              <> " is the row Spell4 "
+              <> int.to_string(spell4_id)
+              <> " drops"
+            }
+          assert held == [] as "and no control of the plan holds it"
+        }
+        False -> {
+          assert planned.dropped_controls == []
+            as "an aura that ends drops no row"
+          assert list.map(held, fn(control) {
+              lasts.is_until_removed(control.row.lasts)
+            })
+            == [True]
+            as "its row is planned as a state until removed"
+        }
+      }
     },
   )
 }

@@ -104,11 +104,13 @@ fn told_to_the_ally(
   }
   OwnEffect(step.Tell(
     to: step.Map(map: entered().map, incarnation: entered().incarnation),
-    request: connection_exchange.AskGame(exchange.TellLanding(
-      unit: entered().address,
-      to: address().address,
-      landing:,
-    )),
+    request: connection_exchange.AskGame(
+      exchange.TellMap(told: map_message.TellLanding(
+        from: entered().address,
+        to: address().address,
+        landing:,
+      )),
+    ),
   ))
 }
 
@@ -231,7 +233,12 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
       address: address(),
       sight: KeptWhenUnseen,
       spell4_id: spell4_id(),
-      stack: lasting.Stack(group_id: 387, cap: 1),
+      stack: lasting.Stack(
+        group_id: 387,
+        cap: 1,
+        kind: lasting.PerCaster,
+        priority: 100,
+      ),
       started_ms: 0,
     )
   let leaving =

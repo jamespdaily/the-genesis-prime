@@ -23,8 +23,9 @@ import genesis_prime/map/message.{type Notice} as map_message
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_news.{type News, PeerNews}
 import genesis_prime/unit/exchange.{
-  type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
-  SentByPeer, SentByPlayer, SentByTarget,
+  type StaySent, SentByFoe, SentByGather, SentByKill, SentByLine, SentByMap,
+  SentByMove, SentByPeer, SentByPlayer, SentByPushOff, SentByTarget,
+  SentByTrader,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -96,7 +97,10 @@ fn of_sent(sent: StaySent) -> Told {
     | SentByTarget(..)
     | SentByPlayer(..)
     | SentByKill(..)
-    | SentByLine(..) -> Unrelated
+    | SentByPushOff(..)
+    | SentByTrader(..)
+    | SentByLine(..)
+    | SentByGather(..) -> Unrelated
   }
 }
 
@@ -112,7 +116,12 @@ fn of_notice(notice: Notice) -> Told {
           static_object.unit_id(created: pair.second(unit))
         }),
       )
-    map_message.SeenBy(..) | map_message.UnseenBy(..) -> Unrelated
+    map_message.SeenBy(..)
+    | map_message.UnseenBy(..)
+    | map_message.ChairInUse(..)
+    | map_message.DoorStands(..)
+    | map_message.ForCharacter(..)
+    | map_message.PublicEvent(..) -> Unrelated
   }
 }
 
@@ -156,6 +165,7 @@ fn of_news(unit_id unit_id: Int, news news: News) -> Told {
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.GuildChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> Unrelated
   }

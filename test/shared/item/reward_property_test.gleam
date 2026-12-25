@@ -208,12 +208,12 @@ pub fn a_property_whose_only_row_names_an_entitlement_is_not_sent_test() -> Nil 
 pub fn a_float_form_property_is_not_sent_test() -> Nil {
   use <- owned_test.run(10_000)
   let sent = values(system: 1, tier: 1)
-  let float_form = [2, 4, 5, 7, 9, 10, 27, 33, 34, 39]
+  let float_form = [2, 4, 5, 7, 9, 10, 27, 33, 34, 38, 39]
   assert list.filter(float_form, fn(property_id) {
       value_of(values: sent, property_id:) != Error(Nil)
     })
     == []
-    as "properties 5, 9, 10, 27, 33 and 34 have a counted Hybrid row (218, 2, 8, 120, 217, 219) but their RewardProperty type is 0 or 2, a float form the message does not write"
+    as "properties 5, 9, 10, 27, 33 and 34 have a counted Hybrid row (218, 2, 8, 120, 217, 219) but their RewardProperty type is 0 or 2, a float form the message does not write; property 38 (RotationEssences) has no RewardPropertyPremiumModifier row at all, so the multiplier on a rotation essence reward stays 1.0"
 }
 
 pub fn a_row_below_the_tier_adds_only_when_it_carries_up_test() -> Nil {
@@ -231,7 +231,14 @@ pub fn bag_slots_is_the_bag_slots_value_of_the_message_test() -> Nil {
   let tables = fixture_tables.shared()
   list.each([#(1, 0), #(1, 1), #(2, 0), #(2, 1)], fn(case_) {
     let #(system, tier) = case_
-    assert Ok(reward_property.bag_slots(tables:, system:, tier:))
+    assert Ok(
+        reward_property.item_allowances(
+          tables:,
+          system:,
+          tier:,
+          extra_realm_bank_slots: 0,
+        ).bag_slots,
+      )
       == value_of(values: values(system:, tier:), property_id: 26)
       as "the worn-bag check and 0x92C read the same value of property 26"
   })

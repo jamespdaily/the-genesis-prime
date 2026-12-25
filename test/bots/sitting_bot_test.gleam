@@ -2079,6 +2079,7 @@ fn object_created(unit_id unit_id: Int) -> Frame {
   frames.object_created_frame(unit: static_object.create(
     object: spawn_support.holoring(number: 1, place: frame_place()),
     unit_id:,
+    stand: option.None,
     server_time_estimate_start: 0,
   ))
 }

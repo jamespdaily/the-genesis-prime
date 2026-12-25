@@ -18,10 +18,12 @@ import genesis_prime/shared/combat/hit.{Offence}
 import genesis_prime/shared/combat/strike_tell.{type ControlTell, Key, Strike}
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/creature/creature_control
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
 import support/fixture_tables
@@ -75,6 +77,7 @@ fn strike_by(
     ),
     controls:,
     gates: [],
+    stack: None,
   )
 }
 
@@ -268,4 +271,160 @@ pub fn a_caster_ending_its_cast_ends_the_states_that_cast_landed_and_no_other_st
         as { "a second end of the same cast does nothing: " <> why }
     },
   )
+}
+
+/// What a creature holds when player 2's cast 1 landed a Snare (instance 101) that lasts until
+/// removed and its cast 2 a Stun (102) for 2000 ms, and player 3's cast 1 a Stun (103) that
+/// lasts until removed, each at 0 ms on a creature with no armor; the controls are numbered 1
+/// to 3 in that order.
+fn held_until_removed_by_two_players() -> creature_control.State {
+  let land = fn(state, tell) {
+    creature_control.land(
+      state:,
+      tell:,
+      armor: creature_combat.NoArmor,
+      refill_ms: 0,
+      now_ms: 0,
+    ).state
+  }
+  creature_control.new()
+  |> land(
+    strike_by(connection: 2, cast_id: 1, controls: [
+      crowd_control_support.holding_until_removed(
+        state: Snare,
+        instance_id: 101,
+      ),
+    ]),
+  )
+  |> land(
+    strike_by(connection: 2, cast_id: 2, controls: [
+      crowd_control_support.holding(
+        state: Stun,
+        duration_ms: 2000,
+        instance_id: 102,
+      ),
+    ]),
+  )
+  |> land(
+    strike_by(connection: 3, cast_id: 1, controls: [
+      crowd_control_support.holding_until_removed(state: Stun, instance_id: 103),
+    ]),
+  )
+}
+
+pub fn a_creature_holds_an_until_removed_state_with_no_timer_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client ends a state only by a 0x880, by the unit's death or when the unit is
+  // destroyed, never by time (`cc_state.end`), so a state the plan keeps for its aura has no
+  // timer: the aura's node ends it.
+  let landing =
+    creature_control.land(
+      state: creature_control.new(),
+      tell: strike_for(
+        controls: [
+          crowd_control_support.holding_until_removed(
+            state: Snare,
+            instance_id: 101,
+          ),
+        ],
+        cast_id: 1,
+      ),
+      armor: creature_combat.NoArmor,
+      refill_ms: 0,
+      now_ms: 500,
+    )
+  let assert [landed] = landing.landed as "the state lands"
+  assert landed.ends_at_ms == lasts.EndsUntilRemoved
+    as "the caster is told it ends with no time"
+  assert landing.effects
+    == [
+      creature_control.ToViewers(unit_news.CrowdControlApplied(
+        state: Snare,
+        instance_id: 101,
+      )),
+    ]
+    as "the viewers are sent the 0x87f and no timer is started"
+  assert creature_control.refuses(
+    state: landing.state,
+    mask: int.bitwise_shift_left(1, crowd_control_state.to_value(Snare)),
+  )
+    as "the creature holds the state"
+}
+
+pub fn a_creature_ends_an_until_removed_state_with_0x880_when_told_its_cast_ended_test() -> Nil {
+  use <- owned_test.run(5000)
+  let caster = step.Connection(step.ConnectionId(2))
+  let #(state, effects) =
+    creature_control.ended_by(
+      state: held_until_removed_by_two_players(),
+      caster:,
+      cast_id: 1,
+    )
+  assert effects
+    == [
+      creature_control.ToViewers(unit_news.CrowdControlEnded(
+        state: Snare,
+        cast_id: 1,
+        instance_id: 101,
+      )),
+    ]
+    as "the Snare ends with its 0x880 naming the cast and the instance, and no timer is cancelled, as it has none"
+  assert !creature_control.refuses(
+    state:,
+    mask: int.bitwise_shift_left(1, crowd_control_state.to_value(Snare)),
+  )
+    as "the creature no longer holds it"
+  assert creature_control.refuses(
+    state:,
+    mask: int.bitwise_shift_left(1, crowd_control_state.to_value(Stun)),
+  )
+    as "the Stuns of player 2's other cast and of player 3's cast stay"
+}
+
+pub fn a_caster_gone_ends_that_casters_until_removed_states_and_no_other_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A caster whose connection ended leaves no node to tell the creature. The states of its that
+  // last until removed end at once, each with a 0x880; its state that has a timer ends at its
+  // timer, and another caster's states stand.
+  let #(state, effects) =
+    creature_control.caster_gone(
+      state: held_until_removed_by_two_players(),
+      caster: step.Connection(step.ConnectionId(2)),
+    )
+  assert ended_in(effects:) == #([#(Snare, 1, 101)], [])
+    as "player 2's Snare, held until removed, ends with its 0x880, and no timer is cancelled"
+  let stun = int.bitwise_shift_left(1, crowd_control_state.to_value(Stun))
+  assert creature_control.refuses(state:, mask: stun)
+    as "player 2's timed Stun stays for its timer, and player 3's Stun stays"
+  let #(_, again) =
+    creature_control.caster_gone(
+      state:,
+      caster: step.Connection(step.ConnectionId(2)),
+    )
+  assert again == [] as "a second end of the same caster does nothing"
+  let #(_, none) =
+    creature_control.caster_gone(
+      state:,
+      caster: step.Connection(step.ConnectionId(9)),
+    )
+  assert none == [] as "a caster that landed no state ends nothing"
+  let #(state, effects) =
+    creature_control.caster_gone(
+      state: held_until_removed_by_two_players(),
+      caster: step.Connection(step.ConnectionId(3)),
+    )
+  assert ended_in(effects:) == #([#(Stun, 1, 103)], [])
+    as "player 3's Stun ends alone"
+  assert creature_control.refuses(state:, mask: stun)
+    as "player 2's timed Stun stays"
+}
+
+pub fn a_creature_dying_drops_an_until_removed_state_without_a_0x880_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, effects) =
+    creature_control.died(state: held_until_removed_by_two_players())
+  assert effects == [creature_control.CancelTimer(control: 2)]
+    as "only the timed Stun's timer is cancelled; the states with no timer have none, and no 0x880 is sent"
+  assert !creature_control.refuses(state:, mask: 0xFFFFFFF)
+    as "the creature holds no state"
 }

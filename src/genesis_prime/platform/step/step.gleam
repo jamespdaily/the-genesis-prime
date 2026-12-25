@@ -499,6 +499,18 @@ pub type Address {
   /// The process that owns the who list's table and is the only one that writes it
   /// (genesis_prime/platform/who_table): the index sends it each change of a row.
   WhoTable
+  /// The service that holds every group (genesis_prime/platform/groups/groups_rule): a
+  /// connection watches it and tells it what its player does about a group.
+  Groups
+  /// The service that orders what is done to guilds (genesis_prime/platform/guilds/guilds_rule):
+  /// a connection watches it and tells it what its player does about a guild.
+  Guilds
+  /// The connections whose players are in this guild: a group of the connections' registry,
+  /// joined and left as `ZoneChannel` is, that spans every map and run.
+  GuildChannel(guild_id: Int)
+  /// The one trades service, which holds every trade between players
+  /// (genesis_prime/platform/trades/trades_rule).
+  Trades
 }
 
 /// One connection, unique for the node's life; the shell picks it when it

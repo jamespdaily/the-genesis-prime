@@ -12,12 +12,16 @@
 -export([ validate/1
         ]).
 
+%% CHANGED from pgo 0.20.0: the error is `non_valid_scram_password` alone. Upstream raises
+%% `{non_valid_scram_password, Str}`, where `Str` is the password, and nothing in the handshake
+%% catches it, so the crash report of the connection, its terminate report and its supervisor's
+%% report print the password.
 -spec validate(iolist()) -> iolist().
 validate(Str) ->
     CharL = unicode:characters_to_list(Str, utf8),
     lists:foreach(fun(F) ->
                       lists:any(F, CharL)
-                          andalso error({non_valid_scram_password, Str})
+                          andalso error(non_valid_scram_password)
                   end, [ fun is_non_asci_space_character/1
                        , fun is_ascii_control_character/1
                        , fun is_non_ascii_control_character/1
@@ -156,7 +160,7 @@ normalize_test() ->
     ?assertEqual(<<"привет"/utf8>>, validate(<<"привет"/utf8>>)),
     ?assertEqual(<<"Χαίρετε"/utf8>>, validate(<<"Χαίρετε"/utf8>>)),
     ?assertEqual(<<"你好"/utf8>>, validate(<<"你好"/utf8>>)),
-    ?assertError({non_valid_scram_password, _},
+    ?assertError(non_valid_scram_password,
                  validate(<<"boom in the last char  ́"/utf8>>)).
 
 -endif.

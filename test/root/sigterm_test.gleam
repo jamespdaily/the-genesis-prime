@@ -40,6 +40,7 @@ import simplifile
 import support/database_support
 import support/recording_support
 import tools/owned_test
+import unitest
 
 /// What the node prints when the server can serve: the start of its ready
 /// line.
@@ -100,6 +101,7 @@ fn closed_by(folder: String) -> List(wire_recording.Side) {
 // Whole server: a SIGTERM ends a real node with status 0 through OTP's stop callback and the connection's recording ends with its closing line
 pub fn sigterm_stops_the_server_through_otp_and_its_recording_ends_with_its_closing_line_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use node, folder <- with_node(Serving)
   assert serving_node.await_output(node, ready_line)
     as "the node printed its ready line"
@@ -123,6 +125,7 @@ pub fn sigterm_stops_the_server_through_otp_and_its_recording_ends_with_its_clos
 /// not answer.
 pub fn sigterm_before_the_ready_line_ends_the_node_with_status_0_no_ready_line_and_no_error_in_its_output_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use node, folder <- with_node(UnreachableDatabase)
   assert serving_node.await_output(node, "the tree started")
     as "the tree started under the application"
@@ -140,6 +143,7 @@ pub fn sigterm_before_the_ready_line_ends_the_node_with_status_0_no_ready_line_a
 // Whole server: a SIGTERM before the tree starts ends a real node with status 0 and starts no tree
 pub fn a_sigterm_before_the_tree_starts_ends_the_node_with_status_0_and_no_error_in_its_output_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use node, folder <- with_node(StoppedBeforeTree)
   assert serving_node.await_output(node, "waiting for the stop")
     as "the node is before the start of its tree"
@@ -161,6 +165,7 @@ pub fn a_sigterm_before_the_tree_starts_ends_the_node_with_status_0_and_no_error
 // Whole server: a SIGTERM while the readiness probe waits on a suspended Sessions ends a real node with status 0 and prints no ready line
 pub fn sigterm_while_the_probe_is_slow_prints_no_ready_line_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use node, _folder <- with_node(SlowStop)
   assert serving_node.await_output(node, "probing")
     as "the readiness ask asked, with Sessions suspended so the stop takes its time"
@@ -175,6 +180,7 @@ pub fn sigterm_while_the_probe_is_slow_prints_no_ready_line_test() -> Nil {
 // Whole server: a tree that ends with shutdown while the node is not stopping ends the real node with status 1, so the host restarts it
 pub fn a_tree_that_gives_up_while_the_node_runs_ends_the_node_with_status_1_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use node, _folder <- with_node(GivesUp)
   assert serving_node.await_exit(node) == 1
     as "a tree that ends while the node is not stopping is fatal, though it ends with shutdown, so the host restarts the node"
@@ -190,6 +196,7 @@ pub fn a_tree_that_gives_up_while_the_node_runs_ends_the_node_with_status_1_test
 /// printed is kept: the wait of a test that reports a hung node (`real_start_test.expect_output`).
 pub fn a_node_that_prints_nothing_for_the_wait_limit_is_ended_and_reported_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use node, _folder <- with_node(UnreachableDatabase)
   assert serving_node.await_output(node, "the tree started")
     as "the node printed a line before the wait"

@@ -27,6 +27,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file.{type Schema}
 import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
@@ -61,12 +62,13 @@ import support/world_content_support
 import tools/coverage
 import tools/coverage/checklist
 import tools/coverage/engine.{
-  type EngineDeclaration, EngineDeclaration, Listed, Missing,
+  type EngineDeclaration, EngineDeclaration, Listed, Missing, Unreachable,
 }
 import tools/coverage/measurement.{
   type Measurement, type TypeLine, Handled, HandledWithUnstatedGap, Measured,
   NotDecoded, TypeLine, Unmeasured,
 }
+import tools/coverage/type_count
 import tools/coverage_support
 import tools/owned_test
 import unitest
@@ -261,6 +263,7 @@ fn schema_of(table_name: String) -> Schema {
     "Spell4Effects" -> spell4_effects.schema
     "Creature2" -> creature2.schema
     "Spell4" -> spell4.schema
+    "PublicEventObjective" -> public_event_objective.schema
     _ -> panic as { "no schema is known for the table " <> table_name }
   }
 }
@@ -382,7 +385,7 @@ pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_
   list.each(engine.all(), fn(declared) {
     let measured = coverage_support.measured(declared.name)
     case declared.source {
-      engine.TableColumns(table:, columns:, ..) -> {
+      engine.TableColumns(table:, columns:, zero: zero_means, ..) -> {
         let assert Measured(
           types:,
           rows:,
@@ -390,11 +393,23 @@ pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_
           breaches:,
           conflicts:,
           missing_rows:,
+          unreachable:,
           ..,
         ) = measured
           as { table <> " is a table the client has, so it is measured" }
-        let #(in_file, zero_in_file) =
+        // The rows the client never reaches (Quest2Reward rows with no Quest2 row) are
+        // named in their own line and left out of every count.
+        let skipped = case unreachable {
+          Some(found) -> int.sum(list.map(found.by_type, fn(entry) { entry.1 }))
+          None -> 0
+        }
+        let #(not_zero, zeros) =
           counted_by_the_file(file: table, schema: schema_of(table), columns:)
+        // Where 0 is a type (PublicEventObjective's type 0), no value is an empty slot.
+        let #(in_file, zero_in_file) = case zero_means {
+          type_count.ATypeLikeAnyOther -> #(not_zero + zeros, 0)
+          type_count.EmptySlot -> #(not_zero, zeros)
+        }
         // Spell4.innateCostEMMId0: three rows hold an id beside no cost (45155 and
         // 48782 with 4, 42075 with 7); the engine counts them as empty slots.
         let beside_no_cost = case table {
@@ -404,13 +419,14 @@ pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_
         let non_zero = in_file - beside_no_cost
         let zero = zero_in_file + beside_no_cost
         assert non_zero > 0 as { table <> ": the client's file has types" }
-        assert int.sum(list.map(types, fn(line) { line.rows })) == non_zero
+        assert int.sum(list.map(types, fn(line) { line.rows }))
+          == non_zero - skipped
           as {
             table
-            <> ": the rows of the types add up to the non-zero values the file holds"
+            <> ": the rows of the types add up to the non-zero values the file holds, less the rows the client never reaches"
           }
-        assert rows == non_zero
-          as { table <> ": the total of the non-zero rows" }
+        assert rows == non_zero - skipped
+          as { table <> ": the total of the non-zero rows the client reaches" }
         assert zero_values == zero
           as { table <> ": the zero values the file holds, counted apart" }
         assert heaviest_first(types)
@@ -616,6 +632,32 @@ pub fn a_handled_type_with_unread_rows_and_no_stated_gap_stops_the_measure_test(
     ])
     == []
     as "with the gap stated the same unread row stops nothing"
+}
+
+pub fn the_checklist_names_the_owners_of_unreachable_rows_with_the_engines_own_noun_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  // A planted engine whose unreachable rows belong to spells: the line names their owners
+  // with the engine's noun, and not as quest ids (`checklist.unreachable_line`).
+  let declared =
+    EngineDeclaration(
+      ..coverage_support.engine_named("Quest objectives"),
+      unreachable_rows: fn(_) {
+        Some(Unreachable(
+          reason: "no Spell4 row",
+          fact_key: "a.key",
+          by_type: [#(7, 2)],
+          owner_ids: [11, 12],
+          owner_noun: "spell ids",
+        ))
+      },
+    )
+  let text =
+    checklist.render([measured_over_planted_objectives(declared, planted_types)])
+  assert string.contains(text, "2 rows (type 7: 2) under the spell ids 11, 12,")
+    as "the line names the owners with the noun the engine gives"
+  assert !string.contains(text, "under the quest ids")
+    as "no quest ids are named for rows that are not a quest's"
 }
 
 pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test() -> Nil {

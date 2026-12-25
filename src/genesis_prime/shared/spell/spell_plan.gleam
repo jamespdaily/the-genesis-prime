@@ -3,7 +3,7 @@
 //// cast rule (genesis_prime/unit/cast/cast) reads the plans and decides nothing from the tables.
 ////
 //// ```
-//// SpellLevel (class, no prerequisite) ─▶ Spell4 ─▶ Spell4Base ─▶ the ability's tree
+//// SpellLevel (class, no prerequisite or an AMP's gate) ─▶ Spell4 ─▶ Spell4Base ─▶ the ability's tree
 //// Class (innate slot) ─▶ Spell4; Item2 ─▶ its equip Spell4; AMP ─▶ its Spell4
 ////      Spell4Effects of type Proxy (26) ─▶ the Spell4 it names, a child of its spell
 ////      Spell4Thresholds ─▶ the stage spells; SpellPhase ─▶ the phase delays
@@ -11,7 +11,7 @@
 //// ```
 ////
 //// - **Which abilities.** A level-1 ability and an innate must plan or the load fails; a later
-////   ability with no prerequisite (`SpellLevel.spell4Id.no_prerequisite`) and each tier 2 to 9
+////   ability (`loadout.later_rows`: no prerequisite, or one an AMP gates) and each tier 2 to 9
 ////   row of a planned ability (`tier_plans`, genesis_prime/shared/spell/spell_tier) are planned too.
 //// - **Left out or failed.** `refusal_of` says which error leaves a spell out, listed by
 ////   `unplanned`, `unplanned_tiers` or `unplanned_amps`, and which error fails the load.
@@ -37,7 +37,8 @@
 //// - **No target rule.** No level-1 ability or innate needs a target the client picks
 ////   (`Spell4TargetMechanics.targetType`); a press at another player reads `target_aim_of`.
 //// - **What fails the load.** A table row the tree names that the tables lack, a Prerequisite
-////   that nests itself, a cycle of Proxy effects, an effect row whose reading is an error.
+////   that nests itself, a cycle of Proxy effects other than a pair whose rows prove it ends
+////   (`ReturnProxyEffect`), an effect row whose reading is an error.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state
@@ -262,7 +263,7 @@ pub type Gain {
 }
 
 /// What a VitalModifier gives the caster, by the vital its dataBits00 names
-/// (`Spell4Effects.effectType.1`): points of the resource slot 1 or 3 (vitals 6 and 8),
+/// (`Spell4Effects.effectType.1`): points of a resource slot (vitals 5, 6, 8, 9 and 16),
 /// points of the slot of the player's class that names the vital
 /// (`Class.vitalEnumResource00` to `07`: vitals 4, 12, 13, 14, 18 and 19), or Focus
 /// (vital 15) as points or as a share of its maximum, which only the caster's property 5
@@ -394,14 +395,21 @@ pub type ProxyTarget {
   /// one child for each Hit unit of the go (genesis_prime/unit/cast/cast `went`), or, with a
   /// tickTime, for each unit the area holds at each tick (`Proxy.period`).
   OnEachStruck
+  /// Each unit the area struck but the go's primary target: both Proxies of a pair that
+  /// bounces between two spells (`ReturnProxyEffect`), so each bounce goes to the next
+  /// foe, and a foe that deflects the bolt ends the chain (`cast_gate.other_hit_units`). The
+  /// area search of a go that holds one leaves the primary target out. With one
+  /// foe near, the chain hits it once and ends: the client's text says the bolt bounces
+  /// "between foes" and no row names the rule (guess).
+  OnEachOtherStruck
   /// Each ally the area selects: a Proxy with no tickTime aimed at the area of a spell whose
   /// area finds the caster's allies (`proxy_at_allies`). An ally is a player, so the child is
   /// planned for a player and its primary target is that ally.
   OnEachAlly
 }
 
-/// The times of a Channeled spell, in milliseconds (Spell4.channelInitialDelay,
-/// channelMaxTime and channelPulseTime).
+/// The times of a Channeled or ChanneledField spell, in milliseconds
+/// (Spell4.channelInitialDelay, channelMaxTime and channelPulseTime).
 pub type Channel {
   Channel(initial_delay_ms: Int, max_time_ms: Int, pulse_time_ms: Int)
 }
@@ -543,7 +551,8 @@ pub type Spell {
     threshold_ms: Int,
     /// The spells a tap or charge level casts, in order.
     stages: List(Stage),
-    /// The pulse times of a Channeled spell.
+    /// The pulse times of a Channeled or ChanneledField spell; none for a field a creature
+    /// casts (`creature_attack.creature_spell`).
     channel: Option(Channel),
     /// The spell's effect rows, each an envelope (`genesis_prime/shared/spell/spell_effect`) round
     /// its kind, sorted by the rank of the kind and, within a kind, in row order (`rank`).
@@ -554,16 +563,18 @@ pub type Spell {
     /// The spell groups the spell belongs to (Spell4GroupList's spellGroupId values
     /// of `Spell4.spell4GroupListId`), which a type 80 row selects by.
     groups: List(Int),
-    /// The spell's stack group and its cap (`Spell4.spell4StackGroupId`,
-    /// `Spell4StackGroup.stackCap`).
+    /// The spell's stack group, its cap and type and the spell's rank in it
+    /// (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`,
+    /// `Spell4.stackPriority`).
     stack: lasting.Stack,
     /// The CCStateSet effects the plan drops: those aimed at another unit that hold their
-    /// state until removed, which no rule of the server ends when the spell ends.
+    /// state until removed, which no rule of the server ends when the spell ends, or that
+    /// sit behind an apply prerequisite the plan cannot read.
     /// The rest of the spell plans without them, and the cast logs each.
     dropped_controls: List(Spell4EffectsId),
     /// The target apply prerequisites of rows aimed only at units past the caster whose
-    /// conditions all read the struck creature's own state, which the creature checks when
-    /// the strike reaches it (`StruckGate`, `prerequisite.checked_by_creature`). Every
+    /// conditions all read the struck creature's own state and the casts its ledger holds,
+    /// which the creature checks when the strike reaches it (`StruckGate`, `prerequisite.checked_by_creature`). Every
     /// such row is here, whatever it does (damage, a crowd-control state or a go row),
     /// and its `condition` holds none of the gate.
     struck_gates: List(StruckGate),
@@ -682,9 +693,12 @@ pub type Trigger {
   Kills
   /// 20: a heal of the holder's lands.
   LandsHeal
-  /// 147: a heal of the holder's lands as a critical. No heal is rolled a critical,
-  /// so a row of this kind is held and never fires.
+  /// 147: a heal of the holder's lands as a critical (`proc_event`, raised for the caster's
+  /// own heal of a go or a tick, which is the one heal rolled a critical).
   LandsCriticalHeal
+  /// 148: the holder receives a critical heal (raised with 147, since the caster's own heal
+  /// is the one the caster receives). A guess (`.fairly_sure`, texts 547393 and 581425).
+  ReceivesCriticalHeal
   /// 10: the holder uses an ability: a press the rule accepts, or a stage of one. A
   /// guess: no client code reads a Proc row, and the texts say 'Using an ability',
   /// 'When casting a Support ability' and 'Activating'
@@ -1080,7 +1094,9 @@ pub type Absorption {
 /// (genesis_prime/shared/spell/spend). A type 11 row aimed only at other units (2, 4, 6) is a
 /// `StruckChange` on the creatures a strike hits; any other row aimed only at other
 /// units is not read, and the part of a row's aim that is not the caster is not applied
-/// (`effect_kind.is_row_read`).
+/// (`effect_kind.is_row_read`). A type 11 row whose parameters have factors holds them as
+/// `factor`, which the go works out against the caster's stats and adds to the change's
+/// flat amount (`Spell4Effects.effectType.11.change`).
 pub type PropertyModifier {
   PropertyModifier(
     effect_id: Spell4EffectsId,
@@ -1090,15 +1106,17 @@ pub type PropertyModifier {
     condition: Condition,
     tag: spend.Tag,
     armor: Option(InterruptArmor),
+    factor: Option(damage.ModifierFactor),
   )
 }
 
 /// What a ModifyInterruptArmor row (`Spell4Effects.effectType.52`) adds to the change of
 /// property 44 it makes, which the player's armor follows. `points` is dataBits00,
 /// `takes_back` is dataBits01 (1 takes the points back when the row ends, 0 keeps the
-/// armor: it matters only once armor is worn, and nothing wears a player's armor down)
-/// and `aim` is the unit the row's targetFlags name: the caster, or the primary target,
-/// which a spell cast on the caster makes the caster.
+/// armor) and `aim` is the unit the row's targetFlags name: the caster, or the primary
+/// target, which a spell cast on the caster makes the caster. Not handled: `takes_back` is
+/// not used at the row's end, where a player's armor is cut to the maximum left
+/// (genesis_prime/unit/life/player_life `armor_followed`).
 pub type InterruptArmor {
   InterruptArmor(points: Int, takes_back: Bool, aim: Aim)
 }
@@ -1303,8 +1321,9 @@ pub type Comparison {
 }
 
 /// One Proxy effect of a spell: the effect row that names the child, when the
-/// child starts, and the child's own tree.
-pub type Proxy {
+/// child starts, and the child: its own tree (`Proxy`), or the Spell4 id of the spell a
+/// return Proxy bounces back to (`ReturnProxyEffect`).
+pub type ProxyOf(child) {
   Proxy(
     effect_id: Spell4EffectsId,
     /// Spell4Effects.delayTime: after the go of the phase it fires in.
@@ -1317,7 +1336,7 @@ pub type Proxy {
     tag: spend.Tag,
     /// Which unit the child cast is made on, from the effect's `targetFlags`.
     target: ProxyTarget,
-    spell: Spell,
+    spell: child,
     /// The Spell4Base the row names when it names an ability (`proxy_names_a_base`): `spell`
     /// is then the ability planned at tier 1, and a press of the player's own ability swaps in
     /// the plan of the tier the player holds (genesis_prime/unit/cast/press `with_held_children`).
@@ -1334,6 +1353,10 @@ pub type Proxy {
   )
 }
 
+/// A Proxy with its child's planned tree.
+pub type Proxy =
+  ProxyOf(Spell)
+
 /// What a Proxy that casts its child at each tick holds beyond a Proxy that casts once: the
 /// schedule of its ticks, and the prerequisite its row's prerequisiteIdCasterPersistence
 /// names, which ends the whole cast when it fails (`cast_persist`); none when the row names
@@ -1349,6 +1372,10 @@ pub type Periodic {
 pub type Kind {
   /// A Proxy row: the child spell it starts and when.
   ProxyEffect(proxy: Proxy)
+  /// A Proxy row back to the spell whose Proxy started this one, admitted because the rows
+  /// prove the loop ends (`return_proxy_of`). The plan holds no cycle: the cast closes it
+  /// over that spell before this one starts (`closed_over`).
+  ReturnProxyEffect(proxy: ProxyOf(Spell4Id))
   /// A resource gain the caster is given at a go (`Gain`).
   GainEffect(gain: Gain)
   /// A Fluff, Scale, ItemVisualSwap, RavelSignal, area ShieldOverload or caster-aimed FullScreenEffect row, which gives the spell a life on a unit (`Lasting`).
@@ -1389,6 +1416,13 @@ pub type Kind {
 pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
   case kind {
     ProxyEffect(proxy:) ->
+      PlannedEffect(
+        effect_id: proxy.effect_id,
+        phase_flags: proxy.phase_flags,
+        tag: proxy.tag,
+        kind:,
+      )
+    ReturnProxyEffect(proxy:) ->
       PlannedEffect(
         effect_id: proxy.effect_id,
         phase_flags: proxy.phase_flags,
@@ -1533,7 +1567,7 @@ pub fn ranked(
 /// rank, so the effects of one kind are the effects of one rank.
 pub fn kind_rank(kind kind: Kind) -> Int {
   case kind {
-    ProxyEffect(..) -> 10
+    ProxyEffect(..) | ReturnProxyEffect(..) -> 10
     GainEffect(..) -> 20
     LastingEffect(..) -> 30
     RemoveEffect(..) -> 40
@@ -1560,6 +1594,7 @@ fn rank(kind kind: Kind) -> Int {
   let armored = case kind {
     ModifierEffect(modifier:) -> option.is_some(modifier.armor)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1587,7 +1622,8 @@ fn rank(kind kind: Kind) -> Int {
 pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
   case kind {
     ProxyEffect(proxy:) -> Ok(proxy)
-    GainEffect(..)
+    ReturnProxyEffect(..)
+    | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
     | ModifierEffect(..)
@@ -1607,11 +1643,72 @@ pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
   }
 }
 
+/// The payload of an effect of kind `ReturnProxyEffect`, and nothing for one of another kind.
+pub fn as_return_proxy(kind kind: Kind) -> Result(ProxyOf(Spell4Id), Nil) {
+  case kind {
+    ReturnProxyEffect(proxy:) -> Ok(proxy)
+    ProxyEffect(..)
+    | GainEffect(..)
+    | LastingEffect(..)
+    | RemoveEffect(..)
+    | ModifierEffect(..)
+    | ForcedMoveEffect(..)
+    | StruckMoveEffect(..)
+    | CooldownEffect(..)
+    | StealthEffect(..)
+    | RemoveStealthEffect(..)
+    | ProcEffect(..)
+    | HealEffect(..)
+    | ControlEffect(..)
+    | DespawnEffect(..)
+    | UnitStateEffect(..)
+    | DelayEffect(..)
+    | QuestAdvanceEffect(..)
+    | ChargeGiveEffect(..) -> Error(Nil)
+  }
+}
+
+/// A Proxy of either kind with its child left out: whom a spell's Proxies start their
+/// children on, for a reader that needs no child.
+pub fn as_aimed_proxy(kind kind: Kind) -> Result(ProxyOf(Nil), Nil) {
+  case as_return_proxy(kind:) {
+    Ok(proxy) -> Ok(Proxy(..proxy, spell: Nil))
+    Error(Nil) ->
+      as_proxy(kind:)
+      |> result.map(fn(proxy) { Proxy(..proxy, spell: Nil) })
+  }
+}
+
+/// `spell` as the cast starts it for `holder`, the spell whose Proxy names it:
+/// each return Proxy back to `holder` is an ordinary Proxy with `holder` as its child, in
+/// its place in the list. A spell that holds none is `spell` itself.
+pub fn closed_over(spell spell: Spell, holder holder: Spell) -> Spell {
+  let returns = fn(back: ProxyOf(Spell4Id)) { back.spell == holder.spell4_id }
+  use <- bool.guard(
+    when: !list.any(payloads(spell:, as_kind: as_return_proxy), returns),
+    return: spell,
+  )
+  let effects =
+    list.map(spell.effects, fn(planned) {
+      case as_return_proxy(kind: planned.kind) {
+        Ok(back) ->
+          case returns(back) {
+            True ->
+              effect_of(kind: ProxyEffect(proxy: Proxy(..back, spell: holder)))
+            False -> planned
+          }
+        Error(Nil) -> planned
+      }
+    })
+  Spell(..spell, effects:)
+}
+
 /// The payload of an effect of kind `GainEffect`, and nothing for one of another kind.
 pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
   case kind {
     GainEffect(gain:) -> Ok(gain)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
     | ModifierEffect(..)
@@ -1636,6 +1733,7 @@ pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
   case kind {
     LastingEffect(lasting:) -> Ok(lasting)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | RemoveEffect(..)
     | ModifierEffect(..)
@@ -1660,6 +1758,7 @@ pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
   case kind {
     RemoveEffect(remove:) -> Ok(remove)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | ModifierEffect(..)
@@ -1684,6 +1783,7 @@ pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
   case kind {
     ModifierEffect(modifier:) -> Ok(modifier)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1708,6 +1808,7 @@ pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
   case kind {
     ForcedMoveEffect(forced_move:) -> Ok(forced_move)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1732,6 +1833,7 @@ pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
   case kind {
     StruckMoveEffect(struck_move:) -> Ok(struck_move)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1756,6 +1858,7 @@ pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
   case kind {
     DespawnEffect(despawn:) -> Ok(despawn)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1780,6 +1883,7 @@ pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
   case kind {
     UnitStateEffect(unit_state:) -> Ok(unit_state)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1804,6 +1908,7 @@ pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
   case kind {
     CooldownEffect(modifier:) -> Ok(modifier)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1828,6 +1933,7 @@ pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
   case kind {
     StealthEffect(stealth:) -> Ok(stealth)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1852,6 +1958,7 @@ pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
   case kind {
     RemoveStealthEffect(remove:) -> Ok(remove)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1876,6 +1983,7 @@ pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
   case kind {
     ProcEffect(proc:) -> Ok(proc)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1900,6 +2008,7 @@ pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
   case kind {
     HealEffect(heal:) -> Ok(heal)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1924,6 +2033,7 @@ pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
   case kind {
     ControlEffect(control:) -> Ok(control)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1948,6 +2058,7 @@ pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
   case kind {
     DelayEffect(delay:) -> Ok(delay)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1972,6 +2083,7 @@ pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
   case kind {
     QuestAdvanceEffect(quest_advance:) -> Ok(quest_advance)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | DelayEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
@@ -1996,6 +2108,7 @@ pub fn as_charge_give(kind kind: Kind) -> Result(ChargeGive, Nil) {
   case kind {
     ChargeGiveEffect(charge_give:) -> Ok(charge_give)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -2092,9 +2205,8 @@ pub fn spell_hits_foes(
 /// Whether a spell's area finds the caster's allies rather than foes: the mechanic is
 /// beneficial (`target_mechanic.is_beneficial`), none of the spell's own damage or crowd-control
 /// rows names the primary target or the area (`spell_hits_foes`), and its area row orders
-/// by distance, at random or by missing health (`Spell4AoeTargetConstraints.targetSelection`
-/// 1, 2, 3 and 5, the orders the strike builds; 0 is no area row, and 4, the lowest health,
-/// is not built). The client selects no unit from an area
+/// by distance, at random or by health (`Spell4AoeTargetConstraints.targetSelection` 1 to 5,
+/// the orders the strike builds; 0 is no area row). The client selects no unit from an area
 /// (`Spell4AoeTargetConstraints.client_use`), so this is the server's reading of the texts'
 /// "yourself and N allies" (361096, 508644).
 pub fn area_finds_allies(
@@ -2104,7 +2216,8 @@ pub fn area_finds_allies(
 ) -> Bool {
   target_mechanic.is_beneficial(flags: mechanics_flags)
   && !spell_hits_foes(effects:)
-  && { target_selection >= 1 && target_selection <= 3 || target_selection == 5 }
+  && target_selection >= 1
+  && target_selection <= 5
 }
 
 /// Whether the area of the Spell4 `row` finds the caster's allies (`area_finds_allies`),
@@ -2169,9 +2282,11 @@ pub type RowReading {
   /// A damage row: the area load reads it (genesis_prime/shared/spell/spell_area `damage_row_of`),
   /// and the plan holds it in no list.
   ReadByArea
-  /// An Activate row, or the Teleport row of a recall spell: the activate plan lists the first
-  /// (genesis_prime/shared/spell/activate) and the recall cast plays the second
-  /// (genesis_prime/unit/cast/cast `recall`), and the ability's plan holds neither in a list.
+  /// An Activate row, the Teleport row of a recall spell, the RapidTransport row of a
+  /// transport spell or an UnlockActionBar row: the activate plan lists the first
+  /// (genesis_prime/shared/spell/activate), the recall and rapid transport casts play the next
+  /// two (genesis_prime/unit/cast/cast `recall`) and an item's press opens the set of the last
+  /// (genesis_prime/unit/spell/shortcut_spell). The ability's plan holds none in a list.
   ReadByActivation
 }
 
@@ -2240,10 +2355,15 @@ pub type LeftOutReason {
   /// A damage row whose phaseFlags is 0: no phase selects it (`spell_area` `phase`).
   InNoPhase
   /// A CCStateSet row aimed at another unit that holds its state until removed
-  /// (`Spell4Effects.flags` bit 2), which no rule of the server ends when its spell ends:
-  /// the plan drops the row, the rest of the spell plans, and the cast logs the drop
-  /// (`Spell.dropped_controls`).
+  /// (`Spell4Effects.flags` bit 2) in a spell that never ends (not an aura that ends), so
+  /// nothing ends the state: the plan drops the row, the rest of the spell plans, and the
+  /// cast logs the drop (`Spell.dropped_controls`).
   StateUntilRemovedNotRead
+  /// A CCStateSet row aimed at another unit that holds its state until removed, in a spell
+  /// that ends as an aura, behind an apply prerequisite the plan cannot read
+  /// (`ApplyPrerequisiteNotRead`, `TargetPrerequisiteReadsStruckUnit`): the plan leaves the
+  /// row out, as it does a row in a spell that never ends, and the rest of the spell plans.
+  StateGateNotRead
   /// A periodic Heal or HealShields row that lasts until removed (`Spell4Effects.flags`
   /// bit 2), which no schedule ends.
   HealUntilRemoved
@@ -2366,12 +2486,12 @@ pub type PlanError {
   NoThresholdTime(spell4_id: Int)
   /// A VitalModifier of a tree is aimed other than at the caster, which is not read.
   GainAimNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
-  /// A VitalModifier of a tree changes a vital other than 5, 6, 8, 15 and a class's 4, 12, 13,
-  /// 14, 18 and 19 (`gift_of`), which is not read.
+  /// A VitalModifier of a tree changes a vital other than 5, 6, 8, 9, 15, 16 and a class's 4,
+  /// 12, 13, 14, 18 and 19 (`gift_of`), which is not read.
   GainVitalNotRead(spell4_id: Int, effect_id: Int, vital: Int)
   /// A VitalModifier of a tree holds a share of the maximum (dataBits05, with a dataBits02 of
   /// 0) that is not read: a share of Focus above 1.0 or not a positive number, or any share of
-  /// a class vital. `data_bits05` is the column's 32 bits.
+  /// vital 9, vital 16 or a class vital. `data_bits05` is the column's 32 bits.
   GainShareNotRead(spell4_id: Int, effect_id: Int, vital: Int, data_bits05: Int)
   /// An effect of a tree is behind a target apply prerequisite, or, for a lasting, remove,
   /// modifier or heal row, a caster apply prerequisite, with a condition of a type a check on
@@ -2383,8 +2503,9 @@ pub type PlanError {
   )
   /// An effect of a tree aimed past the caster is behind a target apply prerequisite with a
   /// condition that reads what a struck creature holds, and nobody can check it: either the
-  /// casts held on it, which the creature does not hold (`prerequisite.struck_unread_types`),
-  /// or the creature's own state, on a row that does not reach struck units alone
+  /// casts held on it, which only a creature the strike names holds, in its ledger, and a row
+  /// aimed at the primary target of a press or at a player a heal reaches names none
+  /// (`prerequisite.struck_unread_types`), or the creature's own state, on a row that does not reach struck units alone
   /// or that the strike does not carry, so the caster's check is the only one and it holds none
   /// of that state (`prerequisite.unread_on_a_struck_unit`).
   TargetPrerequisiteReadsStruckUnit(
@@ -2495,6 +2616,10 @@ pub type PlanError {
     row: ParameterRow,
     parameter_kind: Int,
   )
+  /// A UnitPropertyModifier effect of a tree has a multiplier of 0 and a parameter with a
+  /// factor: how the amount of the parameters joins a row whose multiplier is 0 is an open
+  /// question (`Spell4Effects.effectType.11.change`).
+  ModifierFactorOnZeroMultiplier(spell4_id: Int, effect_id: Int)
   /// A Heal or HealShields effect of a tree has a dataBits00 that is not a finite 32-bit float.
   HealNumberNotFinite(spell4_id: Int, effect_id: Int)
   /// A periodic Heal or HealShields effect lasts until removed (flags bit 2): its reading
@@ -2578,9 +2703,9 @@ pub type PlanError {
   EquipItemNotRead(error: item_property.ItemPropertyError)
   /// An AMP of a playable class names a spell the Spell4 table has no row for.
   AmpSpellNotRead(error: amp_spec.RootError)
-  /// An AMP that a type 227 Prerequisite condition names unlocks a class ability, and its spell
-  /// is that ability's own, so it is not a standing spell.
-  AmpUnlocksClassAbility(unlocking: amp_spec.Unlocking)
+  /// A SpellLevel row names a Prerequisite row the table lacks, so whether an AMP gates its
+  /// ability is not known. The load fails.
+  GateNotRead(error: loadout.MissingPrerequisite)
 }
 
 /// What an aim refusal says of the flag values `aim_of` reads: 1 to 7, and for a value with
@@ -2702,7 +2827,7 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(prerequisite_type)
       <> case prerequisite_type {
         15 | 59 | 129 ->
-          ", which reads what the casts held on the creature it strikes hold"
+          ", which reads what the casts held on the unit it reaches hold; a creature the strike names holds them and checks a gate that reads only them and its own state, and this row reaches a unit no strike names or its gate reads more"
         _ ->
           ", which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself"
       }
@@ -2717,14 +2842,7 @@ pub fn describe(error error: PlanError) -> String {
     StruckMoveNotRead(spell4_id:, effect_id:, error:) ->
       effect_said(spell4_id:, kind: "ForcedMove", effect_id:)
       <> " aimed at the units a strike hits that is no move: "
-      <> case error {
-        forced_move.UnknownKind(kind:, ..) ->
-          "its dataBits00 is "
-          <> int.to_string(kind)
-          <> ", which is no kind from 0 to 15"
-        forced_move.NotAFloat(column:, ..) ->
-          "it holds no finite number in " <> column
-      }
+      <> forced_move.describe_error(error:)
     SpendComparisonNotRead(spell4_id:, effect_id:, comparison:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -2857,6 +2975,9 @@ pub fn describe(error error: PlanError) -> String {
       <> " with a parameter of type "
       <> int.to_string(parameter_kind)
       <> ", which the plan does not read"
+    ModifierFactorOnZeroMultiplier(spell4_id:, effect_id:) ->
+      effect_said(spell4_id:, kind: "UnitPropertyModifier", effect_id:)
+      <> " with a multiplier of 0 and a parameter with a factor, which the plan does not read"
     HealNumberNotFinite(spell4_id:, effect_id:) ->
       effect_said(spell4_id:, kind: "Heal or HealShields", effect_id:)
       <> " whose dataBits00 is not a finite number"
@@ -2942,8 +3063,7 @@ pub fn describe(error error: PlanError) -> String {
     AreaNotBuilt(reason:, ..) | AreaDataFault(reason:, ..) -> reason
     EquipItemNotRead(error:) -> item_property.describe(error:)
     AmpSpellNotRead(error:) -> amp_spec.describe_root(error:)
-    AmpUnlocksClassAbility(unlocking:) ->
-      amp_spec.describe_unlocking(unlocking:)
+    GateNotRead(error:) -> loadout.describe_missing_prerequisite(error:)
     ProcKindNotRead(spell4_id:, effect_id:, kind:) ->
       effect_said(spell4_id:, kind: "Proc", effect_id:)
       <> " of kind "
@@ -3169,8 +3289,9 @@ pub fn amp_derivation(
   })
 }
 
-/// The plans of the AMP spells and the AMP spells left out, each in Spell4 id order. An AMP that
-/// unlocks a class ability (`amp_spec.roots`) is left out with its own error, not planned.
+/// The plans of the AMP spells and the AMP spells left out, each in Spell4 id order. The spell of
+/// an AMP that is the class ability it unlocks (`amp_spec.roots`) is neither: no AMP spell stands
+/// for it.
 fn amps_planned(
   tables tables: table_store.Tables,
   checker checker: Checker,
@@ -3184,21 +3305,7 @@ fn amps_planned(
     checker:,
     spell4_ids: roots.spells,
   ))
-  AmpPlanSet(
-    planned: by_spell4_id(spells: planned),
-    left_out: list.append(
-      left_out,
-      list.map(roots.unlocking, fn(unlocking) {
-        Unplanned(
-          spell4_id: unlocking.spell4_id.value,
-          error: AmpUnlocksClassAbility(unlocking:),
-        )
-      }),
-    )
-      |> list.sort(fn(first, second) {
-        int.compare(first.spell4_id, second.spell4_id)
-      }),
-  )
+  AmpPlanSet(planned: by_spell4_id(spells: planned), left_out:)
 }
 
 /// The plan of the spell of each AMP of a playable class, by Spell4 id, which the player's
@@ -3414,6 +3521,8 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
           unexplained: damage.modifier_fact,
         ),
       )
+    ModifierFactorOnZeroMultiplier(..) ->
+      left_out_asking(fact: damage.modifier_fact, marker: "a multiplier of 0")
     SpendComparisonNotRead(..) ->
       left_out_unexplained(fact: "Spell4Effects.emmComparison")
     StealthBreaksNotRead(..) ->
@@ -3450,7 +3559,6 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AbsorptionHasNoLifetime(..)
     | AbsorptionOnStruckUnit(..)
     | SummonedProcNotRead(..)
-    | AmpUnlocksClassAbility(..)
     | AreaNotBuilt(..) -> PlanRefusal(outcome: LeavesOut, basis: Unbuilt)
     NoRow(..)
     | NoDyeUnlockEntry(..)
@@ -3469,7 +3577,8 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | PrerequisiteCycle(..)
     | AreaDataFault(..)
     | EquipItemNotRead(..)
-    | AmpSpellNotRead(..) -> PlanRefusal(outcome: FailsLoad, basis: Structure)
+    | AmpSpellNotRead(..)
+    | GateNotRead(..) -> PlanRefusal(outcome: FailsLoad, basis: Structure)
   }
 }
 
@@ -3515,7 +3624,8 @@ fn left_out_unexplained(fact fact: String) -> PlanRefusal {
 }
 
 /// The plans of every level-1 ability and innate, which fail the load on any error, of
-/// every other class ability with no prerequisite, and of every worn item's equip spell
+/// every later class ability (`loadout.later_rows`: no prerequisite, or one an AMP gates), and
+/// of every worn item's equip spell
 /// (`equip_spell.roots`): each of those a row `refusal_of` says leaves out is left out of its plans
 /// and listed, the later abilities' list first and the equip spells' second. A worn item whose
 /// table row is missing fails the load (`EquipItemNotRead`).
@@ -3530,12 +3640,6 @@ fn plan_all(
     rows
     |> list.filter(loadout.is_level_one_ability)
     |> list.map(fn(row) { row.spell4_id })
-  let later =
-    rows
-    |> list.filter(fn(row) {
-      loadout.is_class_ability(row:) && !loadout.is_level_one_ability(row:)
-    })
-    |> list.map(fn(row) { row.spell4_id })
   let innates =
     dict.to_list(held)
     |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
@@ -3549,6 +3653,11 @@ fn plan_all(
         }
       ]
     })
+  use later <- result.try(
+    loadout.later_rows(tables:)
+    |> result.map(list.map(_, fn(later) { later.row.spell4_id }))
+    |> result.map_error(GateNotRead),
+  )
   use plans <- result.try(
     list.try_fold(
       list.append(abilities, innates),
@@ -3668,6 +3777,7 @@ fn planned(
     chain: [],
     threshold_costs: [],
     struck_by: None,
+    returns_to: None,
     pressed: True,
   ))
   use Nil <- result.map(has_threshold_time(spell:))
@@ -3754,6 +3864,21 @@ pub fn server_proxy(child child: Spell, phase_flags phase_flags: Int) -> Proxy {
   )
 }
 
+/// The Spell4Thresholds rows of a spell whose thresholdTime is above 0, and none otherwise: a
+/// follow-up spell such as a stage's Proxy child opens no threshold, so its rows are never run
+/// (`0x1403bfd60`, fairly sure: only the press of a PressHold, RapidTap or ChargeRelease spell
+/// was read).
+fn thresholds_opened(
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  threshold_ms threshold_ms: Int,
+) -> List(spell4_thresholds.Spell4Thresholds) {
+  case threshold_ms > 0 {
+    True -> dict.get(sources.thresholds, spell4_id) |> result.unwrap([])
+    False -> []
+  }
+}
+
 /// A RapidTap or ChargeRelease ability opens a threshold of its thresholdTime, so
 /// a press of one with none is refused by the client (`0x1403bfd60`) unless a Proxy of its
 /// own, gated on the caster, can be cast instead (`ResolveProxyByCasterApply`
@@ -3810,12 +3935,14 @@ pub fn effects_by_spell(
   })
 }
 
-/// The rows of the spell with the phase_flags its pulses read: in a Channeled spell whose
-/// spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no tickTime
-/// names every pulse (-1), where the client's column says 1. The client reads no effect row's
-/// phase (`opcode.0x7f4.phase`), and the texts of the rows say every pulse
-/// (`Spell4Effects.phaseFlags.channel`). Any other row, and every row of a spell with no
-/// Spell4 or Spell4Base row, is left as the table holds it.
+/// The rows of the spell with the phase_flags its pulses read: in a Channeled or ChanneledField
+/// spell whose spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no
+/// tickTime names every pulse (-1), where the client's column says 1. The client reads no effect
+/// row's phase (`opcode.0x7f4.phase`), and the texts of a Channeled spell's rows say every pulse
+/// (`Spell4Effects.phaseFlags.channel`); the texts of Energy Auger (263097)
+/// and Restraint (243885) say the same of their fields' rows. That every other field's rows do so
+/// is a guess, as their texts were not read. Any other row, and every row of a spell with no Spell4 or Spell4Base
+/// row, is left as the table holds it.
 fn pulse_phased(
   rows rows: List(spell4_effects.Spell4Effects),
   tables tables: table_store.Tables,
@@ -4094,8 +4221,15 @@ fn proxy_of(
   target target: ProxyTarget,
   condition condition: Condition,
   period period: Option(Periodic),
+  holds_return holds_return: Bool,
 ) -> Result(Proxy, PlanError) {
   use named <- result.try(proxy_child_of(tables:, spell4_id:, effect:))
+  let returns_to = case
+    holds_return && target == OnEachStruck && option.is_none(period)
+  {
+    True -> Some(Return(spell4_id:, delay_ms: effect.delay_time))
+    False -> None
+  }
   use child <- result.map(spell_of(
     tables:,
     sources:,
@@ -4104,8 +4238,9 @@ fn proxy_of(
     threshold_costs: [],
     struck_by: case target {
       OnEachStruck -> Some(StruckBy(spell4_id:, proxy_effect_id: effect.id))
-      OnEachAlly | OnCaster | OnPrimaryTarget -> None
+      OnEachOtherStruck | OnEachAlly | OnCaster | OnPrimaryTarget -> None
     },
+    returns_to:,
     pressed: False,
   ))
   // Every gain under a Proxy aimed at each struck unit in the client's level-1 trees fires
@@ -4114,12 +4249,10 @@ fn proxy_of(
   // pulse (`pulse_phased`) and be lifted to the first; no planned tree holds one. A periodic
   // Proxy lifts none: each tick's child gives its own at its own go.
   let #(lifted, kept) = case target, period {
-    OnEachStruck, None | OnEachAlly, None ->
-      list.partition(child.effects, fn(planned) {
-        result.is_ok(as_gain(kind: planned.kind))
-        && spell_effect.has_flag(flags: planned.phase_flags, bit: 1)
-      })
+    OnEachStruck, None | OnEachOtherStruck, None | OnEachAlly, None ->
+      list.partition(child.effects, is_lifted_gain)
     OnEachStruck, Some(_)
+    | OnEachOtherStruck, Some(_)
     | OnEachAlly, Some(_)
     | OnCaster, _
     | OnPrimaryTarget, _
@@ -4134,7 +4267,10 @@ fn proxy_of(
     phase_flags: effect.phase_flags,
     condition:,
     tag: tag_of(effect:),
-    target:,
+    target: case payloads(spell: child, as_kind: as_return_proxy) {
+      [] -> target
+      [_, ..] -> OnEachOtherStruck
+    },
     spell: Spell(..child, effects: kept),
     ability: case proxy_names_a_base(effect:) {
       True -> Some(Spell4BaseId(effect.data_bits00))
@@ -4145,6 +4281,154 @@ fn proxy_of(
   )
 }
 
+/// Whether a Proxy on each unit struck or each ally lifts this effect off its child and
+/// gives it at its own go (`Proxy.gains`): a gain that fires in phase 0.
+fn is_lifted_gain(planned: PlannedEffect(Kind)) -> Bool {
+  result.is_ok(as_gain(kind: planned.kind))
+  && spell_effect.has_flag(flags: planned.phase_flags, bit: 1)
+}
+
+/// The spell a Proxy of the spell being planned may bounce back to: the one that holds the
+/// Proxy on each struck unit that started it, and that Proxy's delay.
+type Return {
+  Return(spell4_id: Int, delay_ms: Int)
+}
+
+/// The Proxy row `effect` of the spell `spell4_id` as a return Proxy, when it names the
+/// spell of `returns_to` on each struck unit after a delay, so no lap runs inside one
+/// rule call, and the rows prove the loop ends (`ends_by_its_rows`). None for any other
+/// row, whose child is planned on the chain and so fails as a cycle when it leads back.
+fn return_proxy_of(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  chain chain: List(Int),
+  effect effect: spell4_effects.Spell4Effects,
+  target target: ProxyTarget,
+  condition condition: Condition,
+  period period: Option(Periodic),
+  returns_to returns_to: Option(Return),
+) -> Result(Option(ProxyOf(Spell4Id)), PlanError) {
+  case returns_to {
+    Some(back)
+      if target == OnEachStruck
+      && effect.delay_time > 0
+      && effect.data_bits00 == back.spell4_id
+    -> {
+      use <- bool.guard(
+        when: option.is_some(period) || proxy_names_a_base(effect:),
+        return: Ok(None),
+      )
+      use ends <- result.map(ends_by_its_rows(
+        tables:,
+        sources:,
+        spell4_ids: [back.spell4_id, spell4_id],
+        chain:,
+        condition:,
+        lap_ms: back.delay_ms + effect.delay_time,
+      ))
+      case ends {
+        False -> None
+        True ->
+          Some(Proxy(
+            effect_id: Spell4EffectsId(effect.id),
+            delay_ms: effect.delay_time,
+            phase_flags: effect.phase_flags,
+            condition:,
+            tag: tag_of(effect:),
+            target: OnEachOtherStruck,
+            spell: Spell4Id(back.spell4_id),
+            ability: None,
+            gains: [],
+            period: None,
+          ))
+      }
+    }
+    Some(_) | None -> Ok(None)
+  }
+}
+
+/// Whether the rows end a loop of the two spells of `spell4_ids`, one lap of which takes
+/// `lap_ms`: a caster gate of the Proxy that closes it (`condition`) passes only while the
+/// caster holds fewer than v casts of a spell X; one of the two adds X at every go; X
+/// stacks in a group with a cap of at least v; and X lasts longer than v laps. The proof
+/// assumes a hop is not delayed by more than X's life.
+fn ends_by_its_rows(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_ids spell4_ids: List(Int),
+  chain chain: List(Int),
+  condition condition: Condition,
+  lap_ms lap_ms: Int,
+) -> Result(Bool, PlanError) {
+  let gates = case condition {
+    GatedOnCaster(gates:) -> gates
+    GatedOnCasterAndTarget(caster:, ..) -> caster
+    Always | GatedOnTarget(..) -> []
+  }
+  list.flat_map(gates, prerequisite.casts_held_below)
+  |> list.filter(fn(cap) {
+    adds_a_cast_at_every_go(tables:, sources:, spell4_ids:, added: cap.0)
+  })
+  |> list.try_map(fn(cap) {
+    let #(Spell4Id(added), below) = cap
+    use held <- result.map(spell_of(
+      tables:,
+      sources:,
+      spell4_id: added,
+      chain:,
+      threshold_costs: [],
+      struck_by: None,
+      returns_to: None,
+      pressed: False,
+    ))
+    held.stack.group_id != 0
+    && held.stack.cap >= below
+    && list.any(payloads(spell: held, as_kind: as_lasting), fn(node) {
+      reaches_caster(aim: node.aim)
+      && node.condition == Always
+      && spell_effect.names_phase(phase_flags: node.phase_flags, phase: 0)
+      && case
+        lasting.lifetime_of(
+          row: node.row,
+          longer_of_delay_and_duration: held.longer_of_delay_and_duration,
+        )
+      {
+        Some(life_ms) -> life_ms > below * lap_ms
+        None -> True
+      }
+    })
+  })
+  |> result.map(list.contains(_, True))
+}
+
+/// Whether one of the spells has a Proxy on the caster that casts `added` at its every go:
+/// no gate, delay or tickTime, in every phase. No tag is read: both spells of a loop and
+/// `added` are started by Proxies, so their casts have no n and every effect applies
+/// (`spend.applies`).
+fn adds_a_cast_at_every_go(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_ids spell4_ids: List(Int),
+  added added: Spell4Id,
+) -> Bool {
+  list.any(spell4_ids, fn(spell4_id) {
+    dict.get(sources.effects, spell4_id)
+    |> result.unwrap([])
+    |> list.any(fn(effect) {
+      effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+      && effect.target_flags == 1
+      && proxy_child_of(tables:, spell4_id:, effect:) == Ok(added.value)
+      && effect.prerequisite_id_caster_apply == 0
+      && effect.prerequisite_id_target_apply == 0
+      && effect.data_bits06 == 0
+      && effect.delay_time == 0
+      && effect.tick_time == 0
+      && effect.phase_flags == -1
+    })
+  })
+}
+
 fn spell_of(
   tables tables: table_store.Tables,
   sources sources: Sources,
@@ -4152,6 +4436,7 @@ fn spell_of(
   chain chain: List(Int),
   threshold_costs threshold_costs: List(#(Int, Int)),
   struck_by struck_by: Option(StruckBy),
+  returns_to returns_to: Option(Return),
   pressed pressed: Bool,
 ) -> Result(Spell, PlanError) {
   use chain <- result.try(chain_extended(chain:, spell4_id:))
@@ -4332,6 +4617,9 @@ fn spell_of(
   let method = method_of(base.cast_method)
   let presses =
     pressed && lacks_threshold_time(method:, threshold_ms: row.threshold_time)
+  let holds_return =
+    option.is_some(struck_by)
+    && !list.any(planted_effects_of(readings:), is_lifted_gain)
   use proxies <- result.try(case presses {
     True -> Ok([])
     False ->
@@ -4343,7 +4631,7 @@ fn spell_of(
           Applied(ReadProxy(targets:, condition:, period:))
           | Held(ReadProxy(targets:, condition:, period:)) ->
             list.try_map(targets, fn(target) {
-              proxy_of(
+              use back <- result.try(return_proxy_of(
                 tables:,
                 sources:,
                 spell4_id:,
@@ -4352,7 +4640,24 @@ fn spell_of(
                 target:,
                 condition:,
                 period:,
-              )
+                returns_to:,
+              ))
+              case back {
+                Some(proxy) -> Ok(ReturnProxyEffect(proxy:))
+                None ->
+                  proxy_of(
+                    tables:,
+                    sources:,
+                    spell4_id:,
+                    chain:,
+                    effect:,
+                    target:,
+                    condition:,
+                    period:,
+                    holds_return:,
+                  )
+                  |> result.map(ProxyEffect)
+              }
             })
           Applied(ReadEffects(..))
           | Applied(ReadProc(..))
@@ -4366,8 +4671,7 @@ fn spell_of(
       |> result.map(list.flatten)
   })
   use stages <- result.try(
-    dict.get(sources.thresholds, spell4_id)
-    |> result.unwrap([])
+    thresholds_opened(sources:, spell4_id:, threshold_ms: row.threshold_time)
     |> list.try_map(fn(threshold) {
       use stage <- result.try(spell_of(
         tables:,
@@ -4379,6 +4683,7 @@ fn spell_of(
           #(threshold.vital_enum_cost_type01, threshold.vital_cost_value01),
         ],
         struck_by: None,
+        returns_to: None,
         pressed: False,
       ))
       Ok(Stage(duration_ms: threshold.threshold_duration, spell: stage))
@@ -4446,7 +4751,7 @@ fn spell_of(
       effects: ranked(
         effects: list.flatten([
           planted_effects_of(readings:),
-          list.map(proxies, fn(proxy) { effect_of(kind: ProxyEffect(proxy:)) }),
+          list.map(proxies, effect_of),
           list.map(procs, fn(proc) { effect_of(kind: ProcEffect(proc:)) }),
         ]),
       ),
@@ -4466,8 +4771,11 @@ fn spell_of(
 /// A Proxy that starts its child on each ally of the area (`OnEachAlly`) fires at one go of
 /// its spell only: the texts say the child acts once on "yourself and N allies", and a Proxy
 /// whose phaseFlags name several gos would act on an ally at each go it stands in the area at.
-/// A Proxy that names several gos is refused (`ProxyOnEachAllyAtSeveralGos`).
+/// A Proxy that names several gos is refused (`ProxyOnEachAllyAtSeveralGos`), except in a
+/// ChanneledField, whose text says it acts on the allies at every pulse (Voidspring's field
+/// 39261 heals every 1 s for 12 s, text 317805).
 fn each_ally_proxies_fire_once(spell spell: Spell) -> Result(Nil, PlanError) {
+  use <- bool.guard(when: spell.method == ChanneledField, return: Ok(Nil))
   let gos = go_numbers(go_count: go_count(spell:))
   list.try_each(payloads(spell:, as_kind: as_proxy), fn(proxy) {
     let named =
@@ -4524,6 +4832,7 @@ fn press_proxies_of(
       target: OnCaster,
       condition: Always,
       period: None,
+      holds_return: False,
     ))
     PressProxy(effect_id: proxy.effect_id, gate:, spell: proxy.spell)
   })
@@ -4561,7 +4870,7 @@ pub fn press_spell_ids(
 }
 
 /// One VitalModifier row as a gain, which must aim at the caster and change a vital `gift_of`
-/// reads (5, 6, 8, 15 or a class's); its condition is its caster apply and target apply
+/// reads (5, 6, 8, 9, 15, 16 or a class's); its condition is its caster apply and target apply
 /// prerequisites (`condition_of`), the target one checked against the caster, the only unit
 /// the row reaches. A row with a
 /// tickTime is a `TickingGain` with its schedule (`periodic_schedule_of`), or `GainNoTick` for
@@ -4792,18 +5101,22 @@ fn force_remove_counts_read(
 /// prerequisites `row_condition_of` reads. Its delayTime, durationTime,
 /// flags bit 2 (a state that never times out) and the armor it removes (dataBits03) are
 /// read as they are. A row that reaches a unit other than the caster and holds its state
-/// until removed (no rule ends a creature's state with its cast's node) is `None`, a row
-/// the plan drops,
-/// and one that keeps its state through a death or a leave by a caster persistence,
-/// target persistence or target suspend prerequisite is refused (no creature rule holds
-/// that); on the caster both are the cast's own (`cast.restrictions`).
+/// until removed is planned only in a spell that ends as an aura, whose node ends the
+/// state with a 0x880 (a guess: the client ends a state only by a 0x880, and nothing in
+/// its tables says when); in a spell that never ends nothing ends it, so the row is left
+/// out (`StateUntilRemovedNotRead`), and in an aura that ends the row is left out too when
+/// its apply prerequisite is one the plan cannot read (`StateGateNotRead`), where any other
+/// row behind such a prerequisite fails the load. A planned row that keeps its state through
+/// a death or a leave by a caster persistence, target persistence or target suspend
+/// prerequisite is refused (no creature rule holds that); on the caster both are the cast's
+/// own (`cast.restrictions`). The inner `Error` is the reason a row is left out.
 fn control_of(
   tables tables: table_store.Tables,
   sources sources: Sources,
   place place: RowPlace,
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
-) -> Result(Option(CrowdControl), PlanError) {
+) -> Result(Result(CrowdControl, LeftOutReason), PlanError) {
   use state <- result.try(case effect.data_bits00 {
     state if state >= 0 && state < 28 ->
       Ok(crowd_control_state.from_value(state))
@@ -4821,37 +5134,46 @@ fn control_of(
   let until_removed = spell_effect.has_flag(flags: effect.flags, bit: 2)
   let persists = behind_persistence(effect:)
   let past_the_caster = reaches_past_caster(aim:)
-  use <- bool.guard(when: until_removed && past_the_caster, return: Ok(None))
+  use <- bool.guard(
+    when: until_removed && past_the_caster && !place.ends_as_aura,
+    return: Ok(Error(StateUntilRemovedNotRead)),
+  )
   use Nil <- result.try(case past_the_caster && persists {
     False -> Ok(Nil)
     True -> Error(ControlPersistenceNotRead(spell4_id:, effect_id: effect.id))
   })
-  use condition <- result.try(applied_condition_of(
-    tables:,
-    effect:,
-    reach: reach_in_place(place:, aim:),
-  ))
-  use move <- result.map(helper_move_of(
-    tables:,
-    sources:,
-    place:,
-    state:,
-    effect:,
-  ))
-  Some(CrowdControl(
-    effect_id: Spell4EffectsId(effect.id),
-    phase_flags: effect.phase_flags,
-    aim:,
-    row: crowd_control.Row(
-      state:,
-      delay_ms: effect.delay_time,
-      lasts: lasts.of_row(until_removed:, duration_ms: effect.duration_time),
-      armor_removed: effect.data_bits03,
-    ),
-    condition:,
-    tag: tag_of(effect:),
-    move:,
-  ))
+  case
+    applied_condition_of(tables:, effect:, reach: reach_in_place(place:, aim:))
+  {
+    Error(ApplyPrerequisiteNotRead(..))
+      | Error(TargetPrerequisiteReadsStruckUnit(..))
+      if until_removed && past_the_caster
+    -> Ok(Error(StateGateNotRead))
+    Error(error) -> Error(error)
+    Ok(condition) -> {
+      use move <- result.map(helper_move_of(
+        tables:,
+        sources:,
+        place:,
+        state:,
+        effect:,
+      ))
+      Ok(CrowdControl(
+        effect_id: Spell4EffectsId(effect.id),
+        phase_flags: effect.phase_flags,
+        aim:,
+        row: crowd_control.Row(
+          state:,
+          delay_ms: effect.delay_time,
+          lasts: lasts.of_row(until_removed:, duration_ms: effect.duration_time),
+          armor_removed: effect.data_bits03,
+        ),
+        condition:,
+        tag: tag_of(effect:),
+        move:,
+      ))
+    }
+  }
 }
 
 /// Whether a row aims at a unit other than the caster: the primary target or the area
@@ -4936,7 +5258,8 @@ fn helper_row_move(
 /// property, which UnitProperty2 must have a row for, dataBits01 the mode, dataBits02 the
 /// multiplier, dataBits03 the flat amount and dataBits04 the amount for each level, all
 /// three as the 32-bit floats their columns hold, which must be finite; a parameter with a
-/// factor makes it `ParameterNotRead`. A type 145 row
+/// factor the amount does not read makes it `ParameterNotRead`, and one with a factor and a
+/// multiplier of 0 `ModifierFactorOnZeroMultiplier`. A type 145 row
 /// (`conversion_of`).
 pub fn modifier_of(
   tables tables: table_store.Tables,
@@ -4944,65 +5267,58 @@ pub fn modifier_of(
   effect effect: spell4_effects.Spell4Effects,
   condition condition: Condition,
 ) -> Result(PropertyModifier, PlanError) {
-  use change <- result.map(case effect_kind.kind_of(effect.effect_type) {
-    effect_kind.DisguiseOutfit ->
-      disguise_of(tables:, spell4_id:, effect:)
-      |> result.map(LookChange)
-    effect_kind.Absorption ->
-      absorption_read(spell4_id:, effect:)
-      |> result.map(AbsorbChange)
-    effect_kind.PropertyConversion ->
-      conversion_of(tables:, spell4_id:, effect:)
-      |> result.map(PropertyChange)
-    effect_kind.PropertyModifier ->
-      {
-        use Nil <- result.try(modifier_parameters_read(spell4_id:, effect:))
+  use #(change, factor) <- result.map(
+    case effect_kind.kind_of(effect.effect_type) {
+      effect_kind.DisguiseOutfit ->
+        disguise_of(tables:, spell4_id:, effect:)
+        |> result.map(LookChange)
+        |> unfactored
+      effect_kind.Absorption ->
+        absorption_read(spell4_id:, effect:)
+        |> result.map(AbsorbChange)
+        |> unfactored
+      effect_kind.PropertyConversion ->
+        conversion_of(tables:, spell4_id:, effect:)
+        |> result.map(PropertyChange)
+        |> unfactored
+      effect_kind.PropertyModifier ->
+        property_modifier_read(tables:, spell4_id:, effect:)
+      effect_kind.Proxy
+      | effect_kind.Damage
+      | effect_kind.VitalModifier
+      | effect_kind.Fluff
+      | effect_kind.ForceRemove
+      | effect_kind.CrowdControl
+      | effect_kind.ForcedMove
+      | effect_kind.CooldownModifier
+      | effect_kind.Stealth
+      | effect_kind.RemoveStealth
+      | effect_kind.Heal(..)
+      | effect_kind.ShieldOverload
+      | effect_kind.InterruptArmor
+      | effect_kind.Proc
+      | effect_kind.Scale
+      | effect_kind.ItemVisualSwap
+      | effect_kind.RavelSignal
+      | effect_kind.FullScreenEffect
+      | effect_kind.Activate
+      | effect_kind.Immunity
+      | effect_kind.SummonPet
+      | effect_kind.GiveSchematic
+      | effect_kind.Despawn
+      | effect_kind.UnitState
+      | effect_kind.NpcExecutionDelay
+      | effect_kind.QuestAdvance
+      | effect_kind.ChargeChange
+      | effect_kind.Teleport
+      | effect_kind.RapidTransport
+      | effect_kind.UnlockActionBar
+      | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
-      }
-      |> result.map(fn(modifier) {
-        case spell_effect.has_flag(flags: effect.target_flags, bit: 1) {
-          True -> PropertyChange(modifier:)
-          False ->
-            StruckChange(
-              modifier:,
-              aim: aim_of(target_flags: effect.target_flags)
-                |> result.unwrap(AimsAtPrimaryTarget),
-            )
-        }
-      })
-    effect_kind.Proxy
-    | effect_kind.Damage
-    | effect_kind.VitalModifier
-    | effect_kind.Fluff
-    | effect_kind.ForceRemove
-    | effect_kind.CrowdControl
-    | effect_kind.ForcedMove
-    | effect_kind.CooldownModifier
-    | effect_kind.Stealth
-    | effect_kind.RemoveStealth
-    | effect_kind.Heal(..)
-    | effect_kind.ShieldOverload
-    | effect_kind.InterruptArmor
-    | effect_kind.Proc
-    | effect_kind.Scale
-    | effect_kind.ItemVisualSwap
-    | effect_kind.RavelSignal
-    | effect_kind.FullScreenEffect
-    | effect_kind.Activate
-    | effect_kind.Immunity
-    | effect_kind.SummonPet
-    | effect_kind.GiveSchematic
-    | effect_kind.Despawn
-    | effect_kind.UnitState
-    | effect_kind.NpcExecutionDelay
-    | effect_kind.QuestAdvance
-    | effect_kind.ChargeChange
-    | effect_kind.Teleport
-    | effect_kind.RapidTransport
-    | effect_kind.Unread(..) ->
-      change_of(tables:, spell4_id:, effect:)
-      |> result.map(PropertyChange)
-  })
+        |> result.map(PropertyChange)
+        |> unfactored
+    },
+  )
   PropertyModifier(
     effect_id: Spell4EffectsId(effect.id),
     phase_flags: effect.phase_flags,
@@ -5011,7 +5327,60 @@ pub fn modifier_of(
     condition:,
     tag: tag_of(effect:),
     armor: None,
+    factor:,
   )
+}
+
+/// A UnitPropertyModifier row's change and factor part: the parameters must be ones the amount
+/// reads, and a row that holds a factor must have a multiplier other than 0, since how the
+/// amount joins a row whose x is dropped is open (`ModifierFactorOnZeroMultiplier`).
+fn property_modifier_read(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(#(Change, Option(damage.ModifierFactor)), PlanError) {
+  use Nil <- result.try(modifier_parameters_read(spell4_id:, effect:))
+  use modifier <- result.try(change_of(tables:, spell4_id:, effect:))
+  use property <- result.try(property_row_of(
+    tables:,
+    spell4_id:,
+    effect:,
+    id: effect.data_bits00,
+  ))
+  let factor =
+    damage.modifier_factor_of(
+      effect:,
+      value_per_point: property.value_per_point,
+    )
+  let factor_on_zero_multiplier = case modifier {
+    unit_properties.Change(multiplier:, ..) ->
+      multiplier == 0.0 && option.is_some(factor)
+    unit_properties.Conversion(..) -> False
+  }
+  case factor_on_zero_multiplier {
+    True ->
+      Error(ModifierFactorOnZeroMultiplier(spell4_id:, effect_id: effect.id))
+    False ->
+      Ok(#(
+        case spell_effect.has_flag(flags: effect.target_flags, bit: 1) {
+          True -> PropertyChange(modifier:)
+          False ->
+            StruckChange(
+              modifier:,
+              aim: aim_of(target_flags: effect.target_flags)
+                |> result.unwrap(AimsAtPrimaryTarget),
+            )
+        },
+        factor,
+      ))
+  }
+}
+
+/// A change with no factor part.
+fn unfactored(
+  change change: Result(Change, PlanError),
+) -> Result(#(Change, Option(damage.ModifierFactor)), PlanError) {
+  result.map(change, fn(change) { #(change, None) })
 }
 
 /// A DisguiseOutfit row's change (`Spell4Effects.effectType.112`): dataBits02 is an
@@ -5113,6 +5482,7 @@ pub fn interrupt_armor_of(
     condition:,
     tag: tag_of(effect:),
     armor: Some(armor),
+    factor: None,
   )
 }
 
@@ -5294,8 +5664,8 @@ fn modifier_not_on_a_struck_unit(
   }
 }
 
-/// Whether a UnitPropertyModifier row has no parameter with a factor: the plan takes its
-/// amount from the data bits alone, so a row with one is `ParameterNotRead`.
+/// Whether a UnitPropertyModifier row's parameters with a factor are ones the amount reads
+/// (`damage.modifier_parameter_reading`); a row with another is `ParameterNotRead`.
 fn modifier_parameters_read(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
@@ -5382,6 +5752,21 @@ fn conversion_of(
   Ok(unit_properties.Conversion(from:, to:, share:))
 }
 
+/// The UnitProperty2 row a modifier row names, or the refusal for a table with none.
+fn property_row_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+  id id: Int,
+) -> Result(unit_property2.UnitProperty2, PlanError) {
+  unit_property2.get(tables:, id: UnitProperty2Id(id))
+  |> result.replace_error(ModifierPropertyHasNoRow(
+    spell4_id:,
+    effect_id: effect.id,
+    property: id,
+  ))
+}
+
 /// The UnitProperty2 id a modifier row names: the table must have a row for it, and the
 /// client must have a slot for it (below `unit_properties.client_property_slots`).
 fn property_of(
@@ -5390,17 +5775,9 @@ fn property_of(
   effect effect: spell4_effects.Spell4Effects,
   id id: Int,
 ) -> Result(UnitProperty2Id, PlanError) {
-  let property = UnitProperty2Id(id)
-  use _ <- result.try(
-    unit_property2.get(tables:, id: property)
-    |> result.replace_error(ModifierPropertyHasNoRow(
-      spell4_id:,
-      effect_id: effect.id,
-      property: id,
-    )),
-  )
+  use _ <- result.try(property_row_of(tables:, spell4_id:, effect:, id:))
   case id < unit_properties.client_property_slots {
-    True -> Ok(property)
+    True -> Ok(UnitProperty2Id(id))
     False ->
       Error(ModifierPropertyBeyondClientSlots(
         spell4_id:,
@@ -5610,6 +5987,7 @@ fn procs_of(
           chain:,
           threshold_costs: [],
           struck_by: None,
+          returns_to: None,
           pressed: False,
         ))
         Ok([
@@ -5685,7 +6063,6 @@ fn proc_waits_on(kind kind: Int) -> Result(String, Nil) {
       )
     46 -> Ok("a crowd control on the holder ending")
     2 -> Ok("the holder killing a player")
-    148 -> Ok("the holder receiving a critical heal")
     251 | 253 -> Ok("the holder landing a multi-hit strike or heal")
     69 -> Ok("a cast of a spell ending")
     76 -> Ok("a spell of another unit landing on the holder")
@@ -5708,6 +6085,7 @@ fn proc_read_of_a_kind_to_read(
     1 -> Ok(Kills)
     20 -> Ok(LandsHeal)
     147 -> Ok(LandsCriticalHeal)
+    148 -> Ok(ReceivesCriticalHeal)
     10 -> Ok(UsesAbility)
     103 -> Ok(SpendsResource)
     21 -> Ok(ReceivesHeal)
@@ -5958,6 +6336,7 @@ pub fn spell_alone(
     chain:,
     threshold_costs: [],
     struck_by: None,
+    returns_to: None,
     pressed: False,
   )
 }
@@ -6096,7 +6475,8 @@ fn struck_aim_of_kind(kind kind: Kind) -> Result(Aim, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | ProxyEffect(..) -> Error(Nil)
+    | ProxyEffect(..)
+    | ReturnProxyEffect(..) -> Error(Nil)
   }
 }
 
@@ -6111,14 +6491,15 @@ fn damage_left_out(effect effect: spell4_effects.Spell4Effects) -> Bool {
   == Error(ticking.UntilRemoved)
 }
 
-/// The CCStateSet rows the plan drops (`StateUntilRemovedNotRead`), in row order.
+/// The CCStateSet rows the plan drops (`StateUntilRemovedNotRead`, `StateGateNotRead`), in row
+/// order.
 fn dropped_controls_of(
   readings readings: List(#(spell4_effects.Spell4Effects, Reading)),
 ) -> List(Spell4EffectsId) {
   list.filter_map(readings, fn(row) {
     case row.1 {
-      Ok(LeftOut(why: StateUntilRemovedNotRead)) ->
-        Ok(Spell4EffectsId({ row.0 }.id))
+      Ok(LeftOut(why: StateUntilRemovedNotRead))
+      | Ok(LeftOut(why: StateGateNotRead)) -> Ok(Spell4EffectsId({ row.0 }.id))
       Ok(Applied(..))
       | Ok(Held(..))
       | Ok(LeftOut(..))
@@ -6229,8 +6610,8 @@ fn kind_reading(
       control_of(tables:, sources:, place:, spell4_id:, effect:)
       |> result.map(fn(control) {
         case control {
-          Some(control) -> Applied(read_as(ControlEffect(control:)))
-          None -> LeftOut(why: StateUntilRemovedNotRead)
+          Ok(control) -> Applied(read_as(ControlEffect(control:)))
+          Error(why) -> LeftOut(why:)
         }
       })
     effect_kind.PropertyModifier
@@ -6291,6 +6672,11 @@ fn kind_reading(
       }
     effect_kind.RapidTransport ->
       case rapid_transport.plays(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.UnlockActionBar ->
+      case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }
@@ -7406,17 +7792,30 @@ fn groups_of(
   }
 }
 
-/// The spell's stack group and its cap (Spell4StackGroup.stackCap): no group, cap 0
-/// for the id 0; a row the tables lack fails the load.
+/// The spell's stack group, its cap and type (Spell4StackGroup.stackCap, .stackTypeEnum) and the
+/// spell's stackPriority: no group, cap 0 for the id 0; a row the tables lack fails the load.
 fn stack_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
 ) -> Result(lasting.Stack, PlanError) {
   case row.spell4_stack_group_id {
-    0 -> Ok(lasting.Stack(group_id: 0, cap: 0))
+    0 ->
+      Ok(lasting.Stack(
+        group_id: 0,
+        cap: 0,
+        kind: lasting.PerCaster,
+        priority: row.stack_priority,
+      ))
     group_id ->
       spell4_stack_group.get(tables:, id: Spell4StackGroupId(group_id))
-      |> result.map(fn(group) { lasting.Stack(group_id:, cap: group.stack_cap) })
+      |> result.map(fn(group) {
+        lasting.stack_of_group(
+          group_id:,
+          cap: group.stack_cap,
+          type_enum: group.stack_type_enum,
+          priority: row.stack_priority,
+        )
+      })
       |> result.replace_error(NoRow(table: "Spell4StackGroup", id: group_id))
   }
 }
@@ -7428,12 +7827,14 @@ pub fn tag_of(effect effect: spell4_effects.Spell4Effects) -> spend.Tag {
 }
 
 /// What a gain gives, by the vital its dataBits00 names (`Spell4Effects.effectType.1`):
-/// 5 (Resource0, the sprint energy) is the points of slot 0, 6 (Resource1) of slot 1 and 8
-/// (Resource3) of slot 3, the innate cost types' numbering; 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the class
-/// mechanic takes for a cost (`0x1405e7980`), which land in the slot of the player's class
-/// that names them. The amount is the points of dataBits02, or, when that is 0 and
+/// 5 (Resource0, the sprint energy) is the points of slot 0, 6 (Resource1) of slot 1, 8
+/// (Resource3) of slot 3 and 9 (Resource4, the Spell Power) of slot 4, and 16 (Resource7,
+/// `0x1403b1780`) of slot 7, the dash energy, which every class names
+/// (`Class.vitalEnumResource00`); 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the
+/// class mechanic takes for a cost (`0x1405e7980`), which land in the slot of the player's
+/// class that names them. The amount is the points of dataBits02, or, when that is 0 and
 /// dataBits05 is not, a share of the maximum Focus (`Spell4Effects.dataBits05`); any other
-/// vital, a share above 1.0 of Focus and a share of a class vital are not read.
+/// vital, a share above 1.0 of Focus and a share of 9, 16 or a class vital are not read.
 fn gift_of(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
@@ -7449,14 +7850,17 @@ fn gift_of(
       data_bits05: effect.data_bits05,
     )
   case vital, points, effect.data_bits05 {
-    5, _, _ | 6, _, _ | 8, _, _ -> Ok(SlotPoints(slot: vital - 5, points:))
+    _, 0, bits if bits != 0 && { vital == 9 || vital == 16 || class_vital } ->
+      Error(share_not_read)
+    5, _, _ | 6, _, _ | 8, _, _ | 9, _, _ ->
+      Ok(SlotPoints(slot: vital - 5, points:))
+    16, _, _ -> Ok(SlotPoints(slot: class_resource.dash_slot, points:))
     15, 0, bits if bits != 0 ->
       case float32.of_column(number: bits) {
         Ok(share) if share >. 0.0 && share <=. 1.0 -> Ok(FocusShare(share:))
         Ok(_) | Error(Nil) -> Error(share_not_read)
       }
     15, _, _ -> Ok(FocusPoints(points:))
-    _, 0, bits if class_vital && bits != 0 -> Error(share_not_read)
     _, _, _ if class_vital -> Ok(ClassVitalPoints(vital:, points:))
     _, _, _ -> Error(GainVitalNotRead(spell4_id:, effect_id: effect.id, vital:))
   }
@@ -7639,33 +8043,39 @@ fn phase_delays(
   }
 }
 
-/// The channel of a Channeled spell: its pulse time must give a count of pulses.
-fn channel_of(
-  row row: spell4.Spell4,
-  method method: CastMethod,
-) -> Result(Option(Channel), PlanError) {
+/// Whether the client keeps a channel record for a spell of the method, the same one for a
+/// Channeled spell and a ChanneledField (`0x14055e180`).
+fn keeps_channel(method: CastMethod) -> Bool {
   case method {
-    Channeled ->
-      case row.channel_pulse_time > 0 {
-        True ->
-          Ok(
-            Some(Channel(
-              initial_delay_ms: row.channel_initial_delay,
-              max_time_ms: row.channel_max_time,
-              pulse_time_ms: row.channel_pulse_time,
-            )),
-          )
-        False -> Error(ChannelWithoutPulse(spell4_id: row.id))
-      }
+    Channeled | ChanneledField -> True
     Normal
     | PressHold
-    | ChanneledField
     | ClientSideInteraction
     | RapidTap
     | ChargeRelease
     | Multiphase
     | Transactional
-    | OtherMethod(..) -> Ok(None)
+    | OtherMethod(..) -> False
+  }
+}
+
+/// The channel of a spell that keeps one (`keeps_channel`): its pulse time must give a count
+/// of pulses.
+fn channel_of(
+  row row: spell4.Spell4,
+  method method: CastMethod,
+) -> Result(Option(Channel), PlanError) {
+  case keeps_channel(method), row.channel_pulse_time > 0 {
+    True, True ->
+      Ok(
+        Some(Channel(
+          initial_delay_ms: row.channel_initial_delay,
+          max_time_ms: row.channel_max_time,
+          pulse_time_ms: row.channel_pulse_time,
+        )),
+      )
+    True, False -> Error(ChannelWithoutPulse(spell4_id: row.id))
+    False, _ -> Ok(None)
   }
 }
 
@@ -7676,17 +8086,11 @@ pub fn compares_telegraph_phase(
   row row: spell4.Spell4,
   base base: spell4_base.Spell4Base,
 ) -> Bool {
-  case method_of(base.cast_method) {
-    Multiphase -> True
-    Channeled | ChanneledField ->
-      spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
-    Normal
-    | PressHold
-    | ClientSideInteraction
-    | RapidTap
-    | ChargeRelease
-    | Transactional
-    | OtherMethod(..) -> False
+  let method = method_of(base.cast_method)
+  method == Multiphase
+  || {
+    keeps_channel(method)
+    && spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
   }
 }
 
@@ -7743,15 +8147,15 @@ pub fn aura_ends_ms(
   option.map(spell.aura_ms, fn(aura_ms) { started_ms + aura_ms })
 }
 
-/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a Channeled
-/// spell whose spellChannelFlags lacks bit 1, the complement of `compares_telegraph_phase` for
-/// a Channeled spell (`Spell4Effects.phaseFlags.channel`).
+/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a spell that
+/// keeps a channel (`keeps_channel`) and whose spellChannelFlags lacks bit 1, the complement of
+/// `compares_telegraph_phase` for such a spell (`Spell4Effects.phaseFlags.channel`).
 fn fires_every_pulse(
   row row: spell4.Spell4,
   base base: spell4_base.Spell4Base,
 ) -> Bool {
-  method_of(base.cast_method) == Channeled
-  && !spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
+  keeps_channel(method_of(base.cast_method))
+  && !compares_telegraph_phase(row:, base:)
 }
 
 fn method_of(cast_method: Int) -> CastMethod {
@@ -7999,9 +8403,11 @@ pub fn row_condition_of(
 /// Whether the cast rule can check a target apply prerequisite for the units a row
 /// reaches: a condition type a target gate cannot decide is refused (`prerequisite.target_unread_types`,
 /// which holds type 16: the client tests no target apply gate), and so is one that
-/// reads what the casts held on the creature it strikes hold or the state it holds itself,
-/// for a row that lands past the caster and that the creature does not check: the caster's
-/// check knows the unit by its place alone (`prerequisite.struck_unread_types`, `prerequisite.unread_on_a_struck_unit`).
+/// reads what the casts held on the unit it reaches hold or the state it holds itself,
+/// for a row that lands past the caster and that the creature does not check (a row aimed at
+/// the primary target of a press, a player a heal reaches, or a gate that also reads what the
+/// creature does not hold): the caster's check knows the unit by its place alone
+/// (`prerequisite.struck_unread_types`, `prerequisite.unread_on_a_struck_unit`).
 fn target_gate_read(
   target target: Prerequisite,
   effect effect: spell4_effects.Spell4Effects,
@@ -8840,7 +9246,7 @@ pub fn channel_go_times_ms(channel channel: Channel) -> List(Int) {
 /// The time of a channel's finish timer when that is after its last pulse. The cast
 /// ends at the later of that time and the close of its last go's strike round, so
 /// the client has all the gos before the 0x7fe (`cast.channel_sequence`). A channel
-/// whose last pulse is at channelMaxTime, and every spell that is not Channeled,
+/// whose last pulse is at channelMaxTime, and every spell with no channel,
 /// ends with its last go.
 pub fn finish_after_ms(spell spell: Spell) -> Option(Int) {
   case spell.channel {
@@ -9093,6 +9499,10 @@ pub fn group_ids_of(row row: spell4_group_list.Spell4GroupList) -> List(Int) {
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
+      area: "Stacking",
+      missing: "the stack rule of a lasting effect (`lasting.stack_verdict`: a type 0 group shared by every caster, a cast of lower stack priority refused with cast result 148 or 149) is applied by the creature's ledger for a creature target (a refused cast is answered with 0x7fc), but a player target uses `lasting.own_pushed_off`, which counts only the casts of the caster's own and takes a Refused verdict as Lands, so two casters whose spells share a group both apply on a player; the rule itself counts the types 2 to 6 for each caster like type 1, their meaning being open (a group of type 4 included, Spell4 70440); a cap of 0 keeps one cast per spell and caster, a guess, also for the type 0 group 2124; a cast of equal priority replaces, and a tie between the caster's own and another's strongest cast names the caster's own, both guesses; a node row gated on the caster counts toward the unit's stack end whatever the caster holds, a guess; and the replaced cast's result 147 is not sent to the player",
+    ),
+    gap.Entry(
       area: "Summons",
       missing: "a summon effect (type 98) is read by no rule, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; a summon in any other spell is dropped with its row left out and nothing else of the spell changes",
     ),
@@ -9110,7 +9520,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
-      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by missing health (Closest, Furthest, Random, MissingMostHealth; the lowest health, order 4, finds none): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`, no row has one); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the two planned rows, Emergency Reserves' 117293 and Soothe's 192394), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
+      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura (the Warrior's Power Link rows 210445 to 210447 of Spell4 79787) or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the rows of Emergency Reserves' 117293 and Soothe's 192394, and it keeps its state until removed in the row of the Warrior's Power Link, 210628 of Spell4 79790, which gives the state to nobody), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
+    ),
+    gap.Entry(
+      area: "Spell areas",
+      missing: "a Proxy behind a target gate on a creature's health (type 40) never starts its child: the caster checks a Proxy's target gate (`proxy_condition_of`), and its picture of a creature holds no health, so the gate is not read. Three creature spells load with such a row and so never cast its child: Spell4Effects 107062 of Spell4 45837, 159962 of 63566 and 160060 of 63633, each behind Prerequisite 19254",
     ),
     gap.Entry(
       area: "Spell areas",
@@ -9119,6 +9533,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Periodic Proxies",
       missing: "a Proxy with a tickTime aimed at the area casts its spell on the foes the connection finds inside the area at each tick, and one that names a beneficial spell (Spell4TargetMechanics flags bit 0 set) is refused with its ability until the allies in the area can be found; the primary-target bit of targetFlags 3, 6 and 7 is not read for a Proxy, a server choice, since the client runs no Proxy and no Proxy row of a Targeted beneficial root has them; a periodic Proxy behind a caster gate or a target gate that needs a roll (type 37) starts no child at a tick, since a tick draws no roll, and the dataBits03 to dataBits05 of a Proxy are read by no rule, since the client reads none; a periodic Proxy's row persistence (prerequisiteIdCasterPersistence) ends its whole cast when it fails, with the spell column's 0x7f9 (282) and 0x7fe, a guess since the client reads no effect row's persistence and no retail recording shows which message ends it; the check runs from the cast's start, so a cast still in its cast time ends on it before the row applies; a persistence of a type the server does not read (95) keeps the cast with one debug line for the spell: the plan reads 47 periodic Proxy rows that hold a caster persistence, 10 timed and 37 that last until removed, and 2 of them hold such a type (Spell4Effects ids 167327 and 231058) while the other 45 are decided, a type 40 one among them (192138, from the caster's health); the prerequisiteIdTargetPersistence of a periodic Proxy is read by no rule, and the plan reads the 14 rows that hold one and are not for allies, the 3 timed rows 119557, 167327 and 231058 and 11 that last until removed",
+    ),
+    gap.Entry(
+      area: "Crowd-control states",
+      missing: "a CCStateSet row aimed past the caster that holds its state until removed (flags bit 2) is left out of its spell's plan in two cases, and the rest of the spell plans: the spell never ends (the cast logs it), so nothing ends the state, and the spell ends as an aura but the row sits behind an apply prerequisite the plan cannot read (Spell4Effects 194303 of Spell4 75299, a prerequisite of type 128), which fails the load of a row with a duration; the plan leaves that one out so that a creature special keeps loading, a server choice and a guess, and its state is never put on a creature",
     ),
     gap.Entry(
       area: "Auras",
@@ -9131,10 +9549,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Procs",
       missing: "a Proc on receiving a heal from another unit: it fires only for a heal the holder lands on itself",
-    ),
-    gap.Entry(
-      area: "Procs",
-      missing: "a Proc on landing a critical heal, which never fires because no heal is rolled a critical",
     ),
     gap.Entry(
       area: "Procs",

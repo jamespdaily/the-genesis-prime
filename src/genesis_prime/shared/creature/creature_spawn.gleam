@@ -14,8 +14,15 @@ import genesis_prime/shared/combat/rating.{type Formulas}
 import genesis_prime/shared/combat/shield.{type Regeneration}
 import genesis_prime/shared/creature/creature_combat.{type Combat}
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
-import genesis_prime/shared/unit/unit_fields.{type HealthSource}
 import gleam/option.{type Option}
+
+/// Whether a spawn's row records its health. `Recorded` is the world database's stat
+/// 0; `ClientDefault` is a row with none, whose health is the formula's. A harvest node
+/// starts only with a recorded one.
+pub type HealthSource {
+  Recorded
+  ClientDefault
+}
 
 /// One creature's place and values, as its 0x262 carries them, so the 0x262
 /// needs no table at run time.
@@ -29,11 +36,12 @@ pub type Spawn {
     place: Place,
     /// Stat 10: the row's recorded level, or the creature's `minLevel`.
     level: Int,
-    /// Stat 0, and the creature's maximum health: the row's recorded health, or
-    /// else its Base Health at `level` (`base_health`). A creature stands, and
-    /// comes back, at full health.
+    /// The health the creature stands at, and comes back at: stat 0. Below
+    /// `max_health` only for a creature captured wounded (genesis_prime/shared/creature/spawn).
     health: Int,
-    /// Where `health` comes from, and so whether the 0x262 sends it as property 7.
+    /// The creature's maximum health, which its 0x262 sends as property 7.
+    max_health: Int,
+    /// Whether the row records a health, which a harvest node needs to start.
     health_source: HealthSource,
     /// The faction the 0x262 sends (the row's `faction_id`).
     faction_id: Int,

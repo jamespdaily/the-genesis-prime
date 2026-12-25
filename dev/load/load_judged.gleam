@@ -24,6 +24,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import load/load_queue
 import load/load_step
 import tools/dev_exit
 
@@ -58,6 +59,12 @@ pub type Event {
   /// An add a connection sent that the server answered with 0x03B5, on a connection still open
   /// when its burst was settled (`load/load_friendship`).
   AddsAnswered
+  /// A group a pair of players formed and left (`load/load_groups`).
+  GroupsFormed
+  /// A player sent its guild in time after the guilds service's restart (`load/load_guilds`).
+  GuildStandingsHeld
+  /// A change or roster request of a guild's member that was answered.
+  GuildRequestsAnswered
 }
 
 /// Every event.
@@ -76,6 +83,9 @@ pub fn all() -> List(Event) {
     BuysAnswered,
     BuysHeld,
     AddsAnswered,
+    GroupsFormed,
+    GuildStandingsHeld,
+    GuildRequestsAnswered,
   ]
 }
 
@@ -95,6 +105,9 @@ pub fn name(event: Event) -> String {
     BuysAnswered -> "buys answered"
     BuysHeld -> "buys held by the store"
     AddsAnswered -> "adds answered"
+    GroupsFormed -> "groups formed"
+    GuildStandingsHeld -> "guild standings held"
+    GuildRequestsAnswered -> "guild requests answered"
   }
 }
 
@@ -329,6 +342,38 @@ pub fn age_read_in_every_sample(unread unread: Int) -> Condition {
           <> int.to_string(unread)
           <> " were over the cap",
       )
+  }
+}
+
+/// The condition that the mailbox of the service named `service` never held over `bound`
+/// messages: `series` is (ms, messages waiting) since the sampler started. A service that was
+/// never sampled is not known to be bounded.
+pub fn mailbox_bounded(
+  series series: List(#(Int, Int)),
+  bound bound: Int,
+  service service: String,
+) -> Condition {
+  case load_queue.peak(series:) {
+    Error(Nil) ->
+      Condition(held: False, said: service <> "'s mailbox was never sampled")
+    Ok(load_queue.Second(second:, longest:)) -> {
+      let held = longest <= bound
+      Condition(
+        held:,
+        said: service
+          <> "'s mailbox is "
+          <> case held {
+          True -> "bounded"
+          False -> "unbounded"
+        }
+          <> ": longest "
+          <> int.to_string(longest)
+          <> " messages, in second "
+          <> int.to_string(second)
+          <> " of the run, against a bound of "
+          <> int.to_string(bound),
+      )
+    }
   }
 }
 

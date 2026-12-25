@@ -20,10 +20,11 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/spell/ability_book
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import qcheck
 import shared/spell/ability_book_support
 import support/fixture_tables
+import support/item_builder
 import tools/owned_test
 
 /// The wearer of a Human at a faction, world and zone, holding nothing, with the loadout of
@@ -37,6 +38,7 @@ fn wearing(
   zone zone: Int,
 ) -> Wearer {
   wearer.of(
+    open_sets: [],
     tables:,
     faction_id:,
     level:,
@@ -47,7 +49,6 @@ fn wearing(
     world_id:,
     zone:,
     items: [],
-    house_item: False,
     tradeskills: [],
     achievements: [],
     loadout: ability_book_support.loadout_of(tables:, class_id:),
@@ -111,7 +112,6 @@ pub fn a_wearers_level_and_its_players_level_are_one_number_test() -> Nil {
       ability_book.bag(
         loadout: ability_book_support.loadout_of(tables:, class_id: 4),
         level:,
-        house_item: False,
       )
     assert built.checker.book == bag
       as "the checker's ability bag is the class's bag at that same level (the Medic's bag grows with the level: SpellLevel rows at levels 6 and above)"
@@ -123,12 +123,11 @@ pub fn the_checker_holds_what_the_character_holds_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let engineer = ability_book_support.loadout_of(tables:, class_id: 2)
-  let checker = fn(items, house_item, tradeskills, achievements) {
+  let checker = fn(items, tradeskills, achievements) {
     wearer.checker_of(
       tables:,
       level: 1,
       items:,
-      house_item:,
       tradeskills:,
       achievements:,
       loadout: engineer,
@@ -137,38 +136,29 @@ pub fn the_checker_holds_what_the_character_holds_test() -> Nil {
   }
   let held =
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: 41,
       item2_id: Item2Id(84_957),
       location: 1,
       bag_index: 3,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
-  assert checker([held], False, [], []).items == [held]
+  assert checker([held], [], []).items == [held]
     as "the items the character holds are the checker's items"
-  assert checker([], False, [], []).items == [] as "none held is none"
+  assert checker([], [], []).items == [] as "none held is none"
   let recall = Spell4BaseId(7575)
   let house = Spell4BaseId(22_919)
-  let without = checker([], False, [], []).book
-  assert list.contains(without, recall) && !list.contains(without, house)
-    as "the bag holds the Recall item and no House item for a character with no residence"
-  assert list.contains(checker([], True, [], []).book, house)
-    as "the House item is in the bag of a character with a residence"
-  assert list.length(without) > 1
+  let bag = checker([], [], []).book
+  assert list.contains(bag, recall) && list.contains(bag, house)
+    as "the bag holds the Recall item and the House item"
+  assert list.length(bag) > 2
     as "the bag holds the class's own abilities as well"
   let trades = [
     store.HeldTradeskill(tradeskill_id: 1, experience: 300, active: True),
     store.HeldTradeskill(tradeskill_id: 2, experience: 900, active: False),
   ]
-  assert checker([], False, trades, []).tradeskill_tiers
-    == dict.from_list([#(1, 2)])
+  assert checker([], trades, []).tradeskill_tiers == dict.from_list([#(1, 2)])
     as "an active tradeskill holds the tier its experience reaches (300 is past 270), and an inactive one has no entry"
-  assert checker([], False, [], []).achievements == Some(dict.new())
+  assert checker([], [], []).achievements == Some(dict.new())
     as "a character with no achievement still holds a copy of them, so a condition on one is read"
 }

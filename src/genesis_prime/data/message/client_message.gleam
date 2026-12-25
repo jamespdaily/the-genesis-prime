@@ -4,11 +4,20 @@
 //// Every message the client sends, by its number: a variant for each message
 //// of the schema that travels client to server or either way, `decode` to read
 //// a body by its message's number, `encode` to write it back, `message_id` to
-//// give its number and `name` to give its name in the schema. A number no such
+//// give its number, `name` to give its name in the schema and `inner_frame` to
+//// give the whole frame it carries in its body, if any. A number no such
 //// message has is reported as unknown.
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
+import genesis_prime/data/message/account_item_take_request.{
+  type AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
+import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{type BagItemToBank}
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
@@ -16,6 +25,7 @@ import genesis_prime/data/message/camp_request.{type CampRequest}
 import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
@@ -114,6 +124,12 @@ import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
+import genesis_prime/data/message/instance_settings_chosen.{
+  type InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  type InstanceSettingsClosed,
+}
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
@@ -125,6 +141,8 @@ import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/mail_delete.{type MailDelete}
 import genesis_prime/data/message/mail_open.{type MailOpen}
 import genesis_prime/data/message/mail_send.{type MailSend}
+import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
@@ -159,6 +177,9 @@ import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{
   type RewardRotationRequest,
 }
+import genesis_prime/data/message/reward_track_claim_request.{
+  type RewardTrackClaimRequest,
+}
 import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
@@ -177,8 +198,27 @@ import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
+import genesis_prime/data/message/trade_accept.{type TradeAccept}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
+import genesis_prime/data/message/trade_commit.{type TradeCommit}
+import genesis_prime/data/message/trade_decline.{type TradeDecline}
+import genesis_prime/data/message/trade_invite.{type TradeInvite}
+import genesis_prime/data/message/trade_item_add.{type TradeItemAdd}
+import genesis_prime/data/message/trade_item_remove.{type TradeItemRemove}
+import genesis_prime/data/message/trade_money_set.{type TradeMoneySet}
+import genesis_prime/data/message/tradeskill_additive_add.{
+  type TradeskillAdditiveAdd,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
+import genesis_prime/data/message/tradeskill_craft_abandon.{
+  type TradeskillCraftAbandon,
+}
+import genesis_prime/data/message/tradeskill_grid_craft.{
+  type TradeskillGridCraft,
+}
+import genesis_prime/data/message/tradeskill_grid_finish.{
+  type TradeskillGridFinish,
+}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
@@ -189,6 +229,7 @@ import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_message.{type WorldMessage}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
+import gleam/option.{type Option, None, Some}
 
 /// A message the client sends, decoded: one variant for each message.
 pub type ClientMessage {
@@ -203,6 +244,7 @@ pub type ClientMessage {
   WorldMessage(message: WorldMessage)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
+  BagItemToBank(message: BagItemToBank)
   PlayCharacter(message: PlayCharacter)
   DeleteCharacter(message: DeleteCharacter)
   RenameCharacter(message: RenameCharacter)
@@ -234,6 +276,7 @@ pub type ClientMessage {
   SendWhisper(message: SendWhisper)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
+  CastAbilityAtPoint(message: CastAbilityAtPoint)
   CastActivate(message: CastActivate)
   CastBindPoint(message: CastBindPoint)
   ItemUse(message: ItemUse)
@@ -248,6 +291,8 @@ pub type ClientMessage {
   ItemSalvageRequest(message: ItemSalvageRequest)
   SupplySatchelMoveIn(message: SupplySatchelMoveIn)
   SupplySatchelMoveOut(message: SupplySatchelMoveOut)
+  AmpResetRequest(message: AmpResetRequest)
+  ActionSetSwitchRequest(message: ActionSetSwitchRequest)
   ActionSetSave(message: ActionSetSave)
   Dash(message: Dash)
   DashPress(message: DashPress)
@@ -269,7 +314,14 @@ pub type ClientMessage {
   OwnAuctionsRequest(message: OwnAuctionsRequest)
   OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
+  TradeItemAdd(message: TradeItemAdd)
+  TradeCommit(message: TradeCommit)
+  TradeItemRemove(message: TradeItemRemove)
+  TradeMoneySet(message: TradeMoneySet)
   TradeCancel(message: TradeCancel)
+  TradeAccept(message: TradeAccept)
+  TradeDecline(message: TradeDecline)
+  TradeInvite(message: TradeInvite)
   InputKeySetRequest(message: InputKeySetRequest)
   InputKeySet(message: InputKeySet)
   InputKeySetSelect(message: InputKeySetSelect)
@@ -279,6 +331,10 @@ pub type ClientMessage {
   VendorSale(message: VendorSale)
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
+  TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
+  TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillGridFinish(message: TradeskillGridFinish)
+  TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
   TradeskillLearn(message: TradeskillLearn)
   ChallengeChoice(message: ChallengeChoice)
@@ -290,11 +346,13 @@ pub type ClientMessage {
   FriendshipSetNote(message: FriendshipSetNote)
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
   TitleShowRequest(message: TitleShowRequest)
+  RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
+  AccountItemTakeRequest(message: AccountItemTakeRequest)
   DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
   PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
   GenericUnlockRequest(message: GenericUnlockRequest)
@@ -311,6 +369,8 @@ pub type ClientMessage {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  MailTakeItem(message: MailTakeItem)
+  MailTakeCredits(message: MailTakeCredits)
   BugReport(message: BugReport)
   Suggestion(message: Suggestion)
   PlayerReport(message: PlayerReport)
@@ -319,6 +379,8 @@ pub type ClientMessage {
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
   EmoteRequest(message: EmoteRequest)
+  InstanceSettingsChosen(message: InstanceSettingsChosen)
+  InstanceSettingsClosed(message: InstanceSettingsClosed)
 }
 
 /// Why a body is not a message the client sends.
@@ -361,6 +423,7 @@ pub fn decode(
         create_character_carrier.decode,
         CreateCharacterCarrier,
       )
+    0x00B6 -> decoded(body, message_id, bag_item_to_bank.decode, BagItemToBank)
     0x07DD -> decoded(body, message_id, play_character.decode, PlayCharacter)
     0x0352 ->
       decoded(body, message_id, delete_character.decode, DeleteCharacter)
@@ -405,6 +468,13 @@ pub fn decode(
     0x01D4 -> decoded(body, message_id, send_whisper.decode, SendWhisper)
     0x0959 -> decoded(body, message_id, who_request.decode, WhoRequest)
     0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
+    0x009B ->
+      decoded(
+        body,
+        message_id,
+        cast_ability_at_point.decode,
+        CastAbilityAtPoint,
+      )
     0x0097 -> decoded(body, message_id, cast_activate.decode, CastActivate)
     0x0098 -> decoded(body, message_id, cast_bind_point.decode, CastBindPoint)
     0x0943 -> decoded(body, message_id, item_use.decode, ItemUse)
@@ -445,6 +515,15 @@ pub fn decode(
         message_id,
         supply_satchel_move_out.decode,
         SupplySatchelMoveOut,
+      )
+    0x0151 ->
+      decoded(body, message_id, amp_reset_request.decode, AmpResetRequest)
+    0x0174 ->
+      decoded(
+        body,
+        message_id,
+        action_set_switch_request.decode,
+        ActionSetSwitchRequest,
       )
     0x00B1 -> decoded(body, message_id, action_set_save.decode, ActionSetSave)
     0x015C -> decoded(body, message_id, dash.decode, Dash)
@@ -490,7 +569,15 @@ pub fn decode(
         credd_exchange_request.decode,
         CreddExchangeRequest,
       )
+    0x018D -> decoded(body, message_id, trade_item_add.decode, TradeItemAdd)
+    0x0190 -> decoded(body, message_id, trade_commit.decode, TradeCommit)
+    0x0194 ->
+      decoded(body, message_id, trade_item_remove.decode, TradeItemRemove)
+    0x0197 -> decoded(body, message_id, trade_money_set.decode, TradeMoneySet)
     0x018F -> decoded(body, message_id, trade_cancel.decode, TradeCancel)
+    0x018C -> decoded(body, message_id, trade_accept.decode, TradeAccept)
+    0x0191 -> decoded(body, message_id, trade_decline.decode, TradeDecline)
+    0x0192 -> decoded(body, message_id, trade_invite.decode, TradeInvite)
     0x0570 ->
       decoded(
         body,
@@ -514,6 +601,34 @@ pub fn decode(
     0x0166 -> decoded(body, message_id, vendor_sale.decode, VendorSale)
     0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
+    0x084A ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_additive_add.decode,
+        TradeskillAdditiveAdd,
+      )
+    0x084D ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_craft_abandon.decode,
+        TradeskillCraftAbandon,
+      )
+    0x0850 ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_grid_finish.decode,
+        TradeskillGridFinish,
+      )
+    0x0851 ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_grid_craft.decode,
+        TradeskillGridCraft,
+      )
     0x0852 ->
       decoded(body, message_id, tradeskill_craft.decode, TradeskillCraft)
     0x0857 ->
@@ -566,6 +681,13 @@ pub fn decode(
       )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
+    0x07CE ->
+      decoded(
+        body,
+        message_id,
+        reward_track_claim_request.decode,
+        RewardTrackClaimRequest,
+      )
     0x07CC ->
       decoded(
         body,
@@ -584,6 +706,13 @@ pub fn decode(
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
     0x01AD -> decoded(body, message_id, loot_vacuum.decode, LootVacuum)
+    0x0839 ->
+      decoded(
+        body,
+        message_id,
+        account_item_take_request.decode,
+        AccountItemTakeRequest,
+      )
     0x078F ->
       decoded(
         body,
@@ -638,6 +767,9 @@ pub fn decode(
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
+    0x0126 -> decoded(body, message_id, mail_take_item.decode, MailTakeItem)
+    0x0127 ->
+      decoded(body, message_id, mail_take_credits.decode, MailTakeCredits)
     0x0830 -> decoded(body, message_id, bug_report.decode, BugReport)
     0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
     0x06C5 -> decoded(body, message_id, player_report.decode, PlayerReport)
@@ -660,6 +792,20 @@ pub fn decode(
     0x014E ->
       decoded(body, message_id, chair_sit_request.decode, ChairSitRequest)
     0x037E -> decoded(body, message_id, emote_request.decode, EmoteRequest)
+    0x0163 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_chosen.decode,
+        InstanceSettingsChosen,
+      )
+    0x00D2 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_closed.decode,
+        InstanceSettingsClosed,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -678,6 +824,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldMessage(message:) -> world_message.encode(message)
     CreateCharacter(message:) -> create_character.encode(message)
     CreateCharacterCarrier(message:) -> create_character_carrier.encode(message)
+    BagItemToBank(message:) -> bag_item_to_bank.encode(message)
     PlayCharacter(message:) -> play_character.encode(message)
     DeleteCharacter(message:) -> delete_character.encode(message)
     RenameCharacter(message:) -> rename_character.encode(message)
@@ -709,6 +856,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SendWhisper(message:) -> send_whisper.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
     CastAbility(message:) -> cast_ability.encode(message)
+    CastAbilityAtPoint(message:) -> cast_ability_at_point.encode(message)
     CastActivate(message:) -> cast_activate.encode(message)
     CastBindPoint(message:) -> cast_bind_point.encode(message)
     ItemUse(message:) -> item_use.encode(message)
@@ -723,6 +871,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ItemSalvageRequest(message:) -> item_salvage_request.encode(message)
     SupplySatchelMoveIn(message:) -> supply_satchel_move_in.encode(message)
     SupplySatchelMoveOut(message:) -> supply_satchel_move_out.encode(message)
+    AmpResetRequest(message:) -> amp_reset_request.encode(message)
+    ActionSetSwitchRequest(message:) ->
+      action_set_switch_request.encode(message)
     ActionSetSave(message:) -> action_set_save.encode(message)
     Dash(message:) -> dash.encode(message)
     DashPress(message:) -> dash_press.encode(message)
@@ -746,7 +897,14 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     OwnCommodityOrdersRequest(message:) ->
       own_commodity_orders_request.encode(message)
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
+    TradeItemAdd(message:) -> trade_item_add.encode(message)
+    TradeCommit(message:) -> trade_commit.encode(message)
+    TradeItemRemove(message:) -> trade_item_remove.encode(message)
+    TradeMoneySet(message:) -> trade_money_set.encode(message)
     TradeCancel(message:) -> trade_cancel.encode(message)
+    TradeAccept(message:) -> trade_accept.encode(message)
+    TradeDecline(message:) -> trade_decline.encode(message)
+    TradeInvite(message:) -> trade_invite.encode(message)
     InputKeySetRequest(message:) -> input_key_set_request.encode(message)
     InputKeySet(message:) -> input_key_set.encode(message)
     InputKeySetSelect(message:) -> input_key_set_select.encode(message)
@@ -756,6 +914,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorSale(message:) -> vendor_sale.encode(message)
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
+    TradeskillAdditiveAdd(message:) -> tradeskill_additive_add.encode(message)
+    TradeskillCraftAbandon(message:) -> tradeskill_craft_abandon.encode(message)
+    TradeskillGridFinish(message:) -> tradeskill_grid_finish.encode(message)
+    TradeskillGridCraft(message:) -> tradeskill_grid_craft.encode(message)
     TradeskillCraft(message:) -> tradeskill_craft.encode(message)
     TradeskillLearn(message:) -> tradeskill_learn.encode(message)
     ChallengeChoice(message:) -> challenge_choice.encode(message)
@@ -771,11 +933,15 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FriendshipAddByIdentity(message:) ->
       friendship_add_by_identity.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
+    RewardTrackClaimRequest(message:) ->
+      reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
+    AccountItemTakeRequest(message:) ->
+      account_item_take_request.encode(message)
     DailyLoginRewardsRequest(message:) ->
       daily_login_rewards_request.encode(message)
     PremiumLockboxKeyRequest(message:) ->
@@ -794,6 +960,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
+    MailTakeItem(message:) -> mail_take_item.encode(message)
+    MailTakeCredits(message:) -> mail_take_credits.encode(message)
     BugReport(message:) -> bug_report.encode(message)
     Suggestion(message:) -> suggestion.encode(message)
     PlayerReport(message:) -> player_report.encode(message)
@@ -802,6 +970,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     RapidTransportRequest(message:) -> rapid_transport_request.encode(message)
     ChairSitRequest(message:) -> chair_sit_request.encode(message)
     EmoteRequest(message:) -> emote_request.encode(message)
+    InstanceSettingsChosen(message:) -> instance_settings_chosen.encode(message)
+    InstanceSettingsClosed(message:) -> instance_settings_closed.encode(message)
   }
 }
 
@@ -819,6 +989,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldMessage(..) -> world_message.message_id
     CreateCharacter(..) -> create_character.message_id
     CreateCharacterCarrier(..) -> create_character_carrier.message_id
+    BagItemToBank(..) -> bag_item_to_bank.message_id
     PlayCharacter(..) -> play_character.message_id
     DeleteCharacter(..) -> delete_character.message_id
     RenameCharacter(..) -> rename_character.message_id
@@ -850,6 +1021,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     SendWhisper(..) -> send_whisper.message_id
     WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
+    CastAbilityAtPoint(..) -> cast_ability_at_point.message_id
     CastActivate(..) -> cast_activate.message_id
     CastBindPoint(..) -> cast_bind_point.message_id
     ItemUse(..) -> item_use.message_id
@@ -864,6 +1036,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     ItemSalvageRequest(..) -> item_salvage_request.message_id
     SupplySatchelMoveIn(..) -> supply_satchel_move_in.message_id
     SupplySatchelMoveOut(..) -> supply_satchel_move_out.message_id
+    AmpResetRequest(..) -> amp_reset_request.message_id
+    ActionSetSwitchRequest(..) -> action_set_switch_request.message_id
     ActionSetSave(..) -> action_set_save.message_id
     Dash(..) -> dash.message_id
     DashPress(..) -> dash_press.message_id
@@ -885,7 +1059,14 @@ pub fn message_id(message: ClientMessage) -> Int {
     OwnAuctionsRequest(..) -> own_auctions_request.message_id
     OwnCommodityOrdersRequest(..) -> own_commodity_orders_request.message_id
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
+    TradeItemAdd(..) -> trade_item_add.message_id
+    TradeCommit(..) -> trade_commit.message_id
+    TradeItemRemove(..) -> trade_item_remove.message_id
+    TradeMoneySet(..) -> trade_money_set.message_id
     TradeCancel(..) -> trade_cancel.message_id
+    TradeAccept(..) -> trade_accept.message_id
+    TradeDecline(..) -> trade_decline.message_id
+    TradeInvite(..) -> trade_invite.message_id
     InputKeySetRequest(..) -> input_key_set_request.message_id
     InputKeySet(..) -> input_key_set.message_id
     InputKeySetSelect(..) -> input_key_set_select.message_id
@@ -895,6 +1076,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorSale(..) -> vendor_sale.message_id
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
+    TradeskillAdditiveAdd(..) -> tradeskill_additive_add.message_id
+    TradeskillCraftAbandon(..) -> tradeskill_craft_abandon.message_id
+    TradeskillGridFinish(..) -> tradeskill_grid_finish.message_id
+    TradeskillGridCraft(..) -> tradeskill_grid_craft.message_id
     TradeskillCraft(..) -> tradeskill_craft.message_id
     TradeskillLearn(..) -> tradeskill_learn.message_id
     ChallengeChoice(..) -> challenge_choice.message_id
@@ -906,11 +1091,13 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipSetNote(..) -> friendship_set_note.message_id
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
     TitleShowRequest(..) -> title_show_request.message_id
+    RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
+    AccountItemTakeRequest(..) -> account_item_take_request.message_id
     DailyLoginRewardsRequest(..) -> daily_login_rewards_request.message_id
     PremiumLockboxKeyRequest(..) -> premium_lockbox_key_request.message_id
     GenericUnlockRequest(..) -> generic_unlock_request.message_id
@@ -927,6 +1114,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
+    MailTakeItem(..) -> mail_take_item.message_id
+    MailTakeCredits(..) -> mail_take_credits.message_id
     BugReport(..) -> bug_report.message_id
     Suggestion(..) -> suggestion.message_id
     PlayerReport(..) -> player_report.message_id
@@ -935,6 +1124,162 @@ pub fn message_id(message: ClientMessage) -> Int {
     RapidTransportRequest(..) -> rapid_transport_request.message_id
     ChairSitRequest(..) -> chair_sit_request.message_id
     EmoteRequest(..) -> emote_request.message_id
+    InstanceSettingsChosen(..) -> instance_settings_chosen.message_id
+    InstanceSettingsClosed(..) -> instance_settings_closed.message_id
+  }
+}
+
+/// The whole frame a message carries in its body.
+pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
+  case message {
+    ClientWrapper(message:) -> Some(message.inner_frame)
+    WorldMessage(message:) -> Some(message.inner_frame)
+    CreateCharacterCarrier(message:) -> Some(message.inner_frame)
+    Ping(..)
+    | Pong(..)
+    | CloseNotice(..)
+    | LoginRequest(..)
+    | GameHelloReply(..)
+    | CharacterSelectStart(..)
+    | RealmSelectStart(..)
+    | CreateCharacter(..)
+    | BagItemToBank(..)
+    | PlayCharacter(..)
+    | DeleteCharacter(..)
+    | RenameCharacter(..)
+    | ChooseRealm(..)
+    | CombatLogFlag(..)
+    | CombatLogKinds(..)
+    | QuestAccept(..)
+    | QuestTurnIn(..)
+    | QuestRetry(..)
+    | QuestAbandon(..)
+    | QuestMention(..)
+    | QuestIgnore(..)
+    | QuestTrack(..)
+    | PathChangeRequest(..)
+    | PathUnlockRequest(..)
+    | ClientControlEchoed(..)
+    | TerrainLoaded(..)
+    | CampRequest(..)
+    | CampFinished(..)
+    | PlayerMovement(..)
+    | WorldZoneChanged(..)
+    | WorldEntryOptions(..)
+    | MoveSpeedSetting(..)
+    | Sprint(..)
+    | ToggleWeapons(..)
+    | ImpactSeverity(..)
+    | FellBelowFloor(..)
+    | SendChatLine(..)
+    | SendWhisper(..)
+    | WhoRequest(..)
+    | CastAbility(..)
+    | CastAbilityAtPoint(..)
+    | CastActivate(..)
+    | CastBindPoint(..)
+    | ItemUse(..)
+    | CastObjectiveAbility(..)
+    | ClientActivateUnit(..)
+    | ClientSetTarget(..)
+    | AbilityHold(..)
+    | ClientDefaultAttack(..)
+    | ItemMove(..)
+    | ItemSplit(..)
+    | ItemDelete(..)
+    | ItemSalvageRequest(..)
+    | SupplySatchelMoveIn(..)
+    | SupplySatchelMoveOut(..)
+    | AmpResetRequest(..)
+    | ActionSetSwitchRequest(..)
+    | ActionSetSave(..)
+    | Dash(..)
+    | DashPress(..)
+    | InnateIndexChosen(..)
+    | ReplayLevelUp(..)
+    | CancelCast(..)
+    | CancelBuff(..)
+    | ClientSideInteractionResult(..)
+    | StuckRecall(..)
+    | ChooseResurrection(..)
+    | WatchdogReport(..)
+    | FrameTimeReport(..)
+    | NetworkReport(..)
+    | GraphicsReport(..)
+    | StatisticEvent(..)
+    | PreGameActivity(..)
+    | ClientOption(..)
+    | ScanbotRequest(..)
+    | OwnAuctionsRequest(..)
+    | OwnCommodityOrdersRequest(..)
+    | CreddExchangeRequest(..)
+    | TradeItemAdd(..)
+    | TradeCommit(..)
+    | TradeItemRemove(..)
+    | TradeMoneySet(..)
+    | TradeCancel(..)
+    | TradeAccept(..)
+    | TradeDecline(..)
+    | TradeInvite(..)
+    | InputKeySetRequest(..)
+    | InputKeySet(..)
+    | InputKeySetSelect(..)
+    | InteractionRequest(..)
+    | DialogResponsesShown(..)
+    | VendorPurchase(..)
+    | VendorSale(..)
+    | VendorBuyback(..)
+    | VendorSellJunk(..)
+    | TradeskillAdditiveAdd(..)
+    | TradeskillCraftAbandon(..)
+    | TradeskillGridFinish(..)
+    | TradeskillGridCraft(..)
+    | TradeskillCraft(..)
+    | TradeskillLearn(..)
+    | ChallengeChoice(..)
+    | FriendshipAddRequest(..)
+    | FriendshipRemoveByIdentity(..)
+    | FriendshipRemoveByName(..)
+    | FriendshipInviteResponse(..)
+    | FriendshipInvitesSeen(..)
+    | FriendshipSetNote(..)
+    | FriendshipAddByIdentity(..)
+    | TitleShowRequest(..)
+    | RewardTrackClaimRequest(..)
+    | RewardRotationRequest(..)
+    | CharacterInfoRequest(..)
+    | TakeMeHomeRequest(..)
+    | TakeLoot(..)
+    | LootVacuum(..)
+    | AccountItemTakeRequest(..)
+    | DailyLoginRewardsRequest(..)
+    | PremiumLockboxKeyRequest(..)
+    | GenericUnlockRequest(..)
+    | GroupInvite(..)
+    | GroupRequestJoin(..)
+    | GroupInviteResponse(..)
+    | GroupLeave(..)
+    | GroupKick(..)
+    | GroupPromote(..)
+    | GroupRequestAnswer(..)
+    | GuildRegister(..)
+    | GuildInviteResponse(..)
+    | GuildOperationRequest(..)
+    | MailSend(..)
+    | MailOpen(..)
+    | MailDelete(..)
+    | MailTakeItem(..)
+    | MailTakeCredits(..)
+    | BugReport(..)
+    | Suggestion(..)
+    | PlayerReport(..)
+    | RandomRollRequest(..)
+    | FlightPurchaseRequest(..)
+    | RapidTransportRequest(..)
+    | ChairSitRequest(..)
+    | EmoteRequest(..)
+    | InstanceSettingsChosen(..)
+    | InstanceSettingsClosed(..) -> None
   }
 }
 
@@ -952,6 +1297,7 @@ pub fn name(message: ClientMessage) -> String {
     WorldMessage(..) -> "world_message"
     CreateCharacter(..) -> "create_character"
     CreateCharacterCarrier(..) -> "create_character_carrier"
+    BagItemToBank(..) -> "bag_item_to_bank"
     PlayCharacter(..) -> "play_character"
     DeleteCharacter(..) -> "delete_character"
     RenameCharacter(..) -> "rename_character"
@@ -983,6 +1329,7 @@ pub fn name(message: ClientMessage) -> String {
     SendWhisper(..) -> "send_whisper"
     WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"
+    CastAbilityAtPoint(..) -> "cast_ability_at_point"
     CastActivate(..) -> "cast_activate"
     CastBindPoint(..) -> "cast_bind_point"
     ItemUse(..) -> "item_use"
@@ -997,6 +1344,8 @@ pub fn name(message: ClientMessage) -> String {
     ItemSalvageRequest(..) -> "item_salvage_request"
     SupplySatchelMoveIn(..) -> "supply_satchel_move_in"
     SupplySatchelMoveOut(..) -> "supply_satchel_move_out"
+    AmpResetRequest(..) -> "amp_reset_request"
+    ActionSetSwitchRequest(..) -> "action_set_switch_request"
     ActionSetSave(..) -> "action_set_save"
     Dash(..) -> "dash"
     DashPress(..) -> "dash_press"
@@ -1018,7 +1367,14 @@ pub fn name(message: ClientMessage) -> String {
     OwnAuctionsRequest(..) -> "own_auctions_request"
     OwnCommodityOrdersRequest(..) -> "own_commodity_orders_request"
     CreddExchangeRequest(..) -> "credd_exchange_request"
+    TradeItemAdd(..) -> "trade_item_add"
+    TradeCommit(..) -> "trade_commit"
+    TradeItemRemove(..) -> "trade_item_remove"
+    TradeMoneySet(..) -> "trade_money_set"
     TradeCancel(..) -> "trade_cancel"
+    TradeAccept(..) -> "trade_accept"
+    TradeDecline(..) -> "trade_decline"
+    TradeInvite(..) -> "trade_invite"
     InputKeySetRequest(..) -> "input_key_set_request"
     InputKeySet(..) -> "input_key_set"
     InputKeySetSelect(..) -> "input_key_set_select"
@@ -1028,6 +1384,10 @@ pub fn name(message: ClientMessage) -> String {
     VendorSale(..) -> "vendor_sale"
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
+    TradeskillAdditiveAdd(..) -> "tradeskill_additive_add"
+    TradeskillCraftAbandon(..) -> "tradeskill_craft_abandon"
+    TradeskillGridFinish(..) -> "tradeskill_grid_finish"
+    TradeskillGridCraft(..) -> "tradeskill_grid_craft"
     TradeskillCraft(..) -> "tradeskill_craft"
     TradeskillLearn(..) -> "tradeskill_learn"
     ChallengeChoice(..) -> "challenge_choice"
@@ -1039,11 +1399,13 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipSetNote(..) -> "friendship_set_note"
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
     TitleShowRequest(..) -> "title_show_request"
+    RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
+    AccountItemTakeRequest(..) -> "account_item_take_request"
     DailyLoginRewardsRequest(..) -> "daily_login_rewards_request"
     PremiumLockboxKeyRequest(..) -> "premium_lockbox_key_request"
     GenericUnlockRequest(..) -> "generic_unlock_request"
@@ -1060,6 +1422,8 @@ pub fn name(message: ClientMessage) -> String {
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
+    MailTakeItem(..) -> "mail_take_item"
+    MailTakeCredits(..) -> "mail_take_credits"
     BugReport(..) -> "bug_report"
     Suggestion(..) -> "suggestion"
     PlayerReport(..) -> "player_report"
@@ -1068,6 +1432,8 @@ pub fn name(message: ClientMessage) -> String {
     RapidTransportRequest(..) -> "rapid_transport_request"
     ChairSitRequest(..) -> "chair_sit_request"
     EmoteRequest(..) -> "emote_request"
+    InstanceSettingsChosen(..) -> "instance_settings_chosen"
+    InstanceSettingsClosed(..) -> "instance_settings_closed"
   }
 }
 

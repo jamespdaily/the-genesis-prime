@@ -377,12 +377,6 @@ pub fn recorded() -> List(Recorded) {
       seen_in: "2026-11-05-main",
     ),
     Recorded(
-      message_id: 0x018F,
-      body: <<>>,
-      what: "an empty body",
-      seen_in: "2026-11-05-main",
-    ),
-    Recorded(
       message_id: 0x0241,
       body: <<>>,
       what: "an empty body",

@@ -41,7 +41,7 @@ import genesis_prime/platform/store/store.{AccountId, ListCharacters, Select}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{type News, Appeared, PeerNews}
-import genesis_prime/unit/exchange.{type Request, AskMap, FromMap, TellMoved}
+import genesis_prime/unit/exchange.{type Request, AskMap, FromMap, TellMap}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -466,11 +466,13 @@ pub fn while_dead_every_0x637_is_dropped_and_after_coming_back_a_move_moves_the_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: AskGame(TellMoved(
-          unit: game_connection_support.own_address(),
-          place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
-          seq: 1,
-        )),
+        request: AskGame(
+          TellMap(told: map_message.Moved(
+            unit: game_connection_support.own_address(),
+            place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
+            seq: 1,
+          )),
+        ),
       )),
     ]
     as "the body moves again, and the dropped moves took no sequence number"
@@ -1171,6 +1173,8 @@ const dead_entry_ids = [
   0x0111,
   0x0111,
   0x0111,
+  0x0111,
+  0x0111,
   0x01A0,
   0x019D,
   0x019F,
@@ -1546,16 +1550,20 @@ pub fn a_player_struck_to_0_tells_its_map_life_changed_false_before_its_stealths
   assert game_connection_support.told_the_map_decisions(killed)
     == [
       game_connection_support.map_tell(
-        request: connection_exchange.AskGame(exchange.TellLifeChanged(
-          unit: game_connection_support.own_address(),
-          alive: False,
-        )),
+        request: connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.LifeChanged(
+            unit: game_connection_support.own_address(),
+            alive: False,
+          )),
+        ),
       ),
       game_connection_support.map_tell(
-        request: connection_exchange.AskGame(exchange.TellStealthChanged(
-          unit: game_connection_support.own_address(),
-          stealthed: False,
-        )),
+        request: connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.StealthChanged(
+            unit: game_connection_support.own_address(),
+            stealthed: False,
+          )),
+        ),
       ),
     ]
     as "the death tells the map False before the stealth's end that the casts' end tells last (cast.died)"
@@ -1578,10 +1586,12 @@ pub fn wake_here_tells_the_map_life_changed_true_after_the_coming_backs_frames_a
   assert game_connection_support.told_the_map_decisions(woke)
     == [
       game_connection_support.map_tell(
-        request: connection_exchange.AskGame(exchange.TellLifeChanged(
-          unit: game_connection_support.own_address(),
-          alive: True,
-        )),
+        request: connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.LifeChanged(
+            unit: game_connection_support.own_address(),
+            alive: True,
+          )),
+        ),
       ),
     ]
     as "Wake Here tells the map True once"
@@ -1646,12 +1656,12 @@ pub fn a_killing_blow_tells_the_map_the_answer_before_the_death_test() -> Nil {
     list.map(game_connection_support.told_the_map(killed), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellCreature(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellCreature(
             unit_id:,
             life:,
             payload: map_message.StrikeAnswered(..),
             ..,
-          )),
+          ))),
           ..,
         )) ->
           "the answer to creature "
@@ -1659,14 +1669,16 @@ pub fn a_killing_blow_tells_the_map_the_answer_before_the_death_test() -> Nil {
           <> " of life "
           <> int.to_string(life)
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellLifeChanged(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.LifeChanged(
             alive: False,
             ..,
-          )),
+          ))),
           ..,
         )) -> "the death"
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+          request: connection_exchange.AskGame(exchange.TellMap(
+            told: map_message.PlayerBroadcast(..),
+          )),
           ..,
         )) -> "news for the viewers"
         _ -> "another tell"

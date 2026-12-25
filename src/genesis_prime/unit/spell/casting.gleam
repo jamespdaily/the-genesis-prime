@@ -56,8 +56,8 @@
 ////   connection (cast rule)                         map                           creature
 ////   a toggle press, a landed blow on 83834 or a death moves the stealth
 ////     StealthChanged(s) ─▶ 0x8f5 {owner, s}         ─▶ the owner's client
-////                       ─▶ Tell(map, TellBroadcast(Stealth(s)))
-////                       ─▶ Tell(map, TellStealthChanged(connection, s))
+////                       ─▶ Tell(map, PlayerBroadcast(Stealth(s)))
+////                       ─▶ Tell(map, StealthChanged(connection, s))
 ////                                                    ─▶ a change: Withdrew(connection) when s,
 ////                                                       Approached when not s ─────────────▶ near
 ////   ```
@@ -78,15 +78,16 @@
 ////   the input wrote itself.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
@@ -100,19 +101,22 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/persist as cast_persist
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/combat_log_options
-import genesis_prime/unit/exchange
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/healing as connection_healing
 import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/projector_step
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/objective as connection_objective
 import genesis_prime/unit/player/prerequisite_player
 import genesis_prime/unit/sight/frames as connection_frames
@@ -131,8 +135,12 @@ import genesis_prime/data/message/item_use as item_use_message
 import genesis_prime/data/message/rapid_transport_request.{
   type RapidTransportRequest,
 }
+import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
+import genesis_prime/data/message/tradeskill_grid_finish.{
+  type TradeskillGridFinish,
+}
 import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
@@ -142,14 +150,14 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
-import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell.{
-  type Answered, type PlayerAnswered, type PlayerEvent,
+  type Answered, type PlayerAnswered, type PlayerEvent, type Pushed,
 }
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/quest/objective_event
@@ -336,6 +344,30 @@ pub fn craft_message(
   })
 }
 
+/// The player's press of Finish on a grid craft, its 0x850, from inside 0x038C in the world:
+/// the cast rule decides it (`cast.grid_finish`), and what the cast does is told to the
+/// character, which holds the craft.
+pub fn grid_finish_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: TradeskillGridFinish,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
+    cast.grid_finish(
+      cast: entered.cast,
+      press:,
+      caster: world_cast.caster,
+      activations: unit_settings.activations(unit_settings:),
+      verdict: craft_spell.grid_verdict(
+        tables: unit_settings.tables,
+        schematic_id: press.schematic_id,
+      ),
+      now:,
+    )
+  })
+}
+
 /// The player's faction, Exile or Dominion, from its unit's faction id.
 fn faction_of(
   entered entered: unit_state.State,
@@ -389,8 +421,14 @@ pub fn item_use_message(
       cast: entered.cast,
       press:,
       caster:,
+      tables:,
+      // An item in a bank is not held for a use: the client uses none from there.
       held_at: fn(place) {
-        item_lookup.held_at(items: entered.copies.items, place:)
+        use <- bool.guard(
+          when: bank_place.in_a_bank(place:),
+          return: option.None,
+        )
+        item_lookup.held_at(items: copies.usable(entered.copies), place:)
         |> result.map(fn(held) {
           cast_state.ItemAtPlace(
             item2_id: held.item2_id,
@@ -536,6 +574,12 @@ fn world_cast(
         state: entered.cast,
         caster:,
       ),
+      barred_of: tool_press.barred_of(
+        tables:,
+        activations: unit_settings.activations(unit_settings:),
+        cast: entered.cast,
+        caster:,
+      ),
     ),
   )
 }
@@ -543,8 +587,8 @@ fn world_cast(
 /// The player's 0xb3, the use of a unit with no activate spell (genesis_prime/unit/cast/cast
 /// `activate_unit`), whose go the rule raises at once: the connection counts it for the
 /// objectives as an activate cast's go is counted. `use_targets` says whether a use of a
-/// unit counts for an open objective (`objective.use_targets`); the caller that holds the
-/// quest log builds it.
+/// unit counts now, for an open objective (`objective.use_targets`) or a path mission
+/// (`path_target.offers`); the caller builds it.
 pub fn activate_unit_message(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -588,9 +632,8 @@ pub fn activate_unit_message(
 
 /// What the creature or object a 0xb3 names is to the player, from the units the client
 /// shows: its Creature2 id and activate columns, its checklist index, its body now (a
-/// creature where its path puts it) and whether the server offers its use now (an open
-/// objective of the quest log counts it, `objective.use_targets`), or `Error(Nil)` for
-/// another player or no unit.
+/// creature where its path puts it) and whether the server offers its use now (what
+/// `use_targets` says of it), or `Error(Nil)` for another player or no unit.
 fn used_unit(
   tables tables: table_store.Tables,
   picture picture: shown.Picture,
@@ -757,6 +800,7 @@ fn activate_target(
   player player: interaction_player.Player,
   now_ms now_ms: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
+  barred_of barred_of: fn(Int, creature2.Creature2, Int) -> Bool,
 ) -> fn(Int) -> activate.Target {
   fn(unit_id) {
     case dict.get(picture, unit_id) {
@@ -782,6 +826,7 @@ fn activate_target(
           unit_id:,
           checklist_index:,
           link_of:,
+          barred_of:,
           body: activate.Body(
             place: creature_path.place_at(path:, now_ms:),
             radius: hit_radius,
@@ -814,6 +859,7 @@ fn activate_target(
           unit_id:,
           checklist_index:,
           link_of:,
+          barred_of:,
           body: activate.Body(place:, radius: hit_radius),
           alive: True,
           in_combat: False,
@@ -834,6 +880,7 @@ fn usable(
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
+  barred_of barred_of: fn(Int, creature2.Creature2, Int) -> Bool,
   body body: activate.Body,
   alive alive: Bool,
   in_combat in_combat: Bool,
@@ -862,6 +909,9 @@ fn usable(
         held:,
         unit_states:,
         withheld:,
+        barred: creature2.get(tables:, id: creature_id)
+          |> result.map(barred_of(unit_id, _, checklist_index))
+          |> result.unwrap(False),
       )
     Error(Nil) -> activate.Unseen
   }
@@ -894,6 +944,30 @@ pub fn player_taken(
   let #(updated, effects) =
     strike.player_answered(strike: entered.strike, answer: answered, now:)
   round_carried(entered:, unit_settings:, now:, updated:, effects:)
+}
+
+/// The casts of this player that a creature's ledger replaced (`SentByPushOff`): the strike
+/// rule files the push in its open rounds first (a node not yet made is never made), then the
+/// cast rule ends the nodes already made on the creature, and the effects it asks for are
+/// carried out. A tell for a stay this unit has left is dropped by the stay fence
+/// (`connection.stay_sent`).
+pub fn pushed_off_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  pushed pushed: Pushed,
+) -> #(unit_state.State, List(Out)) {
+  let entered =
+    with_strike(
+      entered:,
+      strike: strike.pushed_off(strike: entered.strike, pushed:),
+    )
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.pushed_off(cast: entered.cast, now:, pushed:),
+  )
 }
 
 /// The events of a blow on the ally `event.unit_id` that its connection told this caster
@@ -961,12 +1035,23 @@ pub fn cast_due(
   now now: Now,
   timer timer: TimerId,
 ) -> #(unit_state.State, List(Out)) {
+  let #(entered, heal_rolls) =
+    heal_rolls_drawn(
+      entered:,
+      count: cast_tick.heal_rolls_needed(
+        cast: entered.cast,
+        timer:,
+        caster: entered.unit_id,
+        now_ms: now.monotonic_ms,
+      ),
+    )
   let #(updated, effects) =
     cast.timer_fired(
       cast: entered.cast,
       timer:,
       caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
+      heal_rolls:,
     )
   cast_effects(
     entered: with_cast(entered:, cast: updated),
@@ -993,6 +1078,13 @@ pub fn persisted(
       cast: entered.cast,
       caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
+      place_of: fn(unit_id) {
+        shown.place_of(
+          picture: entered.shown,
+          unit_id:,
+          now_ms: now.monotonic_ms,
+        )
+      },
     )
   cast_effects(
     entered: with_cast(entered:, cast: updated),
@@ -1014,14 +1106,14 @@ pub fn creatures_settled(
     list.map(changes, fn(change) {
       case change {
         creature_view.ViewSet(unit_id:, life:, view:) ->
-          tell_creature(
+          unit_tell.creature(
             entered:,
             unit_id:,
             life:,
             payload: map_message.CastViewSet(view:),
           )
         creature_view.ViewEnds(unit_id:, life:, cast_id:) ->
-          tell_creature(
+          unit_tell.creature(
             entered:,
             unit_id:,
             life:,
@@ -1043,16 +1135,11 @@ pub fn caster_of(
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
-    abilities: ability_book.bag(
-      loadout: entered.loadout,
-      level:,
-      house_item: entered.house_item,
-    ),
-    book: ability_book.book(
-      tables:,
-      loadout: entered.loadout,
-      level:,
-      house_item: entered.house_item,
+    abilities: ability_book.bag(loadout: entered.loadout, level:),
+    book: ability_book.book(tables:, loadout: entered.loadout, level:),
+    locked: ability_book.locked(
+      gates: ability_book.gates(loadout: entered.loadout, level:),
+      amps: entered.copies.bars.held_amps,
     ),
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,
@@ -1075,6 +1162,7 @@ pub fn caster_of(
     pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
     group_id: entered.unit.group_id,
     dead: player_life.state(life:) == player_life.Dead,
+    held: player_control.states(state: entered.controls),
     resources: entered.resources,
     in_combat: player_life.in_combat(life:),
     life_vitals: dict.from_list([
@@ -1100,6 +1188,11 @@ pub fn caster_of(
     stats: stats_of(tables:, entered:),
     vitals: player_life.vitals(life:),
     heal_scaling: heal_split.scaling_of(properties: entered.properties),
+    critical: rating.critical_of(
+      formulas: rating.formulas(tables:),
+      level:,
+      properties: entered.properties,
+    ),
     quests: unit_state.quests_of(entered:),
     schematics: entered.copies.schematics,
     player: prerequisite_player.of(tables:, entered:),
@@ -1195,8 +1288,8 @@ pub fn worn_wanted(
 
 /// The spells the AMPs of the active set put on the player, in AMP id order, each as its plan
 /// from `amp_plans` (`spell_plan.amp_plans`) with no item, and the Spell4 ids of those the plans
-/// leave out, which the cast rule logs once (`cast.standing_unbuilt`). Only the active set stands
-/// (`limited_action_set.first_set`): the set a player picks into and the only one the server
+/// leave out, which the cast rule logs once (`cast.standing_unbuilt`). Only the active set
+/// stands (`limited_action_set.active_set`): the set a player picks into and the one the server
 /// judges. A held AMP has a row: the entry drops a stored list the check refuses, which holds
 /// an AMP with no row (`limited_action_set.entering`), and a pick is checked against the rows
 /// (`amp_spec.check`).
@@ -1369,26 +1462,23 @@ fn counted_target(
   }
 }
 
-/// What the character is told when a cast a press started reaches its last go: the recall's
-/// action with the unit's life, the rapid transport's ride and cast with the unit's life, or the
-/// craft's station, recipe and count with the unit's facts. A press that raises no completion
-/// tells nothing.
+/// What a cast a press started does at its last go. Escape House moves the player itself
+/// (`put_back_on_the_plot`); for the others the character is told: the recall's action with the
+/// unit's life, the rapid transport's ride and cast with the unit's life, the craft's station,
+/// recipe and count with the unit's facts, or the grid finish's cast and station with the unit's
+/// facts. A press that raises no completion does nothing.
 fn completed(
   entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   from from: cast_state.PressedFrom,
-) -> List(Out) {
+) -> #(unit_state.State, List(Out)) {
   case from {
-    cast_state.Recall(action:) -> [
-      out.ToCharacter(message: character_message.Recall(
-        from: entered.address,
-        action:,
-        health: player_life.health(life: entered.life),
-        alive: player_life.state(life: entered.life) == player_life.Alive,
-        map: entered.map,
-      )),
-    ]
-    cast_state.Craft(station_unit_id:, schematic_id:, count:) -> [
+    cast_state.Escape -> put_back_on_the_plot(entered:, unit_settings:, now:)
+    cast_state.Recall(action:) -> #(entered, [
+      recall_asked(entered:, action:, source: character_message.Pressed),
+    ])
+    cast_state.Craft(station_unit_id:, schematic_id:, count:) -> #(entered, [
       out.ToCharacter(message: character_message.Craft(
         from: entered.address,
         station: station_unit_id,
@@ -1396,8 +1486,8 @@ fn completed(
         count:,
         facts: unit_state.facts_of(entered:, now:),
       )),
-    ]
-    cast_state.RapidTransport(ride:, client_cast_id:, spell4_id:) -> [
+    ])
+    cast_state.RapidTransport(ride:, client_cast_id:, spell4_id:) -> #(entered, [
       out.ToCharacter(message: character_message.RapidTransport(
         from: entered.address,
         ride:,
@@ -1406,9 +1496,122 @@ fn completed(
         health: player_life.health(life: entered.life),
         alive: player_life.state(life: entered.life) == player_life.Alive,
       )),
-    ]
-    cast_state.QuestButton | cast_state.Item(..) -> []
+    ])
+    cast_state.GridFinish(client_cast_id:, station_unit_id:) -> #(entered, [
+      finish_told(
+        entered:,
+        now:,
+        cast: craft_spell.FinishCast(
+          client_cast_id:,
+          event: craft_spell.Landed(station_unit_id:),
+        ),
+      ),
+    ])
+    cast_state.QuestButton | cast_state.Item(..) -> #(entered, [])
   }
+}
+
+/// What the character is told of a grid finish cast, with the unit's facts of the moment.
+fn finish_told(
+  entered entered: unit_state.State,
+  now now: Now,
+  cast cast: craft_spell.FinishCast,
+) -> Out {
+  out.ToCharacter(message: character_message.GridFinish(
+    from: entered.address,
+    cast:,
+    facts: unit_state.facts_of(entered:, now:),
+  ))
+}
+
+/// The Escape House button's move: the player is placed where a player arrives on the plot it is
+/// on, its own or another's, and stays in the same map (`projector_step.placed_at`). The client's
+/// texts say it moves within the plot: Spell4 41323 is "Teleport to safe area in front of house"
+/// and Spell4Base 25520 "Return to Teleporter". They name no place, so the plot's arrival place
+/// is a marked guess.
+///
+/// The client sends the cast in any world while the item is held (`0x14077faa0`), so the server
+/// refuses it outside World 1229. A dead player is refused too, a marked guess. The placement
+/// has no cast to stop, as `!go` has: the button's own cast has ended by its last go.
+fn put_back_on_the_plot(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let refused = fn(why) {
+    #(entered, [
+      out.Log(
+        level: LogWarning,
+        text: "an Escape House press was refused: " <> why,
+      ),
+    ])
+  }
+  case
+    entered.map.world_id == start_place.skyplot_world,
+    player_life.state(life: entered.life)
+  {
+    False, _ -> refused("the player is not on a plot of the Skyplot")
+    True, player_life.Dead -> refused("the player is dead")
+    True, player_life.Alive ->
+      projector_step.placed_at(
+        entered:,
+        unit_settings:,
+        now:,
+        place: unit_settings.plot_arrival,
+      )
+  }
+}
+
+/// What the unit does not do for a press of Escape House, each a marked guess.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the place Escape House puts a player at: the server takes the plot's arrival place, a marked guess, since the client says \"safe area in front of house\" and names no place",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "a dead player's Escape House: the server moves nobody, a marked guess, since the client names no rule",
+    ),
+  ]
+}
+
+/// Creature2 26350, the Protostar housing hologram of the quests "Housing of the Future"
+/// (Quest2 9160 and 9159), whose use is their last objective (QuestObjective 18082 and 18081).
+const housing_hologram = Creature2Id(26_350)
+
+/// Creature2 6153, "Generic Micro Exit Teleporter", the exit pad of a plot: its activate spell,
+/// Spell4 1817, holds no row that names a move, so the server moves the player by the creature
+/// (a marked guess).
+const plot_exit_pad = Creature2Id(6153)
+
+/// The way off its plot the unit asks of its character for a use of the exit pad, with the life
+/// and the map it asks from; the character judges it.
+fn leave_plot_asked(entered entered: unit_state.State) -> Out {
+  out.ToCharacter(message: character_message.LeavePlot(
+    from: entered.address,
+    health: player_life.health(life: entered.life),
+    alive: player_life.state(life: entered.life) == player_life.Alive,
+    map: entered.map,
+  ))
+}
+
+/// The recall the unit asks of its character, with the life and the map it asks from; the
+/// character judges it.
+fn recall_asked(
+  entered entered: unit_state.State,
+  action action: RecallAction,
+  source source: character_message.RecallSource,
+) -> Out {
+  out.ToCharacter(message: character_message.Recall(
+    from: entered.address,
+    action:,
+    source:,
+    health: player_life.health(life: entered.life),
+    alive: player_life.state(life: entered.life) == player_life.Alive,
+    map: entered.map,
+    place: movement.place(state: entered.movement),
+  ))
 }
 
 /// The unit a go's use counts for, with the objective event of that use: a creature or object
@@ -1674,6 +1877,9 @@ fn effect_carried(
 ) -> #(unit_state.State, List(Out)) {
   let tables = unit_settings.tables
   case effect {
+    cast_state.FinishTold(cast:) -> #(entered, [
+      finish_told(entered:, now:, cast:),
+    ])
     cast_state.Send(frame:) -> #(entered, [out.Write(frame:)])
     cast_state.SendLogged(frame:, kind:, unit_id:) -> #(
       entered,
@@ -1685,7 +1891,9 @@ fn effect_carried(
         frame:,
       ),
     )
-    cast_state.Broadcast(news:) -> #(entered, [broadcast(entered:, news:)])
+    cast_state.Broadcast(news:) -> #(entered, [
+      unit_tell.broadcast(entered:, news:),
+    ])
     cast_state.StartTimer(timer:, after_ms:) -> #(entered, [
       out.StartTimer(timer:, after_ms:),
     ])
@@ -1703,7 +1911,8 @@ fn effect_carried(
         bind_point_id:,
       )),
     ])
-    cast_state.Completed(from:) -> #(entered, completed(entered:, now:, from:))
+    cast_state.Completed(from:) ->
+      completed(entered:, unit_settings:, now:, from:)
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts
@@ -1739,7 +1948,24 @@ fn effect_carried(
             )
           let #(entered, stopped) =
             stopped_by_move(entered:, unit_settings:, now:, cast_id:, moved:)
-          #(entered, list.flatten([counted, stopped, moved]))
+          // A use of the housing hologram visits the player's home: it asks for the move the
+          // House recall asks for, after the use is counted.
+          let visit = case target.creature_id == housing_hologram {
+            True -> [
+              recall_asked(
+                entered:,
+                action: recall_action.RecallHouse,
+                source: character_message.Hologram,
+              ),
+            ]
+            False -> []
+          }
+          // A use of the plot's exit pad takes the player off the plot.
+          let leave = case target.creature_id == plot_exit_pad {
+            True -> [leave_plot_asked(entered:)]
+            False -> []
+          }
+          #(entered, list.flatten([counted, stopped, moved, visit, leave]))
         }
         Error(Nil) -> #(entered, [])
       }
@@ -1773,7 +1999,10 @@ fn effect_carried(
         source:,
         change: player_change.Applies(change:),
       )
-    cast_state.CasterChangeStarts(change: cast_state.Heal(vital:, amount:), ..) ->
+    cast_state.CasterChangeStarts(
+      change: cast_state.Heal(vital:, amount:, ..),
+      ..,
+    ) ->
       connection_healing.healed(entered:, unit_settings:, now:, vital:, amount:)
     cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)) ->
       connection_look.started(entered:, source:, disguise:)
@@ -1787,7 +2016,7 @@ fn effect_carried(
       spell4_id:,
       effect:,
     ) -> #(entered, [
-      tell_landing(
+      unit_tell.landing(
         entered:,
         to: address.address,
         landing: map_message.ChangeStart(
@@ -1803,7 +2032,7 @@ fn effect_carried(
       ),
     ])
     cast_state.OtherPlayerChangeEnds(address:, source:) -> #(entered, [
-      tell_landing(
+      unit_tell.landing(
         entered:,
         to: address.address,
         landing: map_message.ChangeEnd(change: player_change.PlayerChangeEnds(
@@ -1813,7 +2042,7 @@ fn effect_carried(
       ),
     ])
     cast_state.OtherPlayerCastWent(address:, cast_id:) -> #(entered, [
-      tell_landing(
+      unit_tell.landing(
         entered:,
         to: address.address,
         landing: map_message.CastWent(change: player_change.PlayerCastWent(
@@ -1827,20 +2056,18 @@ fn effect_carried(
         unit_id: entered.unit_id,
         stealthed:,
       )),
-      broadcast(entered:, news: unit_news.Stealth(stealthed:)),
+      unit_tell.broadcast(entered:, news: unit_news.Stealth(stealthed:)),
       // The map keeps a stealthed player out of every creature's ring: the server's
       // choice. Told last, after the owner's 0x8f5 and the viewers' news.
-      out.TellMap(
-        request: connection_exchange.AskGame(exchange.TellStealthChanged(
-          unit: entered.address,
-          stealthed:,
-        )),
-      ),
+      unit_tell.to_the_map(told: map_message.StealthChanged(
+        unit: entered.address,
+        stealthed:,
+      )),
     ])
     cast_state.TargetChangeStarts(unit_id:, life:, source:, modifier:) -> #(
       entered,
       [
-        tell_creature(
+        unit_tell.creature(
           entered:,
           unit_id:,
           life:,
@@ -1849,7 +2076,7 @@ fn effect_carried(
       ],
     )
     cast_state.TargetChangeEnds(unit_id:, life:, source:) -> #(entered, [
-      tell_creature(
+      unit_tell.creature(
         entered:,
         unit_id:,
         life:,
@@ -1865,6 +2092,10 @@ fn effect_carried(
       entered,
       [creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:)],
     )
+    cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:) -> #(
+      entered,
+      used_unit_despawned(entered:, unit_id:, went_at_ms:, delay_ms:),
+    )
     cast_state.CreatureHoldsUnitStates(unit_id:, life:, went_at_ms:, rows:) -> #(
       entered,
       [
@@ -1878,7 +2109,7 @@ fn effect_carried(
       ],
     )
     cast_state.CreatureControlsEnd(unit_id:, life:, cast_id:) -> #(entered, [
-      tell_creature(
+      unit_tell.creature(
         entered:,
         unit_id:,
         life:,
@@ -1886,34 +2117,6 @@ fn effect_carried(
       ),
     ])
   }
-}
-
-/// The tell of `news` about the unit's own unit, for the map to relay to its viewers.
-fn broadcast(
-  entered entered: unit_state.State,
-  news news: unit_news.News,
-) -> Out {
-  out.TellMap(request: unit_tell.broadcast(entered:, news:))
-}
-
-/// The tell of `landing` for the unit `to`, through the run of the player's map.
-fn tell_landing(
-  entered entered: unit_state.State,
-  to to: unit_address.UnitAddress,
-  landing landing: map_message.Landing,
-) -> Out {
-  out.TellMap(request: unit_tell.landing(entered:, to:, landing:))
-}
-
-/// The tell of `payload` to the creature `unit_id` of life `life`, through the run of the
-/// player's map.
-fn tell_creature(
-  entered entered: unit_state.State,
-  unit_id unit_id: Int,
-  life life: Int,
-  payload payload: map_message.Inbound,
-) -> Out {
-  out.TellMap(request: unit_tell.creature(entered:, unit_id:, life:, payload:))
 }
 
 /// The held procs fire for the events the input raised (genesis_prime/unit/cast/cast
@@ -1995,6 +2198,17 @@ fn drawn(
 /// The bytes of a chance draw: one 32-bit word (`random.words`).
 const proc_word_bytes = 4
 
+/// The unit with its stream moved on by `count` words, and the critical rolls they make: a
+/// fraction of 2^32 each (`random.fraction`). A count of 0 draws nothing, so a go or a timer
+/// with no heal to roll leaves the stream as it was.
+fn heal_rolls_drawn(
+  entered entered: unit_state.State,
+  count count: Int,
+) -> #(unit_state.State, List(Float)) {
+  let #(entered, bytes) = drawn(entered:, count: count * proc_word_bytes)
+  #(entered, list.map(random.words(bytes:), random.fraction))
+}
+
 /// The throw of the creature `unit_id` of `life`, told through the player's map as a
 /// strike's tell goes: the unit draws `forced_move.draw_bytes` from its stream, reads the two
 /// fractions (`forced_move.draws_of`), takes the player's place now and race radius as the
@@ -2018,7 +2232,7 @@ fn creature_thrown(
     )
   #(
     entered,
-    tell_creature(
+    unit_tell.creature(
       entered:,
       unit_id:,
       life:,
@@ -2041,12 +2255,33 @@ fn creature_despawned(
   went_at_ms went_at_ms: Int,
   delay_ms delay_ms: Int,
 ) -> Out {
-  tell_creature(
+  unit_tell.creature(
     entered:,
     unit_id:,
     life:,
     payload: map_message.Despawn(delay_ms:, went_at_ms:),
   )
+}
+
+/// The removal of the unit the player used, told to its creature when the picture holds it
+/// alive (`creature_despawned`) and to no one when the unit is another player, a static
+/// object, dead or gone from the picture: the activate cast names the unit and the creature's
+/// process, which holds the life, is the one that carries the removal out.
+fn used_unit_despawned(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  went_at_ms went_at_ms: Int,
+  delay_ms delay_ms: Int,
+) -> List(Out) {
+  case dict.get(entered.shown, unit_id) {
+    Ok(shown.ShownCreature(life:, alive: True, ..)) -> [
+      creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:),
+    ]
+    Ok(shown.ShownCreature(alive: False, ..))
+    | Ok(shown.ShownObject(..))
+    | Ok(shown.ShownPlayer(..))
+    | Error(Nil) -> []
+  }
 }
 
 /// The unit states the go holds on the creature `unit_id` of `life`, told through the
@@ -2059,7 +2294,7 @@ fn creature_holds_unit_states(
   went_at_ms went_at_ms: Int,
   rows rows: List(held_unit_state.Row),
 ) -> Out {
-  tell_creature(
+  unit_tell.creature(
     entered:,
     unit_id:,
     life:,
@@ -2087,7 +2322,10 @@ fn strike_begins(
       now_ms: now.monotonic_ms,
     )
   let #(entered, entropy) =
-    drawn(entered:, count: strike.entropy_needed(selection:))
+    drawn(
+      entered:,
+      count: strike.entropy_needed(selection:, caster: attacker.unit_id),
+    )
   let unit_ids =
     list.append(
       list.map(selection.units, fn(aimed) { aimed.unit_id }),
@@ -2231,6 +2469,14 @@ fn attacker_of(
       viewers: entered.viewers,
       picture: entered.shown,
     ),
+    in_group: fn(group, unit_id) {
+      shown.in_group(
+        tables: unit_settings.tables,
+        picture: entered.shown,
+        group:,
+        unit_id:,
+      )
+    },
   )
 }
 
@@ -2268,7 +2514,7 @@ fn strike_carried_out(
     let #(entered, done) = so_far
     let #(entered, more) = case effect {
       strike.TellStrike(unit_id:, life:, tell:) -> #(entered, [
-        tell_creature(
+        unit_tell.creature(
           entered:,
           unit_id:,
           life:,
@@ -2276,7 +2522,7 @@ fn strike_carried_out(
         ),
       ])
       strike.TellPlayerStrike(address:, strike:) -> #(entered, [
-        tell_landing(
+        unit_tell.landing(
           entered:,
           to: address.address,
           landing: map_message.HealStrike(strike:),
@@ -2286,7 +2532,7 @@ fn strike_carried_out(
         out.StartTimer(timer:, after_ms:),
       ])
       strike.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
-      strike.Went(asked:, struck:, gates_passed:) -> {
+      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:) -> {
         let needed =
           cast_gate.rolls_needed(
             cast: entered.cast,
@@ -2297,6 +2543,15 @@ fn strike_carried_out(
           )
         let #(entered, bytes) =
           drawn(entered:, count: needed * prerequisite.roll_bytes)
+        let #(entered, heal_rolls) =
+          heal_rolls_drawn(
+            entered:,
+            count: cast_heal.heal_rolls_needed(
+              cast: entered.cast,
+              cast_id: asked.cast_id,
+              phase: asked.phase,
+            ),
+          )
         // A row aimed at the primary target reaches it though no hit names it (it
         // deflected the strike), and its target apply prerequisite reads that unit too.
         let unit_ids =
@@ -2317,6 +2572,8 @@ fn strike_carried_out(
             ),
             struck:,
             gates_passed:,
+            node_left_out:,
+            stack_lodged:,
             poses: shown.poses_of(
               picture: entered.shown,
               unit_ids:,
@@ -2333,6 +2590,7 @@ fn strike_carried_out(
               caster_unit: entered.unit_id,
             ),
             rolls: prerequisite.rolls_of(bytes:),
+            heal_rolls:,
             fired: asked.fired,
           )
         carried_out(
@@ -2426,6 +2684,7 @@ pub fn creature_news_frames(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.GuildChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> []
   }

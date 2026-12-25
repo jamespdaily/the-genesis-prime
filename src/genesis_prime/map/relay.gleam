@@ -36,7 +36,9 @@
 //// |---|---|---|---|
 //// | `Struck` | the answer to a player's strike | a unit of this run | none |
 //// | `KillCredit` | the credit for the kill | a unit of this run | none |
+//// | `Gathered` | the player broke a harvest node | a unit of this run | none |
 //// | `Fight` | the creature's threat, release or strike of the player | a unit of this run | none |
+//// | `PushedOff` | the creature's ledger replaced casts of the player | a unit of this run | none |
 //// | `Strike` | a player's strike on the creature | the running creature | none here: the strike names its own sender, which the map checks against the relay |
 //// | `TargetMoved` | where a player that may be on the creature's threat list stands | the running creature | the sender is a unit of this run |
 //// | `StrikeAnswered` | the player's answer to the creature's strike | the running creature | none |
@@ -57,9 +59,9 @@
 
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Payload, AllyEvent, CastViewEnds, CastViewSet,
-  CastWent, ChangeEnd, ChangeStart, ControlsEnd, Despawn, Fight, HealAnswer,
-  HealStrike, KillCredit, ModifierEnds, ModifierStarts, Strike, StrikeAnswered,
-  Struck, TargetMoved, Thrown, UnitStates,
+  CastWent, ChangeEnd, ChangeStart, ControlsEnd, Despawn, Fight, Gathered,
+  HealAnswer, HealStrike, KillCredit, ModifierEnds, ModifierStarts, PushedOff,
+  Strike, StrikeAnswered, Struck, TargetMoved, Thrown, UnitStates,
 }
 
 /// The check on where a relayed payload goes.
@@ -87,7 +89,9 @@ pub fn kind_of(payload payload: Payload) -> Kind {
   case payload {
     Struck(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
     KillCredit(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
+    Gathered(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
     Fight(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
+    PushedOff(..) -> Kind(destination: UnitOfRun, source: NoSourceCheck)
   }
 }
 

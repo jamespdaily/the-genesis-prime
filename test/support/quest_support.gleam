@@ -18,6 +18,7 @@ import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{
@@ -35,6 +36,7 @@ import gleam/result
 import gleam/set
 import support/character_tables
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Integer}
 
 pub const one_time = 2347
@@ -108,8 +110,15 @@ pub fn plain() -> List(Int) {
 /// The log of these rows, each held to what the client would take
 /// (`quest_log.from_rows`).
 pub fn log_of(rows rows: List(QuestRow)) -> QuestLog {
-  let assert Ok(log) =
-    quest_log.from_rows(rows:, tables: character_tables.shared())
+  log_of_on(rows:, tables: character_tables.shared())
+}
+
+/// The log of these rows, held to what the client would take on these tables.
+pub fn log_of_on(
+  rows rows: List(QuestRow),
+  tables tables: table_store.Tables,
+) -> QuestLog {
+  let assert Ok(log) = quest_log.from_rows(rows:, tables:)
     as "the rows are ones the client takes"
   log
 }
@@ -555,6 +564,50 @@ pub fn unit_of(creature creature: Int) -> target_group.Unit {
   )
 }
 
+/// The checklists of the quests' objectives among `checklists`, each as its quest id, its
+/// objective id and itself.
+pub fn quest_checklists(
+  checklists checklists: List(checklist_index.Checklist),
+) -> List(#(Int, Int, checklist_index.Checklist)) {
+  list.filter_map(checklists, fn(checklist) {
+    case checklist.counter {
+      checklist_index.QuestCounter(quest_id:, objective_id:) ->
+        Ok(#(quest_id, objective_id, checklist))
+      checklist_index.PathMissionCounter(..) -> Error(Nil)
+    }
+  })
+}
+
+/// An accepted quest with every objective at progress 0.
+pub fn fresh(quest_id quest_id: Int) -> QuestLog {
+  log_of(rows: [untouched(quest_id:)])
+}
+
+/// A cast of the spell at this unit of the first run, of this creature.
+pub fn cast_at_unit(
+  spell spell: Int,
+  creature creature: Int,
+  unit_id unit_id: Int,
+) -> objective_event.Event {
+  objective_event.Cast(
+    spell4_id: id.Spell4Id(spell),
+    target: Some(objective_event.CastTarget(
+      unit: unit_of(creature:),
+      ref: unit_ref(unit_id:),
+    )),
+  )
+}
+
+/// The spell and objective id of each button the log's open objectives hold.
+pub fn buttons_of(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+) -> List(#(Int, Int)) {
+  objective.buttons(log:, tables:, scripts: objective.no_rows())
+  |> set.to_list
+  |> list.map(fn(button) { #({ button.spell4_id }.value, button.objective_id) })
+}
+
 /// The event the unit tells the character when it counts the player's use of the creature
 /// Creature2 `creature`, the object of the spawn `spawn`: by the creature's own activate spell, or
 /// by an item's spell when `by_item`.
@@ -592,18 +645,12 @@ pub fn held_for(
     }
     use item2_id <- result.map(item2_id)
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: objective.objective_id,
       item2_id:,
       location: 1,
       bag_index: 0,
       stack_count: objective.count,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   })
 }

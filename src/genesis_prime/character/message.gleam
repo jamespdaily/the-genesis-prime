@@ -19,7 +19,7 @@
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
 ////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ the character attaches the new unit
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
-//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), AccountCurrencySet(type, total), Settle, PathExperienceAdd(amount),
+//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount), AccountCurrencySet(type, total), AccountItemGiven(item), Settle, PathExperienceAdd(amount),
 ////               QuestDone(facts, quest) ─▶ character
 //// ```
 
@@ -28,9 +28,9 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/keys/keys
-import genesis_prime/character/mail/mail
 import genesis_prime/character/support/report
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -43,29 +43,51 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/chat/chat_tell.{type Tell}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell
+import genesis_prime/shared/group/group_tell
+import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
+import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried.{type Carried}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
 import gleam/option.{type Option}
+
+/// What asked for a recall.
+pub type RecallSource {
+  /// The player's own press of the recall.
+  Pressed
+  /// The player's use of the Protostar housing hologram (Creature2 26350).
+  Hologram
+}
 
 /// A message the link sends the character.
 pub type Message {
@@ -108,6 +130,9 @@ pub type Message {
   /// A development command's `!currency account`: the account's total of the account currency
   /// `account_currency_type_id` set to `total`.
   AccountCurrencySet(account_currency_type_id: Int, total: Int)
+  /// A development command's `!account-item`: one entry of the AccountItem `account_item_id` is
+  /// added to the account's inventory.
+  AccountItemGiven(account_item_id: Int)
   /// A development command's `!settle`: the character settles the Skyplot residence, or is told
   /// that it already holds one.
   Settle
@@ -144,6 +169,7 @@ pub type Message {
     item_guid: Int,
     facts: unit_facts.Facts,
     teaches: List(Int),
+    open_sets: List(Int),
   )
   /// The unit `from` teaches the character the crafting recipe `tradeskill_schematic2_id`
   /// (a TradeskillSchematic2 id): the character asks the store to save it, and on the store's
@@ -160,14 +186,21 @@ pub type Message {
   /// player is to move where `action` says, with the `health` it has now, `alive` or not, from
   /// the `map` it is in. The character judges the action against the bind point or the
   /// residence it holds and whether the player lives, then moves the player as a `MapChange`
-  /// does. A recall of a unit that is not the attached one is dropped.
+  /// does. A recall of a unit that is not the attached one is dropped. `source` says what
+  /// asked for it, and `place` is where the unit stands as it asks.
   Recall(
     from: UnitAddress,
     action: RecallAction,
+    source: RecallSource,
     health: Int,
     alive: Bool,
     map: MapId,
+    place: Place,
   )
+  /// The unit `from` used the exit pad and asks to leave the plot it is on, from the `map` it is
+  /// in, with the `health` it has now, `alive` or not. An ask of a unit that is not the attached
+  /// one is dropped.
+  LeavePlot(from: UnitAddress, health: Int, alive: Bool, map: MapId)
   /// The unit `from` ran a rapid transport cast to its last go (the client's 0x0141): the player
   /// is to pay the `ride`'s fare and move to its place, with the `health` it has now, `alive` or
   /// not. A ride of a unit that is not the attached one is dropped.
@@ -192,6 +225,13 @@ pub type Message {
     count: Int,
     facts: unit_facts.Facts,
   )
+  /// What happened to the grid finish cast of the attached unit, with the facts of that
+  /// moment. One of a unit that is not the attached one is dropped.
+  GridFinish(
+    from: UnitAddress,
+    cast: craft_spell.FinishCast,
+    facts: unit_facts.Facts,
+  )
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
@@ -213,6 +253,9 @@ pub type Message {
   DailyLoginEntered
   /// The client asked to claim the days waiting in the daily login window (0x078F).
   DailyLoginRequested
+  /// The client asked to claim the milestone of a reward track that holds the reward `reward_id`,
+  /// with the choice `choice_index` (0x07CE).
+  RewardTrackClaimRequested(reward_id: Int, choice_index: Int)
   /// The client asked to unlock what the item at `request.place` gives the account (0x0400).
   GenericUnlockRequested(request: GenericUnlockRequest)
   /// The client chose about challenge `challenge_id` (0x00C5): `choice` 1 activates it, 2
@@ -313,13 +356,37 @@ pub type Message {
   /// request names one and writes the change. `own_realm` is the realm this server serves, which
   /// the entry and the answers carry.
   Friended(asked: friendship.Asked, own_realm: Int)
-  /// The client's send (0x0168), open (0x0122) or delete (0x011E) of mail, read: the character
-  /// checks it, finds the recipient of a send in the store and has the store save, mark or
-  /// remove the rows. `own_realm` is the realm this server serves.
-  Mailed(asked: mail.Asked, own_realm: Int)
-  /// The player entered the world: the character asks the store for the mails due and the
-  /// client's inbox (0x05A3) is sent. `own_realm` is the realm this server serves.
+  /// The play began: the character has the store bring home the mail nobody can receive and
+  /// list the mails due, and the client's inbox (0x05A3) is sent. `own_realm` is the realm this
+  /// server serves.
   MailEntered(own_realm: Int)
+  /// The player entered the world: the group feature watches the groups service and tells it
+  /// the character is there. `own_realm` is the realm this server serves.
+  GroupEntered(own_realm: Int)
+  /// What the client asked of its group, read. `own_realm` is the realm this server serves,
+  /// which the character's own group entry names.
+  GroupAsked(asked: group.Asked, own_realm: Int)
+  /// Another player's connection told this one of a group invite or join request. `own_realm`
+  /// is the realm this server serves.
+  GroupTold(tell: group_tell.Tell, own_realm: Int)
+  /// The groups service's delivery to this connection.
+  GroupDelivered(addressed: groups_rule.Addressed)
+  /// The player entered the world: the guild feature watches the guilds service and tells it
+  /// the character is there. `own_realm` is the realm this server serves, which the guild
+  /// frames name.
+  GuildEntered(own_realm: Int)
+  /// The client's guild operation request (0x04B1), read. `own_realm` is the realm this server
+  /// serves, which the request must name.
+  GuildAsked(request: GuildOperationRequest, own_realm: Int)
+  /// The guilds service's delivery to this connection.
+  GuildDelivered(addressed: guilds_rule.Addressed)
+  /// What another connection told this one about a guild invite: the invite itself, or a reply
+  /// to the invite this character sent (genesis_prime/shared/guild/guild_tell).
+  GuildTold(tell: guild_tell.Tell)
+  /// The client's answer to the guild invite it was shown (0x0490), read.
+  GuildInviteAnswered(accepted: Bool)
+  /// The trades service's delivery to this connection.
+  TradeDelivered(delivery: trades_rule.Delivery)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
   /// has the store save it; the client expects no answer. `own_realm` is the realm this server
   /// serves, which a report about a player must name.
@@ -330,6 +397,19 @@ pub type Message {
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
+  /// The player is in the world: the who index is told its row.
+  WhoEntered
+  /// The client's /who (0x959).
+  /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
+  /// read, and this is the request the connection gives it without the unit.
+  WhoAsked(request: WhoRequest)
+  /// What the who table gave for the /who `request` of the row `asker`, or `Error(Nil)` when
+  /// there was no table.
+  WhoFound(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    found: Result(List(WhoPlayer), Nil),
+  )
 }
 
 /// What the unit tells the character happened, in the order the unit made it.
@@ -337,6 +417,9 @@ pub type Event {
   /// A creature the player's blow killed gave `credit` (a kill's experience, and the
   /// objectives that count it).
   Killed(credit: Credit)
+  /// The player's blow broke a harvest node: the node's items and experience are owed
+  /// (genesis_prime/character/tradeskill/gather).
+  Gathered(gathered: harvest_node.Gathered)
   /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
   /// its picture (`objective_event.Event`): counted for the objectives that name it.
   Counted(event: objective_event.Event)
@@ -355,6 +438,11 @@ pub type Event {
   /// The player died: a seated player stands. Marked guess: the client's own behaviour for a
   /// dead sitter is not checked, and the server stands the player up on death.
   Died
+  /// The map answered a tell the character made through its unit: the unit adds the facts and
+  /// passes `answer` on as the map sent it.
+  MapAnswered(answer: Answer)
+  /// The connection of another player told this one about a trade.
+  TradeTold(tell: trade_tell.Tell)
 }
 
 /// The timers the character owns.
@@ -372,6 +460,14 @@ pub type Timer {
   /// The invite numbered `invite` has waited out its time
   /// (genesis_prime/character/friendship/friend_invite `timeout_ms`).
   InviteTimer(invite: Int)
+  /// The wait after the groups service was lost is over.
+  GroupRetryTimer
+  /// The wait after the guilds service was lost is over.
+  GuildRetryTimer
+  /// The held guild invite numbered `invite` has waited out its time.
+  GuildInviteTimer(invite: Int)
+  /// The timer that tells the who index the row again fired.
+  WhoResendTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
 }

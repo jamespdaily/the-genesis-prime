@@ -47,6 +47,7 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/combat_log_options
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/camp
@@ -132,6 +133,9 @@ pub type State {
     /// The changes other players' casts hold on the unit, by caster
     /// (genesis_prime/unit/sight/held_changes).
     held: held_changes.Held,
+    /// The crowd-control states creatures' strikes hold on the player, each with its timer
+    /// (genesis_prime/unit/life/player_control).
+    controls: player_control.State,
     resources: class_resource.Resources,
     /// The out-of-combat sprint (genesis_prime/shared/spell/sprint).
     sprint: sprint.State,
@@ -152,8 +156,6 @@ pub type State {
     /// `BindHeld` on. The cast reads it, since the Recall frame's button is shown, and so the
     /// Recall Ability item pressed, only with one (`lua.RecallFrame.RefreshDefaultCommand`).
     bind_held: Bool,
-    /// Whether the character's ability bag holds the House item: the start's, kept for the stay.
-    house_item: Bool,
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
@@ -204,6 +206,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
       generic_unlocks: start.generic_unlocks,
       gear: start.gear,
       path: start.path,
+      tradeskill_tiers: start.tradeskill_tiers,
       answered: 0,
       revisions: start.revisions,
     ),
@@ -231,6 +234,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     properties: derived.properties,
     look: derived.look,
     held: held_changes.new(),
+    controls: player_control.new(),
     resources: derived.resources,
     sprint: sprint.starting(setting: start.sprint_setting),
     camp: camp.none(),
@@ -240,7 +244,6 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     departing: None,
     held_move: None,
     bind_held: start.bind_held,
-    house_item: start.house_item,
     combat_log: combat_log_options.none,
     stage: Entering(held: [], life: []),
   )
@@ -283,8 +286,11 @@ pub fn stream_label(stay stay: Int) -> BitArray {
 /// What the character's rules read of the unit at `now`: its picture, its life and its place
 /// (genesis_prime/shared/unit/unit_facts `Facts`).
 pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
+  let in_sight =
+    player_address.in_sight(viewers: entered.viewers, picture: entered.shown)
   shown.facts(
     picture: entered.shown,
+    addresses: dict.map_values(in_sight, fn(_, found) { found.address }),
     life: entered.life,
     control: own_control(entered:),
     place: movement.place(state: entered.movement),
@@ -294,12 +300,19 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
 }
 
 /// What controls the player's own unit: whether the client moves it (the readiness holds
-/// `ClientReady`) and each crowd control state it is held in.
+/// `ClientReady`) and each crowd control state it is held in, by its own casts and by
+/// creatures' strikes. A creature's state holds the player like one of its own casts, also for
+/// a sit: the client refuses a sit while the unit has any crowd control state with CCStates
+/// flag 2, whoever put it there (the sit request 0x1403a0f80 asks `UnitHasCCStateFlag02`,
+/// 0x14045e630).
 pub fn own_control(entered entered: State) -> unit_facts.OwnControl {
   unit_facts.OwnControl(
     client_moves: entered.readiness == readiness.ClientReady,
-    held_states: dict.values(entered.cast.restrictions)
-      |> list.map(fn(held) { held.state }),
+    held_states: list.append(
+      dict.values(entered.cast.restrictions)
+        |> list.map(fn(held) { held.state }),
+      player_control.states(state: entered.controls),
+    ),
   )
 }
 

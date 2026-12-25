@@ -59,6 +59,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Float, Integer}
 import tools/owned_test
 
@@ -456,18 +457,11 @@ fn warrior_in(rows rows: fixture_tables.Rows) -> #(Loadout, Int) {
         ],
         fn(equipped, index) {
           HeldItem(
+            ..item_builder.held_item(),
             item_guid: index + 1,
             item2_id: equipped.item,
             location: 0,
             bag_index: equipped.bag_index,
-            stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           )
         },
       ),

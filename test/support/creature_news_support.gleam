@@ -9,7 +9,7 @@ import genesis_prime/platform/step/step.{
   OwnEffect, Send, Stop,
 }
 import genesis_prime/shared/combat/strike_tell.{
-  Answered, Attacks, Landed, Refused, Released, Threatened,
+  Answered, Attacks, Landed, Refused, Released, Threatened, Unlisted,
 }
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/unit_news.{
@@ -119,7 +119,10 @@ pub fn snapshot_burst(
   list.flat_map(to_the_map(taken), fn(sent) {
     case sent {
       creature.Snapshot(burst:, ..) -> burst
-      creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) -> []
+      creature.Broadcast(..)
+      | creature.Relay(..)
+      | creature.Expired(..)
+      | creature.Slain(..) -> []
     }
   })
 }
@@ -136,6 +139,8 @@ pub fn said_to_the_map(
         name_of(news) <> " to all"
       creature.Snapshot(by:, ..) ->
         "snapshot for " <> int.to_string(unit_address.rank(address: by))
+      creature.Slain(unit_id:, life:) ->
+        "slain " <> int.to_string(unit_id) <> " of life " <> int.to_string(life)
       creature.Expired(unit_id:, life:) ->
         "expired "
         <> int.to_string(unit_id)
@@ -150,6 +155,8 @@ pub fn said_to_the_map(
             "Refused(" <> refusal_name(why) <> ") to " <> int.to_string(number)
           map_message.Struck(..) -> "answer to " <> int.to_string(number)
           map_message.KillCredit(..) -> "credit to " <> int.to_string(number)
+          map_message.Gathered(..) -> "gathered to " <> int.to_string(number)
+          map_message.PushedOff(..) -> "PushedOff to " <> int.to_string(number)
           map_message.Fight(told: Threatened(unit_id:, life:)) ->
             "Threatened("
             <> int.to_string(unit_id)
@@ -164,6 +171,8 @@ pub fn said_to_the_map(
             <> int.to_string(number)
           map_message.Fight(told: Attacks(..)) ->
             "Attacks to " <> int.to_string(number)
+          map_message.Fight(told: Unlisted(key: _, instance_ids: _)) ->
+            "Unlisted to " <> int.to_string(number)
         }
       }
     }
@@ -275,7 +284,7 @@ pub fn relayed_to(
           True -> [map_message.Tell(payload:)]
           False -> []
         }
-      creature.Expired(..) -> []
+      creature.Expired(..) | creature.Slain(..) -> []
     }
   })
 }

@@ -35,16 +35,19 @@ import genesis_prime/platform/step/step.{
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy.{type ServerProxies}
+import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
@@ -99,6 +102,9 @@ pub type Settings {
     /// (genesis_prime/character/character_rule).
     drops: DropLists,
     bag_contents: BagContents,
+    /// What the harvest nodes give and the tools the quests hand out, from the content load
+    /// (genesis_prime/root/content/harvest).
+    harvest: Harvest,
     /// The creature-set value of each creature that has one, from the content load
     /// (genesis_prime/root/content/creature_set), which a kill's credit is tested against
     /// the objectives' type 9 groups with (genesis_prime/character/character_rule).
@@ -238,6 +244,13 @@ pub type Session {
     /// connection's life, so a reply to an invite of an earlier play never meets a new invite
     /// (genesis_prime/character/friendship/friend_invite).
     invite_numbers: friend_invite.Numbers,
+    /// The number of the next watch of the connection's group features, which counts for the
+    /// connection's life, so a late reply to a tell of an earlier play never names a new one
+    /// (genesis_prime/character/group/group).
+    next_group_watch: Int,
+    /// The number of the connection's next guild invite, sent or held, which counts for the
+    /// connection's life (genesis_prime/character/guild/guild_invite).
+    next_guild_invite: Int,
     /// What the connection's life carries from one unit to the next: the counters the unit
     /// holds while it is in the world (`Carried`).
     carried: Carried,
@@ -367,6 +380,15 @@ pub const end_deadline_timer = TimerId(20)
 /// free one after `end_deadline_timer`.
 pub const challenge_timer = TimerId(21)
 
+/// The timer a connection waits on before it watches the groups service again.
+pub const group_retry_timer = TimerId(22)
+
+/// The timer that tells the who index the player's row again.
+pub const who_resend_timer = TimerId(23)
+
+/// The timer a connection waits on before it watches the guilds service again.
+pub const guild_retry_timer = TimerId(24)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -382,6 +404,24 @@ pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
   let TimerId(number) = timer
   case number >= report_deadline_base {
     True -> Ok(number - report_deadline_base)
+    False -> Error(Nil)
+  }
+}
+
+/// The first timer number of the held guild invites, below the friend invites'. The host reads
+/// one before it asks the unit's cast families, whose range may cover these numbers too.
+const guild_invite_timer_base = 500_000_000
+
+/// The timer of the held guild invite numbered `invite`.
+pub fn guild_invite_timer(invite invite: Int) -> TimerId {
+  TimerId(guild_invite_timer_base + invite)
+}
+
+/// The held invite a guild invite timer is for, when `timer` is one.
+pub fn guild_invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
+  let TimerId(number) = timer
+  case number >= guild_invite_timer_base && number < invite_timer_base {
+    True -> Ok(number - guild_invite_timer_base)
     False -> Error(Nil)
   }
 }
@@ -430,6 +470,7 @@ const stay_timers = [
   loot_holder_timer,
   challenge_timer,
   daily_login_timer,
+  who_resend_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -713,9 +754,14 @@ pub fn character_rules(
     realm_name: session.settings.realm_name,
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
+    given_entitlements: account_entitlement.given(
+      character_slots: session.settings.game.character_slots,
+    ),
     drops: session.settings.drops,
     bag_contents: session.settings.bag_contents,
+    harvest: session.settings.harvest,
     bind_places: session.settings.bind_places,
+    beaconed_missions: session.settings.loaded_spawns.beaconed,
     ending_by_ms: ending_by_ms(session:),
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
@@ -726,6 +772,19 @@ pub fn character_rules(
       vendors: session.settings.vendors,
       creature_sets: session.settings.creature_sets,
     ),
+  )
+}
+
+/// The session waiting for the answer to the character's own ask.
+fn awaiting(
+  session session: Session,
+  holder holder: Holder,
+  character character: character.State,
+  entered entered: unit_handle.Unit,
+) -> Session {
+  Session(
+    ..session,
+    status: Waiting(holder:, on: Asked(character:, unit: entered)),
   )
 }
 
@@ -742,10 +801,7 @@ pub fn asking_character(
   within_ms within_ms: Int,
 ) -> exchange.Handled(Session) {
   ask_within(
-    session: Session(
-      ..session,
-      status: Waiting(holder:, on: Asked(character:, unit: entered)),
-    ),
+    session: awaiting(session:, holder:, character:, entered:),
     now:,
     request: AskStore(request),
     before:,
@@ -765,10 +821,7 @@ pub fn asking_map(
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
   ask(
-    session: Session(
-      ..session,
-      status: Waiting(holder:, on: Asked(character:, unit: entered)),
-    ),
+    session: awaiting(session:, holder:, character:, entered:),
     now:,
     request: connection_exchange.AskGame(exchange.AskMapRun(
       map: entered.map,
@@ -776,6 +829,27 @@ pub fn asking_map(
       message:,
     )),
     before:,
+  )
+}
+
+/// The connection waits for the trades service's answer to the character's `Ready`, with
+/// `within_ms` to be answered, after the effects `before`.
+pub fn asking_trades(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  character character: character.State,
+  entered entered: unit_handle.Unit,
+  message message: trades_rule.Message,
+  before before: List(Effect(ConnectionEffect(Request))),
+  within_ms within_ms: Int,
+) -> exchange.Handled(Session) {
+  ask_within(
+    session: awaiting(session:, holder:, character:, entered:),
+    now:,
+    request: connection_exchange.AskGame(exchange.AskTrades(message)),
+    before:,
+    within_ms:,
   )
 }
 
@@ -932,6 +1006,8 @@ fn carried_save(
         | character_rule.StopsWaiting
         | character_rule.WaitsForTheStop
         | character_rule.AskMap(..)
+        | character_rule.AsksReady(..)
+        | character_rule.AskBy(..)
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
@@ -939,6 +1015,10 @@ fn carried_save(
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.Invited(..)
+        | character_rule.Grouped(..)
+        | character_rule.Guilded(..)
+        | character_rule.Traded(..)
+        | character_rule.Listed(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)

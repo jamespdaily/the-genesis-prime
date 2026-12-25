@@ -1197,12 +1197,16 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       bind_point_id: 0,
       account_currencies: [],
       tradeskills: [],
+      current_craft: None,
       achievements: [],
+      path_missions: [],
       titles: [],
       materials: [],
       daily_login: store.no_daily_login,
       taxi_nodes: [],
       generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -1210,6 +1214,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       unlocked_paths: character_support.only_its_own_path(character:),
       path_changed_at: None,
       saved_at_unix_ms: 0,
+      return_place: None,
     ))
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
@@ -1323,12 +1328,16 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       bind_point_id: 0,
       account_currencies: [],
       tradeskills: [],
+      current_craft: None,
       achievements: [],
+      path_missions: [],
       titles: [],
       materials: [],
       daily_login: store.no_daily_login,
       taxi_nodes: [],
       generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -1336,6 +1345,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       unlocked_paths: 4,
       path_changed_at: None,
       saved_at_unix_ms: 0,
+      return_place: None,
     ))
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
@@ -1388,6 +1398,7 @@ pub fn a_name_taken_in_any_case_is_name_taken_and_nothing_is_stored_test() -> Ni
 
 pub fn a_name_taken_in_any_case_is_refused_on_a_database_made_with_the_c_locale_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let store =
     account_store_support.start_store_in(
@@ -1630,6 +1641,7 @@ fn save_progress(
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
+      return_place: None,
     )),
   )
 }
@@ -2999,6 +3011,7 @@ fn destroy(
     store:,
     request: Items(
       DeleteItem(
+        open_sets: [],
         account_id: account,
         character_id:,
         session_epoch: character_support.epoch(epoch),
@@ -3326,6 +3339,7 @@ fn save_log(
       quests:,
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
+      return_place: None,
     )),
   )
 }
@@ -4503,6 +4517,7 @@ fn buy_item(
         grow:,
         make:,
         item2_id: Item2Id(item2_id),
+        reuse_item_guid: None,
         satchel: [],
       ),
     ),
@@ -6826,6 +6841,7 @@ fn spend(
     store:,
     request: Items(
       SpendItem(
+        open_sets: [],
         account_id: account,
         character_id:,
         session_epoch: character_support.epoch(epoch),
@@ -7981,6 +7997,7 @@ fn save_sets_and_quests(
       quests:,
       action_sets:,
       daily_login: store.no_daily_login,
+      return_place: None,
     )),
   )
 }
@@ -9368,12 +9385,12 @@ pub fn reputation_loads_with_the_character_and_survives_a_restart_test() -> Nil 
   let #(_, _, found) = login_standing(store: restarted, account:, character_id:)
   assert found == standings
     as "a new store on the same database loads the standing with the character"
-  assert reputation_standing.standing(
+  assert reputation_standing.held(
       standings: reputation_standing.from_held(held: found),
       faction2_id: 261,
     )
-    == 0.0
-    as "a faction with no row reads as the start value 0, the server's guess"
+    == Error(Nil)
+    as "a faction with no row is not held: its start comes from the client's relationship"
   account_store_support.stop(restarted)
 }
 
@@ -10053,4 +10070,80 @@ pub fn set_account_currency_makes_or_sets_the_row_only_for_the_current_login_and
       account_store_support.stop(store)
     },
   )
+}
+
+pub fn a_buy_back_makes_the_row_again_under_its_old_item_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, stacks) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
+  let assert [sold] = stacks
+  let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
+  let buy_back = fn(held, cost, bag_index) {
+    account_store_support.ask(
+      store:,
+      request: Items(
+        store.BuyFromVendor(
+          account_id: account,
+          character_id:,
+          session_epoch: character_support.epoch(epoch),
+          currency_type_id: 1,
+          held:,
+          cost:,
+          grow: [],
+          make: [character_support.plain_stack(index: bag_index, count: 1)],
+          item2_id: Item2Id(1139),
+          reuse_item_guid: Some(sold.item_guid),
+          satchel: [],
+        ),
+      ),
+    )
+  }
+  assert sell(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      held: 1000,
+      after: 1010,
+      sold: [
+        store.SoldStack(
+          item_guid: sold.item_guid,
+          location: 1,
+          held_count: 10,
+          sold_count: 10,
+        ),
+      ],
+    )
+    == sold_with_no_word(amount: 1010, guids: [sold.item_guid])
+  // `opcode.0x111.guid`: the client takes a 0x111 with an id a 0x148 removed.
+  let assert ForItems(store.Bought(amount: 1000, made: [back])) =
+    buy_back(1010, 10, 0)
+    as "the buy back is saved"
+  assert back.item_guid == sold.item_guid
+    as "the row is made again under the id it was sold with"
+  let assert ForItems(store.Bought(made: [fresh], ..)) =
+    buy(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      held: 1000,
+      cost: 0,
+      grow: [],
+      make: [character_support.plain_stack(index: 3, count: 1)],
+    )
+    as "a purchase after the buy back is saved"
+  assert fresh.item_guid > sold.item_guid
+    as "a stack that is not a buy back gets a fresh id"
+  assert buy_back(1000, 0, 4)
+    == ForItems(SaveRefused(constraint: "character_item_pkey"))
+    as "an id that is held is not given twice"
+  // Read last: the read is a login, and a request of an earlier login is refused for that alone.
+  let #(credits, items) =
+    account_store_support.bought_state(store:, account:, character_id:)
+  assert #(credits, list.filter(items, fn(item) { item.location == 1 }))
+    == #(1000, [back, fresh])
+    as "the refused buy back changed neither the credits nor the bag"
+  account_store_support.stop(store)
 }

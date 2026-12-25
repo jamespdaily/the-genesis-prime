@@ -474,10 +474,13 @@ fn news_outside_the_relation(
   let held =
     map_spawn_support.relation_of(state: scene.map, spawn: 1, connection: 1)
   let allowed = case event, held {
-    OwnEvent(Told(message: map_message.Broadcast(..))),
+    OwnEvent(Told(message: map_message.Tells(map_message.Broadcast(..)))),
       Some(map.Relation(state: map.Relaying, ..))
     -> True
-    OwnEvent(Told(message: map_message.Snapshot(generation:, ..))),
+    OwnEvent(Told(message: map_message.Tells(map_message.Snapshot(
+      generation:,
+      ..,
+    )))),
       Some(map.Relation(
         generation: held_generation,
         state: map.AwaitingSnapshot,
@@ -576,7 +579,7 @@ fn mail_of_the_creature_as(
         Ok(order_explorer.Mail(
           to: MapProcess,
           from: sender,
-          input: ToMap(OwnEvent(Told(told))),
+          input: ToMap(OwnEvent(Told(map_message.Tells(told)))),
           name: prefix <> map_message_name(told),
         ))
       }
@@ -666,8 +669,8 @@ fn creature_message_name(message: creature.Message) -> String {
   }
 }
 
-fn map_message_name(message: map_message.Message) -> String {
-  case message {
+fn map_message_name(told: map_message.Told) -> String {
+  case told {
     map_message.Snapshot(by:, ..) ->
       "Snapshot for " <> int.to_string(unit_address.rank(address: by))
     map_message.Broadcast(..) -> "Broadcast"
@@ -681,21 +684,17 @@ fn map_message_name(message: map_message.Message) -> String {
     ) -> "Relay Released"
     map_message.Relay(..) -> "Relay"
     map_message.Expired(..) -> "Expired"
-    map_message.Join(..)
-    | map_message.Leave(..)
-    | map_message.Moved(..)
+    map_message.Slain(..) -> "Slain"
+    map_message.Moved(..)
     | map_message.Ready(..)
     | map_message.StealthChanged(..)
     | map_message.LifeChanged(..)
     | map_message.VisibilityChanged(..)
-    | map_message.Released(..)
-    | map_message.Summon(..)
+    | map_message.FromCharacter(..)
     | map_message.TellCreature(..)
     | map_message.PlayerSnapshot(..)
     | map_message.PlayerBroadcast(..)
-    | map_message.TellLanding(..)
-    | map_message.Say(..)
-    | map_message.Look -> "another tell"
+    | map_message.TellLanding(..) -> "another tell"
   }
 }
 

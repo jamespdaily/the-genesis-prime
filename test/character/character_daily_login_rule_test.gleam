@@ -36,6 +36,7 @@ import gleam/list
 import gleam/string
 import support/character_rule_driver_support
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Integer}
 import tools/owned_test
 
@@ -296,12 +297,12 @@ pub fn claim_answers_with_items_then_update_then_result_test() -> Nil {
     as "the claim asks the store"
   let made = [
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: 9001,
       item2_id: id_of(83_615),
       location: 1,
       bag_index: 7,
       stack_count: 1,
-      words: store.plain_words,
     ),
   ]
   let #(_, answered) =
@@ -311,7 +312,14 @@ pub fn claim_answers_with_items_then_update_then_result_test() -> Nil {
       at: clock_after(ms: 2000),
       message: character_message.Answered(
         outcome: character_ask.Answered(
-          answer: ForItems(answer: DailyLoginClaimed(made:, daily_login:)),
+          answer: ForItems(
+            answer: DailyLoginClaimed(
+              made:,
+              daily_login:,
+              held_items: [],
+              account_currencies: [],
+            ),
+          ),
         ),
       ),
     )
@@ -330,6 +338,30 @@ pub fn claim_answers_with_items_then_update_then_result_test() -> Nil {
       ),
     ]
     as "the result is operation 16, Ok"
+  // A day whose reward the account keeps: its new entry is told (0x975) before the update.
+  let #(_, answered) =
+    taking(
+      state: asked,
+      rules:,
+      at: clock_after(ms: 2000),
+      message: character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: ForItems(
+            answer: DailyLoginClaimed(
+              made: [],
+              daily_login:,
+              held_items: [
+                store.HeldAccountItem(entry_id: 31, account_item_id: 180),
+              ],
+              account_currencies: [],
+            ),
+          ),
+        ),
+      ),
+    )
+  assert character_rule_driver_support.written_ids(outs: answered)
+    == [0x0975, 0x096E, 0x0970]
+    as "the new entry, then the update, then the result"
 }
 
 fn id_of(value: Int) -> id.Item2Id {

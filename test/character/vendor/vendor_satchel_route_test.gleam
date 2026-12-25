@@ -279,6 +279,7 @@ fn answered(
   answer answer: store.ItemsAnswer,
 ) -> vendor_purchase.Answered {
   vendor_purchase.answered(
+    tables: character_tables.shared(),
     purchase:,
     items: [],
     currencies: vendor_support.credits(total: 0),

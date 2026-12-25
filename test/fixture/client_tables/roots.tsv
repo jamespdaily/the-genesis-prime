@@ -2897,3 +2897,318 @@ Creature2	54754	creature of CommunicatorMessages 5433, not a giver of quest 9171
 Creature2	65328	giver of quest 9171	communicator_call_test, communicator_call_tables_test
 Creature2	22759	creature of CommunicatorMessages 2291, giver of quest 8857	communicator_call_test, communicator_call_tables_test
 Creature2	17404	creature of CommunicatorMessages 2032	communicator_call_test, communicator_call_tables_test
+Creature2	69721	Protostar Contract Dispenser (activationFlags 0x8000000, the only creature with the contract mark)	contract_turn_in_test
+Quest2	6922	quest whose one objective 12639 is a type 35 use of Spell4 36075 on pane 3789 (creatures 32647, 32648), count 10	spell_use_objective_test
+Quest2	6585	quest whose one objective 10231 is a type 36 use of Spell4 34169 on pane 3353, count 10	spell_use_objective_test
+Quest2	6334	quest whose first objective 9698 is a type 35 use of Spell4 30193 with pane 0, count 1	spell_use_objective_test
+Quest2	8893	quest whose one objective 15968 is a type 36 use of Spell4 47333 with pane 0, count 15	spell_use_objective_test
+Quest2	6624	quest whose second objective 10297 is a type 36 use of Spell4 34435 on the type 11 pane 10844, count 5	spell_use_objective_test
+Quest2	6975	quest whose first objective 12855 is a type 36 use of Spell4 69964 on the type 11 pane 3926, count 10	spell_use_objective_test
+Spell4	36075	spell of the type 35 objective 12639	spell_use_objective_test
+Spell4	34169	spell of the type 36 objective 10231	spell_use_objective_test
+Spell4	30193	spell of the type 35 objective 9698, pane 0	spell_use_objective_test
+Spell4	47333	spell of the type 36 objective 15968, pane 0	spell_use_objective_test
+Spell4	34435	spell of the type 36 objective 10297	spell_use_objective_test
+Spell4	69964	spell of the type 36 objective 12855	spell_use_objective_test
+Quest2	5026	quest whose reputation columns name factions 905 and 786 for an Exile (levels 5 and 8)	quest_reputation_test
+Quest2	7173	quest whose columns name factions 909 and 922, each visible to one player faction	quest_reputation_test
+Quest2	6241	quest with a type 2 reward row of faction 1135, which stands at level 0 for both player factions	quest_reputation_test
+Quest2	9512	quest with a type 2 row and a column naming faction 480	quest_reputation_test
+Quest2	4046	quest with a type 2 reward row of faction 703, which has flags bit 0	quest_reputation_test
+Quest2	3724	quest needing faction 609 at level 6	quest_reputation_test
+Quest2	3725	quest needing faction 609 at level 6	quest_reputation_test
+SpellLevel	634	Medic level 16 ability gated by type 227 on AMP 643	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1198	Medic level 16 ability gated by type 227 on AMP 708	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1192	Medic level 16 ability gated by type 227 on AMP 675	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1114	Engineer level 16 ability gated by type 227 on AMP 424	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1217	Engineer level 16 ability gated by type 227 on AMP 520	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1231	Engineer level 16 ability gated by type 227 on AMP 552	ability_gate_test, limited_action_set_gate_test
+SpellLevel	932	Warrior level 16 ability gated by type 227 on AMP 40	ability_gate_test, limited_action_set_gate_test
+SpellLevel	937	Warrior level 16 ability gated by type 227 on AMP 66	ability_gate_test, limited_action_set_gate_test
+SpellLevel	928	Warrior level 16 ability gated by type 227 on AMP 98	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1101	Spellslinger level 16 ability gated by type 227 on AMP 196	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1146	Spellslinger level 16 ability gated by type 227 on AMP 470	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1269	Spellslinger level 16 ability gated by type 227 on AMP 254	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1159	Stalker level 16 ability gated by type 227 on AMP 937	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1174	Stalker level 16 ability gated by type 227 on AMP 938	ability_gate_test, limited_action_set_gate_test
+SpellLevel	984	Stalker level 16 ability gated by type 227 on AMP 939	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1057	Esper level 16 ability gated by type 227 on AMP 940	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1065	Esper level 16 ability gated by type 227 on AMP 941	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1071	Esper level 16 ability gated by type 227 on AMP 942	ability_gate_test, limited_action_set_gate_test
+Spell4	27776	spell whose Spell4Effects 89682 is a damage row of one parameter, type 7 (the target's maximum health, 0.1)	damage_target_vital_test, player_life_test
+Spell4	69420	spell whose Spell4Effects 174006 is a damage row of type 4 (Magic) and type 15 (the target's shield), 0.2 each	damage_target_vital_test, player_life_test
+Spell4	41004	spell whose Spell4Effects 91684 is a damage row of type 7 (the target's maximum health, 0.4) with a timed state row 138608	damage_target_vital_test, creature_special_test, player_life_test
+Spell4	57627	Stemdragon Stun, a special with no area row, a stun aimed at the cast target (targetFlags 2), cast 1000 ms	creature_special_test, spawn_test, creature_fight_test, game_wire_creature_test
+Spell4	57057	Snoglug Drag, a special with no area row: damage, forced move and state rows aimed at the cast target, cast 2250 ms	creature_special_test
+Spell4	79582	Gribbon Auto-Attack listed as a special, a cast time of 0 with no area row	creature_special_test, creature_fight_test
+Spell4	42588	Malgrave Small Dust Storm, no area row but one hit-twin telegraph row	creature_special_test
+Spell4	34426	Energy Auger, which places the field 34458 by a Proxy	cast_field_test, game_wire_field_test
+Spell4	34458	Energy Auger's field, a ChanneledField of 6 goes	spell_plan_test, cast_field_test
+Spell4	32815	Restraint, which places the field 38836 by a Proxy	cast_field_test
+Spell4	38836	Restraint's field, a ChanneledField of 5 goes	spell_plan_test, cast_field_test
+Spell4	39261	Voidspring's field, a ChanneledField of 13 goes whose Proxy acts on each ally	spell_plan_test
+Spell4	76745	a ChanneledField whose spellChannelFlags has bit 1	spell_plan_test
+Spell4	47518	a creature's ChanneledField of a cast time of 200 ms	creature_special_test
+SpellLevel	994	Energy Auger at level 22, a Medic ability after level 1	cast_field_test, game_wire_field_test
+SpellLevel	770	Restraint at level 14, an Esper ability after level 1	cast_field_test
+Item2	41263	Action Set 2 unlock item, ItemSpecial 7953, Spell4 67740 (effect type 20, set 1)	shortcut_spell_test, cast_item_use_test, action_set_unlock_wire_test
+Item2	41264	Action Set 3 unlock item, ItemSpecial 7954, Spell4 67741 (effect type 20, set 2)	shortcut_spell_test
+Item2	41265	Action Set 4 unlock item, ItemSpecial 7955, Spell4 67742 (effect type 20, set 3)	shortcut_spell_test
+Item2	41266	Action Set unlock item of set 0, ItemSpecial 7956, Spell4 67532 (effect type 20, set 0)	shortcut_spell_test
+Spell4	35556	Girrok Rolling Rampage, a creature special whose move row flies the caster toward its target in go 1	creature_special_test, creature_fight_test
+Spell4	41906	aimed special with no area row whose move row takes the caster to its target at once	creature_special_test, creature_fight_test
+Spell4	42052	Aggressor Bot Controlled Spin, caster moves in gos 1, 6 and 11: toward, a random way and away	creature_special_test, creature_fight_test
+Spell4	44189	Dagun Leaping Slam, whose go 0 holds only a move row of the caster	creature_special_test, creature_fight_test
+Spell4	46652	Spider Descent, a to-unit move of the caster that faces along its way	creature_special_test, creature_fight_test
+Spell4	52719	Gribbon Swooping Backdraft, caster-referenced move rows that displace nothing	creature_special_test, creature_fight_test
+Spell4	62750	Frizlet Flux Jump, an at-once move of the caster a random way by a random distance	creature_special_test, creature_fight_test
+Spell4	69355	Molten Fists, whose move rows of the caster are delayed	creature_special_test, creature_fight_test
+Creature2	26259	quest 5891 object, activate spell 31873 with a timed Fluff on the used unit	activate_test, cast_activate_test, game_connection_activate_test
+Creature2	56175	activate spell 64848, a Fluff aimed at the caster and the used unit	activate_test
+Creature2	36128	activate spell 39666, a Scale on the used unit	activate_test
+Creature2	35918	activate spell 39892, a Fluff with no time on the used unit	cast_activate_test
+Creature2	29765	activate spell 65473, which removes the used unit before its Fluff ends	cast_activate_test
+Creature2	50989	activate spell 51348, a client-side interaction with a timed Fluff on the used unit	game_connection_activate_test
+Quest2	5891	its objective 8862 is advanced by the use of creature 26259	game_connection_activate_test
+Quest2	8025	a quest whose objective the use of creature 50989 advances	game_connection_activate_test
+Spell4	38507	Runic Healing tier 1, -25 Spell Power	spell_plan_gain_test
+Spell4	59937	Whiplash tier 5, a dash energy gain	spell_plan_gain_test
+Spell4	59938	Whiplash tier 6, a dash energy gain	spell_plan_gain_test
+Spell4	59939	Whiplash tier 7, a dash energy gain	spell_plan_gain_test
+Spell4	59940	Whiplash tier 8, a dash energy gain	spell_plan_gain_test
+Spell4	59941	Whiplash tier 9, a dash energy gain	spell_plan_gain_test
+Spell4	55339	Bio Shell tier 9, a dash energy gain	spell_plan_gain_test
+Spell4	48855	Restores Dodge Stamina, a share of the dash energy that is refused	spell_plan_gain_test
+SpellLevel	1215	Engineer Mortar Strike, level 12 (class 2)	spell_area_test
+Spell4	55653	Electrocute tier 9	spell_plan_return_proxy_test
+Spell4	43568	A Proxy cycle whose edge back has no gate	spell_plan_return_proxy_test
+Spell4	55445	Reap tier 5, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
+Creature2	32778	Grond's Gate, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32779	To Act 2 Gate, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	34155	Drokk - Door, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	54221	Post Drokk Forcefield, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32534	Grond the Corpsemaker, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32536	Slavemaster Drokk, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32531	Forgemaster Trogun, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	51453	Voreth Gladiator, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32614	Voreth Blinded Slaver, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32547	Voreth Mechano Slaver, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	51432	Voreth Necromancer, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37110	Enslaved Protector, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37791	Enslaved Probe, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32555	Voreth Battlesworn, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32618	Voreth Darkwitch, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32727	Voreth Warhound, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37113	Enslaved Augmentor, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32606	Voreth Beastmaster, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32621	Kel Voreth Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	51068	Blood Pit Gladiator, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37119	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37121	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37123	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37125	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37127	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	50991	Blood Pit Necromancer, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+WorldLocation2	25145	the anchor of Grond's spawn	kel_voreth_spawn_test
+WorldLocation2	25324	the anchor of Drokk's spawn	kel_voreth_spawn_test
+WorldLocation2	25325	the anchor of Trogun's spawn	kel_voreth_spawn_test
+AccountItem	1	account item of one bag item with prerequisite 22	character_account_inventory_rule_test
+AccountItem	2	account item of an entitlement	character_account_inventory_rule_test
+AccountItem	5	account item that runs an instant event	character_account_inventory_rule_test
+AccountItem	10	account item of a prerequisite type not read	character_account_inventory_rule_test
+AccountItem	22	account item of currency 1	character_account_inventory_rule_test
+AccountItem	28	account item claimable more than once	character_account_inventory_rule_test
+AccountItem	62	account item of an Item2 the tables do not hold	character_account_inventory_rule_test
+AccountItem	170	account item that grants nothing	character_account_inventory_rule_test
+AccountItem	591	account item of an unlock item	character_account_inventory_rule_test
+AccountItem	866	account item of prerequisite type 241	character_account_inventory_rule_test
+AccountItem	2485	account item of 5 of currency 14	character_account_inventory_rule_test
+AccountItem	2486	account item of 7 of currency 14	character_account_inventory_rule_test
+AccountItem	32	account item of 10 of entitlement 12, character slots	character_account_inventory_rule_test
+AccountItem	726	account item of entitlement 48, at most 3	character_account_inventory_rule_test
+AccountItem	727	account item of entitlement 49, at most 1	character_account_inventory_rule_test
+AccountItem	3084	account item of the realm bank unlock, entitlement 74	character_account_inventory_rule_test
+AccountItem	3085	account item of realm bank slots, entitlement 75	character_account_inventory_rule_test
+Prerequisite	40550	not on worlds 3460, 1537 or 1634	character_account_inventory_rule_test
+Creature2	33528	Kel Voreth entrance	portal_test
+Creature2	40771	Kel Voreth exit portal	portal_test, kel_voreth_spawn_test, content_spawn_test
+World	1336	Ruins of Kel Voreth	residence_map_test, kel_voreth_spawn_test, content_spawn_test
+WorldLocation2	40297	Kel Voreth start	portal_test, dungeon.requirements
+WorldLocation2	24997	Kel Voreth return place	portal_test, dungeon.requirements
+Quest2	9160	Exile "Housing of the Future", taken and handed in by communicator	housing_quest_test, game_wire_home_test
+Quest2	9159	Dominion "Housing of the Future", taken and handed in by communicator	housing_quest_test
+Creature2	59724	giver and receiver of Quest2 9160	housing_quest_test, game_wire_home_test
+Creature2	57062	giver and receiver of Quest2 9159	housing_quest_test
+Creature2	26350	Housing Model, the hologram of activate spell 116	game_connection_home_test, game_wire_home_test
+Creature2	54400	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54401	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54403	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54404	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+PathMission	645	a SWAT mission of a target group with no beacon creature	path_mission_test
+PathMission	664	a use mission of type 6, a checklist	path_mission_test
+PathMission	665	a use mission of type 5 with activate mode 1, a checklist	path_mission_test
+PathMission	669	a Soldier kill mission of one creature, a beacon with an activate spell	path_mission_test
+PathMission	802	a use mission of type 5 with activate mode 2, a checklist that ends at its count	path_mission_test
+PathMission	835	a SWAT mission of a target group with no beacon creature	path_mission_test
+PathMission	1021	an Explorer activate mission	path_mission_test
+PathMission	1151	a use mission of type 5 with activate mode 0, one a use	path_mission_test
+PathMission	1790	a Soldier kill mission that shares its creature with mission 1792	path_mission_test
+PathMission	1792	a Soldier kill mission that shares its creature with mission 1790	path_mission_test
+PathMission	1965	a Soldier kill mission of a target group, beacons with no activate spell	path_mission_test
+PathMission	2424	a Dominion SWAT mission of one creature, a beacon with no activate spell	path_mission_test
+Creature2	18983	the beacon of mission 664	path_mission_test
+Creature2	18984	the beacon of mission 665	path_mission_test
+Creature2	18988	the beacon of mission 669	path_mission_test
+Creature2	19161	the target of mission 665	path_mission_test
+Creature2	19234	the target of mission 669	path_mission_test
+Creature2	19544	the target of mission 664	path_mission_test
+Creature2	21203	the beacon of mission 802	path_mission_test
+Creature2	21380	the target of mission 802	path_mission_test
+Creature2	23702	the target of mission 1021	path_mission_test
+Creature2	24855	the target of mission 1151	path_mission_test
+Creature2	24915	the beacon of mission 1151	path_mission_test
+Creature2	32807	the target of missions 1790 and 1792	path_mission_test
+Creature2	34808	a target of mission 1965	path_mission_test
+Creature2	35434	the beacon of mission 1965	path_mission_test
+Creature2	41143	the beacon of mission 2424	path_mission_test
+Creature2	41146	the target of mission 2424	path_mission_test
+Creature2	18838	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	26373	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	32536	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	34606	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	34607	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	35693	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	40530	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	42328	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	45021	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	45057	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59243	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59244	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59311	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59446	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59454	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59471	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	71324	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test
+Spell4	41323	Housing Escape, the spell of the housing bar Escape button (GameFormula 801, Spell4Base 25520, one effect of type 116)	activate_test, ability_book_test, game_wire_escape_test
+Creature2	6153	Generic Micro Exit Teleporter, the exit pad of the plot, activate spell 1817	game_connection_home_test
+Creature2	31736	Thayd - Guild Registrar Elwick (activationFlags 256)	guild_feature_test
+Creature2	18563	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24518	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24861	a tree of the Survivalist	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	26369	a relic node	harvest_node_test (the harvest nodes and gathering tools)
+Item2	16051	Novice Chainsaw	harvest_node_test (the harvest nodes and gathering tools)
+Item2	17978	Novice Relic Blaster	harvest_node_test (the harvest nodes and gathering tools)
+Quest2	9031	a first mining quest	harvest_tool_grant_test
+Creature2	20408	Titanium Node (Mining tier 2, level 15)	tool_press_test
+Creature2	35612	harvest node the migrations give a health step	content_load_test
+Creature2	35673	harvest node the migrations give a health step	content_load_test
+Creature2	24582	harvest node the migrations give a health step	content_load_test
+Creature2	35674	harvest node the migrations give a health step	content_load_test
+Creature2	27968	harvest node the migrations give a health step	content_load_test
+Creature2	34032	harvest node the migrations give a health step	content_load_test
+Creature2	35675	harvest node the migrations give a health step	content_load_test
+Creature2	24681	harvest node the migrations give a health step	content_load_test
+Creature2	24682	harvest node the migrations give a health step	content_load_test
+Creature2	35676	harvest node the migrations give a health step	content_load_test
+Creature2	34065	harvest node the migrations give a health step	content_load_test
+Creature2	34066	harvest node the migrations give a health step	content_load_test
+Creature2	34067	harvest node the migrations give a health step	content_load_test
+Creature2	34068	harvest node the migrations give a health step	content_load_test
+Creature2	34069	harvest node the migrations give a health step	content_load_test
+Creature2	34071	harvest node the migrations give a health step	content_load_test
+Creature2	34072	harvest node the migrations give a health step	content_load_test
+Creature2	34073	harvest node the migrations give a health step	content_load_test
+Creature2	34074	harvest node the migrations give a health step	content_load_test
+Creature2	34076	harvest node the migrations give a health step	content_load_test
+Creature2	27265	harvest node the migrations give a health step	content_load_test
+Creature2	27267	harvest node the migrations give a health step	content_load_test
+Creature2	31811	harvest node the migrations give a health step	content_load_test
+Creature2	31816	harvest node the migrations give a health step	content_load_test
+QuestObjective	16237	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16310	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16313	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16316	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16234	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16330	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16333	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16384	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16247	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16375	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16378	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16381	talk objective the migrations give a gathering tool at	content_load_test
+Quest2	9030	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Quest2	9037	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Creature2	24105	person who hands out a gathering tool	character_gather_rule_test
+Creature2	32296	person who hands out a gathering tool	character_gather_rule_test
+Creature2	19964	person who hands out a gathering tool	character_gather_rule_test
+PublicEvent	401	Zombie Invasion	public_event_test
+PublicEventObjective	1665	Zombie Invasion kill objective	public_event_test
+PublicEventObjective	1666	Zombie Invasion timed objective	public_event_test
+Item2	1139	(armor, quality 3, no rune instance row, level 25: one rune slot)	sent_words_test, world_entry_loadout_test
+Item2	69754	(armor, rune instance 140: five slots, the first typed 13)	sent_words_test
+Item2	74331	(weapon, rune instance 2: two slots, the first typed 7)	sent_words_test
+Item2	84804	(armor, rune instance 139: one slot typed 12, level 5)	sent_words_test
+Item2	6167	item held in the bag	quest_reputation_test
+GameFormula	1024	lowest item power level with rune slots	sent_words_test
+Creature2	17921	Warden Ranix, a level 17 quest target with no captured health	spawn_test
+Creature2	55019	Grimvault final boss whose Creature2OverrideProperties set property 7	spawn_test
+Creature2	59211	Whimfiber Candy Vendor, a creature of difficulty 0	spawn_test
+Creature2	61510	Hillscourge Glutton, captured at its retail health at levels 8 and 9	spawn_test
+Creature2	55000	corrupted Snoglug, captured at 25115 and above it at 37673	spawn_test
+Creature2	13398	Trapped Miner Guard, captured at 873 and at 0	spawn_test
+Creature2	10399	Agent Lex, whose Stamina is above 1000000	spawn_test
+Creature2	16622	Deadeye Brightland, captured at the most Stamina gives	spawn_test
+Creature2	75044	Deadeye Brightland of the last contract, placed with no captured health	spawn_test
+Creature2	13670	Unusual Rock, the static object creature (type 32) of lowest id with a spawn row	spawn_test, static_object_test
+PublicEvent	161	Ruins of Kel Voreth	dungeon_event_test
+PublicEventObjective	444	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	445	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	446	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	447	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	448	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	449	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	450	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	451	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	453	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	456	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	457	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	459	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	461	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	845	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	846	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	847	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	869	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	975	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	976	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	977	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	1695	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	3202	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5178	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5344	Kel Voreth objective	dungeon_event_test
+Creature2	32533	Forgemaster Trogun, veteran	dungeon_event_test
+TradeskillSchematic2	272	Exo-plate chest base (grid, tradeskill 16, tier 1)	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	273	its variant at (2.5,-1.0), radius 1.0	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	274	its variant at (1.0,-3.5), radius 1.0	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	369	tradeskill 17 grid base, tier 1	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	370	its variant at (1.72,1.0), radius 0.5	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	371	its variant at (2.6,1.5), radius 0.5	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	32	Cooking grid base, tier 1	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	1244	tradeskill tier 2 grid base	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	1462	circuit recipe	grid_craft_test, character_grid_craft_rule_test
+Item2	18010	additive 30, tech tier 1, vector (0,1) radius 0.4	grid_craft_test, character_grid_craft_rule_test
+Item2	18022	additive 39, tech tier 1, vector (1,0) radius 0.4	grid_craft_test, character_grid_craft_rule_test
+Item2	18046	additive 57, tech tier 1, vector (-1,0)	grid_craft_test, character_grid_craft_rule_test
+Item2	23309	additive 86, vector (2.5,-1.0) radius 1.0	grid_craft_test, character_grid_craft_rule_test
+Item2	18016	additive 35, tech tier 2	grid_craft_test, character_grid_craft_rule_test
+Item2	17761	additive 19, Architect	grid_craft_test, character_grid_craft_rule_test
+Item2	17194	additive 2, Cooking tier 1	grid_craft_test, character_grid_craft_rule_test
+Item2	18669	additive 96, Cooking tier 2	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	1277	a tradeskill 17 grid base, tier 1, whose variants 1278 and 1280 overlap	grid_craft_test
+TradeskillSchematic2	1278	its variant at (-5.0,2.5), radius 1.0, record 1992 of the client's file	grid_craft_test
+TradeskillSchematic2	1280	its variant at (-5.5,3.5), radius 1.0, record 1964 of the client's file	grid_craft_test

@@ -18,6 +18,7 @@
 //// 'H' n    tell the zone channel of top zone n in run 1 of map 1 (no answer)
 //// 'K' n    tell the creature of unit n, life 1, in run 1 of map 1 (no answer)
 //// 'M' n    tell the unit of address number n (no answer)
+//// 'I' n    tell the who index (no answer)
 //// 'Z' n ms start timer n for no time, then timer n + 1 (the witness) for ms,
 ////          then cancel timer n, all in one step, so no machine's speed
 ////          decides whether timer n fired first
@@ -97,6 +98,8 @@ pub const tell_watched_command = 0x56
 pub const tell_zone_command = 0x48
 
 pub const tell_creature_command = 0x4B
+
+pub const tell_who_index_command = 0x49
 
 pub const tell_unit_command = 0x4D
 
@@ -254,6 +257,8 @@ fn command(
     _ if letter == unwatch_command -> Unwatch(WatchId(n))
     _ if letter == watch_unit_command ->
       Watch(WatchId(n), step.Unit(address: map_support.address(number: n)))
+    _ if letter == tell_who_index_command ->
+      OwnEffect(step.Tell(to: step.WhoIndex, request: Nil))
     _ if letter == tell_connection_command ->
       OwnEffect(step.Tell(
         to: step.Connection(step.ConnectionId(n)),

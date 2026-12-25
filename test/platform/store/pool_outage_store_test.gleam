@@ -65,6 +65,7 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
     )
     |> pog.host(through.host)
     |> pog.port(through.port)
+    |> database_support.refusing_soon
   let store = account_store_support.start_store_on(config)
   readiness_support.await(tree: store.tree, store: store.name)
   assert ask_for_no_account(store) == ForLogin(NoSuchAccount)

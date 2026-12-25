@@ -19,9 +19,12 @@ import bots/socket_read.{type Limit}
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_line
@@ -33,6 +36,7 @@ import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/half_float
 import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
@@ -43,6 +47,9 @@ import genesis_prime/data/message/loot_remove
 import genesis_prime/data/message/loot_taken.{type LootTaken}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/movement_command.{type MovementCommand}
+import genesis_prime/data/message/movement_float_vector
+import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
+import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/data/message/play_character.{PlayCharacter}
@@ -63,6 +70,7 @@ import genesis_prime/data/message/spell_effect_tick
 import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_missed
+import genesis_prime/data/message/spell_position.{type SpellPosition}
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/spell_threshold_closed
@@ -78,6 +86,7 @@ import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
+import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
@@ -106,14 +115,18 @@ import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place
 import genesis_prime/link/link as game_link
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/combat/area.{Point}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
+import genesis_prime/shared/unit/unit_fields
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -486,10 +499,149 @@ pub fn press_ability(
   bag_index bag_index: Int,
   target target: Int,
 ) -> Nil {
-  send_world(
+  let #(message_id, body) = unplaced_press(client_cast_id:, bag_index:, target:)
+  send_world(game:, message_id:, body:)
+}
+
+fn unplaced_press(
+  client_cast_id client_cast_id: Int,
+  bag_index bag_index: Int,
+  target target: Int,
+) -> #(Int, BitArray) {
+  #(
+    cast_ability.message_id,
+    press_body(client_cast_id:, bag_index:, target:, press: 1),
+  )
+}
+
+/// The message a press of an ability of this targeting kind sends, and its body: a Ground
+/// ability's is 0x009B with the point and no target, any other's 0x009A with no point.
+pub fn press_message(
+  kind kind: Kind,
+  client_cast_id client_cast_id: Int,
+  bag_index bag_index: Int,
+  target target: Int,
+  point point: #(Float, Float, Float),
+) -> #(Int, BitArray) {
+  case kind {
+    target_mechanic.Ground -> {
+      let assert Ok(body) =
+        cast_ability_at_point.encode(cast_ability_at_point.CastAbilityAtPoint(
+          client_cast_id:,
+          bag_index:,
+          x: float32.to_bits(point.0),
+          y: float32.to_bits(point.1),
+          z: float32.to_bits(point.2),
+        ))
+        as "a placed press encodes"
+      #(cast_ability_at_point.message_id, body)
+    }
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) ->
+      unplaced_press(client_cast_id:, bag_index:, target:)
+  }
+}
+
+/// Where each cast that the caster's press started stands: the position of the 0x7fd
+/// that confirms the client cast id, and of each 0x7ff of a cast under the pressed Spell4.
+pub fn cast_starts_in(
+  frames frames: List(Frame),
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  caster_unit_id caster_unit_id: Int,
+) -> List(#(Float, Float, Float)) {
+  let confirmed =
+    decoded_in(
+      frames:,
+      message_id: spell_cast_confirmed.message_id,
+      decode: spell_cast_confirmed.decode,
+      name: "0x7fd",
+    )
+    |> list.filter(fn(confirmed) { confirmed.client_cast_id == client_cast_id })
+    |> list.map(fn(confirmed) { spell_point(confirmed.position) })
+  let started =
+    decoded_in(
+      frames:,
+      message_id: spell_started.message_id,
+      decode: spell_started.decode,
+      name: "0x7ff",
+    )
+    |> list.filter(fn(started) {
+      started.root_spell4_id == spell4_id
+      && started.caster_unit_id == caster_unit_id
+    })
+    |> list.map(fn(started) { spell_point(started.position) })
+  list.append(confirmed, started)
+}
+
+fn spell_point(position: SpellPosition) -> #(Float, Float, Float) {
+  #(finite(position.x), finite(position.y), finite(position.z))
+}
+
+/// A float32 the server wrote, in a position or a property.
+fn finite(bits: Int) -> Float {
+  let assert Ok(value) = float32.bits(bits) |> result.try(float32.value)
+    as "the server writes a finite float32"
+  value
+}
+
+/// The twelve slots of action set 0's bar as the frames' last 0x019D give them: the Spell4Base id
+/// of the type 4 shortcut in each slot, 0 for a slot with none.
+pub fn bar_in(frames frames: List(Frame)) -> List(Int) {
+  let shortcuts =
+    decoded_in(
+      frames:,
+      message_id: action_set.message_id,
+      decode: action_set.decode,
+      name: "0x019D",
+    )
+    |> list.filter(fn(set) { set.action_set_index == 0 })
+    |> list.last
+    |> result.map(fn(set) { set.shortcuts })
+    |> result.unwrap([])
+    |> list.filter(fn(shortcut) { shortcut.shortcut_type == 4 })
+  int.range(from: 11, to: -1, with: [], run: list.prepend)
+  |> list.map(fn(slot) {
+    list.find(shortcuts, fn(shortcut) { shortcut.bag_index == slot })
+    |> result.map(fn(shortcut) { shortcut.object_id })
+    |> result.unwrap(0)
+  })
+}
+
+/// The result of each 0x019D of action set 0 among the frames, in order: 1 for a save the server
+/// accepted, another for the check it refused with.
+pub fn action_set_results_in(frames frames: List(Frame)) -> List(Int) {
+  decoded_in(
+    frames:,
+    message_id: action_set.message_id,
+    decode: action_set.decode,
+    name: "0x019D",
+  )
+  |> list.filter(fn(set) { set.action_set_index == 0 })
+  |> list.map(fn(set) { set.result })
+}
+
+/// Sends the ability builder's Save (0x00B1, opcode.0xb1) for action set 0: the bar as it is,
+/// no AMPs, and each `#(Spell4Base id, tier)` as a tier edit.
+pub fn save_tiers(
+  game game: Game,
+  bar bar: List(Int),
+  changes changes: List(#(Int, Int)),
+) -> Nil {
+  send_encoded(
     game:,
-    message_id: cast_ability.message_id,
-    body: press_body(client_cast_id:, bag_index:, target:, press: 1),
+    message_id: action_set_save.message_id,
+    encoded: action_set_save.encode(
+      ActionSetSave(
+        spell4_base_ids: bar,
+        action_set_index: 0,
+        tier_changes: list.map(changes, fn(change) {
+          ActionSetTierChange(spell4_base_id: change.0, tier: change.1)
+        }),
+        amp_ids: [],
+      ),
+    ),
   )
 }
 
@@ -905,7 +1057,8 @@ pub fn deaths_in(frames frames: List(Frame)) -> List(#(Int, Bool)) {
 
 /// Whether the unit is alive after the frames, given whether it was alive before: a 0x88c that
 /// marks it dead or alive sets it (opcode.0x88c), and a 0x262 that creates it as a creature
-/// makes it alive (the respawn, 0x1404586e0).
+/// makes it alive (the respawn, 0x1404586e0), or dead at a health of 0: the body a character
+/// that enters finds (opcode.0x262.creature).
 pub fn alive_after(
   alive alive: Bool,
   unit_id unit_id: Int,
@@ -922,7 +1075,9 @@ pub fn alive_after(
         })
       0x0262 ->
         case created_unit(body: frame.body) {
-          Ok(CreatureCreated(unit:)) if unit.unit_id == unit_id -> True
+          Ok(CreatureCreated(unit:)) if unit.unit_id == unit_id ->
+            unit_fields.stat(tail: unit.tail, stat_id: unit_fields.health_stat)
+            != Ok(0)
           _ -> alive
         }
       _ -> alive
@@ -1033,6 +1188,7 @@ pub fn pickups_in(frames frames: List(Frame)) -> List(Pickup) {
           Ok(PlayerCreated(..))
           | Ok(GhostCreated(..))
           | Ok(CreatureCreated(..))
+          | Ok(HarvestCreated(..))
           | Ok(ObjectCreated(..))
           | Error(Nil) -> Error(Nil)
         }
@@ -1545,6 +1701,245 @@ fn pong_among(
 pub type Others =
   Dict(Int, #(Float, Float, Float))
 
+/// The map's times the frames carry: the time each 0x638 was sent at and the time each 0x262
+/// was made at, which is 0 in the player's own.
+pub fn map_times_in(frames frames: List(Frame)) -> List(Int) {
+  use frame <- list.filter_map(frames)
+  case frame.message_id {
+    0x0638 -> Ok(movement_in(frame.body).server_time)
+    0x0262 -> {
+      use unit <- result.map(created_unit(body: frame.body))
+      let tail = case unit {
+        PlayerCreated(unit:) -> unit.tail
+        GhostCreated(unit:) -> unit.tail
+        CreatureCreated(unit:) -> unit.tail
+        PickupCreated(unit:) -> unit.tail
+        HarvestCreated(unit:) -> unit.tail
+        ObjectCreated(tail:, ..) -> tail
+      }
+      tail.server_time_estimate_start
+    }
+    _ -> Error(Nil)
+  }
+}
+
+/// How a unit the client was told of moves: standing at a point, along a path the server's own
+/// rule places a creature on (`creature_path.place_at`), or walking a spline route from one
+/// kind 5 command.
+pub type Motion {
+  Still(at: #(Float, Float, Float))
+  Along(path: creature_path.Path)
+  SplineWalking(route: creature_route.Route, offset_ms: Int, started_ms: Int)
+}
+
+pub type Motions =
+  Dict(Int, Motion)
+
+/// The motions after a message of the server, with `route_of` building the route a kind 5
+/// command names: a 0x262 stands its unit where it creates it, a 0x638 for a unit held
+/// moves it by each command it carries, and a 0x355 removes it (`observe`).
+pub fn motions(
+  motions motions: Motions,
+  frame frame: Frame,
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Motions {
+  case frame.message_id {
+    0x0262 ->
+      created(others: dict.new(), body: frame.body)
+      |> dict.map_values(fn(_, at) { Still(at) })
+      |> dict.merge(motions, _)
+    0x0638 -> {
+      let moved = movement_in(frame.body)
+      case dict.get(motions, moved.unit_id) {
+        Error(Nil) -> motions
+        Ok(held) ->
+          dict.insert(
+            motions,
+            moved.unit_id,
+            commanded(
+              held:,
+              server_time_ms: moved.server_time,
+              commands: moved.commands,
+              route_of:,
+            ),
+          )
+      }
+    }
+    0x0355 -> dict.delete(motions, destroyed_in(frame.body).unit_id)
+    _ -> motions
+  }
+}
+
+/// The motions after the frames that create, move or remove the unit `unit_id`, the others
+/// left unread: only the unit's own routes are built.
+pub fn motions_of(
+  motions motions_held: Motions,
+  frames frames: List(Frame),
+  unit_id unit_id: Int,
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Motions {
+  use held, frame <- list.fold(frames, motions_held)
+  case names(frame:, unit_id:) {
+    True -> motions(motions: held, frame:, route_of:)
+    False -> held
+  }
+}
+
+/// Whether the message creates, moves or removes the unit.
+fn names(frame frame: Frame, unit_id unit_id: Int) -> Bool {
+  case frame.message_id {
+    0x0262 ->
+      dict.has_key(created(others: dict.new(), body: frame.body), unit_id)
+    0x0638 -> movement_in(frame.body).unit_id == unit_id
+    0x0355 -> destroyed_in(frame.body).unit_id == unit_id
+    _ -> False
+  }
+}
+
+/// The motion after a 0x638's commands, in order: a kind 0 gives the map time the path after
+/// it starts at, which is the message's own time before one.
+fn commanded(
+  held held: Motion,
+  server_time_ms server_time_ms: Int,
+  commands commands: List(relayed_movement.RelayedMovement),
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Motion {
+  let assert Ok(#(motion, _)) =
+    list.try_fold(commands, #(held, server_time_ms), fn(so_far, command) {
+      after_command(so_far:, command:, route_of:)
+    })
+    as "a path the server sends can be followed"
+  motion
+}
+
+/// The motion and path start time after one command. `Error(Nil)` for a path with no point,
+/// a speed that is not a number or a spline no route is made of.
+fn after_command(
+  so_far so_far: #(Motion, Int),
+  command command: relayed_movement.RelayedMovement,
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Result(#(Motion, Int), Nil) {
+  let #(_, time) = so_far
+  case command {
+    relayed_movement.Time(started) -> Ok(#(so_far.0, started.time))
+    relayed_movement.Position(placed) -> Ok(#(Still(standing(placed)), time))
+    relayed_movement.Path(path) ->
+      run(path:, started_ms: time) |> result.map(fn(motion) { #(motion, time) })
+    relayed_movement.TimedPath(path) -> {
+      use points <- result.try(list.try_map(path.points, point_place))
+      case list.zip(path.times, points) {
+        [first, ..rest] ->
+          Ok(#(Along(creature_path.Timed(first:, rest:, turned_to: None)), time))
+        [] -> Error(Nil)
+      }
+    }
+    relayed_movement.SplineWalk(walk) ->
+      route_of(walk)
+      |> result.map(fn(route) {
+        #(
+          SplineWalking(route:, offset_ms: walk.time_offset, started_ms: time),
+          time,
+        )
+      })
+    relayed_movement.Platform(_)
+    | relayed_movement.Velocity(_)
+    | relayed_movement.VelocityDefault(_)
+    | relayed_movement.MoveAsked(_)
+    | relayed_movement.MoveDefault(_)
+    | relayed_movement.Rotation(_)
+    | relayed_movement.RotationDefault(_)
+    | relayed_movement.FaceUnit(_)
+    | relayed_movement.FacePoint(_)
+    | relayed_movement.StateFlags(_)
+    | relayed_movement.StateDefault(_)
+    | relayed_movement.Mode(_) -> Ok(so_far)
+  }
+}
+
+/// The run a kind 4 path makes from the map time `started_ms`.
+fn run(
+  path path: movement_path.MovementPath,
+  started_ms started_ms: Int,
+) -> Result(Motion, Nil) {
+  use speed <- result.try(
+    half_float.client_value(bits: path.speed) |> result.replace_error(Nil),
+  )
+  use points <- result.try(list.try_map(path.points, point_place))
+  case points {
+    [] -> Error(Nil)
+    [from, ..rest] ->
+      case list.reverse(rest) {
+        [] -> Ok(Still(point_of(from)))
+        [to, ..via] ->
+          Ok(
+            Along(creature_path.Running(
+              from:,
+              via: list.reverse(via),
+              to:,
+              started_ms:,
+              speed:,
+            )),
+          )
+      }
+  }
+}
+
+/// The point as the server's path rule takes it: a motion is read for its x, y and z only, so
+/// its world, zone and facing are not the unit's.
+fn point_place(
+  point point: movement_float_vector.MovementFloatVector,
+) -> Result(start_place.Place, Nil) {
+  start_place.place(
+    world_id: 1,
+    world_zone_id: 0,
+    x: finite(point.x),
+    y: finite(point.y),
+    z: finite(point.z),
+    facing: start_place.unturned,
+  )
+}
+
+/// The place's point, the form the bot holds a position in.
+pub fn point_of(place place: start_place.Place) -> #(Float, Float, Float) {
+  #(start_place.x(place), start_place.y(place), start_place.z(place))
+}
+
+/// Where the unit of this motion is at the map time `now_ms`.
+pub fn place_of(
+  motion motion: Motion,
+  now_ms now_ms: Int,
+) -> #(Float, Float, Float) {
+  case motion {
+    Still(at:) -> at
+    Along(path:) -> point_of(creature_path.place_at(path:, now_ms:))
+    SplineWalking(route:, offset_ms:, started_ms:) ->
+      creature_route.drawn_at(
+        route:,
+        elapsed_ms: offset_ms + int.max(0, now_ms - started_ms),
+      )
+  }
+}
+
+/// Whether the unit runs a path out of a fight and has not arrived by `now_ms`: a creature
+/// walking back to its place refuses every strike until it stands.
+pub fn walking_home(
+  motion motion: Motion,
+  in_combat in_combat: Bool,
+  now_ms now_ms: Int,
+) -> Bool {
+  case motion {
+    Along(creature_path.Running(speed:, ..) as path) ->
+      !in_combat
+      && creature_path.runs(speed:)
+      && now_ms < creature_path.arrives_ms(path:, now_ms:)
+    Still(..)
+    | Along(creature_path.Standing(..))
+    | Along(creature_path.Timed(..))
+    | Along(creature_path.Routed(..))
+    | SplineWalking(..) -> False
+  }
+}
+
 /// What the client's view of other units holds after a message of the server:
 /// 0x262, of a player, a creature or a static object, creates a unit at its first kind 2
 /// position (0x1404586e0), 0x638 moves
@@ -1564,7 +1959,7 @@ pub fn observe(others others: Others, frame frame: Frame) -> Others {
 }
 
 /// The unit a 0x262 creates: a player's, a player's ghost (type 23), a creature's, a pickup's
-/// (type 18) or a static object's.
+/// (type 18), a harvest node's (type 5) or a static object's.
 pub type Created {
   PlayerCreated(unit: UnitCreatePlayer)
   GhostCreated(unit: UnitCreateGhost)
@@ -1572,6 +1967,8 @@ pub type Created {
   /// A pickup unit (type 18, the loot pinata): it has no creature and no place of its own
   /// beyond its tail.
   PickupCreated(unit: UnitCreatePinata)
+  /// A harvest node (type 5): a creature that only a gathering tool's use names.
+  HarvestCreated(unit: UnitCreateHarvest)
   ObjectCreated(
     unit_id: Int,
     unit_type: static_object.UnitType,
@@ -1579,8 +1976,33 @@ pub type Created {
   )
 }
 
+/// The unit the 0x262 creates and whether it lies dead, for the types the client creates dead
+/// with health 0 (`0x140457bc5`): a creature, a harvest node (type 5), a turret (type 13) and a
+/// solid object (type 32).
+/// The other static objects are of types it never creates dead, and a player's health is read
+/// where its own life is.
+pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
+  use created <- result.try(created_unit(body: frame.body))
+  let life = fn(unit_id, tail) {
+    let health = unit_fields.stat(tail:, stat_id: unit_fields.health_stat)
+    Ok(#(unit_id, result.unwrap(health, 0) == 0))
+  }
+  case created {
+    CreatureCreated(unit:) -> life(unit.unit_id, unit.tail)
+    HarvestCreated(unit:) -> life(unit.unit_id, unit.tail)
+    ObjectCreated(unit_id:, unit_type: static_object.Turret, tail:)
+    | ObjectCreated(unit_id:, unit_type: static_object.SimpleCollidable, tail:) ->
+      life(unit_id, tail)
+    ObjectCreated(..)
+    | PlayerCreated(..)
+    | GhostCreated(..)
+    | PickupCreated(..) -> Error(Nil)
+  }
+}
+
 /// The unit the body of a 0x262 creates: a player's when the body reads as one,
-/// else a ghost's (type 23), else a creature's, else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
+/// else a ghost's (type 23), else a creature's, else a pickup's, else a harvest node's
+/// (`opcode.0x262.harvest`), else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
 /// (the type is in the body, `opcode.0x262`, `opcode.0x262.simple`), or `Error(Nil)` for a body
 /// that is none of them.
 pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
@@ -1594,6 +2016,9 @@ pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
   })
   |> result.lazy_or(fn() {
     unit_create_pinata.decode(body) |> result.map(PickupCreated)
+  })
+  |> result.lazy_or(fn() {
+    unit_create_harvest.decode(body) |> result.map(HarvestCreated)
   })
   |> result.replace_error(Nil)
   |> result.lazy_or(fn() { object_created(body:) })
@@ -1661,7 +2086,7 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
 /// client's own reader would refuse, so it crashes the bot.
 fn created(others others: Others, body body: BitArray) -> Others {
   let assert Ok(unit) = created_unit(body:)
-    as "0x0262 decodes as a player's, a ghost's, a creature's or a static object's"
+    as "0x0262 decodes as a player's, a ghost's, a creature's, a pickup's, a harvest node's or a static object's"
   case unit {
     PlayerCreated(unit:) -> dict.insert(others, unit.unit_id, placed_at(unit:))
     GhostCreated(unit:) ->
@@ -1669,6 +2094,8 @@ fn created(others others: Others, body body: BitArray) -> Others {
     CreatureCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     PickupCreated(unit:) ->
+      dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
+    HarvestCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     ObjectCreated(unit_id:, tail:, ..) ->
       dict.insert(others, unit_id, placed_by_tail(tail:))
@@ -1697,6 +2124,7 @@ pub fn creatures_created_in(
           Ok(PlayerCreated(..))
           | Ok(GhostCreated(..))
           | Ok(PickupCreated(..))
+          | Ok(HarvestCreated(..))
           | Ok(ObjectCreated(..))
           | Error(Nil) -> Error(Nil)
         }
@@ -1712,7 +2140,7 @@ pub fn placed_at(unit unit: UnitCreatePlayer) -> #(Float, Float, Float) {
 }
 
 fn moved(others others: Others, body body: BitArray) -> Others {
-  let assert Ok(moved) = unit_movement.decode(body) as "0x0638 decodes"
+  let moved = movement_in(body)
   case dict.get(others, moved.unit_id) {
     Error(Nil) -> others
     Ok(held) ->
@@ -1752,21 +2180,24 @@ fn last_position(
 }
 
 fn removed(others others: Others, body body: BitArray) -> Others {
+  dict.delete(others, destroyed_in(body).unit_id)
+}
+
+fn movement_in(body: BitArray) -> unit_movement.UnitMovement {
+  let assert Ok(moved) = unit_movement.decode(body) as "0x0638 decodes"
+  moved
+}
+
+fn destroyed_in(body: BitArray) -> unit_destroyed.UnitDestroyed {
   let assert Ok(gone) = unit_destroyed.decode(body) as "0x0355 decodes"
-  dict.delete(others, gone.unit_id)
+  gone
 }
 
 /// Where a kind 2 command puts its unit.
 pub fn standing(
   placed: unit_position_command.UnitPositionCommand,
 ) -> #(Float, Float, Float) {
-  let value = fn(bits) {
-    let assert Ok(bits) = float32.bits(bits) as "the codec reads 32 bits"
-    let assert Ok(value) = float32.value(bits)
-      as "the server places a unit at a finite position"
-    value
-  }
-  #(value(placed.x), value(placed.y), value(placed.z))
+  #(finite(placed.x), finite(placed.y), finite(placed.z))
 }
 
 /// The ids of the messages that put a player in the world from character select,
@@ -1795,8 +2226,8 @@ pub fn standing(
 /// `chat_channel.joined`), and between 0x61 and the zone channel the player's property 100 at 1.5 (0x93A,
 /// the out-of-combat sprint's change: `shared/spell/sprint`). Each of the client's classes holds an innate (Class
 /// `spell4IdInnateAbilityActive00` is not 0 in all six rows) and three level-1
-/// spells, so the seven worn items, three abilities, the innate and the Recall Ability item
-/// (`shared/spell/recall_spells`) are 12 items.
+/// spells, so the seven worn items, three abilities, the innate and the Recall Ability, House and
+/// Escape House items (`shared/spell/recall_spells`) are 14 items.
 pub const world_entry_ids = [
   0x00AD,
   0x0262,
@@ -1811,6 +2242,8 @@ pub const world_entry_ids = [
   0x035F,
   0x07D3,
   0x0252,
+  0x0111,
+  0x0111,
   0x0111,
   0x0111,
   0x0111,
@@ -2403,11 +2836,7 @@ pub fn property_of(
 
 /// The float a property holds as its value.
 fn property_value(property: unit_property.UnitProperty) -> Float {
-  let assert Ok(bits) = float32.bits(property.value)
-    as "a property's value is 32 bits"
-  let assert Ok(value) = float32.value(bits)
-    as "the server sends a finite property value"
-  value
+  finite(property.value)
 }
 
 /// What a frame says of a fight, as the client reads it.
@@ -2554,8 +2983,7 @@ pub fn fight_in(frames frames: List(Frame)) -> List(FightEvent) {
         Ok(HealthIs(unit_id: health.unit_id, health: health.health))
       }
       0x0638 -> {
-        let assert Ok(moved) = unit_movement.decode(frame.body)
-          as "0x638 decodes"
+        let moved = movement_in(frame.body)
         let ends_at =
           list.find_map(moved.commands, ends_at_of) |> option.from_result
         Ok(Moves(

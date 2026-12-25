@@ -11,7 +11,9 @@
 ////   pull of the report (`character_rule` `pull`).
 //// - Design 4.2a: a message from a character that is not the attached one is dropped.
 
+import character/ability/limited_action_set_support
 import character/world_entry_support
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
@@ -35,14 +37,14 @@ import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_stealth
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id, EldanAugmentationId, Faction2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{type Now, LogDebug, TimerId}
+import genesis_prime/platform/step/step.{type Now, LogDebug, LogWarning, TimerId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
 import genesis_prime/shared/combat/ability_charges
@@ -55,7 +57,9 @@ import genesis_prime/shared/player/character_address.{
   type CharacterAddress, CharacterAddress,
 }
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried
@@ -75,12 +79,14 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/copy as connection_copy
 import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report
 import genesis_prime/unit/readiness
+import genesis_prime/unit/sight/shown.{ShownCreature}
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up_step
@@ -89,6 +95,7 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/dict
@@ -102,11 +109,13 @@ import root/ask_support
 import root/unit_take_support
 import support/connection_rule_support as support
 import support/creature_news_support
+import support/fixture_tables
 import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
 import unit/life/player_life_support
+import unit/spell/strike_support
 
 /// Another character: the unit is attached to none but `the_character`.
 fn another_character() -> CharacterAddress {
@@ -236,7 +245,9 @@ fn a_bars_copy(
 ) -> #(Int, copy.Change, List(Frame)) {
   #(
     state.copies.revisions.bars + 1,
-    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [], bar: [])),
+    copy.BarsChanged(
+      bars: copy.Bars(open_sets: [], held_tiers: [], held_amps: [], bar: []),
+    ),
     [marked(message_id: 0x0169, mark: 3)],
   )
 }
@@ -356,7 +367,6 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let #(revision, change, before) = a_bars_copy(state: unit)
-  let said = Said(speaker: a_speaker(), line: a_line())
   let credit =
     Credit(
       unit_id: 77,
@@ -602,31 +612,19 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       report.pulled(entered: unit, request: 5),
     ),
     #(
-      "Release",
+      "TellMap",
       unit,
-      from_character(unit_message.Release(
+      from_character(unit_message.TellMap(
         from: unit_take_support.the_character(),
-        unit_id: 8,
+        told: map_message.Released(unit_id: 8),
       )),
       #(unit, [
         out.TellMap(
-          request: connection_exchange.AskGame(exchange.TellReleased(unit_id: 8)),
-        ),
-      ]),
-    ),
-    #(
-      "Say",
-      unit,
-      from_character(unit_message.Say(
-        from: unit_take_support.the_character(),
-        said:,
-      )),
-      #(unit, [
-        out.TellMap(
-          request: connection_exchange.AskGame(exchange.TellSay(
-            unit: unit.address,
-            said:,
-          )),
+          request: connection_exchange.AskGame(
+            exchange.TellMap(
+              told: map_message.FromCharacter(map_message.Released(unit_id: 8)),
+            ),
+          ),
         ),
       ]),
     ),
@@ -691,6 +689,55 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   let results = list.map(rows, fn(row) { row.3 })
   assert list.length(list.unique(results)) > list.length(rows) / 2
     as "the rows' results are not all alike"
+}
+
+/// Each tell the character makes for the map is sent by the unit as one `FromCharacter` send, the
+/// character's own value unchanged (`unit/take`: `attached(from)`, then the send), in each stage
+/// a unit takes it in. The address a tell names is the character's to fill: it is the unit's, as
+/// the map issued it (`a_character_tell_carries_the_units_address_the_character_holds_test`).
+pub fn every_character_tell_to_the_map_leaves_the_unit_as_one_send_unchanged_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_take_support.entered()
+  let said = Said(speaker: a_speaker(), line: a_line())
+  list.each(character_tells(unit:, said:), fn(told) {
+    let #(kind, told) = told
+    list.each(stages, fn(name) {
+      let unit = in_stage(stage: name)
+      let #(after, outs) =
+        unit_take_support.take(
+          state: unit,
+          input: from_character(unit_message.TellMap(
+            from: unit_take_support.the_character(),
+            told:,
+          )),
+        )
+      assert after == unit as { kind <> " while " <> name <> ": no change" }
+      assert outs
+        == [
+          unit_tell.to_the_map(told: map_message.FromCharacter(told)),
+        ]
+        as { kind <> " while " <> name <> ": one send of the character's tell" }
+    })
+  })
+}
+
+/// The four tells a character makes for the map, each with the address of the unit it holds.
+fn character_tells(
+  unit unit: unit_state.State,
+  said said: chat_tell.Said,
+) -> List(#(String, map_message.CharacterTold)) {
+  [
+    #("Released", map_message.Released(unit_id: 8)),
+    #(
+      "ClaimChair",
+      map_message.ClaimChair(unit: unit.address, chair_unit_id: 9),
+    ),
+    #(
+      "ReleaseChair",
+      map_message.ReleaseChair(unit: unit.address, chair_unit_id: 9),
+    ),
+    #("Say", map_message.Say(from: unit.address, said:)),
+  ]
 }
 
 /// A 0x141 that names a node the tables do not hold is bytes the client never makes
@@ -1029,7 +1076,6 @@ fn the_matrix() -> List(
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
     )
-  let said = Said(speaker: a_speaker(), line: a_line())
   let camp_asked = intent_unit.CampAsked(request: CampRequest(start: 1))
   [
     #(
@@ -1123,36 +1169,20 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) { report.pulled(entered: unit, request: 6) },
     ),
     #(
-      "a release",
-      from_character(unit_message.Release(
+      "a tell for the map",
+      from_character(unit_message.TellMap(
         from: unit_take_support.the_character(),
-        unit_id: 8,
+        told: map_message.Released(unit_id: 8),
       )),
       Always,
       fn(unit: unit_state.State) {
         #(unit, [
           out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellReleased(
-              unit_id: 8,
-            )),
-          ),
-        ])
-      },
-    ),
-    #(
-      "a line said",
-      from_character(unit_message.Say(
-        from: unit_take_support.the_character(),
-        said:,
-      )),
-      Always,
-      fn(unit: unit_state.State) {
-        #(unit, [
-          out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellSay(
-              unit: unit.address,
-              said:,
-            )),
+            request: connection_exchange.AskGame(
+              exchange.TellMap(
+                told: map_message.FromCharacter(map_message.Released(unit_id: 8)),
+              ),
+            ),
           ),
         ])
       },
@@ -1528,22 +1558,19 @@ pub fn the_first_terrain_ready_of_each_stay_frames_the_creatures_again_test() ->
 
 // ---- the sender ----
 
-/// The six messages a character sends, from a character the unit is not attached to, in each
+/// The four messages a character sends, from a character the unit is not attached to, in each
 /// stage a unit takes them in: no change and one debug line (Design 4.2a; the link's `Client`
 /// names no character). `Begin` is the entry's own check (`unit_entry_test`) and is a row here
 /// because the taker is the one function every message goes through.
 pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_kind_test() -> Nil {
   use <- owned_test.run(20_000)
   let other = another_character()
-  let said = Said(speaker: a_speaker(), line: a_line())
   let #(revision, change, before) =
     a_bars_copy(state: unit_take_support.entered())
   let messages = [
     #("Copy", unit_message.Copy(from: other, revision:, change:, before:)),
     #("ReportNow", unit_message.ReportNow(from: other, request: 5)),
-    #("Release", unit_message.Release(from: other, unit_id: 8)),
     #("Leave", unit_message.Leave(from: other)),
-    #("Say", unit_message.Say(from: other, said:)),
     #(
       "Begin",
       unit_message.Begin(
@@ -1555,13 +1582,34 @@ pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_ki
   ]
   list.each(messages, fn(row) {
     let #(kind, message) = row
-    list.each(stages, fn(name) {
-      let unit = in_stage(stage: name)
-      let #(after, outs) =
-        unit_take_support.take(state: unit, input: from_character(message))
-      assert only_a_debug_line(outs:) as { kind <> " while " <> name }
-      assert after == unit as { kind <> " while " <> name }
-    })
+    assert_dropped_in_each_stage(kind:, message:)
+  })
+}
+
+/// A tell for the map from a character the unit is not attached to is dropped in each stage: no
+/// change, one debug line, and no send to the map.
+pub fn a_character_tell_from_a_stale_sender_is_dropped_by_the_unit_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let said = Said(speaker: a_speaker(), line: a_line())
+  list.each(character_tells(unit: unit_take_support.entered(), said:), fn(row) {
+    let #(kind, told) = row
+    assert_dropped_in_each_stage(
+      kind:,
+      message: unit_message.TellMap(from: another_character(), told:),
+    )
+  })
+}
+
+fn assert_dropped_in_each_stage(
+  kind kind: String,
+  message message: unit_message.CharacterMessage,
+) -> Nil {
+  list.each(stages, fn(name) {
+    let unit = in_stage(stage: name)
+    let #(after, outs) =
+      unit_take_support.take(state: unit, input: from_character(message))
+    assert only_a_debug_line(outs:) as { kind <> " while " <> name }
+    assert after == unit as { kind <> " while " <> name }
   })
 }
 
@@ -1716,7 +1764,9 @@ pub fn an_old_characters_copy_is_dropped_before_its_revision_is_read_test() -> N
   let unit = unit_take_support.entered()
   let held = unit.copies.revisions.bars
   let change =
-    copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: [], bar: []))
+    copy.BarsChanged(
+      bars: copy.Bars(open_sets: [], held_tiers: [], held_amps: [], bar: []),
+    )
   list.each([held - 1, held, held + 1], fn(revision) {
     let #(after, outs) =
       unit_take_support.take(
@@ -1755,7 +1805,12 @@ pub fn the_attached_characters_old_copy_ends_the_unit_process_test() -> Nil {
                 from: unit_take_support.the_character(),
                 revision:,
                 change: copy.BarsChanged(
-                  bars: copy.Bars(held_tiers: [], held_amps: [], bar: []),
+                  bars: copy.Bars(
+                    open_sets: [],
+                    held_tiers: [],
+                    held_amps: [],
+                    bar: [],
+                  ),
                 ),
                 before: [],
               ),
@@ -1879,15 +1934,15 @@ type Settled {
 fn settled_kind(out out: Out) -> Result(Settled, Nil) {
   case out {
     out.Write(frame:) -> Ok(FrameWritten(message_id: frame.message_id))
-    out.TellMap(request: connection_exchange.AskGame(exchange.TellCreature(
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellCreature(
       unit_id:,
       payload: map_message.CastViewEnds(cast_id:),
       ..,
-    ))) -> Ok(CreatureViewEnded(unit_id:, cast_id:))
-    out.TellMap(request: connection_exchange.AskGame(exchange.TellVisibilityChanged(
+    )))) -> Ok(CreatureViewEnded(unit_id:, cast_id:))
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.VisibilityChanged(
       hidden:,
       ..,
-    ))) ->
+    )))) ->
       Ok(
         SightChanged(
           hidden: list.map(set.to_list(hidden), fn(each) { each.value }),
@@ -1936,4 +1991,116 @@ pub fn a_step_ends_with_the_casts_that_stopped_persisting_ended_each_creature_to
     && !cast_state.stealthed(cast: after.cast)
     && dict.is_empty(after.cast.creature_told)
     as "the unit keeps what the leaves changed: the hidden set, the cast and what the creatures were told"
+}
+
+/// AMP 220 of Spellslinger names Spell4 57379 (`EldanAugmentation.spell4IdAugment`), which
+/// stands while the AMP is held: the bars an AMP reset leaves no longer hold it, so it ends with
+/// its 0x7fe (`opcode.0x7fe`).
+pub fn a_standing_spell_of_a_removed_amp_ends_when_the_bars_change_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = fixture_tables.shared()
+  let #(unit_start, _) =
+    world_entry_support.start_inputs(class_id: 7, level: 50)
+  let begun = unit_take_support.entered_as(class_id: 7, level: 50)
+  let class_bar =
+    limited_action_set_support.class_abilities_of(tables:, class_id: 7)
+  let held =
+    limited_action_set_support.saved_with_amps(
+      tables:,
+      class_id: 7,
+      level: 50,
+      amps: [#(0, 220)],
+    )
+  let #(left, _) =
+    limited_action_set.reset(
+      tiers: spell_tier.tiers(tables:),
+      player: limited_action_set_support.player_of(
+        tables:,
+        class_id: 7,
+        level: 50,
+      ),
+      saved: held,
+      class_bar:,
+      remaining: [],
+    )
+  let bars_changed = fn(unit: unit_state.State, saved) {
+    unit_take_support.take(
+      state: unit,
+      input: from_character(
+        unit_message.Copy(
+          from: unit_start.character,
+          revision: unit.copies.revisions.bars + 1,
+          change: copy.BarsChanged(bars: limited_action_set.held_bars(
+            saved:,
+            class_bar:,
+          )),
+          before: [],
+        ),
+      ),
+    )
+  }
+  let stands = fn(unit: unit_state.State) {
+    dict.values(unit.cast.standing)
+    |> list.any(fn(key) { key.spell4_id == 57_379 })
+  }
+  let #(holding, _) = bars_changed(begun, held)
+  assert holding.copies.bars.held_amps == [EldanAugmentationId(220)]
+    && stands(holding)
+    as "the setup: the AMP is held and its spell stands"
+  let #(after, outs) = bars_changed(holding, left)
+  assert after.copies.bars.held_amps == [] && !stands(after)
+    as "the spell of the removed AMP stands no more"
+  assert list.contains(ids(outs:), 0x07FE) as "and the client is told it ended"
+}
+
+/// Creature2 35434, the Exile Soldier beacon of PathMission 1965: its `pathMissionIdSoldier`
+/// is 1965 and it has no activate spell, so the client uses it with 0xb3.
+const a_soldier_beacon = 35_434
+
+/// A use is offered for a path mission of the character's path (`path_target.offers`) with no
+/// quest objective for the unit: the Soldier's use of a Soldier beacon is told to the
+/// character to count, and the Explorer's (path 3) is refused.
+pub fn a_soldier_beacon_no_objective_counts_is_used_by_a_soldier_only_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let unit = unit_take_support.entered()
+  let assert ShownCreature(..) as creature =
+    strike_support.foe_at(x: 0.0, z: 0.0)
+  let beacon =
+    ShownCreature(
+      ..creature,
+      creature_id: Creature2Id(a_soldier_beacon),
+      path: creature_path.Standing(at: movement.place(unit.movement)),
+    )
+  let used_by = fn(path) {
+    unit_take_support.take(
+      state: unit_state.State(
+        ..unit,
+        shown: dict.from_list([#(5000, beacon)]),
+        copies: copies.Copies(..unit.copies, path:),
+      ),
+      input: unit_input.Intended(
+        intent: intent_unit.UnitActivated(activation: ClientActivateUnit(
+          unit_id: 5000,
+        )),
+      ),
+    ).1
+  }
+  let counted =
+    list.filter_map(used_by(0), fn(sent) {
+      case sent {
+        out.ToCharacter(message: character_message.Event(
+          event: character_message.Counted(event: objective_event.Used(
+            target:,
+            ..,
+          )),
+          ..,
+        )) -> Ok(target.creature_id)
+        _ -> Error(Nil)
+      }
+    })
+  assert counted == [Creature2Id(a_soldier_beacon)]
+    as "the Soldier's use is told to the character"
+  let assert [out.Log(level: LogWarning, text:)] = used_by(3)
+    as "the Explorer's use is logged and nothing else"
+  assert string.contains(text, "not offered")
 }

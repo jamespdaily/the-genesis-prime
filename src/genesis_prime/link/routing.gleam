@@ -1,7 +1,9 @@
 //// The one table from a client message id to the feature of the game
 //// connection's rule (genesis_prime/connection/connection) that takes it, and the
 //// stage of the connection it is taken in. A new message of the player in the
-//// world is one row here and the feature's own code and tests.
+//// world is one row here and the feature's own code and tests, or, for a feature
+//// the message schema names, its entry's keys and no row here
+//// (genesis_prime/data/message/client_route, which the generator writes).
 ////
 //// ```
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
@@ -35,13 +37,18 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/account_item_take_request
 import genesis_prime/data/message/action_set_save
+import genesis_prime/data/message/action_set_switch_request
+import genesis_prime/data/message/amp_reset_request
+import genesis_prime/data/message/bag_item_to_bank
 import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
 import genesis_prime/data/message/cancel_buff
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
@@ -54,6 +61,9 @@ import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_default_attack
 import genesis_prime/data/message/client_option
+import genesis_prime/data/message/client_route.{
+  type Fact, ControlFact, LifeFact, PictureFact, PlaceFact,
+}
 import genesis_prime/data/message/client_set_target
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/combat_log_flag
@@ -86,11 +96,16 @@ import genesis_prime/data/message/group_leave
 import genesis_prime/data/message/group_promote
 import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
+import genesis_prime/data/message/guild_invite_response
+import genesis_prime/data/message/guild_operation_request
+import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/input_key_set_select
+import genesis_prime/data/message/instance_settings_chosen
+import genesis_prime/data/message/instance_settings_closed
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
@@ -101,6 +116,8 @@ import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/mail_delete
 import genesis_prime/data/message/mail_open
 import genesis_prime/data/message/mail_send
+import genesis_prime/data/message/mail_take_credits
+import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
@@ -123,6 +140,7 @@ import genesis_prime/data/message/rapid_transport_request
 import genesis_prime/data/message/rename_character
 import genesis_prime/data/message/replay_level_up
 import genesis_prime/data/message/reward_rotation_request
+import genesis_prime/data/message/reward_track_claim_request
 import genesis_prime/data/message/scanbot_request
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper
@@ -136,14 +154,18 @@ import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
-import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/tradeskill_additive_add
 import genesis_prime/data/message/tradeskill_craft
+import genesis_prime/data/message/tradeskill_craft_abandon
+import genesis_prime/data/message/tradeskill_grid_craft
+import genesis_prime/data/message/tradeskill_grid_finish
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk as vendor_sell_junk_message
 import genesis_prime/data/message/watchdog_report
+import genesis_prime/data/message/who_request
 import genesis_prime/data/message/world_entry_options
 import genesis_prime/data/message/world_message
 import genesis_prime/data/message/world_zone_changed
@@ -188,6 +210,10 @@ pub type Feature {
   /// The press of Craft for a plain recipe at a station, the client's cast of the craft spell
   /// (genesis_prime/unit/cast/cast `craft`).
   Craft
+  /// A grid craft at a station: its start, 0x0851, an additive, 0x084A, its abandon, 0x084D
+  /// (genesis_prime/character/tradeskill/grid_craft), and its finish, 0x0850, the client's cast
+  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`).
+  GridCraft
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
   Shortcut
@@ -203,6 +229,9 @@ pub type Feature {
   Life
   /// The player's choice of an innate (genesis_prime/unit/player/innate_choice).
   Innate
+  /// The player's answer to the dialog a dungeon's entrance showed
+  /// (genesis_prime/unit/movement/portal).
+  Portal
   /// The client's request for the fanfare of a level, 0x07A5 (genesis_prime/unit/spell/level_up).
   LevelUp
   /// The player's dash out of a knockdown, 0x015C (genesis_prime/unit/movement/dash).
@@ -213,8 +242,12 @@ pub type Feature {
   Sprint
   /// The player's weapons toggle, 0x0177 (genesis_prime/unit/player/weapons).
   Weapons
-  /// The ability builder's Save, 0x00B1 (genesis_prime/character/ability/limited_action_set).
+  /// The ability builder's Save, 0x00B1, and its switch of the active set, 0x0174
+  /// (genesis_prime/character/ability/limited_action_set).
   LimitedActionSet
+  /// The client's request to reset the AMPs of an action set, 0x0151
+  /// (genesis_prime/character/ability/amp_reset).
+  AmpReset
   /// The player's request to talk to a unit, and the client's note that a dialog
   /// it opened has responses (genesis_prime/character/interaction).
   Interaction
@@ -250,8 +283,8 @@ pub type Feature {
   /// to remove one by identity, 0x03C1, or by name, 0x03C2
   /// (genesis_prime/character/friendship/friendship).
   Friendship
-  /// The client's send of a plain mail, 0x0168, its open, 0x0122, and its delete, 0x011E
-  /// (genesis_prime/character/mail/mail).
+  /// The client's send of a mail, 0x0168, its open, 0x0122, its delete, 0x011E, its take of an
+  /// item, 0x0126, and of the credits, 0x0127 (genesis_prime/character/mail/mail).
   Mail
   /// The client's bug report, 0x0830, its suggestion, 0x0833, and its report of a player, 0x06C5
   /// (genesis_prime/character/support/report).
@@ -276,9 +309,15 @@ pub type Feature {
   /// The client's request to change the active path in the path window, 0x06B2
   /// (genesis_prime/character/path_window).
   PathChange
+  /// The client's take of an entry of the account inventory, 0x0839
+  /// (genesis_prime/character/account_inventory).
+  AccountItemTake
   /// The client's request for the reward rotation of one content type, 0x07CC
   /// (genesis_prime/character/reward/reward_rotation).
   RewardRotation
+  /// The client's claim of a reward track milestone, 0x07CE
+  /// (genesis_prime/character/reward/contract_track).
+  RewardTrackClaim
   /// The client's request for a random roll, 0x071B (genesis_prime/character/roll/roll).
   Roll
   /// The client's request to sit in the chair it clicked, 0x014E
@@ -290,6 +329,17 @@ pub type Feature {
   /// The client's flight purchase or shuttle request, 0x00FF
   /// (genesis_prime/character/flight_purchase).
   FlightPurchase
+  /// The client's seven group requests, 0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446 and
+  /// 0x0453 (genesis_prime/character/group/group).
+  Group
+  /// The founding of a guild at a registrar, 0x0481, and the guild operations, 0x04B1
+  /// (genesis_prime/character/guild/guild).
+  Guild
+  /// The /who search.
+  Who
+  /// The player trade's messages, which the message schema names
+  /// (genesis_prime/character/trade/trade).
+  Trade
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -328,19 +378,6 @@ pub type Owner {
   CharacterAfterUnit
 }
 
-/// A fact about the unit that a rule of the character reads.
-pub type Fact {
-  /// The units the player has in view.
-  PictureFact
-  /// Whether the player is alive, and how.
-  LifeFact
-  /// Where the player is.
-  PlaceFact
-  /// What controls the player's own unit: whether the client moves it, and the crowd control
-  /// states it is held in.
-  ControlFact
-}
-
 /// A message's feature with its owner and the unit facts its rule reads.
 pub type Routed {
   Routed(feature: Feature, owner: Owner, reads: List(Fact))
@@ -360,9 +397,9 @@ type Row {
   )
 }
 
-/// The table. A stage not listed for a row logs the message as unhandled, but
-/// for 0x058F and a message before the hello reply (the rule ends the
-/// connection for both).
+/// The rows of the messages whose entry in the message schema names no feature. A stage not
+/// listed for a row logs the message as unhandled, but for 0x058F and a message before the
+/// hello reply (the rule ends the connection for both).
 const table = [
   Row(
     game_hello_reply.message_id,
@@ -518,6 +555,16 @@ const table = [
   ),
   Row(cast_ability.message_id, InsideWorldMessage, Cast, Unit, [], [AtWorld]),
   Row(
+    cast_ability_at_point.message_id,
+    InsideWorldMessage,
+    Cast,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
+  Row(
     cast_activate.message_id,
     InsideWorldMessage,
     Activation,
@@ -547,6 +594,38 @@ const table = [
     InsideWorldMessage,
     Craft,
     Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_grid_finish.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_grid_craft.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_additive_add.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_craft_abandon.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    CharacterAfterUnit,
     [],
     [AtWorld],
   ),
@@ -603,6 +682,22 @@ const table = [
     [AtWorld],
   ),
   Row(
+    instance_settings_chosen.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    instance_settings_closed.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
     innate_index_chosen.message_id,
     InsideWorldMessage,
     Innate,
@@ -631,6 +726,14 @@ const table = [
   ),
   Row(
     action_set_save.message_id,
+    InsideWorldMessage,
+    LimitedActionSet,
+    CharacterAfterUnit,
+    [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    action_set_switch_request.message_id,
     InsideWorldMessage,
     LimitedActionSet,
     CharacterAfterUnit,
@@ -689,6 +792,14 @@ const table = [
     path_change_request.message_id,
     InsideWorldMessage,
     PathChange,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    account_item_take_request.message_id,
+    InsideWorldMessage,
+    AccountItemTake,
     CharacterAfterUnit,
     [LifeFact, PlaceFact],
     [AtWorld],
@@ -762,7 +873,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -770,7 +881,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -778,7 +889,15 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    bag_item_to_bank.message_id,
+    InsideWorldMessage,
+    Inventory,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -878,11 +997,27 @@ const table = [
     [AtWorld],
   ),
   Row(
+    reward_track_claim_request.message_id,
+    InsideWorldMessage,
+    RewardTrackClaim,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
     random_roll_request.message_id,
     InsideWorldMessage,
     Roll,
     Character,
     [],
+    [AtWorld],
+  ),
+  Row(
+    amp_reset_request.message_id,
+    InsideWorldMessage,
+    AmpReset,
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
   Row(
@@ -965,13 +1100,43 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(mail_send.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
-  Row(mail_open.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
+  Row(
+    mail_send.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_open.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
   Row(
     mail_delete.message_id,
     InsideWorldMessage,
     Mail,
-    Character,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_take_item.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_take_credits.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
     [],
     [AtWorld],
   ),
@@ -1081,7 +1246,6 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(trade_cancel.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
   Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
@@ -1106,38 +1270,84 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(group_invite.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(who_request.message_id, InsideWorldMessage, Who, Character, [], [AtWorld]),
+  Row(
+    guild_register.message_id,
+    InsideWorldMessage,
+    Guild,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    guild_invite_response.message_id,
+    InsideWorldMessage,
+    Guild,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    guild_operation_request.message_id,
+    InsideWorldMessage,
+    Guild,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_invite.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
   Row(
     group_request_join.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
   Row(
     group_invite_response.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
-  Row(group_leave.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
-  Row(group_kick.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_leave.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_kick.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
   Row(
     group_promote.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
   Row(
     group_request_answer.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
@@ -1187,6 +1397,8 @@ pub fn placed(
   result.map(find(arrival:, message_id:), placed_of)
 }
 
+/// The row of the message with this id, arriving this way. The table comes first, since it holds
+/// the moves, which a client sends most.
 fn find(
   arrival arrival: Arrival,
   message_id message_id: Int,
@@ -1194,16 +1406,43 @@ fn find(
   list.find(table, fn(row) {
     row.message_id == message_id && row.arrival == arrival
   })
+  |> result.lazy_or(fn() {
+    list.find(client_route.after_unit, fn(route) {
+      arrival == InsideWorldMessage && route.message_id == message_id
+    })
+    |> result.map(after_unit_row)
+  })
+}
+
+/// Every row: the table's, then those of the messages that name their feature.
+fn rows() -> List(Row) {
+  list.append(table, list.map(client_route.after_unit, after_unit_row))
+}
+
+/// The row of a message the schema gives to its feature after the unit: the client sends it
+/// inside 0x038C with the player in the world.
+fn after_unit_row(route: client_route.Route) -> Row {
+  // A second feature in the schema makes this pattern inexhaustive, so the compiler asks here
+  // for its own.
+  let client_route.Trade = route.feature
+  Row(
+    message_id: route.message_id,
+    arrival: InsideWorldMessage,
+    feature: Trade,
+    owner: CharacterAfterUnit,
+    reads: route.reads,
+    taken_in: [AtWorld],
+  )
 }
 
 fn placed_of(row: Row) -> Routed {
   Routed(feature: row.feature, owner: row.owner, reads: row.reads)
 }
 
-/// The ids of the messages that arrive this way, in the table's order, whatever
+/// The ids of the messages that arrive this way, in the rows' order, whatever
 /// stage takes them.
 pub fn message_ids(arrival arrival: Arrival) -> List(Int) {
-  list.filter_map(table, fn(row) {
+  list.filter_map(rows(), fn(row) {
     case row.arrival == arrival {
       True -> Ok(row.message_id)
       False -> Error(Nil)

@@ -30,28 +30,42 @@ pub fn life_effects(
 ) -> List(Out) {
   list.flat_map(effects, fn(effect) {
     case effect {
-      // The client's combat log options can hide the death entry (kind 22).
+      // The client's combat log options can hide the death entry (kind 22) and the line
+      // of a state the armor met (kind 1).
       player_life.ToClient(written: player_life.OwnDeathLogged as written) ->
-        combat_log_options.written(
-          options: entered.combat_log,
+        logged(
+          entered:,
+          unit_settings:,
+          now:,
           kind: combat_log_options.death,
-          unit_id: entered.unit_id,
-          own_unit_id: entered.unit_id,
-          frame: connection_frames.own_unit_frame(entered:, now:, written:),
+          written:,
+        )
+      player_life.ToClient(written: player_life.OwnStateBlocked(..) as written) ->
+        logged(
+          entered:,
+          unit_settings:,
+          now:,
+          kind: combat_log_options.cc_state,
+          written:,
         )
       player_life.ToClient(written:) -> [
-        out.Write(connection_frames.own_unit_frame(entered:, now:, written:)),
+        out.Write(connection_frames.own_unit_frame(
+          entered:,
+          tables: unit_settings.tables,
+          now:,
+          written:,
+        )),
       ]
       player_life.ToViewers(news:) -> [
-        out.TellMap(unit_tell.broadcast(entered:, news:)),
+        unit_tell.broadcast(entered:, news:),
       ]
       player_life.Answer(unit_id:, life:, answered:) -> [
-        out.TellMap(unit_tell.creature(
+        unit_tell.creature(
           entered:,
           unit_id:,
           life:,
           payload: map_message.StrikeAnswered(answered:),
-        )),
+        ),
       ]
       player_life.StreamTo(unit_id:, life:) -> [
         movement_step.tells_a_fighter_the_place(
@@ -73,6 +87,7 @@ pub fn life_effects(
       | player_life.CombatLeft
       | player_life.EndCasts
       | player_life.GoToHolocrypt
+      | player_life.StatesLanded(..)
       | player_life.TellMap(..) -> []
     }
   })
@@ -90,4 +105,26 @@ pub fn life_changed(
   let #(life, effects) = change(entered)
   let changed = unit_state.State(..entered, life:)
   #(changed, life_effects(entered:, unit_settings:, now:, effects:))
+}
+
+/// A line of the player's combat log about its own unit, unless its options hide `kind`.
+fn logged(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  kind kind: Int,
+  written written: player_life.Written,
+) -> List(Out) {
+  combat_log_options.written(
+    options: entered.combat_log,
+    kind:,
+    unit_id: entered.unit_id,
+    own_unit_id: entered.unit_id,
+    frame: connection_frames.own_unit_frame(
+      entered:,
+      tables: unit_settings.tables,
+      now:,
+      written:,
+    ),
+  )
 }

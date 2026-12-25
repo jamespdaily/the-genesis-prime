@@ -442,6 +442,9 @@ pub fn rolls_needed_counts_a_union_row_once_for_each_unit_it_reaches_test() -> N
       rolls: [],
       gates_passed: dict.new(),
       fired: False,
+      heal_rolls: [],
+      node_left_out: dict.new(),
+      stack_lodged: [],
     )
   let assert [child_asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"
@@ -597,6 +600,7 @@ pub fn heal_and_modifier_behind_target_gate_reach_only_passing_units_test() -> N
       )),
       tag: spend.always,
       armor: None,
+      factor: None,
     )
   let spell =
     support.with_effects(

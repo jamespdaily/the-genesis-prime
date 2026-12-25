@@ -28,18 +28,18 @@ import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type Now, LogInfo}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/server_clock
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/combat_log_options
-import genesis_prime/unit/exchange
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/in_world_move
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/frames
@@ -129,12 +129,23 @@ fn decided(
   now now: Now,
   movement movement: intent_unit.Movement,
 ) -> Taken {
+  let held_states = unit_state.own_control(entered:).held_states
+  let held =
+    held_states != []
+    && movement.held(
+      held: held_states,
+      stopped_by: crowd_control.stopping_mask(tables: unit_settings.tables),
+    )
   case movement, player_life.state(life: entered.life), entered.readiness {
     intent_unit.PlayerMoved(moves:), player_life.Dead, _
     | intent_unit.PlayerMoved(moves:),
       player_life.Alive,
       readiness.InWorldLoading
     | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.Placed(..)
+    -> dropped_moving(entered:, moves:)
+    intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientLoading
+    | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientReady
+      if held
     -> dropped_moving(entered:, moves:)
     intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientLoading
     | intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientReady
@@ -241,12 +252,10 @@ fn body_moving(
             readiness: readiness.terrain_loaded(readiness: moved.readiness),
           ),
           [
-            out.TellMap(
-              connection_exchange.AskGame(exchange.TellReady(
-                unit: entered.address,
-                seq: entered.move_seq,
-              )),
-            ),
+            unit_tell.to_the_map(told: map_message.Ready(
+              unit: entered.address,
+              seq: entered.move_seq,
+            )),
             ..list.map(
               frames.moving_creatures_framed(
                 entered: moved,
@@ -326,13 +335,11 @@ fn body_moving(
                   // The player's unit, the place the movement now keeps and the
                   // move's sequence number, for the map to decide who sees whom and
                   // whose ring the player stands in.
-                  out.TellMap(
-                    connection_exchange.AskGame(exchange.TellMoved(
-                      unit: entered.address,
-                      place:,
-                      seq: move_seq,
-                    )),
-                  ),
+                  unit_tell.to_the_map(told: map_message.Moved(
+                    unit: entered.address,
+                    place:,
+                    seq: move_seq,
+                  )),
                 ],
                 sends_the_move_to_the_viewers(entered:, now:, commands:),
                 list.map(player_life.fighters(life: entered.life), fn(fighter) {
@@ -349,16 +356,24 @@ fn body_moving(
                 }),
               ])
           },
-          // A move that changed the position can reach a marker (the client sends nothing
-          // for a place), so the objectives are settled against it.
-          case
-            changed_position(
-              from: movement.place(state: entered.movement),
-              to: place,
-            )
+          // A move that changed the position can walk into or out of a dungeon entrance,
+          // and can reach a marker (the client sends nothing for a place), so the dialog
+          // and the objectives are settled against it.
           {
-            True -> [moved_event(entered: moved, unit_settings:, now:)]
-            False -> []
+            let from = movement.place(state: entered.movement)
+            case changed_position(from:, to: place) {
+              True ->
+                list.append(
+                  portal.walked(
+                    entered:,
+                    tables: unit_settings.tables,
+                    from:,
+                    to: place,
+                  ),
+                  [moved_event(entered: moved, unit_settings:, now:)],
+                )
+              False -> []
+            }
           },
         ]),
       )
@@ -409,8 +424,12 @@ fn changed_position(from from: Place, to to: Place) -> Bool {
 }
 
 /// A 0x637 that is not the body's to take: while the player is dead it moves its ghost,
-/// the client's controlled unit, and before the client has taken the server's move of
-/// its player (`readiness.Placed`) it comes from the old place. It is checked as the
+/// the client's controlled unit, before the client has taken the server's move of
+/// its player (`readiness.Placed`) it comes from the old place, and while the player holds
+/// a state that stops movement (`movement.held`) its client moves nothing, so a move that
+/// still arrives was sent before the state took hold (guess: it is dropped as a ghost's
+/// is, not refused with the connection ended; the client's own movement check is
+/// `0x14045e630`). It is checked as the
 /// body's and dropped (`movement.dropped_moved`), so the body's place,
 /// the map, the viewers and the fighters are told nothing and the move sequence number
 /// does not grow. A command its code never sends ends the connection.
@@ -452,12 +471,12 @@ pub fn tells_a_fighter_the_place(
   seq seq: Int,
   hit_radius hit_radius: Float,
 ) -> Out {
-  out.TellMap(unit_tell.creature(
+  unit_tell.creature(
     entered:,
     unit_id: fighter.0,
     life: fighter.1,
     payload: map_message.TargetMoved(place:, seq:, hit_radius:),
-  ))
+  )
 }
 
 /// The move sent to each connection that sees the player, as chunks of at most 31

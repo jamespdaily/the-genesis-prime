@@ -50,7 +50,8 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       place:,
       level: 1,
       health: 52,
-      health_source: unit_fields.ClientDefault,
+      max_health: 52,
+      health_source: creature_spawn.ClientDefault,
       faction_id: 1441,
       base_faction_id: 1441,
       display_info_id: 26_565,
@@ -66,7 +67,8 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       set_id: 0,
     )
   // The vector holds no stat 15, which every creature the server creates carries
-  // (`unit.weapon_sheathed`), so the vector is compared with the create less that stat.
+  // (`unit.weapon_sheathed`), and no property, while the server sends every creature its
+  // maximum health as property 7, so the vector is compared with the create less those.
   let created =
     creature_unit.create(
       spawn: beast,
@@ -84,6 +86,7 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
           stats: list.filter(created.tail.stats, fn(stat) {
             stat.stat_id != unit_fields.sheathed_stat
           }),
+          properties: [],
         ),
       ),
     )
@@ -91,6 +94,9 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       "01 10 00 00 00 be 47 00 00 02 40 03 00 00 a0 08 00 00 00 00 00 00 00 10 02 00 70 60 18 00 5a 8b 18 00 d8 74 88 03 00 00 fe 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 5a 84 16 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 a0 f8 0c 00 00",
     ))
     as "opcode.0x262.creature: the creature's 0x262 is the client's vector"
+  assert created.tail.properties
+    == [UnitProperty(property_id: 7, base: 0x42500000, value: 0x42500000)]
+    as "Base Health 52.0, the Beast's maximum in this spawn, in both words"
 }
 
 pub fn a_turret_creature_is_created_as_unit_type_13_test() -> Nil {
@@ -165,7 +171,8 @@ pub fn a_recorded_health_is_sent_as_stat_0_and_as_base_health_test() -> Nil {
     Spawn(
       ..spawn_support.battle_beast(number: 1, x: 0.0),
       health: 442,
-      health_source: unit_fields.Recorded,
+      max_health: 442,
+      health_source: creature_spawn.Recorded,
     )
   let unit =
     creature_unit.create(
@@ -375,6 +382,7 @@ pub fn a_creature_with_a_set_row_is_created_with_its_set_value_test() -> Nil {
         place: place_support.live_character_place(),
       ),
       unit_id: 3,
+      stand: option.None,
       server_time_estimate_start: 0,
     )
     as "a simple static object is created as the checklist message"
@@ -390,4 +398,31 @@ pub fn a_creature_with_a_set_row_is_created_with_its_set_value_test() -> Nil {
       realm_id: 1,
     )
   assert player.tail.field_20 == 0 as "a player carries no set"
+}
+
+pub fn a_creature_without_a_capture_is_sent_its_maximum_health_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client's Unit:GetMaxHealth reads property 7, so a creature the world
+  // database captured no health for is sent it too (`opcode.0x262.health`):
+  // Creature2 17921 at level 17 has 7076, which is 0x45DD2000 as a 32-bit float.
+  let spawn = spawn_support.loaded(creature_id: 17_921, level: 17)
+  let unit =
+    creature_unit.create(
+      spawn:,
+      unit_id: 0x1001,
+      health: spawn.health,
+      shield: option.None,
+      interrupt_armor: option.None,
+      server_time_estimate_start: 0,
+    )
+  let assert Ok(bytes) = unit_create_creature.encode(unit)
+    as "the creature's 0x262 encodes"
+  let assert Ok(read) = unit_create_creature.decode(bytes)
+    as "the client's reader reads it back"
+  assert creature_unit.health_of(unit: read) == 7076 as "stat 0"
+  assert read.tail.properties
+    == [
+      UnitProperty(property_id: 7, base: 0x45DD2000, value: 0x45DD2000),
+    ]
+    as "property 7, both words, equal to stat 0"
 }

@@ -39,6 +39,9 @@
 ////      bit masked, and goes from no entry, or a Known one, straight to Completed
 ////   4. the receiver: a shown creature or static object alive, not Hostile to the player, within
 ////      reach, whose Creature2 row receives the quest (`creature_quest.received_quest_ids`, through `quest.in_reach`);
+////      a contract (Quest2 flags 0x80000) is instead received by any shown unit of interaction kind 85
+////      (`quest.dispenser_in_reach`: Creature2 activationFlags bit 27, within 6.0 metres edge to edge,
+////      alive or not, as the client's near test reads range only), refused as "no dispenser" otherwise;
 ////      with the by-communicator bit set, the communicator's check instead, and no creature is
 ////      needed (genesis_prime/character/quest/communicator): the quest must be Achieved, with no
 ////      auto-complete, and the dialog the client opens must offer it, which is flags 0x10000 with a
@@ -64,12 +67,13 @@
 ////   once and gives nothing. The reputation is the quest's type 2 rows and Quest2 reputation columns
 ////   (`genesis_prime/character/reputation_standing`), saved in the same transaction; a faction
 ////   with no Faction2 row is logged once and gives nothing. The account currencies are the type 7
-////   rows of a currency the client's AccountCurrencyType table has a row for, each currency's
+////   rows of a currency the client keeps (its AccountCurrencyType row must name an AccountItem row,
+////   which the currencies of all six quests with a type 7 reward do: `0x1405a7c90.rewards`), each currency's
 ////   rows added into one amount to add to the account's total
 ////   (`genesis_prime/character/quest/quest_account_currency_reward`); the total is shared by every
 ////   character of the account, so the store adds the amount to the total it holds and answers
-////   with the new total, which `answered` takes. A currency with no row is logged once and gives
-////   nothing. A rotation essence reward (type 10) is its rows' amounts of the day's one essence,
+////   with the new total, which `answered` takes. A currency the client does not keep is logged once
+////   and gives nothing. A rotation essence reward (type 10) is its rows' amounts of the day's one essence,
 ////   joined to the account currencies as one more change
 ////   (`genesis_prime/character/quest/rotation_essence_reward`); the character's level after the
 ////   quest's experience says which essences are open, and a level with none logs the reward once
@@ -77,7 +81,7 @@
 ////   character's active entry of the tradeskill, and the type 5 row's tradeskill, learned as a
 ////   trainer's window does it (`genesis_prime/character/quest/quest_tradeskill_reward`); each
 ////   entry changed is saved whole in the same transaction. Reward kinds the server does not build
-////   (a chosen tradeskill row, a type 5 tradeskill the book does not take, contracts) are logged
+////   (a chosen tradeskill row, a type 5 tradeskill the book does not take) are logged
 ////   once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
@@ -96,7 +100,8 @@
 ////   0x967 with the new total for each account currency changed (no 0xDD: the client raises its
 ////   own gain line, `account_currency.total_frame`), in the order of the turn-in's account changes, a
 ////   0x1A5 for each faction gained, a 0x860 for each tradeskill entry changed (a server choice
-////   of place), then 0x35C with state 3, then the frames of the
+////   of place), then 0x35C with state 3, then the 0x7D5 of the track a contract's points were
+////   added to (`contract_track.progress_frame`, a server choice of place), then the frames of the
 ////   held-item objectives of other quests that the reward items advanced
 ////   (`connection_objective.settled`, as a pickup does).
 ////
@@ -130,6 +135,7 @@ import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_tradeskill_reward
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/reward/contract_track
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
@@ -226,12 +232,17 @@ pub fn choices_of(
   list.filter(rewards_of(tables:, quest_id:), quest_reward_kind.is_choice)
 }
 
-/// What the tables must hold at load for the credits: GameFormula 530.
+/// What the tables must hold at load for the credits and a contract's points: GameFormula 530
+/// and 1193.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     formula_requirement.row_present(
       from_table: "the server's quest credits",
       id: credits_formula,
+    ),
+    formula_requirement.row_present(
+      from_table: "the server's contract points",
+      id: contract_track.points_formula,
     ),
   ]
 }
@@ -246,7 +257,8 @@ pub const auto_complete_flag = 1
 /// Quest2 flags bit 3: the quest is one the communicator turns in.
 const communicable_flag = 8
 
-/// Quest2 flags bits 0 and 2: a quest the client completes through a call from the server.
+/// Quest2 flags bits 0 and 2: the quests the communicator turn-in declines when they are not
+/// Achieved, for a path the client has and the turn-in has no rule for.
 const completes_by_call_flags = 5
 
 /// The client's code for a request a dead player makes (Player_CantDoWhileDead).
@@ -273,6 +285,7 @@ pub type TurnIn {
     account_currencies: List(store.AccountCurrencyChange),
     tradeskills: List(store.HeldTradeskill),
     achievements: List(store.HeldAchievement),
+    track_points: Option(store.RewardTrackPoints),
   )
 }
 
@@ -319,6 +332,7 @@ pub fn take(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   life life: OwnLife,
   tables tables: table_store.Tables,
@@ -337,6 +351,7 @@ pub fn take(
       currencies:,
       standings:,
       tradeskills:,
+      reward_tracks:,
       wearer:,
       tables:,
       unix_seconds:,
@@ -431,6 +446,7 @@ pub fn completed_by_server(
         currencies:,
         standings:,
         tradeskills:,
+        reward_tracks: [],
         wearer:,
         tables:,
         unix_ms:,
@@ -478,6 +494,7 @@ fn checked(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -506,6 +523,17 @@ fn checked(
   })
   use <- bool.guard(
     when: message.by_communicator == 0
+      && quest_row.is_contract(quest: row)
+      && !quest.dispenser_in_reach(standing:, facts:, tables:),
+    return: Error(Declined(
+      key: "no dispenser",
+      text: turning
+        <> " with no shown Protostar Contract Dispenser within 6.0 metres",
+    )),
+  )
+  use <- bool.guard(
+    when: message.by_communicator == 0
+      && !quest_row.is_contract(quest: row)
       && !quest.in_reach(
       quest_id:,
       quest_ids: creature_quest.received_quest_ids,
@@ -529,6 +557,7 @@ fn checked(
     currencies:,
     standings:,
     tradeskills:,
+    reward_tracks:,
     wearer:,
     tables:,
     unix_ms:,
@@ -593,6 +622,7 @@ fn rewarded(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_ms unix_ms: Int,
@@ -667,7 +697,13 @@ fn rewarded(
     quest_account_currency_reward.rewarded(tables:, given:)
     |> quest_account_currency_reward.joined(essence: essence.changes)
   let reputation =
-    reputation_standing.rewarded(tables:, row:, given:, standings:)
+    reputation_standing.rewarded(
+      tables:,
+      row:,
+      given:,
+      standings:,
+      base_faction: asker.factions.base,
+    )
   let tradeskill_rewards =
     quest_tradeskill_reward.rewarded(tables:, given:, book: tradeskills)
   Ok(#(
@@ -683,11 +719,15 @@ fn rewarded(
       account_currencies: account_currencies.changes,
       tradeskills: tradeskill_rewards.changes,
       achievements: [],
+      track_points: contract_track.turn_in_points(
+        quest: row,
+        reward_tracks:,
+        tables:,
+      ),
     ),
     list.append(
       left_out(
         quest_id:,
-        row:,
         given:,
         currencies_left: other_currencies.left_out != []
           || account_currencies.left_out != [],
@@ -796,8 +836,9 @@ fn state_allows(
 /// The log with the quest Completed, when the communicator turns it in: the quest is
 /// Achieved (2), as `0x14043c700` requires before it opens the dialog, and
 /// `communicator.turn_in` allows it. The communicator does not complete a quest that
-/// completes without being taken: the client's path for it needs a side-list entry only a
-/// call from the server makes, and the server sends no call.
+/// completes without being taken: for a quest that is not Achieved the client's
+/// `0x14043c700` opens the accept view, when the client holds the quest as Mentioned, and
+/// the turn-in has no rule for that path, so it declines any quest that is not Achieved.
 fn by_communicator_allows(
   turning turning: String,
   row row: Quest2,
@@ -819,7 +860,7 @@ fn by_communicator_allows(
         && int.bitwise_and(row.flags, completes_by_call_flags) != 0
       {
         True ->
-          ", and with flag 1 or 4 it completes over the communicator only through a side-list entry a call from the server makes, which the server does not send"
+          ", and with flag 1 or 4 the client opens the accept view for it from a Mentioned entry, a path the turn-in has no rule for"
         False -> ""
       },
     )),
@@ -1053,6 +1094,7 @@ fn place_items(
       size:,
       item2_id: Item2Id(item2_id),
       amount:,
+      item_flags: 0,
       unix_ms:,
     )
     |> result.map(fn(done) { #(done.1, [done.0, ..placed]) })
@@ -1074,7 +1116,6 @@ fn place_items(
 /// log key and text), in the order of `kinds`.
 fn left_out(
   quest_id quest_id: Int,
-  row row: Quest2,
   given given: List(Quest2Reward),
   currencies_left currencies_left: Bool,
   tradeskills_left tradeskills_left: List(quest_tradeskill_reward.Left),
@@ -1100,10 +1141,6 @@ fn left_out(
     #(
       list.contains(tradeskills_left, quest_tradeskill_reward.ChosenRow),
       #("tradeskill reward kind", line("a tradeskill reward")),
-    ),
-    #(
-      int.bitwise_and(row.flags, quest.contract_flag) != 0,
-      #("contract reward", line("a contract reward")),
     ),
   ]
   let unknown = list.filter_map(kinds_given, quest_reward_kind.unread_type)
@@ -1197,6 +1234,7 @@ pub fn request(
   save_sequence save_sequence: Int,
   saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
+  return_place return_place: Option(Place),
   health health: Option(Int),
   path_experience path_experience: store.PathExperience,
   quests quests: List(store.QuestRow),
@@ -1209,6 +1247,7 @@ pub fn request(
     save_sequence:,
     saved_at_unix_ms:,
     place:,
+    return_place:,
     health:,
     experience: turn_in.credited.progress.experience,
     rest_experience: turn_in.credited.progress.rest_experience,
@@ -1226,6 +1265,7 @@ pub fn request(
     }),
     tradeskills: turn_in.tradeskills,
     achievements: turn_in.achievements,
+    track_points: turn_in.track_points,
   ))
 }
 
@@ -1237,6 +1277,7 @@ pub fn request(
 /// changed is told to the client as one 0x967 with that total (`account_currency.total_frame`),
 /// in the order of the turn-in's rows.
 pub fn answered(
+  tables tables: table_store.Tables,
   turn_in turn_in: TurnIn,
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -1273,21 +1314,12 @@ pub fn answered(
         }),
         account_currencies:,
         rewards: list.map(
-          list.append(
-            list.map(made, fn(stack) {
-              item_frame.held_item_frame(
-                item: stack,
-                now_unix_ms:,
-                reason: quest_reason,
-              )
-            }),
-            list.map(grow, fn(growth) {
-              item_frame.count_changed_frame(
-                guid: growth.item_guid,
-                count: growth.new_count,
-                reason: quest_reason,
-              )
-            }),
+          item_frame.placed_frames(
+            tables:,
+            made:,
+            grow:,
+            now_unix_ms:,
+            reason: quest_reason,
           ),
           Send,
         ),
@@ -1319,6 +1351,14 @@ pub fn answered(
                 objective_id: 0,
               ),
             ])
+            |> list.append(case turn_in.track_points {
+              Some(store.RewardTrackPoints(held:, after:)) -> [
+                contract_track.progress_frame(
+                  store.HeldRewardTrack(..held, points: after),
+                ),
+              ]
+              None -> []
+            })
             |> list.append(achievement_book.update_frames(
               changes: turn_in.achievements,
             )),
@@ -1346,10 +1386,13 @@ pub fn answered(
       ])
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.CurrencySet(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a turn-in with TurnedIn, ItemsNotSaved or SaveRefused"
   }
@@ -1366,19 +1409,35 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Quest turn-in",
-      missing: "a communicator quest of flag 1 or 4 that completes without being taken: the client's path needs a side-list entry a call from the server makes, and the server sends no call",
+      missing: "a communicator quest of flag 1 or 4 that completes without being taken: for a quest that is not Achieved the client's communicator opens the accept view from a Mentioned side-list entry, and the turn-in has no rule for that path",
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the standing a faction starts at before any change: the client's value comes from a call no decode has read, so the server starts it at 0",
+      missing: "no limit on a standing: the client keeps none (`0x1403cab70`, `0x1403cae70`), so the server keeps none",
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the client's check of the faction before it gives a Quest2 column's reputation (an unread call on the player's reputation object, `0x140665c80`), which can hide the reward: the server gives the column for every faction",
+      missing: "the override standings of messages 0x8d7 (set) and 0x885 (remove), which the client reads before a stored standing: the server sends neither, so a column's listing and a level read only the held standing or the start standing; no table or client code names what triggers an override",
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "a limit on a standing and the levels it passes (ReputationLevel, ReputationBoundryWarning): the client's levels are not read, so the server keeps no limit; and a change for the faction of the player's own unit, which the client ignores, is sent as any other",
+      missing: "the communicator's condition code 8, a reputation condition on a quest row: the server does not read it, so a quest it gates is reported as unread",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "the client's current faction (unit word 0x118), which GetRewardData reads for a column's listing: the server holds only the base faction and takes it as the current faction, a marked guess",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a saved row of a faction whose first gain started at 0 is kept as saved and not re-based to the client's start standing; only a first gain starts from the client's value",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "message 0x1a9, which shares 0x1a5's reader and whose handler the client's code does not show: the server sends none",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a column of a faction whose Faction2 flags have bit 0, which the client does not list: the server's listing does not read the flags, and no column of the client's tables names such a faction",
     ),
     gap.Entry(
       area: "Quest turn-in",
@@ -1386,7 +1445,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the Signature and essence parts of an account currency gain: the 0x967 carries 0 in both bonus words, which the client reads as none, so its \"You receive\" line never names a Signature or an essence part; and the second bonus word's meaning on its own is unread",
+      missing: "the Signature and essence parts of an account currency gain: the 0x967 carries 0 in both bonus words, which is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the \"You receive\" line names no part; the second bonus word's meaning on its own is unread. The client's RewardPropertyPremiumModifier rows 227 to 230 (system 1, tier 1, the tier the server tells every player) give property 39 a 0.5 bonus for currencies 15 to 18, a 50% essence bonus the server neither pays nor tells.",
     ),
     gap.Entry(
       area: "Quest turn-in",

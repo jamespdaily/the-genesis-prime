@@ -13,6 +13,7 @@ import gleam/int
 import gleam/list
 import support/client_tables
 import support/spell_sweep_support
+import support/spell_tables
 import tools/owned_test
 import unitest
 
@@ -163,9 +164,9 @@ pub fn expect_effect_types_from_raw_rows_test() -> Nil {
   })
 }
 
-/// A class's bag at level 50 holds 28 abilities and the Recall item, 29 slots; at level 1 it
-/// holds 5 (the level-1 abilities, the innate and the Recall item). Each class of 1, 2, 3, 4,
-/// 5 and 7 is counted.
+/// A class's bag at level 50 holds 28 abilities, the 3 abilities an AMP gates and the Recall
+/// Ability, House and Escape House items, 34 slots; at level 1 it holds 7 (the level-1
+/// abilities, the innate and the three items). Each class of 1, 2, 3, 4, 5 and 7 is counted.
 pub fn expect_bag_count_per_class_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -173,10 +174,21 @@ pub fn expect_bag_count_per_class_test() -> Nil {
     let abilities = expected_of_class(class_id:)
     assert list.length(abilities) == 28
       as "28 abilities for the class (the level-1 abilities, the innate, and the later unlocks)"
-    assert expect.bag_slots(abilities:, level: 50) == 29
-      as "28 abilities and the Recall item at level 50"
-    assert expect.bag_slots(abilities:, level: 1) == 5
-      as "the level-1 abilities, the innate and the Recall item at level 1"
+    let tables = client_tables.shared()
+    assert expect.bag_slots(
+        abilities:,
+        gated: spell_tables.gated_rows_of(tables:, class_id:, level: 50),
+        level: 50,
+      )
+      == 34
+      as "28 abilities, the 3 abilities an AMP gates and the Recall Ability, House and Escape House items at level 50"
+    assert expect.bag_slots(
+        abilities:,
+        gated: spell_tables.gated_rows_of(tables:, class_id:, level: 1),
+        level: 1,
+      )
+      == 7
+      as "the level-1 abilities, the innate and the Recall Ability, House and Escape House items at level 1"
   })
 }
 

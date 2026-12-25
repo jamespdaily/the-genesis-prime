@@ -33,15 +33,18 @@ import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
 import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_player.{
   type UnitCreatePlayer, UnitCreatePlayer,
 }
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_in_use_set.{UnitInUseSet}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_interrupt_armor.{
@@ -53,7 +56,7 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map
 import genesis_prime/map/message.{
-  Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
+  ChairInUse, DoorStands, Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
 } as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame, FromStore} as connection_exchange
@@ -70,6 +73,7 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/creature/static_object.{DoorClosed, DoorOpen}
 import genesis_prime/shared/quest/objective_event.{SpawnedUnit}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
@@ -83,7 +87,7 @@ import genesis_prime/shared/unit/unit_news.{
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_fight
-import genesis_prime/unit/exchange.{FromMap, SentByPeer, TellMoved}
+import genesis_prime/unit/exchange.{FromMap, SentByPeer, TellMap}
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/held_state
 import genesis_prime/unit/sight/player_address.{PlayerAddress, Viewer}
@@ -850,11 +854,13 @@ pub fn an_accepted_0x637_tells_the_map_the_place_the_movement_keeps_and_nothing_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: AskGame(TellMoved(
-          unit: game_connection_support.own_address(),
-          place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
-          seq: 1,
-        )),
+        request: AskGame(
+          TellMap(told: map_message.Moved(
+            unit: game_connection_support.own_address(),
+            place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
+            seq: 1,
+          )),
+        ),
       )),
     ]
     as "the place is the movement's (the last position of the world's frame); the map decides sight and carries no move; the map is the run the connection watches; the first accepted 0x637 of the connection is its move 1"
@@ -1307,6 +1313,193 @@ pub fn objects_seen_writes_a_0x262_for_each_object_not_shown_and_not_gone_and_no
   let #(_, again) = game_connection_support.feed(state, seen)
   assert support.writes(again) == []
     as "the client already shows both: nothing is written"
+}
+
+pub fn chair_in_use_after_objects_seen_writes_0x755_after_0x262_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A chair the map holds for a player is created with its in-use bit 0 (`unit.0x1e4.construct`),
+  // so the 0x755 {chair, 1} follows its 0x262 (`opcode.0x755`): the map sends the `ChairInUse`
+  // right after the `ObjectsSeen` in the same step, and the connection writes the frames in the
+  // order it is told them.
+  let #(state, taken) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      game_connection_support.sent_by_the_map(
+        ObjectsSeen(units: [
+          game_connection_support.object_unit(20),
+          game_connection_support.object_unit(21),
+        ]),
+      ),
+    )
+  let #(state, in_use) =
+    game_connection_support.feed(
+      state,
+      game_connection_support.sent_by_the_map(ChairInUse(
+        chair_unit_id: 21,
+        in_use: True,
+      )),
+    )
+  let written =
+    list.append(
+      game_connection_support.heard(taken, game_connection_support.keyed()),
+      game_connection_support.heard(in_use, game_connection_support.keyed()),
+    )
+  assert list.map(written, fn(frame) { frame.message_id })
+    == [0x0262, 0x0262, 0x0755]
+    as "a 0x262 for each object, then the 0x755 of the claimed one, and none for the free one"
+  let assert [_, _, Frame(body:, ..)] = written
+    as "three frames, the last is the 0x755"
+  assert unit_in_use_set.decode(body)
+    == Ok(UnitInUseSet(unit_id: 21, in_use: 1))
+    as "the 0x755 names the claimed object's unit and sets the bit"
+  let #(_, again) =
+    game_connection_support.feed(
+      state,
+      game_connection_support.sent_by_the_map(
+        ObjectsSeen(units: [game_connection_support.object_unit(21)]),
+      ),
+    )
+  assert support.writes(again) == []
+    as "an object the client already shows is written nothing, its bit included"
+}
+
+pub fn chair_in_use_notice_writes_0x755_for_a_shown_unit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      game_connection_support.sent_by_the_map(
+        ObjectsSeen(units: [game_connection_support.object_unit(20)]),
+      ),
+    )
+  list.each([#(True, 1), #(False, 0)], fn(row) {
+    let #(in_use, bit) = row
+    let #(_, taken) =
+      game_connection_support.feed(
+        state,
+        game_connection_support.sent_by_the_map(ChairInUse(
+          chair_unit_id: 20,
+          in_use:,
+        )),
+      )
+    let assert [Frame(message_id: 0x0755, body:)] =
+      game_connection_support.heard(taken, game_connection_support.keyed())
+      as "one 0x755 for the shown chair"
+    assert unit_in_use_set.decode(body)
+      == Ok(UnitInUseSet(unit_id: 20, in_use: bit))
+      as "it names the chair and carries the bit the map's notice says"
+  })
+  let #(_, taken) =
+    game_connection_support.feed(
+      state,
+      game_connection_support.sent_by_the_map(ChairInUse(
+        chair_unit_id: 22,
+        in_use: True,
+      )),
+    )
+  assert support.writes(taken) == []
+    as "a chair the client does not hold gets no 0x755: the client does nothing for an unknown unit"
+}
+
+/// The map's notice that the player sees the door with unit id 20, in its `stand`.
+fn door_seen(stand: static_object.DoorStand) -> map_message.Notice {
+  let door =
+    spawn_support.door(
+      number: 20,
+      creature_id: 32_778,
+      place: place_support.live_character_place(),
+    )
+  ObjectsSeen(units: [
+    #(
+      door.id,
+      static_object.create(
+        object: door,
+        unit_id: 20,
+        stand: Some(stand),
+        server_time_estimate_start: 0,
+      ),
+    ),
+  ])
+}
+
+/// What the client is told of the door by one frame: its create with stat 12, its stand
+/// state or its removal.
+type DoorTold {
+  DoorCreated(stand_state: Result(Int, Nil))
+  DoorChanged(stand_state: Int)
+  DoorRemoved
+}
+
+fn door_told(frame: Frame) -> DoorTold {
+  case frame.message_id {
+    0x0262 -> {
+      let assert Ok(door) = unit_create_door.decode(frame.body)
+        as "the 0x262 is a door's"
+      assert door.unit_id == 20
+      DoorCreated(unit_fields.stat(tail: door.tail, stat_id: 12))
+    }
+    0x093c -> {
+      let assert Ok(UnitStandState(unit_id: 20, stand_state:, emote_id: 0)) =
+        unit_stand_state.decode(frame.body)
+        as "the 0x93c is the door's"
+      DoorChanged(stand_state)
+    }
+    0x0355 -> {
+      assert unit_destroyed.decode(frame.body)
+        == Ok(UnitDestroyed(unit_id: 20, chest_world_object_delay: 0))
+      DoorRemoved
+    }
+    other -> panic as { "no other message: " <> int.to_string(other) }
+  }
+}
+
+pub fn a_door_is_written_as_it_stands_and_its_change_only_while_it_is_shown_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The client ignores a 0x93c for a unit it does not hold (`opcode.0x93c`), so what it
+  // missed must be in the next 0x262's stat 12 (`opcode.0x262.stat_12`): 3 closed, 4 open.
+  let opens = DoorStands(unit_id: 20, stand: DoorOpen)
+  let out_of_sight = ObjectsUnseen(unit_ids: [20])
+  list.each(
+    [
+      #("a closed door that opens in sight", [door_seen(DoorClosed), opens], [
+        DoorCreated(Ok(3)),
+        DoorChanged(4),
+      ]),
+      #(
+        "a door told open before it is shown, then seen open",
+        [opens, door_seen(DoorOpen)],
+        [DoorCreated(Ok(4))],
+      ),
+      #(
+        "a door that opens while the player is out of its sight",
+        [door_seen(DoorClosed), out_of_sight, opens, door_seen(DoorOpen)],
+        [DoorCreated(Ok(3)), DoorRemoved, DoorCreated(Ok(4))],
+      ),
+    ],
+    fn(row) {
+      let #(name, notices, expected) = row
+      let #(_, written) =
+        list.map_fold(
+          notices,
+          game_connection_support.in_world(),
+          fn(state, notice) {
+            let #(state, taken) =
+              game_connection_support.feed(
+                state,
+                game_connection_support.sent_by_the_map(notice),
+              )
+            #(
+              state,
+              game_connection_support.heard(
+                taken,
+                game_connection_support.keyed(),
+              ),
+            )
+          },
+        )
+      assert list.map(list.flatten(written), door_told) == expected as name
+    },
+  )
 }
 
 pub fn objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_shown_test() -> Nil {
@@ -3581,21 +3774,23 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
       at_ms: 6200,
       event: OwnEvent(
         step.Told(
-          map_message.Snapshot(
-            unit_id:,
-            life:,
-            by: map_support.address(number: 1),
-            generation: held,
-            burst: [
-              PeerNews(
-                unit_id:,
-                news: unit_news.Health(health: 52, dead: False),
-              ),
-              PeerNews(
-                unit_id:,
-                news: unit_news.Health(health: 40, dead: False),
-              ),
-            ],
+          map_message.Tells(
+            map_message.Snapshot(
+              unit_id:,
+              life:,
+              by: map_support.address(number: 1),
+              generation: held,
+              burst: [
+                PeerNews(
+                  unit_id:,
+                  news: unit_news.Health(health: 52, dead: False),
+                ),
+                PeerNews(
+                  unit_id:,
+                  news: unit_news.Health(health: 40, dead: False),
+                ),
+              ],
+            ),
           ),
         ),
       ),

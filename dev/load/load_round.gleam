@@ -39,8 +39,9 @@
 
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{
-  type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
-  SentByPeer, SentByPlayer, SentByTarget,
+  type StaySent, SentByFoe, SentByGather, SentByKill, SentByLine, SentByMap,
+  SentByMove, SentByPeer, SentByPlayer, SentByPushOff, SentByTarget,
+  SentByTrader,
 }
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid}
@@ -200,11 +201,14 @@ pub fn is_answer_to_strike(sent sent: StaySent) -> Bool {
     SentByTarget(..) -> True
     SentByMap(..)
     | SentByPeer(..)
+    | SentByTrader(..)
     | SentByMove(..)
     | SentByFoe(..)
     | SentByPlayer(..)
     | SentByKill(..)
-    | SentByLine(..) -> False
+    | SentByPushOff(..)
+    | SentByLine(..)
+    | SentByGather(..) -> False
   }
 }
 

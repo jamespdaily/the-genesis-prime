@@ -61,6 +61,7 @@ import support/character_tables
 import support/connection_rule_support as support
 import support/driven_time
 import support/event_wait
+import support/fixture_tables
 import support/game_connection_support
 import support/join_support
 import support/mailbox_support
@@ -191,8 +192,12 @@ fn locate(scope: Registry(Nil), address: Address) -> Result(Pid, Nil) {
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
+    | step.GuildChannel(..)
     | step.WhoIndex
-    | step.WhoTable -> Error(Nil)
+    | step.WhoTable
+    | step.Groups
+    | step.Guilds
+    | step.Trades -> Error(Nil)
   }
 }
 
@@ -340,11 +345,13 @@ pub fn concurrent_finds_for_one_map_start_it_once_test() -> Nil {
 /// The map a character holding residence `residence_id` of the Skyplot property joins.
 fn map_of_residence(residence residence_id: Int) -> MapId {
   residence_map.map_of(
+    tables: fixture_tables.shared(),
     place: world_entry_support.skyplot_place(),
     residence: Some(store.HeldResidence(
       residence_id:,
       housing_property_info_id: 35,
     )),
+    character_id: store.character_id(1),
   )
 }
 
@@ -732,8 +739,9 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
   let assert Some(inbox) = unit_driver.inbox_answer(taken: hosted)
     as "the entry ends in the read of the inbox"
   let #(waiting, _) = game_connection.step(joined, Input(now:, event: inbox))
-  let assert [#(_, watched)] = support.watches(hosted)
-    as "the host's step opens one watch, on its unit"
+  let assert [#(_, watched), #(_, step.Groups), #(_, step.Guilds)] =
+    support.watches(hosted)
+    as "the host's step opens a watch on its unit, then on the groups and guilds services"
   #(
     waiting,
     UnitLaunch(

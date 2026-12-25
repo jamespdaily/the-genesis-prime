@@ -8,7 +8,8 @@
 ////   rows of faction 0 left out: world 22 starts 11,248 spawns, 51 13,173, 426 376,
 ////   870 693, 990 739, 1061 12,897, 1387 851 and 3460 66, and the other worlds
 ////   none. The rows left out in all are Friendly to both 7,400, a service link 25
-////   and health 0 215. That script counted the eight trainer rows as a service link
+////   and health 0 215, which now start at full (a captured 0 is a creature just
+////   killed, `spawn`'s health rule). That script counted the eight trainer rows as a service link
 ////   (33 then); a server choice (approved 2026-12-06) starts them, so each count of
 ////   a started spawn below it names holds them: 5, 2 and 1 more in worlds 22, 51 and 1061.
 ////   The 30 stored rows of taxi creatures (a flight master has a node and no quest) start too,
@@ -33,6 +34,12 @@
 ////   (11,852, 13,756, 407, 702, 799 and 13,508 stored spawns in those worlds, the
 ////   faction-0 rows above not among them, the eight trainer rows among them) and
 ////   5,510 stay Friendly to both.
+//// - Harvest nodes (entity type 5) start where the server serves them (`harvest_node.of_creature`) and the row
+////   records a health above 0. A scratch Python script apart from the server's code, over `spawn.tsv`'s type 5
+////   rows and the client's Creature2, TradeskillHarvestingInfo and TradeskillTier rows, counts 5,015 of them:
+////   1,001, 1,309 and 856 in worlds 22, 51 and 1061 are Mining (1,329), Survivalist (902) and Relic Hunter (935)
+////   nodes with health, which start, beside 1,828 Farmer nodes and 21 whose tier has no TradeskillTier row,
+////   which do not.
 //// - The creatures of kill objectives that the load places at their markers
 ////   (`objective_spawn.place`, in the worlds that hold a stored spawn) start in
 ////   addition: each world starts its stored spawns' decoded number below plus the
@@ -190,7 +197,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   // A hang guard, not a result check: the deadline is the shards' 60 s
   // (`owned_test.runner_limit_ms`). The world-data part runs this test under its
   // own 450 s limit (`part_limits` in `check`), which ends a hung test and names
-  // it; `check` fails the part for a test over 60 s that the row does not name.
+  // it; a test of that part over 60 s of its own time is run again alone, and fails
+  // the part when it still is (`slow_milliseconds` in `check`).
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -436,7 +444,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     )
     == [
       // The 12, 13 and 5 stored rows of taxi creatures in worlds 22, 51 and 1061 start besides the
-      // stored spawns the header counts.
+      // stored spawns the header counts, as do the 215 stored rows with a captured health of 0:
+      // 41, 66, 9, 1, 11, 86 and 1 by world, the last term of each.
       11_852
         + 12
         + 214
@@ -444,7 +453,11 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + stands_started_in(22)
         + 40
         + 1
-        + class_started_in(22),
+        + class_started_in(22)
+        // the harvest nodes
+        + 1001
+        // the rows captured at a health of 0
+        + 41,
       13_756
         + 13
         + 180
@@ -452,13 +465,24 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + stands_started_in(51)
         + 27
         + 3
-        + class_started_in(51),
+        + class_started_in(51)
+        + 1309
+        // the rows captured at a health of 0
+        + 66,
       // + 1: the Coldburrow Xenobreeder, which migration 0072 stores in World 426
-      407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1,
-      702 + placed_started_in(870) + stands_started_in(870),
-      799 + placed_started_in(990) + stands_started_in(990),
-      13_508 + 5 + 38 + placed_started_in(1061) + stands_started_in(1061) + 39,
-      851 + placed_started_in(1387) + stands_started_in(1387),
+      407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1 + 9,
+      702 + placed_started_in(870) + stands_started_in(870) + 1,
+      799 + placed_started_in(990) + stands_started_in(990) + 11,
+      13_508
+        + 5
+        + 38
+        + placed_started_in(1061)
+        + stands_started_in(1061)
+        + 39
+        + 856
+        // the rows captured at a health of 0
+        + 86,
+      851 + placed_started_in(1387) + stands_started_in(1387) + 1,
       66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,
       0,
@@ -594,8 +618,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5477, 0, 215]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight and the 5 taxi rows), no service link, health 0"
+    == [5477, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight and the 5 taxi rows), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -612,17 +636,17 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   }
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
-      171,
+      171 + 11,
       4380 + 135 + 9 + 13,
-      17_904 + 71 + 1 + 6 + 14 + 312,
+      17_904 + 71 + 1 + 6 + 14 + 312 + 1,
       491 + 4,
       101,
       239 + 1,
-      79 + 2 + 1,
+      79 + 2 + 1 + 1,
       44,
       1178 + 23 + 2 + 8,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
@@ -680,8 +704,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5477, 0, 215]
-    as "the rows left out in all worlds: no service link, and the 5 taxi rows Friendly to both start"
+    == [5477, 0, 0]
+    as "the rows left out in all worlds: no service link, the 5 taxi rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })

@@ -13,15 +13,20 @@
 ////   weights 3, 5, 2 and 4 under the node 7, offered two, at the reset times 0, 1 and the
 ////   daily resets of 2025-04-24 to 2025-04-26 (1745488800, 1745575200 and 1745661600).
 
+import genesis_prime/data/table/id.{Quest2Id}
+import genesis_prime/data/table/periodic_quest_group.{PeriodicQuestGroup}
+import genesis_prime/data/table/quest2
 import genesis_prime/shared/quest/periodic_offers.{
-  type Child, type Node, type Tree, Child, Node, Offers, Tree,
+  type Child, type Node, type Tree, Child, Node, Tree,
 }
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/set
 import qcheck
+import support/fixture_tables
 import tools/owned_test
+import tools/periodic_walk.{Offers}
 
 const all = 0xffffffff
 
@@ -216,7 +221,7 @@ pub fn the_same_reset_time_rolls_the_same_offers_and_another_reset_time_may_roll
       as "the same reset time picks the same children"
   })
   // The offers of the whole tree: the same at one reset time, and not the same at all of them.
-  let first = periodic_offers.roll(tree: tree(), reset_time: 1_745_488_800)
+  let first = periodic_walk.roll(tree: tree(), reset_time: 1_745_488_800)
   assert first
     == Offers(
       sets: [1, 2, 4],
@@ -224,9 +229,9 @@ pub fn the_same_reset_time_rolls_the_same_offers_and_another_reset_time_may_roll
       quests: dict.from_list([#(11, [111]), #(21, [214, 213]), #(41, [412])]),
     )
     as "the offers the independent implementation rolls at the first daily reset"
-  assert periodic_offers.roll(tree: tree(), reset_time: 1_745_488_800) == first
+  assert periodic_walk.roll(tree: tree(), reset_time: 1_745_488_800) == first
     as "the same reset time rolls the same offers"
-  assert periodic_offers.roll(tree: tree(), reset_time: 1_745_575_200)
+  assert periodic_walk.roll(tree: tree(), reset_time: 1_745_575_200)
     == Offers(
       sets: [1, 3, 4],
       groups: [12, 32, 33, 41],
@@ -261,7 +266,7 @@ pub fn a_roll_never_offers_more_quests_than_the_group_offers_and_never_a_quest_o
     node
   }
   qcheck.given(qcheck.bounded_int(from: 0, to: 10_000_000_000), fn(reset_time) {
-    let offers = periodic_offers.roll(tree:, reset_time:)
+    let offers = periodic_walk.roll(tree:, reset_time:)
     assert list.length(offers.sets) == set.size(set.from_list(offers.sets))
       && list.length(offers.groups) == set.size(set.from_list(offers.groups))
       as "no set and no group is offered twice"
@@ -303,4 +308,96 @@ pub fn a_roll_never_offers_more_quests_than_the_group_offers_and_never_a_quest_o
         as "no quest twice"
     })
   })
+}
+
+pub fn a_group_whose_set_the_category_does_not_pick_is_offered_no_quest_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // `0x14048a580`, `0x1404895e0`: the category 1 offers 1 of its 2 sets, and a set not
+  // picked offers none of its groups, so the group below it is offered no quest.
+  let node = fn(id, offered, kids) {
+    Node(id:, offered:, children: children(of: kids))
+  }
+  let two_sets =
+    Tree(
+      categories: [node(1, 1, [#(1, 1), #(2, 1)])],
+      sets: dict.from_list([
+        #(1, node(1, all, [#(11, 1)])),
+        #(2, node(2, all, [#(21, 1)])),
+      ]),
+      groups: dict.from_list([
+        #(11, node(11, all, [#(111, 1)])),
+        #(21, node(21, all, [#(211, 1)])),
+      ]),
+    )
+  let picked_sets =
+    list.map([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], fn(reset_time) {
+      let assert [picked] =
+        periodic_offers.pick(
+          owner_id: 1,
+          offered: 1,
+          children: children(of: [#(1, 1), #(2, 1)]),
+          reset_time:,
+        )
+        as "a category offering 1 picks 1 set"
+      let #(taken, left) = case picked.id {
+        1 -> #(#(11, 111), #(21, 211))
+        _ -> #(#(21, 211), #(11, 111))
+      }
+      assert periodic_offers.offered_in_group(
+          tree: two_sets,
+          group: taken.0,
+          reset_time:,
+        )
+        == [taken.1]
+        as "the group of the set picked is offered its quest"
+      assert periodic_offers.offered_in_group(
+          tree: two_sets,
+          group: left.0,
+          reset_time:,
+        )
+        == []
+        as "the group of the set not picked is offered none"
+      picked.id
+    })
+  assert list.unique(picked_sets) |> list.sort(int.compare) == [1, 2]
+    as "the reset times 0 to 9 pick each set at least once, so each side of the test ran"
+}
+
+pub fn group_of_takes_the_lowest_id_from_1_whatever_the_row_order_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // `0x1405a7c90`: a quest whose group has no row joins the lowest group id from 1.
+  let group = fn(id) {
+    PeriodicQuestGroup(
+      id:,
+      periodic_quest_set_id: 1,
+      periodic_quests_offered: all,
+      max_periodic_quests_allowed: all,
+      weight: 1,
+      contract_type_enum: 0,
+      contract_quality_enum: 0,
+    )
+  }
+  let assert Ok(row) =
+    quest2.get(tables: fixture_tables.shared(), id: Quest2Id(9713))
+    as "the fixture holds the quest 9713"
+  let naming = fn(group_id) {
+    quest2.Quest2(..row, periodic_quest_group_id: group_id)
+  }
+  let descending = [group(30), group(20), group(0), group(7)]
+  let assert Ok(joined) =
+    periodic_offers.group_of(groups: descending, quest: naming(999))
+    as "groups from 1 up exist"
+  assert joined.id == 7 as "the lowest id from 1, not the first row from 1"
+  let assert Ok(zero) =
+    periodic_offers.group_of(groups: descending, quest: naming(0))
+    as "a group of id 0 is named"
+  assert zero.id == 0
+    as "a quest that names a group the table holds keeps it, 0 too"
+  let assert Ok(named) =
+    periodic_offers.group_of(groups: descending, quest: naming(20))
+    as "a named group"
+  assert named.id == 20 as "a named group is the quest's"
+  assert periodic_offers.group_of(groups: [group(0)], quest: naming(999))
+    == Error(Nil)
+    as "no group from id 1 up: none"
 }

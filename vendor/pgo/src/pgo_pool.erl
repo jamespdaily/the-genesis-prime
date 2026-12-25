@@ -103,10 +103,39 @@ normalize_pool_config(PoolConfig) when is_list(PoolConfig) ->
 normalize_pool_config(PoolConfig) ->
     maps:map(fun normalize_pool_config_value/2, PoolConfig).
 
+%% CHANGED from pgo 0.20.0 (new clauses): the password is held as a function that takes no
+%% argument and returns it, so no report of the logger prints it. The pool's settings are
+%% printed by every report about a process that holds them: the state of a connection that
+%% crashes, the arguments of the call that failed, a supervisor's report of the child that
+%% ended, and the status of each process of the pool. Erlang prints a function as its name and
+%% number, never what it holds. `pgo_handler:password/1` calls it where the handshake needs the
+%% password. A function given as the password is kept as it is.
+%%
+%% Left open, marked as a guess: these cases are rare enough to leave.
+%% - pog's own configuration holds the password as a Gleam string; a crash of a process whose
+%%   state or call arguments hold that record prints it. pog is a Hex package, so this copy
+%%   does not change it.
+%% - A crash whose failing call is a function of the handshake
+%%   (`pgo_handler:setup_authenticate_password`, `pgo_scram:get_client_final`) prints that
+%%   function's arguments, which hold the password itself, when its error prints them (a
+%%   `function_clause` or `badarg`) or carries a value in its reason. No recorded crash shows
+%%   one. The one such error found, the password the scram check refuses, is changed in
+%%   `pgo_sasl_prep_profile.erl`.
+%% - `pgo:start_pool` goes through `pgo_sup`, which starts the pool by `start_link/2`, so the
+%%   pool holds the password as a function; the raw settings stay in `pgo_sup`'s child
+%%   arguments, which its report prints.
+normalize_pool_config_value(password, V) when is_function(V, 0) ->
+    V;
+normalize_pool_config_value(password, V) ->
+    held(normalize_pool_config_value(value, V));
 normalize_pool_config_value(_, V) when is_binary(V) ->
     binary_to_list(V);
 normalize_pool_config_value(_, V) ->
     V.
+
+%% CHANGED from pgo 0.20.0 (new function): a function that returns the password.
+held(Password) ->
+    fun() -> Password end.
 
 handle_call(tid, _From, {_, Queue, _} = D) ->
     {reply, Queue, D}.

@@ -560,7 +560,7 @@ fn walker(
       let _sent =
         service.tell_subject(
           run.subject,
-          map_message.Ready(unit: address, seq: 0),
+          map_message.Tells(map_message.Ready(unit: address, seq: 0)),
         )
       let start_walking = process.new_subject()
       process.send(joined, start_walking)
@@ -657,7 +657,11 @@ fn walk(
     let _sent =
       service.tell_subject(
         run.subject,
-        map_message.Moved(unit: address, place: shown, seq: step),
+        map_message.Tells(map_message.Moved(
+          unit: address,
+          place: shown,
+          seq: step,
+        )),
       )
     let counts =
       struck_back(
@@ -816,6 +820,7 @@ fn strike_fighters(
     let next = made + 1
     let stun =
       strike_tell.ControlTell(
+        keeps_full_length: False,
         effect_id: 83_827,
         instance_id: crowd_control.instance_id(caster_unit_id: id, count: next),
         row: crowd_control.Row(
@@ -841,43 +846,42 @@ fn strike_fighters(
         address:,
         unit_id: fighter.0,
         life: fighter.1,
-        payload: map_message.Strike(
-          tell: strike_tell.Strike(
-            key: strike_tell.Key(
-              cast_id: id * 100_000 + next,
-              occasion: strike_tell.AtGo(phase: 0),
-              unit_id: fighter.0,
-            ),
-            from: step.Unit(address),
-            striker: strike_tell.PlayerStriker(
-              unit_id: id,
-              place:,
-              seq: step,
-              hit_radius:,
-              dead: False,
-              rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-            ),
-            offence: hit.Offence(
-              blows: [
-                hit.Blow(
-                  spell4_effects_id: 184_741,
-                  damage_type: 3,
-                  damage: hit.Worked(damage),
-                  delay_ms: 0,
-                  threat_multiplier: 1.0,
-                ),
-              ],
-              crit_chance: 0.0,
-              crit_severity: 1.5,
-              strikethrough: 0.0,
-            ),
-            controls: case next % stun_every {
-              0 -> [stun]
-              _ -> []
-            },
-            gates: [],
+        payload: map_message.Strike(tell: strike_tell.Strike(
+          key: strike_tell.Key(
+            cast_id: id * 100_000 + next,
+            occasion: strike_tell.AtGo(phase: 0),
+            unit_id: fighter.0,
           ),
-        ),
+          from: step.Unit(address),
+          striker: strike_tell.PlayerStriker(
+            unit_id: id,
+            place:,
+            seq: step,
+            hit_radius:,
+            dead: False,
+            rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+          ),
+          offence: hit.Offence(
+            blows: [
+              hit.Blow(
+                spell4_effects_id: 184_741,
+                damage_type: 3,
+                damage: hit.Worked(damage),
+                delay_ms: 0,
+                threat_multiplier: 1.0,
+              ),
+            ],
+            crit_chance: 0.0,
+            crit_severity: 1.5,
+            strikethrough: 0.0,
+          ),
+          controls: case next % stun_every {
+            0 -> [stun]
+            _ -> []
+          },
+          gates: [],
+          stack: None,
+        )),
       )
     case running && told {
       True -> next
@@ -1055,6 +1059,7 @@ fn sign_of(news: unit_news.News) -> Result(load_round.Sign, Nil) {
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.GuildChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> Error(Nil)
   }
@@ -1100,6 +1105,7 @@ fn answered(
               controls: [],
               armor_removed: 0,
               gates_passed: [],
+              stack: None,
             ),
           )),
         )
@@ -1202,7 +1208,12 @@ fn tell_the_map(
 ) -> Bool {
   service.tell_subject(
     run.subject,
-    map_message.TellCreature(from: address, unit_id:, life:, payload:),
+    map_message.Tells(map_message.TellCreature(
+      from: address,
+      unit_id:,
+      life:,
+      payload:,
+    )),
   )
   |> result.is_ok
 }

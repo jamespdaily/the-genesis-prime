@@ -154,6 +154,40 @@ pub fn of_reputation(reputation reputation: Float) -> Int {
   |> result.unwrap(0)
 }
 
+/// The standing a faction with no held standing starts at toward this faction (FactionStandingTo
+/// `0x140787690`): the threshold of the level the relationships give (`level`), 0 for a faction
+/// with no Faction2 row, which the client has no entry for. The same level makes the accept check's
+/// reading of a character with no standing (`level_with`).
+pub fn start_standing(
+  levels levels: Levels,
+  from this: Int,
+  to other: Int,
+) -> Float {
+  case dict.has_key(levels.parents, other) {
+    False -> 0.0
+    True -> threshold(level: level(levels:, from: this, to: other))
+  }
+}
+
+/// The standing a level starts at (ReputationLevelThreshold `0x1407a2950`): levels 0 to 4 are
+/// -32000, -16000, -8000, -4000 and -2000, 5 is 0, 6 to 10 are 2000, 4000, 8000, 16000 and 32000,
+/// and any other level 0.
+fn threshold(level level: Int) -> Float {
+  case level {
+    0 -> -32_000.0
+    1 -> -16_000.0
+    2 -> -8000.0
+    3 -> -4000.0
+    4 -> -2000.0
+    6 -> 2000.0
+    7 -> 4000.0
+    8 -> 8000.0
+    9 -> 16_000.0
+    10 -> 32_000.0
+    _ -> 0.0
+  }
+}
+
 /// `level` with the player's held reputation read first (GetFactionLevelTo `0x140787760`): the
 /// first standing `held` answers over the other faction and then each of its parents gives the
 /// level; with none, `level`.

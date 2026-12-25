@@ -1,0 +1,385 @@
+//// The quest walk on a whole server: a server whose development chat commands are on and a
+//// driven clock of its own, and the walker (`bots/quest_walk`) that makes a character for each
+//// quest the client's tables let a player start, puts it beside the quest's giver, and plays the
+//// quest. One server serves every quest of a run; each quest has an account and a character of
+//// its own, so no quest starts from what an earlier one left.
+
+import bots/bot_measure
+import bots/fight_plan
+import bots/game_client
+import bots/quest_plan
+import bots/quest_walk
+import bots/quest_walk/expect.{type Expectation, type Plan}
+import bots/quest_walk/gate.{type Line}
+import bots/quest_walk/gear
+import bots/row_data
+import bots/silence
+import bots/spell_sweep
+import bots/tutorial_bot
+import data/world/terrain_support
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
+import genesis_prime/data/table/world
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
+import genesis_prime/root/content/terrain as content_terrain
+import gleam/dict.{type Dict}
+import gleam/function
+import gleam/int
+import gleam/list
+import gleam/option
+import gleam/set.{type Set}
+import gleam/string
+import pog
+import support/character_support
+import support/character_tables
+import support/client_tables
+import support/connection_rule_support
+import support/database_support
+import support/driven_time
+import support/fixture_tables
+import support/game_wire_support
+import support/login_support
+import support/planted_table
+
+/// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
+/// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
+pub const fixture_folder = "test/fixture/world_data_bot_measure"
+
+/// A server and its clock, with the creatures each world of the tables stands.
+pub type World {
+  World(
+    started: login_support.Started,
+    time: driven_time.Time,
+    tables: table_store.Tables,
+    spawned: Dict(Int, Set(Int)),
+  )
+}
+
+/// The server on the client's tables and the world data in `folder`, its game connections
+/// accepting the development chat commands, with the tutorial's content load (the scripts the
+/// quests' objectives are played by).
+pub fn start(folder folder: String) -> World {
+  let time = driven_time.new()
+  let tables = client_tables.shared()
+  let content = character_tables.content_tables()
+  let started =
+    game_wire_support.world_over_content_with(
+      folder:,
+      content:,
+      tables:,
+      time:,
+      tutorial: True,
+      numbers: function.identity,
+      game: with_dev_commands,
+    )
+  World(
+    started:,
+    time:,
+    tables: with_splines(tables:),
+    spawned: spawned_in(started:, content:),
+  )
+}
+
+/// `tables` with the committed spline rows the server's content was loaded from, which the
+/// bot reads a walking creature's route from. Only these two: the other content tables hold
+/// the committed rows alone and would replace the client's whole ones.
+fn with_splines(tables tables: table_store.Tables) -> table_store.Tables {
+  let entries = [spline2.entry(), spline2_node.entry()]
+  use folder <- planted_table.in_folder(
+    list.map(entries, fn(entry) {
+      fixture_tables.file(table_store.schema(entry))
+    }),
+  )
+  let assert Ok(splines) = table_store.read_without_digest(folder:, entries:)
+    as "the committed spline rows read"
+  table_store.merge(tables:, more: splines)
+}
+
+/// The server over a whole world database in `folder` (the spawn files of Jim's world
+/// database): the content load reads every table of the client and the real ground, as the
+/// whole-data tests' content does (`world_content_support`), and the rest is `start`'s.
+pub fn start_whole(folder folder: String) -> World {
+  let time = driven_time.new()
+  let tables = client_tables.shared()
+  let content = client_tables.every_table()
+  let started =
+    login_support.start_with(
+      time:,
+      change: game_wire_support.with_world_data_over(
+        folder:,
+        content:,
+        terrain: content_terrain.folder_reader(terrain_support.real_folder()),
+        adjusted: game_wire_support.game_adjusted(
+          tables:,
+          tutorial: True,
+          numbers: function.identity,
+          game: with_dev_commands,
+        ),
+      ),
+    )
+  World(
+    started:,
+    time:,
+    // The bot reads what the server's content was loaded from: its routes' spline rows are
+    // content rows, and `every_table` holds the client's whole tables.
+    tables: table_store.merge(tables:, more: content),
+    spawned: spawned_in(started:, content:),
+  )
+}
+
+fn with_dev_commands(held: GameSettings) -> GameSettings {
+  GameSettings(..held, dev_commands: True)
+}
+
+/// The creatures each world of the content stands, for the worlds that stand any.
+fn spawned_in(
+  started started: login_support.Started,
+  content content: table_store.Tables,
+) -> Dict(Int, Set(Int)) {
+  world.all(content)
+  |> list.map(fn(row) {
+    #(
+      row.id,
+      row_data.creatures_in(settings: started.settings, world_id: row.id),
+    )
+  })
+  |> list.filter(fn(held) { !set.is_empty(held.1) })
+  |> dict.from_list
+}
+
+/// Puts the items on the character before its entry, each in place of what it wears at that
+/// bag index.
+pub fn wear(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  worn worn: List(gear.Worn),
+) -> Nil {
+  let bag_indexes = list.map(worn, fn(worn) { worn.bag_index })
+  let assert Ok(_) =
+    pog.query(
+      "delete from character_item where character_id = $1 and location = 0 and bag_index = any($2::int[])",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.array(pog.int, bag_indexes))
+    |> pog.execute(pool)
+    as "the items the gear replaces are taken off"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_item (character_id, item2_id, location, bag_index, stack_count) select $1, worn.item2_id, 0, worn.bag_index, 1 from unnest($2::int[], $3::int[]) as worn (item2_id, bag_index)",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.array(
+      pog.int,
+      list.map(worn, fn(worn) { worn.item2_id }),
+    ))
+    |> pog.parameter(pog.array(pog.int, bag_indexes))
+    |> pog.execute(pool)
+    as "the gear is put on"
+  Nil
+}
+
+/// The server stopped.
+pub fn stop(world world: World) -> Nil {
+  login_support.stop(world.started)
+}
+
+/// What the client's tables expect of each Quest2 row, against the creatures the server stands.
+pub fn expectations(world world: World) -> List(Expectation) {
+  expect.of_tables(tables: world.tables, spawned: world.spawned)
+}
+
+/// The way to one character of the world for each plan.
+pub fn seat(world world: World) -> quest_walk.Seat {
+  let settings = world.started.settings
+  let rows = row_data.rows(tables: world.tables, settings:)
+  let sources =
+    row_data.sources(
+      tables: world.tables,
+      settings:,
+      veteran_landing: veteran_landing(tables: world.tables),
+    )
+  quest_walk.Seat(play: fn(plan, prepare) {
+    play(world:, rows:, sources:, plan:, prepare:)
+  })
+}
+
+/// The place a Veteran of the Exile starts at, which the quest plan reads as the departure's
+/// landing: a quest walked from the world itself never goes there.
+fn veteran_landing(tables tables: table_store.Tables) -> start_place.Place {
+  let assert Ok(race) = list.first(start_place.playable_races())
+    as "the start places name a playable race"
+  let assert Ok(place) =
+    start_place.of(
+      tables:,
+      faction_id: bot_measure.exile_faction,
+      race_id: race,
+      start: start_place.Veteran,
+    )
+    as "the Exile has a Veteran start place"
+  place
+}
+
+fn play(
+  world world: World,
+  rows rows: fight_plan.Rows,
+  sources sources: quest_plan.Sources,
+  plan plan: Plan,
+  prepare prepare: fn(game_client.Game) -> Nil,
+) -> Result(tutorial_bot.Played, tutorial_bot.Stuck) {
+  let started = world.started
+  let settings = started.settings
+  let pool = pog.named_connection(settings.pool.pool_name)
+  let assert Ok(row) =
+    expect.row_of(tables: world.tables, quest_id: plan.quest_id)
+    as "the plan's quest has a Quest2 row"
+  let #(game, character_id) =
+    game_wire_support.new_player_of_path(
+      started:,
+      number: plan.quest_id + 1,
+      character_name: "Walker " <> string.capitalise(letters(of: plan.quest_id)),
+      class_id: plan.class_id,
+      path: option.unwrap(plan.path, 2),
+      level: int.max(plan.level, 1),
+      guid_of: connection_rule_support.wide_guid,
+    )
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = $2, race_id = $3 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(plan.faction_id))
+    |> pog.parameter(pog.int(race_of(plan:)))
+    |> pog.execute(pool)
+    as "the character is of the faction and race the quest asks"
+  let places = row_data.places_in(settings:, world_id: plan.world_id)
+  let assert Ok(spawns) = dict.get(world.spawned, plan.world_id)
+    as "the plan's world is one the world stands creatures in"
+  let #(x, y, z) = beside(places:, plan:)
+  character_support.move_to(
+    pool:,
+    character_id:,
+    world_id: plan.world_id,
+    world_zone_id: row.world_zone_id,
+    position: #(x +. 3.0, y, z),
+  )
+  wear(
+    pool:,
+    character_id:,
+    worn: gear.chosen(
+      tables: world.tables,
+      class_id: plan.class_id,
+      race_id: race_of(plan:),
+      faction_id: plan.faction_id,
+      level: int.max(plan.level, 1),
+    ),
+  )
+  game_wire_support.send_play(game:, character_id:)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let time = world.time
+  let played =
+    tutorial_bot.play_quest(
+      game:,
+      have:,
+      entry:,
+      env: tutorial_bot.Env(
+        advance: fn(ms) { driven_time.advance(time:, ms:) },
+        now: fn() { driven_time.now(time:).monotonic_ms },
+        rows:,
+        settled: fn(unit_id) {
+          character_support.creature_settled(
+            settings:,
+            world_id: plan.world_id,
+            unit_id:,
+          )
+        },
+        reading: fn(game, have) {
+          game_wire_support.read_settled(time:, game:, have:)
+        },
+        spawns: option.Some(spawns),
+        places:,
+        sources:,
+        silence: silence.Final,
+        heard: fn(_, _) { Nil },
+      ),
+      start_zone: row.world_zone_id,
+      row:,
+      prepare:,
+      until: fn(log) {
+        quest_plan.state_of(log:, quest_id: plan.quest_id)
+        == option.Some(quest_plan.Completed)
+      },
+    )
+  game_client.close(game:)
+  played
+}
+
+/// The number as the letters a character name allows (the name rule refuses a digit): base 26,
+/// `a` for 0.
+fn letters(of number: Int) -> String {
+  let digit = string.slice("abcdefghijklmnopqrstuvwxyz", number % 26, 1)
+  case number < 26 {
+    True -> digit
+    False -> letters(of: number / 26) <> digit
+  }
+}
+
+/// The race the character is: the one the quest asks, else Granok (3, an Exile race) or Draken
+/// (5, a Dominion race), the first race of its faction besides the one both factions share
+/// (`start_place`'s race lists).
+fn race_of(plan plan: Plan) -> Int {
+  case plan.race_id, plan.faction_id == bot_measure.exile_faction {
+    0, True -> 3
+    0, False -> 5
+    race, _ -> race
+  }
+}
+
+/// Where the first creature that begins the quest stands in the plan's world: the quest's
+/// giver, or for a quest that completes untaken its receiver.
+fn beside(
+  places places: Dict(Int, List(#(Float, Float, Float))),
+  plan plan: Plan,
+) -> #(Float, Float, Float) {
+  let creatures = case plan.start {
+    expect.Accepts -> plan.givers
+    expect.TurnsInUntaken -> plan.receivers
+  }
+  let assert Ok(place) =
+    list.find_map(creatures, fn(creature_id) {
+      case dict.get(places, creature_id) {
+        Ok([first, ..]) -> Ok(first)
+        _ -> Error(Nil)
+      }
+    })
+    as "a creature that begins the quest stands in the plan's world"
+  place
+}
+
+/// The lines of the quests, one for each expectation, on a server of their own.
+pub fn lines_of(
+  folder folder: String,
+  chosen chosen: fn(List(Expectation)) -> List(Expectation),
+) -> List(Line) {
+  let world = start(folder:)
+  let lines =
+    quest_walk.walk_all(
+      seat: seat(world:),
+      expectations: chosen(expectations(world:)),
+      prepare: quest_walk.by_chat,
+    )
+  stop(world:)
+  lines
+}
+
+/// The walk of every quest on the fixture world, made once for the run: its lines and the
+/// wall time it took in milliseconds.
+pub fn fixture_run() -> #(List(Line), Int) {
+  database_support.once("quest_walk_fixture_run", fn() {
+    spell_sweep.timed(fn() {
+      lines_of(folder: fixture_folder, chosen: function.identity)
+    })
+  })
+}

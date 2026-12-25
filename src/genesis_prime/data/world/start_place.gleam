@@ -337,7 +337,7 @@ fn of_race_and_faction(
 
 /// The place of a WorldLocation2 row: its world, zone, position and facing.
 /// `Error(Nil)` for a row the tables lack or one in world 0.
-fn place_of_row(
+pub fn place_of_row(
   tables tables: table_store.Tables,
   location_id location_id: Int,
 ) -> Result(Place, Nil) {
@@ -410,3 +410,6 @@ pub fn requirement() -> table_store.Requirement {
 /// The world of the training simulation (World 3460, Map\NewPlayerExperience; fact
 /// `World.3460`), where a new character starts and the tutorial quests are given.
 pub const training_world = 3460
+
+/// The Skyplot's World, HousingMapInfo 1's world, whose maps are the players' plots.
+pub const skyplot_world = 1229

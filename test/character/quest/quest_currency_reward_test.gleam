@@ -33,6 +33,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import support/character_support
+import support/character_tables
 import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -208,6 +209,7 @@ pub fn the_turn_in_request_carries_each_currencys_held_and_after_amounts_test() 
       save_sequence: 1,
       saved_at_unix_ms: 0,
       place: connection_support.entry_place(),
+      return_place: None,
       health: None,
       path_experience: character_support.no_path_experience,
       quests: [],
@@ -230,6 +232,7 @@ fn after_saving(
   let #(turn_in, _) = support.asked(scene:, tables:)
   let assert quest_turn_in.Saved(then:, currencies:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.held_currencies(scene:),

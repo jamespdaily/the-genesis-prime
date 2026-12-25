@@ -3,8 +3,11 @@
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/string
-import tools/coverage/engine.{type EngineDeclaration}
+import tools/coverage/engine.{
+  type EngineDeclaration, type Unreachable, Unreachable,
+}
 import tools/coverage/measurement.{
   type Measurement, type TypeLine, DecodedMissing, Handled, HandledWithGap,
   HandledWithUnstatedGap, Measured, NotDecoded, Unmeasured,
@@ -38,7 +41,7 @@ fn render_engine(measurement: Measurement) -> String {
         ],
         "\n\n",
       )
-    Measured(engine:, types:, rows:, zero_values:, ..) -> {
+    Measured(engine:, types:, rows:, zero_values:, unreachable:, ..) -> {
       let handled =
         list.filter(types, fn(line) { measurement.is_handled(line.status) })
       let missing =
@@ -98,10 +101,42 @@ fn render_engine(measurement: Measurement) -> String {
             <> evidence(engine)
             <> ".",
           summary,
-          string.join(list.map(types, type_line), "\n"),
+          ..list.append(unreachable_line(unreachable), [
+            string.join(list.map(types, type_line), "\n"),
+          ])
         ],
         "\n\n",
       )
+    }
+  }
+}
+
+/// The one line that names the rows the client never reaches, or no line.
+fn unreachable_line(unreachable: Option(Unreachable)) -> List(String) {
+  case unreachable {
+    None -> []
+    Some(Unreachable(reason:, fact_key:, by_type:, owner_ids:, owner_noun:)) -> {
+      let count = list.fold(by_type, 0, fn(total, entry) { total + entry.1 })
+      [
+        "unreachable: "
+        <> reason
+        <> ": "
+        <> count_of(count:, singular: "row", plural: "rows")
+        <> " ("
+        <> string.join(
+          list.map(by_type, fn(entry) {
+            "type " <> int.to_string(entry.0) <> ": " <> int.to_string(entry.1)
+          }),
+          ", ",
+        )
+        <> ") under the "
+        <> owner_noun
+        <> " "
+        <> string.join(list.map(owner_ids, int.to_string), ", ")
+        <> ", left out of the counts above ("
+        <> fact_key
+        <> ")",
+      ]
     }
   }
 }

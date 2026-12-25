@@ -76,6 +76,12 @@ pub fn a_cast_agrees_unless_a_refusal_is_certain_and_no_answer_differs_test() ->
     )
     != Agrees
     as "no answer is not what the client's rows allow"
+  assert agreement(
+      item: 26_828,
+      answer: Used(cast: spell_answer.NoAnswer, item: Kept),
+    )
+    == Gap(agree.ToolOutOfSlot)
+    as "item 26828, a gathering tool with no equip slot, is used from a bag, which the server drops"
 }
 
 /// A 285 is the server's own not-built path. It is a gap of its own where the rows name no
@@ -259,8 +265,22 @@ pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_
     as "item 73584's periodic child 79521 starts on the server, so none read is no exception"
   assert judged(73_584, [79_521], []) == Agrees
     as "item 73584 with its periodic child cast"
-  assert agree.gap_count(gap: agree.NoChildCast) == 1
-    as "one exception counted"
+  assert agree.gap_count(gap: agree.NoChildCast) == 1 as "one exception counted"
+  assert the_item(item: 61_514).proxy_gate_types == Some([115, 115])
+    as "item 61514's Proxy rows (Spell4 83602) each sit behind a type 115 prerequisite (rows 39856, 39857)"
+  assert the_item(item: 85_663).proxy_gate_types
+    == Some([71, 71, 71, 71, 71, 71, 71, 71])
+    as "item 85663's Proxy rows (Spell4 83563) each sit behind a type 71 prerequisite (rows 39896 to 39903)"
+  assert the_item(item: 73_584).proxy_gate_types == None
+    as "item 73584's Proxy row sits behind no apply prerequisite"
+  assert judged(61_514, [], []) == Gap(agree.NoChildCastBehindUnreadGate)
+    as "item 61514's Proxy rows sit behind a type the server reads for no character, counted"
+  assert judged(85_663, [], []) == Gap(agree.NoChildCastBehindGate)
+    as "item 85663's Proxy rows sit behind a type 71 gate, counted as an open question"
+  assert agree.gap_count(gap: agree.NoChildCastBehindUnreadGate) == 6
+    as "six items behind a type 115 gate counted"
+  assert agree.gap_count(gap: agree.NoChildCastBehindGate) == 5
+    as "five items behind a type 71 gate counted"
   assert agree.gave_agreement(
       row: the_item(item: 12_912),
       answer: cast,

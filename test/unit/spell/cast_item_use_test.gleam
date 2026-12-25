@@ -184,6 +184,7 @@ fn used_with(
     },
     activations: activate.activations(tables:),
     shortcuts: shortcut_spell.shortcuts(tables:),
+    tables:,
     item_cast_of: fn(item) {
       cast_state.Item(
         item_level: passed_in_value.level_of_item(tables:, item2_id: item),
@@ -1060,6 +1061,7 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
     as "an accepted press starts a cast"
   assert press
     == cast_state.ItemPress(
+      open_sets: [],
       client_cast_id: clients_cast_id,
       spell4_id: 26_663,
       place: the_item_place,
@@ -1375,7 +1377,7 @@ pub fn an_item_spell_with_a_type_42_row_is_planned_and_cast_without_a_use_of_its
 //   20.0 x e^(0.01 x 10) (GameFormula 65 at 60 - 50), 22.10, so 200 x it is 4,421.
 // - Item2 37649 -> Spell4 34993: Heal row 69936 of 206 every 2,000 ms for 20,000 ms.
 // - Item2 4730 -> Spell4 3792: a type 11 row 6403 of 900,000 ms, globalCooldownEnum 0.
-// - Item2 14850 -> 35022 (row 69997, type 11 with a type 18 parameter, which the plan does not read), 18767 -> 36970 (row
+// - Item2 14850 -> 35022 (row 69997, type 11 with a type 18 parameter, which the plan reads), 18767 -> 36970 (row
 //   78324, type 38), 2900 -> 1664 (Activate row 2530) and 90021 -> 87129 (rows holding the
 //   suspend prerequisite 43393).
 // - Item2 461 -> Spell4 28, a Targeted kind with no rows: the creature's activate cast has no
@@ -1568,15 +1570,13 @@ pub fn a_consumables_use_is_decided_by_its_spell_test() -> Nil {
         Heals(amount: 1300, item_level: 5),
       ),
       Drink(
-        "a type 11 row with a type 18 parameter is not built: the spell cannot be planned",
+        "a type 11 row with a type 18 parameter is built: its amount is worked out at the go from the item's power level",
         14_850,
         50,
         0,
         NothingEarlier,
         1000,
-        NotBuilt([
-          "UnitPropertyModifier effect 69997 with a parameter of type 18",
-        ]),
+        Buffs,
       ),
       Drink(
         "a type 38 row is not built (Item2 18767, no proxy, names a schematic with no TradeskillSchematic2 row)",
@@ -1617,7 +1617,13 @@ pub fn a_consumables_use_is_decided_by_its_spell_test() -> Nil {
           assert list.map(support.caster_change_starts(effects:), fn(start) {
               start.1
             })
-            == [cast_state.Heal(vital: effect_kind.Health, amount:)]
+            == [
+              cast_state.Heal(
+                vital: effect_kind.Health,
+                amount:,
+                critical: False,
+              ),
+            ]
             as case_.why
           assert support.refusal_results(effects:) == [] as case_.why
           let assert [CastStarted(start: started)] =
@@ -1636,7 +1642,13 @@ pub fn a_consumables_use_is_decided_by_its_spell_test() -> Nil {
               first_tick_ms:,
               caster: drinker(level: case_.level),
             )
-            == [cast_state.Heal(vital: effect_kind.Health, amount:)]
+            == [
+              cast_state.Heal(
+                vital: effect_kind.Health,
+                amount:,
+                critical: False,
+              ),
+            ]
             as case_.why
         }
         Buffs -> {
@@ -1755,7 +1767,9 @@ pub fn a_heal_over_time_with_a_type_18_parameter_ticks_by_the_items_level_test()
       first_tick_ms: 4000,
       caster: drinker(level: 1),
     )
-    == [cast_state.Heal(vital: effect_kind.Health, amount: 1900)]
+    == [
+      cast_state.Heal(vital: effect_kind.Health, amount: 1900, critical: False),
+    ]
     as "each tick reads the passed-in value at the item's level, not the player's"
 }
 
@@ -1800,7 +1814,9 @@ pub fn a_child_an_items_cast_starts_heals_by_the_items_level_test() -> Nil {
     )
   let #(_, effects) = started(used:, before: cast_state.new(), case_:)
   assert list.map(support.caster_change_starts(effects:), fn(start) { start.1 })
-    == [cast_state.Heal(vital: effect_kind.Health, amount: 1900)]
+    == [
+      cast_state.Heal(vital: effect_kind.Health, amount: 1900, critical: False),
+    ]
     as "the Proxy's child reads the passed-in value at the item's level, as the item's own cast does"
   assert list.unique(
       list.map(
@@ -2342,4 +2358,40 @@ pub fn a_known_recipe_item_with_its_quest_unmet_is_refused_28_before_180_test() 
     as "the client's quest check (28) comes before the server's own 180"
   assert pressed(throwing()) == [#(clients_cast_id, 36_956, 180)]
     as "with the quest held the server's 180 answers a recipe the player holds"
+}
+
+/// Item2 41263 casts Spell4 67740, whose caster prerequisite 36092 asks that set 1 is not open
+/// (`Item2.action_set_unlock`): with it open the press is answered 151 before anything is spent;
+/// with it not open the press carries the set to open.
+pub fn an_unlock_item_for_an_open_set_is_refused_before_the_spend_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = questless()
+  let used = fn(open_sets) {
+    used_with(
+      tables: tables(),
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..caster,
+        player: prerequisite.Player(..caster.player, open_sets:),
+      ),
+      held: Some(41_263),
+      charges: 1,
+      body: the_body(
+        client_cast_id: clients_cast_id,
+        item: the_item_place,
+        target_unit_id: its_unit,
+      ),
+      target: activate.Unseen,
+      at: 1000,
+    )
+  }
+  let assert Ok(cast_state.Frames(cast: after, effects:)) = used([0, 1])
+    as "an item for an open set is answered, not started"
+  assert support.refused_with(effects:) == [#(clients_cast_id, 67_740, 151)]
+  assert after.press_watermark == None && support.started_timers(effects:) == []
+    as "it takes no press id and starts nothing, so no spend follows and the item is kept"
+  let assert Ok(cast_state.Started(press:, ..)) = used([0])
+    as "an item for a set not open starts its cast"
+  assert press.open_sets == [1] && press.teaches == []
+    as "and the press carries the set to open"
 }

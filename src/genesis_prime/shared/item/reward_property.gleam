@@ -6,8 +6,8 @@
 //// message and the check cannot differ.
 ////
 //// ```
-//// tables, premium system, tier ─▶ premium_values ─▶ each integer property the tier gives, ascending id
-//// tables, premium system, tier ─▶ bag_slots      ─▶ the BagSlots value, 0 when no row gives one
+//// tables, premium system, tier ─▶ premium_values  ─▶ each integer property the tier gives, ascending id
+//// tables, premium system, tier ─▶ item_allowances ─▶ the bag, bank bag and trading values, 0 when no row gives one
 //// ```
 ////
 //// - **The rule** (`opcode.0x92c.bag_slots`, `RewardPropertyPremiumModifier.
@@ -31,6 +31,7 @@ import genesis_prime/data/table/id.{RewardPropertyId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/reward_property as reward_property_table
 import genesis_prime/data/table/reward_property_premium_modifier
+import genesis_prime/shared/item/bank_place
 import gleam/int
 import gleam/list
 
@@ -141,16 +142,6 @@ fn is_integer(
   }
 }
 
-/// The BagSlots value at the tier: how many bag slots (equipped 17 to 20) may
-/// hold a bag, 0 when no row gives one (`0x1403b4dd0`).
-pub fn bag_slots(
-  tables tables: table_store.Tables,
-  system system: Int,
-  tier tier: Int,
-) -> Int {
-  value_of(tables:, system:, tier:, property_id: bag_slots_property)
-}
-
 /// The TradeskillMatStackLimit value at the tier: the most of one crafting material the supply
 /// satchel holds (`0x14065d2f0`), 0 when no row gives one.
 pub fn tradeskill_material_stack_limit(
@@ -166,6 +157,65 @@ pub fn tradeskill_material_stack_limit(
   )
 }
 
+/// What the tier's reward properties allow the player to do with held items.
+pub type ItemAllowances {
+  ItemAllowances(
+    /// How many of the worn bag slots (equipped 17 to 20) may hold a bag (`0x1403b4dd0`).
+    bag_slots: Int,
+    /// How many of the bank bag slots (equipped 21 to 30) may hold a bag.
+    bank_bag_slots: Int,
+    /// Whether an item may go to another holder, as into the realm bank.
+    trading: Bool,
+    /// Whether a crafting material may go to another holder.
+    material_trading: Bool,
+    /// The usable slots of the account's realm bank, which its entitlements widen
+    /// (genesis_prime/shared/item/bank_place `realm_bank_slots`).
+    realm_bank_slots: Int,
+  )
+}
+
+/// The item allowances of the premium system at the tier, for an account that holds
+/// `extra_realm_bank_slots` of the entitlement SharedRealmBankSlots.
+pub fn item_allowances(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+  extra_realm_bank_slots extra_realm_bank_slots: Int,
+) -> ItemAllowances {
+  let values = premium_values(tables:, system:, tier:)
+  let value = fn(property_id) { sum_of(values:, property_id:) }
+  ItemAllowances(
+    bag_slots: value(bag_slots_property),
+    bank_bag_slots: value(bank_bag_slots_property),
+    trading: value(trading_property) > 0,
+    material_trading: value(material_trading_property) > 0,
+    realm_bank_slots: bank_place.realm_bank_slots(extra: extra_realm_bank_slots),
+  )
+}
+
+/// The reward property BankSlots (`0x1403b11b0`).
+const bank_bag_slots_property = 13
+
+/// The reward property Trading (`0x14056a2b0`).
+const trading_property = 14
+
+/// The reward property TradeskillMatTrading (`0x14056a2b0`).
+const material_trading_property = 12
+
+/// The most contracts of one type a character holds at the tier: reward property 37, the
+/// value the 0x92C carries, which the client's `ContractCanAccept` (`0x14048a2b0`) reads as
+/// the limit. The server is fairly sure of it, but no live run has confirmed it.
+pub fn contract_slots(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Int {
+  value_of(tables:, system:, tier:, property_id: contract_slots_property)
+}
+
+/// The reward property whose value is the contract slots.
+const contract_slots_property = 37
+
 /// The sum of the tier's values of one property, 0 when no row gives one.
 fn value_of(
   tables tables: table_store.Tables,
@@ -173,7 +223,12 @@ fn value_of(
   tier tier: Int,
   property_id property_id: Int,
 ) -> Int {
-  premium_values(tables:, system:, tier:)
+  sum_of(values: premium_values(tables:, system:, tier:), property_id:)
+}
+
+/// The sum of the property's values among these, 0 when it has none.
+fn sum_of(values values: List(Value), property_id property_id: Int) -> Int {
+  values
   |> list.filter(fn(value) { value.property_id == property_id })
   |> list.fold(0, fn(sum, value) { sum + value.value })
 }
@@ -214,10 +269,16 @@ pub fn gaps() -> List(gap.Entry) {
       [
         "CurrencyType", "RewardTrackType", "OmniBits", "Reputation",
         "RestXpAccrual", "RestXpCap", "WakeHereCooldown", "OmnibitCap",
-        "WorldPvpPrestigeBonus", "AccountCurrency",
+        "WorldPvpPrestigeBonus",
       ],
       float_form,
     ),
+    [
+      gap.Entry(
+        area:,
+        missing: "AccountCurrency has a float value in the client's table, which the message does not write; the client reads it from the player's map as the essence bonus on a currency gain (`0x1403ac0e0`), so the Hybrid tier 1 rows 227 to 230 give a 50% bonus on currencies 15 to 18 that the server neither pays nor tells",
+      ),
+    ],
     list.map(
       ["CircleMembershipUnlimited", "CharacterSlots", "WorldPvpPrestigeCap"],
       unread,

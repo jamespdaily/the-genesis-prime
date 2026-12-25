@@ -41,6 +41,7 @@ import genesis_prime/data/table/daily_login_reward
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/eldan_augmentation_category
+import genesis_prime/data/table/entitlement
 import genesis_prime/data/table/episode
 import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/faction2
@@ -48,6 +49,7 @@ import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/generic_unlock_set
+import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
@@ -64,7 +66,9 @@ import genesis_prime/data/table/item_budget
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_display_source_entry
 import genesis_prime/data/table/item_proficiency
+import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_random_stat
+import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/item_stat
@@ -72,14 +76,19 @@ import genesis_prime/data/table/level_differential_attribute
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loot_pinata_info
 import genesis_prime/data/table/path_episode
+import genesis_prime/data/table/path_explorer_activate
 import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/path_soldier_assassinate
+import genesis_prime/data/table/path_soldier_swat
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/periodic_quest_set
 import genesis_prime/data/table/periodic_quest_set_category
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/public_event
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_difficulty
 import genesis_prime/data/table/quest2_reward
@@ -119,6 +128,8 @@ import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/taxi_route
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill
+import genesis_prime/data/table/tradeskill_additive
+import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/table/tradeskill_material
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
@@ -177,6 +188,8 @@ import genesis_prime/root/table_loader/requirement
 /// - ItemProficiency and ItemSpecial, with Item2 and Item2Category: whether a
 ///   character may wear an item (genesis_prime/shared/item/item_property and
 ///   genesis_prime/character/item/equip_requirement).
+/// - ItemQuality and ItemRuneInstance, with Item2 and GameFormula: the rune slots a held armor
+///   or weapon is sent with (genesis_prime/shared/item/sent_words).
 /// - ItemDisplay and ItemDisplaySourceEntry: what a worn item is drawn with
 ///   (genesis_prime/shared/item/worn_visual).
 /// - LootPinataInfo, with Creature2: the creature each loot chooses for its pickup unit
@@ -222,6 +235,9 @@ import genesis_prime/root/table_loader/requirement
 ///   experience and credits a quest gives (genesis_prime/character/quest/quest_turn_in).
 /// - TargetGroup: the units a kill objective counts (genesis_prime/data/world/target_group).
 /// - Tradeskill: the tradeskills a learn may name and which of them a trainer teaches, by the flags (genesis_prime/character/tradeskill/tradeskill_book).
+/// - TradeskillAdditive: the vector an additive moves a grid craft's marker by (genesis_prime/character/tradeskill/grid_craft).
+/// - TradeskillHarvestingInfo: the tier and prerequisite of each harvest node
+///   (genesis_prime/shared/creature/harvest_node).
 /// - TradeskillMaterial: the item each supply satchel slot counts (genesis_prime/character/item/supply_satchel).
 /// - TradeskillSchematic2: the item a type 33 objective counts (genesis_prime/character/quest/objective).
 /// - TradeskillTier: the tradeskill and tier a type 19 prerequisite compares (genesis_prime/shared/quest/prerequisite).
@@ -232,9 +248,16 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/shared/quest/periodic_offers).
 /// - PathEpisode, with PathMission and WorldZone: the path episode of a zone and the missions
 ///   the path log lists (genesis_prime/shared/player/path_log).
+/// - PathExplorerActivate, PathSoldierAssassinate and PathSoldierSWAT, with PathSoldierActivate:
+///   what a path mission's kills and uses count
+///   (genesis_prime/data/world/path_mission_target).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
+/// - PublicEvent and PublicEventObjective, with TargetGroup and WorldLocation2: the public
+///   events of a map's world (genesis_prime/data/world/public_event).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
-///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite).
+///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite), and
+///   what a mission of types 5 and 6 counts
+///   (genesis_prime/data/world/path_mission_target).
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
 /// - RewardPropertyPremiumModifier and RewardProperty: the allowances a premium
 ///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).
@@ -268,6 +291,7 @@ import genesis_prime/root/table_loader/requirement
 /// - WorldLocation2: the start places (genesis_prime/data/world/start_place).
 /// - InputAction: the actions a key set may bind (genesis_prime/character/keys/keys).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
+/// - GuildStandardPart: the parts a new guild's standard may name (genesis_prime/character/guild/founding).
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
@@ -305,6 +329,7 @@ pub fn entries() -> List(store.Entry) {
     dye_color_ramp.entry(),
     eldan_augmentation.entry(),
     eldan_augmentation_category.entry(),
+    entitlement.entry(),
     episode.entry(),
     episode_quest.entry(),
     faction2.entry(),
@@ -312,6 +337,7 @@ pub fn entries() -> List(store.Entry) {
     game_formula.entry(),
     generic_unlock_entry.entry(),
     generic_unlock_set.entry(),
+    guild_standard_part.entry(),
     housing_build.entry(),
     housing_map_info.entry(),
     housing_neighborhood_info.entry(),
@@ -328,21 +354,28 @@ pub fn entries() -> List(store.Entry) {
     item_display.entry(),
     item_display_source_entry.entry(),
     item_proficiency.entry(),
+    item_quality.entry(),
     item_random_stat.entry(),
+    item_rune_instance.entry(),
     item_slot.entry(),
     item_special.entry(),
     item_stat.entry(),
     level_differential_attribute.entry(),
     loot_pinata_info.entry(),
     path_episode.entry(),
+    path_explorer_activate.entry(),
     path_level.entry(),
     path_mission.entry(),
     path_soldier_activate.entry(),
+    path_soldier_assassinate.entry(),
+    path_soldier_swat.entry(),
     periodic_quest_group.entry(),
     periodic_quest_set.entry(),
     periodic_quest_set_category.entry(),
     positional_requirement.entry(),
     prerequisite.entry(),
+    public_event.entry(),
+    public_event_objective.entry(),
     quest2.entry(),
     quest2_difficulty.entry(),
     quest2_reward.entry(),
@@ -380,6 +413,8 @@ pub fn entries() -> List(store.Entry) {
     taxi_route.entry(),
     telegraph_damage.entry(),
     tradeskill.entry(),
+    tradeskill_additive.entry(),
+    tradeskill_harvesting_info.entry(),
     tradeskill_material.entry(),
     tradeskill_schematic2.entry(),
     tradeskill_tier.entry(),

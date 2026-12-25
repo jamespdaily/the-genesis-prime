@@ -21,7 +21,6 @@
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
-import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/loader/store
@@ -342,6 +341,7 @@ pub fn a_persistence_end_stops_a_periodic_proxys_ticks_test() -> Nil {
       cast: state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3100),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.tick_timers(state:) == 0
     as "text 311216: the cast ends when the persistence fails, and its tick timer is cancelled, so no child follows"
@@ -384,6 +384,7 @@ pub fn a_persistence_end_stops_a_periodic_proxys_ticks_test() -> Nil {
       cast: open_state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3100),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.tick_timers(state: open_state) == 0
     && dict.size(open_state.lingering) + dict.size(open_state.casts) == 0
@@ -451,6 +452,7 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
         cast: state,
         caster: in_combat(),
         now: support.at(ms: 3100),
+        place_of: fn(_) { Error(Nil) },
       )
     assert support.tick_timers(state:) == 1
       && support.cancelled_timers(effects: kept) == []
@@ -460,6 +462,7 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
         cast: cast_state.State(..state, restrictions: dict.new()),
         caster: in_combat(),
         now: support.at(ms: 3200),
+        place_of: fn(_) { Error(Nil) },
       )
     assert support.tick_timers(state:) == 0
       && list.length(support.cancelled_timers(effects: ended)) >= 1
@@ -697,10 +700,21 @@ pub fn a_child_that_holds_its_own_periodic_proxy_ticks_on_its_own_cast_test() ->
       )
     support.times_of(starts: support.starts_of(steps:, spell4_id: 71_373))
   }
-  assert first_ticks(lasting.Stack(group_id: 1, cap: 10))
+  assert first_ticks(lasting.Stack(
+      group_id: 1,
+      cap: 10,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ))
     == [3500, 4500, 4500, 5500, 5500, 5500, 6500, 6500, 7500]
     as "children start at 2000, 3000 and 4000 and each ticks at 1500, 2500 and 3500 ms after its start: one child ticks once at 3500, two at 4500 and 5500, and so on, each on its own cast"
-  assert first_ticks(lasting.Stack(group_id: 1, cap: 1)) == [5500, 6500, 7500]
+  assert first_ticks(lasting.Stack(
+      group_id: 1,
+      cap: 1,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ))
+    == [5500, 6500, 7500]
     as "at a cap of one each new child pushes the one before off the caster before its first tick: only the last child's ticks come, the others' cancelled with their nodes"
 }
 
@@ -1095,7 +1109,12 @@ pub fn each_stack_of_a_child_that_holds_an_open_proxy_keeps_one_tick_timer_and_t
         spell4_id: child_spell4_id,
         base: child_spell4_id,
       ),
-      stack: lasting.Stack(group_id: 1916, cap: 100),
+      stack: lasting.Stack(
+        group_id: 1916,
+        cap: 100,
+        kind: lasting.PerCaster,
+        priority: 100,
+      ),
     )
   let plans =
     support.plans_of([
@@ -1567,6 +1586,7 @@ pub fn the_last_tick_of_a_field_asks_while_its_node_end_is_due_and_the_node_wait
       rolls: [],
       poses: dict.new(),
       units: dict.new(),
+      heal_rolls: [],
       found_by: Some(found),
     )
   assert support.cast_lines(frames: support.writes(effects: answered))
@@ -1621,6 +1641,7 @@ pub fn an_answer_for_a_row_that_was_dropped_or_armed_again_starts_nothing_test()
       rolls: [],
       poses: dict.new(),
       units: dict.new(),
+      heal_rolls: [],
       found_by: Some(fn(_) { [21, 22] }),
     )
   }
@@ -1931,6 +1952,7 @@ pub fn a_late_timer_asks_once_for_each_due_tick_of_an_area_proxy_with_its_own_ti
       rolls: [],
       poses: dict.new(),
       units: dict.new(),
+      heal_rolls: [],
       found_by: Some(found_in(script: [#(1, [21]), #(2, [22, 23])])),
     )
   assert list.map(support.started_in(effects: answered), fn(start) {
@@ -2002,12 +2024,15 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
         controls: [
           strike_tell.ControlLanded(
             tell: strike_tell.ControlTell(
+              keeps_full_length: False,
               effect_id: snare.effect_id.value,
               instance_id: asked.cast_id,
               row: snare.row,
               throw: None,
             ),
-            ends_at_ms: at_ms + snare.row.delay_ms + snare_duration_ms,
+            ends_at_ms: lasts.EndsAtMs(
+              ms: at_ms + snare.row.delay_ms + snare_duration_ms,
+            ),
             interrupted: None,
           ),
         ],
@@ -2074,11 +2099,8 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
     list.flat_map(steps, fn(step) {
       support.removed_targets(support.writes(effects: step.1))
     })
-  let cast_and_unit = fn(child: #(Int, spell_started.SpellStarted)) {
-    #({ child.1 }.cast_id, [{ child.1 }.primary_target_unit_id])
-  }
-  assert removed == list.map(list.take(children, 14), cast_and_unit)
-    as "stack group 1771 holds one snare of a caster on a unit: each child takes the snare the same caster's last child gave that unit off it (0x811), so the units found twice in a row lose the oldest each tick and the last tick's children keep theirs"
+  assert removed == []
+    as "stack group 1771's one snare of a caster on a creature is held by the creature's ledger, which tells the caster a push-off (`cast.pushed_off`): no creature answers in this run, so the caster takes no snare off by itself"
   Nil
 }
 
@@ -2105,7 +2127,12 @@ pub fn augmented_blade_on_stacks_every_second_after_a_second_and_off_starts_the_
     ])
   let caster = support.caster()
   let checked = fn(state, caster, at) {
-    cast.persisted(cast: state, caster:, now: support.at(ms: at))
+    cast.persisted(
+      cast: state,
+      caster:,
+      now: support.at(ms: at),
+      place_of: fn(_) { Error(Nil) },
+    )
   }
   let #(on_state, on_effects) =
     support.press_as(

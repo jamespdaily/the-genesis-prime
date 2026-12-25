@@ -27,6 +27,7 @@
 ////
 ////   ```
 ////   go ─▶ damage.partial(formula, caster's stats and vitals at the go)
+////         (a creature caster: damage.creature_partial(formula, creature, scaling, multiplier))
 ////      ─▶ Tell(Blow(damage: ByTarget(partial))) to the struck unit's owner
 ////      ─▶ the owner's apply, on the target's vitals now
 ////      ─▶ damage.finish(partial, the vitals as the fold holds them when this blow lands)
@@ -104,6 +105,7 @@ import genesis_prime/shared/unit/unit_properties
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 
 /// One damage effect as the caster worked it out: the Spell4Effects row, the
 /// damage type, the damage before any critical hit, the effect's delay (the client
@@ -320,6 +322,48 @@ pub fn rolls_of(bytes bytes: BitArray) -> Result(Rolls, Nil) {
         glance: random.fraction(glance),
       ))
     _ -> Error(Nil)
+  }
+}
+
+/// A heal after its critical roll: whether it is critical and its amount.
+pub type HealRoll {
+  HealRoll(critical: Bool, amount: Int)
+}
+
+/// A heal of `amount` after its critical roll: critical when `roll` is below the healer's
+/// `critical.chance`, its amount then `amount` x `critical.severity` rounded (half away from
+/// zero), taken before the heal multipliers and the split of the vitals. A heal that took no
+/// roll (`None`) is plain. The chance is the healer's own, with no critical deflect taken off
+/// (text 449462 is the deflect's; the heal has no struck unit whose deflect applies, a
+/// server's choice). The chance is the client's critical chance (text 449461, GameFormula
+/// 1231, UnitProperty2 102 and 34) and the severity its critical severity (text 449466,
+/// GameFormula 1232, UnitProperty2 127 and 47), both from `rating.critical_of`; that a heal
+/// rolls them is the server's choice (the client's heal path is not traced:
+/// RaiseDamageOrHealingDone 0x140429630 reads a critical result, not its roll).
+pub fn heal_rolled(
+  roll roll: Option(Float),
+  critical critical: rating.Critical,
+  amount amount: Int,
+) -> HealRoll {
+  case roll {
+    Some(roll) if roll <. critical.chance ->
+      HealRoll(
+        critical: True,
+        amount: float.round(int.to_float(amount) *. critical.severity),
+      )
+    _ -> HealRoll(critical: False, amount:)
+  }
+}
+
+/// The next critical roll of a list of heal rolls, and those left: none when the list is
+/// empty. The go and the tick of the caster's own heals take their rolls this way
+/// (`cast_heal.heal_rolls_needed`).
+pub fn heal_roll_taken(
+  rolls rolls: List(Float),
+) -> #(Option(Float), List(Float)) {
+  case rolls {
+    [roll, ..rest] -> #(Some(roll), rest)
+    [] -> #(None, [])
   }
 }
 

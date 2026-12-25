@@ -87,10 +87,10 @@ fn amounts_told(
     list.flat_map(support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellCreature(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellCreature(
             payload: map_message.Strike(tell:),
             ..,
-          )),
+          ))),
           ..,
         )) -> list.map(tell.offence.blows, fn(blow) { blow.damage })
         OwnEffect(_)

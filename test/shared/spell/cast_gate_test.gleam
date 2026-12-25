@@ -700,6 +700,7 @@ fn passed_with(
         spell_plan.RemoveEffect(remove: row) -> row.effect_id.value
         spell_plan.HealEffect(heal: row) -> row.effect_id.value
         spell_plan.ProxyEffect(..)
+        | spell_plan.ReturnProxyEffect(..)
         | spell_plan.GainEffect(..)
         | spell_plan.ModifierEffect(..)
         | spell_plan.ForcedMoveEffect(..)
@@ -845,6 +846,7 @@ fn rolls_taken(
         cast_gate.checked(prerequisite: gate, subject:, rolls:)
       },
       rolls: left,
+      heal_rolls: [],
       now_ms: 1000,
     )
   #(
@@ -922,6 +924,7 @@ fn ally_answered(effect_ids effect_ids: List(Int)) -> List(cast_state.Struck) {
               health: 100,
               overheal: 21,
             ),
+            critical: False,
           )
         }),
       ),
@@ -1153,6 +1156,7 @@ pub fn a_periodic_proxy_aimed_at_the_area_is_armed_though_the_round_struck_nobod
         kinds: [spell_plan.ProxyEffect(proxy:)],
       ),
       phase: 0,
+      primary_target: 21,
       struck:,
       spent: None,
     )

@@ -58,6 +58,7 @@ import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look.{type Disguise, Disguise}
 import genesis_prime/shared/item/worn_visual.{WornVisual}
@@ -212,7 +213,12 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     channel: None,
     effects: [],
     groups: [],
-    stack: lasting.Stack(group_id: 0, cap: 0),
+    stack: lasting.Stack(
+      group_id: 0,
+      cap: 0,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ),
     cooldown_groups: [],
     dropped_controls: [],
     stealth_change: spell_plan.EndsStealthAtEachGo,
@@ -539,6 +545,7 @@ pub fn standing_spell(spell4_id spell4_id: Int) -> Spell {
       condition: spell_plan.Always,
       tag: spend.always,
       armor: None,
+      factor: None,
     ),
   ])
 }
@@ -603,6 +610,12 @@ pub fn attack_of(
   class_attack.chosen(attacks: attacks_of(class_id:), weapon:)
 }
 
+/// The player 7 of `caster` with the stats of a level-1 Novice: Assault Rating 203.0625 and
+/// Support Rating 55.6875.
+pub fn novice_caster() -> Caster {
+  cast_state.Caster(..caster(), stats: attacker_support.novice())
+}
+
 /// The player 7 with the abilities above and its weapon, standing at the live character's place, holding `full_slot_1`.
 pub fn caster() -> Caster {
   let place = place_support.live_character_place()
@@ -611,6 +624,7 @@ pub fn caster() -> Caster {
     place:,
     abilities: abilities(),
     book: list.append(abilities(), [Spell4BaseId(52_215), Spell4BaseId(20_685)]),
+    locked: [],
     surge_spell: Spell4Id(47_439),
     weapon: Some(Item2Id(81_351)),
     attack: Some(attack_of(class_id: 1, weapon: Some(Item2Id(81_351)))),
@@ -623,6 +637,7 @@ pub fn caster() -> Caster {
     pvp_flagged: False,
     group_id: 0,
     dead: False,
+    held: [],
     resources: class_resource_support.new(resource: full_slot_1()),
     in_combat: False,
     life_vitals: dict.new(),
@@ -630,9 +645,11 @@ pub fn caster() -> Caster {
     stats: attacker_support.fresh(),
     vitals: damage.Vitals(health: 0, max_health: 0, shield: 0, max_shield: 0),
     heal_scaling: heal_split.unscaled,
+    critical: rating.Critical(chance: 0.0, severity: 1.5),
     schematics: set.new(),
     quests: quest_support.view_of(rows: []),
     player: prerequisite.Player(
+      open_sets: [],
       race_id: 1,
       class_id: 1,
       level: 1,
@@ -655,6 +672,8 @@ pub fn caster() -> Caster {
       achievements: None,
       materials: [],
       generic_unlocks: None,
+      amps: None,
+      entitlements: None,
     ),
     bind_held: True,
     state_flags: 0,
@@ -692,8 +711,8 @@ pub fn recall_item_plans() -> Plans {
 /// The bag index of the House item in `house_item_caster`: right after the Recall Ability item.
 pub const house_item_bag_index = 22
 
-/// The caster of a residence owner: `recall_item_caster` with the House item (Spell4Base
-/// 22919) at the bag index `house_item_bag_index`.
+/// A caster whose bag holds both items every character holds: `recall_item_caster` with the
+/// House item (Spell4Base 22919) at the bag index `house_item_bag_index`.
 pub fn house_item_caster() -> Caster {
   let caster = recall_item_caster()
   cast_state.Caster(
@@ -974,6 +993,16 @@ pub fn despawns(effects effects: List(Effect)) -> List(Effect) {
   list.filter(effects, fn(effect) {
     case effect {
       cast_state.CreatureDespawns(..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The removals of the unit a player used that the effects tell the map, in order.
+pub fn used_unit_despawns(effects effects: List(Effect)) -> List(Effect) {
+  list.filter(effects, fn(effect) {
+    case effect {
+      cast_state.UsedUnitDespawns(..) -> True
       _ -> False
     }
   })
@@ -1293,6 +1322,7 @@ pub fn a_creature_as(
     held:,
     unit_states: [],
     withheld: None,
+    barred: False,
   )
 }
 
@@ -1375,6 +1405,31 @@ pub fn press_as(
   let #(state, effects) =
     pressed_raw_in(plans:, state:, caster:, bag_index: bag, target: 0, at: ms)
   answered_as(caster:, state:, effects:, at: ms, struck: [], rolls: [])
+}
+
+/// The same, each go taking these critical rolls for its heal rows, in row order.
+pub fn press_rolling(
+  plans plans: Plans,
+  state state: State,
+  caster caster: Caster,
+  bag bag: Int,
+  at ms: Int,
+  heal_rolls heal_rolls: List(Float),
+) -> #(State, List(Effect)) {
+  let #(state, effects) =
+    pressed_raw_in(plans:, state:, caster:, bag_index: bag, target: 0, at: ms)
+  answered_finding(
+    caster:,
+    state:,
+    effects:,
+    at: ms,
+    struck_of: fn(_) { [] },
+    rolls: [],
+    poses: dict.new(),
+    units: dict.new(),
+    heal_rolls:,
+    found_by: None,
+  )
 }
 
 /// Prerequisite 903, type 28 comparison 1: the caster in combat.
@@ -1521,16 +1576,28 @@ pub fn pressed_counting(
   target target: Int,
   at ms: Int,
 ) -> #(State, List(Effect), Int) {
+  // The message the client sends for the ability's kind, a Ground one placed where the
+  // caster, and so the creature in sight, stands.
+  let #(message_id, body) =
+    game_client.press_message(
+      kind: case cast_press.ability_at(caster:, plans:, bag_index:) {
+        Ok(spell) -> spell.targeting.kind
+        Error(Nil) -> target_mechanic.Caster
+      },
+      client_cast_id: 9,
+      bag_index:,
+      target:,
+      point: #(
+        start_place.x(caster.place),
+        start_place.y(caster.place),
+        start_place.z(caster.place),
+      ),
+    )
   let assert Ok(taken) =
     cast.take(
       target_of: creature_in_sight,
       cast: state,
-      asked: intent_support.pressed(body: press_body(
-        client_cast_id: 9,
-        bag_index:,
-        target:,
-        press: 1,
-      )),
+      asked: intent_support.cast(message_id:, body:),
       caster:,
       plans:,
       now: at(ms:),
@@ -1782,7 +1849,18 @@ pub fn fired_raw_as(
   timer timer: TimerId,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  cast.timer_fired(cast: state, timer:, caster:, now: at(ms:))
+  fired_raw_rolling(caster:, state:, timer:, at: ms, heal_rolls: [])
+}
+
+/// The same, the timer taking these critical rolls for the heal ticks due with it.
+pub fn fired_raw_rolling(
+  caster caster: Caster,
+  state state: State,
+  timer timer: TimerId,
+  at ms: Int,
+  heal_rolls heal_rolls: List(Float),
+) -> #(State, List(Effect)) {
+  cast.timer_fired(cast: state, timer:, caster:, now: at(ms:), heal_rolls:)
   |> then_procs(caster:, at: ms)
 }
 
@@ -1869,7 +1947,89 @@ pub fn went_of_spell(
     indexes: dict.new(),
     units: dict.new(),
     rolls: [],
+    heal_rolls: [],
     gates_passed: dict.new(),
+    node_left_out: dict.new(),
+    stack_lodged: [],
+    fired:,
+  )
+}
+
+/// A press at the bag index, its one go answered at `ms` for a round that struck these units, with
+/// the strike round's account of the creatures whose node it left out (`node_left_out`) and of
+/// those whose ledger it may hold the cast in (`stack_lodged`): the cast id, the press's effects
+/// and the go's.
+pub fn pressed_stacked_in(
+  plans plans: Plans,
+  state state: State,
+  bag_index bag_index: Int,
+  struck struck: List(cast_state.Struck),
+  node_left_out node_left_out: dict.Dict(Int, strike_tell.NodeLeftOut),
+  stack_lodged stack_lodged: List(#(Int, Int)),
+  at ms: Int,
+) -> #(State, Int, List(Effect), List(Effect)) {
+  let #(state, pressed) =
+    pressed_raw_in(
+      plans:,
+      state:,
+      caster: caster(),
+      bag_index:,
+      target: 0,
+      at: ms,
+    )
+  let assert [asked, ..] =
+    list.filter_map(pressed, fn(effect) {
+      case effect {
+        cast_state.Strike(asked:) -> Ok(asked)
+        _ -> Error(Nil)
+      }
+    })
+    as "the press asks for its go"
+  let #(state, went) =
+    went_stacked(
+      cast: state,
+      cast_id: asked.cast_id,
+      phase: asked.phase,
+      fired: asked.fired,
+      spell: Error(Nil),
+      struck:,
+      node_left_out:,
+      stack_lodged:,
+      at: ms,
+    )
+  #(state, asked.cast_id, pressed, went)
+}
+
+/// A go of the cast `cast_id` at `ms` for a round that struck these units, with the strike
+/// round's account of the creatures whose node it left out and of those whose ledger may hold
+/// the cast, as `cast.went` takes them.
+pub fn went_stacked(
+  cast cast: State,
+  cast_id cast_id: Int,
+  phase phase: Int,
+  fired fired: Bool,
+  spell spell: Result(Spell, Nil),
+  struck struck: List(cast_state.Struck),
+  node_left_out node_left_out: dict.Dict(Int, strike_tell.NodeLeftOut),
+  stack_lodged stack_lodged: List(#(Int, Int)),
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  cast.went(
+    cast:,
+    caster: caster(),
+    now: at(ms:),
+    cast_id:,
+    phase:,
+    spell:,
+    struck:,
+    poses: dict.new(),
+    indexes: dict.new(),
+    units: dict.new(),
+    rolls: [],
+    heal_rolls: [],
+    gates_passed: dict.new(),
+    node_left_out:,
+    stack_lodged:,
     fired:,
   )
 }
@@ -1973,6 +2133,7 @@ pub fn answered_known(
     rolls:,
     poses:,
     units:,
+    heal_rolls: [],
     found_by: None,
   )
 }
@@ -1992,6 +2153,7 @@ pub fn answered_finding(
   rolls rolls: List(Int),
   poses poses: dict.Dict(Int, Pose),
   units units: dict.Dict(Int, prerequisite.FirstUnit),
+  heal_rolls heal_rolls: List(Float),
   found_by found_by: Option(fn(cast_state.ProxyTickAsked) -> List(Int)),
 ) -> #(State, List(Effect)) {
   list.fold(effects, #(state, []), fn(so_far, effect) {
@@ -2021,6 +2183,7 @@ pub fn answered_finding(
                 rolls:,
                 poses:,
                 units:,
+                heal_rolls:,
                 found_by:,
               )
             #(state, list.append(done, more))
@@ -2041,7 +2204,10 @@ pub fn answered_finding(
             indexes: dict.new(),
             units:,
             rolls:,
+            heal_rolls:,
             gates_passed: dict.new(),
+            node_left_out: dict.new(),
+            stack_lodged: [],
             fired: asked.fired,
           )
           |> then_procs_known(caster:, at: ms, poses:, units:, drawn: None)
@@ -2055,6 +2221,7 @@ pub fn answered_finding(
             rolls:,
             poses:,
             units:,
+            heal_rolls:,
             found_by:,
           )
         #(state, list.append(done, more))
@@ -2556,7 +2723,13 @@ fn run_pending(
       step: fn(caster, state, due, timer) {
         let caster = before(due, caster)
         let #(state, raw) =
-          cast.timer_fired(cast: state, timer:, caster:, now: at(ms: due))
+          cast.timer_fired(
+            cast: state,
+            timer:,
+            caster:,
+            now: at(ms: due),
+            heal_rolls: [],
+          )
         let spends = spends_pending(state:)
         let #(state, raw) = then_procs(step: #(state, raw), caster:, at: due)
         let #(state, answered) = case leaves_open(due) {
@@ -2571,6 +2744,7 @@ fn run_pending(
               rolls: [],
               poses:,
               units:,
+              heal_rolls: [],
               found_by:,
             )
         }
@@ -2730,6 +2904,7 @@ pub fn falling_row() -> spell_plan.PropertyModifier {
     condition: Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }
 
@@ -2784,6 +2959,7 @@ pub fn interrupt_armor_row(
     condition: spell_plan.Always,
     tag: spend.always,
     armor: Some(spell_plan.InterruptArmor(points:, takes_back:, aim:)),
+    factor: None,
   )
 }
 
@@ -2912,7 +3088,7 @@ pub fn casts_holding_only_a_node(
           life: lasting.EndsAt(ms: 4000),
           effects:,
           armed_ms: 1000,
-          held_until_ms: Some(4000),
+          held_until_ms: Some(lasts.EndsAtMs(ms: 4000)),
           struck: None,
         ),
       ),
@@ -3028,14 +3204,32 @@ pub fn heal_result(
   kind kind: damage_type.DamageType,
   overkill overkill: Int,
 ) -> spell_effect_result.SpellEffectResult {
+  heal_result_as(amount:, kind:, overkill:, combat_result: combat_result.Hit)
+}
+
+/// The same for a heal that rolled a critical: the result is Critical (1).
+pub fn critical_heal_result(
+  amount amount: Int,
+  kind kind: damage_type.DamageType,
+  overkill overkill: Int,
+) -> spell_effect_result.SpellEffectResult {
+  heal_result_as(
+    amount:,
+    kind:,
+    overkill:,
+    combat_result: combat_result.Critical,
+  )
+}
+
+fn heal_result_as(
+  amount amount: Int,
+  kind kind: damage_type.DamageType,
+  overkill overkill: Int,
+  combat_result combat_result: combat_result.CombatResult,
+) -> spell_effect_result.SpellEffectResult {
   spell_effect_result.Damage(spell_effect_damage.SpellEffectDamage(
     description: SpellDamageDescription(
-      ..landed_damage(
-        amount:,
-        killed: 0,
-        combat_result: combat_result.Hit,
-        damage_type: kind,
-      ),
+      ..landed_damage(amount:, killed: 0, combat_result:, damage_type: kind),
       overkill:,
     ),
   ))
@@ -3484,6 +3678,7 @@ pub fn usable_spawn_at(
     held: [],
     unit_states: [],
     withheld: None,
+    barred: False,
   )
 }
 
@@ -3590,7 +3785,12 @@ pub fn armor_spell(
       kinds: list.map(rows, spell_plan.ModifierEffect),
     ),
     outlives_caster: True,
-    stack: lasting.Stack(group_id: 387, cap: 1),
+    stack: lasting.Stack(
+      group_id: 387,
+      cap: 1,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ),
   )
 }
 
@@ -3637,6 +3837,7 @@ pub fn armor_absorb_row(
     condition: spell_plan.Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }
 
@@ -3667,5 +3868,6 @@ pub fn armor_modifier_row(
     condition: spell_plan.Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }

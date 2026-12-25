@@ -16,6 +16,7 @@
 //// connection test.
 
 import character/world_entry_support
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/barrier
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
@@ -23,6 +24,7 @@ import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Breaks, Ends, Log, ToUnit,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/action_set
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_charges_changed
 import genesis_prime/data/message/item_count_changed
@@ -37,7 +39,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
-import genesis_prime/shared/unit/copy.{ItemsChanged, ItemsKind}
+import genesis_prime/shared/unit/copy.{BarsChanged, ItemsChanged, ItemsKind}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/player/copies.{type Copies, Applied, Stale}
 import gleam/dict.{type Dict}
@@ -48,7 +50,9 @@ import gleam/result
 import gleam/set
 import qcheck
 import shared/item/item_charge_support as support_items
+import support/character_tables
 import support/facts_support
+import support/fixture_tables
 import tools/owned_test
 
 const single_guid = 4_000_001
@@ -172,6 +176,8 @@ fn shown_after(
         Shown(count: item.stack_count, charges: item.charges),
       )
     }
+    // The set an unlock item opened: no item changes.
+    0x019D -> client
     other ->
       panic as {
         "a frame of the scene is no inventory frame: " <> int.to_string(other)
@@ -220,6 +226,7 @@ fn press(scene scene: Scene, guid guid: Int) -> Result(Scene, Nil) {
           unit:,
           to_character: list.append(scene.to_character, [
             character_message.Spend(
+              open_sets: [],
               from: scene.address,
               ref:,
               item_guid: guid,
@@ -406,6 +413,7 @@ fn changed_by_the_character(
           answered: scene.character.spend_answered,
           schematics: scene.character.schematics,
           generic_unlocks: set.from_list(scene.character.generic_unlocks),
+          offered: set.new(),
         ),
         before:,
       ),
@@ -448,6 +456,7 @@ fn unit_takes(
       |> written(
         frames: list.flat_map(corrections, fn(correction) {
           item_charge.trued(
+            tables: character_tables.shared(),
             predicted: correction.predicted,
             held: correction.held,
             now_unix_ms: 0,
@@ -656,6 +665,7 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
     && predicted.to_character
     == [
       character_message.Spend(
+        open_sets: [],
         from: stack_scene.address,
         ref: 1,
         item_guid: stack_guid,
@@ -769,4 +779,96 @@ pub fn the_units_items_equal_the_characters_after_every_spend_and_copy_is_answer
       assert end.unit.unconfirmed == []
     },
   )
+}
+
+// ---- 3. an unlock item ----
+
+const unlock_guid = 4_000_003
+
+/// The one copy of Item2 41263, which opens action set 1.
+fn unlock_item() -> HeldItem {
+  support_items.held(
+    guid: unlock_guid,
+    item2: 41_263,
+    location: 1,
+    bag_index: 2,
+    count: 1,
+    charges: 1,
+  )
+}
+
+/// The press of the unlock item, whose `Spend` carries set 1 as the cast's press does.
+fn the_unlock_press(scene scene: Scene) -> Scene {
+  let pressed = the_press(scene:, guid: unlock_guid)
+  Scene(
+    ..pressed,
+    to_character: list.map(pressed.to_character, fn(message) {
+      case message {
+        character_message.Spend(..) ->
+          character_message.Spend(..message, open_sets: [1])
+        _ -> message
+      }
+    }),
+  )
+}
+
+/// The `BarsChanged` copies on their way to the unit, as the sets the bars hold open and the
+/// frames before them.
+fn bar_copies(scene scene: Scene) -> List(#(List(Int), List(Frame))) {
+  list.filter_map(scene.to_unit, fn(message) {
+    case message {
+      unit_message.Copy(change: BarsChanged(bars:), before:, ..) ->
+        Ok(#(bars.open_sets, before))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn asked_to_open(scene scene: Scene) -> List(Int) {
+  let assert Some(#(store.Items(DeleteItem(open_sets:, ..)), _)) = scene.asked
+    as "the last charge asks the store to delete the item"
+  open_sets
+}
+
+pub fn an_unlock_spend_opens_the_set_once_the_store_answers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let start = scene(tables: fixture_tables.shared(), items: [unlock_item()])
+  let asked = the_unlock_press(scene: start) |> deliver_spend
+  assert asked_to_open(scene: asked) == [1]
+    as "one store request spends the item and opens the set"
+  assert bar_copies(scene: asked) == []
+    && limited_action_set.open_sets(saved: asked.character.action_sets) == [0]
+    as "nothing opens before the store answers"
+  let answered = answer(scene: asked, how: Writes)
+  assert limited_action_set.open_sets(saved: answered.character.action_sets)
+    == [0, 1]
+  let assert [#(open_sets, [frame])] = bar_copies(scene: answered)
+    as "one copy of the bars, after one frame"
+  assert open_sets == [0, 1] as "the copy tells the unit both sets are open"
+  assert frame.message_id == action_set.message_id
+  let assert Ok(sent) = action_set.decode(frame.body) as "the 0x19d decodes"
+  assert #(sent.action_set_index, sent.unlocked, sent.result) == #(1, 1, 1)
+    as "opcode.0x19d.set_value: set 1, unlocked, ok"
+  let ended = drained(scene: answered)
+  assert ended.unit.bars.open_sets == [0, 1]
+  assert ended.written == [0x0148, action_set.message_id]
+    as "the item's removal at the press, then the opened set"
+  assert ended.store == [] && all_agree(scene: ended)
+}
+
+pub fn a_refused_unlock_spend_opens_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let start = scene(tables: fixture_tables.shared(), items: [unlock_item()])
+  let asked = the_unlock_press(scene: start) |> deliver_spend
+  assert asked_to_open(scene: asked) == [1]
+    as "the request the store refuses is the one that would open the set"
+  let answered = answer(scene: asked, how: Refuses)
+  assert limited_action_set.open_sets(saved: answered.character.action_sets)
+    == [0]
+    && bar_copies(scene: answered) == []
+    as "a refused write opens nothing"
+  let ended = drained(scene: answered)
+  assert !list.contains(ended.written, action_set.message_id) as "no 0x19d"
+  assert ended.store == [unlock_item()] && all_agree(scene: ended)
+    as "the item is kept, and the client shows it again"
 }

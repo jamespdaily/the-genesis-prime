@@ -49,6 +49,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/cast_refusal
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_info
 import genesis_prime/shared/spell/telegraph_entries.{type Opening}
@@ -144,12 +145,18 @@ pub fn states_logged(
     let #(cast, effects) = so_far
     let #(landed, unit_id) = entry
     let state = landed.tell.row.state
-    let #(cast, _, start) =
-      cast_state.armed(
-        cast:,
-        due: StateEnd(spell4_id:, unit_id:, state:),
-        after_ms: int.max(0, landed.ends_at_ms - now_ms),
-      )
+    let #(cast, start) = case landed.ends_at_ms {
+      lasts.EndsAtMs(ms:) -> {
+        let #(cast, _, start) =
+          cast_state.armed(
+            cast:,
+            due: StateEnd(spell4_id:, unit_id:, state:),
+            after_ms: int.max(0, ms - now_ms),
+          )
+        #(cast, [start])
+      }
+      lasts.EndsUntilRemoved -> #(cast, [])
+    }
     #(
       cast,
       list.flatten([
@@ -178,7 +185,7 @@ pub fn states_logged(
           ]
           None -> []
         },
-        [start],
+        start,
       ]),
     )
   })
@@ -229,21 +236,25 @@ pub fn control_logged(
       spell4_id:,
       state:,
       removed:,
+      armor_hit: 0,
+      result: crowd_control_result.Ok,
     ),
     kind: combat_log_options.cc_state,
     unit_id: caster_unit_id,
   )
 }
 
-/// 0x247 of type 1: the state set on the unit by the caster's spell, or ended. The
-/// Interrupt Armor it hit is 0 and its result Ok: a creature takes a state only with no
-/// armor, and no diminishing returns apply (`opcode.0x247.cc_state`).
+/// 0x247 of type 1: the state set on the unit by the caster's spell, or ended, or kept off
+/// it by its Interrupt Armor, with the armor the state hit and the result. No diminishing
+/// returns apply (`opcode.0x247.cc_state`).
 pub fn control_logged_frame(
   caster_unit_id caster_unit_id: Int,
   unit_id unit_id: Int,
   spell4_id spell4_id: Spell4Id,
   state state: CrowdControlState,
   removed removed: Bool,
+  armor_hit armor_hit: Int,
+  result result: crowd_control_result.CrowdControlResult,
 ) -> Frame {
   let body =
     bit_stream.must(
@@ -254,8 +265,8 @@ pub fn control_logged_frame(
             True -> 1
             False -> 0
           },
-          interrupt_armor_hit: 0,
-          result: crowd_control_result.Ok,
+          interrupt_armor_hit: armor_hit,
+          result:,
           diminishing_returns_id: 0,
           caster_unit_id:,
           target_unit_id: unit_id,
@@ -355,6 +366,8 @@ pub fn armor_logged_frame(
 /// decode's safe values (`opcode.0x7ff.own_cast`, `opcode.0x7ff.activate`). The activate
 /// bit is set only for the creature's own activate cast, never for an item's cast at a
 /// creature (`opcode.0x7ff.activate`: only `CastActivateSpell` sets it).
+/// `place` is where the cast is: the caster's, or the point it was placed at with the
+/// caster's yaw.
 pub fn started_message(
   id id: Int,
   spell spell: Spell,
@@ -362,6 +375,7 @@ pub fn started_message(
   parent parent: Option(Spell4Id),
   primary_target primary_target: Int,
   caster caster: Caster,
+  place place: Place,
   activating activating: Bool,
   caster_item_level caster_item_level: Int,
 ) -> SpellStarted {
@@ -376,8 +390,8 @@ pub fn started_message(
     caster_unit_id: caster.unit_id,
     caster_item_level:,
     primary_target_unit_id: primary_target,
-    position: telegraph_entries.position_of(place: caster.place),
-    yaw: cast_state.yaw_of(place: caster.place),
+    position: telegraph_entries.position_of(place:),
+    yaw: cast_state.yaw_of(place:),
     initial_positions: [],
     telegraph_positions: [],
     own_cast: 1,
@@ -392,6 +406,8 @@ pub fn started_message(
 /// target flags 0 (`opcode.0x7f4.target_info`), each with the damage that landed, no
 /// position and no missile (`opcode.0x7f4`, `spell.empty_lists`). A deflected unit has
 /// no info: the 0x7fb shows it.
+/// The destination is the cast's place, a placed cast's point: a guess of this project. The
+/// client's ApplySpellGo (`0x14053e5a0`) keeps it with the cast; what reads it is not traced.
 pub fn go_message(
   cast_id cast_id: Int,
   phase phase: Int,
@@ -569,14 +585,27 @@ pub fn creature_started(
 }
 
 /// 0x7f4 for the go of a creature's cast with the phase `phase`, with the units its round
-/// struck (none for a go that strikes no one), as a player's go is written (`go_message`).
+/// struck (none for a go that strikes no one), as a player's go is written (`go_message`), each unit's states listed with the instance ids their tells gave.
 pub fn creature_went(
   cast_id cast_id: Int,
   phase phase: Int,
   place place: Place,
   struck struck: List(Struck),
 ) -> SpellGo {
-  go_message(cast_id:, phase:, place:, struck:, listed: [])
+  let listed =
+    list.filter_map(struck, fn(one) {
+      case one {
+        Hit(unit_id:, controls:, ..) | Immune(unit_id:, controls:, ..) ->
+          Ok(#(
+            unit_id,
+            list.map(controls, fn(control) {
+              cast_state.listed_by_control(tell: control.tell)
+            }),
+          ))
+        Deflected(..) -> Error(Nil)
+      }
+    })
+  go_message(cast_id:, phase:, place:, struck:, listed:)
 }
 
 /// 0x7f4 for the one go, phase 0, of a creature's cast that applies effects to one unit, as the
@@ -719,7 +748,7 @@ pub fn stack_removed_frame(removed removed: SpellStackRemoved) -> Frame {
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     NoClientCastId ->
-      "0x009A, 0x0097 or 0x009D names the client's cast id 0, which its counter never gives"
+      "0x009A, 0x009B, 0x0097 or 0x009D names the client's cast id 0, which its counter never gives"
     UnknownRecallAction(action:) ->
       "0x0831 holds the action "
       <> int.to_string(action)
@@ -757,7 +786,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
 }
 
 /// One struck unit's info in a go: its place in the list, target flags 0
-/// (`opcode.0x7f4.target_info`), the combat result of the strike, and an effect
+/// (`opcode.0x7f4.target_info`), the combat result of the strike (Critical when a blow or a
+/// listed heal is a critical, a server's choice for the heal), and an effect
 /// info for each landed blow with its damage description and delay. The instance
 /// count and the effects' instance ids number from 1 (kept by the client, no reader
 /// traced), except a crowd-control state's, which is the id its tell gave
@@ -781,7 +811,16 @@ fn struck_target(
     index:,
     unit_id:,
     instance_count: 1,
-    combat_result: case list.any(descriptions, hit.is_critical) {
+    combat_result: case
+      list.any(descriptions, hit.is_critical)
+      || list.any(listed, fn(effect) {
+        case effect.damage {
+          Some(description) ->
+            description.combat_result == combat_result.Critical
+          None -> False
+        }
+      })
+    {
       True -> combat_result.Critical
       False -> combat_result.Hit
     },

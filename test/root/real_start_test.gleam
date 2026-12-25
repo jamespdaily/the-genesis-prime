@@ -19,12 +19,13 @@
 ////   (`root/unreached_report`) is tested on its own.
 //// A node needs the client's tables, so the tests that play it skip where
 //// `GENESIS_NO_CLIENT=1` (a fork's CI).
-//// The boot test, which takes most of a minute, is tagged `real_start`: `./check`
-//// runs it in a part of its own beside the other tests.
+//// The tests that start a node are tagged `real_process`: `./check` runs them in
+//// a part of their own beside the other tests.
 
 import data/world/terrain_support
 import genesis_prime
 import genesis_prime/data/ascii
+import genesis_prime/data/client_folder
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -68,7 +69,6 @@ import support/world_support
 import support/world_watch_support
 import tools/import_world_data
 import tools/owned_test
-import tools/table_folder
 import unitest
 
 /// The spawns the tutorial's opening needs and a migrated database does not hold: the
@@ -142,7 +142,7 @@ fn with_node(
       #("PGDATABASE", database),
       #("GENESIS_TABLE_DIR", tables),
       #("GENESIS_TERRAIN_DIR", terrain),
-      #("GENESIS_CLIENT_FILES_DIR", table_folder.client_files_path()),
+      #("GENESIS_CLIENT_FILES_DIR", client_folder.client_files_path()),
       #("GENESIS_GAME_ADDRESS", "127.0.0.1"),
       #("GENESIS_REALM_NAME", "Boot"),
       ..environment
@@ -246,7 +246,7 @@ fn counts_of(report: Report) -> Result(List(Counted), Nil) {
 // Whole server: the real server boots in its own node and a bot plays the opening, which only a real node shows
 pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_start")
+  use <- unitest.tag("real_process")
   use <- unitest.guard(client_tables.present())
   use node <- with_node(
     tables: client_tables.folder(),
@@ -301,6 +301,7 @@ pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
 // Whole server: a real node started on a folder with no tables ends with status 1 before its ready line, and its report names the first table file
 pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use <- unitest.tag("registry")
   use empty <- recording_support.in_folder
   use node <- with_node(
@@ -330,7 +331,7 @@ pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil
 /// no say.
 pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_start")
+  use <- unitest.tag("real_process")
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
   use node <- with_node(

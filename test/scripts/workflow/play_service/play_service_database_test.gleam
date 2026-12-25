@@ -10,6 +10,7 @@ import gleam/option.{None, Some}
 import gleam/string
 import scripts/workflow/play_service/play_service_support.{type Scene, Answer} as support
 import tools/owned_test
+import unitest
 
 const server = support.server_container
 
@@ -43,6 +44,7 @@ type Stop {
 
 pub fn database_sh_stop_writes_the_hold_first_then_stops_the_database_with_the_sixty_second_wait_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     Stop("the database runs", "running", "exited", "stopped", [
       "podman stop --time 60 " <> database,
@@ -108,6 +110,7 @@ type Refusal {
 
 pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let database_runs = fn(scene) {
     plant_status(scene, database, "running")
     support.plant(scene:, key: support.stop(database), answer: support.quiet)
@@ -242,6 +245,7 @@ pub fn database_sh_stop_refuses_while_the_server_container_runs_and_stops_nothin
 /// leaves the other run's lock as it was, and nothing is stopped.
 pub fn database_sh_stop_refuses_a_lent_lock_whose_owner_is_not_its_parent_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   plant_status(scene, server, "exited")
   plant_status(scene, database, "running")
@@ -270,6 +274,7 @@ pub fn database_sh_stop_refuses_a_lent_lock_whose_owner_is_not_its_parent_test()
 /// caller that reads "stopped" never reads it for a database that may run.
 pub fn database_sh_stop_that_podman_cannot_finish_says_so_and_leaves_the_hold_as_it_was_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each([False, True], fn(held_before) {
     let name = case held_before {
       True -> "the hold stood before"
@@ -307,6 +312,7 @@ pub fn database_sh_stop_that_podman_cannot_finish_says_so_and_leaves_the_hold_as
 
 pub fn database_sh_start_starts_the_container_waits_for_the_database_and_leaves_the_hold_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   support.plant_environment(scene)
   support.plant_hold(scene)

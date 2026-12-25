@@ -19,8 +19,10 @@ import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/unit/life/player_life
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import support/bank_support
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import support/planted_table.{Integer}
 import unit/life/player_life_support
 
@@ -73,18 +75,14 @@ pub fn held_with(
   bag_index bag_index: Int,
   item_flags item_flags: Int,
 ) -> HeldItem {
-  HeldItem(
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2),
-    location:,
-    bag_index:,
-    stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags:,
-      expires_at_unix_ms: None,
-      refund: None,
+    stack: store.NewStack(
+      location:,
+      bag_index:,
+      stack_count: 1,
+      words: store.ItemWords(..store.plain_words, item_flags:),
     ),
   )
 }
@@ -114,7 +112,8 @@ pub fn take_at(
     life: player_life.own(life: player_life_support.alive()),
     tables:,
     wearer: equip_requirement_support.engineer(),
-    bag_slots: 0,
+    allowed: bank_support.allowed(bag_slots: 0),
+    bank: None,
     now_unix_ms:,
     asked: inventory.MoveRequested(ItemMove(
       from: item_place.ItemPlace(location: from.0, bag_index: from.1),

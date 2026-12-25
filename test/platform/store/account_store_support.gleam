@@ -20,6 +20,7 @@ import genesis_prime/platform/store/store.{
   SpendItem, SplitItem, TurnInQuest, UnlockPath, World,
 }
 import genesis_prime/platform/store/worker
+import gleam/crypto
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -27,6 +28,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import gleam/string
 import gleam/time/timestamp
 import platform/readiness_support
@@ -144,9 +146,9 @@ pub fn insert_account(
 fn game_account_id_of(login_name: String) -> guid.Guid {
   let assert Ok(game_account_id) = case login_name {
     "login-1" -> guid.from_text("01234567-89ab-cdef-0123-456789abcdef")
-    _ -> guid.from_text("76543210-89ab-cdef-0123-456789abcdef")
+    _ -> guid.from_wire(crypto.hash(crypto.Md5, <<login_name:utf8>>))
   }
-    as "the text is a GUID"
+    as "the text or the hash of 16 bytes is a GUID"
   game_account_id
 }
 
@@ -352,6 +354,7 @@ pub fn save_at_a_spot(
     quests: [],
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     daily_login: store.no_daily_login,
+    return_place: None,
   ))
 }
 
@@ -404,6 +407,7 @@ pub fn turn_in_request(
       ),
       Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
     ),
+    return_place: None,
     health: None,
     experience: 300,
     rest_experience: 0,
@@ -419,6 +423,7 @@ pub fn turn_in_request(
     account_currencies:,
     tradeskills:,
     achievements:,
+    track_points: None,
   ))
 }
 
@@ -531,6 +536,8 @@ pub fn own_request(
   let account_id = stored.account
   let character_id = stored.character_id
   case request {
+    // Its two sides name their own characters.
+    store.SwapTrade(..) -> request
     MoveItems(..) ->
       MoveItems(..request, account_id:, character_id:, session_epoch:)
     SplitItem(..) ->
@@ -561,10 +568,27 @@ pub fn own_request(
       ChangePath(..request, account_id:, character_id:, session_epoch:)
     ClaimDailyLogin(..) ->
       ClaimDailyLogin(..request, account_id:, character_id:, session_epoch:)
+    store.ClaimRewardTrack(..) ->
+      store.ClaimRewardTrack(
+        ..request,
+        account_id:,
+        character_id:,
+        session_epoch:,
+      )
     store.OpenBag(..) ->
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
     store.CraftItem(..) ->
       store.CraftItem(..request, account_id:, character_id:, session_epoch:)
+    store.ResetAmps(place_save:, ..) ->
+      store.ResetAmps(
+        ..request,
+        place_save: store.SavePlace(
+          ..place_save,
+          account_id:,
+          character_id:,
+          session_epoch:,
+        ),
+      )
   }
 }
 
@@ -952,4 +976,106 @@ pub fn bought_state(
   let assert [store.HeldCurrency(currency_type_id: 1, amount:)] = currencies
     as "the character holds credits only"
   #(amount, items)
+}
+
+/// A placement that grows no stack and makes one stack of one `item2` at the bag slot.
+pub fn one_new_stack(
+  item2 item2: Int,
+  bag_index bag_index: Int,
+) -> store.Placed {
+  store.Placed(item2_id: Item2Id(item2), grow: [], make: [
+    store.NewStack(
+      location: 1,
+      bag_index:,
+      stack_count: 1,
+      words: store.plain_words,
+    ),
+  ])
+}
+
+/// A row planted in the reward track table, or the error the database gave.
+pub fn plant_reward_track(
+  store store: Store,
+  character_id character_id: Int,
+  reward_track_id reward_track_id: Int,
+  points points: Int,
+  claimed_mask claimed_mask: Int,
+) -> Result(Nil, pog.QueryError) {
+  pog.query(
+    "insert into character_reward_track (character_id, reward_track_id, points, claimed_mask) values ($1, $2, $3, $4)",
+  )
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(reward_track_id))
+  |> pog.parameter(pog.int(points))
+  |> pog.parameter(pog.int(claimed_mask))
+  |> pog.execute(store.pool)
+  |> result.replace(Nil)
+}
+
+/// The row the character holds for a track, read straight from the table, or `Error(Nil)`.
+pub fn reward_track_row(
+  store store: Store,
+  character_id character_id: Int,
+  track track: Int,
+) -> Result(store.HeldRewardTrack, Nil) {
+  let assert Ok(returned) =
+    pog.query(
+      "select points, claimed_mask from character_reward_track where character_id = $1 and reward_track_id = $2",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(track))
+    |> pog.returning({
+      use points <- decode.field(0, decode.int)
+      use claimed_mask <- decode.field(1, decode.int)
+      decode.success(store.HeldRewardTrack(
+        reward_track_id: track,
+        points:,
+        claimed_mask:,
+      ))
+    })
+    |> pog.execute(store.pool)
+    as "the track row was read"
+  list.first(returned.rows)
+}
+
+/// The count of each stack of an Item2 the character holds, in guid order.
+pub fn stack_counts_of(
+  store store: Store,
+  character_id character_id: Int,
+  item2 item2: Int,
+) -> List(Int) {
+  let assert Ok(returned) =
+    pog.query(
+      "select stack_count from character_item where character_id = $1 and item2_id = $2 order by item_guid",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(item2))
+    |> pog.returning({
+      use stack_count <- decode.field(0, decode.int)
+      decode.success(stack_count)
+    })
+    |> pog.execute(store.pool)
+    as "the item rows were read"
+  returned.rows
+}
+
+/// The entries of the account's inventory, in entry id order, read straight from the table.
+pub fn account_items_of(
+  store store: Store,
+  account account: AccountId,
+) -> List(store.HeldAccountItem) {
+  let AccountId(account_id) = account
+  let assert Ok(returned) =
+    pog.query(
+      "select account_item_row_id, account_item_id from account_item where account_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(account_id))
+    |> pog.returning({
+      use entry_id <- decode.field(0, decode.int)
+      use account_item_id <- decode.field(1, decode.int)
+      decode.success(store.HeldAccountItem(entry_id:, account_item_id:))
+    })
+    |> pog.execute(store.pool)
+    as "the account item rows were read"
+  returned.rows
 }

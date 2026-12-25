@@ -114,11 +114,13 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
           effect_id: Spell4EffectsId(62_019),
           vital: effect_kind.Shield,
           split: Split(amount: 10, shield: 2, health: 0, overheal: 8),
+          critical: False,
         ),
         HealLanded(
           effect_id: Spell4EffectsId(62_020),
           vital: effect_kind.Health,
           split: Split(amount: 40, shield: 0, health: 1, overheal: 39),
+          critical: False,
         ),
       ]),
     )
@@ -127,11 +129,13 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
   assert list.first(rule_support.effects_of(taken))
     == Ok(
       support.map_tell(
-        connection_exchange.AskGame(exchange.TellLanding(
-          unit: support.own_address(),
-          to: map_support.address(number: 3),
-          landing: map_message.HealAnswer(answered:),
-        )),
+        connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.TellLanding(
+            from: support.own_address(),
+            to: map_support.address(number: 3),
+            landing: map_message.HealAnswer(answered:),
+          )),
+        ),
       ),
     )
     as "the answer is the first effect, before the player's own news, as a creature's is"
@@ -166,6 +170,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
               effect_id: Spell4EffectsId(62_019),
               vital: effect_kind.Health,
               split: Split(amount: 40, shield: 0, health: 0, overheal: 40),
+              critical: False,
             ),
           ]),
         ),
@@ -209,6 +214,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
                 effect_id: Spell4EffectsId(80_077),
                 vital: effect_kind.Health,
                 amount: 40,
+                critical: False,
               ),
             ],
           ),
@@ -226,6 +232,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
               effect_id: Spell4EffectsId(80_077),
               vital: effect_kind.Health,
               split: Split(amount: 40, shield: 0, health: 1, overheal: 39),
+              critical: False,
             ),
           ]),
         ),

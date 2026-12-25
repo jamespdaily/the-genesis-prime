@@ -82,6 +82,12 @@ pub type CastResult {
   TargetMustBeInCombat
   /// The value 146, the fact file's `Spell.CodeEnumCastResult.146`.
   ClientSideInteractionFail
+  /// The value 147, the fact file's `Spell.CodeEnumCastResult.stacking`.
+  StackingRefreshExistingSpell
+  /// The value 148, the fact file's `Spell.CodeEnumCastResult.stacking`.
+  StackingTargetHasMorePowerfulSpells
+  /// The value 149, the fact file's `Spell.CodeEnumCastResult.stacking`.
+  StackingCasterHasMorePowerfulSpells
   /// The value 151, the fact file's `0x1405648a0`.
   PrereqCasterCast
   /// The value 166, the fact file's `Spell.CodeEnumCastResult`.
@@ -90,6 +96,8 @@ pub type CastResult {
   WeaponSlot
   /// The value 180, the fact file's `Spell.CodeEnumCastResult`.
   SchematicAlreadyKnown
+  /// The value 181, the fact file's `0x140466b90`.
+  TradeskillTier
   /// The value 182, the fact file's `Spell.CodeEnumCastResult`.
   SpellNoCharges
   /// The value 183, the fact file's `Spell.CodeEnumCastResult`.
@@ -173,10 +181,14 @@ pub fn to_value(value: CastResult) -> Int {
     TargetCannotBeInCombat -> 108
     TargetMustBeInCombat -> 109
     ClientSideInteractionFail -> 146
+    StackingRefreshExistingSpell -> 147
+    StackingTargetHasMorePowerfulSpells -> 148
+    StackingCasterHasMorePowerfulSpells -> 149
     PrereqCasterCast -> 151
     CasterNeedsLos -> 166
     WeaponSlot -> 169
     SchematicAlreadyKnown -> 180
+    TradeskillTier -> 181
     SpellNoCharges -> 182
     TargetRangeVertical -> 183
     TargetMustBeCastersPet -> 255
@@ -241,10 +253,14 @@ pub fn from_value(number: Int) -> CastResult {
     108 -> TargetCannotBeInCombat
     109 -> TargetMustBeInCombat
     146 -> ClientSideInteractionFail
+    147 -> StackingRefreshExistingSpell
+    148 -> StackingTargetHasMorePowerfulSpells
+    149 -> StackingCasterHasMorePowerfulSpells
     151 -> PrereqCasterCast
     166 -> CasterNeedsLos
     169 -> WeaponSlot
     180 -> SchematicAlreadyKnown
+    181 -> TradeskillTier
     182 -> SpellNoCharges
     183 -> TargetRangeVertical
     255 -> TargetMustBeCastersPet

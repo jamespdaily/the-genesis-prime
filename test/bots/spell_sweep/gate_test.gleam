@@ -177,9 +177,10 @@ pub fn gate_fewer_than_six_classes_fails_test() -> Nil {
     as "the failure says that 5 of 6 classes were seated"
 }
 
-/// The committed baseline holds one line for each of the 168 abilities (28 for each of the
-/// 6 classes) with class, spell id, result and the live-sample flag, and each class has a
-/// spell the real client checks.
+/// The committed baseline holds a line for the tier-1 row of each of the class's abilities and
+/// one for each tier row bought above it, with class, spell id, result and the live-sample flag,
+/// no Spell4 id twice in a class, and each class has a spell the real client checks. Which tier
+/// rows it holds is checked by the gate part, which fails on a row the baseline lacks.
 pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -187,24 +188,22 @@ pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
     as "the baseline file is committed"
   let assert Ok(lines) = gate.parse(text:)
     as "every line of the baseline parses"
-  assert list.length(lines) == 168
-    as "168 abilities: 28 for each of the 6 classes"
   assert gate.render(lines:) == text
     as "the file is the lines as render writes them"
   list.each(gate.classes, fn(class_id) {
     let held = list.filter(lines, fn(line) { line.class_id == class_id })
-    assert list.length(held) == 28 as "28 lines for the class"
+    let held_ids = list.map(held, fn(line) { line.spell4_id })
+    assert list.length(list.unique(held_ids)) == list.length(held_ids)
+      as "a Spell4 id has one line in the class"
     let rows =
       spell_sweep_support.expectations(
         class_id:,
         faction_id: spell_sweep_support.gate_faction,
       )
-    assert list.sort(
-        list.map(held, fn(line) { line.spell4_id }),
-        by: int.compare,
-      )
-      == list.sort(list.map(rows, fn(row) { row.spell4_id }), by: int.compare)
-      as "the baseline's spells are the tier-1 Spell4 rows of the class's abilities"
+    list.each(rows, fn(row) {
+      assert list.contains(held_ids, row.spell4_id)
+        as "the baseline holds the tier-1 Spell4 row of each of the class's abilities"
+    })
     assert list.any(held, fn(line) { line.sample })
       as "the real client checks at least one spell of the class"
   })
@@ -296,4 +295,35 @@ pub fn a_caster_line_falling_from_effect_or_cast_to_no_target_fails_the_gate_tes
       }
     }
   })
+}
+
+/// A line the baseline holds as `unplanned` that the run now answers is a note and no failure,
+/// because the plan now holds the spell or the server answers it; a line that was answered and is
+/// now `unplanned` fails, because a spell a player had is gone from the plans. Each is judged on
+/// one spell.
+pub fn a_baseline_unplanned_line_that_becomes_planned_is_a_note_and_the_reverse_fails_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let planned_now = one_spell_changes(was: "unplanned", now: "refused 51")
+  assert planned_now.failures == []
+    as "an unplanned spell that is now planned and refused 51 does not fail"
+  let assert [note] = planned_now.notes
+    as "it is one note that says to re-baseline"
+  assert string_has(note, "3000") && string_has(note, "refused 51")
+    as "the note names the spell and the new word"
+  let cast_now = one_spell_changes(was: "unplanned", now: "cast")
+  assert cast_now.failures == [] && list.length(cast_now.notes) == 1
+    as "an unplanned spell that now casts is a note"
+  let lost = one_spell_changes(was: "cast", now: "unplanned")
+  let assert [failure] = lost.failures
+    as "a spell that cast and is now unplanned is one failure"
+  assert string_has(failure, "3000")
+    && string_has(failure, "cast")
+    && string_has(failure, "unplanned")
+    as "the message names the spell and both words"
+  let refused_lost = one_spell_changes(was: "refused 51", now: "unplanned")
+  assert list.length(refused_lost.failures) == 1
+    as "a refused spell that is now unplanned fails too, because the baseline's refusal was a planned one"
+  let same = one_spell_changes(was: "unplanned", now: "unplanned")
+  assert same == sweep_gate.Verdict(failures: [], notes: [])
+    as "an unplanned spell that stays unplanned is nothing to say"
 }

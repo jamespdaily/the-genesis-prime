@@ -637,8 +637,38 @@ pub fn replay_over(
   content content: Option(world_content_support.WorldContent),
   wait_ms wait_ms: Int,
 ) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged)) {
-  let replay = start_replay_waiting(session:, wait_ms:)
+  let #(result, logged, Nil) =
+    replay_looking(
+      session:,
+      content:,
+      wait_ms:,
+      change: fn(it) { it },
+      look: fn() { Nil },
+    )
+  #(result, logged)
+}
+
+/// As `replay_over`, with the replay given to the server changed by `change`,
+/// and what `look` finds once the replay has ended and before the server tree is
+/// taken down.
+pub fn replay_looking(
+  session session: Session,
+  content content: Option(world_content_support.WorldContent),
+  wait_ms wait_ms: Int,
+  change change: fn(wire_replay.Replay) -> wire_replay.Replay,
+  look look: fn() -> found,
+) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged), found) {
   let time = driven_time.new()
+  let replay =
+    change(
+      wire_replay.Replay(
+        ..start_replay_waiting(session:, wait_ms:),
+        services_due: fn(shell) {
+          driven_time.settled(shell)
+          driven_time.advance(time:, ms: 0)
+        },
+      ),
+    )
   let servers = case content {
     Some(content) ->
       login_support.servers_settings_on_over(time:, spawns: content.key)
@@ -672,8 +702,9 @@ pub fn replay_over(
         ]),
       )
   }
+  let found = look()
   login_support.stop(started)
-  #(result, wire_replay.finish(replay))
+  #(result, wire_replay.finish(replay), found)
 }
 
 /// A message the client sends in its wrapper, under the base key.
@@ -802,4 +833,46 @@ pub fn committed_hello_line() -> Int {
     })
     as "the game connection's client sends a 0x058F"
   received.line
+}
+
+/// The recording at `path` with its lines changed by `change`.
+pub fn changed(
+  path: String,
+  change: fn(List(wire_recording.Line)) -> List(wire_recording.Line),
+) -> Nil {
+  rewritten(path, fn(header) { header }, change)
+}
+
+/// The recording at `path` with its header changed by `change`.
+pub fn with_header(
+  path: String,
+  change: fn(wire_recording.Header) -> wire_recording.Header,
+) -> Nil {
+  rewritten(path, change, fn(lines) { lines })
+}
+
+fn rewritten(
+  path: String,
+  change_header: fn(wire_recording.Header) -> wire_recording.Header,
+  change_lines: fn(List(wire_recording.Line)) -> List(wire_recording.Line),
+) -> Nil {
+  let assert Ok(text) = simplifile.read(path) as "the recording reads"
+  let assert Ok(wire_recording.Recording(
+    header:,
+    lines:,
+    closing: Some(closing),
+  )) = wire_recording.read(text)
+    as "the recording is whole"
+  let assert Ok(Nil) =
+    simplifile.write(
+      path,
+      wire_recording.encode_header(change_header(header))
+        <> string.concat(list.map(
+        change_lines(lines),
+        wire_recording.encode_line,
+      ))
+        <> wire_recording.encode_closing(closing),
+    )
+    as "the changed recording was written"
+  Nil
 }

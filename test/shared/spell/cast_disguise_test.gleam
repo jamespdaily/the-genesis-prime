@@ -67,6 +67,7 @@ fn suit_row(
     condition:,
     tag: spend.always,
     armor: option.None,
+    factor: option.None,
   )
 }
 
@@ -304,6 +305,7 @@ pub fn a_removal_a_node_ending_a_persistence_and_a_death_each_end_the_disguise_a
       cast: lingering,
       caster: cast_state.Caster(..support.caster(), in_combat: False),
       now: support.at(ms: 2000),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.caster_change_ends(effects: ended)
     == [support.source_of(cast_id: held_id, effect_id: 112_543)]

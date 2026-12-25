@@ -47,6 +47,8 @@ pub fn told() -> List(#(String, String)) {
     #(map_message, "Inbound"),
     #(map_message, "Landing"),
     #(creature, "Message"),
+    #(map_message, "Told"),
+    #(map_message, "CharacterTold"),
     #(map_message, "Message"),
   ]
 }
@@ -100,7 +102,7 @@ fn stay_sent() -> List(Row) {
     Row(
       module: connection,
       type_name: "StaySent",
-      variants: ["SentByKill"],
+      variants: ["SentByKill", "SentByPushOff", "SentByGather", "SentByTrader"],
       cover: Independent(
         "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
       ),
@@ -287,6 +289,7 @@ fn news_rows() -> List(Row) {
         "UnitStateEnded",
         "PropertiesChanged",
         "Stealth",
+        "GuildChanged",
       ],
       cover: Independent(unread_news),
     ),
@@ -338,8 +341,32 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
-      variants: ["ObjectsSeen", "ObjectsUnseen"],
+      variants: ["ObjectsSeen", "ObjectsUnseen", "DoorStands"],
       cover: Independent(only_the_map),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["ForCharacter"],
+      cover: Owner(
+        "unit/sight/map_answer_test.the_unit_adds_the_facts_and_passes_the_maps_chair_answer_to_the_character_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["ChairInUse"],
+      cover: Owner(
+        "root/game_connection_viewers_test.chair_in_use_after_objects_seen_writes_0x755_after_0x262_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["PublicEvent"],
+      cover: Owner(
+        "unit/sight/public_event_news_test.the_viewer_writes_public_event_news_to_its_own_connection_test",
+      ),
     ),
   ]
 }
@@ -389,6 +416,22 @@ fn payload_rows() -> List(Row) {
       variants: ["Struck", "KillCredit"],
       cover: Owner(
         "map/world_relay_test.the_caster_is_told_the_answer_the_credit_and_the_health_news_in_that_order_while_the_maps_sends_are_held_back_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Payload",
+      variants: ["Gathered"],
+      cover: Owner(
+        "character/character_gather_rule_test.a_gathered_node_asks_the_store_for_its_rolled_yield_and_experience_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Payload",
+      variants: ["PushedOff"],
+      cover: Owner(
+        "shared/spell/cast_modifier_test.a_push_off_that_comes_before_the_round_closes_never_makes_the_node_test",
       ),
     ),
     Row(
@@ -534,7 +577,7 @@ fn map_message_rows() -> List(Row) {
   [
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["PlayerSnapshot"],
       cover: Owner(
         "shared/unit/player_streams_test.a_pair_is_shown_by_the_owners_snapshot_and_one_that_leaves_and_returns_is_two_generations_and_needs_a_new_snapshot_in_every_legal_order_test",
@@ -554,7 +597,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["Moved"],
       cover: Owner(
         "shared/unit/player_streams_test.a_move_that_takes_a_viewer_out_of_sight_is_written_before_its_0x355_or_not_at_all_and_never_after_it_test",
@@ -562,7 +605,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["TellCreature"],
       cover: Order(
         "shared/creature/legal_order_test.a_strike_and_the_senders_move_out_of_sight_are_taken_in_the_order_the_sender_told_them_and_each_order_has_its_own_result_test",
@@ -570,7 +613,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["Relay"],
       cover: Owner(
         "shared/creature/legal_order_test.a_strike_and_the_senders_move_out_of_sight_are_taken_in_the_order_the_sender_told_them_and_each_order_has_its_own_result_test",
@@ -578,7 +621,23 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "CharacterTold",
+      variants: ["ClaimChair"],
+      cover: Order(
+        "map/map_chair_test.claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
+      variants: ["ReleaseChair"],
+      cover: Order(
+        "map/map_chair_test.release_carries_the_sender_and_a_non_holder_release_changes_nothing_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",
@@ -586,7 +645,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["Snapshot", "Broadcast", "Expired"],
       cover: Owner(
         "shared/creature/legal_order_test.a_viewer_that_arrives_or_leaves_as_the_creature_expires_is_shown_one_picture_in_every_legal_order_test",
@@ -594,7 +653,15 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
+      variants: ["Slain"],
+      cover: Order(
+        "map/map_dungeon_test.a_slain_of_an_old_life_or_in_a_shared_world_changes_nothing_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
       variants: ["PlayerBroadcast"],
       cover: Order(
         "shared/unit/map_player_relation_test.the_news_a_connection_sent_before_it_ended_is_relayed_before_its_removal_test",
@@ -602,7 +669,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["TellLanding"],
       cover: Order(
         "shared/unit/player_streams_test.at_the_ally_a_change_start_then_the_casters_unseen_ends_or_keeps_it_by_its_flag_and_the_unseen_first_refuses_the_start_test",
@@ -610,7 +677,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "CharacterTold",
       variants: ["Say"],
       cover: Owner(
         "shared/unit/player_streams_test.a_players_line_is_relayed_to_its_relaying_viewers_with_their_stay_and_before_the_snapshot_a_viewer_is_told_nothing_test",
@@ -618,7 +685,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["LifeChanged"],
       cover: Order(
         "map/map_ring_test.the_map_relays_a_players_killing_answer_its_death_and_its_wake_to_a_creature_in_the_order_the_connection_told_them_test",
@@ -626,7 +693,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["Ready"],
       cover: Owner(
         "map/map_ring_test.a_player_that_wakes_before_its_ready_is_only_marked_and_ready_sends_approached_to_each_ring_test",
@@ -634,7 +701,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["StealthChanged"],
       cover: Owner(
         "map/map_stealth_property_test.over_random_moves_readies_stealth_and_life_changes_and_creature_starts_the_ring_sends_alternate_and_the_last_is_approached_exactly_for_a_ready_unstealthed_living_player_in_the_ring_test",
@@ -642,7 +709,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Message",
+      type_name: "Told",
       variants: ["VisibilityChanged"],
       cover: Owner(
         "map/map_visibility_test.visibility_changed_shows_and_hides_the_units_in_sight_test",
@@ -661,6 +728,22 @@ fn map_message_rows() -> List(Row) {
       type_name: "Message",
       variants: ["Look"],
       cover: Independent(a_read),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["FromCharacter"],
+      cover: Independent(
+        "a wrapper the map unwraps into one of the rows of CharacterTold, so it orders nothing itself",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Message",
+      variants: ["Tells"],
+      cover: Independent(
+        "a wrapper the map unwraps into one of the rows of Told, so it orders nothing itself",
+      ),
     ),
   ]
 }
@@ -736,6 +819,32 @@ pub fn family_rows() -> List(Row) {
       ),
     ),
     Row(
+      module: connection,
+      type_name: "Message",
+      variants: [
+        "SentByGroups", "SentByGroupPeer", "SentByGuilds", "SentByGuildPeer",
+      ],
+      cover: Independent(
+        "what the groups service, the guilds service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByTrades"],
+      cover: Independent(
+        "what the trades service sends, from that one sender in the order sent and outside the map",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByWho"],
+      cover: Independent(
+        "the connection reads the who table and sends itself what it read, so it has one sender, and it meets no relation fact",
+      ),
+    ),
+    Row(
       module: platform_connection,
       type_name: "Request",
       variants: ["AskStore", "AskHandOff", "AskSessions"],
@@ -746,6 +855,14 @@ pub fn family_rows() -> List(Row) {
       type_name: "GameAsk",
       variants: ["AskMap", "AskMapRun"],
       cover: Independent(fenced_ask),
+    ),
+    Row(
+      module: connection,
+      type_name: "GameAsk",
+      variants: ["AskTrades"],
+      cover: Owner(
+        "platform/trades/trades_service_test.a_connection_killed_at_each_step_of_the_swap_loses_nothing_test",
+      ),
     ),
     Row(
       module: connection,
@@ -831,10 +948,13 @@ pub fn family_rows() -> List(Row) {
       type_name: "timer_due",
       variants: [
         "save_timer",
-        "quest_reset_timer",
-        "daily_login_timer",
         "save_retry_timer",
         "end_deadline_timer",
+        "quest_reset_timer",
+        "daily_login_timer",
+        "group_retry_timer",
+        "guild_retry_timer",
+        "who_resend_timer",
         "connection_world.deadline_due",
       ],
       cover: Independent(not_a_relation_fact),

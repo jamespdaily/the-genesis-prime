@@ -200,8 +200,36 @@ pub fn through_the_store(
         ),
       )
     }
-    store.Mail(store.ListDueMail(..)) ->
-      store.Mail(store.ListDueMail(character_id: stored.character_id))
+    store.Mail(store.TakeMailItem(..) as take) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.TakeMailItem(
+          ..take,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.TakeMailCredits(..) as take) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.TakeMailCredits(
+          ..take,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.SettleMail(..)) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(store.SettleMail(
+        account_id: stored.account,
+        character_id: stored.character_id,
+        session_epoch:,
+      ))
+    }
     store.Mail(store.MarkMailRead(..) as read) -> {
       let session_epoch = login_epoch(stored:)
       store.Mail(
@@ -244,11 +272,15 @@ pub fn through_the_store(
         store.SavePlayerReport(..report, character_id: stored.character_id),
       )
     store.Friendships(store.AcceptFriendship(..))
+    | store.AccountItems(..)
+    | store.GridCraft(..)
     | store.Chat(..)
     | store.KeySets(..)
     | store.Login(..)
     | store.Select(..)
-    | store.World(..) ->
+    | store.World(..)
+    | store.PathMissions(..)
+    | store.Guilds(..) ->
       panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a title save or revoke, a shown title save, a bind, a settle, an add, retype, note or removal of a friendship and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)

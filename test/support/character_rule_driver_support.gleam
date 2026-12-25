@@ -8,10 +8,12 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, SavingAchievements}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Breaks, Ends, Log, ToLink, ToUnit,
+  type Out, type Rules, Ask, AskMap, Breaks, Ends, Log, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
@@ -20,6 +22,7 @@ import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -77,6 +80,39 @@ pub fn a_character_of(
   )
 }
 
+/// A player of level 3 who hunts for quest 5895 (kill the scientist, then his assistant),
+/// whose kill objective 8866 is in the kill table: an accepted log and the rule's content.
+pub fn a_hunter() -> #(Player, Rules) {
+  let rows = [quest_support.accepted(quest_id: 5895, progress: [0, 0])]
+  let #(entered, rules) = a_player_with(quests: rows)
+  // The entry's own settle, with no kill table, counts a type 5 objective as a stand-in, so the
+  // log is the saved rows as they are.
+  let assert Ok(log) = quest_log.from_rows(rows:, tables: rules.tables)
+    as "the saved row is a quest of the tables"
+  let held =
+    character.State(
+      ..entered.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: entered.character.buttons,
+      ),
+    )
+  #(
+    Player(character: held, unit: entered.unit),
+    character_rule.Rules(
+      ..rules,
+      quests: character_rule.QuestRules(
+        ..rules.quests,
+        script_rows: objective.ScriptRows(
+          ..objective.no_rows(),
+          kills: set.from_list([8866]),
+        ),
+      ),
+    ),
+  )
+}
+
 /// A player in the world with these quest rows, as the character holds it, the rule's
 /// reading of the content, and the facts of its unit.
 pub fn a_player_with(quests quests: List(store.QuestRow)) -> #(Player, Rules) {
@@ -99,6 +135,7 @@ pub fn a_player_holding(
       quests:,
       spawns: spawn_id.LoadedSpawns(
         ids: set.from_list(list.map(spawns, spawn_id.SpawnId)),
+        beaconed: set.new(),
       ),
       unset: [],
     )
@@ -191,6 +228,16 @@ pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
       Ask(kind: SavingAchievements(..), ..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The outs that ask the map to take the player out, or hand a move back to the unit.
+pub fn moves(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      AskMap(..) | ToUnit(unit_message.DepartureHeld(..)) -> True
       _ -> False
     }
   })
@@ -420,6 +467,11 @@ pub fn settled_frames(outs outs: List(Out)) -> List(Frame) {
   })
 }
 
+/// Every frame the outs write to the link: those sent at once, then those that settle an intent.
+pub fn all_frames(outs outs: List(Out)) -> List(Frame) {
+  list.append(link_frames(outs:), settled_frames(outs:))
+}
+
 /// The ids of the frames the outs write to the link, in order.
 pub fn written_ids(outs outs: List(Out)) -> List(Int) {
   cast_support.ids(frames: link_frames(outs:))
@@ -500,6 +552,8 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
       gear: 0,
       path: 0,
       title: 0,
+      guild: 0,
+      tradeskills: 0,
     ),
   )
 }
@@ -563,7 +617,8 @@ pub fn seen(outs: List(Out)) -> Seen {
     }),
     said: list.filter_map(outs, fn(out) {
       case out {
-        ToUnit(unit_message.Say(said:, ..)) -> Ok(said)
+        ToUnit(unit_message.TellMap(told: map_message.Say(said:, ..), ..)) ->
+          Ok(said)
         _ -> Error(Nil)
       }
     }),
@@ -600,4 +655,19 @@ pub fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
     ),
     report: None,
   )
+}
+
+/// The settle a character asks of the store: its own account, character and login's epoch, on
+/// the property.
+pub fn settle_request(
+  rules rules: Rules,
+  state state: State,
+  property property: Int,
+) -> store.Request {
+  store.Residence(store.SettleCharacter(
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    session_epoch: state.saves.session_epoch,
+    housing_property_info_id: property,
+  ))
 }

@@ -227,11 +227,11 @@ fn cases() -> List(Case) {
         "}",
         "",
         "fn a_creature_request_to_an_address_held_in_a_variable(to) {",
-        "  OwnEffect(step.Tell(to:, request: AskGame(exchange.TellCreature(a, b, c, d, e))))",
+        "  OwnEffect(step.Tell(to:, request: AskGame(exchange.TellMap(told: map_message.TellCreature(a, b, c, d)))))",
         "}",
         "",
         "fn a_creature_request_to_the_map() {",
-        "  OwnEffect(step.Tell(to: step.Map(map: a, incarnation: b), request: AskGame(exchange.TellCreature(a, b, c, d, e))))",
+        "  OwnEffect(step.Tell(to: step.Map(map: a, incarnation: b), request: AskGame(exchange.TellMap(told: map_message.TellCreature(a, b, c, d)))))",
         "}",
       ]),
       at([10, 14, 18]),
@@ -589,11 +589,11 @@ pub fn a_labelled_ask_game_is_read_like_an_unlabelled_one_test() -> Nil {
   let file =
     planted.file(path: game_directory <> "/unit/spell/casting.gleam", lines: [
       "fn unlabelled() {",
-      "  OwnEffect(step.Tell(to: step.Connection(c), request: AskGame(exchange.TellCreature(a, b, c, d, e))))",
+      "  OwnEffect(step.Tell(to: step.Connection(c), request: AskGame(exchange.TellMap(told: map_message.TellCreature(a, b, c, d)))))",
       "}",
       "",
       "fn labelled() {",
-      "  OwnEffect(step.Tell(to: step.Connection(c), request: AskGame(ask: exchange.TellCreature(a, b, c, d, e))))",
+      "  OwnEffect(step.Tell(to: step.Connection(c), request: AskGame(ask: exchange.TellMap(told: map_message.TellCreature(a, b, c, d)))))",
       "}",
     ])
   assert send_rule.breaches(rule: CreatureTold, file:)

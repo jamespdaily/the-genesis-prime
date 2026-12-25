@@ -20,7 +20,8 @@
 //// - **A proxy item** (Item2.flags 0x4000) takes its quality from the Item2 its row
 ////   names (GameFormula 1214) and keeps its own power level.
 //// - **Only a credit price is read.** An item whose row names another currency, or a
-////   trade skill additive, has no buy price here, and the error names the row. The
+////   trade skill additive, has no vendor buy price here, and the error names the row. What
+////   adding a trade skill additive to a grid craft costs is `additive`. The
 ////   computed sell price does not read those
 ////   columns (`0x14040bfb0` computes it from the computed buy price), so a row with no
 ////   SellToVendor currency type sells for that whatever they hold.
@@ -88,11 +89,7 @@ pub fn base(
     item2.get(tables:, id: item2_id)
     |> result.replace_error(MissingRow(table: "Item2", id: raw_id)),
   )
-  use <- bool.guard(
-    names_currency(number: item.currency_type_id0)
-      || names_currency(number: item.currency_type_id1),
-    Error(OtherCurrency(item2_id:)),
-  )
+  use _ <- result.try(credit_row(item:))
   use <- bool.guard(
     item.tradeskill_additive_id != 0,
     Error(TradeskillAdditive(
@@ -101,6 +98,26 @@ pub fn base(
     )),
   )
   computed_buy(tables:, item:)
+}
+
+/// What adding the additive of the row to a grid craft costs in credits: the price the client
+/// computes for the row. A row that names a currency has no price.
+pub fn additive(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+) -> Result(Int, PriceError) {
+  use _ <- result.try(credit_row(item:))
+  computed_buy(tables:, item:)
+}
+
+/// A row whose buy columns name a currency has no buy price in credits.
+fn credit_row(item item: item2.Item2) -> Result(Nil, PriceError) {
+  bool.guard(
+    when: names_currency(number: item.currency_type_id0)
+      || names_currency(number: item.currency_type_id1),
+    return: Error(OtherCurrency(item2_id: Item2Id(item.id))),
+    otherwise: fn() { Ok(Nil) },
+  )
 }
 
 /// The price the client computes from the row's curve, quality and multipliers, whatever
@@ -180,17 +197,29 @@ fn quality(
   })
 }
 
-/// The item's sell price at a vendor multiplier of 1.0 (`0x14040d160`): the computed buy
-/// price times GameFormula 1026's fraction, at least 1, in credits when neither of the row's
-/// SellToVendor currency types is set; else the row's first SellToVendor slot, in its
-/// currency. The client's sale check reads the first slot's amount alone (`0x1403d6a10`), so
-/// the second slot never prices an item, and a first amount of 0 is a price of 0, which the
+/// The item's sell price at a vendor multiplier of 1.0 (`0x14040d160`): the first of its
+/// `sell_amounts`. The client's sale check reads the first slot's amount alone (`0x1403d6a10`),
+/// so the second slot never prices an item, and a first amount of 0 is a price of 0, which the
 /// sale refuses. A row with an amount in both slots is `TwoSellCurrencies`. Whether the item
 /// may be sold at all is `item_property.sellable`'s.
 pub fn sell_price(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
 ) -> Result(SellPrice, PriceError) {
+  use #(first, second) <- result.try(sell_amounts(tables:, item2_id:))
+  case first.amount > 0 && second.amount > 0 {
+    True -> Error(TwoSellCurrencies(item2_id:))
+    False -> Ok(first)
+  }
+}
+
+/// The item's two sell amounts as the client fills them (`0x14040d160`): when neither of the
+/// row's SellToVendor currency types is set, the computed buy price times GameFormula 1026's
+/// fraction, at least 1, in credits, and nothing second; else the row's two SellToVendor slots.
+pub fn sell_amounts(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Item2Id,
+) -> Result(#(SellPrice, SellPrice), PriceError) {
   let Item2Id(raw_id) = item2_id
   use item <- result.try(
     item2.get(tables:, id: item2_id)
@@ -210,10 +239,11 @@ pub fn sell_price(
     names_currency(number: first.currency_type_id)
     || names_currency(number: second.currency_type_id)
   {
-    False -> computed_sell(tables:, item:)
-    True if first.amount > 0 && second.amount > 0 ->
-      Error(TwoSellCurrencies(item2_id:))
-    True -> Ok(first)
+    True -> Ok(#(first, second))
+    False -> {
+      use computed <- result.map(computed_sell(tables:, item:))
+      #(computed, SellPrice(currency_type_id: 0, amount: 0))
+    }
   }
 }
 
@@ -302,7 +332,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Vendor prices",
-      missing: "the price bonus of a trade skill additive: the server gives an item with one no buy price",
+      missing: "a vendor's buy price of a trade skill additive: the server gives an item with one no buy price at a vendor",
     ),
   ]
 }

@@ -3,9 +3,10 @@
 //// - The list: `server_table.entries()` is the list, with its doc comment saying what reads each
 ////   table; each table of it has a committed fixture file.
 //// - The load: one file for each table of the list and no other is read, the
-////   rows the rules follow are required, and a missing row fails the load. The
-////   load runs in a fresh node, since it is under the server's own key, which
-////   a load in the test node would take from the tests that hold it.
+////   rows the rules follow are required, and a missing row fails the load. These
+////   tests read the folder on their own heap (`server_table.read`, the entries,
+////   requirements and derivations of the load); the load under the server's own
+////   key is tested in `table_load_test`.
 
 import genesis_prime/data/message/item_visual.{ItemVisual}
 import genesis_prime/data/table/customization_parameter
@@ -20,7 +21,6 @@ import gleam/result
 import gleam/string
 import simplifile
 import support/fixture_tables
-import support/fresh_node
 import support/planted_table
 import tools/owned_test
 import unitest
@@ -40,19 +40,10 @@ pub fn every_server_table_entry_has_a_fixture_file_without_a_literal_list_test()
   })
 }
 
-/// Runs a function of this module in a fresh node, which must return.
-fn in_a_fresh_node(function: String) -> Nil {
-  fresh_node.must_return(
-    module: "root@table_loader@server_table_test",
-    function:,
-  )
-}
-
-/// Loads a folder of the committed fixture files of the server's tables, with
-/// the server's own load, and reads the appearance index the load built.
-pub fn fixture_load() -> Nil {
+pub fn the_server_load_reads_the_committed_fixture_files_test() -> Nil {
+  use <- owned_test.run(60_000)
   use folder <- planted_table.in_folder(fixture_tables.server_files())
-  let assert Ok(tables) = server_table.load(from: folder)
+  let assert Ok(tables) = server_table.read(from: folder)
     as "a folder with a file for each of the server's tables and no other loads"
   let visuals =
     appearance.body_visuals(
@@ -70,30 +61,19 @@ pub fn fixture_load() -> Nil {
     as "CharacterCustomization row 2 (race 1, gender 0, slot 25, display 135, labels 22 = 1 and 2 = 1; label 22 is faction 167's): an Exile human male shows display 135 in slot 25, from the index the load built"
 }
 
-pub fn the_server_load_reads_the_committed_fixture_files_test() -> Nil {
+pub fn a_folder_without_the_customization_parameter_file_is_refused_naming_it_test() -> Nil {
   use <- owned_test.run(60_000)
-  in_a_fresh_node("fixture_load")
-}
-
-/// Loads the committed fixture files of the server's tables but for
-/// CustomizationParameter's.
-pub fn load_without_the_parameter_file() -> Nil {
   let files =
     list.filter(fixture_tables.server_files(), fn(file) {
       file.0 != customization_parameter.schema.file
     })
   use folder <- planted_table.in_folder(files)
-  assert server_table.load(from: folder)
+  assert server_table.read(from: folder)
     == Error(table_store.TableFileUnreadable(
       file: "CustomizationParameter",
       reason: simplifile.Enoent,
     ))
     as "the server's load fails on a folder without a file of its list, naming the file"
-}
-
-pub fn a_folder_without_the_customization_parameter_file_is_refused_naming_it_test() -> Nil {
-  use <- owned_test.run(60_000)
-  in_a_fresh_node("load_without_the_parameter_file")
 }
 
 pub fn the_servers_load_refuses_a_map_naming_a_missing_parameter_row_test() -> Nil {

@@ -5,6 +5,9 @@
 //// - A recipe is plain when its TradeskillSchematic2 flags hold bit 8 and its tradeskill is
 ////   not 22 (`0x1405a1970`: the client casts for such a recipe and sends 0x852 with the cast's
 ////   id; the other recipes it sends as 0x851 or as 0x852 with cast id 0).
+//// - A recipe is crafted in the grid when it is not plain and its tradeskill's flags hold bit
+////   8 (`0x1405a1970`, `Tradeskill.flags`): the client sends 0x851 to start it, and casts the
+////   same spell before the 0x850 that finishes it.
 
 import gleam/bool
 import gleam/int
@@ -14,16 +17,37 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult, TradeskillCraftResult,
 }
-import genesis_prime/data/table/id.{TradeskillSchematic2Id}
+import genesis_prime/data/table/id.{TradeskillId, TradeskillSchematic2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 
 /// The flag the client's craft check reads for a plain recipe (`0x1405a1970`).
 const plain_flag = 8
 
+/// The Tradeskill flag of coordinate crafting, the grid (`Tradeskill.flags`).
+const grid_flag = 8
+
 /// The tradeskill whose recipes the client crafts in the grid, never as a plain craft.
 const grid_tradeskill = 22
+
+/// What a unit tells its character of the grid finish cast it runs, the client's cast of the
+/// craft spell that it starts before it sends 0x850. The character takes it only from the unit
+/// it is attached to, and a `Landed` or a `Broke` only for the cast it holds pinned.
+pub type FinishCast {
+  FinishCast(client_cast_id: Int, event: FinishEvent)
+}
+
+/// What happened to a finish cast.
+pub type FinishEvent {
+  /// The cast began, for the recipe the client named.
+  Began(tradeskill_schematic2_id: Int)
+  /// The cast's last go: the craft is finished at the station it began at.
+  Landed(station_unit_id: Int)
+  /// The cast ended before its last go.
+  Broke
+}
 
 /// What the cast rule needs to know of the recipe a press names: whether the server builds its
 /// craft, and why not when it does not.
@@ -38,6 +62,49 @@ pub fn is_plain(schematic schematic: TradeskillSchematic2) -> Bool {
   && schematic.trade_skill_id != grid_tradeskill
 }
 
+/// Whether a recipe is crafted in the grid: not plain, of a tradeskill whose flags hold bit 8.
+pub fn is_grid(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+) -> Bool {
+  !is_plain(schematic:)
+  && tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id))
+  |> result.map(fn(skill) { int.bitwise_and(skill.flags, grid_flag) != 0 })
+  |> result.unwrap(False)
+}
+
+/// The verdict on the finish cast of a grid craft of `schematic_id`: only a recipe of the table
+/// that is crafted in the grid is built.
+pub fn grid_verdict(
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+) -> Verdict {
+  case row(tables:, schematic_id:) {
+    Error(refused) -> refused
+    Ok(schematic) ->
+      case is_grid(tables:, schematic:) {
+        True -> Buildable
+        False -> NotBuilt(why: named(schematic_id) <> " is no grid recipe")
+      }
+  }
+}
+
+/// The recipe a press names, or the verdict on a press that names none.
+fn row(
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+) -> Result(TradeskillSchematic2, Verdict) {
+  tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
+  |> result.replace_error(NotBuilt(
+    why: named(schematic_id) <> " is no row of the table",
+  ))
+}
+
+/// The recipe as a verdict names it: its table and its row.
+fn named(schematic_id: Int) -> String {
+  "TradeskillSchematic2 " <> int.to_string(schematic_id)
+}
+
 /// The verdict on a press of `schematic_id` for `count` crafts: only a recipe of the table that
 /// is plain, for one craft, is built.
 pub fn verdict(
@@ -45,19 +112,16 @@ pub fn verdict(
   schematic_id schematic_id: Int,
   count count: Int,
 ) -> Verdict {
-  let named = "TradeskillSchematic2 " <> int.to_string(schematic_id)
-  case
-    tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
-    |> result.replace_error(named <> " is no row of the table")
-  {
-    Error(why) -> NotBuilt(why:)
+  let recipe = named(schematic_id)
+  case row(tables:, schematic_id:) {
+    Error(refused) -> refused
     Ok(schematic) ->
       case is_plain(schematic:), count {
-        False, _ -> NotBuilt(why: named <> " is no plain recipe")
+        False, _ -> NotBuilt(why: recipe <> " is no plain recipe")
         True, 1 -> Buildable
         True, _ ->
           NotBuilt(
-            why: named <> " for " <> int.to_string(count) <> " crafts at once",
+            why: recipe <> " for " <> int.to_string(count) <> " crafts at once",
           )
       }
   }

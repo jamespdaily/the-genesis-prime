@@ -3,7 +3,9 @@
 ////
 //// ```
 //// ToUnit(Leave) ─▶ left ─▶ the unit's casts ended and each creature told its casts' views ended,
-////                          its strikes and class resource left, its regeneration timers cancelled
+////                          its strikes and class resource left, its regeneration timers cancelled,
+////                          the timers of the states creatures' strikes hold on it cancelled,
+////                          the dialog of a dungeon's entrance it stands in hidden
 //// ```
 ////
 //// - **What is not here.** The chat groups and the character's four timers are the character's
@@ -14,8 +16,10 @@
 
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/strike
@@ -57,6 +61,10 @@ pub fn left(
       list.map(player_life.left(life: entered.life), fn(timer) {
         out.CancelTimer(timer:)
       }),
+      list.map(player_control.left(state: entered.controls), fn(timer) {
+        out.CancelTimer(timer:)
+      }),
+      portal.left(entered:),
     ]),
   )
 }

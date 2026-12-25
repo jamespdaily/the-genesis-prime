@@ -175,9 +175,11 @@ fn to_character(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
+    | character_message.AccountItemGiven(..)
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
+    | character_message.RewardTrackClaimRequested(..)
     | character_message.ChallengeChosen(..)
     | character_message.GenericUnlockRequested(..)
     | character_message.ItemSalvageRequested(..)
@@ -190,6 +192,7 @@ fn to_character(
     | character_message.Learn(..)
     | character_message.Bind(..)
     | character_message.Recall(..)
+    | character_message.LeavePlot(..)
     | character_message.RapidTransport(..)
     | character_message.Craft(..)
     | character_message.Timer(..)
@@ -219,11 +222,24 @@ fn to_character(
     | character_message.Emoted(..)
     | character_message.FlightPurchased(..)
     | character_message.Friended(..)
-    | character_message.Mailed(..)
     | character_message.MailEntered(..)
+    | character_message.GroupEntered(..)
+    | character_message.GroupAsked(..)
+    | character_message.GroupTold(..)
+    | character_message.GroupDelivered(..)
+    | character_message.GuildEntered(..)
+    | character_message.GuildAsked(..)
+    | character_message.GuildTold(..)
+    | character_message.GuildInviteAnswered(..)
+    | character_message.GuildDelivered(..)
+    | character_message.TradeDelivered(..)
+    | character_message.GridFinish(..)
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
-    | character_message.Presence(..) ->
+    | character_message.Presence(..)
+    | character_message.WhoEntered
+    | character_message.WhoAsked(..)
+    | character_message.WhoFound(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"
   }
 }

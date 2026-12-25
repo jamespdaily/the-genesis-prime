@@ -9,6 +9,7 @@ import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
 import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
@@ -27,6 +28,8 @@ import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_position
 import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_cc_state_applied
+import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
@@ -73,6 +76,8 @@ import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap,
 }
+import genesis_prime/unit/life/player_control
+import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/tell as unit_tell
 import gleam/bit_array
 import gleam/int
@@ -80,6 +85,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import shared/creature/creature_path_support as path_support
 import shared/creature/spawn_support
+import support/client_tables
 import support/connection_rule_support as support
 import support/creature_news_support
 import support/fixture_tables
@@ -91,6 +97,7 @@ import support/world_support
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
+import unitest
 
 fn spell_go_of(cast_id cast_id: Int) -> spell_go.SpellGo {
   spell_go.SpellGo(
@@ -611,10 +618,12 @@ pub fn the_stays_first_0xf2_tells_the_map_the_player_is_ready_and_a_second_does_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: connection_exchange.AskGame(exchange.TellReady(
-          unit: game_connection_support.own_address(),
-          seq: 0,
-        )),
+        request: connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.Ready(
+            unit: game_connection_support.own_address(),
+            seq: 0,
+          )),
+        ),
       )),
     ]
     as "opcode.0xf2: the client's terrain is loaded; a creature may fight the player from now on"
@@ -780,10 +789,12 @@ pub fn a_stay_entered_again_before_any_move_tells_the_map_ready_with_the_connect
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: connection_exchange.AskGame(exchange.TellReady(
-          unit: game_connection_support.own_address(),
-          seq: 2,
-        )),
+        request: connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.Ready(
+            unit: game_connection_support.own_address(),
+            seq: 2,
+          )),
+        ),
       )),
     ]
     as "no move yet in this stay: Ready carries move 2, the connection's last, so a creature holding move 2 of the earlier stay takes this one"
@@ -1402,28 +1413,37 @@ fn to_the_beast(taken: ConnectionStep(Request)) -> List(creature.Message) {
   })
 }
 
+/// The connection after taking the messages, and each message's step.
+fn medic_feeds(
+  state: game_connection.State,
+  messages: List(world_support.Message),
+) -> #(game_connection.State, List(ConnectionStep(Request))) {
+  list.fold(messages, #(state, []), fn(held, message) {
+    let #(state, steps) = held
+    let #(state, taken) =
+      game_connection_support.feed(
+        state,
+        game_connection_support.event_of_the_stand_in(message:),
+      )
+    #(state, list.append(steps, [taken]))
+  })
+}
+
 /// The connection after taking the messages, and the frames it wrote and the tells
 /// it made, in order.
 fn medic_takes(
   state: game_connection.State,
   messages: List(world_support.Message),
 ) -> #(game_connection.State, List(Frame), List(creature.Message)) {
-  list.fold(messages, #(state, [], []), fn(held, message) {
-    let #(state, frames, tells) = held
-    let #(state, taken) =
-      game_connection_support.feed(
-        state,
-        game_connection_support.event_of_the_stand_in(message:),
-      )
-    #(
-      state,
-      list.append(
-        frames,
-        game_connection_support.heard(taken, game_connection_support.keyed()),
-      ),
-      list.append(tells, to_the_beast(taken)),
-    )
-  })
+  let #(state, steps) = medic_feeds(state, messages)
+  #(
+    state,
+    list.flat_map(steps, game_connection_support.heard(
+      _,
+      game_connection_support.keyed(),
+    )),
+    list.flat_map(steps, to_the_beast),
+  )
 }
 
 /// The creature after taking the messages at `at_ms`, and its steps.
@@ -1485,7 +1505,19 @@ fn an_aggroed_medic() -> #(
   step.QuietServiceStep(creature.Outgoing),
   List(Frame),
 ) {
-  let #(beast, started) = a_beast_for_the_medic()
+  an_aggroed_medic_of(a_beast_for_the_medic())
+}
+
+/// The same for the creature and the step that started it, as `a_beast_of` gives them.
+fn an_aggroed_medic_of(
+  beast_started: #(creature.State, step.QuietServiceStep(creature.Outgoing)),
+) -> #(
+  game_connection.State,
+  creature.State,
+  step.QuietServiceStep(creature.Outgoing),
+  List(Frame),
+) {
+  let #(beast, started) = beast_started
   let #(medic, shown, _) =
     medic_takes(game_connection_support.medic_in_world(), to_the_medic(started))
   let #(beast, aggro) =
@@ -2359,6 +2391,7 @@ fn electrocute_frames(tables tables: table_store.Tables) -> List(Frame) {
       beast_spawn: creature_spawn.Spawn(
         ..spawn_support.beast_at(number: 1, place: beast_spawn_place()),
         health: 5000,
+        max_health: 5000,
       ),
     )
   let assert [pulse_blast, electrocute] = bag_indexes
@@ -2448,6 +2481,7 @@ fn discharge_frames(tables tables: table_store.Tables) -> List(Frame) {
           place: beast_spawn_place(),
         ),
         health: 5000,
+        max_health: 5000,
       ),
     )
   let assert [discharge] = bag_indexes as "one bag index for the base asked"
@@ -2786,12 +2820,16 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
   let payload = map_message.Despawn(delay_ms: 0, went_at_ms: 6000)
   assert unit_tell.creature(entered:, unit_id: 7, life: 3, payload:)
-    == connection_exchange.AskGame(exchange.TellCreature(
-      from: entered.address,
-      unit_id: 7,
-      life: 3,
-      payload:,
-    ))
+    == unit_out.TellMap(
+      request: connection_exchange.AskGame(
+        exchange.TellMap(told: map_message.TellCreature(
+          from: entered.address,
+          unit_id: 7,
+          life: 3,
+          payload:,
+        )),
+      ),
+    )
     as "a tell to the run of the player's map, for its stay, naming the creature's unit and life and its sender"
 }
 
@@ -2877,4 +2915,102 @@ pub fn an_exile_in_the_ring_of_a_creature_that_fights_on_sight_is_shown_it_as_fr
     UnitCombatState(unit_id: 7, in_combat: 0),
   )
     as "0x89a (C, 0) at the creature's death"
+}
+
+/// The special's go, the strike's tell, the player's answer and the state on the player's own client, run over
+/// the creature's rule and the connection's rule, the map's relay between them as
+/// `server.relayed_message` and `creature.told_by_map` give it, on the client's own rows of the
+/// spell 71531 (which the fixture does not hold). The same path over a socket, with the map's
+/// process and the timers, is `game_wire_creature_test`'s whole-server test of the same story.
+pub fn a_creature_special_stuns_a_player_over_the_relay_between_the_rules_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  // Spell4 71531 on a creature of the client's rows: its go's damage row 183538 and Stun row
+  // 183539 (3,500 ms), standing at the Beast's place. (Spell4 57627, the Stun, has no telegraph
+  // area, which a special's load requires.)
+  let assert Ok(special) =
+    spawn_support.special_creature_over(
+      tables: client_tables.with_content_tables(),
+      number: 1,
+      creature_id: 12_212,
+      spell4_id: 71_531,
+    )
+    as "the creature takes the Stun special"
+  let #(medic, beast, aggro, _) =
+    an_aggroed_medic_of(a_beast_of(
+      creature_spawn.Spawn(..special, place: beast_spawn_place()),
+    ))
+  // The attack tick opens the special; its go timers are the step's others.
+  let #(beast, opened) =
+    fire_beast(state: beast, at_ms: 2500, timer: tick_of(aggro))
+  let #(medic, start, _) = medic_takes(medic, to_the_medic(opened))
+  assert list.contains(list.map(start, fn(frame) { frame.message_id }), 0x07FF)
+    as "the Medic's client takes the cast bar first"
+  let assert [#(go_timer, go_after_ms), ..] =
+    started_but_the_arrival(opened)
+    |> list.filter(fn(started) { started.1 != 1500 })
+    as "the cast opens its go timers"
+  let #(beast, struck) =
+    fire_beast(state: beast, at_ms: 2500 + go_after_ms, timer: go_timer)
+  let #(medic, steps) = medic_feeds(medic, to_the_medic(struck))
+  let answers = list.flat_map(steps, to_the_beast)
+  // The creature writes its go when the answers are in.
+  let #(_, written) =
+    beast_takes(state: beast, at_ms: 2500 + go_after_ms, messages: answers)
+  let #(medic, listed) =
+    medic_feeds(medic, list.flat_map(written, to_the_medic))
+  let told =
+    list.flat_map(list.append(steps, listed), game_connection_support.heard(
+      _,
+      game_connection_support.keyed(),
+    ))
+  let assert [go] =
+    game_connection_support.decoded(told, 0x07F4, spell_go.decode)
+    as "the creature's go reaches the Medic's client"
+  assert list.map(go.targets, fn(target) {
+      list.map(target.effects, fn(effect) { effect.spell4_effects_id })
+    })
+    == [[183_538, 183_539]]
+    as "the go lists the damage row and the Stun row: the client shows a state its go lists (opcode.0x87f.effect_delay)"
+  let assert [
+    creature.StrikeAnswered(answered: strike_tell.Answered(
+      outcome: strike_tell.Landed(..),
+      ..,
+    )),
+  ] = answers
+    as "the strike landed on the Medic"
+  assert game_connection_support.decoded(
+      told,
+      0x087F,
+      unit_cc_state_applied.decode,
+    )
+    == [
+      unit_cc_state_applied.UnitCcStateApplied(
+        unit_id: medic_unit,
+        state: crowd_control_state.Stun,
+        instance_id: 28_673,
+      ),
+    ]
+    as "the Medic's own client takes the Stun, named by the instance id the go listed"
+  let assert [#(held_timer, held_ms)] =
+    list.flat_map(steps, game_connection_support.timers_started)
+    |> list.filter(fn(started) { player_control.owns(timer: started.0) })
+    as "the state starts one timer of the player's control rule"
+  assert held_ms == 3500 as "level 1, resilience 0: the row's 3,500 ms"
+  let #(_, ended) = game_connection_support.fired_at(medic, held_timer, 0)
+  assert game_connection_support.decoded(
+      game_connection_support.heard(ended, game_connection_support.keyed()),
+      0x0880,
+      unit_cc_state_ended.decode,
+    )
+    == [
+      unit_cc_state_ended.UnitCcStateEnded(
+        unit_id: medic_unit,
+        state: crowd_control_state.Stun,
+        cast_id: go.cast_id,
+        instance_id: 28_673,
+        keeps_flag_4_entries: 0,
+      ),
+    ]
+    as "the timer ends it with a 0x880"
 }

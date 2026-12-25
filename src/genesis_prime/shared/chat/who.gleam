@@ -22,10 +22,16 @@ import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/who_term.{
   type WhoTerm, Class, Faction, Guild, Level, Path, Player, Race, Word, Zone,
 }
+import genesis_prime/data/message/who_term_class
 import genesis_prime/data/message/who_term_guild
+import genesis_prime/data/message/who_term_path
 import genesis_prime/data/message/who_term_player
+import genesis_prime/data/message/who_term_race
 import genesis_prime/data/message/who_term_word.{type WhoTermWord}
+import genesis_prime/data/message/who_term_zone
 import genesis_prime/data/table/loader/store.{type Tables}
+import genesis_prime/data/table/world_zone
+import genesis_prime/platform/who_index
 import genesis_prime/shared/player/name_fold
 import genesis_prime/shared/player/top_zone
 import gleam/int
@@ -204,6 +210,86 @@ fn client_can_send(term: WhoTerm) -> Bool {
   }
 }
 
+/// The places of the numeric fields in a `WhoPlayer`, as the who table's select reads them
+/// (genesis_prime/platform/who_table `select`): the record's name is in the first place.
+const level_field = 6
+
+const race_field = 7
+
+const class_field = 8
+
+const faction_field = 10
+
+const path_field = 11
+
+const world_zone_field = 12
+
+/// What the who table's select keeps rows by for a request that `answer` takes, one list of
+/// conditions for each group of terms: every player `answer` would list meets all of one list,
+/// so only the numeric terms filter, and the texts are matched by `answer` alone. No list means
+/// no row is wanted.
+pub fn conditions(
+  tables tables: Tables,
+  asker asker: WhoPlayer,
+  request request: WhoRequest,
+) -> List(List(who_index.Condition)) {
+  case search_for(tables:, asker:, request:) {
+    UnderTopZone(top_zone_id: Ok(top)) -> [
+      [zone_under(tables:, world_zone_id: top)],
+    ]
+    UnderTopZone(top_zone_id: Error(Nil)) -> []
+    AnyGroup(groups:) ->
+      list.map(groups, list.flat_map(_, term_conditions(tables:, term: _)))
+  }
+}
+
+fn term_conditions(
+  tables tables: Tables,
+  term term: WhoTerm,
+) -> List(who_index.Condition) {
+  case term {
+    Level(range) -> [
+      who_index.AtLeast(field: level_field, value: range.lowest),
+      who_index.Below(field: level_field, value: range.top),
+    ]
+    Race(race) -> [
+      who_index.OneOf(field: race_field, values: [race.race_id]),
+    ]
+    Path(path) -> [who_index.OneOf(field: path_field, values: [path.path])]
+    Class(class) -> [
+      who_index.OneOf(field: class_field, values: [class.class_id]),
+    ]
+    Faction(faction) -> [
+      who_index.OneOf(field: faction_field, values: [faction.faction_id]),
+    ]
+    Zone(zone) -> [zone_under(tables:, world_zone_id: zone.world_zone_id)]
+    Word(word) -> term_conditions(tables:, term: meant(word))
+    Guild(_) | Player(_) -> []
+  }
+}
+
+/// The player's zone is `world_zone_id` or a zone under it.
+fn zone_under(
+  tables tables: Tables,
+  world_zone_id world_zone_id: Int,
+) -> who_index.Condition {
+  who_index.OneOf(
+    field: world_zone_field,
+    values: world_zone.all(tables)
+      |> list.filter_map(fn(zone) {
+        case
+          list.contains(
+            top_zone.chain(tables:, world_zone_id: zone.id),
+            world_zone_id,
+          )
+        {
+          True -> Ok(zone.id)
+          False -> Error(Nil)
+        }
+      }),
+  )
+}
+
 /// What a request asks for, worked out once for all the candidates.
 type Search {
   /// No term: the players under the asker's top zone, or nobody when the asker's zone has no row.
@@ -310,25 +396,23 @@ fn term_matches(
         None -> False
       }
     Player(named) -> contains(name: player.name, folded_text: named.text)
-    Word(word) -> word_matches(player:, zones:, word:)
+    Word(word) -> term_matches(player:, zones:, term: meant(word))
   }
 }
 
-/// Guess (bezgelor's who.ex is the lead; the client sends the word with every race, path, class
-/// and zone it matches and does not say which decides): the first of the word's race, path,
-/// class and zone that is set decides, and with none set the word is a name. A path of 4 is the
-/// client's none. The second zone is ignored.
-fn word_matches(
-  player player: WhoPlayer,
-  zones zones: Zones,
-  word word: WhoTermWord,
-) -> Bool {
+/// What a bare word stands for. Guess (bezgelor's who.ex is the lead; the client sends the
+/// word with every race, path, class and zone it matches and does not say which decides): the
+/// first of the word's race, path, class and zone that is set decides, and with none set the
+/// word is a name. A path of 4 is the client's none. The second zone is ignored.
+fn meant(word: WhoTermWord) -> WhoTerm {
   case word.race_id, word.path, word.class_id, word.world_zone_id {
-    race, _, _, _ if race != 0 -> player.race_id == race
-    _, path, _, _ if path != 4 -> player.path == path
-    _, _, class, _ if class != 0 -> player.class_id == class
-    _, _, _, zone if zone != 0 -> list.contains(zones, zone)
-    _, _, _, _ -> contains(name: player.name, folded_text: word.text)
+    race_id, _, _, _ if race_id != 0 -> Race(who_term_race.WhoTermRace(race_id:))
+    _, path, _, _ if path != 4 -> Path(who_term_path.WhoTermPath(path:))
+    _, _, class_id, _ if class_id != 0 ->
+      Class(who_term_class.WhoTermClass(class_id:))
+    _, _, _, world_zone_id if world_zone_id != 0 ->
+      Zone(who_term_zone.WhoTermZone(world_zone_id:))
+    _, _, _, _ -> Player(who_term_player.WhoTermPlayer(text: word.text))
   }
 }
 
@@ -365,6 +449,18 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     who(
       "The numbers of the results OK, Partial and UnderCooldown are not read from the client, so the server sends 0, 1 and 2 in the UI's order, which is a guess.",
+    ),
+    who(
+      "A player whose status is set to invisible is not hidden from /who, since the server takes no change of that status; bezgelor hides one except from themselves, as its own design.",
+    ),
+    who(
+      "The client has no fact on game masters, players in a private map or a housing plot, the other faction or players the asker ignores, so the server lists them all, as bezgelor does, which is a guess.",
+    ),
+    who(
+      "The client says nothing of how soon a change must show in a /who, so a player's connection tells its row again every 60 seconds, which heals a lost arrival or change within that time, and the list's index, when it starts again, drops a row not told to it within 120 seconds, which heals a lost departure that long after that start; both times are a guess.",
+    ),
+    who(
+      "The client says nothing of a server that cannot read its list, so the server answers a /who with no row and Partial when the list's table is gone, which is a guess.",
     ),
   ]
 }

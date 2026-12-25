@@ -38,9 +38,10 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
-  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, Revisions,
-  TitleChanged,
+  GuildChanged, ItemsChanged, LevelChanged, PathChanged, QuestsChanged,
+  Revisions, TitleChanged, TradeskillsChanged,
 }
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -57,9 +58,14 @@ pub type Copies {
     /// The GenericUnlockEntry ids the account holds, as its last items copy said: what a
     /// prerequisite of type 245 reads.
     generic_unlocks: Set(Int),
+    /// The guids offered in the open trade, as its last items copy said.
+    offered: Set(Int),
     gear: Gear,
     /// The player's path (0 to 3) as the character's last path copy said, or as it was loaded.
     path: Int,
+    /// The tier of each active tradeskill by tradeskill id, as the character's last tradeskills
+    /// copy said, or as it was loaded.
+    tradeskill_tiers: Dict(Int, Int),
     revisions: Revisions,
     unconfirmed: List(Unconfirmed),
     answered: Int,
@@ -108,6 +114,7 @@ pub fn entering(
   generic_unlocks generic_unlocks: Set(Int),
   gear gear: Gear,
   path path: Int,
+  tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
   answered answered: Int,
   revisions revisions: Revisions,
 ) -> Copies {
@@ -117,12 +124,19 @@ pub fn entering(
     items:,
     schematics:,
     generic_unlocks:,
+    offered: set.new(),
     gear:,
     path:,
+    tradeskill_tiers:,
     revisions:,
     unconfirmed: [],
     answered:,
   )
+}
+
+/// The held items a use may take: those not offered in the open trade.
+pub fn usable(copies copies: Copies) -> List(HeldItem) {
+  item_lookup.without(items: copies.items, guids: copies.offered)
 }
 
 /// One use of `item` predicted, numbered by a `ref` above every unconfirmed one and the last
@@ -186,9 +200,15 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(items:, answered:, schematics:, generic_unlocks:) ->
+        ItemsChanged(items:, answered:, schematics:, generic_unlocks:, offered:) ->
           items_taken(
-            copies: Copies(..copies, schematics:, generic_unlocks:, revisions:),
+            copies: Copies(
+              ..copies,
+              schematics:,
+              generic_unlocks:,
+              offered:,
+              revisions:,
+            ),
             items:,
             answered:,
           )
@@ -198,8 +218,13 @@ pub fn take(
           applied(copies: Copies(..copies, quests:, revisions:), change:)
         PathChanged(path:) ->
           applied(copies: Copies(..copies, path:, revisions:), change:)
-        TitleChanged(..) ->
+        TitleChanged(..) | GuildChanged(..) ->
           applied(copies: Copies(..copies, revisions:), change:)
+        TradeskillsChanged(tiers:) ->
+          applied(
+            copies: Copies(..copies, tradeskill_tiers: tiers, revisions:),
+            change:,
+          )
       }
     }
   }
@@ -263,6 +288,7 @@ fn items_taken(
       answered:,
       schematics: copies.schematics,
       generic_unlocks: copies.generic_unlocks,
+      offered: copies.offered,
     ),
     corrections:,
   )

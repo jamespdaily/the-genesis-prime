@@ -7,7 +7,7 @@
 //// link ─ Client(seq, intent) ─▶ unit ─ Forwarded(seq, intent, facts) ─▶ character
 //// character ─ Copy(revision, change, before) ─▶ unit ─ Applied(from, kind, revision) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
-//// character ─ Release(unit_id) ─▶ unit ─ tells its map
+//// character ─ TellMap(told) ─▶ unit ─ FromCharacter(told) ─▶ map
 //// character ─ Leave ─▶ unit (its viewers, casts and timers end), then Leave(unit) ─▶ map
 //// ```
 ////
@@ -28,8 +28,8 @@
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/shared/chat/chat_tell.{type Said}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/unit/copy.{type Change, type Quests}
 import genesis_prime/unit/intent/unit as intent_unit
@@ -57,17 +57,17 @@ pub type CharacterMessage {
   /// Report the place and health now: the character saves the player and numbered the save
   /// `request` (genesis_prime/character/message `Reported`).
   ReportNow(from: CharacterAddress, request: Int)
-  /// The unit `unit_id` an objective counted is taken out of sight for everyone for the release
-  /// time (`objective.ReleaseUnit`): the unit tells its map, after the frames before it.
-  Release(from: CharacterAddress, unit_id: Int)
+  /// A tell for the unit's map that the character decided: an objective's released unit, a chair
+  /// claimed or released, a line of local chat accepted (`CharacterTold`). The character built
+  /// it with the unit's address; the unit sends it as it is, after the tells it made before,
+  /// when `from` is the character it is attached to. A chair claim's answer comes back as a
+  /// notice, which the unit hands the character as `MapAnswered`.
+  TellMap(from: CharacterAddress, told: map_message.CharacterTold)
   /// The unit leaves its stay: its viewers, casts, strikes, resource and life timers end (the
   /// chat groups and the stay's four timers are the character's, `connection/leave`), then the
   /// character asks the map to take the player out. A camp writes no frame of its own
   /// here: 0x0594 is the link's (`link_message.ToSelect`).
   Leave(from: CharacterAddress)
-  /// A line of local chat the character accepted: the unit tells its map, which relays it to
-  /// each player that sees the unit (genesis_prime/shared/chat/chat_tell `Said`).
-  Say(from: CharacterAddress, said: Said)
   /// A trigger of the character's that reads the unit's facts fired (`Fired`): the unit answers
   /// `Faced` with the facts at the moment it takes this, numbered `probe`.
   Probe(from: CharacterAddress, probe: Int)

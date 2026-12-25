@@ -501,7 +501,7 @@ pub fn completed_by_server(
 ) -> Bool {
   receivers_of(tables:, quest_id: quest.id) == []
   && int.bitwise_and(quest.flags, by_row_flag) == 0
-  && int.bitwise_and(quest.flags, quest.contract_flag) == 0
+  && !quest_row.is_contract(quest:)
 }
 
 /// What a communicator row's checks need that the server does not read.

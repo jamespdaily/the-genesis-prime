@@ -47,7 +47,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
@@ -69,13 +69,13 @@ pub const starters = [
   Starter("root/serving_node", "start_node"),
 ]
 
-/// A whole-server test and where it is written.
+/// A test a rule found and where it is written.
 pub type Found {
   Found(path: String, line: Int, name: String)
 }
 
 /// A function as its module's name and its own.
-type Key =
+pub type Key =
   #(String, String)
 
 const rule_path = "test/code_rule/whole_server_rule.gleam"
@@ -83,23 +83,44 @@ const rule_path = "test/code_rule/whole_server_rule.gleam"
 /// Each public function ending in `_test` that reaches a starter, in file and
 /// line order.
 pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
-  let graph =
-    list.fold(files, dict.new(), fn(graph, file) {
-      let name = module_of(file.path)
-      let module = syntax.parse(file)
-      list.fold(module.functions, graph, fn(graph, definition) {
-        dict.insert(
-          graph,
-          #(name, definition.definition.name),
-          referred(name, module, definition.definition),
-        )
-      })
-    })
-  let seeds =
-    starters
-    |> list.map(fn(starter) { #(starter.module, starter.function) })
-    |> set.from_list
-  let whole = grow(graph, seeds)
+  let seeds = set.from_list(keys(starters))
+  tests_among(files:, reached: reaching(graph: call_graph(files), seeds:))
+}
+
+/// The starters as the call graph's keys.
+pub fn keys(starters: List(Starter)) -> List(Key) {
+  list.map(starters, fn(starter) { #(starter.module, starter.function) })
+}
+
+/// Each function of the files, by module and name, to the functions it refers to,
+/// each once. A file's rows are read once for the run, so the rules that follow
+/// calls share them.
+pub fn call_graph(files: List(SourceFile)) -> Dict(Key, List(Key)) {
+  list.fold(files, dict.new(), fn(graph, file) {
+    let rows = syntax.kept(kind: "referred", file:, make: rows_of)
+    list.fold(rows, graph, fn(graph, row) { dict.insert(graph, row.0, row.1) })
+  })
+}
+
+/// One file's rows of the call graph.
+fn rows_of(file: SourceFile) -> List(#(Key, List(Key))) {
+  let name = module_of(file.path)
+  let module = syntax.parse(file)
+  list.map(module.functions, fn(definition) {
+    #(
+      #(name, definition.definition.name),
+      // Each once: the rows stay in memory for the run.
+      list.unique(referred(name, module, definition.definition)),
+    )
+  })
+}
+
+/// Each public function of a file under `test/` ending in `_test` that is one
+/// of `reached`, in file and line order.
+pub fn tests_among(
+  files files: List(SourceFile),
+  reached reached: Set(Key),
+) -> List(Found) {
   files
   |> list.filter(fn(file) { string.starts_with(file.path, "test/") })
   |> list.flat_map(fn(file) {
@@ -109,7 +130,7 @@ pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
       let function = definition.definition
       function.publicity == glance.Public
       && string.ends_with(function.name, "_test")
-      && set.contains(whole, #(name, function.name))
+      && set.contains(reached, #(name, function.name))
     })
     |> list.map(fn(definition) {
       Found(
@@ -127,8 +148,65 @@ pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
 
 /// The Gleam module a file holds: its path less the source folder (`src`,
 /// `test` or `dev`) and the extension.
-fn module_of(path: String) -> String {
+pub fn module_of(path: String) -> String {
   syntax.module_name(string.remove_prefix(path, "dev/"))
+}
+
+/// What a function may name: the module's own name, the function alone as a module, the
+/// names it binds itself (which hide an import's or a function's), the module's imports and
+/// its own functions.
+pub type Scope {
+  Scope(
+    module_name: String,
+    alone: glance.Module,
+    hidden: List(String),
+    imports: List(glance.Import),
+    own: List(String),
+  )
+}
+
+/// The scope of a function of a module.
+pub fn scope_of(
+  module_name module_name: String,
+  module module: glance.Module,
+  function function: glance.Function,
+) -> Scope {
+  Scope(
+    module_name:,
+    alone: glance.Module(..module, functions: [glance.Definition([], function)]),
+    hidden: syntax.bound_names(function),
+    imports: list.map(module.imports, fn(definition) { definition.definition }),
+    own: list.map(module.functions, fn(definition) {
+      definition.definition.name
+    }),
+  )
+}
+
+/// The function a call names, as module and name: through the module's imports (its alias or
+/// last segment, or an unqualified import under its alias) and its own functions; a call of
+/// anything else names none.
+pub fn called_key(
+  called called: syntax.Called,
+  scope scope: Scope,
+) -> Result(Key, Nil) {
+  case called {
+    syntax.CalledThroughVariable(variable:, label:) ->
+      qualified_key(
+        qualifier: variable,
+        name: label,
+        hidden: scope.hidden,
+        imports: scope.imports,
+      )
+    syntax.CalledByName(name:) ->
+      unqualified_key(
+        name:,
+        hidden: scope.hidden,
+        imports: scope.imports,
+        own: scope.own,
+        module_name: scope.module_name,
+      )
+    syntax.CalledThroughField(..) | syntax.CalledOtherwise -> Error(Nil)
+  }
 }
 
 /// The functions one function refers to, as module and name: through the
@@ -139,19 +217,24 @@ fn referred(
   module: glance.Module,
   function: glance.Function,
 ) -> List(Key) {
-  let alone =
-    glance.Module(..module, functions: [glance.Definition([], function)])
-  let hidden = syntax.bound_names(function)
-  let imports =
-    list.map(module.imports, fn(definition) { definition.definition })
-  let own =
-    list.map(module.functions, fn(definition) { definition.definition.name })
-  list.filter_map(syntax.references(alone), fn(reference) {
+  let scope = scope_of(module_name:, module:, function:)
+  list.filter_map(syntax.references(scope.alone), fn(reference) {
     case reference {
       syntax.Qualified(qualifier:, name:, ..) ->
-        qualified_key(qualifier:, name:, hidden:, imports:)
+        qualified_key(
+          qualifier:,
+          name:,
+          hidden: scope.hidden,
+          imports: scope.imports,
+        )
       syntax.Unqualified(name:, ..) ->
-        unqualified_key(name:, hidden:, imports:, own:, module_name:)
+        unqualified_key(
+          name:,
+          hidden: scope.hidden,
+          imports: scope.imports,
+          own: scope.own,
+          module_name:,
+        )
     }
   })
 }
@@ -165,10 +248,8 @@ fn qualified_key(
   imports imports: List(glance.Import),
 ) -> Result(Key, Nil) {
   use <- bool.guard(list.contains(hidden, qualifier), Error(Nil))
-  list.find(imports, fn(import_) {
-    syntax.import_name(import_) == Some(qualifier)
-  })
-  |> result.map(fn(import_) { #(import_.module, name) })
+  syntax.module_imported_as(imports:, qualifier:)
+  |> result.map(fn(imported) { #(imported, name) })
 }
 
 /// The function a bare `name` names: an unqualified import first, else a
@@ -202,19 +283,22 @@ fn unqualified_import(
   |> result.map(fn(value) { #(import_.module, value.name) })
 }
 
-/// The functions that reach a seed: the seeds, then every function that refers
-/// to one, until no function joins.
-fn grow(graph: Dict(Key, List(Key)), whole: Set(Key)) -> Set(Key) {
+/// The functions of a graph that reach a seed: the seeds, then every function
+/// that refers to one, until no function joins.
+pub fn reaching(
+  graph graph: Dict(Key, List(Key)),
+  seeds seeds: Set(Key),
+) -> Set(Key) {
   let next =
-    dict.fold(graph, whole, fn(joined, key, referred) {
-      case list.any(referred, set.contains(whole, _)) {
+    dict.fold(graph, seeds, fn(joined, key, referred) {
+      case list.any(referred, set.contains(seeds, _)) {
         True -> set.insert(joined, key)
         False -> joined
       }
     })
-  case set.size(next) == set.size(whole) {
-    True -> whole
-    False -> grow(graph, next)
+  case set.size(next) == set.size(seeds) {
+    True -> seeds
+    False -> reaching(graph:, seeds: next)
   }
 }
 

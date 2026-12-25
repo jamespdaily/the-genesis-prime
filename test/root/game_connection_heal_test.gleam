@@ -72,23 +72,22 @@ fn a_strike_of(
   damage damage: Int,
 ) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   connection_support.foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_000,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: connection_support.own_unit_id,
-        ),
-        from: connection_support.fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: spawn_support.dealing(
-          offence: spawn_support.beast_attack().offence,
-          damage:,
-        ),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_000,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: connection_support.own_unit_id,
       ),
-    ),
+      from: connection_support.fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: spawn_support.dealing(
+        offence: spawn_support.beast_attack().offence,
+        damage:,
+      ),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -405,7 +404,7 @@ pub fn an_esper_pressing_mental_boon_is_healed_every_500_ms_by_the_tier_its_psi_
         cast_support.caster_change_starts(effects: step.1),
         fn(start) {
           case { start.0 }.effect_id.value, start.1 {
-            76_784, cast_state.Heal(vital: effect_kind.Health, amount:) ->
+            76_784, cast_state.Heal(vital: effect_kind.Health, amount:, ..) ->
               Ok(amount)
             _, cast_state.Heal(..)
             | _, cast_state.HeldChange(player_change.Property(..))
@@ -699,6 +698,7 @@ fn heals_landed() -> strike_tell.PlayerOutcome {
       effect_id: Spell4EffectsId(62_019),
       vital: effect_kind.Health,
       split: heal_parts.Split(amount: 121, shield: 0, health: 100, overheal: 21),
+      critical: False,
     ),
   ])
 }

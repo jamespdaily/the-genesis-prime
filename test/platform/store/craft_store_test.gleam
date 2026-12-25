@@ -6,8 +6,8 @@
 ////   while the character's epoch is the request's and every row is as the request holds it; a
 ////   request that does not match is answered `ItemsNotSaved` and changes no row, and a refusal of
 ////   the database (the unique key `character_item_one_per_slot` of `priv/migrations/0019_*`,
-////   deferred to the commit, so a made stack at the place a taken stack frees is allowed) rolls
-////   the whole request back.
+////   checked at the statement's end, so a made stack at the place a taken stack frees is
+////   allowed) rolls the whole request back.
 //// - The cast rule's craft cast writes nothing: its last go raises `Completed` and the character's
 ////   one request follows it, so a logout before the go leaves every row as it was
 ////   (`opcode.0x852`: the client's craft is a cast of Spell4 70386 of castTime 2500).
@@ -16,14 +16,12 @@
 //// - Item2 14781 and 14982 are the materials 11 and 107 (the satchel's ids); Item2 14892 is a
 ////   recipe's output (maxStackCount 50), TradeskillSchematic2 1243 of tradeskill 16.
 
-import genesis_prime/character/item/currency
-import genesis_prime/character/vendor/vendor_purchase.{Asks}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
-  type HeldItem, type HeldTradeskill, CharacterLoaded, ForItems, ForTradeskills,
-  HeldTradeskill, ItemMade, ItemsNotSaved, ItemsSaved, MaterialChange, NewStack,
-  Placed, SaveRefused, SoldStack, StackGrowth, TradeskillsSaved,
+  type HeldItem, type HeldTradeskill, CharacterLoaded, ForItems, HeldItem,
+  HeldTradeskill, ItemsNotSaved, MaterialChange, Placed, SaveRefused, SoldStack,
+  StackGrowth, StacksMade,
 }
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
@@ -31,11 +29,10 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import gleam/int
 import gleam/list
-import gleam/set
 import platform/store/account_store_support.{type Stored}
+import platform/store/craft_store_support
 import shared/item/item_charge_support
 import support/character_support
-import support/character_tables
 import support/fixture_tables
 import tools/owned_test
 import unit/cast/cast_support
@@ -126,59 +123,16 @@ fn seeded() -> Stored {
       starting_credits: 0,
     )
   let epoch = held(stored:).epoch
-  let tables = character_tables.shared()
-  let assert Ok(Asks(purchase:, ..)) =
-    vendor_purchase.looted(
-      item2_id: Item2Id(1039),
-      count: 1,
-      materials: [],
-      items: [],
-      currencies: currency.from_held(held: []),
-      tables:,
-      now_unix_ms: 1_745_526_400_000,
-      logged: set.new(),
-    )
-    as "the bags have room for the drop"
-  let purchase =
-    vendor_purchase.Purchase(
-      ..vendor_purchase.rolled(purchase:, tables:, entropy: <<>>),
-      satchel: [
-        MaterialChange(material_id: metal_material, held: 0, after: 6),
-        MaterialChange(material_id: cloth_material, held: 0, after: 2),
-      ],
-      grow: [],
-      make: [],
-    )
-  let assert ForItems(store.Bought(..)) =
-    account_store_support.ask(
-      store: stored.store,
-      request: vendor_purchase.request(
-        purchase:,
-        account_id: stored.account,
-        character_id: stored.character_id,
-        session_epoch: epoch,
-      ),
-    )
-    as "the satchel is filled"
-  assert account_store_support.ask(
-      store: stored.store,
-      request: store.Tradeskills(
-        store.SaveTradeskills(
-          account_id: stored.account,
-          character_id: stored.character_id,
-          session_epoch: epoch,
-          changes: [
-            HeldTradeskill(
-              tradeskill_id: tradeskill,
-              experience: 0,
-              active: True,
-            ),
-          ],
-        ),
-      ),
-    )
-    == ForTradeskills(TradeskillsSaved)
-    as "the tradeskill is saved"
+  craft_store_support.with_materials(
+    stored:,
+    epoch:,
+    currencies: [],
+    satchel: [
+      MaterialChange(material_id: metal_material, held: 0, after: 6),
+      MaterialChange(material_id: cloth_material, held: 0, after: 2),
+    ],
+    tradeskill:,
+  )
   stored
 }
 
@@ -194,11 +148,9 @@ fn first(
 ) -> store.Request {
   let assert [#(metal, _, _, _), #(cloth, _, _, _)] = stacks
     as "the seeded bags hold the metal and the cloth"
-  store.Items(store.CraftItem(
-    account_id: stored.account,
-    character_id: stored.character_id,
-    session_epoch: epoch,
-    tradeskill_id: tradeskill,
+  craft_request(
+    stored:,
+    epoch:,
     experience: 0,
     experience_after: 10,
     taken: [
@@ -214,15 +166,12 @@ fn first(
       MaterialChange(material_id: metal_material, held: 6, after: 0),
       MaterialChange(material_id: cloth_material, held: 2, after: 0),
     ],
-    placed: Placed(item2_id: Item2Id(output_item), grow: [], make: [
-      NewStack(
-        location: 1,
-        bag_index: 1,
-        stack_count: 5,
-        words: store.plain_words,
-      ),
-    ]),
-  ))
+    placed: [
+      Placed(item2_id: Item2Id(output_item), grow: [], make: [
+        character_support.plain_stack(index: 1, count: 5),
+      ]),
+    ],
+  )
 }
 
 /// A second craft after the first: the 2 metal that remain, the 5 outputs grown to 10, the
@@ -239,11 +188,9 @@ fn second(
   experience experience: Int,
   make make: List(store.NewStack),
 ) -> store.Request {
-  store.Items(store.CraftItem(
-    account_id: stored.account,
-    character_id: stored.character_id,
-    session_epoch: epoch,
-    tradeskill_id: tradeskill,
+  craft_request(
+    stored:,
+    epoch:,
     experience:,
     experience_after: 20,
     taken: [
@@ -257,18 +204,226 @@ fn second(
     satchel: [
       MaterialChange(material_id: metal_material, held: satchel_held, after: 0),
     ],
-    placed: Placed(
-      item2_id: Item2Id(output_item),
-      grow: [
-        StackGrowth(item_guid: output, held_count: output_held, new_count: 10),
-      ],
-      make:,
-    ),
-  ))
+    placed: [
+      Placed(
+        item2_id: Item2Id(output_item),
+        grow: [
+          StackGrowth(item_guid: output, held_count: output_held, new_count: 10),
+        ],
+        make:,
+      ),
+    ],
+  )
 }
 
 fn ask(stored stored: Stored, request request: store.Request) -> store.Answer {
   account_store_support.ask(store: stored.store, request:)
+}
+
+/// A craft request of the seeded character's tradeskill under `epoch`, from `experience` to
+/// `experience_after`.
+fn craft_request(
+  stored stored: Stored,
+  epoch epoch: store.SessionEpoch,
+  experience experience: Int,
+  experience_after experience_after: Int,
+  taken taken: List(store.SoldStack),
+  satchel satchel: List(store.MaterialChange),
+  placed placed: List(store.Placed),
+) -> store.Request {
+  store.Items(store.CraftItem(
+    account_id: stored.account,
+    character_id: stored.character_id,
+    session_epoch: epoch,
+    tradeskill_id: tradeskill,
+    experience:,
+    experience_after:,
+    taken:,
+    satchel:,
+    placed:,
+  ))
+}
+
+/// The made stacks as their Item2, bag index and count.
+fn shown(made made: List(HeldItem)) -> List(#(Int, Int, Int)) {
+  list.map(made, fn(item) {
+    #(item.item2_id.value, item.bag_index, item.stack_count)
+  })
+}
+
+pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = seeded()
+  let before = held(stored:)
+  let assert [#(metal, _, _, _), #(cloth, _, _, _)] = before.stacks
+    as "the seeded bags hold the metal and the cloth"
+  // A stack of each of two Item2s, the second's at `second_index`, with the satchel's counts
+  // and the experience.
+  let two_items = fn(epoch, second_index) {
+    craft_request(
+      stored:,
+      epoch:,
+      experience: 0,
+      experience_after: 10,
+      taken: [],
+      satchel: [
+        MaterialChange(material_id: metal_material, held: 6, after: 1),
+        MaterialChange(material_id: cloth_material, held: 2, after: 0),
+      ],
+      placed: [
+        Placed(item2_id: Item2Id(output_item), grow: [], make: [
+          character_support.plain_stack(index: 2, count: 3),
+        ]),
+        Placed(item2_id: Item2Id(cloth_item), grow: [], make: [
+          character_support.plain_stack(index: second_index, count: 4),
+        ]),
+      ],
+    )
+  }
+  // One place already taken (the metal's, for the second Item2) saves nothing: not the first
+  // Item2's stack, not the satchel's counts, not the experience.
+  assert ask(stored:, request: two_items(before.epoch, 0))
+    == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
+    as "one place already taken refuses the whole save"
+  let refused = held(stored:)
+  assert rows(held: refused) == rows(held: before)
+    as "the refused save changed no stack, no satchel count and no experience"
+  let assert ForItems(StacksMade(made:)) =
+    ask(stored:, request: two_items(refused.epoch, 3))
+    as "two stacks of different Item2s are saved in one request"
+  assert shown(made:) == [#(output_item, 2, 3), #(cloth_item, 3, 4)]
+    as "each made stack is answered with its own Item2, place and count"
+  let assert [
+    HeldItem(item_guid: output, ..),
+    HeldItem(item_guid: made_cloth, ..),
+  ] = made
+  let two = held(stored:)
+  assert two.stacks
+    == [
+      #(metal, metal_item, 0, 6),
+      #(cloth, cloth_item, 1, 2),
+      #(output, output_item, 2, 3),
+      #(made_cloth, cloth_item, 3, 4),
+    ]
+    as "both stacks are held"
+  assert two.satchel == [#(metal_material, 1)]
+    as "the satchel holds what is left"
+  assert two.tradeskills
+    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    as "the experience rose"
+  // One grown stack of one Item2 and one made stack of another.
+  let assert ForItems(StacksMade(made:)) =
+    ask(
+      stored:,
+      request: craft_request(
+        stored:,
+        epoch: two.epoch,
+        experience: 10,
+        experience_after: 20,
+        taken: [],
+        satchel: [],
+        placed: [
+          Placed(
+            item2_id: Item2Id(output_item),
+            grow: [StackGrowth(item_guid: output, held_count: 3, new_count: 8)],
+            make: [],
+          ),
+          Placed(item2_id: Item2Id(metal_item), grow: [], make: [
+            character_support.plain_stack(index: 4, count: 2),
+          ]),
+        ],
+      ),
+    )
+    as "a grown stack and a made stack are saved in one request"
+  assert shown(made:) == [#(metal_item, 4, 2)]
+    as "only the made stack is answered"
+  let assert [HeldItem(item_guid: made_metal, ..)] = made
+  let grown = held(stored:)
+  assert grown.stacks
+    == [
+      #(metal, metal_item, 0, 6),
+      #(cloth, cloth_item, 1, 2),
+      #(output, output_item, 2, 8),
+      #(made_cloth, cloth_item, 3, 4),
+      #(made_metal, metal_item, 4, 2),
+    ]
+    as "the output stack grew and the new stack is held"
+  // No placed item: only the satchel's counts and the experience.
+  assert ask(
+      stored:,
+      request: craft_request(
+        stored:,
+        epoch: grown.epoch,
+        experience: 20,
+        experience_after: 30,
+        taken: [],
+        satchel: [
+          MaterialChange(material_id: metal_material, held: 1, after: 9),
+        ],
+        placed: [],
+      ),
+    )
+    == ForItems(StacksMade(made: []))
+    as "a save with no item writes the counts and the experience"
+  let counted = held(stored:)
+  assert counted.stacks == grown.stacks as "no stack changed"
+  assert counted.satchel == [#(metal_material, 9)]
+    as "the satchel's count is set"
+  assert counted.tradeskills
+    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 30, active: True)]
+    as "the experience rose again"
+  // Two grown stacks of different Item2s, the second named as `second_item` with
+  // `second_held` in it.
+  let two_grown = fn(epoch, second_item, second_held) {
+    craft_request(
+      stored:,
+      epoch:,
+      experience: 30,
+      experience_after: 40,
+      taken: [],
+      satchel: [],
+      placed: [
+        Placed(
+          item2_id: Item2Id(output_item),
+          grow: [StackGrowth(item_guid: output, held_count: 8, new_count: 10)],
+          make: [],
+        ),
+        Placed(
+          item2_id: Item2Id(second_item),
+          grow: [
+            StackGrowth(
+              item_guid: made_cloth,
+              held_count: second_held,
+              new_count: 7,
+            ),
+          ],
+          make: [],
+        ),
+      ],
+    )
+  }
+  assert ask(stored:, request: two_grown(counted.epoch, cloth_item, 3))
+    == ForItems(ItemsNotSaved)
+    as "one stack whose count is not as held refuses both growths"
+  assert ask(stored:, request: two_grown(counted.epoch, metal_item, 4))
+    == ForItems(ItemsNotSaved)
+    as "one stack that holds another Item2 refuses both growths"
+  let unchanged = held(stored:)
+  assert rows(held: unchanged) == rows(held: counted)
+    as "the refused growths changed no stack, no satchel count and no experience"
+  assert ask(stored:, request: two_grown(unchanged.epoch, cloth_item, 4))
+    == ForItems(StacksMade(made: []))
+    as "two stacks of different Item2s grow in one request"
+  assert held(stored:).stacks
+    == [
+      #(metal, metal_item, 0, 6),
+      #(cloth, cloth_item, 1, 2),
+      #(output, output_item, 2, 10),
+      #(made_cloth, cloth_item, 3, 7),
+      #(made_metal, metal_item, 4, 2),
+    ]
+    as "each stack grew to its own count"
+  account_store_support.stop(stored.store)
 }
 
 pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> Nil {
@@ -299,7 +454,7 @@ pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> 
     as "the stale request changed no stack, no satchel count and no experience"
   // The craft saves whole: the materials go, the output is made at the place the cloth
   // frees, and the experience rises.
-  let assert ForItems(ItemMade(item_guid: made)) =
+  let assert ForItems(StacksMade(made: [HeldItem(item_guid: made, ..)])) =
     ask(
       stored:,
       request: first(
@@ -410,12 +565,7 @@ pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> 
         output_held: 5,
         experience: 10,
         make: [
-          NewStack(
-            location: 1,
-            bag_index: 1,
-            stack_count: 1,
-            words: store.plain_words,
-          ),
+          character_support.plain_stack(index: 1, count: 1),
         ],
       ),
     )
@@ -439,8 +589,8 @@ pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> 
         make: [],
       ),
     )
-    == ForItems(ItemsSaved)
-    as "a craft that makes no stack is answered saved"
+    == ForItems(StacksMade(made: []))
+    as "a craft that makes no stack is answered with none"
   let grown = held(stored:)
   assert grown.stacks == [#(made, output_item, 1, 10)]
     as "the last metal went and the output stack grew to 10"
@@ -504,7 +654,7 @@ pub fn a_logout_during_the_cast_writes_nothing_and_a_relog_after_crafted_shows_a
   // and a relog after it finds the whole craft.
   assert list.length(cast_run_to(ms: 3500)) == 1
     as "the last go raises one craft"
-  let assert ForItems(ItemMade(item_guid: made)) =
+  let assert ForItems(StacksMade(made: [HeldItem(item_guid: made, ..)])) =
     ask(
       stored:,
       request: first(

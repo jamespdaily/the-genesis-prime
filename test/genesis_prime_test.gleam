@@ -17,6 +17,8 @@ import support/fixture_tables
 import support/item_sweep_support
 import support/literal_area
 import support/module_preload
+import support/quest_walk_support
+import support/spell_sweep_support
 import support/spell_tables
 import support/world_content_support
 import tools/owned_test
@@ -31,10 +33,10 @@ import unitest
 /// beside the other tests (`gleam test -- --tag world_data`). Those that also read a
 /// whole file of the world database or the ground are skipped there unless
 /// `GENESIS_WHOLE_DATA=1`, which the nightly workflow sets (`support/whole_data`).
-/// The test tagged `real_start` (the real server's boot with a bot playing the
-/// opening, most of a minute) is skipped the same way with
-/// `GENESIS_TEST_SKIP_REAL_START=1`, and `./check` runs it in a run of its own
-/// beside the other tests (`gleam test -- --tag real_start`).
+/// The tests tagged `real_process` (each starts a node, a script or a build) are
+/// skipped the same way with `GENESIS_TEST_SKIP_REAL_PROCESS=1`, and `./check` runs
+/// them in a run of their own beside the other tests, two at a time
+/// (`gleam test -- --tag real_process --workers 2`).
 /// The tests tagged `bot_measure_exile` and `bot_measure_dominion` (a bot of each of the six rows
 /// of that faction on a fresh server, the half-table held to its committed baseline rows) are
 /// skipped the same way with `GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1` and
@@ -52,6 +54,10 @@ import unitest
 /// and the server's answers are held to the committed baseline) are skipped the same way with
 /// `GENESIS_TEST_SKIP_ITEM_SWEEP=1`, and `./check` runs them in its item-sweep part
 /// (`gleam test -- --tag item_sweep`).
+/// The tests tagged `quest_walk` (a bot walks each quest the client's tables let a player start
+/// on the fixture world, and its lines are held to the committed baseline) are skipped the same
+/// way with `GENESIS_TEST_SKIP_QUEST_WALK=1`, and `./check` runs them in its quest-walk part
+/// (`gleam test -- --tag quest_walk`).
 /// The test tagged `client_rows` (the committed client rows against the client's
 /// own tables) is skipped the same way with `GENESIS_TEST_SKIP_CLIENT_ROWS=1`, and
 /// `./check` runs it in its client-suite part (`gleam test -- --tag client_rows`).
@@ -92,11 +98,12 @@ import unitest
 ///
 /// With `GENESIS_TEST_SHARD=K/N`, a test of a module that shard K of N does not own is
 /// skipped before its body starts (`owned_test.run`, `tools/test_shard`): `./check part
-/// gleam-test K/N` sets it for its first run and its serial run.
+/// gleam-test K/N` sets it for its first run and its serial run, and `./check part
+/// world-data K/N` for its run.
 ///
 /// One file is run by unitest's positional filter (`gleam test -- test/a_test.gleam`,
-/// or `test/a_test.gleam:LINE` for one test); `scripts/workflow/run_tests` runs several
-/// files one after the other. The runner ends a test that passes 60 s
+/// or `test/a_test.gleam:LINE` for one test); `scripts/workflow/run_tests` runs the
+/// tests of several files in one start, by name. The runner ends a test that passes 60 s
 /// (`owned_test.runner_limit_ms`) and names it, with its file and line, in its report.
 ///
 /// With `GENESIS_LITERAL_PEAK_FILE` set to a file, the run keeps the literal
@@ -151,11 +158,16 @@ pub fn main() -> Nil {
 /// test is open, and a build a test pays for is thrown away when the runner ends that test, so
 /// a build that takes most of the limit is made here, as a full run makes its tables, and each
 /// test of the part then runs under the limit by its own work. The item sweep's run (the
-/// items of every spell, 56 s alone) is such a build, and so is the world content of the
-/// world-data part (210 s on a CI run, which the part's first test paid for).
+/// items of every spell, 56 s alone), the spell sweep's run (every class's abilities and the
+/// tiers it buys), the quest walk's (the fixture world's quests, about two minutes alone) and the
+/// world content of the world-data part (210 s on a CI run, which the part's first test paid for)
+/// are such builds.
 pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
   let tags = tags_asked(arguments)
-  list.filter(["item_sweep", "world_data", "real_start"], list.contains(tags, _))
+  list.filter(
+    ["item_sweep", "spell_sweep", "quest_walk", "world_data", "real_process"],
+    list.contains(tags, _),
+  )
 }
 
 /// The tags a run asks for: the argument after each `--tag`.
@@ -174,38 +186,54 @@ fn run_ahead_phase(phase: String) -> Nil {
         use <- bool.guard(when: !client_tables.present(), return: Nil)
         // The run's connections take seeds named after a test body; this build
         // has none, so the calling process is the body of the run's own name.
-        fixed_seed.enter(
-          name: "item_sweep_run",
-          salt: fixed_seed.salt(),
-          log: fixed_seed.new_log(),
-        )
+        enter_run_body("item_sweep_run")
         let _run = item_sweep_support.run_of_all()
+        Nil
+      })
+    "spell_sweep" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !client_tables.present(), return: Nil)
+        // The sweep's connections take their seeds under the fixed name of
+        // `spell_sweep_support.tiered_run_of` (`fixed_seed.under`), whatever name this body
+        // has: the body is entered because `under` puts the calling body back after the run,
+        // and a process with none has none to put back.
+        enter_run_body("spell_sweep_run")
+        let _run =
+          spell_sweep_support.tiered_run_of(
+            faction_id: spell_sweep_support.gate_faction,
+          )
+        Nil
+      })
+    "quest_walk" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !client_tables.present(), return: Nil)
+        enter_run_body("quest_walk_run")
+        let _run = quest_walk_support.fixture_run()
         Nil
       })
     "world_data" ->
       warm_up_phase(phase, fn() {
         use <- bool.guard(when: !world_content_support.present(), return: Nil)
-        fixed_seed.enter(
-          name: "world_data_run",
-          salt: fixed_seed.salt(),
-          log: fixed_seed.new_log(),
-        )
+        enter_run_body("world_data_run")
         let _selection = world_content_support.selection()
         Nil
       })
-    "real_start" ->
-      warm_up_phase(phase, fn() {
-        use <- bool.guard(when: !client_tables.present(), return: Nil)
-        build_the_real_start_tables()
-      })
+    "real_process" -> warm_up_phase(phase, build_the_real_process_tables)
     _ -> Nil
   }
 }
 
-/// The tables the real-start part's opening test opens: the run's database template and the
-/// client's server tables.
-pub fn build_the_real_start_tables() -> Nil {
+/// Makes the calling process the body of `name`, the run's own: a build made before the runner
+/// starts is in no test whose name its connections' seeds could take.
+fn enter_run_body(name: String) -> Nil {
+  fixed_seed.enter(name:, salt: fixed_seed.salt(), log: fixed_seed.new_log())
+}
+
+/// What the real-process part's tests open: the run's database template, and the client's
+/// server tables where the client's files are.
+pub fn build_the_real_process_tables() -> Nil {
   let _shared = database_support.shared()
+  use <- bool.guard(when: !client_tables.present(), return: Nil)
   let _tables = client_tables.shared()
   Nil
 }
@@ -286,7 +314,7 @@ pub fn skipped_tags(
 const skip_settings = [
   #("GENESIS_TEST_SKIP_SERIAL", "serial"),
   #("GENESIS_TEST_SKIP_WORLD_DATA", "world_data"),
-  #("GENESIS_TEST_SKIP_REAL_START", "real_start"),
+  #("GENESIS_TEST_SKIP_REAL_PROCESS", "real_process"),
   #("GENESIS_TEST_SKIP_BOT_MEASURE_EXILE", "bot_measure_exile"),
   #("GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION", "bot_measure_dominion"),
   #("GENESIS_TEST_SKIP_CLIENT_ROWS", "client_rows"),
@@ -294,6 +322,7 @@ const skip_settings = [
   #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
   #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
   #("GENESIS_TEST_SKIP_ITEM_SWEEP", "item_sweep"),
+  #("GENESIS_TEST_SKIP_QUEST_WALK", "quest_walk"),
 ]
 
 pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_test() -> Nil {
@@ -308,12 +337,14 @@ pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_tes
     as "the world-data part's world content is built before the runner's limit starts counting"
   assert ahead_phases(["--tag", "vendor_sweep"]) == []
     as "the other sweeps' runs build none"
+  assert ahead_phases(["--tag", "quest_walk"]) == ["quest_walk"]
+    as "the quest walk's run of the fixture world's quests takes more than the runner's limit, so it is made before the limit starts counting"
   assert ahead_phases(["--test", "a/b_test.c_test"]) == []
     as "a run of one test by name builds none"
-  assert ahead_phases(["--tag", "real_start"]) == ["real_start"]
-    as "the real-start part's tables are built before the runner's limit starts counting, because the opening test paid 22.7 s of builds inside its 60 s on the failed run"
+  assert ahead_phases(["--tag", "real_process"]) == ["real_process"]
+    as "the real-process part's tables are built before the runner's limit starts counting, because the opening test paid 22.7 s of builds inside its 60 s on the failed run"
   assert ahead_phases(["--tag", "bot_measure_exile"]) == []
-    as "the bot measure's run builds none of the real-start part's tables"
+    as "the bot measure's run builds none of the real-process part's tables"
 }
 
 pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
@@ -339,6 +370,15 @@ pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_
     assert skipped_tags(get: zero, arguments: []) == ["planted_hang"]
       as "a setting that is not 1 skips nothing"
   })
+  let only_real_process = fn(variable) {
+    case variable {
+      "GENESIS_TEST_SKIP_REAL_PROCESS" -> Ok("1")
+      _ -> Error(Nil)
+    }
+  }
+  assert skipped_tags(get: only_real_process, arguments: [])
+    == ["real_process", "planted_hang"]
+    as "GENESIS_TEST_SKIP_REAL_PROCESS set to 1 skips real_process, the tag of the tests that start a real process"
   assert skipped_tags(get: all_set, arguments: ["--tag", "serial"]) == []
     as "a run of a tag runs it whatever its setting, which is how each part of ./check runs its tag"
   assert skipped_tags(get: all_set, arguments: ["--tag", "planted_hang"]) == []
@@ -348,12 +388,12 @@ pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_
     as "a run of a test by name skips no tag"
 }
 
-pub fn the_real_start_phase_builds_the_tables_the_opening_test_asks_for_test() -> Nil {
+pub fn the_real_process_phase_builds_the_tables_the_opening_test_asks_for_test() -> Nil {
   // Deadline: the phase builds the run's database template and the client's tables, 8.3 s and
   // 14.4 s on the failed CI run; the runner's own limit counts the build, this deadline does not.
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  build_the_real_start_tables()
+  build_the_real_process_tables()
   assert database_support.built("shared")
     as "the run's database template is built before the opening test opens it"
   assert database_support.built("client_tables")

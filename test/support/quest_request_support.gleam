@@ -2,7 +2,7 @@
 //// the accept of a quest from its giver as the unit forwards it.
 
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Rules}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest.{type Asker, Asker}
@@ -15,6 +15,7 @@ import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
+import genesis_prime/shared/unit/unit_facts
 import gleam/string
 import shared/quest/prerequisite_support
 import support/character_intent_support
@@ -63,13 +64,13 @@ pub fn accept_body(
 }
 
 /// The client's 0x35B accept of the quest from the creature that gives it, standing in reach, as
-/// the unit forwards it: whether the character took it, and the warnings the step logged.
-pub fn accepts(
+/// the unit forwards it: the state after it and the outs of the step.
+pub fn accepted_from(
   state state: State,
   rules rules: Rules,
   quest_id quest_id: Int,
   creature_id creature_id: Int,
-) -> #(Bool, List(String)) {
+) -> #(State, List(Out)) {
   let facts =
     facts_support.at(
       picture: quest_walker_support.creature(
@@ -80,17 +81,34 @@ pub fn accepts(
       ),
       now_ms: 0,
     )
-  let #(after, outs) =
-    driver.steps(state:, rules:, messages: [
-      character_message.Forwarded(
-        seq: 1,
-        intent: intent_character.Quest(asked: character_intent_support.quest(
-          message_id: quest_accept.message_id,
-          body: accept_body(location: 300, bag_index: 4_294_967_295, quest_id:),
-        )),
-        facts:,
-      ),
-    ])
+  driver.steps(state:, rules:, messages: [accepting(quest_id:, facts:)])
+}
+
+/// The client's 0x35B accept of this quest with no item of its giver, as the unit forwards it
+/// with `facts`.
+pub fn accepting(
+  quest_id quest_id: Int,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  character_message.Forwarded(
+    seq: 1,
+    intent: intent_character.Quest(asked: character_intent_support.quest(
+      message_id: quest_accept.message_id,
+      body: accept_body(location: 300, bag_index: 4_294_967_295, quest_id:),
+    )),
+    facts:,
+  )
+}
+
+/// `accepted_from` as the test of an accept reads it: whether the character took the quest, and
+/// the warnings the step logged.
+pub fn accepts(
+  state state: State,
+  rules rules: Rules,
+  quest_id quest_id: Int,
+  creature_id creature_id: Int,
+) -> #(Bool, List(String)) {
+  let #(after, outs) = accepted_from(state:, rules:, quest_id:, creature_id:)
   #(
     quest_log.stored_state(log: after.quests, quest_id:) == 1,
     driver.warnings(outs),

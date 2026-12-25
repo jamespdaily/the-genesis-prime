@@ -30,6 +30,8 @@ LIGHT = "matrix.fast || needs.scope.outputs.light != 'true'"
 # (whose `matrix.bots` is empty) and a run with no verdict (a push to main, where the scope job is skipped and its
 # output is empty) go on.
 BOT_FREE = "!(matrix.bots && needs.scope.outputs.bot_free == 'true')"
+# The same for the leg marked `spawns` and a change that cannot move the counts of the stored creatures.
+SPAWN_FREE = "!(matrix.spawns && needs.scope.outputs.spawn_free == 'true')"
 
 
 def without_comments(text: str) -> str:
@@ -74,8 +76,8 @@ def script_variable(name: str) -> list[str]:
     return found[0].split()
 
 
-# One matrix leg of the job `part`: its name, and the marks `fast: true` and `bots: true`.
-LEG = re.compile(r"(?m)^\s+- \{name: ([^,}]+?)(, fast: true)?(, bots: true)?\}$")
+# One matrix leg of the job `part`: its name, and the marks `fast: true`, `bots: true` and `spawns: true`.
+LEG = re.compile(r"(?m)^\s+- \{name: ([^,}]+?)(, fast: true)?(, bots: true)?(?:, spawns: true)?\}$")
 
 
 def legs() -> list[tuple[str, bool]]:
@@ -132,7 +134,7 @@ def nightly_part(name: str) -> str:
     """The one part the nightly job `name` runs: the argument of its `./check part` step."""
     runs = [field(step, "run") for step in steps(job(name, NIGHTLY)) if "./check" in field(step, "run")]
     assert len(runs) == 1 and runs[0].startswith("./check part "), "%s runs one part: %s" % (name, runs)
-    return runs[0][len("./check part "):]
+    return runs[0][len("./check part "):].split()[0]
 
 
 class CheckWorkflowTest(unittest.TestCase):
@@ -143,7 +145,7 @@ class CheckWorkflowTest(unittest.TestCase):
         parts = [part for part in script_variable("full_parts") if part not in ("literal-area", "migrations", "world-data")]
         names = [name for name, _ in legs()]
         self.assertEqual(sorted(word for name in names if not name.startswith("gleam-test ") for word in name.split()),
-                         sorted(part for part in parts if part != "gleam-test"),
+                         sorted([part for part in parts if part != "gleam-test"] + script_variable("selected_parts")),
                          "a leg for each part of ./check, none for literal-area (it is reported inside the legs that record a peak)")
         shards = [re.fullmatch(r"gleam-test (\d+)/(\d+)", name) for name in names if name.startswith("gleam-test ")]
         self.assertTrue(shards and all(shards), names)
@@ -327,6 +329,39 @@ class CheckWorkflowTest(unittest.TestCase):
                 self.assertRegex(field_block(step, "run"), r"(?m)^\s*%s \|\| %s$" % (function, function))
                 self.assertEqual(field(step, "continue-on-error"), "", "a second failure fails the job")
 
+    def test_postgres_starts_in_one_place_and_never_waits_for_the_runners_disk(self):
+        start = field_block(step_named(setup_steps(), "Start Postgres"), "run")
+        for setting in ("fsync=off", "full_page_writes=off", "synchronous_commit=off"):
+            with self.subTest(setting):
+                self.assertIn(" -c %s" % setting, start)
+        for workflow in WORKFLOW.parent.glob("*.yml"):
+            with self.subTest(workflow.name):
+                self.assertNotRegex(without_comments(workflow.read_text()), r"image: *\S*postgres",
+                                    "a service container takes no settings: use data-setup")
+
+    def test_an_installed_llvm_objdump_runs_no_apt_and_a_missing_one_runs_each_apt_call_under_a_time_limit(self):
+        # (whether the runner has the tool, the commands sent to sudo, how many of them are apt's)
+        path = "/usr/lib/llvm-18/bin/llvm-objdump"
+        script = field_block(step_named(setup_steps(), "Install llvm-objdump"), "run")
+        self.assertIn(path, script)
+        for installed, apt_calls in ((True, 0), (False, 2)):
+            with self.subTest(installed=installed), tempfile.TemporaryDirectory() as folder:
+                sudo, objdump = Path(folder, "sudo"), Path(folder, "llvm-objdump")
+                sudo.write_text('#!/bin/sh\necho "$@" >> "%s/calls"\n' % folder)
+                sudo.chmod(0o755)
+                if installed:
+                    objdump.write_text("#!/bin/sh\n")
+                    objdump.chmod(0o755)
+                subprocess.run(
+                    ["bash", "-e", "-c", textwrap.dedent(script).replace(path, str(objdump))], check=True,
+                    env={"PATH": "%s:/usr/bin:/bin" % folder, "GITHUB_ENV": str(Path(folder, "env"))})
+                calls = Path(folder, "calls").read_text().splitlines() if Path(folder, "calls").exists() else []
+                apt = [call for call in calls if "apt-get" in call]
+                self.assertEqual(len(apt), apt_calls, calls)
+                for call in apt:
+                    self.assertRegex(call, r"^timeout -k 10 \d+ apt-get ")
+                self.assertEqual(Path(folder, "env").read_text(), "GENESIS_LLVM_OBJDUMP=%s\n" % objdump)
+
     def test_the_parts_with_no_pull_request_leg_are_world_data_and_nothing_else(self):
         self.assertEqual(parts_without_a_leg(), ["world-data"],
                          "the whole-data sweeps run in the nightly; every other part has a leg (literal-area and migrations are the known exceptions)")
@@ -339,19 +374,22 @@ class CheckWorkflowTest(unittest.TestCase):
     def test_the_scope_job_gives_the_bot_verdict_and_a_failed_verdict_leaves_the_bot_legs_to_run(self):
         script = textwrap.dedent(field_block(self.scope_step(), "run"))
         self.assertIn("./check bot-scope HEAD^1", script)
+        self.assertEqual(field(job("scope"), "spawn_free"), "${{ steps.scope.outputs.spawn_free }}", "the job passes the verdict on as an output")
         self.assertEqual(field(job("scope"), "bot_free"), "${{ steps.scope.outputs.bot_free }}", "the job passes the verdict on as an output")
-        # (status of ./check scope, status of ./check bot-scope, the outputs written, the job's status, why)
+        # (status of ./check scope, of ./check bot-scope, of ./check spawn-scope, the outputs written, the job's status, why)
         rows = [
-            (0, 0, ["light=true", "bot_free=true"], 0, "a light change is bot-free too"),
-            (1, 0, ["bot_free=true"], 0, "a change no bot reads that is not light"),
-            (1, 1, [], 0, "a change a bot may read sets no output, and the legs run"),
-            (2, 0, None, 2, "a failed scope mode fails the job, which leaves every leg to run"),
-            (1, 2, None, 2, "a failed bot-scope mode fails the job"),
+            (0, 0, 0, ["light=true", "bot_free=true", "spawn_free=true"], 0, "a light change is bot-free too"),
+            (1, 0, 1, ["bot_free=true"], 0, "a change no bot reads that is not light"),
+            (1, 1, 0, ["spawn_free=true"], 0, "a change a bot may read that moves no count"),
+            (1, 1, 1, [], 0, "a change a bot may read sets no output, and the legs run"),
+            (2, 0, 0, None, 2, "a failed scope mode fails the job, which leaves every leg to run"),
+            (1, 2, 0, None, 2, "a failed bot-scope mode fails the job"),
+            (1, 1, 2, None, 2, "a failed spawn-scope mode fails the job"),
         ]
-        for light, bots, outputs, status, why in rows:
+        for light, bots, spawns, outputs, status, why in rows:
             with self.subTest(why), tempfile.TemporaryDirectory() as folder:
                 stub = Path(folder) / "check"
-                stub.write_text('#!/bin/sh\ncase "$1" in scope) exit %d ;; bot-scope) exit %d ;; esac\nexit 99\n' % (light, bots))
+                stub.write_text('#!/bin/sh\ncase "$1" in scope) exit %d ;; bot-scope) exit %d ;; spawn-scope) exit %d ;; esac\nexit 99\n' % (light, bots, spawns))
                 stub.chmod(0o755)
                 written = Path(folder) / "output"
                 written.write_text("")
@@ -387,6 +425,16 @@ class CheckWorkflowTest(unittest.TestCase):
                 self.assertNotIn("bot_free == ''", condition)
         self.assertIn(BOT_FREE, field(step_named(steps(job("part")), "Check the part"), "if"))
 
+    def test_every_step_of_the_spawn_counts_leg_is_skipped_on_a_change_that_moves_no_count(self):
+        marked = re.findall(r"(?m)^\s+- \{name: ([^,}]+?), spawns: true\}$", job("part"))
+        self.assertEqual(marked, script_variable("selected_parts"))
+        for step in steps(job("part")):
+            condition = field(step, "if")
+            if re.search(r"steps\.\w+\.outcome == 'failure'", condition) or "actions/cache/save" in step:
+                continue  # as the bot-measure legs' steps are read
+            with self.subTest(field(step, "name") or field(step, "uses") or field(step, "run")):
+                self.assertIn(SPAWN_FREE, condition)
+
     def test_only_the_two_bot_measure_legs_carry_the_bots_mark_and_no_fast_leg_does(self):
         self.assertEqual(bot_legs(), ["bot-measure-exile", "bot-measure-dominion"])
         self.assertEqual([name for name, fast in legs() if fast and name in bot_legs()], [], "a fast leg always runs on a light change")
@@ -410,16 +458,20 @@ class NightlyWorkflowTest(unittest.TestCase):
 
     def test_the_nightly_runs_the_world_data_part_with_the_whole_data_switch_and_no_other_part(self):
         nightly = job("world-data", NIGHTLY)
-        self.assertNotIn("matrix", nightly, "one job, no leg of the pull request gate's matrix")
+        self.assertRegex(nightly, r'(?m)^      fail-fast: false$', "a red share does not stop the others")
         runs = [field(step, "run") for step in steps(nightly) if "./check" in field(step, "run")]
-        self.assertEqual(runs, ["./check part world-data"])
-        step = next(step for step in steps(nightly) if field(step, "run") == "./check part world-data")
+        self.assertEqual(runs, ["./check part world-data ${{ matrix.share }}"])
+        step = next(step for step in steps(nightly) if field(step, "run") == runs[0])
         self.assertEqual(field(step, "GENESIS_WHOLE_DATA"), '"1"')
-        self.assertEqual(len(nightly_jobs()), 3, "the nightly is three jobs: the world data and the two bot measures")
+        self.assertEqual(len(nightly_jobs()), 3, "the nightly is three jobs: the world data, in shares, and the two bot measures")
 
-    def test_no_pull_request_leg_sets_the_whole_data_switch(self):
+    def test_no_pull_request_leg_sets_the_whole_data_switch_but_for_the_spawn_count_tests(self):
+        # The sweeps read whole files and take the nightly's three shares. The spawn-counts part sets the switch
+        # for its two tests by name, because a change that moves their counts was only seen after its merge.
         self.assertNotIn("GENESIS_WHOLE_DATA", WORKFLOW.read_text())
-        self.assertNotIn("GENESIS_WHOLE_DATA", CHECK.read_text())
+        set_in = [line.strip() for line in without_comments(CHECK.read_text()).splitlines() if "GENESIS_WHOLE_DATA" in line]
+        self.assertEqual(set_in, ['test_run spawn-counts GENESIS_WHOLE_DATA=1 -- --test "$name" --json-report "$report" --no-color || status=1'])
+        self.assertEqual(len(script_variable("spawn_count_tests")), 2)
 
     def test_the_nightly_and_every_leg_set_up_the_database_and_the_client_through_one_action_and_repeat_none_of_its_steps(self):
         for workflow, jobs in ([(NIGHTLY, job(name, NIGHTLY)) for name in nightly_jobs()] + [(WORKFLOW, job("part"))]):
@@ -444,7 +496,7 @@ class NightlyWorkflowTest(unittest.TestCase):
         for name in nightly_jobs():
             with self.subTest(name):
                 part = nightly_part(name)
-                step = next(step for step in steps(job(name, NIGHTLY)) if field(step, "run") == "./check part " + part)
+                step = next(step for step in steps(job(name, NIGHTLY)) if field(step, "run").startswith("./check part " + part))
                 self.assertEqual(field(step, "GENESIS_WHOLE_DATA"), '"1"' if part == "world-data" else "")
                 self.assertNotIn("GENESIS_WHOLE_DATA", job(name, NIGHTLY).replace(step, ""), "the switch is set on the step of the part")
 
@@ -469,7 +521,7 @@ class NightlyWorkflowTest(unittest.TestCase):
                 self.assertEqual(nightly_part(part), part)
                 self.assertNotIn("matrix", job(part, NIGHTLY))
         # Their tests run on the committed fixtures, so the jobs need no part of the client beyond the setup action every job uses.
-        self.assertEqual(script_variable("full_tag_parts"), ["bot-measure-exile", "bot-measure-dominion"])
+        self.assertEqual(script_variable("full_tag_parts"), ["real-process", "bot-measure-exile", "bot-measure-dominion"])
 
     def test_the_nightly_fails_where_the_client_data_secret_is_missing(self):
         guard = [step for step in steps(job("world-data", NIGHTLY)) if "CLIENT_DATA_KEY" in step and "exit 1" in step]

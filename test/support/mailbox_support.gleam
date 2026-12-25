@@ -114,3 +114,7 @@ pub fn monitor_in_place(pid: Pid) -> Monitor {
   })
   monitor
 }
+
+/// The processes whose `Rows` call of a who table waits in the mailbox of `pid`, the table's.
+@external(erlang, "mailbox_support_ffi", "rows_callers")
+pub fn rows_callers(pid: Pid) -> List(Pid)

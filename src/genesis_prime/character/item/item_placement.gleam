@@ -31,13 +31,15 @@ pub fn stack_limit(
 }
 
 /// `amount` of the Item2 placed in the bags of `size` slots that `items` fill, and the items
-/// after the placement (a made stack has no guid yet, 0).
+/// after the placement (a made stack has no guid yet, 0). A made stack holds `item_flags`,
+/// and only a stack as bound as those is grown.
 pub fn place(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   size size: Int,
   item2_id item2_id: Item2Id,
   amount amount: Int,
+  item_flags item_flags: Int,
   unix_ms unix_ms: Int,
 ) -> Result(#(store.Placed, List(HeldItem)), Failure) {
   let unread = fn(error) { Unread(text: item_property.describe(error:)) }
@@ -57,7 +59,12 @@ pub fn place(
       size:,
       limit:,
       wanted: amount,
-      words: store.ItemWords(..store.plain_words, charges:, expires_at_unix_ms:),
+      words: store.ItemWords(
+        ..store.plain_words,
+        charges:,
+        item_flags:,
+        expires_at_unix_ms:,
+      ),
       now_unix_ms: unix_ms,
       joins: True,
     )
@@ -66,29 +73,45 @@ pub fn place(
     Ok(#(grow, make)) ->
       Ok(#(
         store.Placed(item2_id:, grow:, make:),
-        after(items:, item2_id:, grow:, make:),
+        after(items:, item2_id:, limit:, grow:, make:),
       ))
   }
 }
 
-/// The items after stacks grow and new stacks are made (a made stack has no guid yet, 0).
+/// The items after stacks grow and new stacks are made (a made stack has no guid yet, 0). A
+/// growth is matched by guid, so only a stack it can name is offered to it: one of this Item2
+/// below the limit, among which at most one has no guid yet.
 fn after(
   items items: List(HeldItem),
   item2_id item2_id: Item2Id,
+  limit limit: Int,
   grow grow: List(store.StackGrowth),
   make make: List(store.NewStack),
 ) -> List(HeldItem) {
   list.append(
-    inventory.grown(items:, grow:),
-    list.map(make, fn(stack) {
-      store.HeldItem(
-        item_guid: 0,
-        item2_id:,
-        location: stack.location,
-        bag_index: stack.bag_index,
-        stack_count: stack.stack_count,
-        words: stack.words,
-      )
+    list.flat_map(items, fn(item) {
+      case item.item2_id == item2_id && item.stack_count < limit {
+        True -> inventory.grown(items: [item], grow:)
+        False -> [item]
+      }
     }),
+    made_held(item2_id:, make:),
   )
+}
+
+/// The stacks a placement makes, as held items (a made stack has no guid yet, 0).
+pub fn made_held(
+  item2_id item2_id: Item2Id,
+  make make: List(store.NewStack),
+) -> List(HeldItem) {
+  list.map(make, fn(stack) {
+    store.HeldItem(
+      item_guid: 0,
+      item2_id:,
+      location: stack.location,
+      bag_index: stack.bag_index,
+      stack_count: stack.stack_count,
+      words: stack.words,
+    )
+  })
 }

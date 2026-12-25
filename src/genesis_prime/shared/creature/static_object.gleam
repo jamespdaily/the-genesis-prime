@@ -26,6 +26,9 @@
 ////   opcode.0x262.simple).
 //// - **Place:** a kind 2 and a kind 14 command at the spawn's position and facing
 ////   (`player_unit.standing`, opcode.0x262.creature).
+//// - **A dungeon's door** that its event opens and shuts is created with stat 12, its stand
+////   state (`opcode.0x262.stat_12`), which opens or shuts the prop it claims
+////   (`0x14046cdc0.door`, genesis_prime/data/world/dungeon_event).
 //// - **Factions** as the spawn records them, 0 included: drawing an object reads
 ////   no faction (opcode.0x262.simple).
 //// - **The world object link:** the spawn's `active_prop_id` and world socket in
@@ -58,7 +61,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/unit/player_unit
-import genesis_prime/shared/unit/unit_fields.{type HealthSource}
+import genesis_prime/shared/unit/unit_fields
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
@@ -85,6 +88,22 @@ pub type UnitType {
   BindPoint
   /// Type 32: drawn and solid, and created dead with health 0.
   SimpleCollidable
+}
+
+/// Whether a door the server opens and shuts is closed or open: stat 12 of its 0x262, the
+/// unit's stand state, and the state a 0x93c changes it to. The client shows the door's
+/// prop as solid only in state 3 (`0x14046cdc0.door`), so 3 is closed and 4 is open.
+pub type DoorStand {
+  DoorClosed
+  DoorOpen
+}
+
+/// The stand state of a closed or an open door.
+pub fn stand_state(stand: DoorStand) -> Int {
+  case stand {
+    DoorClosed -> 3
+    DoorOpen -> 4
+  }
 }
 
 /// One static object's spawn and the values its 0x262 carries, so the 0x262
@@ -128,9 +147,9 @@ pub type StaticObject {
 }
 
 /// The health an object's 0x262 sends: stat 0 at `value`, and Base Health
-/// (property 7) at it too when `source` is `Recorded`.
+/// (property 7) at `max`, its maximum.
 pub type Health {
-  Health(value: Int, source: HealthSource)
+  Health(value: Int, max: Int)
 }
 
 /// The static object type of a row's entity type, the 0x262's unit type, or
@@ -281,11 +300,30 @@ fn float_of(bits bits: Int) -> Result(Float, Nil) {
   float32.bits(bits) |> result.try(float32.value)
 }
 
+/// A door's tail in its `stand`, unchanged for a door the server does not open and shut.
+fn standing_door(
+  tail tail: UnitCreateTail,
+  stand stand: Option(DoorStand),
+) -> UnitCreateTail {
+  case stand {
+    option.Some(stand) ->
+      unit_fields.with_stat(
+        tail:,
+        stat: unit_fields.stand_state_stat(stand_state: stand_state(stand)),
+      )
+    option.None -> tail
+  }
+}
+
 /// Message 0x262 for the object as unit `unit_id`, stamped with
-/// `server_time_estimate_start`, the map's server time (`server_clock.server_time`).
+/// `server_time_estimate_start`, the map's server time (`server_clock.server_time`). A
+/// door the server opens and shuts is created in its `stand`; any other object has
+/// `None` and sends no stat 12, so a door of these stands in state 0, which the client shows
+/// as any state but 3 (`0x14046cdc0.door`).
 pub fn create(
   object object: StaticObject,
   unit_id unit_id: Int,
+  stand stand: Option(DoorStand),
   server_time_estimate_start server_time_estimate_start: Int,
 ) -> Created {
   let Creature2Id(creature_id) = object.creature_id
@@ -295,12 +333,7 @@ pub fn create(
       interrupt_armor: option.None,
       health: option.map(object.health, fn(health) { health.value }),
       level: object.level,
-      base_health: option.then(object.health, fn(health) {
-        unit_fields.sent_base_health(
-          max_health: health.value,
-          health_source: health.source,
-        )
-      }),
+      base_health: option.map(object.health, fn(health) { health.max }),
       standing: player_unit.standing(place: object.place),
       faction_id: object.faction_id,
       base_faction_id: object.base_faction_id,
@@ -320,7 +353,12 @@ pub fn create(
     ))
   }
   case object.unit_type {
-    Door -> CreatedDoor(UnitCreateDoor(unit_id:, creature_id:, tail:))
+    Door ->
+      CreatedDoor(UnitCreateDoor(
+        unit_id:,
+        creature_id:,
+        tail: standing_door(tail:, stand:),
+      ))
     Mailbox -> CreatedMailbox(UnitCreateMailbox(unit_id:, creature_id:, tail:))
     BindPoint ->
       CreatedBindPoint(UnitCreateBindPoint(unit_id:, creature_id:, tail:))

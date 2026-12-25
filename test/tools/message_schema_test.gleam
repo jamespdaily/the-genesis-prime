@@ -19,7 +19,8 @@ import tools/message_schema.{
   NamedValues, NeverTag, OneRecord, OpenAndNamed, OpenTag, TagBeyondRefused,
   Union, UnknownCountField, UnknownRecord, UnknownVariantRecord, Unsigned,
   UnsignedArrayCountedBy, UnsignedBelow, ValueNamedOther, ValuesOnOtherKind,
-  Variant, VariantKindDisagrees, WrongTypeOfKey,
+  Variant, VariantKindDisagrees, WholeFrameInRecord, WholeFramesInMessage,
+  WrongTypeOfKey,
 }
 import tools/owned_test
 
@@ -71,6 +72,28 @@ pub fn a_list_counted_by_a_field_that_is_not_an_earlier_array_is_refused_test() 
     as "a plain value is a count, not a list the length of which another list may take"
 }
 
+pub fn a_whole_frame_that_inner_frame_could_not_give_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let frame = fn(name) {
+    "  { name = \""
+    <> name
+    <> "\", kind = \"whole_frame\", evidence = \"x\" },\n"
+  }
+  assert field_kinds(schema_with(frame("first"))) == [message_schema.WholeFrame]
+    as "one field of the message itself is the frame it carries"
+  assert message_schema.parse(schema_with(frame("first") <> frame("second")))
+    == Error(WholeFramesInMessage(message: "planted"))
+    as "`inner_frame` gives one frame, so the second would be missed in silence"
+  let in_record =
+    schema_with("")
+    <> "\n[[record]]\nname = \"framed\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = [\n"
+    <> frame("first")
+    <> "]\n"
+  assert message_schema.parse(in_record)
+    == Error(WholeFrameInRecord(record: "framed"))
+    as "`inner_frame` reads the message's own fields, so a record's frame would be missed in silence"
+}
+
 pub fn a_fixed_value_that_does_not_fit_its_bits_is_refused_test() -> Nil {
   use <- owned_test.run(5000)
   assert message_schema.parse(schema_with(
@@ -88,9 +111,15 @@ pub fn a_fixed_value_is_written_by_the_encoder_and_is_no_field_of_the_type_test(
   { name = \"id\", kind = \"unsigned\", bits = 32, evidence = \"x\" },",
     ))
     as "the planted schema parses"
-  let assert [file, _record, _client_message, _server_message] =
-    message_generator.generate(schema)
-    as "one message and one record are two modules, and the client and server message modules are the third and fourth"
+  let assert [
+    file,
+    _record,
+    _client_message,
+    _server_message,
+    _client_request,
+    _client_route,
+  ] = message_generator.generate(schema)
+    as "one message and one record are two modules, then come the four modules that dispatch by message"
   assert string.contains(
     file.text,
     "bit_stream.write_constant(\"kind\", 20, 6)",
@@ -123,9 +152,15 @@ pub fn the_reader_knows_a_value_below_a_limit_and_a_message_sent_both_ways_test(
   let assert [message] = schema.messages as "one message"
   assert message.direction == Both
     as "a message either side sends has the direction both"
-  let assert [file, _record, _client_message, _server_message] =
-    message_generator.generate(schema)
-    as "one message and one record are two modules, and the client and server message modules are the third and fourth"
+  let assert [
+    file,
+    _record,
+    _client_message,
+    _server_message,
+    _client_request,
+    _client_route,
+  ] = message_generator.generate(schema)
+    as "one message and one record are two modules, then come the four modules that dispatch by message"
   assert string.contains(file.text, "either direction")
   assert string.contains(
     file.text,
@@ -1223,4 +1258,50 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
         <> sent_field
       }
   })
+}
+
+fn routed_schema(keys: String, direction: String) -> String {
+  schema_with_gaps(keys, "")
+  |> string.replace("client_to_server", direction)
+}
+
+pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let read = fn(keys, direction) {
+    message_schema.parse(routed_schema(keys, direction))
+    |> result.map(fn(schema) {
+      list.map(schema.messages, fn(message) { message.route })
+    })
+  }
+  let feature = "feature = \"planted\"\n"
+  let process = "process = \"character_after_unit\"\n"
+  let reads = "reads = [\"picture\", \"life\", \"place\", \"control\"]\n"
+  let sent = "client_to_server"
+  assert read(feature <> process <> reads, sent)
+    == Ok([
+      Some(
+        message_schema.Route(feature: "planted", reads: [
+          message_schema.PictureFact,
+          message_schema.LifeFact,
+          message_schema.PlaceFact,
+          message_schema.ControlFact,
+        ]),
+      ),
+    ])
+  assert read(feature <> process, sent)
+    == Ok([Some(message_schema.Route(feature: "planted", reads: []))])
+  assert read("", sent) == Ok([None])
+  assert read(feature <> process, "server_to_client")
+    == Error(message_schema.RouteOfServerMessage("planted"))
+  assert read(process, sent) == Error(MissingKey("planted", "feature"))
+  assert read(reads, sent) == Error(MissingKey("planted", "feature"))
+  assert read(feature, sent) == Error(MissingKey("planted", "process"))
+  assert read(feature <> "process = \"character\"\n", sent)
+    == Error(message_schema.UnknownRouteWord("planted", "process", "character"))
+  assert read(feature <> process <> "reads = [\"lfe\"]\n", sent)
+    == Error(message_schema.UnknownRouteWord("planted", "reads", "lfe"))
+  assert read(feature <> process <> "reads = \"life\"\n", sent)
+    == Error(WrongTypeOfKey("planted", "reads"))
+  assert read(feature <> process <> "read = [\"life\"]\n", sent)
+    == Error(message_schema.UnknownKey("planted", "read"))
 }

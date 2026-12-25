@@ -18,13 +18,24 @@ import support/database_support
 /// for the same text, so the repository's files are parsed once however many
 /// rules read them.
 pub fn parse(file: SourceFile) -> glance.Module {
-  let #(text, module) =
-    database_support.once("parsed:" <> file.path, fn() {
-      #(file.text, parse_text(file))
+  kept(kind: "parsed", file:, make: parse_text)
+}
+
+/// What `make` gives of a file, kept for the run under `kind` and the file's path
+/// and given again to every caller with the same text; another text under the
+/// same path is made anew each time.
+pub fn kept(
+  kind kind: String,
+  file file: SourceFile,
+  make make: fn(SourceFile) -> a,
+) -> a {
+  let #(text, made) =
+    database_support.once(kind <> ":" <> file.path, fn() {
+      #(file.text, make(file))
     })
   case text == file.text {
-    True -> module
-    False -> parse_text(file)
+    True -> made
+    False -> make(file)
   }
 }
 
@@ -218,6 +229,16 @@ pub fn import_name(import_: glance.Import) -> Option(String) {
       |> result.unwrap(import_.module)
       |> Some
   }
+}
+
+/// The module a qualifier of a reference names in the file that holds `imports`: the one that
+/// `import_name` gives that qualifier. No import goes by it when the qualifier is a local name.
+pub fn module_imported_as(
+  imports imports: List(glance.Import),
+  qualifier qualifier: String,
+) -> Result(String, Nil) {
+  list.find(imports, fn(import_) { import_name(import_) == Some(qualifier) })
+  |> result.map(fn(import_) { import_.module })
 }
 
 /// The names the module's qualified references to the module `from` go by
@@ -553,10 +574,12 @@ fn newline_offsets(
 
 /// What a call names as its function: `f(...)` names a variable, `m.f(...)`
 /// names a function `f` of a variable `m` (an imported module, or a value with
-/// a field), and any other function expression is another.
+/// a field), `v.field.f(...)` names the function a field of a field of the
+/// variable `v` holds, and any other function expression is another.
 pub type Called {
   CalledByName(name: String)
   CalledThroughVariable(variable: String, label: String)
+  CalledThroughField(variable: String, field: String, label: String)
   CalledOtherwise
 }
 
@@ -577,7 +600,8 @@ pub fn is_step_effect(call call: Call, name name: String) -> Bool {
   case call.called {
     CalledByName(name: called) -> called == name
     CalledThroughVariable(variable: "step", label:) -> label == name
-    CalledThroughVariable(..) | CalledOtherwise -> False
+    CalledThroughVariable(..) | CalledThroughField(..) | CalledOtherwise ->
+      False
   }
 }
 
@@ -643,6 +667,15 @@ pub fn called(function: Expression) -> Called {
       label:,
       ..,
     ) -> CalledThroughVariable(variable:, label:)
+    glance.FieldAccess(
+      container: glance.FieldAccess(
+        container: glance.Variable(name: variable, ..),
+        label: field,
+        ..,
+      ),
+      label:,
+      ..,
+    ) -> CalledThroughField(variable:, field:, label:)
     glance.FieldAccess(..)
     | glance.Int(..)
     | glance.Float(..)

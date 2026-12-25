@@ -29,11 +29,14 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
-  type PlayerStrike, type Tell as StrikeTell,
+  type PlayerStrike, type Pushed, type Tell as StrikeTell,
 }
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/player/map_answer.{type Answer}
+import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -48,8 +51,16 @@ pub type Payload {
   Struck(answered: Answered)
   /// The credit for the kill the player's blow made.
   KillCredit(credit: Credit)
+  /// The player's blow broke a harvest node: its items and experience are owed.
+  /// Not a re-wrap: a creature can tell only a payload of its map, and the character hears it
+  /// only after the connection has judged the stay of the strike.
+  Gathered(gathered: harvest_node.Gathered)
   /// The creature threatens, releases or strikes the player.
   Fight(told: Fight)
+  /// The creature's ledger replaced casts of the player: their nodes on the creature are over
+  /// (genesis_prime/shared/combat/strike_tell `Pushed`, whose table holds what a lost or late tell
+  /// does).
+  PushedOff(pushed: Pushed)
 }
 
 /// What the map sends a player's connection for a creature: the creature's news,
@@ -122,41 +133,10 @@ pub type Landing {
   AllyEvent(event: PlayerEvent)
 }
 
-/// What a connection asks or tells a map.
-pub type Message {
-  /// Put the character in the map as the connection's player, placed at
-  /// `place`, the bounded place the client is told, as one unit the map issues an address
-  /// for (`Joined`). `joiner` is the connection that hosts the player: the map registers it
-  /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
-  /// enters dead (its saved health is 0, genesis_prime/unit/life/player_life `entering`),
-  /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
-  /// prerequisites of the world that fail for the player (genesis_prime/shared/quest/visibility
-  /// `hidden_at_entry`): the map shows it no static object and no creature whose
-  /// visibility prerequisite is in it, from the join on. An ask, answered `Joined`.
-  Join(
-    joiner: ConnectionId,
-    character: Character,
-    place: Place,
-    alive: Bool,
-    hidden: Set(PrerequisiteId),
-    /// What the unit the map starts for the join is made from beside the map's own placement
-    /// (genesis_prime/unit/start), and the accept ordinal of the joiner's connection, by which the
-    /// unit finds its player's script. The unit's link is `joiner`.
-    start: UnitStart,
-    ordinal: Int,
-    /// The time of the input of the connection's shell that asked, which the unit's start
-    /// takes for its own (genesis_prime/unit/start `UnitLaunch`).
-    stamp: Now,
-    /// The writer of the joiner's recording, when its connection is recorded: the map copies it
-    /// into the unit's launch, and the unit writes the inputs it takes through it. The
-    /// connection's own join (`character/world_entry`) holds `None`; the connection's shell
-    /// puts its writer in before the ask leaves (`platform/socket/shell`, `Settings.recorded`).
-    writer: Option(Writer),
-  )
-  /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
-  /// connection and the registration of its address. An ask, answered `Left` whether the
-  /// unit was in the map or not.
-  Leave(unit: UnitAddress)
+/// What a connection or a creature tells a map: each a tell, which the map answers no one.
+/// It holds no subject, pid or function, so a sender that holds only a `Told` cannot send a join,
+/// a leave, a summon or a look (`Message`).
+pub type Told {
   /// The player of the unit `unit` now stands at `place`. A tell: the map answers no
   /// one, so a connection's rule goes on at once (8 moves a second per player).
   /// The map decides sight from it and sends no move: the connection sends its
@@ -197,23 +177,6 @@ pub type Message {
   /// sent nothing. Taken only from a connection that is in the map, and a set equal
   /// to the one held changes nothing.
   VisibilityChanged(unit: UnitAddress, hidden: Set(PrerequisiteId))
-  /// A player's use of the unit `unit_id` counted a unit new to an objective that counts
-  /// each unit once (genesis_prime/character/quest/objective `ReleaseUnit`): the
-  /// spawn of that unit, and each spawn standing at its x and z (`spawn.captives`),
-  /// vanish for every player in the map and stand again after the release time
-  /// (`GameNumbers.used_object_release_ms`): a creature under a new unit id, a
-  /// static object under the one it had. A tell, with no answer. A unit with
-  /// neither a live creature nor an unreleased static object in the map changes
-  /// nothing (a second release of it, or a unit the map does not hold).
-  Released(unit_id: Int)
-  /// A development command of the connection's player: start `creature_id` as a
-  /// run-only spawn at the place and facing the map holds for the player, and
-  /// show it to the players who see that place, at `level` when there is one and
-  /// else at the creature's own minLevel. An ask, answered `Summoned` or
-  /// `NotSummoned`, with the connection's ask deadline; a map that is not running
-  /// or ends before it answers is the asker's outcome, not a `NotSummoned`.
-  /// Taken only from a connection that is in the map.
-  Summon(unit: UnitAddress, creature_id: Creature2Id, level: Option(Int))
   /// A creature's answer to the map's `Seen`: the picture the creature `unit_id` of
   /// life `life` builds for the player of the unit `by` from its state when it took
   /// the `Seen` of `generation`, `burst` in the order the player's connection writes it
@@ -243,6 +206,11 @@ pub type Message {
   /// `Respawning`; when the creature has ended the map starts its next life
   /// (`expired`).
   Expired(unit_id: Int, life: Int)
+  /// A player's blow killed the creature `unit_id` of life `life`: a despawn is no kill. A
+  /// tell, from a creature, sent as the first effect of the kill, so it is queued before
+  /// the creature's end is seen. A dungeon copy keeps the spawn killed
+  /// (genesis_prime/map/dungeon_copy); an open world's map changes nothing.
+  Slain(unit_id: Int, life: Int)
   /// A tell of the player of the unit `from` to the creature `unit_id` of life `life`: a
   /// strike, a move, an answer or an effect of its casts (`map_message.Inbound`). A tell,
   /// from a connection. The map admits it by the creature's state, the payload's kind and
@@ -277,17 +245,96 @@ pub type Message {
   /// kind's checks (`relay.landing_kind_of`) and sends it as `Relayed(Landed(landing))` to
   /// `Unit(to)` (`landing_told`).
   TellLanding(from: UnitAddress, to: UnitAddress, landing: Landing)
-  /// A local chat line of the unit `from`, for every viewer whose relation relays. A tell,
-  /// from a connection. The map relays it as `Relayed(Said(said))` to `Unit(viewer)`, in the
+  /// A tell of a player's character, which its unit passes on as the character built it
+  /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
+  FromCharacter(told: CharacterTold)
+}
+
+/// What a player's character tells its map through its unit: the only tells a character may
+/// make, so a character cannot send a tell that belongs to a unit or a creature (`Told`). The
+/// character builds each with the address of its own unit (`character.State.unit`) and the unit
+/// passes it on unchanged, so the address a tell names is the one the map issued for that
+/// unit's join.
+pub type CharacterTold {
+  /// A player's use of the unit `unit_id` counted a unit new to an objective that counts
+  /// each unit once (genesis_prime/character/quest/objective `ReleaseUnit`): the
+  /// spawn of that unit, and each spawn standing at its x and z (`spawn.captives`),
+  /// vanish for every player in the map and stand again after the release time
+  /// (`GameNumbers.used_object_release_ms`): a creature under a new unit id, a
+  /// static object under the one it had. A tell, with no answer. A unit with
+  /// neither a live creature nor an unreleased static object in the map changes
+  /// nothing (a second release of it, or a unit the map does not hold).
+  Released(unit_id: Int)
+  /// A local chat line of the unit `from`, for every viewer whose relation relays. The map relays it as `Relayed(Said(said))` to `Unit(viewer)`, in the
   /// order of the viewers' addresses (`line_said`); a line from an address that is not a
   /// unit of this run is dropped, and one whose speaker names
   /// another unit than the sender's is dropped with an error line.
   Say(from: UnitAddress, said: ChatSaid)
+  /// The player of the unit `unit` asks to sit in the chair that is the unit `chair_unit_id`
+  /// of its picture. The map answers the unit with one `Noticed(ForCharacter(answer))`,
+  /// `map_answer.ChairClaimed` when it records the claim and `map_answer.ChairRefused` when it
+  /// refuses it (a click can reach the map after the player camped or the chair left its
+  /// sight, which is refused at info level). Taken only from a connection that is in the map.
+  /// It reaches the map after every `Moved` the same unit told before it.
+  ClaimChair(unit: UnitAddress, chair_unit_id: Int)
+  /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A
+  /// release from a unit that does not hold the claim changes nothing.
+  ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
+}
+
+/// What a connection asks or tells a map: the four asks, each answered, and `Tells`.
+pub type Message {
+  /// Put the character in the map as the connection's player, placed at
+  /// `place`, the bounded place the client is told, as one unit the map issues an address
+  /// for (`Joined`). `joiner` is the connection that hosts the player: the map registers it
+  /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
+  /// enters dead (its saved health is 0, genesis_prime/unit/life/player_life `entering`),
+  /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
+  /// prerequisites of the world that fail for the player (genesis_prime/shared/quest/visibility
+  /// `hidden_at_entry`): the map shows it no static object and no creature whose
+  /// visibility prerequisite is in it, from the join on. An ask, answered `Joined`.
+  Join(
+    joiner: ConnectionId,
+    character: Character,
+    place: Place,
+    alive: Bool,
+    hidden: Set(PrerequisiteId),
+    /// What the unit the map starts for the join is made from beside the map's own placement
+    /// (genesis_prime/unit/start), and the accept ordinal of the joiner's connection, by which the
+    /// unit finds its player's script. The unit's link is `joiner`.
+    start: UnitStart,
+    ordinal: Int,
+    /// The time of the input of the connection's shell that asked, which the unit's start
+    /// takes for its own (genesis_prime/unit/start `UnitLaunch`).
+    stamp: Now,
+    /// The writer of the joiner's recording, when its connection is recorded: the map copies it
+    /// into the unit's launch, and the unit writes the inputs it takes through it. The
+    /// connection's own join (`character/world_entry`) holds `None`; the connection's shell
+    /// puts its writer in before the ask leaves (`platform/socket/shell`, `Settings.recorded`).
+    writer: Option(Writer),
+  )
+  /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
+  /// connection and the registration of its address. An ask, answered `Left` whether the
+  /// unit was in the map or not.
+  /// Not a re-wrap: `UnitNamed` of the link names the unit whose frames it holds, while this
+  /// ask takes the unit out of the map; the one address field is all they share.
+  Leave(unit: UnitAddress)
+  /// A development command of the connection's player: start `creature_id` as a
+  /// run-only spawn at the place and facing the map holds for the player, and
+  /// show it to the players who see that place, at `level` when there is one and
+  /// else at the creature's own minLevel. An ask, answered `Summoned` or
+  /// `NotSummoned`, with the connection's ask deadline; a map that is not running
+  /// or ends before it answers is the asker's outcome, not a `NotSummoned`.
+  /// Taken only from a connection that is in the map.
+  Summon(unit: UnitAddress, creature_id: Creature2Id, level: Option(Int))
   /// Ask the map where its players stand and where its spawns that have a creature
   /// or a failure are at home, for the live map page. An ask, answered `Looked`;
   /// it changes nothing in the map, and asks no creature (a creature is shown at
   /// its spawn's place, not where it walks).
   Look
+  /// Every tell of a connection or a creature, held in this one variant (`Delivered` has a `Tell` already) so a sender that holds only
+  /// a `Told` cannot build an ask. No one answers a tell.
+  Tells(told: Told)
 }
 
 /// Why a join is refused: the data of the one character, which the load's
@@ -441,6 +488,8 @@ pub type Notice {
   /// ending, so this connection sends `by` its 0x355 and no more moves. A notice of
   /// an earlier generation than the one this connection holds for `by` changes
   /// nothing.
+  /// Not a re-wrap: the map builds this for a player's unit and `Outgoing`'s `Seen` and
+  /// `Unseen` for a creature, each from its own sight; neither is built from the other.
   UnseenBy(by: UnitAddress, generation: Generation)
   /// The player no longer sees the creature `unit_id`, from the sight `generation`
   /// names: the connection writes the 0x355 of the unit if its client shows it, after
@@ -462,9 +511,25 @@ pub type Notice {
   /// The player sees these static objects now, each as its 0x262 under the unit
   /// id the map gave its spawn for the run, with the spawn's id, in spawn order:
   /// the connection writes each one its client does not show
-  /// (genesis_prime/shared/creature/static_object).
+  /// (genesis_prime/shared/creature/static_object). A chair among them that has a holder is
+  /// followed by its own `ChairInUse` notice in the same step, since a chair the client
+  /// creates starts free.
   ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.
   ObjectsUnseen(unit_ids: List(Int))
+  /// The chair `chair_unit_id` is taken (`in_use` True) or free again (`in_use` False): the
+  /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
+  /// shows the chair, the holder included.
+  ChairInUse(chair_unit_id: Int, in_use: Bool)
+  /// The door `unit_id` now stands as `stand`: the connection writes 0x93c when its
+  /// client shows the unit. Sent to each player the map showed the door.
+  DoorStands(unit_id: Int, stand: static_object.DoorStand)
+  /// What the map tells the player about a public event.
+  PublicEvent(news: News)
+  /// The map's answer to a tell of the player's character, sent to the asker's unit only (a
+  /// chair claim's answer goes before the `ChairInUse` of the same step): the unit adds the
+  /// facts it holds and hands `answer` to the character unchanged
+  /// (`character_message.MapAnswered`).
+  ForCharacter(answer: Answer)
 }

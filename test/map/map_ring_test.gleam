@@ -41,10 +41,12 @@ fn ready(
     state:,
     at_ms: map_spawn_support.started_at_ms + 10,
     event: OwnEvent(
-      Told(message: map_message.Ready(
-        unit: map_support.unit(state:, connection:),
-        seq: 0,
-      )),
+      Told(
+        message: map_message.Tells(map_message.Ready(
+          unit: map_support.unit(state:, connection:),
+          seq: 0,
+        )),
+      ),
     ),
   )
 }
@@ -269,10 +271,12 @@ pub fn a_player_ready_before_any_move_of_its_stay_is_approached_with_the_connect
       state:,
       at_ms: map_spawn_support.started_at_ms + 10,
       event: OwnEvent(
-        Told(message: map_message.Ready(
-          unit: map_support.unit(state:, connection: 1),
-          seq: 5,
-        )),
+        Told(
+          message: map_message.Tells(map_message.Ready(
+            unit: map_support.unit(state:, connection: 1),
+            seq: 5,
+          )),
+        ),
       ),
     )
   assert approaches(readied) == [#(95.0, 5)]

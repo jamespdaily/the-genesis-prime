@@ -41,6 +41,7 @@ import genesis_prime/shared/unit/unit_news.{Appeared, PeerNews, Stealth}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support
@@ -110,10 +111,12 @@ fn stealth_told(
   stealthed stealthed: Bool,
 ) -> step.Effect(step.ConnectionEffect(Request)) {
   support.map_tell(
-    request: connection_exchange.AskGame(exchange.TellStealthChanged(
-      unit: support.own_address(),
-      stealthed:,
-    )),
+    request: connection_exchange.AskGame(
+      exchange.TellMap(told: message.StealthChanged(
+        unit: support.own_address(),
+        stealthed:,
+      )),
+    ),
   )
 }
 
@@ -221,23 +224,22 @@ fn harmless_strike() -> step.Event(
   step.ConnectionEvent(exchange.Message, exchange.Answer),
 ) {
   support.foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_002,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: support.own_unit_id,
-        ),
-        from: support.fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: spawn_support.dealing(
-          offence: spawn_support.beast_attack().offence,
-          damage: 0,
-        ),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_002,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: support.own_unit_id,
       ),
-    ),
+      from: support.fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: spawn_support.dealing(
+        offence: spawn_support.beast_attack().offence,
+        damage: 0,
+      ),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 

@@ -53,6 +53,26 @@ const sweep_module = "support/whole_data"
 pub fn named_data_checks() -> List(NamedCheck) {
   [
     NamedCheck(
+      path: "test/bots/spell_sweep/plan_test.gleam",
+      test_name: "every_swept_ability_is_planned_or_listed_unplanned_with_its_sentence_test",
+      reason: "reads the plan of every ability of the six classes and the list of what the plans leave out (checks the plans)",
+    ),
+    NamedCheck(
+      path: "test/bots/spell_sweep/plan_test.gleam",
+      test_name: "every_tier_two_to_nine_row_of_a_swept_ability_is_planned_or_listed_unplanned_test",
+      reason: "reads every tier 2 to 9 row of every ability of the six classes against the tier plans (checks the plans)",
+    ),
+    NamedCheck(
+      path: "test/character/item/giving_test.gleam",
+      test_name: "what_may_be_given_away_matches_the_clients_test_for_every_item_row_test",
+      reason: "reads what every Item2 row gives of its binding against what may be given away (checks the table)",
+    ),
+    NamedCheck(
+      path: "test/character/character_account_inventory_table_test.gleam",
+      test_name: "every_account_item_row_is_taken_or_listed_as_a_gap_test",
+      reason: "reads every AccountItem row against what a take of it does, and counts the taken and the refused ones (checks the table)",
+    ),
+    NamedCheck(
       path: "test/character/ability/limited_action_set_test.gleam",
       test_name: "every_ability_the_book_offers_has_tier_data_for_every_class_and_faction_at_level_50_test",
       reason: "reads the tier data of every ability the book offers to each class and faction at level 50 (checks the tables)",
@@ -298,6 +318,26 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
     ),
     NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "the_refused_rows_of_types_15_59_129_are_the_rows_the_ledger_cannot_settle_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "every_remaining_refusal_names_a_gap_in_the_gap_list_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "no_row_with_a_settled_type_is_refused_for_that_type_alone_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "every_type_15_59_129_gate_that_names_a_spell_names_a_row_of_spell4_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
       path: "test/shared/spell/spell_area_test.gleam",
       test_name: "every_spell_a_tier_plan_starts_has_an_area_entry_test",
       reason: "takes the area of its named spell from `spell_area.areas`, which plans every ability's tree from the whole tables, so the rows it needs are not a few",
@@ -314,7 +354,7 @@ pub fn named_data_checks() -> List(NamedCheck) {
     ),
     NamedCheck(
       path: "test/shared/spell/spell_area_test.gleam",
-      test_name: "the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_missing_health_select_and_no_other_spell_ordered_by_health_does_test",
+      test_name: "the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_health_select_and_no_other_spell_ordered_by_health_does_test",
       reason: "takes the area of its named spell from `spell_area.areas`, which plans every ability's tree from the whole tables, so the rows it needs are not a few",
     ),
     NamedCheck(
@@ -516,6 +556,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
       test_name: "a_caster_kind_press_naming_the_casters_own_id_casts_as_one_naming_0_test",
       reason: "casts every planned Caster-kind ability of each class twice, naming 0 and the caster's own unit id",
+    ),
+    NamedCheck(
+      path: "test/shared/item/sent_words_test.gleam",
+      test_name: "every_armor_and_weapon_row_is_sent_as_version_1_with_a_type_in_each_counted_slot_test",
+      reason: "counts the slots of every armor and weapon row (37,492) of the whole Item2 table (checks the tables)",
     ),
   ]
 }

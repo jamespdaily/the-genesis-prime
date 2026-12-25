@@ -84,6 +84,18 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into kill_objective (objective_id, source) values (1, 'server_choice')",
     ),
     Row(
+      "harvest_node_step",
+      "insert into harvest_node_step (creature_id, level, health_step, source) values (1, 1, 1, 'server_choice')",
+    ),
+    Row(
+      "harvest_tool_grant",
+      "insert into harvest_tool_grant (quest_objective_id, item2_id, source) values (1, 5, 'server_choice')",
+    ),
+    Row(
+      "harvest_yield",
+      "insert into harvest_yield (tradeskill_tier_id, item2_id, role, drops, \"of\", source) values (1, 5, 'primary', 1, 1, 'server_choice')",
+    ),
+    Row(
       "held_objective",
       "insert into held_objective (objective_id, kind, source) values (1, 'instance_run', 'server_choice')",
     ),

@@ -14,7 +14,7 @@
 ////
 ////   ```
 ////   owner's connection (player in the world)           map                      viewer's connection             client
-////   SeenBy(v, unit, g) ─▶ TellSnapshot(v, g, [Appeared(0x262 at its place, g)]) ─▶ Relayed(News) ─▶ writes 0x262 if not shown ─▶ the unit is created
+////   SeenBy(v, unit, g) ─▶ PlayerSnapshot(by: owner, viewer: v, g, [Appeared(0x262 at its place, g)]) ─▶ Relayed(News) ─▶ writes 0x262 if not shown ─▶ the unit is created
 ////   0x637 accepted             ─▶ Tell(map, Moved(place)); Tell(each viewer, Move(0x638 chunk, its g)) ─▶ writes 0x638 if the sight is g ─▶ the unit moves
 ////   UnseenBy(v, g)             ─▶ the copy drops v: no more moves for it
 ////   the pair leaves sight, its camp (0xC0), its connection's end ─▶ PlayerUnseen(unit, g) ─▶ writes 0x355 if shown ─▶ the unit is removed
@@ -90,7 +90,7 @@
 ////   a go, a blow or the death moves the stealth
 ////     StealthChanged(s) ─▶ 0x8f5 {owner, s}  ─────────────────────────────────────▶ the owner's client
 ////                       ─▶ Tell(each viewer, Stealth(s)) ─▶ shown? 0x8f5 {owner, s}, 0x247 type 24 {owner, exiting = !s}
-////                       ─▶ Tell(the owner's map, TellStealthChanged(owner, s))  (genesis_prime/unit/spell/casting)
+////                       ─▶ Tell(the owner's map, StealthChanged(owner, s))  (genesis_prime/unit/spell/casting)
 ////   SeenBy(v) while stealthed ─▶ Tell(v, Appeared(0x262, flag 16)) ─▶ writes 0x262 if not shown
 ////   ```
 ////
@@ -182,6 +182,7 @@
 ////   sent one: a send to a process that has ended is dropped, and one for a unit
 ////   the viewer does not show is dropped by it.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
@@ -211,13 +212,14 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/player/map_answer.{type Answer}
+import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
@@ -230,7 +232,6 @@ import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/combat_log_options
-import genesis_prime/unit/exchange
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/life/player_life
@@ -246,6 +247,7 @@ import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -255,6 +257,25 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set
+
+/// The map's answer to a tell of the character, handed to the character as the map sent it,
+/// with the facts the unit holds now.
+fn map_answered(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  answer answer: Answer,
+) -> Out {
+  out.ToCharacter(message: character_message.Event(
+    from: entered.address,
+    facts: unit_state.event_facts_of(
+      entered:,
+      tables: unit_settings.tables,
+      now:,
+    ),
+    event: character_message.MapAnswered(answer:),
+  ))
+}
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
 /// (`SeenBy`, `UnseenBy`), a unit whose owner ended (`Gone`), and the static
@@ -283,31 +304,29 @@ pub fn map_sent(
         player_address.Viewer(unit_id:, generation:),
       )),
       [
-        out.TellMap(
-          request: connection_exchange.AskGame(
-            exchange.TellSnapshot(
-              unit: entered.address,
-              viewer: by,
-              generation:,
-              burst: [
-                unit_news.PeerNews(
-                  unit_id: entered.unit_id,
-                  news: unit_news.Appeared(
-                    unit: appearance(entered:, now:),
-                    generation:,
-                  ),
+        unit_tell.to_the_map(
+          told: map_message.PlayerSnapshot(
+            by: entered.address,
+            viewer: by,
+            generation:,
+            burst: [
+              unit_news.PeerNews(
+                unit_id: entered.unit_id,
+                news: unit_news.Appeared(
+                  unit: appearance(entered:, now:),
+                  generation:,
                 ),
-                ..case player_life.in_combat(life: entered.life) {
-                  True -> [
-                    unit_news.PeerNews(
-                      unit_id: entered.unit_id,
-                      news: unit_news.CombatState(in_combat: True),
-                    ),
-                  ]
-                  False -> []
-                }
-              ],
-            ),
+              ),
+              ..case player_life.in_combat(life: entered.life) {
+                True -> [
+                  unit_news.PeerNews(
+                    unit_id: entered.unit_id,
+                    news: unit_news.CombatState(in_combat: True),
+                  ),
+                ]
+                False -> []
+              }
+            ],
           ),
         ),
       ],
@@ -408,11 +427,39 @@ pub fn map_sent(
         list.append(
           list.map(refused, fn(unit) { refusal_logged(unit_id: unit.0) }),
           list.map(fresh, fn(unit) {
-            out.Write(connection_frames.object_created_frame(unit: unit.1.1))
+            let #(_, #(_, created)) = unit
+            out.Write(connection_frames.object_created_frame(unit: created))
           }),
         ),
       )
     }
+    map_message.PublicEvent(news:) -> #(entered, [
+      out.Write(public_event_frame.of(news)),
+    ])
+    map_message.ForCharacter(answer:) -> #(entered, [
+      map_answered(entered:, unit_settings:, now:, answer:),
+    ])
+    // The client does nothing for a unit it does not hold (opcode.0x755).
+    map_message.ChairInUse(chair_unit_id:, in_use:) ->
+      shown_frame(
+        entered:,
+        shown: dict.has_key(entered.shown, chair_unit_id),
+        frame: fn() {
+          unit_frame.unit_in_use_frame(unit_id: chair_unit_id, in_use:)
+        },
+      )
+    // The client does nothing for a unit it does not hold (opcode.0x93c).
+    map_message.DoorStands(unit_id:, stand:) ->
+      shown_frame(
+        entered:,
+        shown: dict.has_key(entered.shown, unit_id),
+        frame: fn() {
+          unit_frame.stand_state_frame(
+            unit_id:,
+            stand_state: static_object.stand_state(stand),
+          )
+        },
+      )
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {
@@ -514,6 +561,7 @@ pub fn player_appeared(
     ),
     pvp_flagged: int.bitwise_and(unit.pvp_flags, 1) == 1,
     group_id: unit.group_id,
+    faction_id: unit.tail.faction_id,
   )
 }
 
@@ -573,6 +621,7 @@ pub fn viewer_takes(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.GuildChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> False
   }
@@ -908,36 +957,35 @@ pub fn viewer_takes(
         )
       }
     unit_news.Targeting(target_unit_id:, threat:) ->
-      shown_frame(
-        entered:,
-        shown:,
-        message_id: unit_target.message_id,
-        body: fn() {
-          bit_stream.must(
+      shown_frame(entered:, shown:, frame: fn() {
+        Frame(
+          message_id: unit_target.message_id,
+          body: bit_stream.must(
             UnitTarget(unit_id:, target_unit_id:, threat:),
             unit_target.encode,
-          )
-        },
-      )
+          ),
+        )
+      })
     unit_news.Tagged(tagger_unit_id:) ->
-      shown_frame(entered:, shown:, message_id: unit_tag.message_id, body: fn() {
-        bit_stream.must(
-          UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
-          unit_tag.encode,
+      shown_frame(entered:, shown:, frame: fn() {
+        Frame(
+          message_id: unit_tag.message_id,
+          body: bit_stream.must(
+            UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
+            unit_tag.encode,
+          ),
         )
       })
     unit_news.Threat(other_unit_id:, threat:) ->
-      shown_frame(
-        entered:,
-        shown:,
-        message_id: unit_threat.message_id,
-        body: fn() {
-          bit_stream.must(
+      shown_frame(entered:, shown:, frame: fn() {
+        Frame(
+          message_id: unit_threat.message_id,
+          body: bit_stream.must(
             UnitThreat(unit_id:, other_unit_id:, threat:),
             unit_threat.encode,
-          )
-        },
-      )
+          ),
+        )
+      })
     unit_news.CombatState(in_combat:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =
@@ -1016,6 +1064,21 @@ pub fn viewer_takes(
       #(entered, [
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
       ])
+    }
+    unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(
+        entered,
+        list.map(
+          connection_frames.unit_guild_frames(
+            unit_id:,
+            guild_name:,
+            guild_type:,
+            guild_ids:,
+          ),
+          out.Write,
+        ),
+      )
     }
     unit_news.CrowdControlApplied(state:, instance_id:) ->
       case shown {
@@ -1120,17 +1183,15 @@ fn object_shown(
   )
 }
 
-/// A frame of a message about a unit the client shows, written as it is (`body` encodes it, and
-/// runs only for a shown unit); a unit it does not show yet is written nothing, and the news is
-/// dropped.
+/// A frame about a unit the client shows, written as it is (`frame` encodes it, and runs only
+/// for a shown unit); a unit it does not show yet is written nothing, and the news is dropped.
 fn shown_frame(
   entered entered: unit_state.State,
   shown shown: Bool,
-  message_id message_id: Int,
-  body body: fn() -> BitArray,
+  frame frame: fn() -> Frame,
 ) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(when: !shown, return: #(entered, []))
-  #(entered, [out.Write(Frame(message_id:, body: body()))])
+  #(entered, [out.Write(frame())])
 }
 
 /// The error line for a unit a 0x262 or 0x355 was refused for (`names_own_unit`).
@@ -1493,6 +1554,7 @@ fn creature_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.GuildChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> entered
   }
@@ -1586,6 +1648,7 @@ fn life_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.GuildChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> #(entered, [])
   }

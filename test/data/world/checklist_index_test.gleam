@@ -98,13 +98,12 @@ pub fn the_three_manifestations_hold_distinct_checklist_indexes_test() -> Nil {
     as "opcode.0x262: each spawn takes the lowest index no other target of its objectives holds, in spawn order"
   let found =
     checklist_index.checklists(tables:, candidates: spawns)
-    |> list.filter(fn(checklist) {
-      list.contains([21_294, 21_307], checklist.objective_id)
-    })
+    |> quest_support.quest_checklists
+    |> list.filter(fn(found) { list.contains([21_294, 21_307], found.1) })
   assert list.length(found) == 2
     as "both objectives of the creature are checklists with the three spawns as targets"
-  assert list.all(found, fn(checklist) {
-    list.sort(checklist.targets, fn(a, b) {
+  assert list.all(found, fn(found) {
+    list.sort({ found.2 }.targets, fn(a, b) {
       int.compare(spawn_number(a), spawn_number(b))
     })
     == [SpawnId(29_338), SpawnId(29_339), SpawnId(29_340)]
@@ -169,10 +168,12 @@ pub fn a_spawn_in_two_objectives_keeps_one_index_distinct_in_both_test() -> Nil 
       spawns_of(tables:, creature: 73_422, numbers: [5]),
     ])
   let indexes = checklist_index.assign(tables:, candidates: spawns)
-  let checklists = checklist_index.checklists(tables:, candidates: spawns)
+  let checklists =
+    checklist_index.checklists(tables:, candidates: spawns)
+    |> quest_support.quest_checklists
   let of_quest = fn(quest_id) {
-    let assert Ok(found) =
-      list.find(checklists, fn(checklist) { checklist.quest_id == quest_id })
+    let assert Ok(#(_, _, found)) =
+      list.find(checklists, fn(found) { found.0 == quest_id })
       as "the quest's checklist is found"
     found
   }
@@ -276,12 +277,12 @@ pub fn a_spawn_in_an_objective_of_more_than_32_targets_and_a_small_one_takes_an_
       spawns_of(tables:, creature: 73_422, numbers: [shared]),
     ])
   let indexes = checklist_index.assign(tables:, candidates: spawns)
-  let checklists = checklist_index.checklists(tables:, candidates: spawns)
+  let checklists =
+    checklist_index.checklists(tables:, candidates: spawns)
+    |> quest_support.quest_checklists
   let of_objective = fn(objective_id) {
-    let assert Ok(found) =
-      list.find(checklists, fn(checklist) {
-        checklist.objective_id == objective_id
-      })
+    let assert Ok(#(_, _, found)) =
+      list.find(checklists, fn(found) { found.1 == objective_id })
       as "the objective is a checklist"
     found
   }
@@ -340,9 +341,23 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
       })
     })
   let indexes = checklist_index.assign(tables:, candidates:)
+  let checklists = checklist_index.checklists(tables:, candidates:)
+  let quests = quest_support.quest_checklists(checklists)
+  // A saved quest mask is read by these indexes, so no quest target's index moves for the
+  // path missions: the indexes of the quests' checklists alone are those of all of them.
+  assert list.length(checklists) > list.length(quests)
+    as "the path mission checklists are among them"
+  let alone =
+    checklist_index.indexes(checklists: list.map(quests, fn(found) { found.2 }))
+    |> dict.to_list
+  assert list.filter(alone, fn(found) {
+      dict.get(indexes, found.0) != Ok(found.1)
+    })
+    == []
+    as "no quest target's index moves"
   let outcomes =
-    checklist_index.checklists(tables:, candidates:)
-    |> list.map(fn(checklist) {
+    list.map(quests, fn(found) {
+      let checklist = found.2
       let distinct =
         list.filter_map(checklist.targets, dict.get(indexes, _))
         |> set.from_list
@@ -357,7 +372,7 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
         _, False, True -> "distinct"
         _, False, False -> "shared"
       }
-      #(checklist.objective_id, outcome)
+      #(found.1, outcome)
     })
   let of_outcome = fn(outcome) {
     list.filter_map(outcomes, fn(found) {
@@ -478,9 +493,10 @@ pub fn the_four_cannons_of_creature_11251_hold_distinct_checklist_indexes_for_ob
     as "the count of objective 4489 is the four bits"
   let found =
     checklist_index.checklists(tables:, candidates: spawns)
-    |> list.filter(fn(checklist) { checklist.objective_id == 4489 })
-  assert list.map(found, fn(checklist) {
-      list.sort(checklist.targets, fn(a, b) {
+    |> quest_support.quest_checklists
+    |> list.filter(fn(found) { found.1 == 4489 })
+  assert list.map(found, fn(found) {
+      list.sort({ found.2 }.targets, fn(a, b) {
         int.compare(spawn_number(a), spawn_number(b))
       })
     })

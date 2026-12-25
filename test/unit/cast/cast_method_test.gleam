@@ -477,7 +477,9 @@ pub fn a_strike_round_that_never_closes_does_not_hold_the_channel_open_test() ->
       gates: [],
       players: [],
       acts_on_each_unit: False,
+      leaves_out_primary: False,
       heals: [],
+      stacks: [],
     )
   let #(round, begun) =
     strike.begin(
@@ -707,6 +709,46 @@ pub fn shred_opens_a_threshold_on_its_first_tap_and_its_second_casts_the_stage_a
     |> list.take(2)
     == ["7fd k1", "816 38765 38765 0 k1"]
     as "the closed threshold gives the next tap the base spell and a new threshold"
+}
+
+pub fn false_retreat_second_press_casts_return_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(
+      tables: fixture_tables.shared(),
+      spell4_id: 39_246,
+    )
+    as "False Retreat plans as an ability: its Return Proxy opens no threshold"
+  let plans = support.plans_with(spell:)
+  let caster =
+    cast_state.Caster(..support.caster(), abilities: [spell.spell4_base_id])
+  let #(state, first) =
+    support.pressed_in(
+      plans:,
+      state: cast_state.new(),
+      caster:,
+      bag_index: 0,
+      target: 0,
+      at: 1000,
+    )
+  assert lines(trace: trace(steps: [#(1000, first)]))
+    |> list.take(2)
+    == ["7fd k1", "816 39246 39246 0 k1"]
+    as "Spell4Thresholds 299 (parent 39246, stage 39252): the first press casts 39246 and opens its threshold (opcode.0x816)"
+  let #(_, second) =
+    support.pressed_in(
+      plans:,
+      state:,
+      caster:,
+      bag_index: 0,
+      target: 0,
+      at: 3000,
+    )
+  assert started_by_viewer(effects: second) == [#(39_252, 39_246, 39_246)]
+    as "the second press casts the stage 39252 (Spell4Thresholds 299, text 317268; cast.stage_root_parent: root 39246, parent 39246); its Proxy row 85598 aims at the area (targetFlags 4), so the Return Proxy 39254 starts for each unit the area strikes, and the area keeps only the units of TargetGroup 4324 (Spell4Base 23592), which holds only the decoy the server does not build: none starts here, where the cast rule sees no picture (`strike.select`'s tests hold the area)"
+  assert list.last(lines(trace: trace(steps: [#(3000, second)])))
+    == Ok("814 39246 1")
+    as "Spell4Thresholds 299 is the only stage, so the second press closes the threshold with the cooldown bit (opcode.0x814)"
 }
 
 pub fn a_tap_within_500_ms_of_the_global_cooldowns_end_is_held_and_one_before_is_refused_14_test() -> Nil {

@@ -2,12 +2,12 @@
 //// never edited by hand.
 ////
 //// Message 0x0970 (account_operation_result), server to client: the result of
-//// an account operation: the operation (16 is RequestDailyLoginRewards, 17 is
-//// RequestPremiumLockboxKey) then the result (0 Ok, 1 GenericFail, 13
-//// AlreadyClaimed, 27 AlreadyClaimedMultiRedeem); the client raises
-//// AccountOperationResults with both. Its fields are listed in `schema.toml`
-//// with the client's evidence, and the fact file's `opcode.0x970` names the
-//// message.
+//// an account operation: the operation (3 is TakeItem, 16 is
+//// RequestDailyLoginRewards, 17 is RequestPremiumLockboxKey) then the result
+//// (0 Ok, 1 GenericFail, 8 InvalidAccountItem, 13 AlreadyClaimed, 20 Prereq,
+//// 27 AlreadyClaimedMultiRedeem); the client raises AccountOperationResults
+//// with both. Its fields are listed in `schema.toml` with the client's
+//// evidence, and the fact file's `opcode.0x970` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result

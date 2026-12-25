@@ -20,7 +20,9 @@
 
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
-import genesis_prime/map/message.{Join, Joined, Leave, Moved, SeenBy, UnseenBy} as map_message
+import genesis_prime/map/message.{
+  Join, Joined, Leave, Moved, SeenBy, Tells, UnseenBy,
+} as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, Asked, CallerId, ConnectionId, LogError, OwnEvent,
@@ -103,11 +105,13 @@ fn move(
     state: state,
     at_ms: started_at_ms + elapsed_ms,
     event: OwnEvent(
-      Told(message: Moved(
-        unit: map_support.unit(state:, connection:),
-        place: at(x),
-        seq: elapsed_ms,
-      )),
+      Told(
+        message: Tells(Moved(
+          unit: map_support.unit(state:, connection:),
+          place: at(x),
+          seq: elapsed_ms,
+        )),
+      ),
     ),
   )
 }

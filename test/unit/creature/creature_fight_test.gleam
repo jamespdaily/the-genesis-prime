@@ -31,7 +31,9 @@ import genesis_prime/data/message/spell_damage_description.{
 }
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
-import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_position.{
+  type SpellPosition, SpellPosition,
+}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/spell_telegraph_position.{
@@ -56,7 +58,7 @@ import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/combat/strike_tell.{
   type Key, Answered, Attacks, CreatureStriker, Immune, Key, Landed,
-  PlayerStriker, Refused, Released, Strike, Threatened,
+  PlayerStriker, Refused, Released, Strike, Threatened, Unlisted,
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds, Kind}
@@ -336,36 +338,35 @@ fn strike_of(
   cast_id cast_id: Int,
   blows blows: List(#(Int, Int, Float)),
 ) -> creature.Message {
-  creature.Strike(
-    tell: Strike(
-      key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: unit),
-      from: step.Unit(map_support.address(number: number)),
-      striker: PlayerStriker(
-        unit_id: unit_of(number),
-        place: map_spawn_support.at(2.0),
-        seq: 1,
-        hit_radius: place_support.player_hit_radius,
-        dead: False,
-        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-      ),
-      offence: Offence(
-        blows: list.map(blows, fn(blow) {
-          Blow(
-            spell4_effects_id: blow.0,
-            damage_type: 3,
-            damage: Worked(blow.1),
-            delay_ms: 0,
-            threat_multiplier: blow.2,
-          )
-        }),
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
-      controls: [],
-      gates: [],
+  creature.Strike(tell: Strike(
+    key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: unit),
+    from: step.Unit(map_support.address(number: number)),
+    striker: PlayerStriker(
+      unit_id: unit_of(number),
+      place: map_spawn_support.at(2.0),
+      seq: 1,
+      hit_radius: place_support.player_hit_radius,
+      dead: False,
+      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
     ),
-  )
+    offence: Offence(
+      blows: list.map(blows, fn(blow) {
+        Blow(
+          spell4_effects_id: blow.0,
+          damage_type: 3,
+          damage: Worked(blow.1),
+          delay_ms: 0,
+          threat_multiplier: blow.2,
+        )
+      }),
+      crit_chance: 0.0,
+      crit_severity: 1.5,
+      strikethrough: 0.0,
+    ),
+    controls: [],
+    gates: [],
+    stack: None,
+  ))
 }
 
 /// The tells of the step to players in the fight, by connection.
@@ -378,8 +379,11 @@ fn fights_told(
         Ok(#(sent.0, told))
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -412,6 +416,8 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
         "Released(" <> int.to_string(unit_id) <> ")" <> to
       creature.Relay(payload: map_message.Fight(told: Attacks(..)), ..) ->
         "Attacks" <> to
+      creature.Relay(payload: map_message.Fight(told: Unlisted(..)), ..) ->
+        "Unlisted" <> to
       creature.Relay(
         payload: map_message.Struck(answered: Answered(outcome: Landed(..), ..)),
         ..,
@@ -431,8 +437,12 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
       creature.Relay(payload: map_message.Struck(..), ..) -> "Deflected" <> to
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
         "KillCredit" <> to
+      creature.Relay(payload: map_message.Gathered(..), ..) -> "Gathered" <> to
+      creature.Relay(payload: map_message.PushedOff(..), ..) ->
+        "PushedOff" <> to
       creature.Snapshot(..) -> "Snapshot" <> to
       creature.Expired(..) -> "Expired" <> to
+      creature.Slain(..) -> "Slain" <> to
     }
   })
 }
@@ -795,6 +805,7 @@ pub fn a_target_in_reach_is_struck_with_5649_every_1500_ms_and_the_answer_is_wri
         offence:,
         controls: [],
         gates: [],
+        stack: None,
       )),
     ),
   ] = fights_told(ticked)
@@ -839,6 +850,7 @@ pub fn a_target_in_reach_is_struck_with_5649_every_1500_ms_and_the_answer_is_wri
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       )),
     )
@@ -926,6 +938,7 @@ pub fn an_answer_after_the_deadline_is_left_out_of_the_go_test() -> Nil {
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       )),
     )
@@ -988,6 +1001,7 @@ pub fn a_deadline_timer_already_fired_for_a_closed_round_does_nothing_test() -> 
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       )),
     )
@@ -2626,6 +2640,7 @@ fn killing_answer(key key: strike_tell.Key) -> creature.Message {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ))
 }
@@ -3092,8 +3107,11 @@ fn landed_in(
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> []
     }
   })
@@ -3148,7 +3166,7 @@ pub fn a_struck_creature_with_no_armor_holds_the_state_its_viewers_get_the_0x87f
     == [
       strike_tell.ControlLanded(
         tell: crowd_control_support.kick_knockdown(instance_id: 28_673),
-        ends_at_ms: 14_166,
+        ends_at_ms: lasts.EndsAtMs(ms: 14_166),
         interrupted: None,
       ),
     ]
@@ -3428,7 +3446,7 @@ pub fn armor_wears_down_by_the_rows_points_and_the_state_lands_once_it_is_0_test
     == [
       strike_tell.ControlLanded(
         tell: crowd_control_support.stagger_stun(instance_id: 28_675),
-        ends_at_ms: 15_500,
+        ends_at_ms: lasts.EndsAtMs(ms: 15_500),
         interrupted: None,
       ),
     ]
@@ -3468,8 +3486,11 @@ fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> []
     }
   })
@@ -4439,6 +4460,7 @@ fn landed(key key: Key) -> creature.Message {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ))
 }
@@ -4492,6 +4514,7 @@ pub fn at_its_end_the_charge_strikes_each_fighter_inside_its_rectangle_test() ->
         offence:,
         controls: [],
         gates: [],
+        stack: None,
       )),
     ),
   ] = fights_told(went)
@@ -4945,8 +4968,11 @@ fn answers_of(
       ) -> Ok(outcome)
       creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -5051,15 +5077,16 @@ pub fn a_damaging_strike_on_a_guarded_turret_takes_no_health_test() -> Nil {
   // effect, so the striker's connection writes the 0x247 of type 18 (`opcode.0x247.immunity`).
   let #(state, _) = guarded_fought(viewers: [2])
   let #(state, struck) = tell(state:, at_ms: 100, message: damaging(damage: 10))
-  let assert [Immune(controls: [], armor_removed: 0, gates_passed: [])] =
-    answers_of(struck)
+  let assert [
+    Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None),
+  ] = answers_of(struck)
     as "the answer lists no effect"
   assert !list.any(said(struck), fn(line) { string.starts_with(line, "0x937") })
     as "no health news"
   let #(_, lethal) =
     tell(state:, at_ms: 200, message: damaging(damage: 1_000_000))
   assert answers_of(lethal)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "damage past its health takes nothing too"
   assert !list.contains(said(lethal), "KillCredit to 2")
     && !list.contains(said(lethal), "0x88c to 2")
@@ -5078,7 +5105,7 @@ pub fn a_state_on_a_guarded_turret_outside_a_charge_lands_and_opens_nothing_test
     as "no opening's end is set"
   let #(_, struck) = tell(state:, at_ms: 1100, message: damaging(damage: 10))
   assert answers_of(struck)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "the turret still takes no damage"
 }
 
@@ -5217,7 +5244,7 @@ pub fn the_opening_ends_after_15_seconds_and_the_guard_returns_test() -> Nil {
   let assert [#(224_666, _, 0)] = effects_listed(go:)
   let #(_, struck) = tell(state:, at_ms: 19_100, message: damaging(damage: 10))
   assert answers_of(struck)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "the turret takes no damage again"
 }
 
@@ -5363,7 +5390,7 @@ pub fn a_respawned_turret_stands_guarded_test() -> Nil {
   let assert [#(224_666, _, 0)] = effects_listed(go:)
   let #(_, struck) = tell(state:, at_ms: 65_100, message: damaging(damage: 10))
   assert answers_of(struck)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "it takes no damage"
 }
 
@@ -5735,6 +5762,7 @@ fn thrown_chasing(
 /// flags 1, height 2.0. The reference unit is 5 behind the creature along x.
 fn knockback_state(instance_id instance_id: Int) -> strike_tell.ControlTell {
   strike_tell.ControlTell(
+    keeps_full_length: False,
     effect_id: 56_250,
     instance_id:,
     row: crowd_control.Row(
@@ -6384,7 +6412,19 @@ fn rootbrute_with(
   special special: creature_combat.Special,
   viewers viewers: List(Int),
 ) -> State {
-  let spawn = spawn_support.battle_beast(number: 1, x: 0.0)
+  rootbrute_of(
+    spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+    special:,
+    viewers:,
+  )
+}
+
+/// `rootbrute_with` as this spawn.
+fn rootbrute_of(
+  spawn spawn: Spawn,
+  special special: creature_combat.Special,
+  viewers viewers: List(Int),
+) -> State {
   started_from(
     source: spawn_source.Stored(id: SpawnId(1)),
     spawn: Spawn(
@@ -7099,13 +7139,19 @@ fn roar_with_gos_at_0_and_1_ms() -> creature_combat.Special {
       let assert creature_combat.Charged(inside:, ..) = cast
         as "Earthen Roar is a charge"
       let strike =
-        Some(creature_combat.GoStrike(spell4_effects_ids: [131_967], inside:))
+        Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [131_967],
+            inside:,
+            states: [],
+          ),
+        )
       creature_combat.Charged(..cast, cast_ms: 0, gos: [
-        creature_combat.Go(at_ms: 0, strike: None),
-        creature_combat.Go(at_ms: 1, strike: None),
-        creature_combat.Go(at_ms: 200, strike:),
-        creature_combat.Go(at_ms: 700, strike:),
-        creature_combat.Go(at_ms: 1200, strike:),
+        creature_combat.Go(at_ms: 0, strike: None, move: None),
+        creature_combat.Go(at_ms: 1, strike: None, move: None),
+        creature_combat.Go(at_ms: 200, strike:, move: None),
+        creature_combat.Go(at_ms: 700, strike:, move: None),
+        creature_combat.Go(at_ms: 1200, strike:, move: None),
       ])
     },
   )
@@ -7276,7 +7322,8 @@ pub fn the_sim_turrets_charge_has_one_go_that_strikes_test() -> Nil {
   let assert creature_combat.Charged(cast_ms:, gos:, hold_ms:, inside:, ..) =
     spawn.combat.attack.cast
   assert cast_ms == 8000 && hold_ms == 0 as "the cast time 8000, and no hold"
-  let assert [creature_combat.Go(at_ms: 8000, strike: Some(strike))] = gos
+  let assert [creature_combat.Go(at_ms: 8000, strike: Some(strike), move: None)] =
+    gos
     as "one go, at 8000 ms, that strikes"
   assert strike.inside == inside && strike.spell4_effects_ids == [224_644]
     as "with the charge's own shapes and its damage row, Spell4Effects 224644 (type 8, every phase)"
@@ -7297,7 +7344,15 @@ pub fn the_sim_turrets_charge_has_one_go_that_strikes_test() -> Nil {
 /// ahead of the creature, the cast open at 1500 ms and its first go gone at 4000 ms: the state
 /// and the timer of the strike go.
 fn roar_fought_by_two() -> #(State, step.TimerId) {
-  let #(state, aggro) = roar_fought(viewers: [2, 3])
+  special_fought_by_two(special: spawn_support.earthen_roar(hold_ms: 1000))
+}
+
+/// The same fight for any special.
+fn special_fought_by_two(
+  special special: creature_combat.Special,
+) -> #(State, step.TimerId) {
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_with(special:, viewers: [2, 3]))
   let #(state, _) =
     tell(
       state:,
@@ -9875,7 +9930,7 @@ pub fn the_rounds_of_overlapping_hits_are_written_in_go_order_test() -> Nil {
                 ) = charged
                   as "Ice Breath has four gos"
                 creature_combat.Charged(..charged, gos: [
-                  creature_combat.Go(at_ms: 2000, strike: None),
+                  creature_combat.Go(at_ms: 2000, strike: None, move: None),
                   creature_combat.Go(..first, at_ms: 3000),
                   creature_combat.Go(..second, at_ms: 4000),
                   creature_combat.Go(..last, at_ms: 4500),
@@ -10031,22 +10086,30 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
   use <- owned_test.run(5000)
   let ice_gos = fn(first, second) {
     ice_with_gos(gos: [
-      creature_combat.Go(at_ms: 2600, strike: None),
+      creature_combat.Go(at_ms: 2600, strike: None, move: None),
       creature_combat.Go(
         at_ms: 3000,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: first,
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: first,
+            states: [],
+          ),
+        ),
+        move: None,
       ),
       creature_combat.Go(
         at_ms: 3500,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: second,
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: second,
+            states: [],
+          ),
+        ),
+        move: None,
       ),
-      creature_combat.Go(at_ms: 3800, strike: None),
+      creature_combat.Go(at_ms: 3800, strike: None, move: None),
     ])
   }
   // Row (a): who stands inside each go's own shapes.
@@ -10096,21 +10159,29 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
         let assert creature_combat.Charged(..) = charged
           as "Ice Breath is a charge"
         creature_combat.Charged(..charged, cast_ms: 1800, gos: [
-          creature_combat.Go(at_ms: 200, strike: None),
+          creature_combat.Go(at_ms: 200, strike: None, move: None),
           creature_combat.Go(
             at_ms: 1000,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: [107_436],
-              inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
-            )),
+            strike: Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: [107_436],
+                inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
+                states: [],
+              ),
+            ),
+            move: None,
           ),
-          creature_combat.Go(at_ms: 1200, strike: None),
+          creature_combat.Go(at_ms: 1200, strike: None, move: None),
           creature_combat.Go(
             at_ms: 1800,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: [107_454],
-              inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
-            )),
+            strike: Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: [107_454],
+                inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
+                states: [],
+              ),
+            ),
+            move: None,
           ),
         ])
       },
@@ -10448,9 +10519,9 @@ pub fn a_stun_between_hits_of_a_guarded_creatures_cast_opens_it_once_after_the_c
   let #(turret, started) =
     guarded_turret_with(
       gos: [
-        creature_combat.Go(at_ms: 3000, strike: Some(strike)),
-        creature_combat.Go(at_ms: 5000, strike: Some(strike)),
-        creature_combat.Go(at_ms: 8000, strike: None),
+        creature_combat.Go(at_ms: 3000, strike: Some(strike), move: None),
+        creature_combat.Go(at_ms: 5000, strike: Some(strike), move: None),
+        creature_combat.Go(at_ms: 8000, strike: None, move: None),
       ],
       viewers: [2],
     )
@@ -12220,4 +12291,1836 @@ pub fn the_create_the_home_and_the_respawn_of_a_grounded_row_share_one_height_te
   let assert Running(to: home, ..) = path_sent(leashed)
     as "the leash is a run home"
   assert start_place.y(home) == ground_y as "the walk home ends on the ground"
+}
+
+// A special's state rows on the players it strikes. The rows are the client's:
+// - Spell4Effects 138106 (Spell4 57627): a Stun, durationTime 4500, dataBits03 1.
+// - Spell4Effects 164624 (Spell4 65982): a Knockdown, durationTime 2000, dataBits03 1.
+// The creature gives each struck player one tell per row, an instance id from its own
+// counter (`crowd_control.instance_id`), and ends a state no written go names
+// (`Fight.Unlisted`). What the player does with a tell is in `player_control_test`.
+
+fn stun_row() -> creature_combat.GoState {
+  creature_combat.GoState(
+    keeps_full_length: False,
+    effect_id: 138_106,
+    row: crowd_control.Row(
+      state: crowd_control_state.Stun,
+      delay_ms: 0,
+      lasts: lasts.For(duration_ms: 4500),
+      armor_removed: 1,
+    ),
+  )
+}
+
+fn knockdown_row() -> creature_combat.GoState {
+  creature_combat.GoState(
+    keeps_full_length: False,
+    effect_id: 164_624,
+    row: crowd_control.Row(
+      state: crowd_control_state.Knockdown,
+      delay_ms: 0,
+      lasts: lasts.For(duration_ms: 2000),
+      armor_removed: 1,
+    ),
+  )
+}
+
+/// The creature's `n`th state id.
+fn told_id(n: Int) -> Int {
+  crowd_control.instance_id(caster_unit_id: unit, count: n)
+}
+
+/// The only id of a list of one.
+fn first_of(ids: List(Int)) -> Int {
+  let assert [id] = ids as "one state a player"
+  id
+}
+
+/// The ids the creature told player `player` in the strikes of `taken`, each strike carrying
+/// `per_player` states, when it had told `before` states in earlier rounds: its counter numbers
+/// the states in the order the strikes are sent, which the round's seed sets, so a player's ids
+/// follow from its place in the sends.
+fn told_ids_of(
+  taken taken: QuietServiceStep(creature.Outgoing),
+  player player: Int,
+  per_player per_player: Int,
+  before before: Int,
+) -> List(Int) {
+  let sent =
+    list.filter_map(fights_told(taken), fn(told) {
+      case told.1 {
+        Attacks(tell: Strike(..)) -> Ok(told.0)
+        _ -> Error(Nil)
+      }
+    })
+  let assert Ok(position) =
+    list.index_map(sent, fn(number, index) { #(number, index) })
+    |> list.key_find(player)
+    as "the player was sent a strike"
+  int.range(from: 1, to: per_player + 1, with: [], run: fn(all, n) {
+    [n, ..all]
+  })
+  |> list.reverse
+  |> list.map(fn(n) { told_id(before + position * per_player + n) })
+}
+
+/// Earthen Roar whose strike go puts `states` on each unit it strikes, ready again at once
+/// after a cast (the cooldown is a server choice, so a test may set it).
+fn roar_with_states(
+  states states: List(creature_combat.GoState),
+) -> creature_combat.Special {
+  let special =
+    spawn_support.special_with_charged(
+      special: spawn_support.earthen_roar(hold_ms: 1000),
+      change: fn(cast) {
+        let assert creature_combat.Charged(gos:, ..) = cast
+          as "Earthen Roar is a charge"
+        creature_combat.Charged(
+          ..cast,
+          gos: list.map(gos, fn(go) {
+            case go.strike {
+              Some(strike) ->
+                creature_combat.Go(
+                  ..go,
+                  strike: Some(creature_combat.GoStrike(..strike, states:)),
+                )
+              None -> go
+            }
+          }),
+        )
+      },
+    )
+  creature_combat.Special(..special, cooldown_ms: 0)
+}
+
+/// The strike go reached with players 2 and 3 inside the cone: the state and the step of the
+/// strikes.
+fn states_struck(
+  states states: List(creature_combat.GoState),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states:))
+  strike_go_reached(state:, strike:)
+}
+
+/// What each strike of the step carries: the connection, the key and the controls, by connection.
+fn controls_told(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(Int, Key, List(strike_tell.ControlTell))) {
+  list.filter_map(fights_told(taken), fn(told) {
+    case told.1 {
+      Attacks(tell: Strike(key:, controls:, ..)) -> Ok(#(told.0, key, controls))
+      _ -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+/// Player `number`'s answer to the strike `key`: it landed the states `controls` (each held
+/// until `ends_at_ms`) and no damage.
+fn landed_states(
+  key key: Key,
+  controls controls: List(strike_tell.ControlTell),
+  ends_at_ms ends_at_ms: Int,
+) -> creature.Message {
+  creature.StrikeAnswered(answered: Answered(
+    key:,
+    outcome: Landed(
+      descriptions: [],
+      controls: list.map(controls, fn(tell) {
+        strike_tell.ControlLanded(
+          tell:,
+          ends_at_ms: lasts.EndsAtMs(ms: ends_at_ms),
+          interrupted: None,
+        )
+      }),
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    ),
+  ))
+}
+
+pub fn a_special_strike_carries_one_control_tell_per_state_row_with_a_fresh_instance_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, struck) = states_struck(states: [stun_row(), knockdown_row()])
+  let assert [#(2, key_2, told_2), #(3, key_3, told_3)] = controls_told(struck)
+    as "both players inside the cone are struck"
+  assert list.map(told_2, fn(tell) { #(tell.effect_id, tell.instance_id) })
+    == list.zip(
+      [138_106, 164_624],
+      told_ids_of(taken: struck, player: 2, per_player: 2, before: 0),
+    )
+    as "player 2: a tell per row, the ids the creature's counter gives in turn"
+  assert list.map(told_3, fn(tell) { #(tell.effect_id, tell.instance_id) })
+    == list.zip(
+      [138_106, 164_624],
+      told_ids_of(taken: struck, player: 3, per_player: 2, before: 0),
+    )
+    as "player 3: its own two numbers, so no two states of the creature share an id"
+  // The round closes and the special is cast again: the counter runs on.
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(state, closed) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_3, controls: told_3, ends_at_ms: 9100),
+    )
+  let #(state, again) =
+    fire(state:, at_ms: 5600, timer: timer_for(closed, 1000))
+  let #(state, passed) =
+    fire(state:, at_ms: 8100, timer: timer_for(again, 2500))
+  let #(_, second) = fire(state:, at_ms: 8600, timer: timer_for(passed, 500))
+  let assert [#(2, _, again_2), #(3, _, again_3)] = controls_told(second)
+    as "the second cast strikes both again"
+  assert list.map(again_2, fn(tell) { tell.instance_id })
+    == told_ids_of(taken: second, player: 2, per_player: 2, before: 4)
+    && list.map(again_3, fn(tell) { tell.instance_id })
+    == told_ids_of(taken: second, player: 3, per_player: 2, before: 4)
+    as "the counter ran on across the rounds"
+}
+
+pub fn a_control_tell_carries_the_row_state_flags_duration_and_armor_removed_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, struck) = states_struck(states: [stun_row(), knockdown_row()])
+  let assert [#(2, _, told), ..] = controls_told(struck)
+  let assert [first_id, second_id] =
+    told_ids_of(taken: struck, player: 2, per_player: 2, before: 0)
+  assert told
+    == [
+      strike_tell.ControlTell(
+        keeps_full_length: False,
+        effect_id: 138_106,
+        instance_id: first_id,
+        row: crowd_control.Row(
+          state: crowd_control_state.Stun,
+          delay_ms: 0,
+          lasts: lasts.For(duration_ms: 4500),
+          armor_removed: 1,
+        ),
+        throw: None,
+      ),
+      strike_tell.ControlTell(
+        keeps_full_length: False,
+        effect_id: 164_624,
+        instance_id: second_id,
+        row: crowd_control.Row(
+          state: crowd_control_state.Knockdown,
+          delay_ms: 0,
+          lasts: lasts.For(duration_ms: 2000),
+          armor_removed: 1,
+        ),
+        throw: None,
+      ),
+    ]
+    as "Spell4 57627's Stun and 65982's Knockdown, as the load read them, and no throw"
+}
+
+pub fn a_landed_state_is_listed_in_the_go_for_the_player_with_its_instance_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, told_3)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(_, closed) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_3, controls: told_3, ends_at_ms: 9100),
+    )
+  let assert [CastWent(went), ..] = news_to(closed, 2)
+  assert list.map(went.targets, fn(target) {
+      #(
+        target.unit_id,
+        list.map(target.effects, fn(effect) {
+          #(effect.spell4_effects_id, effect.instance_id)
+        }),
+      )
+    })
+    == [
+      #(20, [
+        #(
+          138_106,
+          first_of(told_ids_of(
+            taken: struck,
+            player: 2,
+            per_player: 1,
+            before: 0,
+          )),
+        ),
+      ]),
+      #(30, [
+        #(
+          138_106,
+          first_of(told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          )),
+        ),
+      ]),
+    ]
+    as "the go lists the effect for each player with the id its tell carried (client: a state shows when the go lists its id, `opcode.0x87f`)"
+}
+
+pub fn an_answer_after_the_deadline_leaves_the_state_out_of_the_go_and_tells_the_player_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, told_3)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(state, deadline) =
+    fire(state:, at_ms: 5500, timer: timer_for(struck, 1000))
+  assert fights_told(deadline)
+    == [
+      #(
+        3,
+        Unlisted(
+          key: key_3,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
+    ]
+    as "player 3's strike was not answered: only its states are told as ended; player 2's answered, and the go lists it"
+  let assert [CastWent(went), ..] = news_to(deadline, 2)
+  assert list.map(went.targets, fn(target) { target.unit_id }) == [20]
+    as "the go leaves player 3 out"
+  let #(_, late) =
+    tell(
+      state:,
+      at_ms: 5600,
+      message: landed_states(key: key_3, controls: told_3, ends_at_ms: 10_100),
+    )
+  assert said(late) == [] && fights_told(late) == []
+    as "the late answer finds no round and tells nothing again"
+}
+
+pub fn a_state_the_player_refused_dead_is_not_listed_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, _)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(_, refused) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: creature.StrikeAnswered(answered: Answered(
+        key: key_3,
+        outcome: Refused(why: strike_tell.Dead),
+      )),
+    )
+  assert list.all(fights_told(refused), fn(told) {
+    case told.1 {
+      Unlisted(..) -> False
+      _ -> True
+    }
+  })
+    as "a refused strike is answered: no state of it is told as unlisted"
+  let assert [CastWent(went), ..] = news_to(refused, 2)
+  assert list.map(went.targets, fn(target) {
+      list.map(target.effects, fn(effect) { effect.instance_id })
+    })
+    == [told_ids_of(taken: struck, player: 2, per_player: 1, before: 0)]
+    as "the go lists player 2's state and nothing for the dead player"
+}
+
+pub fn a_creature_that_dies_before_its_answer_tells_unlisted_for_every_state_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, _)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4550,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(_, killed) =
+    tell(
+      state:,
+      at_ms: 4560,
+      message: strike_of(number: 3, cast_id: 9, blows: [#(1, 1_000_000, 1.0)]),
+    )
+  assert list.filter(fights_told(killed), fn(told) {
+      case told.1 {
+        Unlisted(..) -> True
+        _ -> False
+      }
+    })
+    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+    == [
+      #(
+        2,
+        Unlisted(
+          key: key_2,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 2,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
+      #(
+        3,
+        Unlisted(
+          key: key_3,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
+    ]
+    as "the death writes no go: the answered state and the unanswered one are both told as ended"
+  assert !list.contains(said(killed), "0x7f4 to 2")
+    as "no go is written, so no state of it is listed"
+}
+
+pub fn a_leash_unlists_the_states_of_the_entries_it_awaited_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, _)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4550,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4560,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  let #(_, leashed) =
+    tell(
+      state:,
+      at_ms: 4570,
+      message: creature_news_support.unseen(by: ConnectionId(3)),
+    )
+  assert list.filter(fights_told(leashed), fn(told) {
+      case told.1 {
+        Unlisted(..) -> True
+        _ -> False
+      }
+    })
+    == [
+      #(
+        3,
+        Unlisted(
+          key: key_3,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
+    ]
+    as "the leash writes the go with player 2's answered state; only the strike still awaited is told as ended"
+}
+
+/// Earthen Roar with two strike gos, 2500 and 3000 ms after its start, each putting a Stun on
+/// the units it strikes.
+fn roar_with_two_striking_gos() -> creature_combat.Special {
+  spawn_support.special_with_charged(
+    special: roar_with_states(states: [stun_row()]),
+    change: fn(cast) {
+      let assert creature_combat.Charged(gos: [_, second], ..) = cast
+        as "Earthen Roar has two gos"
+      creature_combat.Charged(..cast, gos: [
+        creature_combat.Go(..second, at_ms: 2500),
+        second,
+      ])
+    },
+  )
+}
+
+pub fn a_charge_break_unlists_the_states_of_the_entries_it_awaited_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, aggro) =
+    turn_fought(
+      state: rootbrute_with(special: roar_with_two_striking_gos(), viewers: [2]),
+    )
+  let #(state, _, go) = roar_opened(state:, aggro:)
+  let #(state, passed) = fire(state:, at_ms: 4000, timer: go)
+  let assert [#(2, _, told)] = controls_told(passed)
+    as "the first go strikes player 2 and the second is still to come"
+  let #(_, broken) = stunned_at(state:, at_ms: 4100)
+  assert list.map(
+      list.filter(fights_told(broken), fn(told) {
+        case told.1 {
+          Unlisted(..) -> True
+          _ -> False
+        }
+      }),
+      fn(told) { told.0 },
+    )
+    == [2]
+    as "the stun breaks the charge: the go of the first strike is written, its answer awaited, so its state is told as ended"
+  let assert [#(2, Unlisted(instance_ids:, ..))] =
+    list.filter(fights_told(broken), fn(told) {
+      case told.1 {
+        Unlisted(..) -> True
+        _ -> False
+      }
+    })
+  assert instance_ids == list.map(told, fn(tell) { tell.instance_id })
+}
+
+// An aimed cast: a special with no area row whose rows aim at the cast's own target
+// (`creature_combat.TargetAlone`), as Spell4 57627, Stemdragon Stun, is (`table_rows -- Spell4
+// 57627`, `-- Spell4Effects spellId=57627`): targetMaxRange 25.0, a damage row 137743 and a
+// Stun row 138106 (4,500 ms), both targetFlags 2. The gos here are Earthen Roar's (a go at
+// 2500 ms and the strike go at 3000 ms) so the helpers of that block time it; the reach is
+// the range 25.0 plus the beast's 3.0 (`spawn_support.beast_attack`), grown by the target's
+// radius.
+
+/// The strike of a go of the aimed special: the damage row 137743 and `states`, on the cast's
+/// target alone.
+fn aimed_strike(
+  states states: List(creature_combat.GoState),
+) -> Option(creature_combat.GoStrike) {
+  Some(creature_combat.GoStrike(
+    spell4_effects_ids: [137_743],
+    states:,
+    inside: area.InsideRow,
+  ))
+}
+
+/// The special aimed at the cast's own target: its strike go strikes with the damage row 137743
+/// and puts `states` on the target, and the creature is ready to cast it again at once.
+fn aimed_special(
+  states states: List(creature_combat.GoState),
+) -> creature_combat.Special {
+  let roar = spawn_support.earthen_roar(hold_ms: 1000)
+  let assert [blow] = roar.attack.offence.blows
+    as "Earthen Roar's one blow, which the aimed special carries under its own row id"
+  creature_combat.Special(
+    attack: creature_combat.Attack(
+      ..roar.attack,
+      offence: Offence(..roar.attack.offence, blows: [
+        Blow(..blow, spell4_effects_id: 137_743),
+      ]),
+      reach: 28.0,
+      adds_target_radius: True,
+      cast: creature_combat.TargetAlone(
+        cast_ms: 3000,
+        gos: [
+          creature_combat.Go(at_ms: 2500, strike: None, move: None),
+          creature_combat.Go(
+            at_ms: 3000,
+            strike: aimed_strike(states:),
+            move: None,
+          ),
+        ],
+        hold_ms: 1000,
+      ),
+    ),
+    cooldown_ms: 0,
+  )
+}
+
+/// The special aimed at the target with a cast time of 0, as Spell4 79582 is (castTime 0,
+/// no SpellPhase row: one go at 0): it strikes the moment it is cast.
+fn aimed_at_once() -> creature_combat.Special {
+  let special = aimed_special(states: [])
+  creature_combat.Special(
+    ..special,
+    attack: creature_combat.Attack(
+      ..special.attack,
+      cast: creature_combat.TargetAlone(
+        cast_ms: 0,
+        gos: [
+          creature_combat.Go(
+            at_ms: 0,
+            strike: aimed_strike(states: []),
+            move: None,
+          ),
+        ],
+        hold_ms: 0,
+      ),
+    ),
+  )
+}
+
+/// The beast casting the aimed special on player 2, who came 4 ahead of it, its cast open at
+/// 1500 ms and its first go gone at 4000 ms: the state and the timer of the strike go.
+fn aimed_between_gos(
+  special special: creature_combat.Special,
+) -> #(State, step.TimerId) {
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_with(special:, viewers: [2]))
+  let #(state, _, go) = roar_opened(state:, aggro:)
+  let #(state, _, strike) = first_go_passed(state:, go:)
+  #(state, strike)
+}
+
+pub fn an_aimed_cast_strikes_the_creatures_target_alone_at_each_strike_go_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Players 2 and 3 stand 4 and 3 ahead of the creature, both well inside its reach; 3 has
+  // the higher threat, so it is the cast's target. An area row would choose both of them.
+  let #(state, strike) =
+    special_fought_by_two(special: aimed_special(states: [stun_row()]))
+  let #(_, struck) = strike_go_reached(state:, strike:)
+  assert struck_numbers(struck) == [3]
+    as "player 3, the cast's target, is struck; player 2 beside it is not"
+  let assert [
+    #(3, Attacks(tell: Strike(key:, striker:, offence:, controls:, ..))),
+  ] = fights_told(struck)
+  assert key.unit_id == unit_of(3) && key.occasion == strike_tell.AtGo(phase: 1)
+    as "the strike names the target's unit, at the strike go"
+  assert striker == CreatureStriker(unit_id: 7, spell4_id: Spell4Id(55_317))
+    as "named by the creature and its special"
+  assert list.map(offence.blows, fn(blow) { blow.spell4_effects_id })
+    == [137_743]
+    as "with the damage row of the go"
+  assert list.map(controls, fn(tell) { tell.effect_id }) == [138_106]
+    as "and the state row of the go lands on the target alone"
+}
+
+pub fn an_aimed_cast_strikes_nobody_when_its_target_is_beyond_reach_at_the_go_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reach is the range 25.0 plus the beast's 3.0, grown by the player's hit radius: 29.2.
+  // The target stands 4 ahead when the cast opens, and walks to 29 (inside) or 30.5 (beyond)
+  // between the gos.
+  let #(state, strike) = aimed_between_gos(special: aimed_special(states: []))
+  let #(inside, _) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: moved_at(number: 2, x: 0.0, z: -29.0, seq: 2),
+    )
+  let #(_, struck) = strike_go_reached(state: inside, strike:)
+  assert struck_numbers(struck) == [2]
+    as "at 29 the target is within the reach: struck"
+  let #(beyond, _) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: moved_at(number: 2, x: 0.0, z: -30.5, seq: 2),
+    )
+  let #(_, missed) = strike_go_reached(state: beyond, strike:)
+  assert list.contains(said(missed), "0x7f4 to 2")
+    && list.contains(said(missed), "0x7fe to 2")
+    && fights_told(missed) == []
+    as "at 30.5 the go and the finish of the cast are sent, and no strike"
+  let assert [CastWent(went), CastFinished(..), ..] = news_to(missed, 2)
+  assert went.targets == [] as "the go names no unit"
+  assert list.map(timers(missed), fn(timer) { timer.1 }) == [1000]
+    as "the cast still holds: the creature waits its 1000 ms hold, then attacks again"
+}
+
+pub fn an_aimed_cast_with_a_cast_time_of_0_strikes_at_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_with(special: aimed_at_once(), viewers: [2]))
+  let #(state, opened) =
+    fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+  assert said(opened) |> list.contains("0x7ff to 2")
+    as "the cast opens at the attack tick"
+  assert fights_told(opened) == [] as "and strikes nobody yet"
+  let #(_, went) = fire(state:, at_ms: 1500, timer: timer_for(opened, 0))
+  let assert [#(2, Attacks(tell: Strike(key:, ..)))] = fights_told(went)
+    as "the go at 0 ms, in the same millisecond, strikes the target"
+  assert key.occasion == strike_tell.AtGo(phase: 0) && key.unit_id == unit_of(2)
+    as "at go 0, on the target's unit"
+}
+
+pub fn a_target_that_dies_or_leaves_before_the_go_leaves_the_aimed_cast_with_no_strike_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The target leaves sight between the gos: the creature leashes, as it does for an area cast.
+  let #(state, strike) = aimed_between_gos(special: aimed_special(states: []))
+  let #(leashed_state, leashed) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  assert list.contains(timers_cancelled(leashed), strike)
+    as "the leash cancels the pending go's timer"
+  let #(_, late) = strike_go_reached(state: leashed_state, strike:)
+  assert said(late) == [] && timers(late) == []
+    as "and the go that fires late does nothing"
+  // The target dies between the gos: its entry is erased and the creature leashes.
+  let #(died_state, died) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert list.contains(timers_cancelled(died), strike)
+    as "the target's death cancels the pending go's timer"
+  let #(_, late) = strike_go_reached(state: died_state, strike:)
+  assert said(late) == [] && fights_told(late) == []
+    as "and the go that fires late strikes nobody"
+  // The creature is killed between the gos.
+  let #(_, killed) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: strike_of(number: 2, cast_id: 1, blows: [#(1, 1_000_000, 1.0)]),
+    )
+  assert list.contains(said(killed), "0x7fe to 2")
+    && !list.contains(said(killed), "0x7f4 to 2")
+    as "the cast finishes with the death and its strike go never went"
+  assert list.contains(timers_cancelled(killed), strike)
+    as "the pending go's timer is cancelled"
+  // A state on the creature breaks the cast: the late go does nothing.
+  let #(state, go) = {
+    let #(state, aggro) =
+      turn_fought(
+        state: rootbrute_with(special: aimed_special(states: []), viewers: [2]),
+      )
+    let #(state, _, go) = roar_opened(state:, aggro:)
+    #(state, go)
+  }
+  let #(state, stunned) = stunned_at(state:, at_ms: 2000)
+  assert list.any(news_to(stunned, 2), fn(news) {
+    creature_news_support.name_of(news) == "0x7f9"
+  })
+    as "a stun breaks the charge: the cast is interrupted"
+  assert list.contains(timers_cancelled(stunned), go)
+    as "and its go's timer is cancelled"
+  let #(_, late) = fire(state:, at_ms: 4000, timer: go)
+  assert said(late) == [] && timers(late) == []
+    as "the go that fires all the same finds no cast"
+}
+
+pub fn a_state_on_an_aimed_cast_lands_once_on_the_target_with_one_instance_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Spell4 57627's Stun, Spell4Effects 138106 (4,500 ms): one tell for the target, one id.
+  let #(state, strike) =
+    special_fought_by_two(special: aimed_special(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(3, key, told)] = controls_told(struck)
+    as "one strike, to the target, with one control tell"
+  let assert [control] = told as "one tell for the one state row"
+  assert control.effect_id == 138_106
+    && control.instance_id
+    == first_of(told_ids_of(taken: struck, player: 3, per_player: 1, before: 0))
+    as "the Stun row, under the id the creature's counter gives the target"
+  let #(_, closed) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key:, controls: told, ends_at_ms: 9000),
+    )
+  let assert [CastWent(went), ..] = news_to(closed, 3)
+  assert list.map(went.targets, fn(target) {
+      #(
+        target.unit_id,
+        list.map(target.effects, fn(effect) {
+          #(effect.spell4_effects_id, effect.instance_id)
+        }),
+      )
+    })
+    == [#(30, [#(138_106, control.instance_id)])]
+    as "the go lists the state once, for the target alone, with the id its tell carried"
+}
+
+// A move of the creature itself: the go of a cast that carries a forced move.
+
+/// A move with no gravity and no arc, of `distance` metres over `flight_ms`.
+fn self_move(
+  way way: forced_move.Way,
+  mover mover: forced_move.Mover,
+  distance distance: Float,
+  flight_ms flight_ms: Int,
+  flags flags: Int,
+) -> forced_move.Move {
+  forced_move.Move(
+    way:,
+    mover:,
+    min_distance: distance,
+    max_distance: distance,
+    flight_ms:,
+    gravity: 0.0,
+    flags:,
+    height: 0.0,
+  )
+}
+
+/// A flight of `distance` metres straight toward the cast's target, not stopped short by the
+/// two radii.
+fn leap_toward(
+  distance distance: Float,
+  flight_ms flight_ms: Int,
+) -> forced_move.Move {
+  self_move(
+    way: forced_move.Toward,
+    mover: forced_move.Flight,
+    distance:,
+    flight_ms:,
+    flags: 2,
+  )
+}
+
+/// A flight of `distance` metres straight away from the cast's target.
+fn leap_away(
+  distance distance: Float,
+  flight_ms flight_ms: Int,
+) -> forced_move.Move {
+  self_move(
+    way: forced_move.Away,
+    mover: forced_move.Flight,
+    distance:,
+    flight_ms:,
+    flags: 0,
+  )
+}
+
+fn move_go(
+  at_ms at_ms: Int,
+  move move: forced_move.Move,
+) -> creature_combat.Go {
+  creature_combat.Go(at_ms:, strike: None, move: Some(move))
+}
+
+fn quiet_go(at_ms at_ms: Int) -> creature_combat.Go {
+  creature_combat.Go(at_ms:, strike: None, move: None)
+}
+
+/// A go that strikes inside Earthen Roar's cone, 5.5 metres ahead.
+fn roar_go(
+  at_ms at_ms: Int,
+  move move: Option(forced_move.Move),
+) -> creature_combat.Go {
+  let assert creature_combat.Charged(inside:, ..) =
+    spawn_support.earthen_roar(hold_ms: 0).attack.cast
+    as "Earthen Roar is a charge"
+  creature_combat.Go(
+    at_ms:,
+    strike: Some(
+      creature_combat.GoStrike(
+        spell4_effects_ids: [131_967],
+        inside:,
+        states: [],
+      ),
+    ),
+    move:,
+  )
+}
+
+/// Earthen Roar's charge changed to these gos: no cast bar of its own, no hold, and its area
+/// on the creature where it stands at each go.
+fn self_mover(gos gos: List(creature_combat.Go)) -> creature_combat.Special {
+  spawn_support.special_with_charged(
+    special: spawn_support.earthen_roar(hold_ms: 0),
+    change: fn(cast) {
+      let assert creature_combat.Charged(..) = cast
+        as "Earthen Roar is a charge"
+      creature_combat.Charged(
+        ..cast,
+        cast_ms: 0,
+        anchor: area.FollowsCaster,
+        gos:,
+      )
+    },
+  )
+}
+
+/// The attack tick of 1500 ms opens the creature's special: player 2 came near 4 units ahead
+/// of it at 0 ms. The state and the step of the cast's start.
+fn special_opened(
+  state state: State,
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, aggro) = turn_fought(state:)
+  fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+}
+
+/// The cast of these gos, the first due 1000 ms after its start, run to that go at 2500 ms:
+/// the state and the step of the go.
+fn first_go_reached(
+  gos gos: List(creature_combat.Go),
+  viewers viewers: List(Int),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, opened) =
+    special_opened(state: rootbrute_with(special: self_mover(gos:), viewers:))
+  fire(state:, at_ms: 2500, timer: timer_for(opened, 1000))
+}
+
+/// The paths the step sends viewer `number`.
+fn paths_to(
+  taken: QuietServiceStep(creature.Outgoing),
+  number: Int,
+) -> List(creature_path.Path) {
+  list.filter_map(news_to(taken, number), fn(news) {
+    case news {
+      CreatureMoved(path:) -> Ok(path)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The places the step puts the creature at for viewer 2 with no path.
+fn placed_at(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(start_place.Place) {
+  list.filter_map(news_to(taken, 2), fn(news) {
+    case news {
+      CreaturePlaced(place:, ..) -> Ok(place)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Where the move of the step takes the creature: the end of its one path, or the place of a
+/// move at once.
+fn landing_of(taken: QuietServiceStep(creature.Outgoing)) -> start_place.Place {
+  case paths_to(taken, 2), placed_at(taken) {
+    [path], [] -> creature_path.end(path:)
+    [], [place] -> place
+    _, _ -> panic as "the step moves the creature once"
+  }
+}
+
+fn is_at(place place: start_place.Place, x x: Float, z z: Float) -> Bool {
+  place_support.near(left: x_of(place), right: x)
+  && place_support.near(left: start_place.z(place), right: z)
+}
+
+/// Where each 0x7f4 of the step puts its cast.
+fn go_places(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(SpellPosition) {
+  list.filter_map(news_to(taken, 2), fn(news) {
+    case news {
+      CastWent(go:) -> Ok(go.destination)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// What a go's move does to the creature: a flight to `x`, `z` over `over_ms`, a move at once
+/// to `x`, `z`, or nothing.
+type SelfMoved {
+  Flies(x: Float, z: Float, over_ms: Int)
+  Jumps(x: Float, z: Float)
+  Stays
+}
+
+type SelfMoveRow {
+  SelfMoveRow(
+    reason: String,
+    spawn: Spawn,
+    special: creature_combat.Special,
+    moved: SelfMoved,
+  )
+}
+
+pub fn a_self_move_flies_the_creature_as_its_row_says_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Player 2 stands 4 units ahead, at z -4; the creature stands at its spawn, its leash 55.
+  // Flag 2 of a move keeps the two units' radii out of its length.
+  let beast_spawn = spawn_support.battle_beast(number: 1, x: 0.0)
+  let turret = Spawn(..beast_spawn, unit_type: creature_unit_type.Turret)
+  let rooted_in_place =
+    Spawn(
+      ..beast_spawn,
+      combat: creature_combat.Combat(
+        ..beast_spawn.combat,
+        attack: creature_combat.Attack(
+          ..beast_spawn.combat.attack,
+          run_speed: 0.0,
+        ),
+      ),
+    )
+  let moving = fn(reason, way, mover, distance, flight_ms, flags, moved) {
+    SelfMoveRow(
+      reason:,
+      spawn: beast_spawn,
+      special: self_mover(gos: [
+        move_go(
+          at_ms: 1000,
+          move: self_move(way:, mover:, distance:, flight_ms:, flags:),
+        ),
+        quiet_go(at_ms: 9000),
+      ]),
+      moved:,
+    )
+  }
+  let still = fn(reason, spawn) {
+    SelfMoveRow(
+      reason:,
+      spawn:,
+      special: self_mover(gos: [
+        roar_go(
+          at_ms: 1000,
+          move: Some(leap_away(distance: 5.0, flight_ms: 500)),
+        ),
+        quiet_go(at_ms: 9000),
+      ]),
+      moved: Stays,
+    )
+  }
+  [
+    moving(
+      "kind 3 goes its distance toward the target",
+      forced_move.Toward,
+      forced_move.Flight,
+      3.0,
+      1000,
+      2,
+      Flies(x: 0.0, z: -3.0, over_ms: 1000),
+    ),
+    moving(
+      "kind 9 flies to its distance short of the target",
+      forced_move.ToUnit,
+      forced_move.Flight,
+      1.0,
+      200,
+      2,
+      Flies(x: 0.0, z: -3.0, over_ms: 200),
+    ),
+    moving(
+      "kind 4 goes its distance away from the target",
+      forced_move.Away,
+      forced_move.Flight,
+      5.0,
+      500,
+      0,
+      Flies(x: 0.0, z: 5.0, over_ms: 500),
+    ),
+    moving(
+      "kind 8 with no time is at the target at once",
+      forced_move.ToUnit,
+      forced_move.AtOnce,
+      0.0,
+      0,
+      2,
+      Jumps(x: 0.0, z: -4.0),
+    ),
+    moving(
+      "a move past the leash circle ends on it",
+      forced_move.Away,
+      forced_move.Flight,
+      100.0,
+      1000,
+      0,
+      Flies(x: 0.0, z: 55.0, over_ms: 1000),
+    ),
+    moving(
+      "a move of no distance moves nothing",
+      forced_move.Toward,
+      forced_move.Flight,
+      0.0,
+      500,
+      0,
+      Stays,
+    ),
+    still("a creature that cannot move strikes and stays", turret),
+    still("a creature that does not run strikes and stays", rooted_in_place),
+  ]
+  |> list.each(fn(row) {
+    let #(state, opened) =
+      special_opened(
+        state: rootbrute_of(spawn: row.spawn, special: row.special, viewers: [2]),
+      )
+    let #(_, went) = fire(state:, at_ms: 2500, timer: timer_for(opened, 1000))
+    case row.moved {
+      Flies(x:, z:, over_ms:) -> {
+        let assert [Timed(first:, ..) as path] = paths_to(went, 2)
+          as { row.reason <> ": one path" }
+        assert is_at(place: first.1, x: 0.0, z: 0.0)
+          && is_at(place: creature_path.end(path:), x:, z:)
+          as row.reason
+        assert list.any(timers(went), fn(timer) { timer.1 == over_ms })
+          as { row.reason <> ": the landing is timed" }
+      }
+      Jumps(x:, z:) -> {
+        let assert [place] = placed_at(went)
+          as { row.reason <> ": the creature is placed" }
+        assert is_at(place:, x:, z:) && paths_to(went, 2) == [] as row.reason
+      }
+      Stays -> {
+        assert paths_to(went, 2) == [] && placed_at(went) == [] as row.reason
+      }
+    }
+  })
+  // Flag 8 faces the creature the way it went: away from the target is yaw pi.
+  let #(_, went) =
+    first_go_reached(
+      gos: [
+        move_go(
+          at_ms: 1000,
+          move: self_move(
+            way: forced_move.Away,
+            mover: forced_move.Flight,
+            distance: 5.0,
+            flight_ms: 500,
+            flags: 10,
+          ),
+        ),
+        quiet_go(at_ms: 9000),
+      ],
+      viewers: [2],
+    )
+  let assert [Timed(turned_to: Some(facing), ..)] = paths_to(went, 2)
+    as "the path turns the creature"
+  assert place_support.near(
+    left: float.absolute_value(facing.yaw),
+    right: maths.pi(),
+  )
+    as "to the way it moved"
+}
+
+type AimRow {
+  AimRow(
+    reason: String,
+    after_the_start: creature.Message,
+    ends: Option(#(Float, Float)),
+  )
+}
+
+pub fn a_self_move_aims_at_the_casts_own_target_where_it_stands_at_the_go_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Player 2 is the cast's target, 4 units ahead; player 5 is on the threat list 6 units to
+  // the side, so the cast goes on without player 2. The move ends 2 units short of its unit.
+  let short_of_target =
+    self_move(
+      way: forced_move.ToUnit,
+      mover: forced_move.Flight,
+      distance: 2.0,
+      flight_ms: 500,
+      flags: 2,
+    )
+  [
+    AimRow(
+      reason: "the target walked since the cast's start",
+      after_the_start: moved_at(number: 2, x: 0.0, z: -20.0, seq: 2),
+      ends: Some(#(0.0, -18.0)),
+    ),
+    AimRow(
+      reason: "another player became the creature's target",
+      after_the_start: strike_of(number: 5, cast_id: 2, blows: [#(1, 1, 100.0)]),
+      ends: Some(#(0.0, -2.0)),
+    ),
+    AimRow(
+      reason: "the target died and its body is still in view",
+      after_the_start: creature.PlayerDied(by: map_support.address(number: 2)),
+      ends: Some(#(0.0, -2.0)),
+    ),
+    AimRow(
+      reason: "the target left the world",
+      after_the_start: creature_news_support.unseen(by: ConnectionId(2)),
+      ends: None,
+    ),
+  ]
+  |> list.each(fn(row) {
+    let fought =
+      rootbrute_with(
+        special: self_mover(gos: [
+          move_go(at_ms: 1000, move: short_of_target),
+          quiet_go(at_ms: 9000),
+        ]),
+        viewers: [2, 5],
+      )
+    let #(state, aggro) = turn_fought(state: fought)
+    let state = with_player_5_at(state:, x: 6.0, z: 0.0)
+    let #(state, opened) =
+      fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+    let #(state, _) = tell(state:, at_ms: 2000, message: row.after_the_start)
+    let #(_, went) = fire(state:, at_ms: 2500, timer: timer_for(opened, 1000))
+    assert list.contains(said(went), "0x7f4 to 5")
+      as { row.reason <> ": the go goes" }
+    case row.ends {
+      Some(#(x, z)) -> {
+        let assert [path] = paths_to(went, 5) as { row.reason <> ": it moves" }
+        assert is_at(place: creature_path.end(path:), x:, z:) as row.reason
+      }
+      None -> {
+        assert paths_to(went, 5) == [] as row.reason
+      }
+    }
+  })
+}
+
+pub fn a_random_self_move_goes_the_way_its_cast_and_go_draw_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Kinds 2 (at once) and 5 (a flight), 5 to 10 metres. Both gos of a cast are random.
+  [#(forced_move.AtOnce, 0), #(forced_move.Flight, 500)]
+  |> list.each(fn(kind) {
+    let #(mover, flight_ms) = kind
+    let random =
+      forced_move.Move(
+        way: forced_move.Random,
+        mover:,
+        min_distance: 5.0,
+        max_distance: 10.0,
+        flight_ms:,
+        gravity: 0.0,
+        flags: 0,
+        height: 0.0,
+      )
+    let cast_run = fn() {
+      let #(state, first) =
+        first_go_reached(
+          gos: [
+            move_go(at_ms: 1000, move: random),
+            move_go(at_ms: 3000, move: random),
+            quiet_go(at_ms: 9000),
+          ],
+          viewers: [2],
+        )
+      let #(_, second) =
+        fire(state:, at_ms: 4500, timer: timer_for(first, 2000))
+      #(landing_of(first), landing_of(second))
+    }
+    let #(first, second) = cast_run()
+    let first_step = #(x_of(first), start_place.z(first))
+    let second_step = #(
+      x_of(second) -. x_of(first),
+      start_place.z(second) -. start_place.z(first),
+    )
+    let length = fn(step: #(Float, Float)) {
+      let assert Ok(length) =
+        float.square_root(step.0 *. step.0 +. step.1 *. step.1)
+        as "a sum of squares has a root"
+      length
+    }
+    list.each([first_step, second_step], fn(step) {
+      assert length(step) >=. 4.999 && length(step) <=. 10.001
+        as "each move is between the row's least and most distance"
+    })
+    assert !place_support.near(
+      left: maths.atan2(first_step.1, first_step.0),
+      right: maths.atan2(second_step.1, second_step.0),
+    )
+      as "the two gos of one cast draw their own way"
+    assert cast_run() == #(first, second)
+      as "the same go of the same cast draws the same way"
+  })
+}
+
+// A forced move over a slope: the ground is 0 at x = 20 and falls 0.4 a metre along x.
+
+fn sloped() -> Ground {
+  terrain_support.ground_along_x(
+    height: fn(x) { -0.4 *. { x -. 20.0 } },
+    areas: 1,
+  )
+}
+
+/// The creature of `special` at x = 20, z = 20 and this height over the ground, in view of
+/// player 2.
+fn mover_over(
+  ground ground: Option(Ground),
+  y y: Float,
+  special special: creature_combat.Special,
+) -> State {
+  let spawn = spawn_support.battle_beast(number: 1, x: 0.0)
+  started_beast(
+    spawn: Spawn(
+      ..spawn,
+      place: start_place.moved(place: spawn.place, x: 20.0, y:, z: 20.0),
+      combat: creature_combat.Combat(..spawn.combat, specials: [special]),
+    ),
+    ground:,
+  ).0
+}
+
+/// The step of the go at 2500 ms of a cast whose first go moves the creature, with its target
+/// 4 metres off at x = 16, z = 20 and this height.
+fn moved_over(
+  ground ground: Option(Ground),
+  y y: Float,
+  target_y target_y: Float,
+  move move: forced_move.Move,
+) -> QuietServiceStep(creature.Outgoing) {
+  let state =
+    mover_over(
+      ground:,
+      y:,
+      special: self_mover(gos: [
+        move_go(at_ms: 1000, move:),
+        quiet_go(at_ms: 9000),
+      ]),
+    )
+  let near = map_spawn_support.standing(x: 16.0, y: target_y)
+  let #(state, aggro) =
+    tell(
+      state:,
+      at_ms: 0,
+      message: creature.Approached(member: step.RingMember(
+        by: map_support.address(number: 2),
+        unit_id: unit_of(2),
+        place: start_place.moved(place: near, x: 16.0, y: target_y, z: 20.0),
+        seq: 1,
+        hit_radius: place_support.player_hit_radius,
+      )),
+    )
+  let #(state, opened) =
+    fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+  fire(state:, at_ms: 2500, timer: timer_for(opened, 1000)).1
+}
+
+/// How far the place is over the ground of `sloped`.
+fn over_the_slope(place place: start_place.Place) -> Float {
+  let assert Ok(under) =
+    terrain.height_at(ground: sloped(), x: x_of(place), z: start_place.z(place))
+    as "the ground is there"
+  start_place.y(place) -. under
+}
+
+pub fn a_forced_move_of_a_creature_on_the_ground_lands_on_the_ground_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let move = fn(way, mover, flight_ms) {
+    self_move(way:, mover:, distance: 10.0, flight_ms:, flags: 2)
+  }
+  let away = move(forced_move.Away, forced_move.Flight, 500)
+  let rows = [
+    #("a flight away, down the slope", away, 1.6),
+    #("a flight away from a target in the air over it", away, 4.0),
+    #("a move away at once", move(forced_move.Away, forced_move.AtOnce, 0), 1.6),
+    #(
+      "a move at once that turns the creature",
+      forced_move.Move(
+        ..move(forced_move.Away, forced_move.AtOnce, 0),
+        flags: 10,
+      ),
+      1.6,
+    ),
+    #("a random flight", move(forced_move.Random, forced_move.Flight, 500), 1.6),
+    #(
+      "a flight toward a target in the air",
+      move(forced_move.Toward, forced_move.Flight, 500),
+      4.0,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, move, target_y) = row
+    let landing =
+      landing_of(moved_over(ground: Some(sloped()), y: 0.0, target_y:, move:))
+    assert x_of(landing) != 20.0 as { reason <> ": it moves" }
+    assert place_support.near(left: over_the_slope(place: landing), right: 0.0)
+      as reason
+  })
+  // A player's throw is the same rule: 10 m along x from the reference unit 5 behind.
+  let #(_, thrown) =
+    tell(
+      state: mover_over(
+        ground: Some(sloped()),
+        y: 0.0,
+        special: self_mover(gos: [quiet_go(at_ms: 1000)]),
+      ),
+      at_ms: 0,
+      message: knockback_from(unit_at: start_place.moved(
+        place: map_spawn_support.at(15.0),
+        x: 15.0,
+        y: 0.0,
+        z: 20.0,
+      )),
+    )
+  let landing = landing_of(thrown)
+  assert is_at(place: landing, x: 30.0, z: 20.0)
+    && place_support.near(left: over_the_slope(place: landing), right: 0.0)
+    as "a thrown creature lands on the ground 10 m down the slope"
+}
+
+pub fn an_arc_over_a_slope_keeps_its_height_over_the_line_to_its_landing_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Flag 0x10 arcs the flight: 3 metres over the line at its middle, the fifth of nine points.
+  let arc =
+    forced_move.Move(
+      ..leap_away(distance: 10.0, flight_ms: 800),
+      flags: 18,
+      height: 3.0,
+    )
+  let assert [Timed(first:, rest:, ..)] =
+    paths_to(
+      moved_over(ground: Some(sloped()), y: 0.0, target_y: 0.0, move: arc),
+      2,
+    )
+    as "one flight"
+  let assert Ok(middle) = list.first(list.drop(rest, 3)) as "nine points"
+  let assert Ok(last) = list.last(rest) as "nine points"
+  assert start_place.y(first.1) == 0.0 as "it leaves from where it stands"
+  assert place_support.near(left: over_the_slope(place: last.1), right: 0.0)
+    as "it lands on the ground"
+  assert place_support.near(
+    left: start_place.y(middle.1),
+    right: 3.0 +. start_place.y(last.1) /. 2.0,
+  )
+    as "3 over the line's middle"
+}
+
+pub fn a_throw_in_mid_arc_of_a_creature_that_lands_on_the_ground_lands_on_it_too_test() -> Nil {
+  use <- owned_test.run(5000)
+  let reference =
+    forced_move.Reference(
+      place: start_place.moved(
+        place: map_spawn_support.at(10.0),
+        x: 10.0,
+        y: 0.0,
+        z: 20.0,
+      ),
+      radius: 0.0,
+    )
+  let throw =
+    creature.Thrown(throw: forced_move.Throw(
+      move: forced_move.Move(
+        ..leap_away(distance: 10.0, flight_ms: 800),
+        flags: 16,
+        height: 8.0,
+      ),
+      draws: forced_move.Draws(distance: 0.0, angle: 0.0),
+      reference:,
+    ))
+  let state =
+    mover_over(
+      ground: Some(sloped()),
+      y: 0.0,
+      special: self_mover(gos: [quiet_go(at_ms: 1000)]),
+    )
+  let #(state, _) = tell(state:, at_ms: 0, message: throw)
+  let #(_, second) = tell(state:, at_ms: 400, message: throw)
+  let assert [Timed(first:, ..)] = paths_to(second, 2) as "one flight"
+  assert over_the_slope(place: first.1) >. 2.0
+    as "the second throw takes it high in the air"
+  assert place_support.near(
+    left: over_the_slope(place: landing_of(second)),
+    right: 0.0,
+  )
+    as "and it lands on the ground"
+}
+
+pub fn a_forced_move_of_a_creature_off_the_ground_or_with_none_keeps_its_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  let away = leap_away(distance: 10.0, flight_ms: 500)
+  [
+    #("a creature that flies 10 over the ground", Some(sloped()), 10.0),
+    #("a creature in a world with no ground", None, 0.0),
+  ]
+  |> list.each(fn(row) {
+    let #(reason, ground, y) = row
+    let landing = landing_of(moved_over(ground:, y:, target_y: y, move: away))
+    assert is_at(place: landing, x: 30.0, z: 20.0)
+      && place_support.near(left: start_place.y(landing), right: y)
+      as reason
+  })
+}
+
+pub fn the_moving_gos_strikes_are_picked_from_where_the_creature_stood_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Player 2 stands 4 ahead, inside the cone of 5.5 from the creature's spawn and 34 from
+  // where the go's move takes it.
+  let #(_, went) =
+    first_go_reached(
+      gos: [
+        roar_go(
+          at_ms: 1000,
+          move: Some(leap_away(distance: 30.0, flight_ms: 1000)),
+        ),
+        quiet_go(at_ms: 9000),
+      ],
+      viewers: [2],
+    )
+  let _told_to_strike = strike_key(went, 2)
+  assert is_at(place: landing_of(went), x: 0.0, z: 30.0)
+    as "and the go moves the creature"
+}
+
+pub fn a_moving_gos_message_carries_the_place_at_the_go_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The creature goes from its spawn, the origin, 5 units along z.
+  let spawn_place = [SpellPosition(x: 0, y: 0, z: 0)]
+  // Nobody struck: the go is written at once, before the path.
+  let #(_, went) =
+    first_go_reached(
+      gos: [
+        move_go(at_ms: 1000, move: leap_away(distance: 5.0, flight_ms: 500)),
+        quiet_go(at_ms: 9000),
+      ],
+      viewers: [2],
+    )
+  assert said(went) == ["0x7f4 to 2", "0x638 to 2"] as "the go, then the move"
+  assert go_places(went) == spawn_place
+  // The strike answered in flight: the go is written then.
+  let striking = fn(flight_ms) {
+    first_go_reached(
+      gos: [
+        roar_go(at_ms: 1000, move: Some(leap_away(distance: 5.0, flight_ms:))),
+        quiet_go(at_ms: 9000),
+      ],
+      viewers: [2],
+    )
+  }
+  let #(state, went) = striking(2000)
+  assert said(went) == ["Attacks to 2", "0x638 to 2"]
+    as "the go waits for its strike, the move does not"
+  let #(_, answered) =
+    tell(state:, at_ms: 3000, message: landed(key: strike_key(went, 2)))
+  assert go_places(answered) == spawn_place
+    as "written in flight, the go has the place the creature had at the go"
+  // The strike's deadline passes in flight.
+  let #(state, went) = striking(2000)
+  let #(_, late) = fire(state:, at_ms: 3500, timer: timer_for(went, 1000))
+  assert go_places(late) == spawn_place as "as is a go its deadline writes"
+}
+
+pub fn a_go_with_a_move_and_no_strike_still_moves_the_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 44189 as the load builds it: go 0 flies to the target (row 101895, kind 9, 0.0 m
+  // from it, 200 ms) and strikes nobody. The radii are 3.0 and the player's, so from 9 units
+  // away the flight ends 4.2 short of the player.
+  let assert [special] =
+    spawn_support.special_creature(
+      number: 1,
+      creature_id: 12_212,
+      spell4_id: 44_189,
+    ).combat.specials
+    as "the kind lists the one special"
+  let #(state, aggro) =
+    tell(
+      state: rootbrute_with(special:, viewers: [2]),
+      at_ms: 0,
+      message: approached_at(number: 2, x: 0.0, z: -9.0, seq: 1),
+    )
+  let #(state, opened) =
+    fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+  let #(_, went) = fire(state:, at_ms: 1500, timer: timer_for(opened, 0))
+  assert fights_told(went) == [] as "go 0 strikes nobody"
+  assert said(went) == ["0x7f4 to 2", "0x638 to 2"]
+    as "it is written and it moves the creature; the cast goes on"
+  assert is_at(
+    place: landing_of(went),
+    x: 0.0,
+    z: -9.0 +. 3.0 +. place_support.player_hit_radius,
+  )
+}
+
+pub fn a_self_move_leaves_its_charge_open_and_the_next_go_strikes_from_where_it_carried_the_creature_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Spell4 42052's shape: a go moves, a later go strikes. Player 2 walks 12 ahead after the
+  // cast's start: out of the cone of 5.5 from the spawn, inside it from 10 ahead.
+  let #(state, opened) =
+    special_opened(
+      state: rootbrute_with(
+        special: self_mover(gos: [
+          move_go(
+            at_ms: 1000,
+            move: leap_toward(distance: 10.0, flight_ms: 500),
+          ),
+          roar_go(at_ms: 2000, move: None),
+          quiet_go(at_ms: 9000),
+        ]),
+        viewers: [2],
+      ),
+    )
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 2000,
+      message: moved_at(number: 2, x: 0.0, z: -12.0, seq: 2),
+    )
+  let #(state, moving) =
+    fire(state:, at_ms: 2500, timer: timer_for(opened, 1000))
+  assert is_at(place: landing_of(moving), x: 0.0, z: -10.0)
+  assert !list.contains(said(moving), "0x7f9 to 2")
+    && !list.contains(said(moving), "0x7fe to 2")
+    as "the creature's own move leaves its cast open"
+  let #(_, struck) = fire(state:, at_ms: 3500, timer: timer_for(moving, 1000))
+  let _told_to_strike = strike_key(struck, 2)
+  Nil
+}
+
+pub fn a_second_self_move_in_flight_replaces_the_first_and_its_landing_timer_is_stale_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 10 units over 2000 ms from 2500 ms; 500 ms on, at 2.5 units, 10 more over 1000 ms.
+  let #(state, first) =
+    first_go_reached(
+      gos: [
+        move_go(at_ms: 1000, move: leap_away(distance: 10.0, flight_ms: 2000)),
+        move_go(at_ms: 1500, move: leap_away(distance: 10.0, flight_ms: 1000)),
+        quiet_go(at_ms: 9000),
+      ],
+      viewers: [2],
+    )
+  let first_lands = timer_for(first, 2000)
+  let #(state, second) = fire(state:, at_ms: 3000, timer: timer_for(first, 500))
+  let assert [Timed(first: from, ..) as path] = paths_to(second, 2)
+    as "one path replaces the first"
+  assert is_at(place: from.1, x: 0.0, z: 2.5)
+    && is_at(place: creature_path.end(path:), x: 0.0, z: 12.5)
+    as "from where the first flight had reached"
+  assert list.contains(timers_cancelled(second), first_lands)
+  let lands = timer_for(second, 1000)
+  let #(state, stale) = fire(state:, at_ms: 4500, timer: first_lands)
+  assert said(stale) == [] && timers(stale) == []
+    as "the replaced flight's landing does nothing"
+  let #(_, landed) = fire(state:, at_ms: 4000, timer: lands)
+  assert said(landed) == [] as "the landing in an open cast starts no chase"
+}
+
+pub fn a_cast_end_and_a_landing_at_one_moment_end_the_same_in_either_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The move's flight of 500 ms and the next go, 500 ms later, are both due at 3000 ms.
+  let #(state, opened) =
+    special_opened(
+      state: rootbrute_with(
+        special: self_mover(gos: [
+          move_go(
+            at_ms: 1000,
+            move: leap_toward(distance: 10.0, flight_ms: 500),
+          ),
+          roar_go(at_ms: 1500, move: None),
+        ]),
+        viewers: [2],
+      ),
+    )
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 2000,
+      message: moved_at(number: 2, x: 0.0, z: -12.0, seq: 2),
+    )
+  let #(state, moving) =
+    fire(state:, at_ms: 2500, timer: timer_for(opened, 1000))
+  assert is_at(place: landing_of(moving), x: 0.0, z: -10.0)
+  let assert [first_timer, second_timer] =
+    list.filter_map(timers(moving), fn(started) {
+      case started.1 == 500 {
+        True -> Ok(started.0)
+        False -> Error(Nil)
+      }
+    })
+    as "the landing and the next go are both due 500 ms on"
+  let run = fn(one, two) {
+    let #(state, first) = fire(state:, at_ms: 3000, timer: one)
+    let #(state, second) = fire(state:, at_ms: 3000, timer: two)
+    let told = list.append(fights_told(first), fights_told(second))
+    let assert [#(2, Attacks(tell: Strike(key:, ..)))] = told
+      as "the go strikes from the landing"
+    let #(state, answered) = tell(state:, at_ms: 3100, message: landed(key:))
+    #(
+      state,
+      list.append(said(first), said(second)),
+      told,
+      said(answered),
+      go_places(answered),
+    )
+  }
+  assert run(first_timer, second_timer) == run(second_timer, first_timer)
+}
+
+/// A flight of 5 units along z over 2000 ms in an open cast, begun at 2500 ms: the state,
+/// the timer of the next go and the timer of the landing.
+fn self_move_in_flight(
+  viewers viewers: List(Int),
+) -> #(State, step.TimerId, step.TimerId) {
+  let #(state, went) =
+    first_go_reached(
+      gos: [
+        move_go(at_ms: 1000, move: leap_away(distance: 5.0, flight_ms: 2000)),
+        quiet_go(at_ms: 6000),
+      ],
+      viewers:,
+    )
+  #(state, timer_for(went, 5000), timer_for(went, 2000))
+}
+
+pub fn an_open_self_moving_cast_is_interrupted_as_the_table_says_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A player's throw: the cast breaks and the throw's path replaces the flight.
+  let #(state, ends, lands) = self_move_in_flight(viewers: [2])
+  let #(_, thrown) = tell(state:, at_ms: 3000, message: knockback())
+  assert said(thrown) == ["0x7f9 to 2", "0x638 to 2"]
+    as "a throw breaks the cast and sends its own path"
+  assert list.contains(timers_cancelled(thrown), ends)
+    && list.contains(timers_cancelled(thrown), lands)
+    as "with the flight's landing and the next go cancelled"
+  // A state that takes hold: the cast breaks, the flight finishes.
+  let #(state, ends, lands) = self_move_in_flight(viewers: [2])
+  let #(state, stunned) = stunned_at(state:, at_ms: 3000)
+  assert list.contains(said(stunned), "0x7f9 to 2")
+    && list.contains(timers_cancelled(stunned), ends)
+    && !list.contains(timers_cancelled(stunned), lands)
+    && paths_to(stunned, 2) == []
+    as "a stun breaks the cast and leaves the flight"
+  let #(_, landed) = fire(state:, at_ms: 4500, timer: lands)
+  assert paths_to(landed, 2) == [] as "held, it starts no chase at the landing"
+  // Death: the cast closes and the body lies at the landing.
+  let #(state, ends, lands) = self_move_in_flight(viewers: [2, 5])
+  let #(state, killed) =
+    tell(
+      state:,
+      at_ms: 3000,
+      message: strike_of(number: 2, cast_id: 1, blows: [#(1, 60, 1.0)]),
+    )
+  assert list.contains(said(killed), "0x7fe to 5")
+    && list.contains(timers_cancelled(killed), ends)
+    && list.contains(timers_cancelled(killed), lands)
+    as "death closes the cast and cancels the flight"
+  let #(_, watched) =
+    tell(
+      state:,
+      at_ms: 6000,
+      message: creature_news_support.seen(by: ConnectionId(9)),
+    )
+  let assert [CreatureAppeared(place:, ..), ..] = news_to(watched, 9)
+  assert is_at(place:, x: 0.0, z: 5.0)
+    as "a viewer arriving later finds the body at the landing"
+  // A despawn: as a death.
+  let #(state, ends, lands) = self_move_in_flight(viewers: [2])
+  let #(_, despawned) =
+    tell(
+      state:,
+      at_ms: 3000,
+      message: creature.Despawn(delay_ms: 0, went_at_ms: 0),
+    )
+  assert list.contains(timers_cancelled(despawned), ends)
+    && list.contains(timers_cancelled(despawned), lands)
+    as "a despawn closes the cast and cancels the flight"
+  // The leash: the cast closes and the creature walks home from the landing.
+  let #(state, ends, lands) = self_move_in_flight(viewers: [2, 5])
+  let #(state, leashed) =
+    tell(
+      state:,
+      at_ms: 3000,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  assert list.contains(said(leashed), "0x7fe to 5")
+    && list.contains(timers_cancelled(leashed), ends)
+    && !list.contains(timers_cancelled(leashed), lands)
+    && paths_to(leashed, 5) == []
+    as "the leash closes the cast and leaves the flight"
+  let #(_, landed) = fire(state:, at_ms: 4500, timer: lands)
+  let assert [Running(from:, to:, ..)] = paths_to(landed, 5)
+    as "at the landing it walks home"
+  assert is_at(place: from, x: 0.0, z: 5.0) && is_at(place: to, x: 0.0, z: 0.0)
+}
+
+/// A cast whose one go flies 10 units along z over 5000 ms, run to that go at 2500 ms: the
+/// cast is over and the creature in flight. The state, the next attack tick and the landing.
+fn flying_after_its_cast() -> #(State, step.TimerId, step.TimerId) {
+  let #(state, went) =
+    first_go_reached(
+      gos: [
+        move_go(at_ms: 1000, move: leap_away(distance: 10.0, flight_ms: 5000)),
+      ],
+      viewers: [2],
+    )
+  assert list.contains(said(went), "0x7fe to 2") as "the cast is over"
+  #(state, timer_for(went, 1500), timer_for(went, 5000))
+}
+
+/// The landing at 7500 ms sends the chase from where the flight ended.
+fn chases_from_the_landing(
+  state state: State,
+  lands lands: step.TimerId,
+) -> Nil {
+  let #(_, landed) = fire(state:, at_ms: 7500, timer: lands)
+  let assert [Running(from:, ..)] = paths_to(landed, 2)
+    as "it chases at the landing"
+  assert is_at(place: from, x: 0.0, z: 10.0)
+}
+
+pub fn a_creature_does_not_chase_or_attack_in_its_own_flight_and_chases_from_the_landing_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The attack tick.
+  let #(state, tick, lands) = flying_after_its_cast()
+  let #(state, ticked) = fire(state:, at_ms: 4000, timer: tick)
+  assert paths_to(ticked, 2) == []
+    && casts_of(ticked, 2) == []
+    && fights_told(ticked) == []
+    as "a tick in flight starts no round and no chase"
+  chases_from_the_landing(state:, lands:)
+  // The end of a state.
+  let #(state, _, lands) = flying_after_its_cast()
+  let #(state, stunned) =
+    tell(
+      state:,
+      at_ms: 3000,
+      message: controlling(number: 2, cast_id: 1, controls: [
+        crowd_control_support.holding(
+          state: crowd_control_state.Stun,
+          duration_ms: 100,
+          instance_id: 28_673,
+        ),
+      ]),
+    )
+  let #(state, ended) =
+    fire(state:, at_ms: 3100, timer: timer_for(stunned, 100))
+  assert paths_to(ended, 2) == [] as "a state's end in flight starts no chase"
+  chases_from_the_landing(state:, lands:)
+  // A change of speed.
+  let #(state, _, lands) = flying_after_its_cast()
+  let #(state, slowed) =
+    tell(
+      state:,
+      at_ms: 3000,
+      message: modifier_start(
+        cast_id: 1,
+        modifier: scaled_by(property: 100, factor: 0.5),
+      ),
+    )
+  assert paths_to(slowed, 2) == []
+    as "a change of speed in flight plans no path"
+  chases_from_the_landing(state:, lands:)
+  // A Stun that ends while a Root holds: the creature looks again, and stays.
+  let #(state, _, lands) = flying_after_its_cast()
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 3000,
+      message: controlling(number: 2, cast_id: 1, controls: [
+        crowd_control_support.holding(
+          state: crowd_control_state.Root,
+          duration_ms: 9000,
+          instance_id: 28_674,
+        ),
+      ]),
+    )
+  let #(state, stunned) =
+    tell(
+      state:,
+      at_ms: 3100,
+      message: controlling(number: 2, cast_id: 2, controls: [
+        crowd_control_support.stagger_stun(instance_id: 28_673),
+      ]),
+    )
+  let #(state, looked) =
+    fire(state:, at_ms: 5600, timer: timer_for(stunned, 2500))
+  assert paths_to(looked, 2) == [] as "no path while it flies"
+  let #(_, landed) = fire(state:, at_ms: 7500, timer: lands)
+  assert paths_to(landed, 2) == [] as "nor at the landing, the Root holding"
 }

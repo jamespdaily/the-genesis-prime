@@ -24,17 +24,24 @@ import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite.{type Invites}
+import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
+import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_mission
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
+import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -43,6 +50,7 @@ import genesis_prime/platform/store/store.{
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
 }
 import genesis_prime/shared/creature/creature_drop.{type Drop, type DropList}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -52,6 +60,8 @@ import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
+import gleam/dict.{type Dict}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 
@@ -85,6 +95,10 @@ pub type State {
     /// client's 0x037E asks for or by the player's death (genesis_prime/character/seat); a move
     /// leaves it (marked guess there).
     seat: Option(seat.Seat),
+    /// The chair unit id of a sit the unit has told its map and not had answered: the map
+    /// answers with `ChairClaimed` (the seat is set) or `ChairRefused` (nothing is written). A
+    /// second 0x014E meanwhile is dropped. Never saved: a new join starts with none.
+    claiming: Option(Int),
     buyback: Buyback,
     experience: Int,
     /// The rested experience pool the character holds: the accrual at entry, less what kills took
@@ -121,12 +135,30 @@ pub type State {
     /// saved take left them, by TradeskillMaterial id; a play's 0x25E is built from them
     /// (genesis_prime/character/item/supply_satchel).
     materials: List(store.HeldMaterial),
+    /// The grid craft the character holds and the finish cast that runs on it.
+    grid_craft: grid_craft.State,
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,
+    /// The group the client shows and the watch on the groups service, as a map change keeps
+    /// them and a camp clears them (genesis_prime/character/group/group).
+    group: group.State,
+    /// The guild the client shows and the watch on the guilds service, as a map change keeps
+    /// them and a camp clears them (genesis_prime/character/guild/guild).
+    guild: guild.State,
+    /// The trade record the client holds and the watch on the trades service; every end of a
+    /// stay resets it (genesis_prime/character/trade/trade).
+    trade: trade.State,
+    /// The count of /who requests and the row the who index was last told
+    /// (genesis_prime/character/who_list).
+    who: who_list.State,
+    /// The reward track rows the character holds that the tables allow, as the store held them at
+    /// login and as a claim saved them since: the claim of a milestone judges against them
+    /// (genesis_prime/character/reward/contract_track).
+    reward_tracks: List(store.HeldRewardTrack),
     /// The account's daily login row: the days counted, the last day counted and the day the
     /// rewards were claimed through, as the store held them at login and as the rule counted
     /// them since (genesis_prime/character/daily_login).
@@ -135,6 +167,13 @@ pub type State {
     /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
     /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
     generic_unlocks: List(Int),
+    /// The entries of the account's inventory, in entry id order, as the store held them at
+    /// login and as a take or a new entry changed them since.
+    account_items: List(store.HeldAccountItem),
+    /// The account's stored count of each entitlement, by Entitlement id, as the store held them
+    /// at login and as a take saved them since; the counts the server gives are not in it
+    /// (genesis_prime/shared/player/account_entitlement).
+    account_entitlements: Dict(Int, Int),
     /// The TaxiNode ids the character has unlocked, in id order, as the store held them at login
     /// and as a click on a flight path creature saved them since; a play's 0x188 is built from
     /// them and the kind of a click on a flight path creature reads them
@@ -147,14 +186,16 @@ pub type State {
     /// it; `None` before one is settled (the client's `HousingLib.IsResidenceOwner` is true once
     /// the residence id it holds is not 0).
     residence: Option(store.HeldResidence),
+    /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
+    /// stay, which a map change keeps: it is asked once, so a refused settle is asked again only
+    /// at the next login.
+    home_asked: Bool,
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,
-    /// Whether the character's ability bag holds the House item of the recall bar, fixed at
-    /// each join by whether the character then held a residence (the item is sent with 0x010E);
-    /// a `!settle` in play leaves it as it was, since it sends no 0x010E
-    /// (genesis_prime/shared/spell/ability_book).
-    house_item: Bool,
+    /// The mail the client was listed, with its goods, as the store listed it and the takes and
+    /// deletes since have left it; a map change keeps it (genesis_prime/character/mail/mail).
+    mail: mail.State,
     buttons: Set(objective.Button),
     completing: List(Int),
     gear: Gear,
@@ -232,6 +273,8 @@ pub type State {
     /// when no ask is out and no draw is being answered (`Completing`), after the quests and
     /// before the loot, so a kill taken while an ask is out is not lost.
     achievements_owed: List(achievement_earn.Subject),
+    /// The path mission progress of the character.
+    path_book: path_mission.Book,
     /// The titles the character's completed achievements name that it did not own when it was
     /// loaded at a play, in ascending achievement id: the end of the first input takes them, one
     /// ask at a time, and none is owed again in that login (`character_rule` `titles_reconciled`).
@@ -243,6 +286,10 @@ pub type State {
     /// The challenges of the Challenge log the client holds, the one the player has started and
     /// the completions of the stay (genesis_prime/character/challenge/challenge).
     challenges: Book,
+    /// The zone the client last reported in this stay (its 0x63A or 0xF2), 0 before the first
+    /// report: the zone whose chain the communicator calls are rung for again after a level rise
+    /// or a quest state message (genesis_prime/character/quest/communicator_call).
+    reported_zone: Int,
   )
 }
 
@@ -259,6 +306,8 @@ pub type Owed {
   /// which owes one for each drop it takes): the drop stays in the holder until the store
   /// has saved it.
   Taking(loot_id: Int)
+  /// A gathering tool a talk owes (`tool_grant.owed`): it goes into the bags.
+  Tool(item2_id: Item2Id)
 }
 
 /// A leave the character has asked the map for: the unit that is leaving, what follows it, and
@@ -322,24 +371,49 @@ pub type Waiting {
   )
   /// The pick of the item a loot bag the character opens gives, among `drops`.
   WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
+  /// Where an accepted additive moves the marker of the grid craft held.
+  WaitingAdditive(addition: grid_craft.Addition, seq: Int)
+  /// The items a broken harvest node gives.
+  WaitingGather(gathered: harvest_node.Gathered, facts: unit_facts.Facts)
   /// The number of a random roll the player asked for, drawn in `range`, to be written with the
   /// `realm` the connection serves.
   WaitingRoll(realm: Int, range: roll.Range)
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, a title the load found missing, the creatures a kill owes achievement credit for, or an item a kill owes. The
-/// connection fires the completion only when this holds, so the facts are built only then.
+/// owes, a home a housing quest owes, a title the load found missing, the creatures a kill owes
+/// achievement credit for, the kills and uses not yet counted for the path missions, or an item
+/// a kill owes. The connection fires the completion only when this holds, so the facts are built
+/// only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
     state.titles_owed,
     state.achievements_owed,
+    state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [] -> False
-    _, _, _, _ -> True
+    [], [], [], [], [] -> owes_home(state:)
+    _, _, _, _, _ -> True
   }
+}
+
+/// The quests "Housing of the Future", both of level 14: Quest2 9160 for the Exile and 9159 for
+/// the Dominion (LevelUpUnlock 124 and LocalizedText 552563 name the call that offers it).
+const housing_quests = [9160, 9159]
+
+/// Whether the character is owed a home: it holds no residence, its log holds a housing quest
+/// that is accepted, achieved or completed (states 1 to 3), and this stay has not asked yet. That
+/// the quest taken is what gives the home is the server's design: no client row says it.
+pub fn owes_home(state state: State) -> Bool {
+  state.residence == None
+  && !state.home_asked
+  && list.any(housing_quests, fn(quest_id) {
+    case quest_log.stored_state(log: state.quests, quest_id:) {
+      1 | 2 | 3 -> True
+      _ -> False
+    }
+  })
 }
 
 /// What the unit reads of the quest log, as a copy: the view and the Spell4 ids of the buttons
@@ -358,10 +432,12 @@ pub fn quests_copy(
 /// writes the character is fenced by, the number of the last save it asked (0
 /// for a login that asked none), the place save asked and not answered yet, and the last
 /// place save the store answered as saved, as long as no other write of the place came
-/// after it: `None` when there is none.
+/// after it: `None` when there is none. `return_place` is the place the player left for a
+/// plot, which every place save writes beside the place, `None` before it has left for one.
 pub type Saves {
   Saves(
     session_epoch: SessionEpoch,
+    return_place: Option(Place),
     save_sequence: Int,
     asked: Option(MoveRequest),
     acknowledged: Option(MoveRequest),
@@ -446,6 +522,7 @@ pub fn save(
       save_sequence:,
       saved_at_unix_ms:,
       place:,
+      return_place: saves.return_place,
       health:,
       experience:,
       rest_experience:,

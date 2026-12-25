@@ -183,9 +183,7 @@ pub fn frames_at(
 ) -> List(Frame) {
   let told_reset = quest_log.told_reset(log: quests)
   let period_end_ms =
-    told_reset
-    * 1000
-    + quest_log.until_next(numbers:, at_ms: told_reset * 1000)
+    told_reset * 1000 + quest_log.until_next(numbers:, at_ms: told_reset * 1000)
   frames(
     tables:,
     level:,
@@ -230,7 +228,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Reward rotation",
-      missing: "entries of list kind 1 (items) and 3 (modifiers): the server tells essence only, so a quest reward shows no multiplier and no item",
+      missing: "entries of list kind 1 (items): the server tells essence only, so the reward window lists no item of the rotation",
     ),
     gap.Entry(
       area: "Reward rotation",

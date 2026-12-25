@@ -83,7 +83,13 @@ fn went(
   at ms: Int,
 ) -> #(cast_state.State, List(Effect)) {
   let #(state, raw) =
-    cast.timer_fired(cast: state, timer:, caster:, now: support.at(ms:))
+    cast.timer_fired(
+      cast: state,
+      timer:,
+      caster:,
+      now: support.at(ms:),
+      heal_rolls: [],
+    )
   support.answered_as(
     caster:,
     state:,
@@ -360,7 +366,13 @@ pub fn a_cast_cancelled_while_the_round_of_its_go_is_open_still_pays_for_the_hit
     )
   let #(timer, _) = support.first_timer(effects: pressed)
   let #(state, raw) =
-    cast.timer_fired(cast: state, timer:, caster:, now: support.at(ms: 2250))
+    cast.timer_fired(
+      cast: state,
+      timer:,
+      caster:,
+      now: support.at(ms: 2250),
+      heal_rolls: [],
+    )
   let assert [cast_state.Pay(payments:), cast_state.Strike(asked:)] = raw
     as "the go begins its strike: creatures apply the round's hits as soon as they are told, so the cost is paid with it"
   assert payments == [Payment(slot: 1, amount: 2)]
@@ -510,6 +522,7 @@ pub fn a_mind_burst_fixes_n_at_its_accept_and_its_go_pays_the_points_n_was_fixed
       timer:,
       caster: at_the_go,
       now: support.at(ms: 2250),
+      heal_rolls: [],
     )
   let assert [cast_state.Pay(payments:), cast_state.Strike(asked:)] = raw
     as "the go pays, then its strike is asked"
@@ -558,7 +571,13 @@ pub fn a_spend_of_every_point_takes_what_is_held_less_what_a_live_cast_has_reser
     as "0x1403b3320 checks the base cost of 1 against the 2 points not reserved"
   let #(timer, _) = support.first_timer(effects: burst)
   let #(_, raw) =
-    cast.timer_fired(cast: state, timer:, caster:, now: support.at(ms: 2350))
+    cast.timer_fired(
+      cast: state,
+      timer:,
+      caster:,
+      now: support.at(ms: 2350),
+      heal_rolls: [],
+    )
   let assert [cast_state.Pay(payments:), cast_state.Strike(asked:)] = raw
     as "the go pays, then its strike is asked"
   assert asked.spent == Some(1)

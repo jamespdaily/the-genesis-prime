@@ -445,6 +445,7 @@ fn describe_proc_left_out(why why: spell_plan.LeftOutReason) -> String {
     | spell_plan.ProxyStartsTiersNoChoice
     | spell_plan.InNoPhase
     | spell_plan.StateUntilRemovedNotRead
+    | spell_plan.StateGateNotRead
     | spell_plan.HealUntilRemoved
     | spell_plan.DespawnDataNotRead(..)
     | spell_plan.DespawnAimedAtTheCasterOnly
@@ -689,6 +690,7 @@ fn counted_namings(
         | effect_kind.ChargeChange
         | effect_kind.Teleport
         | effect_kind.RapidTransport
+        | effect_kind.UnlockActionBar
         | effect_kind.Unread(..) -> []
       }
       named(table: "Spell4Effects", id: effect.id, columns: [

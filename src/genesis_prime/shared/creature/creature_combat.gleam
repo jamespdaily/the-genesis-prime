@@ -5,7 +5,9 @@
 
 import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/shared/combat/area.{type Anchor, type Inside, type Row}
+import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{type Defence, type Offence}
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries.{type Draw}
 import gleam/float
 import gleam/option.{type Option}
@@ -98,21 +100,39 @@ pub type Cast {
     gos: List(Go),
     hold_ms: Int,
   )
+  /// A special with no area row whose rows aim at the cast's own target (`targetFlags` 2) and
+  /// whose targeting kind is 1: each strike go strikes the cast's target alone, when it is in
+  /// reach (the spell's `targetMaxRange` and the target's radius). `gos` and `hold_ms` are
+  /// those of `Charged`, and a go's `GoStrike.inside` is `InsideRow` and not read. A marked
+  /// guess: the client's tables give no rule for a spell with no area row, and this project
+  /// reads targetFlags 2 with kind 1 as "the cast's own target".
+  TargetAlone(cast_ms: Int, gos: List(Go), hold_ms: Int)
 }
 
 /// One go of a cast (0x7f4), by the Spell4's phases (genesis_prime/shared/spell/spell_plan
 /// `go_times_ms`): when it goes, counted from the cast's start, and what it strikes. The go's
-/// index in `gos` is the phase its 0x7f4 carries. A go with no `strike` is a go of the
-/// cast bar only.
+/// index in `gos` is the phase its 0x7f4 carries. `move` is the forced move of the go on the
+/// creature itself: a type 3 row of the spell aimed at the caster alone (targetFlags 1) that
+/// names the go. A go with neither a `strike` nor a `move` is a go of the cast bar only.
 pub type Go {
-  Go(at_ms: Int, strike: Option(GoStrike))
+  Go(at_ms: Int, strike: Option(GoStrike), move: Option(forced_move.Move))
 }
 
 /// What a go strikes: the Spell4Effects ids of the damage rows that name the go, whose
-/// blows of the attack's offence it strikes with (`offence_of_go`), and the shapes the fighters
-/// must stand inside at the go.
+/// blows of the attack's offence it strikes with (`offence_of_go`), the crowd-control state
+/// rows that name the go (`states`), and the shapes the fighters must stand inside at the go.
+/// A go whose only rows are state rows has a strike with no damage ids.
 pub type GoStrike {
-  GoStrike(spell4_effects_ids: List(Int), inside: Inside)
+  GoStrike(spell4_effects_ids: List(Int), states: List(GoState), inside: Inside)
+}
+
+/// One state row a go puts on each unit it strikes: the row's Spell4Effects id and the row as
+/// the load read it (genesis_prime/shared/spell/crowd_control `Row`). The creature makes a
+/// `ControlTell` of it for each struck unit, with an instance id of its own
+/// (genesis_prime/unit/creature/creature_fight `controls_of`). `keeps_full_length` is the
+/// row's dataBits02 flag 2, which `ControlTell` carries to the struck player.
+pub type GoState {
+  GoState(effect_id: Int, row: crowd_control.Row, keeps_full_length: Bool)
 }
 
 /// A spell a creature casts besides its attack, chosen by its kind's list

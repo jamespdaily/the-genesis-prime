@@ -107,6 +107,11 @@ pub fn held(
   result.unwrap(dict.get(currencies.amounts, currency_type_id), 0)
 }
 
+/// The most credits a character holds: they always have a cap.
+pub fn credits_cap(tables tables: table_store.Tables) -> Int {
+  formula_cap(tables:, formula: credit_cap_formula)
+}
+
 /// The most a character holds of a currency type (the client's GetCurrencyCap), or None
 /// when the type has no cap.
 pub fn cap(
@@ -114,8 +119,7 @@ pub fn cap(
   currency_type_id currency_type_id: Int,
 ) -> Option(Int) {
   case currency_kind.kind_of(number: currency_type_id) {
-    currency_kind.Credits ->
-      Some(formula_cap(tables:, formula: credit_cap_formula))
+    currency_kind.Credits -> Some(credits_cap(tables:))
     // Renown's cap is its own GameFormula row (`GetCurrencyCap.entitlement_14`).
     currency_kind.Renown ->
       Some(formula_cap(tables:, formula: renown_cap_formula))
@@ -208,7 +212,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Currency",
-      missing: "the part of a gain that came from Signature: the notice carries 0 for it, because no premium bonus is modelled, so the client never prints the Signature line",
+      missing: "the part of a gain that came from Signature: the notice carries 0 for it, which is right while the server does not send the player's reward property 39 (AccountCurrency) and gives no premium bonus, since the Signature word changes only the client's chat line, so the client prints no Signature line. The client's RewardPropertyPremiumModifier rows 227 to 230 (system 1, tier 1, the tier the server tells every player) give property 39 a 0.5 bonus for currencies 15 to 18, a 50% essence bonus the server neither pays nor tells.",
     ),
   ]
 }

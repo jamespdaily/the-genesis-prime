@@ -22,6 +22,10 @@
 ////   others are still read from the stored value, and the derived values are
 ////   built again into the edits from the edited tables, or are missing when none
 ////   are asked for, so a stale derived value cannot be read.
+//// - **The file's order** is kept for the entry that asks (`keeping_file_order`):
+////   the place of each id's record, read by `place`, and held beside the table
+////   as a table of its own, so a copy, a merge or a saved value carries it. An
+////   edit keeps it true.
 //// - **A drop** (`without`) takes tables out of the edits and leaves the stored ones: a value kept
 ////   for the life of the VM in a persistent term holds each table of its edits, so what only a
 ////   load reads is dropped from what the load keeps.
@@ -264,6 +268,60 @@ pub fn entry(
   )
 }
 
+/// The entry, also keeping the order of its file's records, which `place` reads:
+/// for a table whose order the client goes by. A load and an edit's rows both
+/// go through it: a row the table holds keeps its place, and the others go after
+/// the last, in the order their file holds them.
+pub fn keeping_file_order(entry: Entry) -> Entry {
+  let name = places_name(entry.table)
+  let keeping = fn(put) {
+    fn(bytes, tables) {
+      use edited <- result.try(put(bytes, tables))
+      use file <- result.map(tbl_file.places(bytes))
+      let held =
+        find_table(tables:, name:)
+        |> result.lazy_unwrap(fn() { tbl_file.table_of([]) })
+      put_table(tables: edited, name:, table: placed(held:, file:))
+    }
+  }
+  Entry(..entry, put: keeping(entry.put), put_rows: keeping(entry.put_rows))
+}
+
+/// The place of the row with the id in its table's file, from 0, or an error
+/// when the id has no row. Only for a table whose entry keeps the order
+/// (`keeping_file_order`): another stops the caller.
+pub fn place(
+  entry entry: Entry,
+  tables tables: Tables,
+  id id: Int,
+) -> Result(Int, Nil) {
+  tbl_file.row(table_named(tables:, name: places_name(entry.table)), id)
+}
+
+/// The name the places of a table's rows are held under, beside the table. A
+/// client table's name holds no space, so it is no table's.
+fn places_name(table: String) -> String {
+  table <> " places"
+}
+
+/// `held` with a place for each id of `file` (an id and where its file holds it)
+/// that has none: after the last held, in the file's order.
+fn placed(
+  held held: tbl_file.Table(Int),
+  file file: List(#(Int, Int)),
+) -> tbl_file.Table(Int) {
+  let next =
+    list.fold(tbl_file.rows(held), 0, fn(next, place) {
+      int.max(next, place + 1)
+    })
+  let added =
+    file
+    |> list.filter(fn(row) { result.is_error(tbl_file.row(held, row.0)) })
+    |> list.sort(fn(a, b) { int.compare(a.1, b.1) })
+    |> list.index_map(fn(row, index) { #(row.0, next + index) })
+  tbl_file.patch(held, added, [])
+}
+
 /// A change that puts the rows of a table file into the table of the entry,
 /// each replacing the row of its id or adding one; a table the load lacks
 /// becomes the rows of the file. The file is checked as a load checks it.
@@ -274,16 +332,21 @@ pub fn put_rows(entry entry: Entry, bytes bytes: BitArray) -> Edit {
 /// A change that leaves the ids without a row in the table of the entry.
 pub fn remove_rows(entry entry: Entry, ids ids: List(Int)) -> Edit {
   Edit(table: entry.table, apply: fn(tables) {
-    case find_table(tables:, name: entry.table) {
-      Ok(table) ->
-        Ok(put_table(
-          tables:,
-          name: entry.table,
-          table: tbl_file.patch(table, [], ids),
-        ))
-      Error(Nil) -> Ok(tables)
-    }
+    Ok(
+      list.fold(held_names(entry), tables, fn(tables, name) {
+        case find_table(tables:, name:) {
+          Ok(table) ->
+            put_table(tables:, name:, table: tbl_file.patch(table, [], ids))
+          Error(Nil) -> tables
+        }
+      }),
+    )
   })
+}
+
+/// The names an entry's rows may be held under: the table's, and its places'.
+fn held_names(entry: Entry) -> List(String) {
+  [entry.table, places_name(entry.table)]
 }
 
 /// A derived value of the tables under a key of its own, which is not the
@@ -508,10 +571,7 @@ pub fn edit(
 pub fn without(tables tables: Tables, entries entries: List(Entry)) -> Tables {
   Tables(
     ..tables,
-    edits: drop_tables_of(
-      list.map(entries, fn(entry) { entry.table }),
-      tables.edits,
-    ),
+    edits: drop_tables_of(list.flat_map(entries, held_names), tables.edits),
   )
 }
 

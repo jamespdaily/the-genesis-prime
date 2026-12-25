@@ -2,10 +2,12 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type Item2Id, type RaceId,
   CharacterCustomizationLabelId,
 }
+import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
 import gleam/bool
@@ -49,6 +51,11 @@ pub fn character_id(number number: Int) -> CharacterId {
 pub fn character_id_number(id id: CharacterId) -> Int {
   let CharacterId(number) = id
   number
+}
+
+/// A guild, keyed by the guild table's id.
+pub type GuildId {
+  GuildId(Int)
 }
 
 /// How many logins have taken a character: the character's `session_epoch`.
@@ -363,11 +370,19 @@ pub type AmpRow {
 /// one slot or for one ability of one set, or a set, slot or tier beyond 16 bits (an AMP's set
 /// included), fail the statement with an error no check names, which crashes the worker; two
 /// rows for one AMP of one set are written once. `limited_action_set.rows` never builds any.
+///
+/// `opened_sets` are the action sets the character opened with an unlock item, in number order.
+/// A place save ignores it: a set opens only with the item's spend (`SpendItem.open_sets`,
+/// `DeleteItem.open_sets`).
+///
+/// `active` is the set the character plays, 0 to 3. A place save writes it.
 pub type ActionSets {
   ActionSets(
     slots: List(ActionSlotRow),
     tiers: List(AbilityTierRow),
     amps: List(AmpRow),
+    opened_sets: List(Int),
+    active: Int,
   )
 }
 
@@ -442,6 +457,13 @@ pub type HeldReputation {
   HeldReputation(faction2_id: Int, value: Float)
 }
 
+/// The points a turn-in adds to a reward track: the row the rule holds (`held`) and the
+/// points it leaves (`after`). The store writes `after` only while the stored points are
+/// `held`, and keeps the claimed mask it stores.
+pub type RewardTrackPoints {
+  RewardTrackPoints(held: HeldRewardTrack, after: Int)
+}
+
 /// What a character holds of one reward track (`character_reward_track`): the RewardTrack id
 /// (the 14 bits the client's 0x07CD reads, 1 to 16383), the points as the client's 32-bit
 /// word and the mask of claimed milestones (bit i for milestone i, at most 10 bits). A track
@@ -472,6 +494,19 @@ pub type HeldAchievement {
   )
 }
 
+/// One path mission a character has progress on (`character_path_mission`): the PathMission id as
+/// the client's table numbers it, whether it is complete and the two 32-bit words the client's
+/// 0x6B5 and 0x6BB carry (the objective word, then the state word). A mission with no row has no
+/// progress.
+pub type HeldPathMission {
+  HeldPathMission(
+    path_mission_id: Int,
+    completed: Bool,
+    objective_word: Int,
+    state_word: Int,
+  )
+}
+
 /// One title a character owns (`character_title`): the CharacterTitle id, whether it was
 /// revoked and the moment it was received, in Unix seconds. The client holds a title with a
 /// lifetime only until its receive time plus the row's `lifeTimeSeconds` (`IsOwnedTitleHeld`
@@ -494,6 +529,19 @@ pub type HeldMaterial {
 /// the count the satchel held (`held`, 0 for no row) and the count it holds after (`after`).
 pub type MaterialChange {
   MaterialChange(material_id: Int, held: Int, after: Int)
+}
+
+/// The grid craft a character has started and not yet finished or abandoned
+/// (`character_current_craft`): `craft_id` names this one start and no other, `craft_count` how
+/// many times the recipe is made at the finish.
+pub type CurrentCraft {
+  CurrentCraft(
+    craft_id: Int,
+    tradeskill_schematic2_id: Int,
+    craft_count: Int,
+    additive_count: Int,
+    marker: GridPoint,
+  )
 }
 
 /// What an account holds of its daily login (`account_daily_login`): the login days counted
@@ -519,8 +567,8 @@ pub const no_daily_login =
     claimed_through: 0,
   )
 
-/// One login day's reward that stays in the account inventory (`account_daily_login_held`): the
-/// login day and the AccountItem id the day's row names.
+/// One login day's reward that goes to the account inventory (`account_item`): the login day
+/// and the AccountItem id the day's row names.
 pub type HeldDailyDay {
   HeldDailyDay(login_day: Int, account_item_id: Int)
 }
@@ -610,18 +658,21 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
   World(request: WorldRequest)
   Move(request: MoveRequest)
   Items(request: ItemsRequest)
+  AccountItems(request: AccountItemsRequest)
   Schematics(request: SchematicsRequest)
   TaxiNodes(request: TaxiNodesRequest)
   Tradeskills(request: TradeskillsRequest)
+  GridCraft(request: GridCraftRequest)
   Achievements(request: AchievementsRequest)
+  PathMissions(request: PathMissionsRequest)
   Titles(request: TitlesRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
@@ -631,6 +682,134 @@ pub type Request {
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+  Guilds(request: GuildsRequest)
+}
+
+/// What the guilds service and a founder's connection ask the store.
+pub type GuildsRequest {
+  /// Raises the guilds service's writer epoch, so that a write naming an older one changes nothing,
+  /// then reads each character's standing, in one transaction. Answered by `ForGuilds` with
+  /// `GuildsSettled`.
+  SettleGuilds(characters: List(CharacterId))
+  /// The members of the guild, in the order of their character ids. Answered by `ForGuilds`
+  /// with `GuildRosterRead`.
+  ReadGuildRoster(guild_id: GuildId)
+  /// How many members the guild has. Answered by `ForGuilds` with `GuildMembersCounted`.
+  CountGuildMembers(guild_id: GuildId)
+  /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
+  /// the currency from the founder, all or none, while the login is the character's current
+  /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
+  /// `ForGuilds` with `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`,
+  /// `FounderNotHeld` or `GuildRefused`.
+  FoundGuild(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    name: String,
+    ranks: List(GuildRank),
+    currency_type_id: Int,
+    held: Int,
+    cost: Int,
+  )
+  /// One change of a guild's members that the guilds service asks for the character under its
+  /// current login, in one transaction that writes nothing once a settle raised the writer's
+  /// epoch past `epoch`. Answered by `ForGuilds` with `GuildChanged`, `GuildChangeRefused` or
+  /// `StaleWriter`.
+  ChangeGuild(
+    epoch: Int,
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    change: GuildChange,
+  )
+}
+
+/// A change of one guild's members, asked by a character.
+pub type GuildChange {
+  /// The character joins at the invite of `inviter`.
+  Join(guild: GuildId, inviter: CharacterId)
+  /// The character leaves.
+  Leave(guild: GuildId)
+  /// The character removes the member named `name`.
+  Kick(guild: GuildId, name: String)
+  /// The character ends the guild.
+  Disband(guild: GuildId)
+}
+
+/// What a change wrote. `member_count` is the guild's after it.
+pub type GuildChangeDone {
+  MemberJoined(standing: GuildStanding)
+  MemberLeft(member: GuildMemberRow, member_count: Int)
+  MemberKicked(member: GuildMemberRow, member_count: Int)
+  Disbanded
+}
+
+/// One rank of a guild: its place (0 the leader's), its name and its permission bits.
+pub type GuildRank {
+  GuildRank(rank_index: Int, name: String, permissions: Int)
+}
+
+/// One member of a guild as the store holds it, with what its character's row says of it.
+pub type GuildMemberRow {
+  GuildMemberRow(
+    character_id: CharacterId,
+    rank_index: Int,
+    name: String,
+    gender: Int,
+    class_id: ClassId,
+    path: Int,
+    level: Int,
+    /// When the character was last saved, in Unix milliseconds.
+    last_saved_ms: Int,
+    note: String,
+  )
+}
+
+/// A character's guild as the store holds it: the guild, its ranks and the character's own
+/// member record.
+pub type GuildStanding {
+  GuildStanding(
+    guild_id: GuildId,
+    name: String,
+    message_of_the_day: String,
+    info_message: String,
+    /// When the guild was founded, in Unix milliseconds.
+    created_ms: Int,
+    ranks: List(GuildRank),
+    member_count: Int,
+    member: GuildMemberRow,
+  )
+}
+
+/// What a settle read of one character: its guild, or `None` for a character in none.
+pub type CharacterStanding {
+  CharacterStanding(character_id: CharacterId, standing: Option(GuildStanding))
+}
+
+/// What the store answers a `GuildsRequest`.
+pub type GuildsAnswer {
+  /// The writer's epoch is `epoch` now, and each character's standing as it was read after it.
+  GuildsSettled(epoch: Int, standings: List(CharacterStanding))
+  GuildRosterRead(members: List(GuildMemberRow))
+  GuildMembersCounted(member_count: Int)
+  GuildFounded(guild_id: GuildId)
+  /// The founder is in a guild already: nothing was changed.
+  FounderInGuild
+  /// Another guild has the name: nothing was changed.
+  GuildNameHeld
+  /// Two of the new guild's rank names are one name to the database: nothing was changed.
+  RankNamesAlike
+  /// The login is no longer the character's current one, or the character does not hold
+  /// `held`: nothing was changed.
+  FounderNotHeld
+  /// The database refused a row for the constraint of this name, which nothing the rule keeps
+  /// breaks: a bug of the server's, so nothing was changed.
+  GuildRefused(constraint: String)
+  GuildChanged(done: GuildChangeDone)
+  /// The change is one the guild's rules refuse: nothing was changed.
+  GuildChangeRefused(result: GuildResult)
+  /// A settle raised the writer's epoch before the change ran: nothing was changed.
+  StaleWriter
 }
 
 /// What the player's bug reports and suggestions ask the store.
@@ -718,13 +897,15 @@ pub type ReportKind {
   SuggestionKind
 }
 
-/// What the player's mail asks the store.
+/// What the player's mail asks the store. Each write is one transaction that first takes the row
+/// lock of the character that asks, then those of the mails it names by ascending id. It changes
+/// all it names or nothing, and only for the login that holds the character (`session_epoch`).
 pub type MailRequest {
-  /// A plain mail sent, all or none, in one statement in the transaction that holds the sender's
-  /// row lock: only while the login is the character's current one (`session_epoch`) and the
-  /// character holds exactly `credits_held` credits and at least `cost`, the credits are set to
-  /// `credits_held - cost` and one mail row is inserted for `recipient_id` with the sender
-  /// `character_id`, the `subject` and the `body`, due `deliver_after_seconds` after it is sent.
+  /// A mail sent. The credits go from exactly `credits_held` to that less `cost` and
+  /// `gift_credits`; one row is made for `recipient_id`, due `deliver_after_seconds` after it is
+  /// sent and running out `expire_after_days` after it is sent; and each of `items`, still in the
+  /// bags as held (its guid, place, Item2, count and flags, with no moment it runs out), moves
+  /// into the mail at its position in the list, with the words of its own row and no refund.
   /// Answered by `ForMail` with `MailSent`, `MailNotHeld` or `MailRefused`.
   SendMail(
     account_id: AccountId,
@@ -733,13 +914,44 @@ pub type MailRequest {
     recipient_id: CharacterId,
     credits_held: Int,
     cost: Int,
+    gift_credits: Int,
+    items: List(HeldItem),
     subject: String,
     body: String,
     deliver_after_seconds: Int,
+    expire_after_days: Int,
   )
-  /// The mail of the character that is due, whoever sent it: a read that takes no lock and
-  /// changes nothing. Answered by `ForMail` with `DueMail`.
-  ListDueMail(character_id: CharacterId)
+  /// The character's mail put in order, then listed. Each mail it sent whose recipient was
+  /// deleted becomes its own: due at once, unread, from nobody, not returnable and never running
+  /// out. Then every due mail for it is read with its items. Answered by `ForMail` with `DueMail`
+  /// or `MailNotHeld`.
+  SettleMail(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+  )
+  /// One item taken from a due mail of the character into the empty bag slot `bag_index`, under
+  /// its guid. The mail is then read and not returnable. Answered by `ForMail` with
+  /// `MailItemTaken`, `MailNotHeld` or `MailRefused`.
+  TakeMailItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_id: Int,
+    item_guid: Int,
+    bag_index: Int,
+  )
+  /// The credits taken from a due mail of the character that holds exactly `gift_credits`: the
+  /// purse goes from exactly `credits_held` to the sum. The mail is then read and not returnable.
+  /// Answered by `ForMail` with `MailCreditsTaken`, `MailNotHeld` or `MailRefused`.
+  TakeMailCredits(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_id: Int,
+    gift_credits: Int,
+    credits_held: Int,
+  )
   /// Marks each due mail of the character in `mail_ids` read, keeping the time of one that is
   /// read already, fenced by the epoch as a send is. Another character's id changes nothing.
   /// Answered by `ForMail` with `MailMarked` or `MailNotHeld`.
@@ -750,8 +962,8 @@ pub type MailRequest {
     mail_ids: List(Int),
   )
   /// Deletes each mail of the character in `mail_ids`, fenced by the epoch as a send is.
-  /// Another character's id, and an id deleted already, change nothing. Answered by `ForMail`
-  /// with `MailRemoved` or `MailNotHeld`.
+  /// Another character's id, an id deleted already and a mail that holds credits or an item change
+  /// nothing. Answered by `ForMail` with `MailRemoved` or `MailNotHeld`.
   DeleteMail(
     account_id: AccountId,
     character_id: CharacterId,
@@ -891,7 +1103,7 @@ pub type ChatMember {
   )
 }
 
-/// A mail row as the recipient's inbox lists it.
+/// A mail row as the recipient's inbox lists it, with its items in the order of their positions.
 pub type StoredMail {
   StoredMail(
     mail_id: Int,
@@ -899,6 +1111,19 @@ pub type StoredMail {
     subject: String,
     body: String,
     read: Bool,
+    gift_credits: Int,
+    items: List(MailedItem),
+  )
+}
+
+/// An item in a mail: its guid, its row and count, and the words it keeps (never a refund or a
+/// moment it runs out).
+pub type MailedItem {
+  MailedItem(
+    item_guid: Int,
+    item2_id: Item2Id,
+    stack_count: Int,
+    words: ItemWords,
   )
 }
 
@@ -1057,6 +1282,67 @@ pub type TradeskillsRequest {
   )
 }
 
+/// What a grid craft asks the store. Each request is one transaction that takes the character's
+/// row lock first and changes everything it names or nothing: only while the character's
+/// `session_epoch` is still `session_epoch`, the one the login was told, and only while every row
+/// it names is as it is held. A request about a craft names its `craft_id` and the additive count
+/// it was decided on, so one that comes late changes nothing on a later craft, and one that is
+/// repeated changes nothing the second time. Answered by `ForGridCraft`.
+pub type GridCraftRequest {
+  /// The materials `taken` and `satchel_out` leave as `CraftItem` takes them, and the character holds
+  /// a new craft of the recipe with the marker at the origin. `experience` is what the active
+  /// tradeskill `tradeskill_id` holds, which the start leaves as it is. Answered by
+  /// `CraftStarted`, and by `CraftRefused` with `character_current_craft_pkey` when the character
+  /// holds a craft already.
+  StartCraft(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    tradeskill_id: Int,
+    experience: Int,
+    tradeskill_schematic2_id: Int,
+    craft_count: Int,
+    taken: List(SoldStack),
+    satchel_out: List(MaterialChange),
+  )
+  /// The character's credits go from `credits_held` to `credits_after`, the marker of the craft
+  /// lies at `marker` and its additive count goes up by one. Answered by `AdditiveAdded`.
+  AddAdditive(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    additive_count: Int,
+    credits_held: Int,
+    credits_after: Int,
+    marker: GridPoint,
+  )
+  /// The craft goes, and `placed`, `satchel_in` and the experience come as `CraftItem` gives
+  /// them. The start took the materials, so a finish takes nothing: every change of
+  /// `satchel_in` holds more after than before, and one that does not is a bug of the server's
+  /// that crashes the worker before it writes. Answered by `CraftFinished`.
+  FinishCraft(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    additive_count: Int,
+    tradeskill_id: Int,
+    experience: Int,
+    experience_after: Int,
+    satchel_in: List(MaterialChange),
+    placed: List(Placed),
+  )
+  /// The craft goes and nothing comes back. Answered by `CraftAbandoned`.
+  AbandonCraft(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    additive_count: Int,
+  )
+}
+
 /// What the player's achievements ask the store.
 pub type AchievementsRequest {
   /// Stores the character's achievement entries `changes` (an entry is one
@@ -1069,6 +1355,22 @@ pub type AchievementsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     changes: List(HeldAchievement),
+  )
+}
+
+/// What the player's path missions ask the store.
+pub type PathMissionsRequest {
+  /// Stores the character's path mission rows `missions` (each written whole) and its experience
+  /// on each path as `path_experience` says: one statement, in the transaction that holds the
+  /// character's row lock, that changes both, all or none, only while the character's
+  /// `session_epoch` is still `session_epoch`, the one the login was told. A row and a total the
+  /// store already holds change nothing, so a retry is safe. Answered by `ForPathMissions`.
+  SavePathMissions(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    missions: List(HeldPathMission),
+    path_experience: PathExperience,
   )
 }
 
@@ -1139,6 +1441,77 @@ pub type SchematicsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     tradeskill_schematic2_id: Int,
+  )
+}
+
+/// One entry of the account's inventory (`account.account_item`): the id the client is sent
+/// for it and the AccountItem id it holds.
+pub type HeldAccountItem {
+  HeldAccountItem(entry_id: Int, account_item_id: Int)
+}
+
+/// One entitlement the account has a stored count of (`account.account_entitlement`). The
+/// counts the server gives every account are not stored
+/// (genesis_prime/shared/player/account_entitlement).
+pub type HeldAccountEntitlement {
+  HeldAccountEntitlement(entitlement_id: Int, count: Int)
+}
+
+/// What the account inventory asks the store.
+pub type AccountItemsRequest {
+  /// The account's entry `entry_id` taken, all or none, in one transaction that holds the
+  /// character's row lock and then the account's: only while the login is the character's
+  /// current one, the account holds the entry and each stack of `grant` is raised from what the
+  /// request holds, the entry is deleted (kept when `keeps_entry`) and `grant` given. Answered
+  /// by `AccountItemTaken`, `AccountItemGone` when the account no longer holds the entry
+  /// (nothing is changed) and `AccountItemNotSaved` when the login is no longer current or a
+  /// row was not as held.
+  TakeAccountItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    entry_id: Int,
+    keeps_entry: Bool,
+    grant: AccountItemGrant,
+  )
+  /// A new entry of `account_item_id` in the account's inventory. Answered by
+  /// `AccountItemAdded`.
+  AddAccountItem(account_id: AccountId, account_item_id: Int)
+}
+
+/// What a take gives.
+pub type AccountItemGrant {
+  /// Items put into the character's bags, as `BuyFromVendor` puts them.
+  GrantedItem(placed: Placed)
+  /// An amount (not a total) added to the account's currency.
+  GrantedCurrency(account_currency_type_id: Int, amount: Int)
+  /// An amount (not a total) added to the account's stored count of an entitlement, only while
+  /// the stored count after it is at most `most_stored`.
+  GrantedEntitlement(entitlement_id: Int, count: Int, most_stored: Int)
+}
+
+/// What the store answers the account inventory.
+pub type AccountItemsAnswer {
+  /// The take is saved: `made` the new stacks, each with the guid the database gave it, and
+  /// `total` what the account holds of the granted currency, or has stored of the granted
+  /// entitlement, after it (`None` for items).
+  AccountItemTaken(made: List(HeldItem), total: Option(Int))
+  /// The account no longer holds the entry: nothing was changed, and `total` is what the
+  /// account holds of the currency, or has stored of the entitlement, the take would have added
+  /// to (`None` for items).
+  AccountItemGone(total: Option(Int))
+  /// The entitlement would pass the request's `most_stored`: nothing was changed, and `stored`
+  /// is the account's stored count.
+  AccountItemOverCap(stored: Int)
+  /// Nothing was saved: a later login raised the character's `session_epoch`, a row was not as
+  /// the request held it, or the account has no such character.
+  AccountItemNotSaved
+  /// The database refused the take under `constraint`; nothing was saved.
+  AccountItemSaveRefused(constraint: String)
+  /// The entry is added. `account_currencies` is every total the account holds.
+  AccountItemAdded(
+    held: HeldAccountItem,
+    account_currencies: List(HeldAccountCurrency),
   )
 }
 
@@ -1222,7 +1595,8 @@ pub type MoveRequest {
   /// character's `path_experience` is its experience on each path, written by the same
   /// statement under the same fence; a value the table refuses, below 0 or above
   /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
-  /// written.
+  /// written. A total below the stored one leaves the stored one: `SavePathMissions` writes
+  /// the totals too, and a place save made before it may arrive after it.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1230,6 +1604,8 @@ pub type MoveRequest {
     save_sequence: Int,
     saved_at_unix_ms: Int,
     place: Place,
+    /// The place the player left for a plot, written beside `place` and never alone.
+    return_place: Option(Place),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -1241,8 +1617,13 @@ pub type MoveRequest {
   )
 }
 
+/// The location of the account's realm bank, one bank for every character of the account: a
+/// statement holds its rows as the character's only while it runs.
+pub const realm_bank_location = 10
+
 /// A place in the character's held items: the client's location (0 equipped, 1
-/// inventory, 2 bank) and the slot in it, as `HeldItem` keeps them.
+/// inventory, 2 bank, 10 the account's realm bank) and the slot in it, as `HeldItem` keeps
+/// them.
 pub type ItemPlace {
   ItemPlace(location: Int, bag_index: Int)
 }
@@ -1261,10 +1642,19 @@ pub type ItemMove {
 /// guid, place, count and, for a spend or a delete, charges). The account's id is in the
 /// statement, as for a load.
 pub type ItemsRequest {
+  /// Moves each side's given stacks and credits to the other, all or none, in one transaction
+  /// (swap_trade.sql): only while both logins hold their characters, both purses hold exactly
+  /// `credits_held`, each stack is as `item` holds it, and no purse that gets credits passes its
+  /// `most_credits`. The stacks keep their guids and lose their refunds, and none are merged.
+  /// `ItemsSaved` or `ItemsNotSaved`. An asker that gets neither must not ask again: credits may
+  /// have come back to the same amounts, and the same swap would pass a second time.
+  SwapTrade(swap: TradeSwap)
   /// Moves the character's items, all or none, only when each item is at the
   /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
   /// the same statement. The statement is one UPDATE under the character_item table's
-  /// deferrable unique key, so the moves of a swap pass it together.
+  /// deferrable unique key, so the moves of a swap pass it together. An item of the realm bank
+  /// is named as one of the character's, at location 10; so it is for a split, a merge and a
+  /// delete.
   MoveItems(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1322,13 +1712,15 @@ pub type ItemsRequest {
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
   /// this request too, with the TradeskillSchematic2 ids `learn` the use teaches (empty for
   /// a delete of any other kind): the transaction stores them only when the row was deleted.
-  /// `unlock` are the GenericUnlockEntry ids the use gives the account, stored the same way.
+  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
+  /// GenericUnlockEntry ids it gives the account, both stored the same way.
   DeleteItem(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     item: HeldItem,
     learn: List(Int),
+    open_sets: List(Int),
     unlock: List(Int),
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
@@ -1337,7 +1729,8 @@ pub type ItemsRequest {
   /// last charge or the last of a stack is `DeleteItem`. `learn` are the TradeskillSchematic2
   /// ids the use teaches: the transaction stores them only when the row was lowered, so the
   /// spend and the recipes are saved together or not at all; an id already stored is kept.
-  /// `unlock` are the GenericUnlockEntry ids the use gives the account, stored the same way.
+  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
+  /// GenericUnlockEntry ids it gives the account, both stored the same way.
   SpendItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1346,6 +1739,7 @@ pub type ItemsRequest {
     stack_count: Int,
     charges: Int,
     learn: List(Int),
+    open_sets: List(Int),
     unlock: List(Int),
   )
   /// A purchase from a vendor, all or none, only while the character holds exactly
@@ -1354,7 +1748,8 @@ pub type ItemsRequest {
   /// currency, raises each stack of `grow` from its `held_count` to its `new_count`, and
   /// inserts a stack of the Item2 `item2_id` for each of `make`, and sets each material of
   /// `satchel` to its `after` only while the satchel holds its `held`. Answered by `Bought` with
-  /// the amount of that currency left and the rows made.
+  /// the amount of that currency left and the rows made. `reuse_item_guid` is the id the
+  /// made stack takes, the one a bought back item was sold under; `None` gives a new id.
   BuyFromVendor(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1366,6 +1761,7 @@ pub type ItemsRequest {
     make: List(NewStack),
     satchel: List(MaterialChange),
     item2_id: Item2Id,
+    reuse_item_guid: Option(Int),
   )
   /// A sale to a vendor, all or none, only while the character holds exactly `held` of
   /// the currency `currency_type_id` (the total the connection holds; a missing row
@@ -1467,8 +1863,10 @@ pub type ItemsRequest {
   /// `tradeskills` stored whole as `SaveTradeskills` stores it (a row that already holds it is
   /// left as it is), and each entry of
   /// `achievements` stored whole as `SaveAchievements` stores it (a row that already holds its
-  /// words is left as it is). Answered by `TurnedIn` with the credits held after, the rows made
-  /// and the account totals after.
+  /// words is left as it is), and the reward track's points set to `track_points.after` only
+  /// while the stored points are `track_points.held.points` (a missing row reads as 0 points
+  /// and nothing claimed; the claimed mask stored is kept), when there are some. Answered by
+  /// `TurnedIn` with the credits held after, the rows made and the account totals after.
   TurnInQuest(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1476,6 +1874,7 @@ pub type ItemsRequest {
     save_sequence: Int,
     saved_at_unix_ms: Int,
     place: Place,
+    return_place: Option(Place),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -1491,13 +1890,14 @@ pub type ItemsRequest {
     account_currencies: List(AccountCurrencyChange),
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
+    track_points: Option(RewardTrackPoints),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's
   /// row lock: only while the login is the character's current one and the account's
   /// `claimed_through` is exactly `expected_claimed_through` (a missing row reads as 0), the
   /// account's daily login row is set to `daily_login`, each stack of `placed` is raised and
-  /// made as `BuyFromVendor` does it, and each day of `held_days` is kept in the account
-  /// inventory. Answered by `DailyLoginClaimed` with the rows made and the row stored, by
+  /// made as `BuyFromVendor` does it, and each day of `held_days` adds an entry to the account
+  /// inventory, the earliest day first. Answered by `DailyLoginClaimed` with the rows made and the row stored, by
   /// `DailyLoginAlreadyClaimed` with the stored row when another claim moved `claimed_through`
   /// first (nothing is changed), and by `ItemsNotSaved` when the login is no longer current.
   ClaimDailyLogin(
@@ -1508,6 +1908,28 @@ pub type ItemsRequest {
     daily_login: HeldDailyLogin,
     placed: List(Placed),
     held_days: List(HeldDailyDay),
+  )
+  /// A reward track milestone claimed, all or none, in one transaction that holds the character's
+  /// row lock: only while the login is the character's current one and the track's
+  /// `claimed_mask` is exactly `expected_claimed_mask` (a missing row reads as 0), the track's
+  /// row is set to `row`, `reward` is given (items as `BuyFromVendor` puts them, or an entry of
+  /// the account's inventory),
+  /// and the character's credits are set to `credits_after` when they are held as
+  /// `credits_held` (a claim that pays none sends both equal and writes no credits). Answered by
+  /// `RewardTrackClaimed` with the rows made, the credits held after and the row stored, by
+  /// `RewardTrackAlreadyClaimed` with the stored row when the login is current and the stored
+  /// mask holds the bit `row` adds to `expected_claimed_mask` (nothing is changed), and by
+  /// `ItemsNotSaved` when the login is no longer current, another milestone's bit moved the mask,
+  /// or a stack or the credits were not as held.
+  ClaimRewardTrack(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    expected_claimed_mask: Int,
+    row: HeldRewardTrack,
+    reward: TrackReward,
+    credits_held: Int,
+    credits_after: Int,
   )
   /// A loot bag opened, all or none, in one statement: only while the login is the character's
   /// current one and the row of `bag` is held as `bag` holds it (and each stack of `placed.grow`
@@ -1526,15 +1948,17 @@ pub type ItemsRequest {
     placed: Placed,
   )
   /// A craft, all or none, in one statement: only while the login is the character's current
-  /// one and every stack of `taken`, every satchel row of `satchel`, every stack of
-  /// `placed.grow` and the experience of the tradeskill `tradeskill_id` are as they are held
+  /// one and every stack of `taken`, every satchel row of `satchel`, every stack to raise of
+  /// `placed` and the experience of the tradeskill `tradeskill_id` are as they are held
   /// (`held_count`, `held`, `experience`), each stack of `taken` is lowered by its `sold_count`
   /// and deleted when that empties it, each satchel row is set to its `after` (a row that
-  /// reaches 0 holds 0, as the move out of the satchel leaves it), each stack of `placed.grow` is raised and each of `placed.make`
-  /// inserted as `BuyFromVendor` does it, and the tradeskill's experience is set to
-  /// `experience_after`. Answered by `ItemMade` with the guid of the stack made when
-  /// `placed.make` holds one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the
-  /// login is no longer current or a row was not as held.
+  /// reaches 0 holds 0, as the move out of the satchel leaves it), the stacks of `placed` are
+  /// raised and made as `BuyFromVendor` does it, and the tradeskill's experience is set to
+  /// `experience_after`. `satchel` names a material once, and `placed` a stack to raise once:
+  /// the amounts of one Item2 are summed before they are placed, as two raises of one stack
+  /// lose one of them or refuse the save. Answered by `StacksMade` with the stacks made (none
+  /// when `placed` makes none), and `ItemsNotSaved` when the login is no longer current or a
+  /// row was not as held.
   CraftItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1544,13 +1968,52 @@ pub type ItemsRequest {
     experience_after: Int,
     taken: List(SoldStack),
     satchel: List(MaterialChange),
-    placed: Placed,
+    placed: List(Placed),
+  )
+  /// A costed AMP reset, both writes or neither, in one transaction that holds the character's
+  /// row lock: the whole place save `place_save`, whose action sets already lack the AMPs the
+  /// reset removes, and the character's credits set to `credits_after` only while they are held
+  /// as `credits_held`. Answered by `CurrencySet` with the credits held after, and by
+  /// `ItemsNotSaved` when the login is no longer current, the save's number is not above the
+  /// stored one or the credits are held otherwise (nothing is changed).
+  ResetAmps(place_save: MoveRequest, credits_held: Int, credits_after: Int)
+}
+
+/// The swap of an open trade (`SwapTrade`): the inviter's side and the invited's.
+pub type TradeSwap {
+  TradeSwap(inviter: TradeSide, invited: TradeSide)
+}
+
+/// One side of a swap, as its login holds it: the whole purse `credits_held`, what it gives of
+/// it, the most it may hold after when it gets any, and the stacks it gives.
+pub type TradeSide {
+  TradeSide(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    credits_held: Int,
+    credits_given: Int,
+    most_credits: Int,
+    gives: List(GivenStack),
   )
 }
 
-/// The stacks that grow and the stacks that are made to hold one Item2 a turn-in gives.
+/// A stack in the giver's inventory, and the inventory slot of the other side it goes to.
+pub type GivenStack {
+  GivenStack(item: HeldItem, to_index: Int)
+}
+
+/// The stacks that grow and the stacks that are made to hold one Item2 a request gives.
 pub type Placed {
   Placed(item2_id: Item2Id, grow: List(StackGrowth), make: List(NewStack))
+}
+
+/// What a reward track milestone's claim gives.
+pub type TrackReward {
+  /// Items put into the character's bags.
+  TrackItem(placed: Placed)
+  /// An entry of the account's inventory.
+  TrackAccountItem(account_item_id: Int)
 }
 
 /// A held stack a sale sells from: the item `item_guid`, at `location`, held with
@@ -1634,10 +2097,13 @@ pub type Answer {
   ForWorld(answer: WorldAnswer)
   ForMove(answer: MoveAnswer)
   ForItems(answer: ItemsAnswer)
+  ForAccountItems(answer: AccountItemsAnswer)
   ForSchematics(answer: SchematicsAnswer)
   ForTaxiNodes(answer: TaxiNodesAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
+  ForGridCraft(answer: GridCraftAnswer)
   ForAchievements(answer: AchievementsAnswer)
+  ForPathMissions(answer: PathMissionsAnswer)
   ForTitles(answer: TitlesAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
@@ -1647,20 +2113,25 @@ pub type Answer {
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
+  ForGuilds(answer: GuildsAnswer)
 }
 
-/// What the store answers a `SendMail`, a `ListDueMail`, a `MarkMailRead` and a `DeleteMail`.
+/// What the store answers a `MailRequest`.
 pub type MailAnswer {
-  /// The mail `mail_id` is stored and the character's credits are `credits` after the cost.
+  /// The mail `mail_id` is stored with its goods, and the character's credits are `credits`.
   MailSent(mail_id: Int, credits: Int)
-  /// Nothing was stored: a later login raised the character's `session_epoch` past the
-  /// request's, the character holds other credits than `credits_held` or fewer than the cost, or
-  /// the account has no such character.
+  /// The item is in the bags at the slot the request named.
+  MailItemTaken
+  /// The credits are in the purse, which holds `credits`.
+  MailCreditsTaken(credits: Int)
+  /// Nothing was changed: a later login raised the character's `session_epoch` past the
+  /// request's, the account has no such character, or the purse, an item or a mail is not as the
+  /// request names it.
   MailNotHeld
   /// The database refused the write for the constraint of this name
   /// (`character_mail_recipient_exists` when the recipient is gone), so nothing was stored.
   MailRefused(constraint: String)
-  /// The answer to a list: the character's due mail, ids ascending.
+  /// The answer to a settle: the character's due mail, ids ascending.
   DueMail(mails: List(StoredMail))
   /// The answer to a mark: the ids of the character's due mail the request named, read now or
   /// before.
@@ -1732,8 +2203,14 @@ pub type ResidenceAnswer {
 /// What the store answers a `FindCharacterByName`, an `AddFriendship`, a `RetypeFriendship` and
 /// a `RemoveFriendship`.
 pub type FriendshipsAnswer {
-  /// The answer to a find: the character whose folded name it is, with the name as stored.
-  CharacterFound(character_id: CharacterId, name: String)
+  /// The answer to a find: the character whose folded name it is, its account, the name as
+  /// stored and its Faction2 id.
+  CharacterFound(
+    character_id: CharacterId,
+    account_id: AccountId,
+    name: String,
+    faction_id: Int,
+  )
   /// The answer to a find: no character has the name.
   CharacterNotFound
   /// The entry `friendship_id` is stored: an add made it (the id is the database's, 2^48 or
@@ -1785,6 +2262,26 @@ pub type TradeskillsAnswer {
   TradeskillsRefused(constraint: String)
 }
 
+/// What the store answers a `GridCraftRequest`. A request whose commit is not known to have run
+/// gets none of these: the ask is lost and the session ends, and the next login loads what the
+/// store holds.
+pub type GridCraftAnswer {
+  /// The materials left and the character holds the craft `craft_id`.
+  CraftStarted(craft_id: Int)
+  /// The credits left and the craft holds the marker and the additive.
+  AdditiveAdded
+  /// The craft is gone and the item and the experience are the character's: `made` the new
+  /// stacks, each with the guid the database gave it.
+  CraftFinished(made: List(HeldItem))
+  /// The craft is gone.
+  CraftAbandoned
+  /// Nothing was changed: a later login holds the character, or a row was not as the request
+  /// holds it.
+  CraftNotSaved
+  /// The database refused the request for the constraint of this name, so nothing was changed.
+  CraftRefused(constraint: String)
+}
+
 /// What the store answers a `SaveAchievements`.
 pub type AchievementsAnswer {
   /// The entries are stored: the character's `session_epoch` was the request's and at least one
@@ -1802,6 +2299,24 @@ pub type AchievementsAnswer {
   /// or `character_achievement_completed_filetime_is_not_negative`), which no entry of the rule's
   /// breaks: a bug of the server's, so nothing was stored.
   AchievementsRefused(constraint: String)
+}
+
+/// What the store answers a `SavePathMissions`.
+pub type PathMissionsAnswer {
+  /// The rows and the totals are stored: the character's `session_epoch` was the request's and at
+  /// least one row or total differed from what was held.
+  PathMissionsSaved
+  /// The character's `session_epoch` was the request's and everything already held its values, by
+  /// an earlier save whose answer was not seen.
+  PathMissionsAlreadyStored
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the request's,
+  /// or the account has no such character.
+  PathMissionsNotHeld
+  /// The database refused a row for the check constraint of this name
+  /// (`character_path_mission_id_in_range`, `character_path_mission_objective_word_in_range` or
+  /// `character_path_mission_state_word_in_range`), which no row of the rule's breaks: a bug of
+  /// the server's, so nothing was stored.
+  PathMissionsRefused(constraint: String)
 }
 
 /// What the store answers a `SaveTitle`, a `RevokeTitle` or a `SaveShownTitle`.
@@ -1897,14 +2412,18 @@ pub type WorldAnswer {
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
-  /// a character's own only; none for a character with no row) and the titles it owns (`titles`,
+  /// a character's own only; none for a character with no row) and the path missions it has
+  /// progress on (`path_missions`, by PathMission id; none for a character with no row) and the
+  /// titles it owns (`titles`,
   /// by CharacterTitle id, a character's own only; none for a character with no row) and the
   /// crafting materials its supply satchel holds (`materials`, by TradeskillMaterial id; none
   /// for a satchel that holds none) and its ignore and rival entries
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
-  /// an account that holds none) and the residence it holds (`residence`; `None` for a character
-  /// that holds none)
+  /// an account that holds none) and the entries of its account's inventory
+  /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
+  /// (`account_entitlements`, in id order) and the residence it holds (`residence`; `None` for
+  /// a character that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
   /// 0 on every path for a character with none saved) and the paths it has unlocked
@@ -1913,7 +2432,8 @@ pub type WorldAnswer {
   /// for a character that never changed its path) and the time of its last save in Unix
   /// milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
-  /// statement as the pool.
+  /// statement as the pool, and the grid craft it holds (`current_craft`; `None` for a
+  /// character with none).
   /// Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(
@@ -1933,11 +2453,15 @@ pub type WorldAnswer {
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
+    current_craft: Option(CurrentCraft),
     achievements: List(HeldAchievement),
+    path_missions: List(HeldPathMission),
     titles: List(HeldTitle),
     materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,
     generic_unlocks: List(Int),
+    account_items: List(HeldAccountItem),
+    account_entitlements: List(HeldAccountEntitlement),
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
     rest_experience: Int,
@@ -1945,6 +2469,7 @@ pub type WorldAnswer {
     unlocked_paths: Int,
     path_changed_at: Option(Int),
     saved_at_unix_ms: Int,
+    return_place: Option(Place),
   )
   /// The account has no character with the id.
   NotTheAccounts
@@ -1996,6 +2521,8 @@ pub type ItemsAnswer {
   /// A split's rows are saved, the new stack's row having this guid, the
   /// database's identity for it; so is an opened loot bag's, the new stack being the yield's.
   ItemMade(item_guid: Int)
+  /// A craft's rows are saved: `made` the new stacks, each with the guid the database gave it.
+  StacksMade(made: List(HeldItem))
   /// A purchase's rows are saved: `amount` is what the character holds of the
   /// purchase's currency after the cost was taken, and `made` the new stacks, each with
   /// the guid the database gave it.
@@ -2014,12 +2541,33 @@ pub type ItemsAnswer {
   )
   /// A daily login claim's rows are saved: `made` the new stacks, each with the guid the database
   /// gave it, and `daily_login` the account's row after the claim.
-  DailyLoginClaimed(made: List(HeldItem), daily_login: HeldDailyLogin)
+  /// `held_items` are the account inventory entries the claim made, and `account_currencies`
+  /// every total the account holds.
+  DailyLoginClaimed(
+    made: List(HeldItem),
+    daily_login: HeldDailyLogin,
+    held_items: List(HeldAccountItem),
+    account_currencies: List(HeldAccountCurrency),
+  )
   /// A daily login claim found the account's `claimed_through` moved since the request's
   /// `expected_claimed_through`: nothing was changed, and `daily_login` is the row stored.
   DailyLoginAlreadyClaimed(daily_login: HeldDailyLogin)
-  /// A currency's total is set: `amount` is what the character (`SetCurrency`) or the account
-  /// (`SetAccountCurrency`, `UnlockPath`, a paid `ChangePath`) holds of the request's currency after it.
+  /// A reward track claim's rows are saved: `made` the new stacks, each with the guid the database
+  /// gave it, `credits` what the character holds of credits after the claim, and `row` the
+  /// track's row after it.
+  RewardTrackClaimed(
+    made: List(HeldItem),
+    credits: Int,
+    row: HeldRewardTrack,
+    held_items: List(HeldAccountItem),
+    account_currencies: List(HeldAccountCurrency),
+  )
+  /// A reward track claim found the bit it adds already stored by the character's current login:
+  /// nothing was changed, and `row` is the row stored.
+  RewardTrackAlreadyClaimed(row: HeldRewardTrack)
+  /// A currency's total is set: `amount` is what the character (`SetCurrency`, `ResetAmps`) or
+  /// the account (`SetAccountCurrency`, `UnlockPath`, a paid `ChangePath`) holds of the request's
+  /// currency after it.
   CurrencySet(amount: Int)
   /// Nothing was saved, for one of three causes the statement cannot tell apart:
   /// a later login raised the character's `session_epoch` past the request's, a
@@ -2079,6 +2627,10 @@ pub type CreateAnswer {
 pub type DeleteAnswer {
   /// The character was deleted.
   CharacterDeleted
+  /// The character was deleted and with it its membership of `guild_id`.
+  CharacterDeletedFromGuild(guild_id: GuildId)
+  /// The character leads a guild, so nothing was deleted.
+  GuildLeaderRefused
   /// The account has no such character; nothing was deleted.
   NoSuchCharacter
 }

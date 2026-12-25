@@ -29,6 +29,7 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/unit_property2
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite as quest_prerequisite
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/effect_kind
@@ -77,6 +78,32 @@ pub type Rows {
     positional_requirements: List(List(Cell)),
     cc_state_additional_datas: List(List(Cell)),
   )
+}
+
+/// How many SpellLevel rows of the class an AMP gates (`loadout.gated_rows`) at the level or
+/// below: the abilities the client's bag holds that no bot presses until its AMP is picked.
+pub fn gated_rows_of(
+  tables tables: table_store.Tables,
+  class_id class_id: Int,
+  level level: Int,
+) -> Int {
+  let assert Ok(gated) = loadout.gated_rows(tables:)
+    as "every SpellLevel row's Prerequisite row is in the tables"
+  list.count(gated, fn(entry) {
+    { entry.0 }.class_id == class_id && { entry.0 }.character_level <= level
+  })
+}
+
+/// The EldanAugmentation ids the row's kept conditions of type 227 name, whatever their
+/// comparison: read from the conditions alone, so a table test can count the rows an AMP is
+/// asked on without the gate rule that picks among them.
+pub fn amps_named_by(row row: prerequisite.Prerequisite) -> List(Int) {
+  list.filter_map(quest_prerequisite.kept_conditions(row:), fn(condition) {
+    case condition {
+      #(227, _, object_id, _) -> Ok(object_id)
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The rows in the order of their ids, which the tables' files hold them in.
@@ -451,7 +478,7 @@ fn edited(
   let amp_spells =
     list.append(
       amps.spells,
-      list.map(amps.unlocking, fn(unlocking) { unlocking.spell4_id.value }),
+      list.map(amps.abilities, fn(ability) { ability.spell4_id.value }),
     )
     |> list.map(fn(spell4_id) { #(spell4.schema.table, spell4_id) })
   let kept =
@@ -920,6 +947,7 @@ fn only_effect_area(
       }),
     ),
     finds_allies: False,
+    aoe_group: None,
   )
 }
 
@@ -1209,6 +1237,20 @@ pub fn planned_alone(
   )
 }
 
+/// The condition of the remove row of this effect id in the spell.
+pub fn remove_condition(
+  spell spell: spell_plan.Spell,
+  effect_id effect_id: Int,
+) -> spell_plan.Condition {
+  let assert Ok(row) =
+    list.find(
+      spell_plan.payloads(spell:, as_kind: spell_plan.as_remove),
+      fn(row) { row.effect_id == id.Spell4EffectsId(effect_id) },
+    )
+    as "the plan lists the row among the spell's removes"
+  row.condition
+}
+
 /// The CCStateSet row `effect_id` of the spell `spell4_id` in these tables, planned alone.
 pub fn control_in(
   tables tables: table_store.Tables,
@@ -1406,6 +1448,7 @@ pub fn area_alone_on(
     ticking: [],
     spell:,
     finds_allies: False,
+    aoe_group: None,
   )
 }
 

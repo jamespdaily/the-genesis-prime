@@ -18,6 +18,8 @@
 //// - **`TitleKind` carries the title the player shows** (the character window's pick, 0x78E):
 ////   the unit holds it as `state.unit.title_id`, writes 0x189 for its own unit and tells its
 ////   viewers, and a viewer that comes later is created with it in the 0x262.
+//// - **`GuildKind` carries the guild the nameplate shows**, which the unit holds, writes and
+////   relays as it does the title. A new unit starts with none, so the character copies it again.
 //// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
 ////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
 ////   press may cast for an open objective (`cast.shortcut`).
@@ -36,6 +38,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -48,6 +51,8 @@ pub type Kind {
   GearKind
   PathKind
   TitleKind
+  GuildKind
+  TradeskillsKind
 }
 
 /// What one copy holds.
@@ -60,12 +65,14 @@ pub type Change {
   /// answered, whether it saved it or refused it (0 before the first), and the
   /// TradeskillSchematic2 ids of the recipes the character holds, which a use of a recipe item
   /// reads (the unit refuses an item that teaches nothing new), and the GenericUnlockEntry ids
-  /// the account holds, which a prerequisite of type 245 reads (an unlocked dye).
+  /// the account holds, which a prerequisite of type 245 reads (an unlocked dye). `offered` are
+  /// the guids offered in the open trade, which no use takes.
   ItemsChanged(
     items: List(HeldItem),
     answered: Int,
     schematics: Set(Int),
     generic_unlocks: Set(Int),
+    offered: Set(Int),
   )
   /// What the worn items give, whole: the unit writes the look and the properties that follow
   /// it, then the standing spells.
@@ -79,6 +86,14 @@ pub type Change {
   /// holds the title as `state.unit.title_id`, which its 0x262 for a later viewer carries, and
   /// tells its viewers `unit_news.TitleChanged`.
   TitleChanged(title_id: Int)
+  /// The guild the player's nameplate shows, `None` for none: the unit writes 0x4ae and 0x4d4
+  /// for its own unit to the player's client, holds both on the record its 0x262 for a later
+  /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
+  GuildChanged(nameplate: Option(Nameplate))
+  /// The tier the client measures for each active tradeskill of the player, by tradeskill id,
+  /// whole: what a prerequisite of type 19 reads and what a gather needs. The unit writes
+  /// nothing.
+  TradeskillsChanged(tiers: Dict(Int, Int))
   /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
   /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
   /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
@@ -93,6 +108,11 @@ pub type Change {
   )
 }
 
+/// The guild a player's nameplate shows.
+pub type Nameplate {
+  Nameplate(guild_id: Int, name: String)
+}
+
 /// The tiers above 1, the AMPs and the bar the player holds in the active set: what a press reads
 /// (`held_plans_of`, the bar of a type 221 check) and what the standing spells follow (`amp_wanted`).
 /// The other sets are the character's; no rule of the unit reads them.
@@ -103,6 +123,9 @@ pub type Bars {
     /// The twelve slots of the active set, slot 0 first, an empty slot `None`: what a prerequisite
     /// of type 221 reads (genesis_prime/shared/quest/prerequisite `Checker.bar`).
     bar: List(Option(Spell4BaseId)),
+    /// The action sets the player has open, set 0 among them, in number order: what a
+    /// prerequisite of type 239 reads (genesis_prime/shared/quest/prerequisite `Player`).
+    open_sets: List(Int),
   )
 }
 
@@ -125,6 +148,8 @@ pub type Revisions {
     gear: Int,
     path: Int,
     title: Int,
+    guild: Int,
+    tradeskills: Int,
   )
 }
 
@@ -138,6 +163,8 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     GearKind -> revisions.gear
     PathKind -> revisions.path
     TitleKind -> revisions.title
+    GuildKind -> revisions.guild
+    TradeskillsKind -> revisions.tradeskills
   }
 }
 
@@ -155,6 +182,8 @@ pub fn with_revision(
     GearKind -> Revisions(..revisions, gear: revision)
     PathKind -> Revisions(..revisions, path: revision)
     TitleKind -> Revisions(..revisions, title: revision)
+    GuildKind -> Revisions(..revisions, guild: revision)
+    TradeskillsKind -> Revisions(..revisions, tradeskills: revision)
   }
 }
 
@@ -168,5 +197,7 @@ pub fn kind_of(change change: Change) -> Kind {
     GearChanged(..) -> GearKind
     PathChanged(..) -> PathKind
     TitleChanged(..) -> TitleKind
+    GuildChanged(..) -> GuildKind
+    TradeskillsChanged(..) -> TradeskillsKind
   }
 }

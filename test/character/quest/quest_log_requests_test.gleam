@@ -57,7 +57,6 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
-import gleam/option
 import gleam/set
 import gleam/string
 import shared/quest/prerequisite_support
@@ -65,6 +64,7 @@ import support/character_intent_support
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Integer}
 import support/quest_request_support
 import support/quest_support
@@ -73,18 +73,11 @@ import tools/owned_test
 
 fn item(location location: Int) -> HeldItem {
   HeldItem(
-    item_guid: 1,
+    ..item_builder.held_item(),
     item2_id: Item2Id(4861),
     location:,
     bag_index: 0,
     stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: option.None,
-      refund: option.None,
-    ),
   )
 }
 
@@ -668,15 +661,40 @@ pub fn giver_dialog_opens_only_for_a_creature_with_a_quest_to_show_test() -> Nil
     what: "a giver whose quest 10528 the player holds Accepted, which no accept check passes",
   )
   // A gap is not a refusal: with the prerequisite quest and the flag 0x4000 kept but a
-  // contract flag (0x80000, `NotRead`) the server cannot decide the checks.
-  use tables <- fixture_tables.changed(table: "Quest2", id: 10_528, with: [
-    #("preq_quest0", Integer(0)),
-    #("flags", Integer(0x84000)),
-  ])
-  assert_opens(
-    talked_to_walker(tables:, rows: []),
-    what: "a giver whose quest the server cannot decide (a contract, NotRead)",
-  )
+  // Prerequisite of a type the server does not read (`NotRead`) the server cannot decide the
+  // checks.
+  let assert [unread, ..] = prerequisite_support.unread_types()
+    as "the client's Prerequisite types include some the server does not read"
+  {
+    use tables <- fixture_tables.changes(edits: [
+      #("Quest2", 10_528, [
+        #("preq_quest0", Integer(0)),
+        #("flags", Integer(0x4000)),
+        #("prerequisiteId", Integer(4106)),
+      ]),
+      #("Prerequisite", 4106, [
+        #("prerequisiteTypeId0", Integer(unread)),
+        #("prerequisiteTypeId1", Integer(0)),
+        #("prerequisiteTypeId2", Integer(0)),
+      ]),
+    ])
+    assert_opens(
+      talked_to_walker(tables:, rows: []),
+      what: "a giver whose quest the server cannot decide (an unread prerequisite type, NotRead)",
+    )
+  }
+  // A contract the contracts manager does not hold is refused with code 17 (the fixture has
+  // no periodic group for 10528), and a refused quest shows no dialog.
+  {
+    use tables <- fixture_tables.changed(table: "Quest2", id: 10_528, with: [
+      #("preq_quest0", Integer(0)),
+      #("flags", Integer(0x84000)),
+    ])
+    assert_nothing_offered(
+      talked_to_walker(tables:, rows: []),
+      what: "a giver whose quest is a contract the contracts manager does not hold",
+    )
+  }
   // 0x800 marks QuestInstant (kind 12), whose handler is ActivateUnit: no dialog.
   {
     use tables <- fixture_tables.changed(table: "Quest2", id: 10_528, with: [

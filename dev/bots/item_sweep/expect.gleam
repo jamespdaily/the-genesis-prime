@@ -23,13 +23,16 @@ import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
+import gleam/set
 
 /// One item the client gives a spell, as its rows give it.
 pub type Expected {
@@ -67,6 +70,11 @@ pub type Expected {
     cast_group_id: Int,
     /// The effectType of each of the spell's Spell4Effects rows, in the order of the rows' ids.
     effect_types: List(Int),
+    /// When the spell holds a Proxy effect (26) and every Proxy row sits behind an apply
+    /// prerequisite (Spell4Effects.prerequisiteIdCasterApply or prerequisiteIdTargetApply): the
+    /// PrerequisiteType of each condition of those prerequisites; `None` for a spell with no Proxy
+    /// row or a Proxy row with no apply prerequisite.
+    proxy_gate_types: Option(List(Int)),
     /// Whether the spell costs a resource or asks the caster for one (`spell_expect.resource_gated`).
     resource_gated: Bool,
     /// How long the item's use holds the player: the spell's castTime and channelMaxTime and the
@@ -79,6 +87,9 @@ pub type Expected {
 /// Item2.flags 0x4000: the client builds the item from the proxy item and not from its own
 /// row, and the proxy has no spell (`0x1404445d0`, GameFormula 1214).
 const proxy_flag = 0x4000
+
+/// The effectType of a Proxy effect: it gives a buff the use's answer does not show.
+pub const proxy_effect = 26
 
 /// The result of the quest check of a player who holds none of the quest: the client's
 /// ItemQuestRequirementsNotMet (`0x140398cc0`). A held quest in another state gives 29.
@@ -114,9 +125,53 @@ pub fn of_tables(tables tables: table_store.Tables) -> List(Expected) {
       })
         |> dict.from_list,
     )
+  let gates = proxy_gate_types_of(tables:, spell_ids: dict.keys(effects))
   list.map(given, fn(item) {
-    expected_of(tables:, row: item.0, spell4_id: item.1, effects:)
+    expected_of(tables:, row: item.0, spell4_id: item.1, effects:, gates:)
   })
+}
+
+/// For each spell id named, the PrerequisiteType of each condition behind its Proxy rows' apply
+/// prerequisites, for a spell whose every Proxy row has one (the spells without such rows are
+/// not in the result).
+fn proxy_gate_types_of(
+  tables tables: table_store.Tables,
+  spell_ids spell_ids: List(Int),
+) -> dict.Dict(Int, List(Int)) {
+  let wanted = set.from_list(spell_ids)
+  let proxies =
+    list.filter(spell4_effects.all(tables), fn(effect) {
+      effect.effect_type == proxy_effect
+      && set.contains(wanted, effect.spell_id)
+    })
+  list.group(proxies, fn(effect) { effect.spell_id })
+  |> dict.to_list
+  |> list.filter_map(fn(spell) {
+    let gates =
+      list.map(spell.1, fn(effect) {
+        list.filter(
+          [
+            effect.prerequisite_id_caster_apply,
+            effect.prerequisite_id_target_apply,
+          ],
+          fn(id) { id != 0 },
+        )
+      })
+    case list.any(gates, list.is_empty) {
+      True -> Error(Nil)
+      False ->
+        Ok(#(
+          spell.0,
+          list.flat_map(list.flatten(gates), fn(id) {
+            case prerequisite.get(tables:, id: PrerequisiteId(id)) {
+              Ok(row) -> game_prerequisite.condition_types(row:)
+              Error(Nil) -> []
+            }
+          }),
+        ))
+    }
+  })
+  |> dict.from_list
 }
 
 fn expected_of(
@@ -124,6 +179,7 @@ fn expected_of(
   row row: item2.Item2,
   spell4_id spell4_id: Int,
   effects effects: dict.Dict(Int, List(Int)),
+  gates gates: dict.Dict(Int, List(Int)),
 ) -> Expected {
   let spell = spell4.get(tables:, id: Spell4Id(spell4_id))
   let #(kind, cast_group_id) = case spell {
@@ -172,6 +228,7 @@ fn expected_of(
     },
     cast_group_id:,
     effect_types: dict.get(effects, spell4_id) |> result.unwrap([]),
+    proxy_gate_types: option.from_result(dict.get(gates, spell4_id)),
     resource_gated: case spell {
       Ok(found) -> spell_expect.resource_gated(row: found)
       Error(Nil) -> False

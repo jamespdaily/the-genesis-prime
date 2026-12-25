@@ -8,6 +8,7 @@ import gleam/list
 import gleam/string
 import scripts/workflow/play_service/play_service_support.{Answer} as support
 import tools/owned_test
+import unitest
 
 const server = support.server_container
 
@@ -34,6 +35,7 @@ type Stop {
 
 pub fn stop_sh_with_the_hold_writes_it_before_it_looks_and_stops_the_server_with_the_sixty_second_wait_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let stop_call = ["podman stop --time 60 " <> server]
   let rows = [
     Stop(
@@ -127,6 +129,7 @@ pub fn stop_sh_with_the_hold_writes_it_before_it_looks_and_stops_the_server_with
 
 pub fn start_sh_releases_the_hold_and_starts_the_database_before_the_server_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   // A server container that exists: the database starts, is waited for, then the server starts.
   {
     use scene <- support.with_scene

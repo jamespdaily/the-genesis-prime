@@ -37,7 +37,7 @@ import genesis_prime/shared/spell/spell_plan.{
 import genesis_prime/shared/spell/spend
 import gleam/dict
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -98,6 +98,7 @@ pub fn an_interrupt_armor_row_aimed_at_the_caster_is_read_with_its_points_time_a
           takes_back: True,
           aim: AimsAtCaster,
         )),
+        factor: None,
       ),
     ]
     as "row 97340: +2 for 10000 ms from the go, dataBits01 1 takes the points back; the armor row is a x 1.0 + 2 change of property 44"

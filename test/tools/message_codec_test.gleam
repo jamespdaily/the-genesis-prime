@@ -12,7 +12,12 @@ import genesis_prime/data/message/ability_points.{AbilityPoints}
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/client_wrapper.{ClientWrapper}
 import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/create_character_carrier.{
+  CreateCharacterCarrier,
+}
 import genesis_prime/data/message/item_charges_changed.{ItemChargesChanged}
 import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/data/message/movement_kind_4
@@ -20,6 +25,7 @@ import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_timed_path
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/quest_log
+import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/reward_property_integer
 import genesis_prime/data/message/shared_item
@@ -37,13 +43,15 @@ import genesis_prime/data/message/unit_create_cast.{
 }
 import genesis_prime/data/message/unit_create_tail
 import genesis_prime/data/message/vendor_items
+import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/platform/socket/frame
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import qcheck
-import simplifile
+import support/committed_schema
 import support/database_support
 import support/fact_file
 import support/game_connection_support
@@ -75,16 +83,6 @@ fn committed() -> List(GeneratedFile) {
   })
 }
 
-fn the_schema() -> message_schema.Schema {
-  database_support.once("message_codec_test.schema", fn() {
-    let assert Ok(text) = simplifile.read(message_generator.schema_path)
-      as "the schema file reads"
-    let assert Ok(schema) = message_schema.parse(text)
-      as "the schema file is a schema"
-    schema
-  })
-}
-
 fn file_named(files: List(GeneratedFile), name: String) -> GeneratedFile {
   let assert Ok(file) =
     list.find(files, fn(file) { string.ends_with(file.path, "/" <> name) })
@@ -100,7 +98,14 @@ fn named_paths(schema: message_schema.Schema) -> List(String) {
     list.map(schema.messages, fn(message) { message.name }),
     list.map(schema.records, fn(record) { record.name }),
     list.map(schema.unions, fn(union) { union.name }),
-    ["client_message", "server_message"],
+    list.filter_map(schema.messages, fn(message) {
+      case message.route {
+        Some(route) -> Ok(route.feature <> "_asked")
+        None -> Error(Nil)
+      }
+    })
+      |> list.unique,
+    ["client_message", "server_message", "client_request", "client_route"],
   ])
   |> list.map(fn(name) { folder <> name <> ".gleam" })
 }
@@ -108,7 +113,7 @@ fn named_paths(schema: message_schema.Schema) -> List(String) {
 pub fn the_generated_file_set_equals_the_schemas_messages_without_a_literal_path_list_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("registry")
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let named = named_paths(schema)
   let generated_paths = list.map(generated(), fn(file) { file.path })
   let values_files =
@@ -153,6 +158,54 @@ pub fn the_generated_file_set_equals_the_schemas_messages_without_a_literal_path
     )
     == list.sort(generated_paths, string.compare)
     as "the generated files in the folder are the ones the schema generates"
+}
+
+pub fn every_client_message_with_a_whole_frame_field_gives_its_frame_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let framed =
+    committed_schema.read().messages
+    |> list.filter(fn(message) {
+      message.direction != message_schema.ServerToClient
+      && list.any(message.fields, fn(field) {
+        field.kind == message_schema.WholeFrame
+      })
+    })
+    |> list.map(fn(message) { message.name })
+  assert framed
+    == ["client_wrapper", "world_message", "create_character_carrier"]
+    as "the schema's `whole_frame` fields, each with its reader's address"
+  let frame = frame.must_encode(message_id: 0x00F2, body: <<>>)
+  list.each(
+    [
+      client_message.ClientWrapper(ClientWrapper(inner_frame: frame)),
+      client_message.WorldMessage(WorldMessage(send_kind: 3, inner_frame: frame)),
+      client_message.CreateCharacterCarrier(CreateCharacterCarrier(
+        inner_frame: frame,
+      )),
+    ],
+    fn(message) {
+      assert client_message.inner_frame(message) == Some(frame)
+        as { client_message.name(message) <> " gives the frame it carries" }
+    },
+  )
+  assert client_message.inner_frame(client_message.RealmSelectStart(
+      RealmSelectStart,
+    ))
+    == None
+    as "a message with no `whole_frame` field gives none"
+  // Each arm that gives a frame binds its message; the arm that gives none
+  // binds nothing.
+  let text = file_named(generated(), "client_message.gleam").text
+  let assert Ok(#(_, from)) = string.split_once(text, "\npub fn inner_frame(")
+    as "the client module has `inner_frame`"
+  let assert Ok(#(body, _)) = string.split_once(from, "\n}\n")
+    as "the function ends"
+  let chunks = string.split(body, "(message:)")
+  let given =
+    list.take(chunks, list.length(chunks) - 1)
+    |> list.filter_map(fn(chunk) { list.last(string.split(chunk, " ")) })
+  assert given == list.map(framed, message_schema.type_name)
+    as "no other message's arm gives a frame"
 }
 
 pub fn the_committed_codec_is_what_the_schema_generates_test() -> Nil {
@@ -251,7 +304,7 @@ pub fn every_refund_field_of_the_item_record_is_named_and_traced_test() -> Nil {
   assert file_named(committed(), "shared_item.gleam")
     == file_named(generated(), "shared_item.gleam")
     as "the committed item record codec is the generator's output"
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let assert Ok(record) =
     list.find(schema.records, fn(record) { record.name == "shared_item" })
     as "the schema holds the item record"
@@ -304,7 +357,7 @@ pub fn generated_codecs_are_current_and_every_path_field_is_named_test() -> Nil 
   ])
   // Every field of the four is traced by a record: none is open, and each is the one the client's
   // writer or reader gives, in its order.
-  let schema = the_schema()
+  let schema = committed_schema.read()
   list.each(
     [
       #(0x06B2, ["path", "pays_to_skip_cooldown"]),
@@ -354,7 +407,7 @@ fn assert_codecs_current_and_facts_named_with(
 ) -> Nil {
   assert message_generator.mismatches(generated(), committed()) == []
     as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m tools/generate_messages`"
-  let schema = the_schema()
+  let schema = committed_schema.read()
   list.each(expected, fn(expected) {
     let #(id, name, direction) = expected
     let label = name <> " (0x" <> int.to_base16(id) <> ")"
@@ -418,7 +471,7 @@ fn assert_field_names_facts(
 
 /// Checks that a record of the schema has its evidence key and each field's keys in the fact file.
 fn assert_record_names_facts(name name: String) -> Nil {
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let label = "record " <> name
   let assert Ok(record) =
     list.find(schema.records, fn(record) { record.name == name })
@@ -721,7 +774,7 @@ pub fn the_committed_message_modules_equal_the_generator_output_and_hold_each_sc
   use <- unitest.tag("gaps")
   assert message_generator.mismatches(generated(), committed()) == []
     as "regeneration of the real schema reproduces every committed module"
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let schema_gaps =
     list.append(
       list.map(schema.messages, fn(message) { #(message.name, message.gaps) }),

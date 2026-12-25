@@ -628,6 +628,14 @@ const untyped_references = [
     "quest_log.from_rows (a saved quest's objective slots: the progress it may hold and the placeholder it may name)",
   ),
   UntypedReference(
+    "PublicEventObjective",
+    [#("publicEventObjectiveTypeEnum", 0)],
+    [],
+    "objectId",
+    "TargetGroup",
+    "public_event.of_world (a type 0 objective's objectId is the TargetGroup whose kills it counts)",
+  ),
+  UntypedReference(
     "QuestObjective",
     [#("type", 8)],
     [],

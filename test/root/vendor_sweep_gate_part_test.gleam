@@ -2,7 +2,7 @@
 //// fresh database, holds every row to the client's words and prices, then the run to the
 //// committed baseline, and prints the table of the server's answers, the notes and the wall time
 //// it took, each line after `vendor_sweep ` for the check's summary to show. The part is skipped
-//// when GENESIS_NO_CLIENT=1, as `real-start` is (the `check` header).
+//// when GENESIS_NO_CLIENT=1, as `real-tables` is (the `check` header).
 
 import bots/spell_sweep
 import bots/vendor_sweep

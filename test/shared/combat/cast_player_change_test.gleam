@@ -21,7 +21,6 @@
 ////   of its own after the caster loses sight of the player.
 //// The ally is unit 40, in connection 2's stay 2; the caster is the default caster's unit 7.
 
-import connection/intent_support
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
@@ -35,7 +34,6 @@ import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
@@ -51,9 +49,7 @@ import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/sight/held_changes
-import genesis_prime/unit/sight/player_address.{
-  type PlayerAddress, PlayerAddress,
-}
+import genesis_prime/unit/sight/player_address.{PlayerAddress}
 import genesis_prime/unit/sight/player_state.{PlayerState}
 import gleam/bool
 import gleam/dict
@@ -66,16 +62,16 @@ import gleam/set
 import gleam/string
 import map/map_support
 import shared/quest/prerequisite_support
+import support/ally_press_support as ally_press
 import support/attacker_support
 import support/client_tables
-import support/player_state_support
 import support/spell_tables
 import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support as support
 import unitest
 
-const ally = 40
+const ally = ally_press.ally
 
 const bag_of_base_1 = 8
 
@@ -85,30 +81,11 @@ const absorb_id = 130_470
 
 const modifier_id = 130_474
 
-fn address() -> PlayerAddress {
-  PlayerAddress(address: map_support.address(number: 2), unit_id: ally)
-}
-
-/// The Novice Esper, who holds 1000 Focus (Phantasmal Armor's cost) and sees these players.
-fn esper_seeing(players players: List(Int)) -> Caster {
-  cast_state.Caster(
-    ..support.caster(),
-    resources: support.holding_focus(class_id: 3, focus: 1000.0),
-    stats: attacker_support.novice(),
-    other_players: player_state_support.in_range_of_the_caster(units: players),
-    players_in_sight: dict.from_list(
-      list.map(players, fn(unit_id) {
-        #(unit_id, PlayerAddress(..address(), unit_id:))
-      }),
-    ),
-  )
-}
-
 /// The Esper as `esper_seeing` has it, in a group with each of the players, so that a spell
 /// that needs its target in the caster's group (`press_target.group_refusal`: a child a Proxy
 /// starts on an ally has the bit) is not refused when it is pressed at one.
 fn esper_grouped_with(players players: List(Int)) -> Caster {
-  let caster = esper_seeing(players:)
+  let caster = ally_press.esper_seeing(players:)
   cast_state.Caster(
     ..caster,
     group_id: 1,
@@ -118,43 +95,8 @@ fn esper_grouped_with(players players: List(Int)) -> Caster {
   )
 }
 
-/// What each unit is to the caster: the ally a player, any other unit unseen.
-fn picture(unit_id: Int) -> activate.Target {
-  case unit_id == ally {
-    True -> activate.AnotherPlayer
-    False -> activate.Unseen
-  }
-}
-
 fn plans_of(spell spell: Spell) -> Plans {
   support.with_spells(plans: support.plans(), spells: [spell])
-}
-
-/// A 0x9a at the unit `target` of the ability in bag slot `bag` of `plans`, taken by the rule.
-fn pressed_at_in(
-  plans plans: Plans,
-  bag bag: Int,
-  target target: Int,
-  state state: State,
-  caster caster: Caster,
-  at ms: Int,
-) -> #(State, List(Effect)) {
-  let assert Ok(taken) =
-    cast.take(
-      cast: state,
-      asked: intent_support.pressed(body: support.press_body(
-        client_cast_id: 9,
-        bag_index: bag,
-        target:,
-        press: 1,
-      )),
-      caster:,
-      plans:,
-      target_of: picture,
-      now: support.at(ms:),
-    )
-    as "the press in sight is taken"
-  taken
 }
 
 /// The press at the unit `target` and its go of the ability in bag slot `bag` of `plans`,
@@ -172,7 +114,14 @@ fn pressed_at_and_gone_in(
   at ms: Int,
 ) -> #(State, List(Effect), List(Effect)) {
   let #(state, pressed) =
-    pressed_at_in(plans:, bag:, target:, state:, caster: at_press, at: ms)
+    ally_press.pressed_at_in(
+      plans:,
+      bag:,
+      target:,
+      state:,
+      caster: at_press,
+      at: ms,
+    )
   let #(state, went) =
     support.answered_each(
       caster: at_go,
@@ -294,7 +243,7 @@ fn pool_starts(
   go_ms go_ms: Int,
 ) -> Effect {
   cast_state.OtherPlayerChangeStarts(
-    address: address(),
+    address: ally_press.address(),
     source: source_of(cast_id:, effect_id: absorb_id),
     change: player_change.Applies(player_change.Absorb(amount: 139, mask: 7)),
     sight:,
@@ -316,7 +265,7 @@ fn armor_starts(
     ).change
     as "row 130474 is a StruckChange"
   cast_state.OtherPlayerChangeStarts(
-    address: address(),
+    address: ally_press.address(),
     source: source_of(cast_id:, effect_id: modifier_id),
     change: player_change.Applies(player_change.Property(modifier:)),
     sight:,
@@ -375,7 +324,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     Go(
       why: "Phantasmal Armor tier 9 at the ally in sight: both rows are listed on the ally and each told in the plan's row order, the pool of 139 and the modifier, kept when unseen because the spell holds propertyFlags 0x100",
       spell: support.armor_spell(rows: support.armor_rows()),
-      at_go: esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       listed: [absorb_id, modifier_id],
       told: both,
@@ -384,7 +333,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     Go(
       why: "the ally out of the caster's sight at the go: nothing is listed on it, nothing is told, and a debug line names each row",
       spell: support.armor_spell(rows: support.armor_rows()),
-      at_go: esper_seeing(players: []),
+      at_go: ally_press.esper_seeing(players: []),
       rolls: [],
       listed: [],
       told: fn(_) { [] },
@@ -401,7 +350,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
         ..support.armor_spell(rows: support.armor_rows()),
         outlives_caster: False,
       ),
-      at_go: esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       listed: [absorb_id, modifier_id],
       told: fn(id) {
@@ -415,7 +364,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     Go(
       why: "a row behind a caster apply prerequisite whose roll fails (4585: type 37, at most 50, roll 80) is not listed and not told",
       spell: gated(spell_plan.GatedOnCaster(gates: [chance_gate()])),
-      at_go: esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [80],
       listed: [modifier_id],
       told: modifier_only,
@@ -424,7 +373,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     Go(
       why: "the same gate with a roll of 30 passes: the row is listed and told",
       spell: gated(spell_plan.GatedOnCaster(gates: [chance_gate()])),
-      at_go: esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [30],
       listed: [absorb_id, modifier_id],
       told: both,
@@ -433,7 +382,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     Go(
       why: "a row behind a target apply prerequisite whose roll fails is decided once at the go, for the ally: not listed, not told",
       spell: gated(spell_plan.GatedOnTarget(prerequisite: chance_gate())),
-      at_go: esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [80],
       listed: [modifier_id],
       told: modifier_only,
@@ -446,7 +395,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
           prerequisite: prerequisite_support.unread_row(),
         ),
       ),
-      at_go: esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       listed: [modifier_id],
       told: modifier_only,
@@ -463,7 +412,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
           ),
         )
       }),
-      at_go: esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       listed: [modifier_id],
       told: modifier_only,
@@ -475,7 +424,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
       pressed_and_gone(
         spell: row.spell,
         state: cast_state.new(),
-        at_press: esper_seeing(players: [ally]),
+        at_press: ally_press.esper_seeing(players: [ally]),
         at_go: row.at_go,
         rolls: row.rolls,
         at: 1000,
@@ -505,8 +454,8 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     pressed_and_gone(
       spell: support.armor_spell(rows: support.armor_rows()),
       state: cast_state.new(),
-      at_press: esper_seeing(players: [ally]),
-      at_go: esper_seeing(players: [ally]),
+      at_press: ally_press.esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       at: 1000,
     )
@@ -516,7 +465,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
   let id = support.pressed_id(effects: pressed)
   let #(_, fired) =
     support.run_timers_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: list.append(pressed, went),
       from_ms: 1000,
@@ -546,15 +495,15 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     pressed_and_gone(
       spell: two_gos,
       state: cast_state.new(),
-      at_press: esper_seeing(players: [ally]),
-      at_go: esper_seeing(players: [ally]),
+      at_press: ally_press.esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       at: 1000,
     )
   let id = support.pressed_id(effects: pressed)
   let #(_, fired) =
     support.run_timers_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: list.append(pressed, went),
       from_ms: 1000,
@@ -570,7 +519,7 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
       #(2000, [armor_starts(cast_id: id, sight: kept, go_ms: 2000)]),
       #(12_000, [
         cast_state.OtherPlayerChangeEnds(
-          address: address(),
+          address: ally_press.address(),
           source: source_of(cast_id: id, effect_id: modifier_id),
         ),
       ]),
@@ -585,8 +534,8 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
       plans: plans_of(spell: tier_one),
       bag: bag_of_base_3,
       state: cast_state.new(),
-      at_press: esper_seeing(players: [ally]),
-      at_go: esper_seeing(players: [ally]),
+      at_press: ally_press.esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       at: 1000,
     )
@@ -623,8 +572,8 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     pressed_and_gone(
       spell: support.armor_spell(rows: support.armor_rows()),
       state: cast_state.new(),
-      at_press: esper_seeing(players: [ally]),
-      at_go: esper_seeing(players: [ally]),
+      at_press: ally_press.esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       at: 1000,
     )
@@ -664,7 +613,10 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     as "tier 1: its one change is told and then one went, after it"
   assert wents_of(effects: one_went, cast_id: one_id)
     == [
-      cast_state.OtherPlayerCastWent(address: address(), cast_id: one_id),
+      cast_state.OtherPlayerCastWent(
+        address: ally_press.address(),
+        cast_id: one_id,
+      ),
     ]
     as "the went names the ally's address and the cast"
   let #(nine_id, nine_went) =
@@ -685,7 +637,10 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     )
   assert wents_of(effects: timed_went, cast_id: timed_id)
     == [
-      cast_state.OtherPlayerCastWent(address: address(), cast_id: timed_id),
+      cast_state.OtherPlayerCastWent(
+        address: ally_press.address(),
+        cast_id: timed_id,
+      ),
     ]
     as "a cast with a cast time tells its one went at its go"
   let #(_, _, at_oneself) =
@@ -694,8 +649,8 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
       bag: bag_of_base_3,
       target: 7,
       state: cast_state.new(),
-      at_press: esper_seeing(players: [ally]),
-      at_go: esper_seeing(players: [ally]),
+      at_press: ally_press.esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: [ally]),
       rolls: [],
       at: 1000,
     )
@@ -705,8 +660,8 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
     pressed_and_gone(
       spell: as_base_3(spell4_id: 32_823),
       state: cast_state.new(),
-      at_press: esper_seeing(players: [ally]),
-      at_go: esper_seeing(players: []),
+      at_press: ally_press.esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: []),
       rolls: [],
       at: 1000,
     )
@@ -717,17 +672,17 @@ pub fn a_go_tells_the_absorb_and_the_modifier_of_a_press_on_a_player_in_sight_an
 /// The press of `spell` at the ally and its go: the pressed cast's id and the go's effects.
 fn pressed_at_the_ally_and_gone(spell spell: Spell) -> #(Int, List(Effect)) {
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell:),
       bag: bag_of_base_3,
       target: ally,
       state: cast_state.new(),
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       at: 1000,
     )
   let #(state, went) =
     support.answered_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: pressed,
       at: 1000,
@@ -740,7 +695,7 @@ fn pressed_at_the_ally_and_gone(spell spell: Spell) -> #(Int, List(Effect)) {
     True -> {
       let #(_, steps) =
         support.run_timers_each(
-          caster: esper_seeing(players: [ally]),
+          caster: ally_press.esper_seeing(players: [ally]),
           state:,
           effects: list.append(pressed, went),
           from_ms: 1000,
@@ -803,7 +758,7 @@ fn fired_in_order(
     let #(state, done) = so_far
     let #(state, more) =
       support.fired_raw_as(
-        caster: esper_seeing(players: seeing),
+        caster: ally_press.esper_seeing(players: seeing),
         state:,
         timer:,
         at: ms,
@@ -816,11 +771,11 @@ fn fired_in_order(
 fn ends_of(cast_id cast_id: Int) -> List(Effect) {
   [
     cast_state.OtherPlayerChangeEnds(
-      address: address(),
+      address: ally_press.address(),
       source: source_of(cast_id:, effect_id: absorb_id),
     ),
     cast_state.OtherPlayerChangeEnds(
-      address: address(),
+      address: ally_press.address(),
       source: source_of(cast_id:, effect_id: modifier_id),
     ),
   ]
@@ -880,7 +835,7 @@ fn armor_and_its_removal(spell spell: Spell) -> Plans {
 
 pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_its_node_test() -> Nil {
   use <- owned_test.run(5000)
-  let seen = esper_seeing(players: [ally])
+  let seen = ally_press.esper_seeing(players: [ally])
   let fighting = cast_state.Caster(..seen, in_combat: True)
   let unkept =
     Spell(
@@ -1086,6 +1041,7 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
           cast: state,
           caster: cast_state.Caster(..fighting, in_combat: False),
           now: support.at(ms: 1100),
+          place_of: fn(_) { Error(Nil) },
         )
       },
       finishes: True,
@@ -1108,6 +1064,7 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
           cast: state,
           caster: cast_state.Caster(..fighting, in_combat: False),
           now: support.at(ms: 1100),
+          place_of: fn(_) { Error(Nil) },
         )
       },
       finishes: True,
@@ -1160,7 +1117,7 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
   // and each ally's change ends once by each path that ends its cast's node. A change of a spell
   // that holds propertyFlags 0x100 (Barrier's 0x2100) is kept when the ally leaves the caster's
   // sight and ends by its timer.
-  let both_see = esper_seeing(players: [ally, second_ally])
+  let both_see = ally_press.esper_seeing(players: [ally, second_ally])
   let kept = barrier_shaped(outlives_caster: True)
   let area_ends = fn(units) {
     fn(cast_id) {
@@ -1307,7 +1264,7 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
     fn(cast_id) {
       list.map(units, fn(unit_id) {
         cast_state.OtherPlayerChangeEnds(
-          address: PlayerAddress(..address(), unit_id:),
+          address: PlayerAddress(..ally_press.address(), unit_id:),
           source: source_of(cast_id:, effect_id: salve_allies_row),
         )
       })
@@ -1393,7 +1350,7 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
       why: "a Proc row on the allies, a type 80 removal of the cast's node on one ally ends that ally's row, writes the 0x811 and cancels its end timer; the other ally's row stays",
       spell: salve,
       run: fn(state, _) {
-        let both_see = esper_seeing(players: [ally, second_ally])
+        let both_see = ally_press.esper_seeing(players: [ally, second_ally])
         let #(state, _, removal) =
           pressed_and_gone_in(
             plans: armor_and_its_removal(spell: salve),
@@ -1436,9 +1393,9 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
 /// each ally its change, the path tells each end once, writes the cast's 0x7fe or not, writes the
 /// 0x811 of the allies it removes, and the caster's leaving afterwards ends what is left.
 fn area_path_ends_once(path path: AreaPath) -> Nil {
-  let both_see = esper_seeing(players: [ally, second_ally])
+  let both_see = ally_press.esper_seeing(players: [ally, second_ally])
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell: path.spell),
       bag: bag_of_base_3,
       target: 7,
@@ -1492,7 +1449,7 @@ fn area_path_ends_once(path path: AreaPath) -> Nil {
 pub fn a_re_press_of_the_same_caster_before_the_kept_buff_ends_replaces_the_held_change_test() -> Nil {
   use <- owned_test.run(5000)
   let spell = support.armor_spell(rows: support.armor_rows())
-  let seen = esper_seeing(players: [ally])
+  let seen = ally_press.esper_seeing(players: [ally])
   let kept = player_change.KeptWhenUnseen
   let #(state, pressed, _) =
     pressed_and_gone(
@@ -1625,14 +1582,14 @@ fn pressed_and_run(
       bag: bag_of_base_3,
       target: row.target,
       state: cast_state.new(),
-      at_press: esper_seeing(players: [ally]),
-      at_go: esper_seeing(players: row.sees_at_go),
+      at_press: ally_press.esper_seeing(players: [ally]),
+      at_go: ally_press.esper_seeing(players: row.sees_at_go),
       rolls: row.rolls,
       at: 1000,
     )
   let #(state, steps) =
     support.run_timers_each(
-      caster: esper_seeing(players: row.sees_later),
+      caster: ally_press.esper_seeing(players: row.sees_later),
       state:,
       effects: list.append(pressed, went),
       from_ms: 1000,
@@ -1907,17 +1864,17 @@ pub fn a_proxy_aimed_at_the_primary_target_starts_its_child_on_the_player_the_pr
     as "Interrupt Armor row 199192 lasts 5000 ms from the child's go"
   // The child is a cast of its own: its went carries its own cast id, not the pressed cast's.
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell: armor),
       bag: bag_of_base_3,
       target: ally,
       state: cast_state.new(),
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       at: 1000,
     )
   let #(_, went) =
     support.answered_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: pressed,
       at: 1000,
@@ -1931,12 +1888,18 @@ pub fn a_proxy_aimed_at_the_primary_target_starts_its_child_on_the_player_the_pr
     as "the child tells its row and then its own went"
   assert wents_of(effects: went, cast_id: child_id)
     == [
-      cast_state.OtherPlayerCastWent(address: address(), cast_id: child_id),
+      cast_state.OtherPlayerCastWent(
+        address: ally_press.address(),
+        cast_id: child_id,
+      ),
     ]
     as "the child's went names its own cast"
   assert wents_of(effects: went, cast_id: pressed_id)
     == [
-      cast_state.OtherPlayerCastWent(address: address(), cast_id: pressed_id),
+      cast_state.OtherPlayerCastWent(
+        address: ally_press.address(),
+        cast_id: pressed_id,
+      ),
     ]
     as "and the pressed cast's own went names its own cast: the two differ"
   // A press whose Proxy starts a child on each of two allies in sight (Runes of Protection,
@@ -1946,17 +1909,17 @@ pub fn a_proxy_aimed_at_the_primary_target_starts_its_child_on_the_player_the_pr
   let other_ally = 41
   let runes = as_base_3(spell4_id: 39_092)
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell: runes),
       bag: bag_of_base_3,
       target: 7,
       state: cast_state.new(),
-      caster: esper_seeing(players: [ally, other_ally]),
+      caster: ally_press.esper_seeing(players: [ally, other_ally]),
       at: 1000,
     )
   let #(_, went) =
     support.answered_each(
-      caster: esper_seeing(players: [ally, other_ally]),
+      caster: ally_press.esper_seeing(players: [ally, other_ally]),
       state:,
       effects: pressed,
       at: 1000,
@@ -1989,7 +1952,7 @@ pub fn a_proxy_aimed_at_the_primary_target_starts_its_child_on_the_player_the_pr
   assert list.length(child_ids) == 2
     as "one child of Runes of Protection for each ally tells its ally"
   let assert [first_child, second_child] = child_ids
-  let on = fn(unit_id) { PlayerAddress(..address(), unit_id:) }
+  let on = fn(unit_id) { PlayerAddress(..ally_press.address(), unit_id:) }
   assert trail(effects: went, cast_id: first_child) == ["starts 206315", "went"]
     as "each child tells its absorb and then its own went"
   assert trail(effects: went, cast_id: second_child)
@@ -2138,8 +2101,8 @@ pub fn a_row_of_a_child_started_on_a_player_lands_on_that_player_and_none_of_it_
         bag: bag_of_base_3,
         target: row.target,
         state: cast_state.new(),
-        at_press: esper_seeing(players: [ally]),
-        at_go: esper_seeing(players: [ally]),
+        at_press: ally_press.esper_seeing(players: [ally]),
+        at_go: ally_press.esper_seeing(players: [ally]),
         rolls: [],
         at: 1000,
       )
@@ -2268,7 +2231,7 @@ type ChildPath {
 
 pub fn the_end_of_the_interrupt_armor_a_child_told_to_the_ally_is_told_once_by_each_path_that_ends_its_node_test() -> Nil {
   use <- owned_test.run(10_000)
-  let seen = esper_seeing(players: [ally])
+  let seen = ally_press.esper_seeing(players: [ally])
   // The press of the removal waits out the armor's global cooldown (Spell4 32823: 1250 ms).
   // The child's row 199192 lasts 5000 ms and the parent's absorb 62024 lasts 10 000 ms
   // (`table_rows -- Spell4Effects 199192 62024`), each a cast of its own with its own node on
@@ -2367,7 +2330,7 @@ pub fn the_end_of_the_interrupt_armor_a_child_told_to_the_ally_is_told_once_by_e
 
 pub fn at_a_stack_cap_of_two_a_kept_cast_and_a_cast_with_a_node_count_together_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The stack rule is the server's (`lasting.stack_pushed_off`): the casts of one stack
+  // The stack rule is the server's (`lasting.own_pushed_off`, over `lasting.stack_verdict`): the casts of one stack
   // group on a unit beyond the cap less one are pushed off, oldest first. A change kept after
   // the caster lost sight of the player is held by no node, and a cast with a node holds one:
   // both are casts on the player, so with a cap of 2 the third press pushes the oldest off,
@@ -2375,9 +2338,14 @@ pub fn at_a_stack_cap_of_two_a_kept_cast_and_a_cast_with_a_node_count_together_t
   let spell =
     Spell(
       ..support.armor_spell(rows: support.armor_rows()),
-      stack: lasting.Stack(group_id: 387, cap: 2),
+      stack: lasting.Stack(
+        group_id: 387,
+        cap: 2,
+        kind: lasting.PerCaster,
+        priority: 100,
+      ),
     )
-  let seen = esper_seeing(players: [ally])
+  let seen = ally_press.esper_seeing(players: [ally])
   let #(state, pressed, _) =
     pressed_and_gone(
       spell:,
@@ -2441,6 +2409,91 @@ pub fn at_a_stack_cap_of_two_a_kept_cast_and_a_cast_with_a_node_count_together_t
     as "the third press pushes off the oldest cast on the ally, the kept one, and only that one: the second keeps its node and its changes"
 }
 
+pub fn a_casters_own_player_target_casts_take_a_refused_verdict_as_lands_as_a_guess_until_the_player_step_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A node on a player is pushed off by the verdict of the caster's own casts of the group
+  // (`lasting.stack_verdict`, every cast the caster's); a `Refused` verdict, which only the
+  // creature's ledger shows to the caster, lands the node here and pushes nothing off: a
+  // guess of this server (the `pushed_by` doc) until the player step.
+  let held_by = fn(priority) {
+    fn(base_spell: Spell, spell4_id: Int, base: Int, cap: Int) {
+      Spell(
+        ..base_spell,
+        spell4_id: Spell4Id(spell4_id),
+        spell4_base_id: Spell4BaseId(base),
+        stack: lasting.Stack(
+          group_id: 387,
+          cap:,
+          kind: lasting.PerCaster,
+          priority:,
+        ),
+      )
+    }
+  }
+  list.each(
+    [
+      #("a cast under the cap lands and pushes nothing", 2, 100, 100, False),
+      #("an equal priority at the cap replaces the first", 1, 100, 100, True),
+      #("a stronger cast at the cap replaces the first", 1, 100, 200, True),
+      #(
+        "a weaker cast at the cap is a Refused verdict, taken as Lands: its node is made and nothing is pushed off",
+        1,
+        200,
+        100,
+        False,
+      ),
+    ],
+    fn(row) {
+      let #(why, cap, first_priority, second_priority, pushes) = row
+      let armor = support.armor_spell(rows: support.armor_rows())
+      let first = held_by(first_priority)(armor, 54_806, 3, cap)
+      let second = held_by(second_priority)(armor, 54_807, 2, cap)
+      let plans =
+        support.with_spells(plans: support.plans(), spells: [first, second])
+      let seen = ally_press.esper_seeing(players: [ally])
+      let #(state, pressed, _) =
+        pressed_and_gone_in(
+          plans:,
+          bag: bag_of_base_3,
+          state: cast_state.new(),
+          at_press: seen,
+          at_go: seen,
+          rolls: [],
+          at: 1000,
+        )
+      let first_id = support.pressed_id(effects: pressed)
+      let #(_, pressed, went) =
+        pressed_and_gone_in(
+          plans:,
+          bag: 10,
+          state:,
+          at_press: seen,
+          at_go: seen,
+          rolls: [],
+          at: 2000,
+        )
+      let second_id = support.pressed_id(effects: pressed)
+      assert list.any(told(effects: went), fn(change) {
+          case change {
+            cast_state.OtherPlayerChangeEnds(source:, ..) ->
+              source.cast_id == first_id
+            _ -> False
+          }
+        })
+        == pushes
+        as why
+      assert list.any(told(effects: went), fn(change) {
+        case change {
+          cast_state.OtherPlayerChangeStarts(source:, ..) ->
+            source.cast_id == second_id
+          _ -> False
+        }
+      })
+        as { why <> ": the second cast's node is made" }
+    },
+  )
+}
+
 // ---- a periodic Proxy aimed at the primary target ----
 
 /// The ally's answer to a heal tick of Bolster's row 123122: a heal of 10, all of it health.
@@ -2452,6 +2505,7 @@ fn ally_healed() -> cast_state.Struck {
         effect_id: Spell4EffectsId(123_122),
         vital: effect_kind.Health,
         split: heal_parts.Split(amount: 10, shield: 0, health: 10, overheal: 0),
+        critical: False,
       ),
     ]),
     descriptions: [],
@@ -2524,7 +2578,7 @@ fn effects_at(run run: Run, ms ms: Int) -> List(Effect) {
 /// The caster of the course who sees these players and holds this Support Rating.
 fn esper_rated(rating rating: Float, seeing seeing: List(Int)) -> Caster {
   cast_state.Caster(
-    ..esper_seeing(players: seeing),
+    ..ally_press.esper_seeing(players: seeing),
     stats: damage.Attacker(..attacker_support.novice(), support_rating: rating),
   )
 }
@@ -2560,7 +2614,13 @@ fn run_of(course course: Course) -> Run {
   let step = fn(_, state, due, timer) {
     let caster = course.caster_at(due)
     let #(state, raw) =
-      cast.timer_fired(cast: state, timer:, caster:, now: support.at(ms: due))
+      cast.timer_fired(
+        cast: state,
+        timer:,
+        caster:,
+        now: support.at(ms: due),
+        heal_rolls: [],
+      )
     let #(state, answered) =
       support.answered_each(
         caster:,
@@ -2780,7 +2840,7 @@ pub fn a_periodic_proxy_aimed_at_the_primary_target_ticks_on_the_player_the_pres
   // (`cast.target_node_end`), so a 0x811 first would add nothing (`opcode.0x811`).
   let go = 1000
   let tick = fn(k) { go + 1000 * k }
-  let seeing_ally = fn(_) { esper_seeing(players: [ally]) }
+  let seeing_ally = fn(_) { ally_press.esper_seeing(players: [ally]) }
   let plans = plans_of(spell: bolster())
   let press_at = fn(target, ms) {
     pressing(
@@ -2890,7 +2950,7 @@ pub fn a_periodic_proxy_aimed_at_the_primary_target_ticks_on_the_player_the_pres
       caster_at: fn(ms) {
         case ms >= tick(2) {
           True -> esper_rated(rating: 400.0, seeing: [ally])
-          False -> esper_seeing(players: [ally])
+          False -> ally_press.esper_seeing(players: [ally])
         }
       },
     ),
@@ -2995,8 +3055,8 @@ pub fn a_periodic_proxy_aimed_at_the_primary_target_ticks_on_the_player_the_pres
       ),
       caster_at: fn(ms) {
         case ms == tick(3) {
-          True -> esper_seeing(players: [])
-          False -> esper_seeing(players: [ally])
+          True -> ally_press.esper_seeing(players: [])
+          False -> ally_press.esper_seeing(players: [ally])
         }
       },
     ),
@@ -3119,7 +3179,7 @@ fn changes_the_plan_would_land_on_the_ally(spell spell: Spell) -> List(Int) {
           && gate.modifier_applies(
             row: modifier,
             unit_id: ally,
-            caster: esper_seeing(players: [ally]),
+            caster: ally_press.esper_seeing(players: [ally]),
             struck: [],
             press_target: Some(ally),
             aura_ends_ms: spell_plan.aura_ends_ms(spell:, started_ms: 1000),
@@ -3222,7 +3282,7 @@ fn plan_lands_a_change_on_another_player(spell spell: Spell) -> Bool {
           && gate.modifier_applies(
             row: modifier,
             unit_id: ally,
-            caster: esper_seeing(players: [ally]),
+            caster: ally_press.esper_seeing(players: [ally]),
             struck: [ally_selected(unit_id: ally)],
             press_target: None,
             aura_ends_ms: spell_plan.aura_ends_ms(spell:, started_ms: 1000),
@@ -3608,17 +3668,17 @@ pub fn a_proxy_at_the_area_starts_one_child_on_each_ally_the_round_hit_naming_th
   list.each(rows, fn(row) {
     let parent = parent_of(proxy: row.proxy)
     let #(state, pressed) =
-      pressed_at_in(
+      ally_press.pressed_at_in(
         plans: plans_of(spell: parent),
         bag: bag_of_base_3,
         target: 7,
         state: cast_state.new(),
-        caster: esper_seeing(players: [ally, other_ally]),
+        caster: ally_press.esper_seeing(players: [ally, other_ally]),
         at: 1000,
       )
     let #(state, went) =
       support.answered_each(
-        caster: esper_seeing(players: row.sees_at_go),
+        caster: ally_press.esper_seeing(players: row.sees_at_go),
         state:,
         effects: pressed,
         at: 1000,
@@ -3633,7 +3693,7 @@ pub fn a_proxy_at_the_area_starts_one_child_on_each_ally_the_round_hit_naming_th
       )
     let #(_, steps) =
       support.run_timers_each(
-        caster: esper_seeing(players: row.sees_later),
+        caster: ally_press.esper_seeing(players: row.sees_later),
         state:,
         effects: list.append(pressed, went),
         from_ms: 1000,
@@ -3714,7 +3774,7 @@ fn barrier_change_of(
     support.armor_modifier_row(id: barrier_row, aim: spell_plan.AimsAtArea).change
     as "row 130474 is a StruckChange"
   cast_state.OtherPlayerChangeStarts(
-    address: PlayerAddress(..address(), unit_id:),
+    address: PlayerAddress(..ally_press.address(), unit_id:),
     source: source_of(cast_id:, effect_id: barrier_row),
     change: player_change.Applies(player_change.Property(modifier:)),
     sight:,
@@ -3729,7 +3789,7 @@ fn barrier_change_of(
 
 fn barrier_change_ends(unit_id unit_id: Int, cast_id cast_id: Int) -> Effect {
   cast_state.OtherPlayerChangeEnds(
-    address: PlayerAddress(..address(), unit_id:),
+    address: PlayerAddress(..ally_press.address(), unit_id:),
     source: source_of(cast_id:, effect_id: barrier_row),
   )
 }
@@ -3796,17 +3856,17 @@ pub fn a_go_tells_a_row_aimed_at_the_area_to_each_ally_the_round_hit_lists_it_an
     }
     let spell = barrier_shaped(outlives_caster: row.outlives_caster)
     let #(state, pressed) =
-      pressed_at_in(
+      ally_press.pressed_at_in(
         plans: plans_of(spell:),
         bag: bag_of_base_3,
         target: 7,
         state: cast_state.new(),
-        caster: esper_seeing(players: [ally, second_ally]),
+        caster: ally_press.esper_seeing(players: [ally, second_ally]),
         at: 1000,
       )
     let #(_, went) =
       support.answered_each(
-        caster: esper_seeing(players: row.sees_at_go),
+        caster: ally_press.esper_seeing(players: row.sees_at_go),
         state:,
         effects: pressed,
         at: 1000,
@@ -3847,17 +3907,17 @@ pub fn a_go_tells_a_row_aimed_at_the_area_to_each_ally_the_round_hit_lists_it_an
   // the caster no longer sees the ally.
   let unkept = barrier_shaped(outlives_caster: False)
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell: unkept),
       bag: bag_of_base_3,
       target: 7,
       state: cast_state.new(),
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       at: 1000,
     )
   let #(_, went) =
     support.answered_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: pressed,
       at: 1000,
@@ -3880,18 +3940,18 @@ pub fn a_go_tells_a_row_aimed_at_the_area_to_each_ally_the_round_hit_lists_it_an
   // ally ends at the same time and tells nothing more.
   let spell = barrier_shaped(outlives_caster: True)
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell:),
       bag: bag_of_base_3,
       target: 7,
       state: cast_state.new(),
-      caster: esper_seeing(players: [ally, second_ally]),
+      caster: ally_press.esper_seeing(players: [ally, second_ally]),
       at: 1000,
     )
   let hit = [ally_selected(unit_id: second_ally), ally_selected(unit_id: ally)]
   let #(state, went) =
     support.answered_each(
-      caster: esper_seeing(players: [ally, second_ally]),
+      caster: ally_press.esper_seeing(players: [ally, second_ally]),
       state:,
       effects: pressed,
       at: 1000,
@@ -3904,7 +3964,7 @@ pub fn a_go_tells_a_row_aimed_at_the_area_to_each_ally_the_round_hit_lists_it_an
     as "one end timer for each ally"
   let #(_, fired) =
     support.run_timers_each(
-      caster: esper_seeing(players: [ally, second_ally]),
+      caster: ally_press.esper_seeing(players: [ally, second_ally]),
       state:,
       effects: list.append(pressed, went),
       from_ms: 1000,
@@ -3926,17 +3986,17 @@ pub fn a_go_tells_a_row_aimed_at_the_area_to_each_ally_the_round_hit_lists_it_an
   // end of each ally is at the second go plus 5000 ms.
   let two_gos = Spell(..spell, phase_delays_ms: [0, 1000])
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell: two_gos),
       bag: bag_of_base_3,
       target: 7,
       state: cast_state.new(),
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       at: 1000,
     )
   let #(state, went) =
     support.answered_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: pressed,
       at: 1000,
@@ -3947,7 +4007,7 @@ pub fn a_go_tells_a_row_aimed_at_the_area_to_each_ally_the_round_hit_lists_it_an
   let id = support.pressed_id(effects: pressed)
   let #(_, fired) =
     support.run_timers_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: list.append(pressed, went),
       from_ms: 1000,
@@ -4024,7 +4084,7 @@ fn auger_change_of(
     support.armor_modifier_row(id: auger_row, aim: spell_plan.AimsAtArea).change
     as "row 217926 is read as a StruckChange"
   cast_state.OtherPlayerChangeStarts(
-    address: address(),
+    address: ally_press.address(),
     source: source_of(cast_id:, effect_id: auger_row),
     change: player_change.Applies(player_change.Property(modifier:)),
     sight:,
@@ -4039,7 +4099,7 @@ fn auger_change_of(
 
 fn auger_change_ends(cast_id cast_id: Int) -> Effect {
   cast_state.OtherPlayerChangeEnds(
-    address: address(),
+    address: ally_press.address(),
     source: source_of(cast_id:, effect_id: auger_row),
   )
 }
@@ -4050,9 +4110,9 @@ fn auger_run_until(
   spell spell: Spell,
   until_ms until_ms: Int,
 ) -> #(State, Int, List(#(Int, List(Effect)))) {
-  let seen = esper_seeing(players: [ally])
+  let seen = ally_press.esper_seeing(players: [ally])
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell:),
       bag: bag_of_base_3,
       target: 7,
@@ -4304,7 +4364,7 @@ fn watch_starts(
   go_ms go_ms: Int,
 ) -> Effect {
   cast_state.OtherPlayerChangeStarts(
-    address: PlayerAddress(..address(), unit_id:),
+    address: PlayerAddress(..ally_press.address(), unit_id:),
     source: source_of(cast_id:, effect_id:),
     change: player_change.Awaits(trigger: spell_plan.TakesDamage),
     sight: player_change.KeptWhenUnseen,
@@ -4339,17 +4399,17 @@ fn pressed_with_round(
   sees_at_go sees_at_go: List(Int),
 ) -> #(State, List(Effect), List(Effect)) {
   let #(state, pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell:),
       bag: bag_of_base_3,
       target:,
       state: cast_state.new(),
-      caster: esper_seeing(players: [ally, second_ally]),
+      caster: ally_press.esper_seeing(players: [ally, second_ally]),
       at: 1000,
     )
   let #(state, went) =
     support.answered_each(
-      caster: esper_seeing(players: sees_at_go),
+      caster: ally_press.esper_seeing(players: sees_at_go),
       state:,
       effects: pressed,
       at: 1000,
@@ -4499,7 +4559,7 @@ pub fn a_go_tells_a_proc_row_to_each_ally_it_holds_it_on_lists_it_and_sends_one_
   let #(blown, raised) =
     cast.blow_taken(
       cast: state,
-      caster: esper_seeing(players: [ally, second_ally]),
+      caster: ally_press.esper_seeing(players: [ally, second_ally]),
       now: support.at(ms: 2000),
       blow: cast_proc.BlowLanded(
         striker: 31,
@@ -4519,7 +4579,7 @@ pub fn a_go_tells_a_proc_row_to_each_ally_it_holds_it_on_lists_it_and_sends_one_
   let #(_, fired) =
     support.then_procs_drawn(
       step: #(blown, raised),
-      caster: esper_seeing(players: [ally, second_ally]),
+      caster: ally_press.esper_seeing(players: [ally, second_ally]),
       at: 2000,
       draws: [0, 0, 0],
       rolls: [],
@@ -4606,7 +4666,7 @@ pub fn the_caster_drops_the_proc_it_holds_on_an_ally_where_the_change_on_that_al
       lasts_ms: 18_000,
     )
   list.each([salve, sentinel], fn(held) {
-    let seeing = esper_seeing(players: held.sees)
+    let seeing = ally_press.esper_seeing(players: held.sees)
     let #(state, pressed, _) =
       pressed_with_round(
         spell: held.spell,
@@ -4771,18 +4831,18 @@ pub fn the_caster_drops_the_proc_it_holds_on_an_ally_where_the_change_on_that_al
     )
   let first_id = support.pressed_id(effects: pressed)
   let #(state, second_pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell: kept),
       bag: bag_of_base_3,
       target: 7,
       state:,
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       at: 2000,
     )
   let second_id = support.pressed_id(effects: second_pressed)
   let #(state, _) =
     support.answered_each(
-      caster: esper_seeing(players: [ally]),
+      caster: ally_press.esper_seeing(players: [ally]),
       state:,
       effects: second_pressed,
       at: 2000,
@@ -4900,7 +4960,7 @@ fn ally_events_fired(
   raised raised: List(Raised),
   fired_spell4_id fired_spell4_id: Int,
 ) -> #(State, Fired) {
-  let caster = esper_seeing(players: sees)
+  let caster = ally_press.esper_seeing(players: sees)
   let #(state, effects, started, words_needed) =
     list.fold(raised, #(state, [], [], []), fn(so_far, one) {
       let #(state, effects, started, words_needed) = so_far
@@ -5327,17 +5387,17 @@ pub fn an_event_an_ally_told_fires_the_proc_the_caster_holds_on_that_ally_and_no
   assert first.started == [#(1500, ally, salve, salve)]
     as "the first press's entry fires at 1500"
   let #(state, second_pressed) =
-    pressed_at_in(
+    ally_press.pressed_at_in(
       plans: plans_of(spell: salve_shaped(chance: 1.0)),
       bag: bag_of_base_3,
       target: 7,
       state:,
-      caster: esper_seeing(players: both),
+      caster: ally_press.esper_seeing(players: both),
       at: 2000,
     )
   let #(state, _) =
     support.answered_each(
-      caster: esper_seeing(players: both),
+      caster: ally_press.esper_seeing(players: both),
       state:,
       effects: second_pressed,
       at: 2000,

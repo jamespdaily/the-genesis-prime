@@ -32,6 +32,8 @@ import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_area.{DamageEffect, TickingDamage}
@@ -988,11 +990,20 @@ pub fn a_dropped_node_stops_its_ticks_test() -> Nil {
       answer:,
     )
   let second_id = support.pressed_id(effects: second_effects)
+  // The creature's ledger (not the caster) decides the push-off and tells the caster which of
+  // its casts were replaced; the cast rule drops those nodes and their tick timers.
+  let #(state, pushed_effects) =
+    cast.pushed_off(
+      cast: state,
+      now: support.at(ms: 1500),
+      pushed: strike_tell.Pushed(unit_id: 10, life: 3, cast_ids: [first_id]),
+    )
+  let second_effects = list.append(second_effects, pushed_effects)
   assert list.contains(
     support.cancelled_timers(effects: second_effects),
     first_tick,
   )
-    as "the second cast pushes the first off the creature at the stack's cap, and the first cast's tick timer is cancelled with its node"
+    as "the creature's ledger pushes the first cast off the creature at the stack's cap, and the first cast's tick timer is cancelled with its node"
   let run =
     ran(
       caster: support.caster(),
@@ -1793,6 +1804,98 @@ pub fn a_heal_tick_heals_the_caster_each_tick_test() -> Nil {
     as "two health ticks due at once: the first takes 121 of the 236 room (736 - 500), and the second reads the 115 left, so 6 of its 121 is overheal"
 }
 
+pub fn a_heal_tick_on_the_caster_rolls_its_critical_at_each_tick_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server's choice, marked a guess: each heal tick on the caster takes one roll of
+  // its own, below the caster's crit chance 0.25 it is critical at severity 1.5, as a
+  // heal of a go is.
+  let schedule =
+    Schedule(delay_ms: 0, tick_ms: 1000, duration_ms: 3000, count: Ticks(3))
+  let run = heal_pressed(rows: [health_heal(schedule:)], struck: [])
+  let fire = fn(run: Run, rolls) {
+    let assert [#(due, timer), ..rest] = list.sort(run.pending, by_due)
+    let #(state, effects) =
+      support.fired_raw_rolling(
+        caster: critical_caster(),
+        state: run.state,
+        timer:,
+        at: due,
+        heal_rolls: rolls,
+      )
+    #(
+      Run(
+        ..run,
+        state:,
+        pending: pending_after(pending: rest, effects:, at: due),
+      ),
+      effects,
+    )
+  }
+  let #(run, first) = fire(run, [0.01])
+  assert list.map(ticks_of(effects: first), fn(tick) { tick.descriptions })
+    == [[critical_heal_description(amount: 182, kind: damage_type.Heal)]]
+    as "the first tick's roll is below 0.25: its 0x7f8 shows Critical (1) of 121 x 1.5 = 182"
+  assert heals_critical(effects: first) == [#(62_019, 182, True)]
+    as "and it heals the caster by 182, marked critical"
+  let #(run, second) = fire(run, [0.25])
+  assert list.map(ticks_of(effects: second), fn(tick) { tick.descriptions })
+    == [[heal_description(amount: 121, kind: damage_type.Heal)]]
+    as "the second tick rolled 0.25, at the chance: a plain Hit (2) of 121"
+  assert heals_critical(effects: second) == [#(62_019, 121, False)]
+  let #(_, third) = fire(run, [])
+  assert heals_critical(effects: third) == [#(62_019, 121, False)]
+    as "a tick that took no roll heals plain"
+  let both =
+    heal_pressed(
+      rows: [shield_heal(schedule:), health_heal(schedule:)],
+      struck: [],
+    )
+  let #(_, first_both) = fire(both, [0.01, 0.9])
+  assert heals_critical(effects: first_both)
+    == [#(62_019, 182, True), #(210_834, 56, False)]
+    as "two heal rows due at once take their rolls in row id order: 0.01 makes the health row (62019) critical, 0.9 leaves the shield row (210834) plain"
+}
+
+pub fn the_heal_rolls_a_timer_needs_are_the_caster_heal_ticks_due_with_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server's choice: the connection draws one roll for each heal tick on the caster
+  // due when the timer fires, an upper bound as `cast_gate.rolls_needed` is.
+  let schedule =
+    Schedule(delay_ms: 0, tick_ms: 1000, duration_ms: 3000, count: Ticks(3))
+  let needed = fn(run: Run, now_ms, caster) {
+    let assert [#(_, timer), ..] = list.sort(run.pending, by_due)
+    cast_tick.heal_rolls_needed(cast: run.state, timer:, caster:, now_ms:)
+  }
+  let one = heal_pressed(rows: [health_heal(schedule:)], struck: [])
+  assert needed(one, 2000, 7) == 1
+    as "the first tick of one heal row is due at 2000"
+  assert needed(one, 1999, 7) == 0 as "no tick is due before it"
+  assert needed(one, 4000, 7) == 3
+    as "a timer that fires late takes the ticks at 2000, 3000 and 4000"
+  assert needed(one, 2000, 8) == 0
+    as "heal ticks on another unit's behalf take none"
+  assert cast_tick.heal_rolls_needed(
+      cast: one.state,
+      timer: TimerId(999_999),
+      caster: 7,
+      now_ms: 2000,
+    )
+    == 0
+    as "a timer that ticks no cast takes none"
+  let two =
+    heal_pressed(
+      rows: [health_heal(schedule:), shield_heal(schedule:)],
+      struck: [],
+    )
+  assert needed(two, 2000, 7) == 2 as "two heal rows due at once take two"
+  let beside_damage =
+    heal_pressed(rows: [health_heal(schedule:)], struck: [
+      hit_ticking(unit_id: 10, ticking: surge_ticking()),
+    ])
+  assert needed(beside_damage, 3000, 7) == 2
+    as "the heal ticks at 2000 and 3000 take two; the damage tick at 3000 on the creature takes none"
+}
+
 pub fn a_cancel_keeps_ticks_and_an_interrupt_ends_them_test() -> Nil {
   use <- owned_test.run(5000)
   let twice = spell_plan.Spell(..surge(), phase_delays_ms: [0, 1000])
@@ -1844,6 +1947,7 @@ pub fn a_cancel_keeps_ticks_and_an_interrupt_ends_them_test() -> Nil {
         cast: kept.state,
         caster: support.caster_in_combat(in_combat: False),
         now: support.at(ms: 3500),
+        place_of: fn(_) { Error(Nil) },
       ),
     )
   let assert Ok(#(_, effects)) = list.last(ended.steps)
@@ -1916,6 +2020,7 @@ pub fn a_cancel_keeps_ticks_and_an_interrupt_ends_them_test() -> Nil {
         cast: proxy_in_combat.state,
         caster: support.caster_in_combat(in_combat: False),
         now: support.at(ms: 3500),
+        place_of: fn(_) { Error(Nil) },
       ),
     )
   assert proxy_ended.pending == []
@@ -1986,6 +2091,7 @@ pub fn a_cancel_keeps_ticks_and_an_interrupt_ends_them_test() -> Nil {
         cast: open_in_combat.state,
         caster: support.caster_in_combat(in_combat: False),
         now: support.at(ms: 3500),
+        place_of: fn(_) { Error(Nil) },
       ),
     )
   assert open_ended.pending == []
@@ -2088,7 +2194,7 @@ fn heals(
 ) -> List(#(Int, effect_kind.Vital, Int)) {
   list.filter_map(support.caster_change_starts(effects:), fn(start) {
     case start.1 {
-      cast_state.Heal(vital:, amount:) ->
+      cast_state.Heal(vital:, amount:, ..) ->
         Ok(#({ start.0 }.effect_id.value, vital, amount))
       cast_state.HeldChange(player_change.Property(..))
       | cast_state.Look(..)
@@ -2114,12 +2220,60 @@ fn heal_description(
   amount amount: Int,
   kind kind: damage_type.DamageType,
 ) -> SpellDamageDescription {
-  support.landed_damage(
-    amount:,
-    killed: 0,
-    combat_result: combat_result.Hit,
-    damage_type: kind,
+  heal_description_as(amount:, kind:, combat_result: combat_result.Hit)
+}
+
+fn critical_heal_description(
+  amount amount: Int,
+  kind kind: damage_type.DamageType,
+) -> SpellDamageDescription {
+  heal_description_as(amount:, kind:, combat_result: combat_result.Critical)
+}
+
+fn heal_description_as(
+  amount amount: Int,
+  kind kind: damage_type.DamageType,
+  combat_result combat_result: combat_result.CombatResult,
+) -> SpellDamageDescription {
+  support.landed_damage(amount:, killed: 0, combat_result:, damage_type: kind)
+}
+
+/// The caster with a crit chance of 0.25 and a severity of 1.5.
+fn critical_caster() -> Caster {
+  cast_state.Caster(
+    ..healing_caster(),
+    critical: rating.Critical(chance: 0.25, severity: 1.5),
   )
+}
+
+/// The pending timers of a cast of these heal rows that press at `press_ms`, earliest
+/// first, with the state after its go.
+fn heal_pressed(
+  rows rows: List(spell_plan.Heal),
+  struck struck: List(cast_state.Struck),
+) -> Run {
+  pressed(
+    plans: support.plans_of([
+      support.with_effects(
+        spell: surge(),
+        kinds: list.map(rows, spell_plan.HealEffect),
+      ),
+    ]),
+    caster: critical_caster(),
+    struck:,
+    answer: held,
+  )
+}
+
+/// Each heal the effects start: the row, the amount and whether it is critical.
+fn heals_critical(effects effects: List(Effect)) -> List(#(Int, Int, Bool)) {
+  list.filter_map(support.caster_change_starts(effects:), fn(start) {
+    case start.1 {
+      cast_state.Heal(amount:, critical:, ..) ->
+        Ok(#({ start.0 }.effect_id.value, amount, critical))
+      _ -> Error(Nil)
+    }
+  })
 }
 
 // ---- periodic Proxy rows ----
@@ -2246,7 +2400,7 @@ fn child_times(run run: Run) -> List(Int) {
 }
 
 fn lasting_stack_of_one() -> lasting.Stack {
-  lasting.Stack(group_id: 1, cap: 1)
+  lasting.Stack(group_id: 1, cap: 1, kind: lasting.PerCaster, priority: 100)
 }
 
 fn cast_result_failed_id() -> Int {

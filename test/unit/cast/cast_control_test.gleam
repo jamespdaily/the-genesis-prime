@@ -61,10 +61,12 @@ import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -365,118 +367,124 @@ fn fluff_of_base_3() -> Spell {
   ])
 }
 
-/// The cast id of the first press, and the effects of the second, when `plans` are pressed
-/// at the bags and each press's round gives unit 20 the states of `took`, the first at 1000
-/// and the second at 2000.
-fn pressed_twice(
+/// The state and cast id of one press of the plans at the bag, whose round gave unit 20 the
+/// states of `took` at 1000.
+fn pressed_once(
   plans plans: spell_plan.Plans,
-  bags bags: #(Int, Int),
-  took took: #(List(strike_tell.ControlLanded), List(strike_tell.ControlLanded)),
-) -> #(Int, List(Effect)) {
-  let press = fn(state, bag_index, ms) {
+  bag bag: Int,
+  took took: List(strike_tell.ControlLanded),
+) -> #(State, Int) {
+  let #(state, pressed) =
     support.pressed_raw_in(
       plans:,
-      state:,
+      state: cast_state.new(),
       caster: support.caster(),
-      bag_index:,
+      bag_index: bag,
       target: 0,
-      at: ms,
+      at: 1000,
     )
-  }
-  let #(state, pressed) = press(cast_state.new(), bags.0, 1000)
-  let first_id = support.pressed_id(effects: pressed)
   let #(state, _) =
     support.answered_by(
       state:,
       effects: pressed,
       at: 1000,
-      struck: creature_20_took(controls: took.0),
+      struck: creature_20_took(controls: took),
     )
-  let #(state, pressed) = press(state, bags.1, 2000)
-  let #(_, second) =
-    support.answered_by(
-      state:,
-      effects: pressed,
-      at: 2000,
-      struck: creature_20_took(controls: took.1),
-    )
-  #(first_id, second)
+  #(state, support.pressed_id(effects: pressed))
 }
 
-pub fn a_push_off_of_a_node_that_holds_a_state_tells_the_creature_to_end_that_casts_states_test() -> Nil {
+pub fn a_pushed_off_cast_ends_its_node_with_0x811_and_its_creature_controls_test() -> Nil {
   use <- owned_test.run(5000)
   // The client ends a state only with a 0x880 (`cc_state.end`), and a 0x811 that destroys
-  // the node leaves it, so the cast rule tells the creature, which holds the state, when a
-  // later cast of the stack takes the node off. Kick's Knockdown row 140382 stands for any
-  // state; the stack rule is the server's (`lasting.pushed_off`; the group's cap is
-  // `Spell4StackGroup.stackCap`, row 1771 of Restrictor's snare is 1).
+  // the node leaves it, so the cast rule tells the creature, which holds the state, when its
+  // ledger told the caster the cast was replaced (`cast.pushed_off`, `opcode.0x811`). Kick's
+  // Knockdown row 140382 stands for any state.
   let kicked = [crowd_control_support.kick_landed(ends_at_ms: 4166)]
-  let stacking = lasting.Stack(group_id: 5, cap: 1)
-  let other_group = lasting.Stack(group_id: 6, cap: 1)
-  let stacked = fn(spell4_id, base, stack) {
-    spell_plan.Spell(..support.child(spell4_id:, base:), stack:)
-  }
   list.each(
     [
       #(
-        "the same spell pressed again takes its first cast's node off, a cap of 0 keeping one cast per spell",
+        "a node that holds a state: the state ends with it",
         kick_plans(),
-        #(bag_of_base_3, bag_of_base_3),
-        #(kicked, kicked),
-        #(True, True),
-      ),
-      #(
-        "a second spell of a stack group with a cap of 1 takes the first spell's node off",
-        support.with_spells(plans: support.plans(), spells: [
-          stacked(58_591, 3, stacking),
-          stacked(58_592, 2, stacking),
-        ]),
-        #(bag_of_base_3, bag_of_base_2),
-        #(kicked, kicked),
-        #(True, True),
-      ),
-      #(
-        "a spell of another stack group takes nothing off",
-        support.with_spells(plans: support.plans(), spells: [
-          stacked(58_591, 3, stacking),
-          stacked(58_592, 2, other_group),
-        ]),
-        #(bag_of_base_3, bag_of_base_2),
-        #(kicked, kicked),
-        #(False, False),
+        kicked,
+        [
+          True,
+        ],
       ),
       #(
         "a node that holds a Fluff effect and no state leaves nothing to end",
         support.with_spells(plans: support.plans(), spells: [fluff_of_base_3()]),
-        #(bag_of_base_3, bag_of_base_3),
-        #([], kicked),
-        #(True, False),
+        [],
+        [],
       ),
     ],
     fn(row) {
-      let #(why, plans, bags, took, outcome) = row
-      let #(pushed, ends) = outcome
-      let #(first_id, second) = pressed_twice(plans:, bags:, took:)
-      assert list.contains(
-          support.removed_targets(support.writes(effects: second)),
-          #(first_id, [20]),
+      let #(why, plans, took, ends) = row
+      let #(state, first_id) = pressed_once(plans:, bag: bag_of_base_3, took:)
+      let #(_, effects) =
+        cast.pushed_off(
+          cast: state,
+          now: support.at(ms: 2000),
+          pushed: strike_tell.Pushed(unit_id: 20, life: 1, cast_ids: [first_id]),
         )
-        == pushed
-        as { "the first cast's node is taken off with a 0x811 or not: " <> why }
-      assert support.controls_ended(effects: second)
-        == case ends {
-          True -> [
-            cast_state.CreatureControlsEnd(
-              unit_id: 20,
-              life: 1,
-              cast_id: first_id,
-            ),
-          ]
-          False -> []
-        }
+      assert support.removed_targets(support.writes(effects:))
+        == [#(first_id, [20])]
+        as { "the node is taken off with a 0x811: " <> why }
+      assert support.controls_ended(effects:)
+        == list.map(ends, fn(_) {
+          cast_state.CreatureControlsEnd(
+            unit_id: 20,
+            life: 1,
+            cast_id: first_id,
+          )
+        })
         as why
     },
   )
+}
+
+pub fn a_push_before_the_round_closes_leaves_no_state_on_the_creature_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The strike applied the caster's states and the creature's ledger then replaced the cast
+  // before the round closed: the creature ended the states at the replace (the creature
+  // test `a_replaced_cast_has_its_states_ended_by_the_creature_...`), the strike rule filed the
+  // push (`PushedBeforeClose`), so the go lists the creature with the states it took and makes
+  // no node. No node holds the states, so no `ControlsEnd` is told for them, and the push
+  // that reaches the cast rule finds no node.
+  let kicked = [crowd_control_support.kick_landed(ends_at_ms: 4166)]
+  let plans = kick_plans()
+  let #(state, pressed) =
+    support.pressed_raw_in(
+      plans:,
+      state: cast_state.new(),
+      caster: support.caster(),
+      bag_index: bag_of_base_3,
+      target: 0,
+      at: 1000,
+    )
+  let id = support.pressed_id(effects: pressed)
+  let #(state, went) =
+    support.went_stacked(
+      cast: state,
+      cast_id: id,
+      phase: 0,
+      fired: False,
+      spell: Error(Nil),
+      struck: creature_20_took(controls: kicked),
+      node_left_out: dict.from_list([#(20, strike_tell.PushedBeforeClose)]),
+      stack_lodged: [],
+      at: 1000,
+    )
+  assert support.controls_ended(effects: went) == []
+    as "no node holds the states: no ControlsEnd"
+  assert creature_view.compared(cast: state, caster_unit_id: 7).1 == []
+    as "no view is told for the creature"
+  assert cast.pushed_off(
+      cast: state,
+      now: support.at(ms: 1500),
+      pushed: strike_tell.Pushed(unit_id: 20, life: 1, cast_ids: [id]),
+    )
+    == #(state, [])
+    as "the push finds no node and changes nothing"
 }
 
 // ---- Ability Restriction on the caster ----
@@ -765,6 +773,7 @@ pub fn the_restriction_ends_with_0x880_when_its_cast_ends_test() -> Nil {
       cast: state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3000),
+      place_of: fn(_) { Error(Nil) },
     )
   let assert [ending] =
     support.frames_of(
@@ -1269,6 +1278,7 @@ pub fn a_caster_aimed_state_of_any_kind_is_told_and_ends_test() -> Nil {
       cast: state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3000),
+      place_of: fn(_) { Error(Nil) },
     )
   assert ended_state(effects: ended).state == Stun
     as "a row with flag 2 lasts until its cast's node ends, which the end of its persistence brings"
@@ -1525,4 +1535,346 @@ pub fn a_go_logs_type_19_after_the_type_1_of_the_state_that_broke_a_cast_test() 
       == row.logged
       as row.reason
   })
+}
+
+// ---- A state that lasts until removed ends with its cast's node ----
+
+/// A planted spell of base 3 and Spell4 58591 that is an aura of 5000 ms (`aura_ms`), so a
+/// node holding a state that lasts until removed ends 5000 ms after the press, the aura's
+/// end (`lasting.life_under_aura`).
+fn snaring_aura() -> Spell {
+  Spell(
+    ..support.child(spell4_id: 58_591, base: 3),
+    aura_ms: Some(5000),
+    caster_persistence: Some(
+      prerequisite_support.single(id: 903, condition: #(28, 1, 0, 0)),
+    ),
+  )
+}
+
+/// The same aura as a Multiphase spell: its cast is live after its first go, until the
+/// second at 1000 ms.
+fn phased_snaring_aura() -> Spell {
+  Spell(..snaring_aura(), method: spell_plan.Multiphase, phase_delays_ms: [
+    0,
+    1000,
+  ])
+}
+
+/// The aura's go at 1000, struck unit 20, a creature of life 1 that took the Knockdown
+/// until removed: the plans, the state, the cast id and the effects of the go. The caster
+/// is in combat, so the aura's persistence holds.
+fn snared_until_removed(
+  spell spell: Spell,
+  took took: List(strike_tell.ControlLanded),
+) -> #(spell_plan.Plans, State, Int, List(Effect)) {
+  snared_until_removed_at(spell:, took:, go_ms: 1000)
+}
+
+/// `snared_until_removed` with the aura's go at `go_ms` instead of 1000.
+fn snared_until_removed_at(
+  spell spell: Spell,
+  took took: List(strike_tell.ControlLanded),
+  go_ms go_ms: Int,
+) -> #(spell_plan.Plans, State, Int, List(Effect)) {
+  let plans = support.with_spells(plans: support.plans(), spells: [spell])
+  let #(state, pressed) =
+    support.pressed_raw_in(
+      plans:,
+      state: cast_state.new(),
+      caster: fighting(),
+      bag_index: bag_of_base_3,
+      target: 0,
+      at: 1000,
+    )
+  let #(state, went) =
+    support.answered_by(
+      state:,
+      effects: pressed,
+      at: go_ms,
+      struck: creature_20_took(controls: took),
+    )
+  #(plans, state, support.pressed_id(effects: pressed), went)
+}
+
+/// The one tell a creature of life 1 gets for the cast `cast_id`: its states end.
+fn end_told(cast_id cast_id: Int) -> List(Effect) {
+  [cast_state.CreatureControlsEnd(unit_id: 20, life: 1, cast_id:)]
+}
+
+pub fn an_aura_node_holding_an_until_removed_state_tells_the_creature_when_it_ends_by_time_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, state, cast_id, went) =
+    snared_until_removed(spell: snaring_aura(), took: [
+      crowd_control_support.kick_landed_until_removed(),
+    ])
+  assert support.controls_ended(effects: went) == []
+    as "the go tells nothing: the creature holds the state with no timer"
+  let assert [#(node_end, 5000)] =
+    list.filter(support.started_timers(effects: went), fn(started) {
+      started.1 == 5000
+    })
+    as "the node waits for the aura's end alone, 5000 ms after the press at 1000 (a state with no end gives the node no end of its own)"
+  let #(_, ended) = support.fired(state:, timer: node_end, at: 6000)
+  assert support.controls_ended(effects: ended) == end_told(cast_id:)
+    as "when the node's life is over the creature is told its cast ended, so it sends 0x880 (opcode.0x880)"
+}
+
+pub fn a_state_that_lands_at_or_after_the_aura_end_keeps_the_node_until_removed_and_the_casts_own_end_tells_the_creature_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The aura started at 1000 for 5000 ms ends at 6000: a go at 6000 or later gives the node no
+  // end (`lasting.life_under_aura`), as the client reads an end that is not later than the go
+  // as none.
+  list.each([6000, 7500], fn(go_ms) {
+    let #(_, state, cast_id, went) =
+      snared_until_removed_at(spell: snaring_aura(), go_ms:, took: [
+        crowd_control_support.kick_landed_until_removed(),
+      ])
+    assert support.controls_ended(effects: went) == [] as "the go tells nothing"
+    assert support.started_timers(effects: went) == []
+      as "no timer waits for the aura's end: the node holds the state until removed"
+    let #(_, finished) =
+      cast.persisted(
+        cast: state,
+        caster: support.caster_in_combat(in_combat: False),
+        now: support.at(ms: go_ms + 500),
+        place_of: fn(_) { Error(Nil) },
+      )
+    assert support.controls_ended(effects: finished) == end_told(cast_id:)
+      as "the cast's own end (its persistence failing) still tells the creature"
+  })
+}
+
+pub fn a_type_80_removal_of_a_node_holding_a_creature_state_tells_the_creature_test() -> Nil {
+  use <- owned_test.run(5000)
+  let removing =
+    support.with_effects(
+      spell: support.child(spell4_id: 58_592, base: 2),
+      kinds: [
+        spell_plan.RemoveEffect(spell_plan.ForceRemove(
+          effect_id: Spell4EffectsId(196_522),
+          phase_flags: -1,
+          aim: spell_plan.AimsAtArea,
+          selector: lasting.Spell(Spell4Id(58_591)),
+          count: 1,
+          condition: spell_plan.Always,
+          tag: spend.always,
+        )),
+      ],
+    )
+  let plans =
+    support.with_spells(plans: support.plans(), spells: [
+      snaring_aura(),
+      removing,
+    ])
+  let #(state, pressed) =
+    support.pressed_raw_in(
+      plans:,
+      state: cast_state.new(),
+      caster: fighting(),
+      bag_index: bag_of_base_3,
+      target: 0,
+      at: 1000,
+    )
+  let cast_id = support.pressed_id(effects: pressed)
+  let #(state, _) =
+    support.answered_by(
+      state:,
+      effects: pressed,
+      at: 1000,
+      struck: creature_20_took(controls: [
+        crowd_control_support.kick_landed_until_removed(),
+      ]),
+    )
+  let #(state, pressed) =
+    support.pressed_raw_in(
+      plans:,
+      state:,
+      caster: fighting(),
+      bag_index: bag_of_base_2,
+      target: 0,
+      at: 2000,
+    )
+  let #(_, removal) =
+    support.answered_by(
+      state:,
+      effects: pressed,
+      at: 2000,
+      struck: creature_20_took(controls: []),
+    )
+  assert list.contains(
+    support.removed_targets(support.writes(effects: removal)),
+    #(cast_id, [20]),
+  )
+    as "the removal takes the aura's node off the creature with a 0x811"
+  assert support.controls_ended(effects: removal) == end_told(cast_id:)
+    as "and the creature is told the cast's states end, since a 0x811 leaves them (opcode.0x811)"
+}
+
+pub fn a_cast_finish_or_cancel_tells_each_creature_holding_its_until_removed_states_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let lingering = snaring_aura()
+  let live = phased_snaring_aura()
+  let fighting_over = support.caster_in_combat(in_combat: False)
+  let paths = [
+    #("a live cast whose persistence fails", live, fn(_, state, _) {
+      cast.persisted(
+        cast: state,
+        caster: fighting_over,
+        now: support.at(ms: 1500),
+        place_of: fn(_) { Error(Nil) },
+      )
+    }),
+    #("a lingering cast whose persistence fails", lingering, fn(_, state, _) {
+      cast.persisted(
+        cast: state,
+        caster: fighting_over,
+        now: support.at(ms: 1500),
+        place_of: fn(_) { Error(Nil) },
+      )
+    }),
+    #(
+      "a lingering cast whose activation stops",
+      lingering,
+      fn(_, state, cast_id) { cast.activation_stopped(cast: state, cast_id:) },
+    ),
+  ]
+  list.each(paths, fn(path) {
+    let #(why, spell, run) = path
+    let #(plans, state, cast_id, _) =
+      snared_until_removed(spell:, took: [
+        crowd_control_support.kick_landed_until_removed(),
+      ])
+    let #(_, ended) = run(plans, state, cast_id)
+    assert support.controls_ended(effects: ended) == end_told(cast_id:)
+      as { "the creature is told its cast's states end: " <> why }
+  })
+  // A 0x801 ends no node (`end_live_cast`), so the cast lingers with its node and the
+  // creature keeps the state until the aura's end tells it.
+  let #(plans, state, cast_id, _) =
+    snared_until_removed(spell: live, took: [
+      crowd_control_support.kick_landed_until_removed(),
+    ])
+  let assert Ok(#(state, cancelled)) =
+    support.cancelled_in(
+      plans:,
+      state:,
+      cast_id:,
+      reason: cast_result.SpellCancelled,
+      bit: 1,
+      at: 1500,
+    )
+  assert support.controls_ended(effects: cancelled) == []
+    as "a live cast the client cancels lingers, so its node and the creature's state stay"
+  let assert [#(node_end, 4500)] = support.started_timers(effects: cancelled)
+    as "the lingering cast's node waits for the aura's end, 4500 ms after the cancel at 1500"
+  let #(_, ended) = support.fired(state:, timer: node_end, at: 6000)
+  assert support.controls_ended(effects: ended) == end_told(cast_id:)
+    as "and the node's end tells the creature"
+}
+
+pub fn the_casters_death_tells_each_creature_holding_its_until_removed_states_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [#("live", phased_snaring_aura()), #("lingering", snaring_aura())],
+    fn(path) {
+      let #(why, spell) = path
+      let #(_, state, cast_id, _) =
+        snared_until_removed(spell:, took: [
+          crowd_control_support.kick_landed_until_removed(),
+        ])
+      let #(_, died) =
+        cast.died(cast: state, caster: fighting(), now: support.at(ms: 1500))
+      assert support.controls_ended(effects: died) == end_told(cast_id:)
+        as {
+          "the creature is told, once, that a " <> why <> " cast's states end"
+        }
+    },
+  )
+}
+
+pub fn the_caster_leaving_tells_each_creature_holding_its_until_removed_states_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [#("live", phased_snaring_aura()), #("lingering", snaring_aura())],
+    fn(path) {
+      let #(why, spell) = path
+      let #(_, state, cast_id, _) =
+        snared_until_removed(spell:, took: [
+          crowd_control_support.kick_landed_until_removed(),
+        ])
+      let #(_, left) = cast_tick.left(cast: state)
+      assert support.controls_ended(effects: left) == end_told(cast_id:)
+        as { "the creature is told that a " <> why <> " cast's states end" }
+    },
+  )
+}
+
+pub fn a_creature_leaving_the_casters_sight_ends_its_until_removed_states_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, state, cast_id, _) =
+    snared_until_removed(spell: snaring_aura(), took: [
+      crowd_control_support.kick_landed_until_removed(),
+    ])
+  let #(_, removed) =
+    cast_proc.unit_removed(cast: state, unit_id: 20, now_ms: 2000)
+  assert support.controls_ended(effects: removed) == end_told(cast_id:)
+    as "the client drops the unit with its nodes, but the creature holds the state, so it is told"
+  let #(_, other) =
+    cast_proc.unit_removed(cast: state, unit_id: 21, now_ms: 2000)
+  assert support.controls_ended(effects: other) == []
+    as "a unit that holds no state of the cast is told nothing"
+}
+
+pub fn a_node_with_a_timed_and_an_until_removed_state_row_ends_each_at_its_own_time_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, state, cast_id, went) =
+    snared_until_removed(spell: snaring_aura(), took: [
+      crowd_control_support.kick_landed(ends_at_ms: 3000),
+      crowd_control_support.kick_landed_until_removed(),
+    ])
+  assert support.controls_ended(effects: went) == [] as "the go tells nothing"
+  let timers = support.started_timers(effects: went)
+  let assert [#(state_end, 2000)] =
+    list.filter(timers, fn(started) { started.1 == 2000 })
+    as "the timed row's end entry waits its own 3000, 2000 ms after the go, and the row with no end arms none"
+  let assert [#(node_end, 5000)] =
+    list.filter(timers, fn(started) { started.1 == 5000 })
+    as "the node ends with the aura, 5000 ms after the press"
+  let #(state, timed) = support.fired(state:, timer: state_end, at: 3000)
+  assert logged(effects: timed) == [entry(removed: 1)]
+    as "the timed state's end entry is written at its own time"
+  assert support.controls_ended(effects: timed) == []
+    as "and the cast tells the creature nothing then: the creature's own timer ends the timed state"
+  let #(_, ended) = support.fired(state:, timer: node_end, at: 6000)
+  assert support.controls_ended(effects: ended) == end_told(cast_id:)
+    as "the state with no end ends with the aura"
+}
+
+/// A mask of bit 0 (Stun), bit 2 (Root) and bit 8 (Knockdown), none of Silence (4).
+const stun_root_knockdown_mask = 261
+
+pub fn a_held_stun_knockdown_or_root_refuses_the_players_cast_with_the_clients_result_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plans = support.plans_of([masking(mask: stun_root_knockdown_mask)])
+  let press = fn(held: List(CrowdControlState)) {
+    let #(_, effects) =
+      support.press_by(
+        plans:,
+        state: cast_state.new(),
+        caster: cast_state.Caster(..fighting(), held:),
+        bag: bag_of_base_1,
+        at: 1000,
+      )
+    support.refusal_results(effects:)
+  }
+  assert press([]) == [] as "a player holding no state is not refused"
+  assert press([Stun]) == [73]
+    as "Stun is held: Caster_CannotBe_Stunned (73), the client's result for state 0 (CheckSpellCCConditions, Spell4CCConditions.results)"
+  assert press([Root]) == [77] as "Root is held: result 77"
+  assert press([Knockdown]) == [158] as "Knockdown is held: result 158"
+  assert press([Silence]) == []
+    as "a state outside the mask lets the press through"
+  assert press([Silence, Root, Stun]) == [73]
+    as "with several held, the lowest masked state's result is given"
 }

@@ -19,27 +19,33 @@ import gleam/result
 import gleam/string
 import support/database_support.{type Shared}
 import tools/owned_test
+import unitest
 
 /// Every table of ours and the schema it lives in.
 const table_schemas = [
   #("account", "account"),
   #("account_currency", "account"),
   #("account_daily_login", "account"),
-  #("account_daily_login_held", "account"),
+  #("account_entitlement", "account"),
   #("account_generic_unlock", "account"),
+  #("account_item", "account"),
   #("account_key_binding", "account"),
+  #("realm_bank_item", "account"),
   #("character", "character"),
   #("character_ability_tier", "character"),
   #("character_achievement", "character"),
   #("character_action_amp", "character"),
+  #("character_action_set_unlock", "character"),
   #("character_action_slot", "character"),
   #("character_chat_channel", "character"),
   #("character_chat_member", "character"),
   #("character_currency", "character"),
+  #("character_current_craft", "character"),
   #("character_friendship", "character"),
   #("character_item", "character"),
   #("character_key_binding", "character"),
   #("character_mail", "character"),
+  #("character_path_mission", "character"),
   #("character_quest", "character"),
   #("character_reputation", "character"),
   #("character_reward_track", "character"),
@@ -48,7 +54,12 @@ const table_schemas = [
   #("character_taxi_node", "character"),
   #("character_title", "character"),
   #("character_tradeskill", "character"),
+  #("guild", "character"),
+  #("guild_member", "character"),
+  #("guild_rank", "character"),
+  #("mail_item", "character"),
   #("residence", "character"),
+  #("service_writer", "character"),
   #("support_report", "character"),
   #("arrival_objective", "content"),
   #("class_resource", "content"),
@@ -65,6 +76,9 @@ const table_schemas = [
   #("creature_special", "content"),
   #("game_number", "content"),
   #("game_number_name", "content"),
+  #("harvest_node_step", "content"),
+  #("harvest_tool_grant", "content"),
+  #("harvest_yield", "content"),
   #("held_objective", "content"),
   #("kill_objective", "content"),
   #("loot_bag_content", "content"),
@@ -158,6 +172,7 @@ fn constraints_and_indexes(
 
 pub fn a_moved_database_keeps_its_rows_keys_and_sequences_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(
@@ -246,6 +261,7 @@ fn layout_of(shared: Shared, database: String) -> List(String) {
 
 pub fn a_moved_database_and_a_fresh_one_have_the_same_layout_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let moved =
     database_support.database_before_migration(

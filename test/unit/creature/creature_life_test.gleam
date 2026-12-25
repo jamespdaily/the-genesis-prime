@@ -26,7 +26,7 @@
 ////   at its respawn, as a corpse does (the effect's removal is the client's 0x355,
 ////   `opcode.0x355`; the respawn time is the kind's, `death.creature_respawn`).
 
-import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
@@ -35,6 +35,7 @@ import genesis_prime/shared/combat/strike_tell.{
   Answered, Dead, Deflected, Despawned, Key, Landed, Refused, Strike,
 }
 import genesis_prime/shared/creature/creature_combat
+import genesis_prime/unit/creature/creature_harvest
 import genesis_prime/unit/creature/creature_life.{
   type Life, Body, CancelShieldTimer, Died, Health, Shield, StartShieldTimer,
   StopAtRespawn, StopNow,
@@ -49,6 +50,7 @@ import tools/owned_test
 fn beast() -> creature_life.Body {
   Body(
     max_health: 52,
+    wounded_health: None,
     max_shield: 0,
     regeneration: shield.Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
     combat: spawn_support.beast_combat(),
@@ -96,6 +98,7 @@ fn strike_of(
     ),
     controls: [],
     gates: [],
+    stack: None,
   )
 }
 
@@ -121,6 +124,7 @@ pub fn a_hit_that_leaves_health_sends_the_new_health_and_no_death_test() -> Nil 
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ) = reaction.answer
   assert description.damage.killed == 0
@@ -189,6 +193,7 @@ pub fn a_hit_that_kills_sends_health_with_the_dead_bit_then_the_death_and_starts
     controls: [],
     armor_removed: 0,
     gates_passed: [],
+    stack: None,
   ) = reaction.answer.outcome
   assert description.damage.killed == 1 && description.damage.overkill == 8
     as "killed exactly at 0; the overkill is the damage beyond the health before: 60 - 52"
@@ -392,6 +397,20 @@ pub fn a_creature_that_stands_stops_at_once_when_told_to_retire_and_a_corpse_wai
   assert creature_life.on_retire(life: alive) == StopNow
   assert creature_life.on_retire(life: dead) == StopAtRespawn
     as "the map keeps the spawn retiring until the creature ends, so a corpse is never shown to a later viewer"
+  assert creature_life.on_retire(life: broken_node()) == StopAtRespawn
+    as "a broken node waits for its timer, so retiring it does not bring it back early"
+}
+
+/// The life of a harvest node the Beast's body makes, broken by one blow.
+fn broken_node() -> Life {
+  creature_harvest.struck(
+    life: creature_life.new(body: beast()),
+    body: beast(),
+    tell: strike_of(damage: 52, rolls: no_luck, cast_id: 1),
+    gates_passed: [],
+    creature_id: Creature2Id(18_563),
+    level: 10,
+  ).life
 }
 
 pub fn a_corpse_timer_expires_a_dead_or_despawned_creature_and_ends_one_told_to_retire_test() -> Nil {
@@ -410,6 +429,8 @@ pub fn a_corpse_timer_expires_a_dead_or_despawned_creature_and_ends_one_told_to_
     [
       #("a dead creature", dead, False, creature_life.Expires),
       #("a despawned creature", despawned_beast(), False, creature_life.Expires),
+      #("a broken node", broken_node(), False, creature_life.Expires),
+      #("a broken node told to retire", broken_node(), True, creature_life.Ends),
       #("a dead creature told to retire", dead, True, creature_life.Ends),
       #(
         "a despawned creature told to retire",
@@ -814,6 +835,24 @@ pub fn a_leash_restores_the_shield_with_the_health_and_cancels_the_clock_test() 
   let bare = creature_life.restored(life: hurt_beast(), body: beast())
   assert bare.news == [] && bare.shield_timer == []
     as "a creature with no shield has none to tell or cancel"
+}
+
+pub fn a_wounded_creature_stands_and_leashes_back_to_its_wounded_health_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The marked guess of genesis_prime/shared/creature/spawn: a creature captured wounded
+  // stands below its maximum in every life.
+  let body = Body(..beast(), wounded_health: Some(20))
+  let first = creature_life.new(body:)
+  assert creature_life.health(first) == 20
+    as "a life starts at the wounded health"
+  let #(hurt, _) = after_blows(body:, damages: [15])
+  assert creature_life.health(hurt) == 5 as "a blow counts from it"
+  assert creature_life.health(creature_life.restored(life: hurt, body:).life)
+    == 20
+    as "a leash restores it, not the maximum"
+  let lowered = Body(..body, max_health: 10)
+  assert creature_life.health(creature_life.new(body: lowered)) == 10
+    as "and never above a lowered maximum"
 }
 
 fn hurt_beast() -> Life {

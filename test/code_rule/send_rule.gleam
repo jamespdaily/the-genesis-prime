@@ -15,8 +15,9 @@
 ////   own in its kind function, and an `Inbound` arm's source check is its row's.
 //// - `Audience`: no file of `src` names an audience; the map's relation says who is told.
 //// - `ConnectionTells`: a `Tell` to a `step.Connection(...)` or `step.Unit(...)` address
-////   tells nothing but a move, a chat or friend tell between characters or the host's tell to its own
-////   player's unit (`TellUnit`).
+////   tells nothing but a move, a chat, friend, group or trade tell between characters (the told
+////   character's connection holds its ignore list, which no map does) or the host's tell to its
+////   own player's unit (`TellUnit`).
 //// - `CreatureSends`, `CreatureWatch`: a creature's `Send` names a `Map(...)` and its one
 ////   `Watch` is the run's.
 //// - `CreatureTold`, `RegistryTold`: a creature hears of a player from its map alone, and
@@ -48,7 +49,8 @@ pub type Rule {
   RelayTable(types: SourceFile)
   /// A line that says `audience`, in any case.
   Audience
-  /// A `Tell` to a connection or unit address of anything but a move, a chat tell, a friend tell or a `TellUnit`.
+  /// A `Tell` to a connection or unit address of anything but a move, a chat, friend, group or
+  /// trade tell or a `TellUnit`.
   ConnectionTells
   /// A creature's `Send` whose `to:` is no `Map(...)` address.
   CreatureSends
@@ -519,6 +521,9 @@ fn connection_tells(file file: SourceFile) -> List(#(Int, String)) {
     told.1 != "TellMove"
     && told.1 != "TellChat"
     && told.1 != "TellFriend"
+    && told.1 != "TellGroupPeer"
+    && told.1 != "TellGuildPeer"
+    && told.1 != "TellTrader"
     && told.1 != "TellUnit"
   })
   |> list.map(fn(told) { #(told.0, "") })
@@ -549,6 +554,33 @@ fn creature_sends(file file: SourceFile) -> List(#(Int, String)) {
   })
 }
 
+/// Whether a request is the map's `TellMap` of a `TellCreature` (`map/message` `Told`): a
+/// creature's tell is the map's tell, which the map relays to the creature.
+fn tells_a_creature_through_the_map(
+  request request: glance.Expression,
+) -> Bool {
+  case game_ask(expression: request) {
+    glance.Call(arguments:, ..) as wrapper ->
+      syntax.calls_variant(wrapper, qualifier: "exchange", name: "TellMap")
+      && case
+        syntax.argument(
+          arguments:,
+          label: "told",
+          position: syntax.FirstArgument,
+        )
+      {
+        Some(told) ->
+          syntax.calls_variant(
+            told,
+            qualifier: "map_message",
+            name: "TellCreature",
+          )
+        None -> False
+      }
+    _ -> False
+  }
+}
+
 fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
   syntax.calls(syntax.parse(file))
   |> list.filter_map(fn(call) {
@@ -576,12 +608,7 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
         position: syntax.LastArgument,
       )
     {
-      Some(request) ->
-        syntax.calls_variant(
-          game_ask(expression: request),
-          qualifier: "exchange",
-          name: "TellCreature",
-        )
+      Some(request) -> tells_a_creature_through_the_map(request:)
       None -> False
     }
     case is_tell && { to_a_creature || { tells_the_creature && !to_a_map } } {
@@ -884,6 +911,8 @@ pub const copy_readers = [
   #(viewers_module, "unit_departed"),
   #(viewers_module, "viewers_changed"),
   #("src/genesis_prime/unit/state.gleam", "sorted_viewers"),
+  // The address of each player in sight, which a trade's invite is told to.
+  #("src/genesis_prime/unit/state.gleam", "facts_of"),
   #("src/genesis_prime/unit/spell/casting.gleam", "caster_of"),
   #("src/genesis_prime/unit/spell/casting.gleam", "attacker_of"),
   #("src/genesis_prime/unit/life/landing.gleam", "changed"),

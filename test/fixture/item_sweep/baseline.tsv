@@ -286,7 +286,7 @@
 6384	8199	effect	kept	-	-
 6392	12178	refused 28	kept	-	-
 6485	20034	effect	kept	-	-
-6487	19223	refused 285	kept	-	-
+6487	19223	refused 89	kept	-	-
 6489	20156	refused 89	kept	-	-
 6508	22090	refused 151	kept	sample	-
 6509	22091	refused 151	kept	-	-
@@ -375,7 +375,7 @@
 11533	53311	refused 151	kept	-	-
 11534	53312	refused 151	kept	-	-
 11535	53313	refused 151	kept	-	-
-11536	53314	refused 285	kept	-	-
+11536	53314	refused 151	kept	-	-
 11537	53315	refused 151	kept	-	-
 11538	53260	refused 151	kept	-	-
 11539	53264	refused 151	kept	-	-
@@ -386,7 +386,7 @@
 11544	53273	refused 151	kept	-	-
 11545	53276	refused 151	kept	-	-
 11546	53277	refused 151	kept	-	-
-11547	53279	refused 285	kept	-	-
+11547	53279	refused 151	kept	-	-
 11548	53280	refused 151	kept	-	-
 12051	25887	refused 285	kept	-	-
 12052	25306	refused 285	kept	-	-
@@ -508,46 +508,46 @@
 14847	35001	effect	removed	-	-
 14848	35008	cast	removed	-	-
 14849	35016	effect	removed	-	-
-14850	35022	refused 285	kept	-	-
-14851	36557	refused 285	kept	-	-
-14852	36575	refused 285	kept	-	-
-14853	36584	refused 285	kept	-	-
-14854	36590	refused 285	kept	-	-
-14855	38153	refused 285	kept	-	-
-14856	35022	refused 285	kept	-	-
-14857	36557	refused 285	kept	-	-
-14858	36575	refused 285	kept	-	-
-14859	36584	refused 285	kept	-	-
-14860	36590	refused 285	kept	-	-
+14850	35022	effect	removed	-	-
+14851	36557	effect	removed	-	-
+14852	36575	effect	removed	-	-
+14853	36584	effect	removed	-	-
+14854	36590	effect	removed	-	-
+14855	38153	effect	removed	-	-
+14856	35022	effect	removed	-	-
+14857	36557	effect	removed	-	-
+14858	36575	effect	removed	-	-
+14859	36584	effect	removed	-	-
+14860	36590	effect	removed	-	-
 14861	34985	effect	removed	-	-
 14862	34992	effect	removed	-	-
 14863	35001	effect	removed	-	-
 14864	35008	cast	removed	-	-
 14865	35014	effect	removed	-	-
-14866	38153	refused 285	kept	-	-
-14867	35022	refused 285	kept	-	-
-14868	36557	refused 285	kept	-	-
-14869	36575	refused 285	kept	-	-
-14870	36584	refused 285	kept	-	-
-14871	36590	refused 285	kept	-	-
-14872	38153	refused 285	kept	-	-
-14873	35022	refused 285	kept	-	-
-14874	36557	refused 285	kept	-	-
-14875	36575	refused 285	kept	-	-
-14876	36584	refused 285	kept	-	-
-14877	36590	refused 285	kept	-	-
-14878	38153	refused 285	kept	-	-
-14879	35022	refused 285	kept	-	-
-14880	36557	refused 285	kept	-	-
+14866	38153	effect	removed	-	-
+14867	35022	effect	removed	-	-
+14868	36557	effect	removed	-	-
+14869	36575	effect	removed	-	-
+14870	36584	effect	removed	-	-
+14871	36590	effect	removed	-	-
+14872	38153	effect	removed	-	-
+14873	35022	effect	removed	-	-
+14874	36557	effect	removed	-	-
+14875	36575	effect	removed	-	-
+14876	36584	effect	removed	-	-
+14877	36590	effect	removed	-	-
+14878	38153	effect	removed	-	-
+14879	35022	effect	removed	-	-
+14880	36557	effect	removed	-	-
 14881	34985	effect	removed	-	-
 14882	34992	effect	removed	-	-
 14883	35001	effect	removed	-	-
 14884	35008	cast	removed	-	-
 14885	35014	effect	removed	-	-
-14886	36575	refused 285	kept	-	-
-14887	36584	refused 285	kept	-	-
-14890	36590	refused 285	kept	-	-
-14891	38153	refused 285	kept	-	-
+14886	36575	effect	removed	-	-
+14887	36584	effect	removed	-	-
+14890	36590	effect	removed	-	-
+14891	38153	effect	removed	-	-
 14892	35225	refused 151	kept	-	-
 14893	35181	refused 285	kept	-	-
 14894	35182	refused 285	kept	-	-
@@ -562,7 +562,7 @@
 14912	35164	effect	removed	-	-
 14913	35219	effect	removed	-	-
 14914	39810	refused 285	kept	-	-
-14915	39768	refused 285	kept	-	-
+14915	39768	effect	removed	-	-
 14916	35178	refused 285	kept	-	-
 14917	35212	refused 285	kept	-	-
 14918	35146	refused 285	kept	-	-
@@ -573,47 +573,47 @@
 14923	35121	effect	removed	-	-
 14924	52552	effect	kept	-	-
 14925	78926	effect	kept	-	-
-14926	78921	refused 285	kept	-	-
-14927	52592	refused 285	kept	-	-
-14928	52597	refused 285	kept	-	-
-14929	52598	refused 285	kept	-	-
+14926	78921	effect	kept	-	-
+14927	52592	effect	kept	-	-
+14928	52597	effect	kept	-	-
+14929	52598	effect	kept	-	-
 14930	52583	effect	kept	-	-
 14931	52578	refused 285	kept	-	-
-14932	78922	refused 285	kept	-	-
-14933	52593	refused 285	kept	-	-
+14932	78922	effect	kept	-	-
+14933	52593	effect	kept	-	-
 14934	52559	effect	kept	-	-
-14935	64820	refused 285	kept	-	-
-14936	52592	refused 285	kept	-	-
-14937	52594	refused 285	kept	-	-
+14935	64820	effect	kept	-	-
+14936	52592	effect	kept	-	-
+14937	52594	effect	kept	-	-
 14938	52552	effect	kept	-	-
 14939	78926	effect	kept	-	-
-14940	52597	refused 285	kept	-	-
-14941	52598	refused 285	kept	-	-
-14942	78921	refused 285	kept	-	-
-14943	52595	refused 285	kept	-	-
+14940	52597	effect	kept	-	-
+14941	52598	effect	kept	-	-
+14942	78921	effect	kept	-	-
+14943	52595	effect	kept	-	-
 14944	52583	effect	kept	-	-
 14945	52578	refused 285	kept	-	-
-14946	78922	refused 285	kept	-	-
-14947	52592	refused 285	kept	-	-
+14946	78922	effect	kept	-	-
+14947	52592	effect	kept	-	-
 14948	52559	effect	kept	-	-
-14949	52592	refused 285	kept	-	-
-14950	52593	refused 285	kept	-	-
-14951	52597	refused 285	kept	-	-
-14952	52598	refused 285	kept	-	-
+14949	52592	effect	kept	-	-
+14950	52593	effect	kept	-	-
+14951	52597	effect	kept	-	-
+14952	52598	effect	kept	-	-
 14953	52552	effect	kept	-	-
 14954	78926	effect	kept	-	-
-14955	78921	refused 285	kept	-	-
-14956	52594	refused 285	kept	-	-
-14957	52595	refused 285	kept	-	-
+14955	78921	effect	kept	-	-
+14956	52594	effect	kept	-	-
+14957	52595	effect	kept	-	-
 14958	35094	effect	removed	-	-
 14959	35124	effect	removed	-	-
-14960	39768	refused 285	kept	-	-
-14961	35055	refused 285	kept	-	-
-14962	36928	refused 285	kept	-	-
+14960	39768	effect	removed	-	-
+14961	35055	effect	removed	-	-
+14962	36928	effect	removed	-	-
 14963	34985	effect	removed	-	-
-14964	37095	refused 285	kept	-	-
-14965	37080	refused 285	kept	-	-
-14966	37065	refused 285	kept	-	-
+14964	37095	effect	removed	-	-
+14965	37080	effect	removed	-	-
+14966	37065	effect	removed	-	-
 14967	35111	effect	removed	-	-
 14968	34992	effect	removed	-	-
 14969	35001	effect	removed	-	-
@@ -1003,7 +1003,7 @@
 22159	42410	refused 17	kept	-	-
 22160	42411	refused 17	kept	-	-
 22161	42412	refused 17	kept	-	-
-26828	43320	refused 285	kept	-	-
+26828	43320	none	kept	sample	-
 27071	43913	refused 285	kept	-	-
 27587	53240	refused 151	kept	-	-
 27588	53246	refused 151	kept	-	-
@@ -1157,7 +1157,7 @@
 33235	52167	effect	kept	-	-
 34025	53790	refused 285	kept	-	-
 35235	57805	effect	removed	-	-
-35236	57808	refused 285	kept	-	-
+35236	57808	refused 151	kept	-	-
 35237	57809	no target	removed	-	-
 36218	58370	no target	removed	-	schematic:2939
 36219	58371	no target	removed	-	schematic:2940
@@ -1188,10 +1188,10 @@
 36492	42515	effect	removed	-	-
 36493	42518	effect	removed	-	-
 36494	70330	effect	removed	-	-
-36769	78922	refused 285	kept	-	-
+36769	78922	effect	kept	-	-
 36784	52552	effect	kept	-	-
-36814	52592	refused 285	kept	-	-
-36832	78921	refused 285	kept	-	-
+36814	52592	effect	kept	-	-
+36832	78921	effect	kept	-	-
 37043	59856	effect	removed	-	-
 37109	60473	refused 285	kept	-	-
 37223	60793	refused 285	kept	-	-
@@ -1289,39 +1289,39 @@
 41024	66666	refused 285	kept	-	-
 41261	67476	refused 285	kept	-	-
 41262	67478	refused 285	kept	-	-
-41263	67740	refused 285	kept	-	-
-41264	67741	refused 285	kept	-	-
-41265	67742	refused 285	kept	-	-
-41266	67532	refused 285	kept	-	-
+41263	67740	no target	removed	-	-
+41264	67741	no target	removed	-	-
+41265	67742	no target	removed	-	-
+41266	67532	refused 151	kept	-	-
 41429	69359	effect	removed	-	-
 41430	69348	refused 285	kept	-	-
 41431	69357	effect	removed	-	-
 41432	69361	effect	removed	-	-
 41433	69363	effect	removed	-	-
 41434	64891	effect	kept	-	-
-41435	64893	refused 285	kept	-	-
-41436	64894	refused 285	kept	-	-
+41435	64893	effect	kept	-	-
+41436	64894	effect	kept	-	-
 41437	64895	effect	kept	-	-
-41438	64896	refused 285	kept	-	-
-41439	64899	refused 285	kept	-	-
-41440	64931	refused 285	kept	-	-
-41441	64932	refused 285	kept	-	-
-41442	64934	refused 285	kept	-	-
-41443	64935	refused 285	kept	-	-
-41444	64936	refused 285	kept	-	-
-41445	64941	refused 285	kept	-	-
+41438	64896	effect	kept	-	-
+41439	64899	effect	kept	-	-
+41440	64931	effect	kept	-	-
+41441	64932	cast	kept	sample	-
+41442	64934	effect	kept	-	-
+41443	64935	effect	kept	-	-
+41444	64936	effect	kept	-	-
+41445	64941	effect	kept	-	-
 41446	64945	effect	kept	-	-
-41447	64946	refused 285	kept	-	-
-41448	64948	refused 285	kept	-	-
-41449	64951	refused 285	kept	-	-
+41447	64946	effect	kept	-	-
+41448	64948	effect	kept	-	-
+41449	64951	effect	kept	-	-
 41450	64952	refused 285	kept	-	-
-41451	64953	refused 285	kept	-	-
+41451	64953	effect	kept	-	-
 41452	64954	refused 285	kept	-	-
 41453	64955	refused 285	kept	-	-
-41454	64957	refused 285	kept	-	-
-41455	64959	refused 285	kept	-	-
-41456	64961	cast	kept	sample	-
-41457	64962	refused 285	kept	-	-
+41454	64957	effect	kept	-	-
+41455	64959	effect	kept	-	-
+41456	64961	cast	kept	-	-
+41457	64962	effect	kept	-	-
 41484	69425	refused 285	kept	-	-
 41485	69426	refused 285	kept	-	-
 41486	69427	refused 285	kept	-	-
@@ -1406,9 +1406,9 @@
 48150	74869	refused 285	kept	-	-
 48151	74870	refused 285	kept	-	-
 48156	74874	refused 285	kept	-	-
-48173	39819	refused 285	kept	-	-
-48174	39819	refused 285	kept	-	-
-48175	39819	refused 285	kept	-	-
+48173	39819	effect	removed	-	-
+48174	39819	effect	removed	-	-
+48175	39819	effect	removed	-	-
 48176	74942	no target	removed	-	schematic:3218
 48177	74943	no target	removed	-	schematic:3219
 48178	74944	no target	removed	-	schematic:3220
@@ -1430,9 +1430,9 @@
 48387	75165	refused 285	kept	-	-
 48388	75166	refused 285	kept	-	-
 48852	52578	refused 285	kept	-	-
-48853	52595	refused 285	kept	-	-
-48854	78921	refused 285	kept	-	-
-48855	78922	refused 285	kept	-	-
+48853	52595	effect	kept	-	-
+48854	78921	effect	kept	-	-
+48855	78922	effect	kept	-	-
 48856	52559	effect	kept	-	-
 48991	75384	refused 285	kept	-	-
 49039	83747	no target	removed	-	schematic:3270
@@ -1462,7 +1462,7 @@
 49336	35214	refused 285	kept	-	-
 49337	35052	effect	removed	-	-
 49338	39812	refused 285	kept	-	-
-49339	39768	refused 285	kept	-	-
+49339	39768	effect	removed	-	-
 49340	39715	effect	removed	-	-
 49341	35166	effect	removed	-	-
 49342	35180	refused 285	kept	-	-
@@ -1471,15 +1471,15 @@
 49345	35221	effect	removed	-	-
 49348	77545	no target	kept	-	schematic:3296
 49352	64832	effect	kept	-	-
-49353	64820	refused 285	kept	-	-
-49354	64871	refused 285	kept	-	-
+49353	64820	effect	kept	-	-
+49354	64871	effect	kept	-	-
 49355	35100	effect	removed	-	-
-49356	35022	refused 285	kept	-	-
-49357	36557	refused 285	kept	-	-
-49358	36575	refused 285	kept	-	-
-49359	36584	refused 285	kept	-	-
-49360	36590	refused 285	kept	-	-
-49361	38153	refused 285	kept	-	-
+49356	35022	effect	removed	-	-
+49357	36557	effect	removed	-	-
+49358	36575	effect	removed	-	-
+49359	36584	effect	removed	-	-
+49360	36590	effect	removed	-	-
+49361	38153	effect	removed	-	-
 49362	35113	effect	removed	-	-
 49363	35053	effect	removed	-	-
 49364	39715	effect	removed	-	-
@@ -1514,12 +1514,12 @@
 49491	76241	refused 285	kept	-	-
 49492	76242	refused 285	kept	-	-
 49493	76243	refused 285	kept	-	-
-49647	78921	refused 285	kept	-	-
-49648	78922	refused 285	kept	-	-
-49649	52592	refused 285	kept	-	-
-49650	52593	refused 285	kept	-	-
-49651	52594	refused 285	kept	-	-
-49652	52595	refused 285	kept	-	-
+49647	78921	effect	kept	-	-
+49648	78922	effect	kept	-	-
+49649	52592	effect	kept	-	-
+49650	52593	effect	kept	-	-
+49651	52594	effect	kept	-	-
+49652	52595	effect	kept	-	-
 49653	52578	refused 285	kept	-	-
 49670	76550	effect	kept	-	-
 49684	76621	no target	removed	-	-
@@ -1780,88 +1780,88 @@
 54411	78395	effect	removed	-	-
 54412	78396	effect	removed	-	-
 54413	78397	effect	removed	-	-
-54678	78921	refused 285	kept	-	-
-54679	78922	refused 285	kept	-	-
+54678	78921	effect	kept	-	-
+54679	78922	effect	kept	-	-
 54897	78926	effect	kept	-	-
 54902	52578	refused 285	kept	-	-
 54907	52559	effect	kept	-	-
-54912	78921	refused 285	kept	-	-
+54912	78921	effect	kept	-	-
 54917	52583	effect	kept	-	-
-54922	78921	refused 285	kept	-	-
-54925	78922	refused 285	kept	-	-
+54922	78921	effect	kept	-	-
+54925	78922	effect	kept	-	-
 55147	52552	effect	kept	-	-
 55148	52583	effect	kept	-	-
 55149	52559	effect	kept	-	-
 55150	78926	effect	kept	-	-
 55151	52578	refused 285	kept	-	-
-55153	78921	refused 285	kept	-	-
-55154	52592	refused 285	kept	-	-
-55155	52594	refused 285	kept	-	-
-55156	52593	refused 285	kept	-	-
-55157	78922	refused 285	kept	-	-
-55158	52594	refused 285	kept	-	-
-55159	52595	refused 285	kept	-	-
-55160	78922	refused 285	kept	-	-
-55161	52592	refused 285	kept	-	-
-55162	52594	refused 285	kept	-	-
+55153	78921	effect	kept	-	-
+55154	52592	effect	kept	-	-
+55155	52594	effect	kept	-	-
+55156	52593	effect	kept	-	-
+55157	78922	effect	kept	-	-
+55158	52594	effect	kept	-	-
+55159	52595	effect	kept	-	-
+55160	78922	effect	kept	-	-
+55161	52592	effect	kept	-	-
+55162	52594	effect	kept	-	-
 55163	52552	effect	kept	-	-
 55164	52583	effect	kept	-	-
 55165	52559	effect	kept	-	-
 55166	78926	effect	kept	-	-
 55167	52578	refused 285	kept	-	-
-55169	78921	refused 285	kept	-	-
-55170	52592	refused 285	kept	-	-
-55171	52594	refused 285	kept	-	-
-55172	52593	refused 285	kept	-	-
-55173	78922	refused 285	kept	-	-
-55174	52594	refused 285	kept	-	-
-55175	52595	refused 285	kept	-	-
-55176	78922	refused 285	kept	-	-
-55177	52592	refused 285	kept	-	-
-55178	52593	refused 285	kept	-	-
+55169	78921	effect	kept	-	-
+55170	52592	effect	kept	-	-
+55171	52594	effect	kept	-	-
+55172	52593	effect	kept	-	-
+55173	78922	effect	kept	-	-
+55174	52594	effect	kept	-	-
+55175	52595	effect	kept	-	-
+55176	78922	effect	kept	-	-
+55177	52592	effect	kept	-	-
+55178	52593	effect	kept	-	-
 55999	64882	cast	kept	-	-
-60836	52593	refused 285	kept	-	-
+60836	52593	effect	kept	-	-
 60841	52578	refused 285	kept	-	-
-60842	64820	refused 285	kept	-	-
-60851	52594	refused 285	kept	-	-
-60854	52592	refused 285	kept	-	-
-60856	52595	refused 285	kept	-	-
-60866	52593	refused 285	kept	-	-
+60842	64820	effect	kept	-	-
+60851	52594	effect	kept	-	-
+60854	52592	effect	kept	-	-
+60856	52595	effect	kept	-	-
+60866	52593	effect	kept	-	-
 60871	52578	refused 285	kept	-	-
-60872	64820	refused 285	kept	-	-
-60881	52594	refused 285	kept	-	-
-60884	52592	refused 285	kept	-	-
-60886	52595	refused 285	kept	-	-
-60915	64820	refused 285	kept	-	-
+60872	64820	effect	kept	-	-
+60881	52594	effect	kept	-	-
+60884	52592	effect	kept	-	-
+60886	52595	effect	kept	-	-
+60915	64820	effect	kept	-	-
 60920	52559	effect	kept	-	-
 60927	52552	effect	kept	-	-
 60970	78926	effect	kept	-	-
-61009	78921	refused 285	kept	-	-
-61010	78922	refused 285	kept	-	-
-61011	52595	refused 285	kept	-	-
+61009	78921	effect	kept	-	-
+61010	78922	effect	kept	-	-
+61011	52595	effect	kept	-	-
 61031	64850	effect	kept	-	-
-61038	52593	refused 285	kept	-	-
-61064	52592	refused 285	kept	-	-
+61038	52593	effect	kept	-	-
+61064	52592	effect	kept	-	-
 61072	52578	refused 285	kept	-	-
-61079	64871	refused 285	kept	-	-
-61119	78922	refused 285	kept	-	-
-61125	78921	refused 285	kept	-	-
+61079	64871	effect	kept	-	-
+61119	78922	effect	kept	-	-
+61125	78921	effect	kept	-	-
 61256	64832	effect	kept	-	-
 61326	64858	refused 285	kept	-	-
-61327	52595	refused 285	kept	-	-
+61327	52595	effect	kept	-	-
 61373	64822	refused 285	kept	-	-
-61514	83602	refused 285	kept	-	-
+61514	83602	no target	kept	-	-
 61522	83572	refused 285	kept	-	-
 61523	83592	refused 285	kept	-	-
-61539	83577	refused 285	kept	-	-
+61539	83577	no target	kept	-	buff:83578
 61545	83615	cast	kept	-	-
 61571	83614	effect	kept	-	-
 61712	83608	refused 285	kept	-	-
-61713	83550	refused 285	kept	-	-
-61720	83581	refused 285	kept	-	-
-61723	83576	refused 285	kept	-	-
+61713	83550	cast	kept	-	-
+61720	83581	refused 151	kept	-	-
+61723	83576	refused 151	kept	-	-
 61728	83591	refused 285	kept	-	-
-61735	83566	refused 285	kept	-	-
+61735	83566	no target	kept	-	-
 61747	83615	cast	kept	-	-
 61766	83599	refused 285	kept	-	-
 61786	83619	refused 285	kept	-	-
@@ -1894,8 +1894,8 @@
 73624	79468	refused 285	kept	-	-
 73625	79469	refused 285	kept	-	-
 73626	79470	refused 285	kept	-	-
-73627	78921	refused 285	kept	-	-
-73628	78922	refused 285	kept	-	-
+73627	78921	effect	kept	-	-
+73628	78922	effect	kept	-	-
 73630	79483	effect	kept	-	-
 73631	79484	effect	kept	-	-
 73632	79485	effect	kept	-	-
@@ -1950,12 +1950,12 @@
 74046	79951	refused 151	kept	-	-
 74047	79952	refused 151	kept	-	-
 74063	79959	no target	kept	-	-
-74100	79968	refused 285	kept	-	-
-74101	79971	refused 285	kept	-	-
-74102	79973	refused 285	kept	-	-
+74100	79968	cast	kept	-	-
+74101	79971	no target	kept	-	buff:79972
+74102	79973	no target	kept	-	buff:79974
 74141	79979	refused 285	kept	-	-
-74185	64820	refused 285	kept	-	-
-74186	64871	refused 285	kept	-	-
+74185	64820	effect	kept	-	-
+74186	64871	effect	kept	-	-
 74187	64832	effect	kept	-	-
 74200	79980	refused 285	kept	-	-
 74266	77572	effect	removed	-	-
@@ -2052,24 +2052,24 @@
 78087	82149	refused 285	kept	-	-
 78088	82150	refused 285	kept	-	-
 79984	82205	refused 285	kept	-	-
-80168	52594	refused 285	kept	-	-
-80188	78922	refused 285	kept	-	-
-80204	52593	refused 285	kept	-	-
-80210	52595	refused 285	kept	-	-
+80168	52594	effect	kept	-	-
+80188	78922	effect	kept	-	-
+80204	52593	effect	kept	-	-
+80210	52595	effect	kept	-	-
 80341	52559	effect	kept	-	-
 80351	64825	refused 285	kept	-	-
 80362	64882	cast	kept	-	-
-80363	52595	refused 285	kept	-	-
-80365	64871	refused 285	kept	-	-
-80370	83545	refused 285	kept	-	-
-80381	52592	refused 285	kept	-	-
+80363	52595	effect	kept	-	-
+80365	64871	effect	kept	-	-
+80370	83545	effect	kept	-	-
+80381	52592	effect	kept	-	-
 80393	52552	effect	kept	-	-
 80401	64822	refused 285	kept	-	-
 80402	52583	effect	kept	-	-
-80454	78921	refused 285	kept	-	-
+80454	78921	effect	kept	-	-
 80611	52552	effect	kept	-	-
-80612	52595	refused 285	kept	-	-
-80613	52593	refused 285	kept	-	-
+80612	52595	effect	kept	-	-
+80613	52593	effect	kept	-	-
 80707	82250	refused 285	kept	-	-
 80708	82251	refused 285	kept	-	-
 80709	82252	refused 285	kept	-	-
@@ -2306,12 +2306,12 @@
 85293	83704	refused 285	kept	-	-
 85532	83597	effect	kept	-	-
 85533	83616	refused 285	kept	-	-
-85534	83586	refused 285	kept	-	-
-85543	83566	refused 285	kept	-	-
-85544	83549	refused 285	kept	-	-
+85534	83586	cast	kept	-	-
+85543	83566	no target	kept	-	-
+85544	83549	effect	kept	-	-
 85545	83559	refused 285	kept	-	-
-85663	83563	refused 285	kept	-	-
-85664	83605	refused 285	kept	-	-
+85663	83563	no target	kept	-	-
+85664	83605	no target	kept	-	buff:83610
 85665	83780	effect	kept	-	-
 85728	65458	no target	removed	-	-
 85729	65458	no target	removed	-	-
@@ -2393,15 +2393,15 @@
 86194	84166	refused 285	kept	-	-
 86195	84167	refused 285	kept	-	-
 86196	64955	refused 285	kept	-	-
-86197	64957	refused 285	kept	-	-
+86197	64957	effect	kept	-	-
 86198	84163	refused 285	kept	-	-
-86199	64934	refused 285	kept	-	-
-86200	64941	refused 285	kept	-	-
+86199	64934	effect	kept	-	-
+86200	64941	effect	kept	-	-
 86201	64945	effect	kept	-	-
-86202	64935	refused 285	kept	-	-
-86203	64962	refused 285	kept	-	-
-86204	64951	refused 285	kept	-	-
-86205	64953	refused 285	kept	-	-
+86202	64935	effect	kept	-	-
+86203	64962	effect	kept	-	-
+86204	64951	effect	kept	-	-
+86205	64953	effect	kept	-	-
 86207	84185	effect	kept	-	-
 86208	84197	refused 285	kept	-	-
 86209	84198	refused 285	kept	-	-
@@ -2428,14 +2428,14 @@
 86391	81964	refused 285	kept	-	-
 86392	84328	refused 285	kept	-	-
 86459	65458	refused 285	kept	-	-
-86460	83582	refused 285	kept	-	-
+86460	83582	no target	kept	-	buff:83583
 86461	65458	refused 285	kept	-	-
 86462	65458	refused 285	kept	-	-
 86463	84336	refused 285	kept	-	-
 86483	34985	effect	removed	-	-
-86548	83605	refused 285	kept	-	-
-86549	83609	refused 285	kept	-	-
-86550	83602	refused 285	kept	-	-
+86548	83605	no target	kept	-	buff:83610
+86549	83609	no target	kept	-	-
+86550	83602	no target	kept	-	-
 86553	84367	refused 285	kept	-	-
 86554	84370	refused 285	kept	-	-
 86580	84396	refused 285	kept	-	-
@@ -2542,9 +2542,9 @@
 90021	87129	refused 285	kept	-	-
 90023	87130	refused 285	kept	-	-
 90061	87141	refused 285	kept	-	-
-90063	78921	refused 285	kept	-	-
-90064	64871	refused 285	kept	-	-
-90065	78922	refused 285	kept	-	-
+90063	78921	effect	kept	-	-
+90064	64871	effect	kept	-	-
+90065	78922	effect	kept	-	-
 90067	87017	refused 285	kept	-	-
 90068	87018	refused 285	kept	-	-
 90069	87019	refused 285	kept	-	-
@@ -2613,12 +2613,12 @@
 90168	87222	refused 285	kept	-	-
 90169	87223	refused 285	kept	-	-
 90177	79265	refused 285	kept	-	-
-90286	87369	refused 285	kept	-	-
-90287	83605	refused 285	kept	-	-
+90286	87369	no target	kept	-	-
+90287	83605	no target	kept	-	buff:83610
 90288	87286	refused 285	kept	-	-
 90289	83780	effect	kept	-	-
 90290	87280	refused 285	kept	-	-
-90291	83609	refused 285	kept	-	-
+90291	83609	no target	kept	-	-
 90368	65458	refused 285	kept	-	-
 90369	65458	refused 285	kept	-	-
 90370	87234	refused 285	kept	-	-
@@ -2751,31 +2751,31 @@
 91414	87771	refused 285	kept	-	-
 91415	87773	refused 285	kept	-	-
 91754	64822	refused 285	kept	-	-
-91755	64820	refused 285	kept	-	-
-91756	83550	refused 285	kept	-	-
+91755	64820	effect	kept	-	-
+91756	83550	cast	kept	-	-
 91757	83559	refused 285	kept	-	-
 91758	83599	refused 285	kept	-	-
 91759	83619	refused 285	kept	-	-
-91760	83586	refused 285	kept	-	-
-91761	83605	refused 285	kept	-	-
+91760	83586	cast	kept	-	-
+91761	83605	no target	kept	-	buff:83610
 91762	64850	effect	kept	-	-
 91763	64858	refused 285	kept	-	-
-91764	83562	refused 285	kept	-	-
+91764	83562	effect	kept	-	-
 91765	83614	effect	kept	-	-
-91766	83577	refused 285	kept	-	-
-91767	83582	refused 285	kept	-	-
-91768	83609	refused 285	kept	-	-
+91766	83577	no target	kept	-	buff:83578
+91767	83582	no target	kept	-	buff:83583
+91768	83609	no target	kept	-	-
 91769	64882	cast	kept	-	-
 91770	64832	effect	kept	-	-
-91771	83602	refused 285	kept	-	-
+91771	83602	no target	kept	-	-
 91772	83615	cast	kept	-	-
 91773	83592	refused 285	kept	-	-
 91774	83780	effect	kept	-	-
 91955	81964	refused 285	kept	-	-
 91963	87802	refused 285	kept	-	-
-91964	83563	refused 285	kept	-	-
-91965	83584	refused 285	kept	-	-
-91966	83549	refused 285	kept	-	-
+91964	83563	no target	kept	-	-
+91965	83584	no target	kept	-	buff:83585
+91966	83549	effect	kept	-	-
 91967	87805	refused 285	kept	-	-
 91968	87806	refused 285	kept	-	-
 91969	87807	refused 285	kept	-	-

@@ -10,6 +10,8 @@ pub type ChatChannelResult {
   DoesntExist
   /// The value 3, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   NoPermissions
+  /// The value 6, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
+  Throttled
   /// The value 8, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   NotInGroup
   /// The value 17, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
@@ -23,6 +25,7 @@ pub fn to_value(value: ChatChannelResult) -> Int {
   case value {
     DoesntExist -> 1
     NoPermissions -> 3
+    Throttled -> 6
     NotInGroup -> 8
     InvalidMessageText -> 17
     Other(number) -> number
@@ -34,6 +37,7 @@ pub fn from_value(number: Int) -> ChatChannelResult {
   case number {
     1 -> DoesntExist
     3 -> NoPermissions
+    6 -> Throttled
     8 -> NotInGroup
     17 -> InvalidMessageText
     other -> Other(other)

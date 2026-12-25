@@ -1,0 +1,8 @@
+ID	salvageCritChance	turninMultiplier	runeCostMultiplier	dyeCostMultiplier	visualEffectIdLoot	iconColorR	iconColorG	iconColorB	defaultRunes	maxRunes	assetPathDieModel	soundEventIdFortuneCardFanfare
+1	0x00000000	0x3f800000	0x3f0ccccd	0x3f800000	13824	0x3ec9ba5e	0x3ec9ba5e	0x3ec9ba5e	0	0		0
+2	0x00000000	0x3f800000	0x3f0ccccd	0x3f800000	13824	0x3f000000	0x3f000000	0x3f000000	0	1	Art\\Icon\\Attachment\\Dice\\Icon_Attachment_Dice_000.m3	0
+3	0x3d4ccccd	0x3f800000	0x3f266666	0x3f800000	13825	0x00000000	0x3f000000	0x00000000	1	2	Art\\Icon\\Attachment\\Dice\\Icon_attachment_Dice_Green_000.m3	69583
+4	0x3d4ccccd	0x3f800000	0x3f400000	0x3f800000	13826	0x3d6d9168	0x3e21cac1	0x3f000000	2	3	Art\\Icon\\Attachment\\Dice\\Icon_attachment_Dice_Blue_000.m3	69582
+5	0x3d4ccccd	0x3f800000	0x3f59999a	0x3f800000	13827	0x3ec7ae14	0x00000000	0x3f000000	3	4	Art\\Icon\\Attachment\\Dice\\Icon_attachment_Dice_Purple_000.m3	69585
+6	0x3d4ccccd	0x3f800000	0x3f800000	0x3f800000	13828	0x3f000000	0x3e3b645a	0x00000000	4	5	Art\\Icon\\Attachment\\Dice\\Icon_attachment_Dice_Orange_000.m3	69584
+7	0x3d4ccccd	0x3f800000	0x3fa00000	0x3f800000	36451	0x3f6e147b	0x3f028f5c	0x3f6e147b	5	6	Art\\Icon\\Attachment\\Dice\\Icon_attachment_Dice_Pink_000.m3	0

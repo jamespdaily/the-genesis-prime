@@ -72,7 +72,7 @@ pub fn parts_of_moved_print_under_moved_and_not_in_the_total_test() -> Nil {
     load_work.timed(counted: [
       Counted(function: "moved", arity: 5, calls: 100, us: 900),
       Counted(function: "pair_decided", arity: 4, calls: 19_900, us: 500),
-      Counted(function: "ready", arity: 3, calls: 10, us: 50),
+      Counted(function: "ready", arity: 4, calls: 10, us: 50),
     ])
   let moved = timed_of(timed:, kind: "Moved")
   assert moved.calls == 100 as "Moved's calls are its own handler's"
@@ -195,23 +195,46 @@ fn variant_of(line line: String) -> Result(String, Nil) {
   }
 }
 
-/// The variants of the map's `Message`, from its source.
-fn message_variants() -> List(String) {
+/// The variants of the map's type `type_name`, from its source.
+fn variants_of(type_name type_name: String) -> List(String) {
   let assert Ok(source) = simplifile.read("src/genesis_prime/map/message.gleam")
     as "the map's message module"
-  let assert [_, after] = string.split(source, "\npub type Message {\n")
-    as "the Message type"
+  let assert [_, after] =
+    string.split(source, "\npub type " <> type_name <> " {\n")
+    as { "the " <> type_name <> " type" }
   let assert [body, ..] = string.split(after, "\n}\n")
   list.filter_map(string.split(body, "\n"), fn(line) { variant_of(line:) })
+}
+
+/// The kinds of input the map handles: the variants of its `Message` but `Tells`, which holds
+/// the variants of `Told`, and of `Told` but `FromCharacter`, which holds the variants of
+/// `CharacterTold`; the two wrappers have no handler of their own.
+fn message_variants() -> List(String) {
+  list.append(
+    list.filter(variants_of(type_name: "Message"), fn(variant) {
+      variant != "Tells"
+    }),
+    list.append(
+      list.filter(variants_of(type_name: "Told"), fn(variant) {
+        variant != "FromCharacter"
+      }),
+      variants_of(type_name: "CharacterTold"),
+    ),
+  )
 }
 
 pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   use <- owned_test.run(10_000)
   let variants = message_variants()
-  assert list.length(variants) == 19
+  assert list.length(variants) == 22
     as {
-      "the Message type has 19 variants, found " <> string.join(variants, " ")
+      "the Message, Told and CharacterTold types have 22 variants but Tells and FromCharacter, found "
+      <> string.join(variants, " ")
     }
+  assert list.contains(variants_of(type_name: "Message"), "Tells")
+    as "the Message type holds the tells in Tells"
+  assert list.contains(variants_of(type_name: "Told"), "FromCharacter")
+    as "the Told type holds the character's tells in FromCharacter"
   let named =
     list.filter_map(load_work.rows(), fn(row: Row) {
       option.to_result(row.variant, Nil)

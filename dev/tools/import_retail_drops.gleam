@@ -22,6 +22,7 @@
 
 import argv
 import envoy
+import genesis_prime/data/client_folder
 import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
@@ -114,7 +115,7 @@ fn run() -> Result(String, Failure) {
 }
 
 fn read_language() -> Result(language_file.LanguageFile, Failure) {
-  language_file.read_file(file: table_folder.language_path())
+  language_file.read_file(file: client_folder.language_path())
   |> result.map_error(fn(failure) {
     case failure {
       language_file.Unreadable(file:, reason:) -> Unreadable(file:, reason:)

@@ -9,7 +9,7 @@
 1	32351	cast	sample
 1	32132	effect	-
 1	54342	cast	sample
-1	38964	refused 4	-
+1	38964	unplanned	-
 1	32353	refused 151	-
 1	57248	effect	-
 1	38787	refused 51	-
@@ -26,6 +26,222 @@
 1	49557	effect	-
 1	46935	refused 51	-
 1	54395	no target	-
+1	49554	effect	-
+1	48050	no target	-
+1	48255	no target	-
+1	48258	no target	-
+1	50167	refused 151	-
+1	49551	effect	-
+1	49514	cast	-
+1	49388	cast	-
+1	48047	no target	-
+1	49864	effect	-
+1	49532	cast	-
+1	50163	refused 151	-
+1	49995	refused 151	-
+1	49524	cast	-
+1	49511	cast	-
+1	48302	refused 51	-
+1	50221	refused 51	-
+1	49385	cast	-
+1	50125	unplanned	-
+1	49311	refused 51	-
+1	49861	effect	-
+1	50262	no target	-
+1	49791	effect	-
+1	49529	cast	-
+1	57654	cast	-
+1	58460	no target	-
+1	49992	refused 151	-
+1	57685	refused 285	-
+1	57270	effect	-
+1	49520	cast	-
+1	57703	unplanned	-
+1	58030	no target	-
+1	48299	refused 51	-
+1	58535	refused 51	-
+1	58601	no target	-
+1	50218	refused 51	-
+1	59120	no target	-
+1	61061	no target	-
+1	50122	unplanned	-
+1	70026	no target	-
+1	49553	effect	-
+1	48049	no target	-
+1	48253	no target	-
+1	48257	no target	-
+1	50165	refused 151	-
+1	49513	cast	-
+1	49550	effect	-
+1	49387	cast	-
+1	49863	effect	-
+1	49531	cast	-
+1	48046	no target	-
+1	49994	refused 151	-
+1	49522	cast	-
+1	48301	refused 51	-
+1	48254	no target	-
+1	50220	refused 51	-
+1	50124	unplanned	-
+1	49310	refused 51	-
+1	50162	refused 151	-
+1	50261	no target	-
+1	49790	effect	-
+1	57653	cast	-
+1	49510	cast	-
+1	58459	no target	-
+1	57684	refused 285	-
+1	57269	effect	-
+1	49384	cast	-
+1	57702	unplanned	-
+1	58028	no target	-
+1	58534	refused 51	-
+1	49860	effect	-
+1	58600	no target	-
+1	59119	no target	-
+1	61060	no target	-
+1	49528	cast	-
+1	70025	no target	-
+1	49552	effect	-
+1	48048	no target	-
+1	48256	no target	-
+1	50164	refused 151	-
+1	49512	cast	-
+1	49386	cast	-
+1	49862	effect	-
+1	49547	effect	-
+1	49530	cast	-
+1	49993	refused 151	-
+1	49521	cast	-
+1	48300	refused 51	-
+1	48040	no target	-
+1	50219	refused 51	-
+1	50123	unplanned	-
+1	49309	refused 51	-
+1	50260	no target	-
+1	48251	no target	-
+1	49789	effect	-
+1	57652	cast	-
+1	58458	no target	-
+1	57683	refused 285	-
+1	50159	refused 151	-
+1	57268	effect	-
+1	57701	unplanned	-
+1	58027	no target	-
+1	58533	refused 51	-
+1	49507	effect	-
+1	58599	no target	-
+1	59118	no target	-
+1	61059	no target	-
+1	70024	no target	-
+1	49381	cast	-
+1	49308	refused 51	-
+1	50259	no target	-
+1	49788	effect	-
+1	57651	cast	-
+1	49549	effect	-
+1	48044	no target	-
+1	58457	no target	-
+1	57682	refused 285	-
+1	57267	effect	-
+1	57700	unplanned	-
+1	48045	no target	-
+1	49548	effect	-
+1	58025	no target	-
+1	58532	refused 51	-
+1	58598	no target	-
+1	59117	no target	-
+1	50161	refused 151	-
+1	48252	no target	-
+1	61058	no target	-
+1	70023	no target	-
+1	49991	refused 151	-
+1	49519	cast	-
+1	49509	effect	-
+1	49383	cast	-
+1	49857	effect	-
+1	48298	refused 51	-
+1	50217	refused 51	-
+1	50121	unplanned	-
+1	49307	refused 51	-
+1	50258	no target	-
+1	49525	cast	-
+1	49787	effect	-
+1	57648	cast	-
+1	58456	no target	-
+1	57681	refused 285	-
+1	57266	effect	-
+1	49988	refused 151	-
+1	57699	unplanned	-
+1	58024	no target	-
+1	58531	refused 51	-
+1	58597	no target	-
+1	59115	no target	-
+1	49516	cast	-
+1	61057	no target	-
+1	70022	no target	-
+1	49859	effect	-
+1	49527	cast	-
+1	49990	refused 151	-
+1	49518	cast	-
+1	48297	refused 51	-
+1	50216	refused 51	-
+1	50120	unplanned	-
+1	49302	refused 51	-
+1	50255	no target	-
+1	50257	no target	-
+1	49786	effect	-
+1	57647	cast	-
+1	58455	no target	-
+1	57680	refused 285	-
+1	57265	effect	-
+1	57698	refused 51	-
+1	58022	no target	-
+1	58530	refused 51	-
+1	58596	no target	-
+1	59114	no target	-
+1	61056	no target	-
+1	70021	no target	-
+1	50160	refused 151	-
+1	49508	effect	-
+1	49382	cast	-
+1	49858	effect	-
+1	49526	cast	-
+1	49989	refused 151	-
+1	49517	cast	-
+1	48296	refused 51	-
+1	50215	refused 51	-
+1	50119	unplanned	-
+1	49301	refused 51	-
+1	50256	no target	-
+1	49785	effect	-
+1	57646	cast	-
+1	58454	no target	-
+1	57679	refused 285	-
+1	57264	effect	-
+1	57697	refused 51	-
+1	58020	no target	-
+1	58529	refused 51	-
+1	58595	no target	-
+1	59113	no target	-
+1	61055	no target	-
+1	70020	no target	-
+1	48295	refused 51	-
+1	50214	refused 51	-
+1	50118	unplanned	-
+1	49300	refused 51	-
+1	49784	effect	-
+1	57645	cast	-
+1	58453	no target	-
+1	57678	refused 285	-
+1	57263	effect	-
+1	57696	refused 51	-
+1	58019	no target	-
+1	58528	refused 51	-
+1	58594	no target	-
+1	59111	no target	-
+1	61054	no target	-
+1	70019	no target	-
 2	42276	no target	-
 2	41276	refused 51	sample
 2	41438	effect	-
@@ -35,14 +251,14 @@
 2	34658	refused 51	-
 2	41275	cast	-
 2	41426	no target	-
-2	34522	refused 151	-
+2	34522	cast	-
 2	41484	refused 51	-
 2	34836	refused 51	-
 2	41477	refused 151	-
 2	41864	refused 151	-
 2	44471	no target	-
 2	51605	no target	-
-2	41543	refused 4	-
+2	41543	refused 51	-
 2	42894	no target	-
 2	41341	cast	sample
 2	41623	cast	-
@@ -54,6 +270,222 @@
 2	42833	refused 151	-
 2	34669	cast	-
 2	42585	no target	-
+2	54761	cast	-
+2	55264	cast	-
+2	56099	refused 51	-
+2	56102	refused 51	-
+2	56159	cast	-
+2	54758	cast	-
+2	55552	refused 51	-
+2	54931	cast	-
+2	55261	cast	-
+2	55653	refused 51	-
+2	55339	cast	-
+2	56156	cast	-
+2	56199	no target	-
+2	54836	no target	-
+2	55549	refused 51	-
+2	54940	effect	-
+2	55411	refused 151	-
+2	54928	cast	-
+2	56389	cast	-
+2	55508	refused 51	-
+2	55650	refused 51	-
+2	55095	cast	-
+2	55195	cast	-
+2	55336	cast	-
+2	56109	refused 151	-
+2	56144	no target	-
+2	56196	no target	-
+2	55103	refused 285	-
+2	55774	no target	-
+2	54833	no target	-
+2	55212	effect	-
+2	56256	no target	-
+2	54937	effect	-
+2	56028	no target	-
+2	56317	no target	-
+2	55407	refused 151	-
+2	55730	no target	-
+2	55136	no target	-
+2	56386	refused 51	-
+2	54865	refused 51	-
+2	54760	cast	-
+2	55263	cast	-
+2	56097	refused 51	-
+2	56101	refused 51	-
+2	56158	cast	-
+2	55551	refused 51	-
+2	54757	cast	-
+2	54930	cast	-
+2	55652	refused 51	-
+2	55338	cast	-
+2	55260	cast	-
+2	56198	no target	-
+2	54835	no target	-
+2	54939	effect	-
+2	56098	refused 51	-
+2	55410	refused 151	-
+2	56388	refused 51	-
+2	55507	refused 51	-
+2	56155	cast	-
+2	55094	cast	-
+2	55194	cast	-
+2	56108	refused 151	-
+2	55548	refused 51	-
+2	56143	no target	-
+2	55102	refused 285	-
+2	55773	no target	-
+2	54927	cast	-
+2	55211	effect	-
+2	56255	no target	-
+2	56027	no target	-
+2	55649	refused 51	-
+2	56316	no target	-
+2	55729	no target	-
+2	55135	no target	-
+2	55335	cast	-
+2	54864	refused 51	-
+2	54759	cast	-
+2	55262	cast	-
+2	56100	refused 51	-
+2	56157	cast	-
+2	55550	refused 51	-
+2	54929	cast	-
+2	55651	refused 51	-
+2	54754	cast	-
+2	55337	cast	-
+2	56197	no target	-
+2	54834	no target	-
+2	54938	effect	-
+2	55257	cast	-
+2	55409	refused 151	-
+2	56387	refused 51	-
+2	55506	refused 51	-
+2	55093	cast	-
+2	56095	refused 51	-
+2	55193	cast	-
+2	56107	refused 151	-
+2	56142	no target	-
+2	55101	refused 285	-
+2	55806	cast	-
+2	55772	no target	-
+2	55210	effect	-
+2	56254	no target	-
+2	56026	no target	-
+2	55545	refused 51	-
+2	56315	no target	-
+2	55728	no target	-
+2	55134	no target	-
+2	54863	refused 51	-
+2	54924	cast	-
+2	55505	refused 51	-
+2	55092	cast	-
+2	55192	cast	-
+2	56106	refused 151	-
+2	54756	cast	-
+2	55258	cast	-
+2	56141	no target	-
+2	55100	refused 285	-
+2	55771	no target	-
+2	55209	effect	-
+2	55259	cast	-
+2	54755	cast	-
+2	56253	no target	-
+2	56025	no target	-
+2	56314	refused 151	-
+2	55727	no target	-
+2	56154	cast	-
+2	56096	refused 51	-
+2	55133	no target	-
+2	54862	refused 51	-
+2	56195	no target	-
+2	54832	no target	-
+2	55547	refused 51	-
+2	54926	cast	-
+2	55646	refused 51	-
+2	54936	effect	-
+2	55406	refused 151	-
+2	56385	refused 51	-
+2	55504	refused 51	-
+2	55091	cast	-
+2	55332	cast	-
+2	55191	cast	-
+2	56105	refused 151	-
+2	56140	no target	-
+2	55099	refused 285	-
+2	55770	no target	-
+2	56192	no target	-
+2	55208	effect	-
+2	56252	no target	-
+2	56024	no target	-
+2	56313	refused 151	-
+2	55726	no target	-
+2	54829	no target	-
+2	55132	cast	-
+2	54861	refused 51	-
+2	55648	refused 51	-
+2	55334	cast	-
+2	56194	no target	-
+2	54831	no target	-
+2	54935	effect	-
+2	55405	refused 151	-
+2	56384	refused 51	-
+2	55503	refused 51	-
+2	55088	cast	-
+2	55090	cast	-
+2	55190	effect	-
+2	56104	refused 151	-
+2	56139	no target	-
+2	55098	refused 285	-
+2	55769	no target	-
+2	55207	effect	-
+2	56251	no target	-
+2	56019	no target	-
+2	56312	refused 151	-
+2	55725	no target	-
+2	55131	no target	-
+2	54860	refused 51	-
+2	56153	cast	-
+2	55546	refused 51	-
+2	54925	cast	-
+2	55647	refused 51	-
+2	55333	cast	-
+2	56193	no target	-
+2	54830	no target	-
+2	54934	effect	-
+2	55404	refused 151	-
+2	56383	refused 51	-
+2	55502	refused 51	-
+2	55089	cast	-
+2	55188	effect	-
+2	56103	refused 151	-
+2	56138	no target	-
+2	55097	refused 285	-
+2	55768	no target	-
+2	55206	effect	-
+2	56250	no target	-
+2	56018	no target	-
+2	56311	refused 151	-
+2	55724	no target	-
+2	55130	no target	-
+2	54859	refused 51	-
+2	54933	effect	-
+2	55403	refused 151	-
+2	56382	refused 51	-
+2	55501	refused 51	-
+2	55187	effect	-
+2	55536	refused 151	-
+2	53409	no target	-
+2	55096	refused 285	-
+2	55767	no target	-
+2	55205	effect	-
+2	56249	no target	-
+2	56017	no target	-
+2	56310	refused 151	-
+2	55723	no target	-
+2	55129	no target	-
+2	54858	refused 51	-
 3	32893	cast	sample
 3	32809	refused 51	sample
 3	32812	effect	-
@@ -62,26 +494,242 @@
 3	32936	refused 151	-
 3	32820	no target	-
 3	32823	no target	-
-3	33181	refused 4	-
+3	33181	unplanned	-
 3	32821	no target	-
 3	36155	no target	-
 3	32814	refused 151	-
-3	36233	refused 4	-
+3	36233	unplanned	-
 3	36821	cast	-
 3	33359	effect	-
 3	36009	no target	-
 3	33140	confirmed	-
 3	33081	effect	-
-3	32815	refused 4	-
+3	32815	cast	-
 3	32999	refused 51	-
 3	33257	refused 51	-
 3	32943	cast	-
 3	33270	no target	-
 3	33345	refused 51	-
 3	32819	no target	-
-3	43568	refused 4	-
+3	43568	unplanned	-
 3	33392	effect	-
 3	32818	effect	-
+3	51373	refused 51	-
+3	52057	effect	-
+3	61067	refused 151	-
+3	61070	refused 151	-
+3	54537	unplanned	-
+3	51370	refused 51	-
+3	55272	effect	-
+3	52091	no target	-
+3	52054	effect	-
+3	54904	no target	-
+3	52142	no target	-
+3	54534	cast	-
+3	54806	cast	-
+3	52358	cast	-
+3	55269	effect	-
+3	55449	refused 151	-
+3	55127	cast	-
+3	52088	no target	-
+3	54360	refused 51	-
+3	54324	effect	-
+3	54901	no target	-
+3	54254	confirmed	-
+3	52245	unplanned	-
+3	52139	no target	-
+3	55929	refused 51	-
+3	55221	no target	-
+3	52342	cast	-
+3	54425	refused 51	-
+3	55085	cast	-
+3	52355	cast	-
+3	55804	unplanned	-
+3	55381	no target	-
+3	55446	refused 151	-
+3	55895	no target	-
+3	55166	unplanned	-
+3	55124	cast	-
+3	61126	cast	-
+3	54814	unplanned	-
+3	54357	refused 51	-
+3	52028	cast	-
+3	51372	refused 51	-
+3	52056	effect	-
+3	61065	refused 151	-
+3	61069	refused 151	-
+3	54536	cast	-
+3	55271	effect	-
+3	51369	refused 51	-
+3	52090	no target	-
+3	54903	no target	-
+3	52141	no target	-
+3	52053	effect	-
+3	52344	cast	-
+3	52357	cast	-
+3	55448	refused 151	-
+3	61066	refused 151	-
+3	55126	cast	-
+3	54359	refused 51	-
+3	54323	effect	-
+3	54533	cast	-
+3	54253	confirmed	-
+3	52244	unplanned	-
+3	55928	refused 51	-
+3	55268	effect	-
+3	55220	no target	-
+3	54424	refused 51	-
+3	55084	cast	-
+3	52087	no target	-
+3	55803	unplanned	-
+3	55380	no target	-
+3	55894	no target	-
+3	54900	no target	-
+3	55165	unplanned	-
+3	61125	cast	-
+3	54812	unplanned	-
+3	52138	no target	-
+3	52027	cast	-
+3	51371	refused 51	-
+3	52055	effect	-
+3	61068	refused 151	-
+3	54535	cast	-
+3	55270	effect	-
+3	52089	no target	-
+3	54902	no target	-
+3	51358	refused 51	-
+3	52140	no target	-
+3	52343	cast	-
+3	52356	cast	-
+3	55447	refused 151	-
+3	52050	effect	-
+3	55125	cast	-
+3	54358	refused 51	-
+3	54322	effect	-
+3	54252	confirmed	-
+3	61063	refused 151	-
+3	52243	unplanned	-
+3	55927	refused 51	-
+3	55219	no target	-
+3	54423	refused 51	-
+3	54530	cast	-
+3	55083	cast	-
+3	55802	unplanned	-
+3	55379	no target	-
+3	55893	no target	-
+3	55265	effect	-
+3	55164	unplanned	-
+3	61124	cast	-
+3	54811	unplanned	-
+3	52026	cast	-
+3	52084	no target	-
+3	54321	effect	-
+3	54251	confirmed	-
+3	52242	unplanned	-
+3	55926	refused 51	-
+3	51360	refused 51	-
+3	52051	effect	-
+3	55218	no target	-
+3	54422	refused 51	-
+3	55082	cast	-
+3	55801	unplanned	-
+3	52052	effect	-
+3	51359	refused 51	-
+3	55378	no target	-
+3	55892	no target	-
+3	55163	unplanned	-
+3	61123	cast	-
+3	54532	cast	-
+3	61064	refused 151	-
+3	51911	unplanned	-
+3	52025	cast	-
+3	52341	cast	-
+3	52354	cast	-
+3	55267	effect	-
+3	52086	no target	-
+3	54897	no target	-
+3	55445	refused 151	-
+3	55123	cast	-
+3	54356	refused 51	-
+3	54320	effect	-
+3	54250	confirmed	-
+3	52135	no target	-
+3	52241	unplanned	-
+3	55925	refused 51	-
+3	55217	no target	-
+3	54421	refused 51	-
+3	55081	cast	-
+3	52338	no target	-
+3	55800	unplanned	-
+3	55377	no target	-
+3	55891	no target	-
+3	55162	unplanned	-
+3	61122	cast	-
+3	52351	cast	-
+3	51910	unplanned	-
+3	52024	cast	-
+3	54899	no target	-
+3	52137	no target	-
+3	52340	no target	-
+3	52353	cast	-
+3	55444	refused 151	-
+3	55122	cast	-
+3	54355	refused 51	-
+3	54319	effect	-
+3	54247	confirmed	-
+3	54249	confirmed	-
+3	52240	unplanned	-
+3	55924	refused 51	-
+3	55216	no target	-
+3	54420	refused 51	-
+3	55080	effect	-
+3	55799	effect	-
+3	55376	no target	-
+3	55890	no target	-
+3	55161	unplanned	-
+3	61121	cast	-
+3	51894	unplanned	-
+3	52023	cast	-
+3	54531	cast	-
+3	55266	effect	-
+3	52085	no target	-
+3	54898	no target	-
+3	52136	no target	-
+3	52339	no target	-
+3	52352	cast	-
+3	55443	refused 151	-
+3	55121	cast	-
+3	54354	refused 51	-
+3	54318	effect	-
+3	54248	confirmed	-
+3	52239	unplanned	-
+3	55923	refused 51	-
+3	55215	no target	-
+3	54419	refused 51	-
+3	55079	effect	-
+3	55798	effect	-
+3	55375	cast	-
+3	55889	no target	-
+3	55160	unplanned	-
+3	61120	cast	-
+3	51893	unplanned	-
+3	52022	cast	-
+3	55442	refused 151	-
+3	55120	cast	-
+3	54353	refused 51	-
+3	54317	effect	-
+3	52238	unplanned	-
+3	55922	refused 51	-
+3	55214	no target	-
+3	54418	refused 51	-
+3	55078	effect	-
+3	55797	effect	-
+3	55374	no target	-
+3	55888	no target	-
+3	55159	unplanned	-
+3	61119	cast	-
+3	51892	unplanned	-
+3	52021	cast	-
 4	58832	cast	sample
 4	29874	cast	sample
 4	42352	effect	-
@@ -108,8 +756,224 @@
 4	41603	no target	-
 4	41539	cast	-
 4	41533	no target	-
-4	41398	refused 4	-
+4	41398	unplanned	-
 4	42241	effect	-
+4	52427	cast	-
+4	60002	effect	-
+4	60278	no target	-
+4	60297	no target	-
+4	60010	cast	-
+4	52424	cast	-
+4	60169	no target	-
+4	60346	cast	-
+4	59999	effect	-
+4	60453	unplanned	-
+4	52489	effect	-
+4	60007	cast	-
+4	52300	cast	-
+4	59813	refused 151	-
+4	60166	no target	-
+4	60427	no target	-
+4	52500	cast	-
+4	60342	effect	-
+4	52390	effect	-
+4	52462	no target	-
+4	60450	unplanned	-
+4	60103	no target	-
+4	60093	effect	-
+4	52481	effect	-
+4	59925	effect	-
+4	59854	effect	-
+4	52297	cast	-
+4	60510	effect	-
+4	51989	effect	-
+4	59810	refused 151	-
+4	59889	effect	-
+4	59985	cast	-
+4	60424	no target	-
+4	60119	unplanned	-
+4	70765	no target	-
+4	52496	cast	-
+4	70963	no target	-
+4	70983	refused 151	-
+4	52386	effect	-
+4	78105	cast	-
+4	52426	cast	-
+4	60001	effect	-
+4	60274	no target	-
+4	60294	no target	-
+4	60009	cast	-
+4	60168	no target	-
+4	52423	cast	-
+4	60345	effect	-
+4	60452	unplanned	-
+4	52488	effect	-
+4	59998	effect	-
+4	52299	cast	-
+4	59812	refused 151	-
+4	60426	no target	-
+4	60275	no target	-
+4	52499	cast	-
+4	52388	effect	-
+4	52461	no target	-
+4	60006	cast	-
+4	60102	no target	-
+4	60092	effect	-
+4	59922	effect	-
+4	60165	no target	-
+4	59853	effect	-
+4	60509	effect	-
+4	51988	effect	-
+4	60337	effect	-
+4	59888	no target	-
+4	59984	cast	-
+4	60118	cast	-
+4	60441	unplanned	-
+4	70764	no target	-
+4	70962	no target	-
+4	70982	refused 151	-
+4	52480	effect	-
+4	78104	cast	-
+4	52425	cast	-
+4	60000	effect	-
+4	60279	no target	-
+4	60008	cast	-
+4	60167	no target	-
+4	60344	effect	-
+4	60451	unplanned	-
+4	52420	cast	-
+4	52482	effect	-
+4	52298	cast	-
+4	59811	refused 151	-
+4	60425	no target	-
+4	59995	effect	-
+4	52497	cast	-
+4	52387	effect	-
+4	52460	no target	-
+4	60101	no target	-
+4	60272	no target	-
+4	60091	effect	-
+4	59921	effect	-
+4	59852	effect	-
+4	60508	effect	-
+4	60003	cast	-
+4	51984	effect	-
+4	59887	no target	-
+4	59983	cast	-
+4	60117	cast	-
+4	60162	no target	-
+4	70763	no target	-
+4	70961	no target	-
+4	70981	refused 151	-
+4	78103	cast	-
+4	60334	effect	-
+4	52459	no target	-
+4	60100	no target	-
+4	60090	effect	-
+4	59919	effect	-
+4	52422	cast	-
+4	59996	effect	-
+4	59851	effect	-
+4	60507	effect	-
+4	51983	effect	-
+4	59886	no target	-
+4	59997	effect	-
+4	52421	cast	-
+4	59982	cast	-
+4	60116	cast	-
+4	70762	no target	-
+4	70960	no target	-
+4	60005	cast	-
+4	60273	no target	-
+4	70980	refused 151	-
+4	78102	cast	-
+4	52296	cast	-
+4	59809	refused 151	-
+4	60164	no target	-
+4	60336	effect	-
+4	60438	unplanned	-
+4	60423	no target	-
+4	52495	cast	-
+4	52385	effect	-
+4	52458	no target	-
+4	60099	no target	-
+4	52477	effect	-
+4	60089	effect	-
+4	59911	effect	-
+4	59850	effect	-
+4	60506	effect	-
+4	51982	effect	-
+4	52293	cast	-
+4	59885	no target	-
+4	59979	cast	-
+4	60115	cast	-
+4	70761	no target	-
+4	70959	no target	-
+4	59806	refused 151	-
+4	70979	refused 151	-
+4	78101	cast	-
+4	60440	unplanned	-
+4	52479	effect	-
+4	52295	cast	-
+4	59808	refused 151	-
+4	60422	no target	-
+4	52494	cast	-
+4	52384	effect	-
+4	52457	no target	-
+4	60096	no target	-
+4	60098	no target	-
+4	60088	effect	-
+4	59910	effect	-
+4	59849	effect	-
+4	60505	effect	-
+4	51981	effect	-
+4	59884	no target	-
+4	59978	cast	-
+4	60114	cast	-
+4	70760	no target	-
+4	70958	no target	-
+4	70978	refused 151	-
+4	78100	effect	-
+4	60004	cast	-
+4	60163	no target	-
+4	60335	effect	-
+4	60439	unplanned	-
+4	52478	effect	-
+4	52294	cast	-
+4	59807	refused 151	-
+4	60421	no target	-
+4	52493	cast	-
+4	52383	effect	-
+4	52456	no target	-
+4	60097	no target	-
+4	60087	effect	-
+4	59909	effect	-
+4	59848	effect	-
+4	60504	effect	-
+4	51980	effect	-
+4	59883	no target	-
+4	59977	cast	-
+4	60113	cast	-
+4	70759	no target	-
+4	70957	no target	-
+4	70977	refused 151	-
+4	78099	effect	-
+4	60420	no target	-
+4	52492	cast	-
+4	52382	effect	-
+4	52455	no target	-
+4	60086	effect	-
+4	59908	effect	-
+4	59847	effect	-
+4	60503	effect	-
+4	51979	effect	-
+4	59882	no target	-
+4	59976	cast	-
+4	60112	cast	-
+4	70758	no target	-
+4	70956	no target	-
+4	70976	refused 151	-
+4	78098	effect	-
 5	38765	no target	-
 5	38779	no target	-
 5	38791	no target	-
@@ -124,20 +988,236 @@
 5	38838	no target	-
 5	38841	no target	-
 5	48033	no target	-
-5	39246	refused 4	sample
+5	39246	effect	sample
 5	39361	no target	-
-5	38860	not pressable	-
+5	38860	unplanned	-
 5	39268	no target	-
-5	38912	refused 4	-
+5	38912	unplanned	-
 5	38825	no target	-
 5	38899	cast	-
 5	39180	no target	-
 5	39372	no target	-
-5	39565	refused 4	-
+5	39565	no target	-
 5	39671	no target	-
 5	39371	effect	-
 5	50184	no target	-
 5	39581	no target	-
+5	59236	no target	-
+5	59362	no target	-
+5	59470	no target	-
+5	59473	unplanned	-
+5	60129	refused 151	-
+5	59233	no target	-
+5	60193	no target	-
+5	59534	unplanned	-
+5	59359	no target	-
+5	59506	no target	-
+5	59920	unplanned	-
+5	60035	cast	-
+5	60126	refused 151	-
+5	59732	unplanned	-
+5	59941	no target	-
+5	60190	no target	-
+5	60247	cast	-
+5	60287	effect	-
+5	59531	no target	-
+5	59559	no target	-
+5	60357	no target	-
+5	59503	no target	-
+5	59832	no target	-
+5	59916	unplanned	-
+5	59789	effect	-
+5	60031	cast	-
+5	59967	no target	-
+5	59589	no target	-
+5	59729	unplanned	-
+5	59609	no target	-
+5	59865	effect	-
+5	59938	no target	-
+5	59718	effect	-
+5	60526	cast	-
+5	60244	no target	-
+5	59671	no target	-
+5	59647	no target	-
+5	60284	effect	-
+5	59626	effect	-
+5	60147	cast	-
+5	59556	no target	-
+5	59235	no target	-
+5	59361	no target	-
+5	59472	no target	-
+5	60125	refused 151	-
+5	60128	refused 151	-
+5	60192	no target	-
+5	59533	no target	-
+5	59232	no target	-
+5	59505	no target	-
+5	59918	unplanned	-
+5	60034	cast	-
+5	59731	unplanned	-
+5	59358	no target	-
+5	59940	no target	-
+5	60246	no target	-
+5	60286	effect	-
+5	59469	no target	-
+5	59558	no target	-
+5	60356	no target	-
+5	59831	no target	-
+5	60189	no target	-
+5	59788	effect	-
+5	59966	no target	-
+5	59588	no target	-
+5	59530	no target	-
+5	59608	no target	-
+5	59864	effect	-
+5	59717	effect	-
+5	59502	no target	-
+5	60525	cast	-
+5	59670	no target	-
+5	59646	no target	-
+5	60030	cast	-
+5	59625	effect	-
+5	59915	unplanned	-
+5	60146	effect	-
+5	59234	no target	-
+5	60354	no target	-
+5	59360	no target	-
+5	59471	no target	-
+5	60127	refused 151	-
+5	60191	no target	-
+5	59229	no target	-
+5	59917	unplanned	-
+5	59532	no target	-
+5	59504	no target	-
+5	60032	cast	-
+5	59730	unplanned	-
+5	59354	no target	-
+5	59939	no target	-
+5	60245	no target	-
+5	60285	effect	-
+5	59557	no target	-
+5	59466	no target	-
+5	60355	no target	-
+5	59830	no target	-
+5	59787	effect	-
+5	59965	no target	-
+5	60122	refused 151	-
+5	59587	no target	-
+5	59607	no target	-
+5	59863	effect	-
+5	59716	effect	-
+5	60186	no target	-
+5	60524	cast	-
+5	59669	no target	-
+5	59645	no target	-
+5	59624	effect	-
+5	59527	no target	-
+5	60145	effect	-
+5	59828	no target	-
+5	59786	effect	-
+5	59964	no target	-
+5	59231	no target	-
+5	59499	no target	-
+5	59586	no target	-
+5	59606	no target	-
+5	59862	effect	-
+5	59715	effect	-
+5	59356	no target	-
+5	59230	no target	-
+5	60523	cast	-
+5	59668	no target	-
+5	59644	no target	-
+5	59623	effect	-
+5	59468	no target	-
+5	59355	no target	-
+5	60144	effect	-
+5	59728	unplanned	-
+5	59937	no target	-
+5	60243	no target	-
+5	60283	effect	-
+5	59555	no target	-
+5	60353	no target	-
+5	59912	unplanned	-
+5	59827	no target	-
+5	59785	effect	-
+5	59963	no target	-
+5	60027	cast	-
+5	59585	no target	-
+5	59605	no target	-
+5	59861	effect	-
+5	59714	effect	-
+5	60522	cast	-
+5	59725	unplanned	-
+5	59667	no target	-
+5	59643	no target	-
+5	59622	effect	-
+5	60143	effect	-
+5	60124	refused 151	-
+5	60188	no target	-
+5	59529	no target	-
+5	59501	no target	-
+5	59914	unplanned	-
+5	60029	cast	-
+5	59727	unplanned	-
+5	59936	no target	-
+5	60242	no target	-
+5	60282	effect	-
+5	59554	no target	-
+5	60352	no target	-
+5	59826	no target	-
+5	59784	effect	-
+5	59962	no target	-
+5	59584	no target	-
+5	59604	no target	-
+5	59467	no target	-
+5	59860	no target	-
+5	59713	no target	-
+5	60521	cast	-
+5	59666	no target	-
+5	59642	no target	-
+5	59621	effect	-
+5	60142	no target	-
+5	60123	refused 151	-
+5	60187	no target	-
+5	59528	no target	-
+5	59500	no target	-
+5	59913	unplanned	-
+5	60028	cast	-
+5	59726	unplanned	-
+5	59935	no target	-
+5	60241	no target	-
+5	60281	effect	-
+5	59553	no target	-
+5	60351	no target	-
+5	59825	no target	-
+5	59783	effect	-
+5	59961	no target	-
+5	59583	no target	-
+5	59603	no target	-
+5	59859	no target	-
+5	59712	no target	-
+5	60520	cast	-
+5	59665	no target	-
+5	59641	no target	-
+5	59620	effect	-
+5	60141	no target	-
+5	59934	no target	-
+5	60240	no target	-
+5	60280	effect	-
+5	59552	no target	-
+5	60350	no target	-
+5	59824	no target	-
+5	59782	effect	-
+5	59960	no target	-
+5	59582	no target	-
+5	59602	no target	-
+5	59858	no target	-
+5	59711	no target	-
+5	60519	cast	-
+5	59664	no target	-
+5	59640	no target	-
+5	59619	effect	-
+5	60140	no target	-
 7	43468	no target	-
 7	34718	confirmed	-
 7	34355	effect	-
@@ -146,7 +1226,7 @@
 7	46690	refused 151	sample
 7	39092	no target	-
 7	39132	confirmed	-
-7	38507	refused 4	-
+7	38507	effect	-
 7	34353	cast	sample
 7	39068	cast	sample
 7	34772	no target	-
@@ -156,7 +1236,7 @@
 7	46160	effect	-
 7	35356	cast	-
 7	58428	no target	-
-7	39134	not pressable	-
+7	39134	no target	-
 7	39330	effect	-
 7	38881	effect	-
 7	43326	confirmed	-
@@ -166,3 +1246,219 @@
 7	39646	effect	-
 7	35170	effect	-
 7	43570	no target	-
+7	51660	refused 281	-
+7	48899	cast	-
+7	48874	effect	-
+7	48878	effect	-
+7	48947	confirmed	-
+7	51657	refused 281	-
+7	49167	no target	-
+7	48911	no target	-
+7	48896	cast	-
+7	49773	effect	-
+7	51398	cast	-
+7	48944	confirmed	-
+7	49737	cast	-
+7	49085	effect	-
+7	49164	no target	-
+7	49584	unplanned	-
+7	49755	effect	-
+7	48908	no target	-
+7	49746	no target	-
+7	49566	cast	-
+7	49770	effect	-
+7	49232	no target	-
+7	49593	no target	-
+7	51395	cast	-
+7	49665	confirmed	-
+7	51807	no target	-
+7	49764	effect	-
+7	49734	cast	-
+7	51699	effect	-
+7	51857	confirmed	-
+7	49082	effect	-
+7	49031	no target	-
+7	54948	no target	-
+7	49581	unplanned	-
+7	49185	cast	-
+7	51631	effect	-
+7	49752	effect	-
+7	53090	refused 151	-
+7	58444	effect	-
+7	49743	no target	-
+7	51659	refused 281	-
+7	48898	cast	-
+7	48877	effect	-
+7	48943	confirmed	-
+7	48946	confirmed	-
+7	49166	no target	-
+7	48910	no target	-
+7	51656	refused 281	-
+7	49772	effect	-
+7	51397	cast	-
+7	49736	cast	-
+7	48895	cast	-
+7	49084	effect	-
+7	49583	unplanned	-
+7	49754	effect	-
+7	48873	effect	-
+7	49745	no target	-
+7	49565	cast	-
+7	49231	no target	-
+7	49163	no target	-
+7	51806	no target	-
+7	49592	no target	-
+7	49664	confirmed	-
+7	49763	effect	-
+7	48907	no target	-
+7	51698	effect	-
+7	51856	confirmed	-
+7	49030	no target	-
+7	49769	effect	-
+7	54947	no target	-
+7	49184	cast	-
+7	51630	effect	-
+7	51394	cast	-
+7	53089	refused 151	-
+7	58443	no target	-
+7	51658	refused 281	-
+7	49563	cast	-
+7	48897	cast	-
+7	48875	effect	-
+7	48945	confirmed	-
+7	49165	no target	-
+7	51653	refused 281	-
+7	48909	no target	-
+7	49771	effect	-
+7	51396	cast	-
+7	49735	cast	-
+7	48892	cast	-
+7	49083	effect	-
+7	49582	unplanned	-
+7	49753	effect	-
+7	49744	no target	-
+7	48870	effect	-
+7	49564	cast	-
+7	49230	no target	-
+7	49591	no target	-
+7	49663	confirmed	-
+7	51805	no target	-
+7	48940	confirmed	-
+7	49762	effect	-
+7	51697	effect	-
+7	51855	confirmed	-
+7	49029	no target	-
+7	49160	no target	-
+7	54946	no target	-
+7	49183	cast	-
+7	51629	effect	-
+7	53088	refused 151	-
+7	48904	no target	-
+7	58442	no target	-
+7	49229	no target	-
+7	49590	no target	-
+7	49662	confirmed	-
+7	51655	refused 281	-
+7	49766	effect	-
+7	49761	effect	-
+7	51696	effect	-
+7	51854	confirmed	-
+7	49028	no target	-
+7	48894	cast	-
+7	51654	refused 281	-
+7	54945	no target	-
+7	49182	cast	-
+7	51628	effect	-
+7	53087	refused 151	-
+7	48872	effect	-
+7	48893	cast	-
+7	51804	no target	-
+7	58441	no target	-
+7	49733	cast	-
+7	49081	effect	-
+7	49580	unplanned	-
+7	49751	effect	-
+7	49742	no target	-
+7	49562	cast	-
+7	49228	no target	-
+7	49589	no target	-
+7	49661	confirmed	-
+7	51803	no target	-
+7	51391	cast	-
+7	49760	effect	-
+7	51695	effect	-
+7	51853	confirmed	-
+7	49027	no target	-
+7	54944	no target	-
+7	49730	cast	-
+7	49181	cast	-
+7	51627	effect	-
+7	53086	refused 151	-
+7	58440	no target	-
+7	48942	confirmed	-
+7	49162	no target	-
+7	48906	no target	-
+7	49768	effect	-
+7	51393	cast	-
+7	49732	cast	-
+7	49080	effect	-
+7	49579	effect	-
+7	49750	effect	-
+7	49741	no target	-
+7	49561	cast	-
+7	49227	no target	-
+7	49588	no target	-
+7	49660	confirmed	-
+7	51802	no target	-
+7	49759	effect	-
+7	51693	effect	-
+7	48871	effect	-
+7	51852	confirmed	-
+7	49026	no target	-
+7	54943	no target	-
+7	49180	cast	-
+7	51626	effect	-
+7	53085	refused 151	-
+7	58439	no target	-
+7	48941	confirmed	-
+7	49161	no target	-
+7	48905	no target	-
+7	49767	effect	-
+7	51392	cast	-
+7	49731	cast	-
+7	49079	effect	-
+7	49578	effect	-
+7	49749	effect	-
+7	49740	no target	-
+7	49560	cast	-
+7	49226	no target	-
+7	49587	no target	-
+7	49659	confirmed	-
+7	51801	no target	-
+7	49758	effect	-
+7	51692	effect	-
+7	51851	confirmed	-
+7	49025	no target	-
+7	54942	no target	-
+7	49179	cast	-
+7	51625	effect	-
+7	53084	refused 151	-
+7	58438	no target	-
+7	49078	effect	-
+7	49577	effect	-
+7	49748	effect	-
+7	49739	no target	-
+7	49558	cast	-
+7	49225	no target	-
+7	49586	no target	-
+7	49658	confirmed	-
+7	51800	no target	-
+7	49757	effect	-
+7	51691	effect	-
+7	51850	confirmed	-
+7	49023	no target	-
+7	54941	no target	-
+7	49178	cast	-
+7	51624	effect	-
+7	53083	refused 151	-
+7	58437	no target	-

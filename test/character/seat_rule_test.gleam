@@ -10,6 +10,13 @@
 //// - `opcode.0x8cf`, `0x14047fc40`: the answer is 0x08CF {player unit, chair unit, 0}; the
 ////   chair 0 stands the player up. The client then sends a 0x037E {366 to 370, seed, 0, 0, 1}
 ////   (`opcode.0x37e.sit`) and, to end an emote, a 0x037E with every field 0 (`0x1403a2550`).
+//// - The map holds one claim per chair (`genesis_prime/map/map`): a sit is asked of the map
+////   (`ClaimChair`) and the player sits, and is written the 0x08CF, only when the map answers
+////   `ChairClaimed`; `ChairRefused` writes nothing. A stand or a death tells the map `ReleaseChair`.
+////   The claim is never saved: a rejoin builds the player's state from the entry, with no seat and
+////   no claim. The client drops its own chair click while the chair's in-use word is set
+////   (`unit.0x1e4.seated_chair`, `0x14047a060.chair_click`), so it sends no second 0x014E for a
+////   chair it sits in; a second one while the claim is out is a request it would not send.
 //// - Marked guesses: the sit range of 3.1 (the click's 0.1 and the 3.0 a request may add on
 ////   the 0x07EA path), the stand on death, the refusal of a second sit and that a move does
 ////   not stand the player.
@@ -18,24 +25,35 @@
 ////   Station, faction 219, activationFlags 0) is not. The CCStates rows whose flags hold bit 2 are 0, 1, 2,
 ////   7, 8, 12, 16, 17, 18, 19 and 26; the other 17 of the 28 rows do not.
 
+import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/seat.{Seat}
+import genesis_prime/character/world_entry
 import genesis_prime/connection/intent
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{ConnectionId, LogInfo}
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
+import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import support/character_rule_driver_support as driver
+import support/character_tables
 import support/facts_support
+import support/place_support
 import support/trainer_support as trainers
 import tools/owned_test
 import unit/cast/cast_support
@@ -155,21 +173,95 @@ fn step(
   driver.steps(state:, rules:, messages: [message])
 }
 
-/// The state of a player who sits in the chair (the free chair in range).
-fn seated(state state: State, rules rules: Rules) -> State {
+/// The map's answer that the chair of unit `chair_unit_id` is the player's, as the unit hands it
+/// to the character with the picture's facts.
+fn claimed_notice(
+  entered entered: driver.Player,
+  chair_unit_id chair_unit_id: Int,
+) -> character_message.Message {
+  character_message.Event(
+    from: entered.unit.address,
+    facts: facts_with_the_chair(gap: 1.0),
+    event: character_message.MapAnswered(answer: map_answer.ChairClaimed(
+      chair_unit_id:,
+    )),
+  )
+}
+
+/// The map's answer that the chair of unit `chair_unit_id` has a holder.
+fn refused_notice(
+  entered entered: driver.Player,
+  chair_unit_id chair_unit_id: Int,
+) -> character_message.Message {
+  character_message.Event(
+    from: entered.unit.address,
+    facts: facts_with_the_chair(gap: 1.0),
+    event: character_message.MapAnswered(answer: map_answer.ChairRefused(
+      chair_unit_id:,
+    )),
+  )
+}
+
+/// The messages the outs send the unit, in order.
+fn unit_messages(outs outs: List(Out)) -> List(unit_message.CharacterMessage) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(message) -> Ok(message)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The sit of the free chair in range, as the client sends it.
+fn sit_in_range() -> character_message.Message {
+  sit_asked(
+    chair_unit_id: chair_unit,
+    always_zero: 0,
+    facts: facts_with_the_chair(gap: 1.0),
+  )
+}
+
+/// The state of a player who sits in the chair (the free chair in range): its sit is asked of the
+/// map and the map answers `ChairClaimed`.
+fn seated(entered entered: driver.Player, rules rules: Rules) -> State {
+  let #(claiming, _) =
+    step(state: entered.character, rules:, message: sit_in_range())
   let #(state, _) =
     step(
-      state:,
+      state: claiming,
       rules:,
-      message: sit_asked(
-        chair_unit_id: chair_unit,
-        always_zero: 0,
-        facts: facts_with_the_chair(gap: 1.0),
-      ),
+      message: claimed_notice(entered:, chair_unit_id: chair_unit),
     )
   assert state.seat == Some(Seat(unit_id: 4001, chair_unit_id: chair_unit))
-    as "the sit of the free chair in range seats the player"
+    as "the sit of the free chair in range, answered claimed, seats the player"
   state
+}
+
+/// Asserts a sit that is asked of the map: no frame, no seat yet, the claim waiting, and the one
+/// `ClaimChair` of the unit.
+fn assert_claim_asked(
+  entered entered: driver.Player,
+  after after: #(State, List(Out)),
+  why why: String,
+) -> Nil {
+  let #(state, outs) = after
+  assert unit_messages(outs:)
+    == [
+      unit_message.TellMap(
+        from: entered.character.address,
+        told: map_message.ClaimChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
+      ),
+    ]
+    as { why <> ": the map is asked for the chair" }
+  assert driver.settled_frames(outs:) == [] && driver.link_frames(outs:) == []
+    as { why <> ": nothing is written to the client before the map answers" }
+  assert driver.warnings(outs:) == [] as { why <> ": nothing is logged" }
+  assert state.seat == None as { why <> ": no seat before the answer" }
+  assert state.claiming == Some(chair_unit)
+    as { why <> ": the claim is waiting" }
 }
 
 /// Asserts the request is dropped: one warning with the refusal's text, no frame, the seat as it
@@ -188,6 +280,9 @@ fn assert_dropped(
   assert driver.link_frames(outs:) == []
     as { why <> ": nothing is written to the client" }
   assert state.seat == before.seat as { why <> ": the seat is as it was" }
+  assert state.claiming == before.claiming
+    as { why <> ": the claim is as it was" }
+  assert unit_messages(outs:) == [] as { why <> ": the map is asked nothing" }
 }
 
 pub fn seat_free_chair_in_range_answers_set_chair_test() -> Nil {
@@ -206,17 +301,25 @@ pub fn seat_free_chair_in_range_answers_set_chair_test() -> Nil {
           picture: trainers.object_picture(creature_id:, gap:),
           now_ms: 0,
         )
-      let #(state, outs) =
+      let asked =
         step(
           state: before,
           rules:,
           message: sit_asked(chair_unit_id: chair_unit, always_zero: 0, facts:),
         )
-      assert driver.settled_frames(outs:) == [sat_frame()]
+      assert_claim_asked(entered:, after: asked, why:)
+      let #(state, outs) =
+        step(
+          state: asked.0,
+          rules:,
+          message: claimed_notice(entered:, chair_unit_id: chair_unit),
+        )
+      assert driver.link_frames(outs:) == [sat_frame()]
         as { why <> ": the answer is 0x08CF {player, chair, 0}" }
       assert driver.warnings(outs:) == [] as { why <> ": nothing is logged" }
       assert state.seat == Some(Seat(unit_id: 4001, chair_unit_id: chair_unit))
         as { why <> ": the seat is held" }
+      assert state.claiming == None as { why <> ": the claim is done" }
     },
   )
   // A chair that is a creature in the picture sits the player too.
@@ -225,13 +328,20 @@ pub fn seat_free_chair_in_range_answers_set_chair_test() -> Nil {
       picture: trainers.picture(creature_id: chair, gap: 1.0, alive: True),
       now_ms: 0,
     )
-  let #(state, outs) =
+  let asked =
     step(
       state: before,
       rules:,
       message: sit_asked(chair_unit_id: chair_unit, always_zero: 0, facts:),
     )
-  assert driver.settled_frames(outs:) == [sat_frame()]
+  assert_claim_asked(entered:, after: asked, why: "a living creature chair")
+  let #(state, outs) =
+    step(
+      state: asked.0,
+      rules:,
+      message: claimed_notice(entered:, chair_unit_id: chair_unit),
+    )
+  assert driver.link_frames(outs:) == [sat_frame()]
     as "a living creature chair answers the same"
   assert state.seat == Some(Seat(unit_id: 4001, chair_unit_id: chair_unit))
     as "a living creature chair seats the player"
@@ -240,7 +350,7 @@ pub fn seat_free_chair_in_range_answers_set_chair_test() -> Nil {
 pub fn seat_sit_emote_from_seated_player_changes_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = player()
-  let sitting = seated(state: entered.character, rules:)
+  let sitting = seated(entered:, rules:)
   list.each([366, 367, 368, 369, 370], fn(emote_id) {
     let #(state, outs) =
       step(
@@ -304,7 +414,7 @@ pub fn seat_sit_emote_from_unseated_player_is_refused_test() -> Nil {
 pub fn seat_stand_on_emote_all_zero_answers_chair_0_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = player()
-  let sitting = seated(state: entered.character, rules:)
+  let sitting = seated(entered:, rules:)
   let #(state, outs) = step(state: sitting, rules:, message: stand_asked())
   assert driver.link_frames(outs:) == [stood_frame()]
     as "the answer is 0x08CF {player, 0}"
@@ -313,6 +423,88 @@ pub fn seat_stand_on_emote_all_zero_answers_chair_0_test() -> Nil {
   // A second stand request finds no seat.
   let #(_, outs) = step(state:, rules:, message: stand_asked())
   assert outs == [] as "the player stands once"
+}
+
+/// Each tell of the character to the map names the unit address the character holds
+/// (`State.unit`) and is sent under the character's own address: a claim and a release of a
+/// chair and a line said.
+pub fn a_character_tell_carries_the_units_address_the_character_holds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let sitting = seated(entered:, rules:)
+  let rows = [
+    #(
+      "a claim of a chair",
+      step(state: entered.character, rules:, message: sit_in_range()),
+      fn(told) {
+        case told {
+          map_message.ClaimChair(unit:, ..) -> Ok(unit)
+          _ -> Error(Nil)
+        }
+      },
+    ),
+    #(
+      "a release of a chair",
+      step(state: sitting, rules:, message: stand_asked()),
+      fn(told) {
+        case told {
+          map_message.ReleaseChair(unit:, ..) -> Ok(unit)
+          _ -> Error(Nil)
+        }
+      },
+    ),
+    #(
+      "a line said",
+      step(
+        state: entered.character,
+        rules:,
+        message: driver.said_by_the_player(chat_channel.Say, 0, "Hello"),
+      ),
+      fn(told) {
+        case told {
+          map_message.Say(from:, ..) -> Ok(from)
+          _ -> Error(Nil)
+        }
+      },
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(kind, after, address_of) = row
+    let #(_, outs) = after
+    let tells =
+      list.filter_map(outs, fn(out) {
+        case out {
+          ToUnit(unit_message.TellMap(from:, told:)) ->
+            result.map(address_of(told), fn(unit) { #(from, unit) })
+          _ -> Error(Nil)
+        }
+      })
+    assert tells == [#(entered.character.address, entered.character.unit)]
+      as { kind <> ": one tell, from the character, naming the unit it holds" }
+  })
+}
+
+pub fn stand_emits_release_chair_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let sitting = seated(entered:, rules:)
+  let #(state, outs) = step(state: sitting, rules:, message: stand_asked())
+  assert unit_messages(outs:)
+    == [
+      unit_message.TellMap(
+        from: entered.character.address,
+        told: map_message.ReleaseChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
+      ),
+    ]
+    as "the stand frees the chair in the map, which writes the sitter's {chair, 0} too"
+  assert state.seat == None && state.claiming == None
+    as "no seat and no claim are left"
+  let #(_, outs) = step(state:, rules:, message: stand_asked())
+  assert unit_messages(outs:) == []
+    as "a stand of a player that does not sit frees nothing"
 }
 
 pub fn seat_stand_request_from_unseated_player_is_ignored_test() -> Nil {
@@ -333,7 +525,7 @@ pub fn seat_death_stands_test() -> Nil {
       facts: the_player_is_dead(facts: facts_support.none()),
       event: character_message.Died,
     )
-  let sitting = seated(state: entered.character, rules:)
+  let sitting = seated(entered:, rules:)
   let #(state, outs) = step(state: sitting, rules:, message: died)
   assert driver.link_frames(outs:) == [stood_frame()]
     as "a seated player that dies is stood up: 0x08CF {player, 0}"
@@ -344,11 +536,47 @@ pub fn seat_death_stands_test() -> Nil {
   assert state.seat == None as "an unseated player stays unseated"
 }
 
+pub fn death_emits_release_chair_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let died =
+    character_message.Event(
+      from: entered.unit.address,
+      facts: the_player_is_dead(facts: facts_support.none()),
+      event: character_message.Died,
+    )
+  let sitting = seated(entered:, rules:)
+  let #(state, outs) = step(state: sitting, rules:, message: died)
+  assert unit_messages(outs:)
+    == [
+      unit_message.TellMap(
+        from: entered.character.address,
+        told: map_message.ReleaseChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
+      ),
+    ]
+    as "a seated player that dies frees its chair in the map"
+  assert state.seat == None && state.claiming == None
+    as "no seat and no claim are left"
+  let #(_, outs) = step(state: entered.character, rules:, message: died)
+  assert unit_messages(outs:) == []
+    as "a player that does not sit frees nothing"
+  // A death while the map's answer is out: the claim is dropped, and the answer that comes after
+  // is given back (`claimed_notice_writes_sit_frame_and_sets_seat_test`).
+  let #(claiming, _) =
+    step(state: entered.character, rules:, message: sit_in_range())
+  let #(dead, outs) = step(state: claiming, rules:, message: died)
+  assert dead.claiming == None && unit_messages(outs:) == []
+    as "a death while the claim is out drops the claim; the map has not answered, so it holds nothing yet"
+}
+
 pub fn seat_other_emote_gets_no_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = player()
   let unseated = entered.character
-  let sitting = seated(state: unseated, rules:)
+  let sitting = seated(entered:, rules:)
   list.each(
     [
       #(16, 5, 0, 0, 0, "an emote with no target"),
@@ -472,13 +700,7 @@ pub fn seat_refused_out_of_range_test() -> Nil {
           ),
         )
       case sits {
-        True -> {
-          assert driver.settled_frames(outs: after.1) == [sat_frame()]
-            as { why <> ": the sit is answered" }
-          assert { after.0 }.seat
-            == Some(Seat(unit_id: 4001, chair_unit_id: chair_unit))
-            as { why <> ": the seat is held" }
-        }
+        True -> assert_claim_asked(entered:, after:, why:)
         False ->
           assert_dropped(
             before:,
@@ -563,13 +785,12 @@ pub fn seat_refused_under_crowd_control_flag_02_test() -> Nil {
             refusal: seat.HeldByCrowdControl(state: state_id),
             why: "CCStates row " <> "with flag 2",
           )
-        False -> {
-          assert driver.settled_frames(outs: after.1) == [sat_frame()]
-            as "a CCStates row without flag 2 lets the player sit"
-          assert { after.0 }.seat
-            == Some(Seat(unit_id: 4001, chair_unit_id: chair_unit))
-            as "a CCStates row without flag 2 seats the player"
-        }
+        False ->
+          assert_claim_asked(
+            entered:,
+            after:,
+            why: "a CCStates row without flag 2 lets the player ask for the chair",
+          )
       }
     },
   )
@@ -578,7 +799,7 @@ pub fn seat_refused_under_crowd_control_flag_02_test() -> Nil {
 pub fn seat_refused_when_already_seated_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = player()
-  let sitting = seated(state: entered.character, rules:)
+  let sitting = seated(entered:, rules:)
   let picture = trainers.object_picture(creature_id: chair, gap: 1.0)
   let assert Ok(second) = dict.get(picture, chair_unit)
     as "the picture holds the chair"
@@ -626,7 +847,7 @@ pub fn seat_refused_for_nonzero_bool_test() -> Nil {
 pub fn seat_movement_does_not_stand_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = player()
-  let sitting = seated(state: entered.character, rules:)
+  let sitting = seated(entered:, rules:)
   let #(state, outs) =
     step(
       state: sitting,
@@ -649,4 +870,176 @@ pub fn seat_movement_does_not_stand_test() -> Nil {
     0x08CF,
   )
     as "a move settles no seat change"
+}
+
+pub fn claimed_notice_writes_sit_frame_and_sets_seat_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let #(claiming, _) =
+    step(state: entered.character, rules:, message: sit_in_range())
+  let #(state, outs) =
+    step(
+      state: claiming,
+      rules:,
+      message: claimed_notice(entered:, chair_unit_id: chair_unit),
+    )
+  assert driver.link_frames(outs:) == [sat_frame()]
+    as "the map's answer writes 0x08CF {player, chair, 0} (`opcode.0x8cf`)"
+  assert state.seat == Some(Seat(unit_id: 4001, chair_unit_id: chair_unit))
+    as "the player sits in the chair"
+  assert state.claiming == None as "the claim is done"
+  assert unit_messages(outs:) == [] as "the map is asked nothing more"
+  assert driver.warnings(outs:) == [] as "nothing is logged"
+}
+
+pub fn died_clears_claiming_and_a_late_claimed_notice_sends_release_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let #(claiming, _) =
+    step(state: entered.character, rules:, message: sit_in_range())
+  let #(dead, outs) =
+    step(
+      state: claiming,
+      rules:,
+      message: character_message.Event(
+        from: entered.unit.address,
+        facts: the_player_is_dead(facts: facts_support.none()),
+        event: character_message.Died,
+      ),
+    )
+  assert dead.claiming == None && dead.seat == None
+    as "a death while the claim is out drops the claim"
+  assert unit_messages(outs:) == []
+    as "the map has not answered, so it is told nothing yet"
+  // The answer that was out comes after the death: the claim it answers is not the player's, so
+  // the chair the map holds for it is given back, with one info line, and nothing is written.
+  let #(state, outs) =
+    step(
+      state: dead,
+      rules:,
+      message: claimed_notice(entered:, chair_unit_id: chair_unit),
+    )
+  assert driver.link_frames(outs:) == []
+    && driver.settled_frames(outs:) == []
+    && state.seat == None
+    && state.claiming == None
+    as "a player that is no longer asking is not seated"
+  assert unit_messages(outs:)
+    == [
+      unit_message.TellMap(
+        from: entered.character.address,
+        told: map_message.ReleaseChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
+      ),
+    ]
+    as "and the chair the map holds for it is freed"
+  assert list.map(driver.logs(outs:), fn(line) { line.0 }) == [LogInfo]
+    as "the late answer is no fault of the map or the player: one info line, no warning or error"
+}
+
+pub fn taken_notice_writes_nothing_and_clears_claiming_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let #(claiming, _) =
+    step(state: entered.character, rules:, message: sit_in_range())
+  let #(state, outs) =
+    step(
+      state: claiming,
+      rules:,
+      message: refused_notice(entered:, chair_unit_id: chair_unit),
+    )
+  assert outs == []
+    as "the refusal writes nothing, logs nothing and asks nothing"
+  assert state.claiming == None && state.seat == None
+    as "the player neither sits nor waits"
+  let asked = step(state:, rules:, message: sit_in_range())
+  assert_claim_asked(entered:, after: asked, why: "a new sit after the refusal")
+}
+
+pub fn second_click_while_claiming_is_dropped_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let #(claiming, _) =
+    step(state: entered.character, rules:, message: sit_in_range())
+  let facts = facts_with_the_chair(gap: 1.0)
+  list.each(
+    [
+      #(chair_unit, "the same chair again"),
+      #(second_chair_unit, "another chair"),
+    ],
+    fn(row) {
+      let #(chair_unit_id, why) = row
+      assert_dropped(
+        before: claiming,
+        after: step(
+          state: claiming,
+          rules:,
+          message: sit_asked(chair_unit_id:, always_zero: 0, facts:),
+        ),
+        refusal: seat.AlreadyClaiming(chair_unit_id: chair_unit),
+        why: "a second sit while the map's answer is out, " <> why,
+      )
+    },
+  )
+}
+
+pub fn map_lost_rejoin_clears_seat_and_claiming_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let #(_, played, entered) =
+    world_entry_support.entering_played(class_id: 4, level: 3)
+  let place =
+    place_support.at(
+      world_id: 426,
+      world_zone_id: 648,
+      x: 4098.16015625,
+      y: -665.9780883789062,
+      z: -5165.10009765625,
+    )
+  // The map ran out with the player in a chair and with a claim out: the map that comes back
+  // holds no claim, and the player's state is built from the entry, which has neither.
+  list.each(
+    [
+      #(
+        character.State(
+          ..played,
+          seat: Some(Seat(unit_id: 4001, chair_unit_id: chair_unit)),
+        ),
+        "a seated player",
+      ),
+      #(
+        character.State(..played, claiming: Some(chair_unit)),
+        "a player whose claim is out",
+      ),
+    ],
+    fn(row) {
+      let #(held, why) = row
+      let assert Ok(#(state, _)) =
+        world_entry.rejoining(
+          character: held,
+          moving: movement.is_moving(state: entered.movement),
+          place:,
+          health: None,
+          told: None,
+          connection: ConnectionId(1),
+          tables:,
+          visibility: dict.new(),
+          origin: world_entry_support.origin(),
+        )
+        as "the character entered once, so the tables hold the rows its unit starts from"
+      let rejoined =
+        world_entry_support.played_in(joined: world_entry_support.joined_state(
+          state:,
+          tables:,
+          character: played.loaded,
+          place:,
+          now: world_entry_support.now(),
+        ))
+      assert rejoined.character.seat == None
+        && rejoined.character.claiming == None
+        as { why <> ": the rejoined player holds no seat and no claim" }
+    },
+  )
 }

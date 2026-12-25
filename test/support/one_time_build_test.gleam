@@ -43,6 +43,7 @@ fn builds() -> List(Build) {
     Build(family: "\"character_content_tables\"", measure: Open),
     Build(family: "\"client_other_tables\"", measure: Measured(2554)),
     Build(family: "\"client_tables\"", measure: Measured(6184)),
+    Build(family: "\"committed_schema\"", measure: Open),
     Build(family: "\"coverage_left_out\"", measure: Measured(1700)),
     Build(family: "\"coverage_measured_\" <> engine_name", measure: Open),
     Build(family: "\"creature_ground_path_real\"", measure: Open),
@@ -57,10 +58,13 @@ fn builds() -> List(Build) {
     Build(family: "\"join_support_start\"", measure: Open),
     Build(family: "\"message_codec_test.committed\"", measure: Open),
     Build(family: "\"message_codec_test.generated\"", measure: Open),
-    Build(family: "\"message_codec_test.schema\"", measure: Open),
-    Build(family: "\"parsed:\" <> file.path", measure: Open),
+    Build(family: "\"planted_codec_test.run\"", measure: Measured(1037)),
     Build(family: "\"prerequisite_refusals\"", measure: Open),
     Build(family: "\"quest_plan_scripts\"", measure: Measured(9376)),
+    Build(
+      family: "\"quest_walk_fixture_run\"",
+      measure: Ahead(tag: "quest_walk"),
+    ),
     Build(family: "\"retail_giver_real\"", measure: Open),
     Build(family: "\"shipment\"", measure: Open),
     Build(family: "\"source_tree\"", measure: Measured(1135)),
@@ -69,6 +73,10 @@ fn builds() -> List(Build) {
     Build(
       family: "\"spell_sweep_run_\" <> int.to_string(faction_id)",
       measure: Open,
+    ),
+    Build(
+      family: "\"spell_sweep_tiered_run_\" <> int.to_string(faction_id)",
+      measure: Ahead(tag: "spell_sweep"),
     ),
     Build(family: "\"spell_tables_fixture_areas\"", measure: Open),
     Build(family: "\"spell_tables_fixture_plans\"", measure: Measured(4289)),
@@ -91,6 +99,7 @@ fn builds() -> List(Build) {
       measure: Ahead(tag: "world_data"),
     ),
     Build(family: "key", measure: Open),
+    Build(family: "kind <> \":\" <> file.path", measure: Open),
   ]
 }
 

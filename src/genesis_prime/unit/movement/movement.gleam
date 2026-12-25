@@ -51,6 +51,7 @@
 ////   its last save, within `place_save.save_period_ms`.
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32.{type Bits}
 import genesis_prime/data/message/movement_command.{type MovementCommand}
 import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
@@ -68,6 +69,7 @@ import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/world/start_place.{type Facing, type Place, Facing}
 import genesis_prime/platform/socket/client_refusal
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/unit/intent/unit as intent_unit
 import gleam/bool
 import gleam/float
@@ -459,8 +461,20 @@ pub fn take(
   }
 }
 
+/// Whether the player holds a crowd-control state that stops its own movement: one of `held`
+/// is in `stopped_by`, the mask of the CCStates rows whose flags hold the value 2
+/// (genesis_prime/shared/spell/crowd_control `stopping_mask`; the client drops the player's
+/// own movement input under such a state, `UnitHasCCStateFlag02`, `0x14045e630`).
+pub fn held(
+  held held: List(CrowdControlState),
+  stopped_by stopped_by: Int,
+) -> Bool {
+  crowd_control.first_masked(mask: stopped_by, held:) |> result.is_ok
+}
+
 /// A 0x637 that is dropped: a dead player's client, whose controlled unit is its
-/// ghost, or a client that has not yet taken the server's move of its player.
+/// ghost, a client that has not taken the server's move of its player, or a player held by a
+/// state that stops movement (`held`).
 /// It is checked as `take` checks the body's, from the body's footing `state`, so
 /// a command its code never sends is the refusal; else dropped. The client writes
 /// the ghost's moves as the body's and expects no answer (`ghost.movement`,

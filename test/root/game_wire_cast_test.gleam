@@ -206,8 +206,12 @@ pub fn a_stalkers_held_shred_taps_its_stages_again_and_a_player_in_sight_reads_t
   assert cast_support.cast_lines(frames: after_release)
     == ["went k1 p0", "went k1 p1", "went k1 p2", "finished k1"]
     as "cast.hold_stop: held 0 cuts no cast short, so the stage's Proxy 39467 goes in its three phases (SpellPhase 4032 to 4034), and it ends the repeats, so no cast starts one global cooldown later"
+  // The second player is written frames that are no cast's too, its guild list among them, so
+  // the read ends at the last cast line and not at a count of frames.
   let #(seen, _) =
-    game_client.read_kept(game: second, have: second_have, count: 19)
+    game_client.read_until(game: second, have: second_have, found: fn(frames) {
+      list.contains(cast_support.cast_lines(frames:), "finished k5")
+    })
   assert cast_support.cast_lines(frames: seen)
     == [
       "started k1 38765 root 38765 parent 0",

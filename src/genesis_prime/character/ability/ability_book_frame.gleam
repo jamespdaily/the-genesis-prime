@@ -16,7 +16,11 @@ import genesis_prime/data/message/ability_tiers.{AbilityTiers}
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/action_set_amps.{ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{ActionSetSaved}
+import genesis_prime/data/message/action_set_switch_result.{
+  ActionSetSwitchResult,
+}
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/message/amp_reset_result.{AmpResetResult}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/spell_update.{SpellUpdate}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
@@ -26,8 +30,10 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The location of the held items that are abilities (`opcode.0x111.ability_bag`).
 const ability_location = 4
@@ -43,6 +49,37 @@ const action_sets = [0, 1, 2, 3]
 
 /// The tier every ability starts at (`opcode.0x1a0`: tier 0 counts as 1).
 const first_tier = 1
+
+/// The tier the book shows for an ability that is in the bag and not active: the client draws
+/// it locked (`opcode.0x1a0`, tier 0). What retail sent at an AMP's unlock is in no recording,
+/// so the frame after a save that unlocks one is a guess.
+pub const locked_tier = 0
+
+/// The bag abilities each action set's AMP list leaves locked (`ability_book.locked`), by set:
+/// read once for the sets, so each tier looks the set's list up instead of building it.
+pub fn locked_by_set(
+  gates gates: List(ability_book.Gate),
+  held_amps held_amps: fn(Int) -> List(EldanAugmentationId),
+) -> Dict(Int, List(Spell4BaseId)) {
+  list.map(action_sets, fn(set) {
+    #(set, ability_book.locked(gates:, amps: held_amps(set)))
+  })
+  |> dict.from_list
+}
+
+/// The tier the book shows for an ability in a set: `locked_tier` while the set leaves it
+/// locked (`locked_by_set`), else `held`, the tier the player holds.
+pub fn shown_tier(
+  locked locked: Dict(Int, List(Spell4BaseId)),
+  set set: Int,
+  base base: Spell4BaseId,
+  held held: Int,
+) -> Int {
+  case list.contains(dict.get(locked, set) |> result.unwrap([]), base) {
+    True -> locked_tier
+    False -> held
+  }
+}
 
 /// The result of an action set the client takes as ok (`opcode.0x19d`).
 pub const action_set_ok = 1
@@ -126,6 +163,17 @@ pub fn amp_list(set set: Int, ids ids: List(EldanAugmentationId)) -> Frame {
   Frame(message_id: action_set_amps.message_id, body:)
 }
 
+/// 0x0175, the answer to the switch of the active set: the set asked for and an
+/// `AbilityBook.CodeEnumSpecError` (`opcode.0x175`).
+pub fn action_set_switched(index index: Int, error error: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      ActionSetSwitchResult(action_set_index: index, error:),
+      action_set_switch_result.encode,
+    )
+  Frame(message_id: action_set_switch_result.message_id, body:)
+}
+
 /// 0x00B2, the answer to the builder's Save: the bit asks the client for a combat log
 /// line (`opcode.0xb2`).
 pub fn action_set_saved(
@@ -159,6 +207,7 @@ pub fn held_ability(
     bag_index:,
     stack_count: 1,
     random_stats: 0,
+    rune_slots: 0,
     charges: 0,
     item_flags: 0,
     time_left_ms: 0,
@@ -223,21 +272,26 @@ pub fn first_tier_of(_set: Int, _ability: Spell4BaseId) -> Int {
 
 /// The frames of a level rise: 0x0111 of each ability it grants, at the bag indexes after
 /// the bag the old level held, then one 0x01A0 of the granted abilities and the alternates
-/// the plans give them; none for a rise that grants nothing.
+/// the plans give them, an ability gated by an AMP at `locked_tier` in each set whose list
+/// (`held_amps`, by set) lacks that AMP; none for a rise that grants nothing.
 pub fn granted(
   character_number character_number: Int,
   loadout loadout: Loadout,
   plans plans: spell_plan.Plans,
   from_level from_level: Int,
   to_level to_level: Int,
-  house_item house_item: Bool,
+  held_amps held_amps: fn(Int) -> List(EldanAugmentationId),
 ) -> List(Frame) {
   let abilities = ability_book.granted(loadout:, from_level:, to_level:)
+  let locked =
+    locked_by_set(
+      gates: ability_book.gates(loadout:, level: to_level),
+      held_amps:,
+    )
   case abilities {
     [] -> []
     [_, ..] -> {
-      let first_index =
-        ability_book.size(loadout:, level: from_level, house_item:)
+      let first_index = ability_book.size(loadout:, level: from_level)
       list.append(
         list.index_map(abilities, fn(base, offset) {
           held_ability(
@@ -250,10 +304,23 @@ pub fn granted(
           tiers(
             abilities: spell_plan.book(plans:, bag: abilities),
             sets: action_sets,
-            tier_of: first_tier_of,
+            tier_of: fn(set, base) {
+              shown_tier(locked:, set:, base:, held: first_tier_of(set, base))
+            },
           ),
         ],
       )
     }
   }
+}
+
+/// 0x0152 naming one action set: the client empties the set's AMP list and reads the result as an
+/// action set result (`opcode.0x152`), here 1, ok. The 0x01A3 that follows refills the list.
+pub fn amp_reset_result(set set: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      AmpResetResult(set_indices: [set], results: [action_set_ok]),
+      amp_reset_result.encode,
+    )
+  Frame(message_id: amp_reset_result.message_id, body:)
 }

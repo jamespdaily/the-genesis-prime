@@ -17,10 +17,12 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/socket/frame
 import genesis_prime/root/server
+import gleam/bit_array
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
+import mug
 import pog
 import root/ask_support
 import shared/creature/spawn_support
@@ -157,9 +159,15 @@ pub fn a_client_that_floods_after_a_kill_leaves_its_experience_and_quest_rows_in
     ask_support.connections_of(started.settings.game.listener)
     as "the game listener holds the one connection"
   let ending = process.monitor(connection)
-  int.range(from: 0, to: pings_sent, with: Nil, run: fn(_, number) {
-    game_client.send_ping(game:, number: number % 20)
-  })
+  // One write, so no ping is sent after the rate has closed the connection.
+  let pings =
+    int.range(from: 0, to: pings_sent, with: [], run: fn(pings, number) {
+      let assert Ok(ping) = frame.encode(0x0000, <<{ number % 20 }:size(8)>>)
+        as "a ping frames"
+      [ping, ..pings]
+    })
+  assert mug.send(game.socket, bit_array.concat(pings)) == Ok(Nil)
+    as "the flood is sent"
   let _reason =
     ask_support.ended(
       watched: ending,

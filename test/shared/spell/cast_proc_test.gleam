@@ -47,6 +47,7 @@ import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
@@ -224,7 +225,8 @@ fn persisted(
   caster caster: Caster,
   now now: Now,
 ) -> #(State, List(Effect)) {
-  cast.persisted(cast:, caster:, now:) |> then_procs(caster:, now:)
+  cast.persisted(cast:, caster:, now:, place_of: fn(_) { Error(Nil) })
+  |> then_procs(caster:, now:)
 }
 
 // ---- reading what a step did ----
@@ -2541,6 +2543,7 @@ pub fn a_casts_role_decides_whether_its_go_raises_a_landing_test() -> Nil {
           alive_at_press: True,
           by_item: False,
           effects: [],
+          despawns: [],
           bind_point_id: None,
         ),
         interaction: cast_state.NoInteraction,
@@ -3091,6 +3094,16 @@ fn healed_steps(
   rows rows: List(spell_plan.Heal),
   procs procs: List(ProcRow),
 ) -> List(#(Int, List(Effect))) {
+  healed_steps_rolling(caster: healer(health:), rows:, procs:, heal_rolls: [])
+}
+
+/// The same for this caster, whose go takes these critical rolls for its heal rows.
+fn healed_steps_rolling(
+  caster caster: Caster,
+  rows rows: List(spell_plan.Heal),
+  procs procs: List(ProcRow),
+  heal_rolls heal_rolls: List(Float),
+) -> List(#(Int, List(Effect))) {
   let holder = holding(spell4_id: 250_101, procs:)
   let healing =
     support.with_effects(
@@ -3098,7 +3111,6 @@ fn healed_steps(
       kinds: list.map(rows, spell_plan.HealEffect),
     )
   let plans = support.plans_of([holder, healing])
-  let caster = healer(health:)
   let #(state, started) =
     passive_started(
       cast: cast_state.new(),
@@ -3117,7 +3129,19 @@ fn healed_steps(
       target: 0,
       at: 1000,
     )
-  let #(state, effects) = answered(caster:, state:, effects: raw, at: 1000)
+  let #(state, effects) =
+    support.answered_finding(
+      caster:,
+      state:,
+      effects: raw,
+      at: 1000,
+      struck_of: fn(_) { [] },
+      rolls: [],
+      poses: dict.new(),
+      units: dict.new(),
+      heal_rolls:,
+      found_by: None,
+    )
   let #(_, later) =
     support.run_timers_each(
       caster:,
@@ -3176,29 +3200,62 @@ pub fn a_heal_that_moves_nothing_still_raises_a_heal_test() -> Nil {
   assert started_when(spell4_id: 250_201, steps:) == [1000]
 }
 
-pub fn no_critical_heal_is_raised_while_heals_never_crit_test() -> Nil {
+pub fn a_critical_heal_raises_a_critical_heal_and_a_received_critical_heal_at_the_holder_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The 69 kind-147 rows are read and silent: no heal is rolled a critical until the issue
-  // that closes this gap, so a heal raises only the plain heal.
-  let steps =
-    healed_steps(health: 500, rows: [heal(id: 1, delay_ms: 0)], procs: [
-      firing(
-        id: 1,
-        trigger: spell_plan.LandsCriticalHeal,
-        casts: 250_201,
-        aim: spell_plan.AtHolder,
-      ),
-      firing(
-        id: 2,
-        trigger: spell_plan.LandsHeal,
-        casts: 250_202,
-        aim: spell_plan.AtHolder,
-      ),
-    ])
-  assert started_when(spell4_id: 250_201, steps:) == []
-    as "the critical-heal proc never fires"
-  assert started_when(spell4_id: 250_202, steps:) == [1000]
-    as "the heal proc of the same heal does"
+  // Spell4Effects.effectType.14.dataBits00 147 and 148 (texts 364217 and 547393) name the
+  // holder landing and receiving a critical heal. That a critical heal is also a heal of
+  // the plain kinds is a guess: it is a heal, and the texts say nothing against it.
+  let procs = [
+    firing(
+      id: 1,
+      trigger: spell_plan.LandsCriticalHeal,
+      casts: 250_201,
+      aim: spell_plan.AtHolder,
+    ),
+    firing(
+      id: 2,
+      trigger: spell_plan.ReceivesCriticalHeal,
+      casts: 250_202,
+      aim: spell_plan.AtHolder,
+    ),
+    firing(
+      id: 3,
+      trigger: spell_plan.LandsHeal,
+      casts: 250_203,
+      aim: spell_plan.AtHolder,
+    ),
+    firing(
+      id: 4,
+      trigger: spell_plan.ReceivesHeal,
+      casts: 250_204,
+      aim: spell_plan.AtHolder,
+    ),
+  ]
+  let crit_caster =
+    cast_state.Caster(
+      ..healer(health: 500),
+      critical: rating.Critical(chance: 0.25, severity: 1.5),
+    )
+  let started_by = fn(heal_rolls) {
+    let steps =
+      healed_steps_rolling(
+        caster: crit_caster,
+        rows: [heal(id: 1, delay_ms: 0), heal(id: 2, delay_ms: 500)],
+        procs:,
+        heal_rolls:,
+      )
+    list.map([250_201, 250_202, 250_203, 250_204], fn(spell4_id) {
+      started_when(spell4_id:, steps:)
+    })
+  }
+  assert started_by([0.01, 0.9]) == [[1000], [1000], [1000, 1500], [1000, 1500]]
+    as "the go's first heal rolled a critical: the critical kinds fire once, at its landing; the plain heal kinds fire for both heals"
+  assert started_by([0.9, 0.01]) == [[1500], [1500], [1000, 1500], [1000, 1500]]
+    as "the critical one is the heal 500 ms on: the critical kinds fire when it lands"
+  assert started_by([0.9, 0.9]) == [[], [], [1000, 1500], [1000, 1500]]
+    as "no heal rolled a critical: only the plain kinds fire"
+  assert started_by([]) == [[], [], [1000, 1500], [1000, 1500]]
+    as "a go that took no roll heals plain"
 }
 
 // ---- where a fire is aimed, and the creature's gate ----
@@ -4162,7 +4219,11 @@ fn controlling(
     unit: support.first_life,
     descriptions: [blow(result: combat_result.Hit, killed: 0)],
     controls: [
-      strike_tell.ControlLanded(tell:, ends_at_ms: 6000, interrupted: None),
+      strike_tell.ControlLanded(
+        tell:,
+        ends_at_ms: lasts.EndsAtMs(ms: 6000),
+        interrupted: None,
+      ),
     ],
     armor_removed: 0,
     ticking: [],
@@ -4943,6 +5004,7 @@ fn item_cast_holding_a_proc_on_an_ally() -> #(State, Caster) {
             handed_down: Some(cast_state.Item(item_level: 5, passed_in: 6.5)),
             named_creature: None,
             fired: False,
+            placed: None,
           ),
         ),
       ]),
@@ -5393,7 +5455,7 @@ fn other_kinds_of_a_fired_go() -> List(Int) {
         duration_ms: 5000,
         instance_id: 1,
       ),
-      ends_at_ms: 6000,
+      ends_at_ms: lasts.EndsAtMs(ms: 6000),
       interrupted: None,
     )
   let rows = [
@@ -6376,6 +6438,7 @@ fn delayed_heal_of_a_fired_spell(
           timer:,
           caster:,
           now: support.at(ms: 1500),
+          heal_rolls: [],
         )
       let pending = pending || cast_proc.has_pending(cast: state)
       let #(state, effects) =

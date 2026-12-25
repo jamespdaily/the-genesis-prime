@@ -25,9 +25,9 @@ import genesis_prime/data/message/tradeskill_craft_result
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldTradeskill}
-import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support
+import platform/store/craft_store_support
 import pog
 import support/character_support
 import support/character_tables
@@ -67,60 +67,6 @@ fn ids(frames frames: List(Frame)) -> List(Int) {
   cast_support.ids(frames:)
 }
 
-/// The rows of the character's bags: Item2 and count, by place.
-fn bags(
-  pool pool: pog.Connection,
-  character character: Int,
-) -> List(#(Int, Int)) {
-  let assert Ok(returned) =
-    pog.query(
-      "select item2_id, stack_count from character_item where character_id = $1 and location = 1 order by bag_index",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.returning({
-      use item2 <- decode.field(0, decode.int)
-      use count <- decode.field(1, decode.int)
-      decode.success(#(item2, count))
-    })
-    |> pog.execute(pool)
-    as "the bag rows were read"
-  returned.rows
-}
-
-/// The counts of the character's satchel above 0, by material.
-fn satchel(
-  pool pool: pog.Connection,
-  character character: Int,
-) -> List(#(Int, Int)) {
-  let assert Ok(returned) =
-    pog.query(
-      "select material_id, count from character_supply_satchel where character_id = $1 and count > 0 order by 1",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.returning({
-      use material <- decode.field(0, decode.int)
-      use count <- decode.field(1, decode.int)
-      decode.success(#(material, count))
-    })
-    |> pog.execute(pool)
-    as "the satchel rows were read"
-  returned.rows
-}
-
-fn run(
-  pool pool: pog.Connection,
-  sql sql: String,
-  params params: List(Int),
-) -> Nil {
-  let assert Ok(_) =
-    list.fold(params, pog.query(sql), fn(query, param) {
-      pog.parameter(query, pog.int(param))
-    })
-    |> pog.execute(pool)
-    as "the seed row was stored"
-  Nil
-}
-
 // Whole server: a click on a Crafting Station and the client's 0x0852 are answered with a 0x07FD and then, after the 2500 ms cast, a 0x0853 last, with the bags and the satchel as the store saved them, over one real connection, which no layer below holds
 pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -150,32 +96,32 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
   )
   // 6 metal and 2 cloth in the satchel, 4 metal and 2 cloth in the bags (the recipe needs 10 and
   // 4), the recipe known, and Weaponsmithing (16) active with no experience.
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 11, $2)",
     params: [character, 6],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 107, $2)",
     params: [character, 2],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 0, 4, 0)",
     params: [character, metal_item],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 1, 2, 0)",
     params: [character, cloth_item],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_schematic (character_id, tradeskill_schematic2_id) values ($1, $2)",
     params: [character, schematic],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, $2, 0, true)",
     params: [character, tradeskill],
@@ -187,7 +133,7 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
     })
   let #(settled, have) = read_settled(time:, game:, have:)
   let station = only_object_unit(frames: list.append(entry, settled))
-  let held_before = bags(pool:, character:)
+  let held_before = craft_store_support.bags(pool:, character:)
   assert held_before == [#(metal_item, 4), #(cloth_item, 2)]
     as "the bags hold the seeded metal and cloth only"
   // The click opens the client's own window: the server writes nothing.
@@ -227,8 +173,8 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
   driven_time.advance(time:, ms: cast_ms - 1)
   let #(early, have) = read_settled(time:, game:, have:)
   assert !list.contains(ids(frames: early), 0x0853)
-    && bags(pool:, character:) == held_before
-    && satchel(pool:, character:) == [#(11, 6), #(107, 2)]
+    && craft_store_support.bags(pool:, character:) == held_before
+    && craft_store_support.satchel(pool:, character:) == [#(11, 6), #(107, 2)]
     as "Spell4 70386's castTime is 2500: nothing is taken or told before it has run"
   driven_time.advance(time:, ms: 1)
   let #(crafted, _) =
@@ -249,9 +195,9 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
     as "the 0x0853 is the last of the craft's frames"
   assert list.contains(ids(frames: crafted), tradeskill_update.message_id)
     as "the experience is told in the tradeskill's 0x0860"
-  assert bags(pool:, character:) == [#(output_item, 5)]
+  assert craft_store_support.bags(pool:, character:) == [#(output_item, 5)]
     as "the bags' metal and cloth were taken and 5 of the output were given"
-  assert satchel(pool:, character:) == []
+  assert craft_store_support.satchel(pool:, character:) == []
     as "the satchel's 6 metal and 2 cloth were taken first"
   assert account_store_support.tradeskills_of(pool:, character_id: character)
     == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]

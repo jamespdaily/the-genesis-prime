@@ -98,21 +98,21 @@ import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/state.{
   type AimedPress, type Caster, type CreatureSeen, type Effect, type Interaction,
-  type PressOrigin, type PressRefusal, type PressTarget, type Refusal,
-  type Resolution, type Role, type State, type Threshold, type Unbuilt,
-  type Verdict, Accept, Activation, AnswerSucceeded, AutoAttack, AwaitingAnswer,
-  Base, CancelTimer, CannotTell, ChargeLevel, ChargeStep, Child, ClientCast,
-  CooldownModifierEnds, CooldownModifierStarts, CreatureSeen, DroppedControls,
-  DroppedDespawns, DroppedLeftOut, DroppedSignals, DroppedUnitStates, Finish,
-  ForcedMoveStart, GateFails, Go, HeldKey, Hold, HoldForCast, Holding, Log,
-  ModifierEnd, ModifierStart, NoInteraction, NodesEnd, NotBuilt, OnCaster,
-  OnNamedCreature, OnPlayer, Passive, PlayerChangeEnd, PressRefused, ProcDue,
-  QuestAdvanceDue, Refuse, RepeatHeld, Resolution, RestrictionEnd, Shortcut,
-  Stage, StartChild, StartHeld, Starts, State, StateEnd, TargetModifierStart,
-  Tick, UnbuiltItemSpell, UnbuiltPlayerTarget, UnbuiltShortcut, UnbuiltSpell,
-  UnbuiltStandingSpell, Unheld, Unpaid, UnreadItemPrerequisite,
-  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UnreadSpend,
-  WindowEnd,
+  type PlacedPoint, type PressOrigin, type PressRefusal, type PressTarget,
+  type Refusal, type Resolution, type Role, type State, type Threshold,
+  type Unbuilt, type Verdict, Accept, Activation, AnswerSucceeded, AutoAttack,
+  AwaitingAnswer, Base, CancelTimer, CannotTell, ChargeLevel, ChargeStep, Child,
+  ClientCast, CooldownModifierEnds, CooldownModifierStarts, CreatureSeen,
+  DroppedControls, DroppedDespawns, DroppedLeftOut, DroppedSignals,
+  DroppedUnitStates, Finish, ForcedMoveStart, GateFails, Go, HeldKey, Hold,
+  HoldForCast, Holding, Log, ModifierEnd, ModifierStart, NoInteraction, NodesEnd,
+  NotBuilt, OnCaster, OnNamedCreature, OnPlayer, Passive, PlayerChangeEnd,
+  PressRefused, ProcDue, QuestAdvanceDue, Refuse, RepeatHeld, Resolution,
+  RestrictionEnd, Shortcut, Stage, StartChild, StartHeld, Starts, State,
+  StateEnd, TargetModifierStart, Tick, UnbuiltItemSpell, UnbuiltPlayerTarget,
+  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, Unheld, Unpaid,
+  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
+  UnreadShortcutPick, UnreadSpend, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/sight/player_state.{type PlayerState}
@@ -135,6 +135,13 @@ pub fn gaps() -> List(gap.Entry) {
     "A press of an ability at another player is not judged for an invulnerable or immune state (96, 92), a taxi ride (120) or a duel, because the server gives a player none of them.",
     "A press of an ability at another player whose spell needs the target to be the caster's pet or master is refused 255 or 256, because the server gives no player an owned unit, and that the client's lists are the 0x262's owned unit ids is not traced.",
     "A PvP flag or group that changes while a player is in sight reaches no viewer, so a press at that player is judged by the flag and group its 0x262 gave.",
+    "A press at a point placed on the ground (0x9b) is never refused for line of sight or terrain (result 166), because the server holds no collision geometry.",
+    "A press at a point placed on the ground is allowed 2 m beyond the spell's maximum range, the server's guess, because the margin the client adds to the maximum is not decoded.",
+    "A press at a point placed on the ground at (0, 0, 0) is judged by range as any other point, a guess, though the client tests no range there.",
+    "A cast placed on the ground names the caster as its primary target, a guess, because the message that places it names no unit.",
+    "A heal area of a cast placed on the ground that finds the caster among its allies counts the caster as standing at its centre, wherever the caster stands. No planned ability has such an area.",
+    "A proc's cast is not placed at the point of the placed cast that fired it: it starts where the caster stands, a guess, because nothing read says where the client's own would.",
+    "The position a 0x943 or 0x9D message carries is ignored, so no cast is placed by either.",
     "A press of an ability at another player is allowed 2 m beyond the spell's maximum range, the server's guess, because a moving player's picture lags by up to about two movement send intervals.",
     "A spell whose cast condition, caster requirement's waiver or creature pick is of a prerequisite type the server does not read is refused.",
     "A spell the server cannot plan, whose cast method is not built, or whose innate cost is in a vital the server does not hold or is spent by an EMM id it does not read, is refused.",
@@ -449,8 +456,11 @@ pub fn rows_dropped(
       unit_id:,
       creature_id:,
       kind: "DespawnUnit",
-      effect_ids: dropped.despawns,
-      why: "the activate cast strikes no unit for them to remove",
+      effect_ids: list.map(dropped.despawns, fn(row) { row.effect_id }),
+      why: string.join(
+        list.unique(list.map(dropped.despawns, fn(row) { row.why })),
+        "; ",
+      ),
     )
   let #(cast, unit_states) =
     dropped_once(
@@ -513,8 +523,8 @@ fn dropped_once(
 
 /// The log of the crowd-control rows the plan drops from a spell (`Spell.dropped_controls`),
 /// the first time a cast of the spell starts: each holds a state on another unit until
-/// removed, which no rule of the server ends when the spell ends, so the cast lands none
-/// of them.
+/// removed, which no rule of the server ends when the spell ends or which sits behind an apply
+/// prerequisite the plan cannot read, so the cast lands none of them.
 pub fn controls_dropped(
   cast cast: State,
   spell spell: Spell,
@@ -535,7 +545,7 @@ pub fn controls_dropped(
           }),
           ", ",
         )
-          <> ", each a state on another unit held until removed, which the server does not end with its spell",
+          <> ", each a state on another unit held until removed that the server leaves out: its spell never ends, or its apply prerequisite is one the plan cannot read",
       )
     },
   )
@@ -646,7 +656,8 @@ fn is_held(held held: Spell, ability ability: Spell) -> Bool {
 /// is held only with a bind point: the Recall frame shows its button only then
 /// (`lua.RecallFrame.RefreshDefaultCommand`), so a press of it without one is the press of
 /// an ability the player does not hold, which the server refuses as unknown (a guess: the
-/// client never sends it).
+/// client never sends it). So is a bag ability an AMP gates while the active set does not hold
+/// that AMP (`Caster.locked`): the client draws it locked and does not send its press.
 pub fn ability_at(
   caster caster: Caster,
   plans plans: Plans,
@@ -655,9 +666,12 @@ pub fn ability_at(
   list.drop(caster.abilities, bag_index)
   |> list.first
   |> result.try(fn(base) {
-    case base.value == recall_spells.recall_item_base && !caster.bind_held {
-      True -> Error(Nil)
-      False -> spell_plan.in_plans(plans:, base:)
+    case
+      base.value == recall_spells.recall_item_base && !caster.bind_held,
+      list.contains(caster.locked, base)
+    {
+      True, _ | _, True -> Error(Nil)
+      False, False -> spell_plan.in_plans(plans:, base:)
     }
   })
 }
@@ -757,9 +771,10 @@ fn bar_holds(caster caster: Caster, base base: Spell4BaseId) -> Bool {
 /// client makes them after the caster's own checks. At a creature the picture shows the cast is
 /// on that creature, which the client stores as the cast's primary target (`InitCast`
 /// 0x14053d1f0 copies the record's target into `cast+0x158`, `StartLocalCast` 0x1403988d0 puts
-/// the picked target in `param_2[9]`). A spell cast on the ground and a kind the server does
-/// not read keep the caster as the primary target. `target_of` says what a unit is to the
-/// caster's picture.
+/// the picked target in `param_2[9]`). A spell cast on the ground is refused unknown (4): the
+/// client places it and sends its point (0x9b, `opcode.0x9b`), never a unit. A kind the server
+/// does not read keeps the caster as the primary target. `target_of` says what a unit is to
+/// the caster's picture.
 pub fn at_a_unit(
   spell spell: Spell,
   named named: Int,
@@ -768,9 +783,9 @@ pub fn at_a_unit(
 ) -> Result(PressTarget, PressRefusal) {
   let targeting = spell.targeting
   case targeting.kind {
-    target_mechanic.Caster
-    | target_mechanic.Ground
-    | target_mechanic.Unread(..) -> Ok(OnCaster)
+    target_mechanic.Caster | target_mechanic.Unread(..) -> Ok(OnCaster)
+    target_mechanic.Ground ->
+      Error(PressRefused(result: cast_result.SpellUnknown))
     target_mechanic.Targeted ->
       case named == 0, named == caster_unit_id {
         True, _ -> Error(PressRefused(result: cast_result.NoTarget))
@@ -785,10 +800,10 @@ pub fn at_a_unit(
         False, False ->
           case target_of(named) {
             activate.Unseen -> Error(PressRefused(result: cast_result.NoTarget))
-            activate.Usable(alive:, held:, body:, ..) ->
+            activate.Usable(alive:, held:, body:, barred:, ..) ->
               Ok(OnNamedCreature(
                 unit_id: named,
-                seen: CreatureSeen(alive:, held:, body:),
+                seen: CreatureSeen(alive:, held:, body:, barred:),
               ))
             activate.AnotherPlayer -> at_another_player(named:)
           }
@@ -950,6 +965,7 @@ pub fn resolved(
             stage: None,
             proxied: True,
             primary_target: OnCaster,
+            point: None,
             logs:,
           )
         None ->
@@ -960,6 +976,7 @@ pub fn resolved(
             stage: None,
             proxied: False,
             primary_target: OnCaster,
+            point: None,
             logs:,
           )
       })
@@ -1017,6 +1034,7 @@ pub fn resolved_by_threshold(
           stage: None,
           proxied: False,
           primary_target: OnCaster,
+          point: None,
           logs: [],
         ),
       )
@@ -1033,6 +1051,7 @@ pub fn resolved_by_threshold(
           },
           proxied: False,
           primary_target: OnCaster,
+          point: None,
           logs: [],
         )
       })
@@ -1134,7 +1153,11 @@ pub fn verdict(
       Some(_) | None -> Refuse(result: cast_result.SpellAlreadyCasting)
     },
   )
-  use <- cast_cost.refuse_when(cast_cost.restricted(cast:, spell:))
+  use <- cast_cost.refuse_when(cast_cost.restricted(
+    cast:,
+    held: caster.held,
+    spell:,
+  ))
   let left = cast_cost.cooldowns_left(cast:, spell:, now_ms:)
   use <- cast_cost.refuse_when(cast_cost.cooldown_refusal(
     left:,
@@ -1189,7 +1212,8 @@ pub fn verdict(
 /// (`target`), a creature the press saw (`creature`), or the caster itself (neither), in the
 /// client's order: the faction test of a press at a player, the caster's own checks, and, when
 /// those accept or queue the press, the target's checks (`press_target.faction_precheck`,
-/// `verdict`, `press_target.judge`, `creature_refusal`).
+/// `verdict`, `press_target.judge`, `creature_refusal`), or the range of the point the press
+/// placed (`point`, `press_target.point_refusal`).
 pub fn verdict_at(
   cast cast: State,
   caster caster: Caster,
@@ -1198,6 +1222,7 @@ pub fn verdict_at(
   is_release is_release: Bool,
   target target: Option(PlayerState),
   creature creature: Option(CreatureSeen),
+  point point: Option(PlacedPoint),
 ) -> Verdict {
   let caster_verdict = fn() {
     verdict(
@@ -1217,19 +1242,25 @@ pub fn verdict_at(
       Refuse(..) | NotBuilt(..) -> found
     }
   }
-  case target, creature {
-    Some(target), _ ->
+  case target, creature, point {
+    Some(target), _, _ ->
       case press_target.faction_precheck(spell:, caster:, target:) {
         Some(refused) -> refused
         None ->
           then_judged(fn() { press_target.judge(spell:, caster:, target:) })
       }
-    None, Some(seen) ->
+    // The client judges a node the player may not gather with the faction test, before the
+    // caster's own checks (`0x140466b90`).
+    None, Some(CreatureSeen(barred: True, ..)), _ ->
+      Refuse(result: cast_result.TradeskillTier)
+    None, Some(seen), _ ->
       then_judged(fn() {
         creature_refusal(spell:, caster:, seen:)
         |> option.map(fn(result) { Refuse(result:) })
       })
-    None, None -> caster_verdict()
+    None, None, Some(point) ->
+      then_judged(fn() { press_target.point_refusal(spell:, caster:, point:) })
+    None, None, None -> caster_verdict()
   }
 }
 

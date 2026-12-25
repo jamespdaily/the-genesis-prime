@@ -39,6 +39,7 @@ import genesis_prime/data/message/buyback_entry
 import genesis_prime/data/message/buyback_removed
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{CurrencyGained}
+import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed.{ItemRemoved}
@@ -53,6 +54,7 @@ import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/creature/creature_combat.{type Hostile, Hostile}
 import genesis_prime/shared/item/buyback.{Buyback, BuybackEntry}
+import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/unit/interaction_player.{Player}
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/unit/life/player_life.{type Life}
@@ -69,6 +71,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/planted_table.{Integer}
 import support/vendor_support
 import tools/owned_test
@@ -114,18 +117,14 @@ fn held(
   index index: Int,
   count count: Int,
 ) -> HeldItem {
-  HeldItem(
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2_id),
-    location:,
-    bag_index: index,
-    stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
+    stack: store.NewStack(
+      location:,
+      bag_index: index,
+      stack_count: count,
+      words: store.plain_words,
     ),
   )
 }
@@ -367,20 +366,18 @@ fn assert_entry(
 pub fn a_buyback_entry_sends_multipliers_of_one_test() -> Nil {
   use <- owned_test.run(10_000)
   let message =
-    vendor_sale.buyback_entry_message(entry: BuybackEntry(
-      buyback_id: 3,
-      item2_id: Item2Id(14_838),
-      quantity: 1,
-      currency_type_id: currency.credits_type,
-      amount: 10,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
+    vendor_sale.buyback_entry_message(
+      tables: character_tables.shared(),
+      entry: BuybackEntry(
+        buyback_id: 3,
+        item2_id: Item2Id(14_838),
+        item_guid: 11,
+        quantity: 1,
+        currency_type_id: currency.credits_type,
+        amount: 10,
+        words: store.plain_words,
       ),
-    ))
+    )
   // `opcode.0xba.random_stats`: the client builds the properties with 5 multipliers read
   // as 32-bit floats, and 0x3f800000 is the float 1.0 (IEEE 754 single precision).
   assert [
@@ -425,21 +422,13 @@ pub fn selling_a_whole_stack_removes_it_pays_the_shown_price_and_adds_a_buyback_
     as "opcode.0x166: the whole stack for the 15 the vendor pays for each, against the 1000 held"
   let #(left, held_credits, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 3, entries: []),
       answer: store.Sold(amount: 1105, words: [
-        store.SoldWord(
-          item_guid: 11,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 11, words: store.plain_words),
       ]),
     )
   assert left == [] as "the stack is gone"
@@ -449,16 +438,11 @@ pub fn selling_a_whole_stack_removes_it_pays_the_shown_price_and_adds_a_buyback_
       buyback.BuybackEntry(
         buyback_id: 3,
         item2_id: Item2Id(14_838),
+        item_guid: 11,
         quantity: 7,
         currency_type_id: 1,
         amount: 105,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ])
     as "the sale is the buyback list's entry 3, the next id 4"
@@ -499,21 +483,13 @@ pub fn selling_part_of_a_stack_lowers_its_count_and_pays_for_the_part_sold_test(
     as "opcode.0x166: a quantity below the stack's count is allowed and pays for the part"
   let #(left, held_credits, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 1, entries: []),
       answer: store.Sold(amount: 102, words: [
-        store.SoldWord(
-          item_guid: 12,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 12, words: store.plain_words),
       ]),
     )
   assert left == [in_bag(guid: 12, item2_id: 20_791, index: 0, count: 3)]
@@ -524,16 +500,11 @@ pub fn selling_part_of_a_stack_lowers_its_count_and_pays_for_the_part_sold_test(
       buyback.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(20_791),
+        item_guid: 12,
         quantity: 2,
         currency_type_id: 1,
         amount: 2,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ]
     as "lua.Vendor.buyback_price: the entry holds the 2 items sold and the 2 credits"
@@ -610,6 +581,14 @@ pub fn an_item_with_no_sell_price_is_refused_with_i_wont_buy_that_test() -> Nil 
       == [23]
       as "0x14040d160.sell_cleared and 0x1403d6a10: an item with no sell price is enum 23"
   })
+}
+
+pub fn a_stack_in_the_realm_bank_is_not_bought_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let items = [held(guid: 16, item2_id: 175, location: 10, index: 0, count: 1)]
+  let scene = Scene(..selling(location: 10, index: 0, quantity: 1), items:)
+  assert vendor_support.codes(effects: refused(scene:)) == [23]
+    as "a stack in a bank is not for sale: the client refuses the bank's with 23 (0x1403d6a10)"
 }
 
 pub fn a_worn_bag_is_refused_with_bag_is_not_empty_test() -> Nil {
@@ -832,21 +811,13 @@ pub fn a_sale_at_the_credit_cap_still_sells_and_its_entry_keeps_the_full_price_t
   assert sale.after == 500_000 as "the credits stay at the cap"
   let #(left, held_credits, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 1, entries: []),
       answer: store.Sold(amount: 500_000, words: [
-        store.SoldWord(
-          item_guid: 11,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 11, words: store.plain_words),
       ]),
     )
   assert left == [] as "the item still leaves"
@@ -863,16 +834,11 @@ pub fn a_sale_at_the_credit_cap_still_sells_and_its_entry_keeps_the_full_price_t
       buyback.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(14_838),
+        item_guid: 11,
         quantity: 3,
         currency_type_id: 1,
         amount: 30,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ]
     as "lua.Vendor.buyback_price: the entry holds the price the sale paid for the stack, before the cap"
@@ -922,41 +888,15 @@ pub fn sell_junk_sells_every_sellable_category_94_stack_in_the_bags_test() -> Ni
     as "lua.Item.CodeEnumItem2Category.Junk: the three junk stacks that sell, whole, in bag-index order; the proxy, the item of no price, the bank's stack and 14838 stay"
   let #(left, held_credits, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 1, entries: []),
       answer: store.Sold(amount: 106, words: [
-        store.SoldWord(
-          item_guid: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
-        store.SoldWord(
-          item_guid: 5,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
-        store.SoldWord(
-          item_guid: 7,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 1, words: store.plain_words),
+        store.SoldWord(item_guid: 5, words: store.plain_words),
+        store.SoldWord(item_guid: 7, words: store.plain_words),
       ]),
     )
   assert list.map(left, fn(item) { item.item_guid }) == [2, 3, 4, 6]
@@ -1047,6 +987,7 @@ pub fn a_sale_the_store_did_not_save_answers_db_failure_and_keeps_items_and_cred
     let #(answer, level, mentions) = case_
     let #(left, held_credits, buyback, effects) =
       vendor_sale.answered(
+        tables: character_tables.shared(),
         sale:,
         items:,
         currencies: scene.credits,
@@ -1137,21 +1078,13 @@ pub fn selling_a_worn_item_removes_it_with_0x148_reason_vendor_and_adds_a_buybac
     as "0x1403d6a10: the worn item is let through, and the store is asked to delete the stack at location 0"
   let #(left, held_credits, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 1, entries: []),
       answer: store.Sold(amount: 178, words: [
-        store.SoldWord(
-          item_guid: 16,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 16, words: store.plain_words),
       ]),
     )
   assert left == [bagged]
@@ -1165,23 +1098,23 @@ pub fn selling_a_worn_item_removes_it_with_0x148_reason_vendor_and_adds_a_buybac
   assert_removed(frame: removed, guid: 16)
   assert_entry(
     frame: added,
-    entry: entry(buyback_id: 1, item_id: 13_176, quantity: 1, paid: 78),
+    entry: buyback_entry.BuybackEntry(
+      ..entry(buyback_id: 1, item_id: 13_176, quantity: 1, paid: 78),
+      // 0x14040bd50: a weapon is sent as version 1 with no choice; 13176's quality has no
+      // default rune slot, so its rune word stays 0.
+      random_stats: 0x0100000000000000,
+    ),
   )
   assert buyback.entries
     == [
       buyback.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(13_176),
+        item_guid: 16,
         quantity: 1,
         currency_type_id: 1,
         amount: 78,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ]
     as "opcode.0xba.price: the sale is the buyback list's entry 1"
@@ -1227,21 +1160,13 @@ pub fn selling_an_item_priced_in_glory_pays_its_row_amount_in_glory_and_its_entr
     as "0x14041bcc0.formula: a price in Glory is the row's 60 whatever the vendor's sell multiplier 1.55 says, against the 0 Glory held"
   let #(left, held_currencies, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 1, entries: []),
       answer: store.Sold(amount: 60, words: [
-        store.SoldWord(
-          item_guid: 21,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 21, words: store.plain_words),
       ]),
     )
   assert left == [] as "the item leaves"
@@ -1270,16 +1195,11 @@ pub fn selling_an_item_priced_in_glory_pays_its_row_amount_in_glory_and_its_entr
       buyback.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(16_053),
+        item_guid: 21,
         quantity: 1,
         currency_type_id: 7,
         amount: 60,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ]
     as "opcode.0xba.price: the entry names Glory (type 7) and the 60 paid"
@@ -1311,21 +1231,13 @@ pub fn a_sale_past_a_currency_cap_stops_that_currency_at_its_cap_and_its_entry_k
     as "GetCurrencyCap.entitlement_14: Renown stops at GameFormula 1116's 5,000, not 6,500"
   let #(_, held_currencies, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 1, entries: []),
       answer: store.Sold(amount: 5000, words: [
-        store.SoldWord(
-          item_guid: 21,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 21, words: store.plain_words),
       ]),
     )
   assert currency.held(currencies: held_currencies, currency_type_id: 2) == 5000
@@ -1357,24 +1269,21 @@ pub fn a_buyback_entry_carries_the_sold_items_word_test() -> Nil {
   let word = 0x0100000000030201
   let items = [
     HeldItem(
-      item_guid: 11,
-      item2_id: Item2Id(fixture_tables.root("Item2", 48_169)),
-      location: 1,
-      bag_index: 2,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: word,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
+      ..held(
+        guid: 11,
+        item2_id: fixture_tables.root("Item2", 48_169),
+        location: 1,
+        index: 2,
+        count: 1,
       ),
+      words: store.ItemWords(..store.plain_words, random_stats: word),
     ),
   ]
   let scene = sell(items:, index: 2, quantity: 1)
   let sale = asked(scene:)
   let #(_, _, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
@@ -1382,13 +1291,7 @@ pub fn a_buyback_entry_carries_the_sold_items_word_test() -> Nil {
       answer: store.Sold(amount: 100 + sale.first.paid, words: [
         store.SoldWord(
           item_guid: 11,
-          words: store.ItemWords(
-            random_stats: word,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.ItemWords(..store.plain_words, random_stats: word),
         ),
       ]),
     )
@@ -1431,21 +1334,13 @@ pub fn a_sale_sends_the_gain_after_the_total_test() -> Nil {
   let sale = asked(scene:)
   let #(_, _, _, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 3, entries: []),
       answer: store.Sold(amount: 130, words: [
-        store.SoldWord(
-          item_guid: 11,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
+        store.SoldWord(item_guid: 11, words: store.plain_words),
       ]),
     )
   let assert [total, gain, removed, added] = vendor_support.frames(effects:)
@@ -1473,24 +1368,21 @@ pub fn a_sold_stack_keeps_its_charges_on_the_buyback_entry_test() -> Nil {
     let #(why, item2, held_count, quantity, charges) = row
     let items = [
       HeldItem(
-        item_guid: 11,
-        item2_id: Item2Id(fixture_tables.root("Item2", item2)),
-        location: 1,
-        bag_index: 2,
-        stack_count: held_count,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges:,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
+        ..held(
+          guid: 11,
+          item2_id: fixture_tables.root("Item2", item2),
+          location: 1,
+          index: 2,
+          count: held_count,
         ),
+        words: store.ItemWords(..store.plain_words, charges:),
       ),
     ]
     let scene = sell(items:, index: 2, quantity:)
     let sale = asked(scene:)
     let #(_, _, buyback, _) =
       vendor_sale.answered(
+        tables: character_tables.shared(),
         sale:,
         items:,
         currencies: scene.credits,
@@ -1498,13 +1390,7 @@ pub fn a_sold_stack_keeps_its_charges_on_the_buyback_entry_test() -> Nil {
         answer: store.Sold(amount: 100 + sale.first.paid, words: [
           store.SoldWord(
             item_guid: 11,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges:,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
+            words: store.ItemWords(..store.plain_words, charges:),
           ),
         ]),
       )
@@ -1528,24 +1414,21 @@ pub fn a_sold_item_keeps_its_flags_on_the_buyback_entry_test() -> Nil {
     let #(why, item2, held_count, quantity, item_flags) = row
     let items = [
       HeldItem(
-        item_guid: 11,
-        item2_id: Item2Id(fixture_tables.root("Item2", item2)),
-        location: 1,
-        bag_index: 2,
-        stack_count: held_count,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags:,
-          expires_at_unix_ms: None,
-          refund: None,
+        ..held(
+          guid: 11,
+          item2_id: fixture_tables.root("Item2", item2),
+          location: 1,
+          index: 2,
+          count: held_count,
         ),
+        words: store.ItemWords(..store.plain_words, item_flags:),
       ),
     ]
     let scene = sell(items:, index: 2, quantity:)
     let sale = asked(scene:)
     let #(_, _, buyback, _) =
       vendor_sale.answered(
+        tables: character_tables.shared(),
         sale:,
         items:,
         currencies: scene.credits,
@@ -1553,13 +1436,7 @@ pub fn a_sold_item_keeps_its_flags_on_the_buyback_entry_test() -> Nil {
         answer: store.Sold(amount: 100 + sale.first.paid, words: [
           store.SoldWord(
             item_guid: 11,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags:,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
+            words: store.ItemWords(..store.plain_words, item_flags:),
           ),
         ]),
       )
@@ -1603,6 +1480,7 @@ fn sold_within(
   let #(sale, answer) = vendor_support.sale_of_stacks(stacks:)
   let #(_, _, buyback, effects) =
     vendor_sale.answered_within(
+      tables: character_tables.shared(),
       cap:,
       sale:,
       items: [],
@@ -1621,6 +1499,7 @@ pub fn a_sale_past_the_buyback_cap_drops_the_oldest_entries_and_sends_a_0xbd_for
   let #(sale, answer) = vendor_support.sale_of_stacks(stacks: 1)
   let #(_, _, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items: [],
       currencies: vendor_support.credits(total: 100),
@@ -1725,6 +1604,7 @@ pub fn the_buyback_cap_is_the_most_entries_one_0xbc_carries_test() -> Nil {
     encrypted_frame.wrap(
       wrapper: encrypted_frame.GameWrapper,
       inner: character_frame.buyback_list_frame(
+        tables: character_tables.shared(),
         entries: vendor_support.buyback_listing(first_id: 1, count:).entries,
       ),
       cipher: connection_support.keyed(),
@@ -1928,6 +1808,7 @@ pub fn a_partial_sale_of_a_refundable_stack_pays_per_item_and_keeps_the_rest_ref
   assert sale.first.paid == 134 as "2 of the 5 pay the refund price each"
   let #(left, _, _, _) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
@@ -1953,6 +1834,7 @@ pub fn the_sold_stack_goes_to_the_buyback_with_its_words_and_the_price_paid_test
   let sale = asked(scene:)
   let #(_, _, buyback, effects) =
     vendor_sale.answered(
+      tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
@@ -1966,6 +1848,7 @@ pub fn the_sold_stack_goes_to_the_buyback_with_its_words_and_the_price_paid_test
       BuybackEntry(
         buyback_id: 3,
         item2_id: Item2Id(14_838),
+        item_guid: 12,
         quantity: 2,
         currency_type_id: currency.credits_type,
         amount: 134,
@@ -1979,4 +1862,47 @@ pub fn the_sold_stack_goes_to_the_buyback_with_its_words_and_the_price_paid_test
     frame: added,
     entry: entry(buyback_id: 3, item_id: 14_838, quantity: 2, paid: 134),
   )
+}
+
+pub fn a_sold_armor_is_offered_for_buyback_with_the_words_it_had_in_the_bag_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Item2 1139: armor with one rune slot (`0x14040efb0`) and no stored word.
+  let armor =
+    HeldItem(
+      ..in_bag(guid: 11, item2_id: 1139, index: 2, count: 1),
+      words: store.ItemWords(..store.plain_words, random_stats: 0),
+    )
+  let in_the_bag =
+    item_frame.held_item_frame(
+      tables: character_tables.shared(),
+      item: armor,
+      now_unix_ms: 0,
+      reason: 0,
+    )
+  let assert Ok(bag) = item_added.decode(in_the_bag.body) as "0x111 decodes"
+  let scene = sell(items: [armor], index: 2, quantity: 1)
+  let sale = asked(scene:)
+  let #(_, _, _, effects) =
+    vendor_sale.answered(
+      tables: character_tables.shared(),
+      sale:,
+      items: [armor],
+      currencies: scene.credits,
+      buyback: Buyback(next_id: 3, entries: []),
+      answer: store.Sold(amount: 100 + sale.first.paid, words: [
+        store.SoldWord(item_guid: 11, words: armor.words),
+      ]),
+    )
+  let assert [_, _, _, added] = vendor_support.frames(effects:)
+    as "a 0x919, a 0xDD, a 0x148 and a 0xBA for the stack"
+  let assert Ok(buyback_added.BuybackAdded(entry: offered)) =
+    buyback_added.decode(added.body)
+    as "0xBA decodes"
+  assert offered.random_stats == 0x0100000000000000
+    as "opcode.0xba.random_stats: the armor is offered as version 1"
+  assert list.contains([128, 256, 384, 512, 640, 768], offered.rune_slots)
+    as "opcode.0x111.rune_words: its slot is offered typed with an element"
+  assert #(offered.random_stats, offered.rune_slots)
+    == #(bag.held_item.item.random_stats, bag.held_item.item.rune_slots)
+    as "the entry shows the item the bag held"
 }

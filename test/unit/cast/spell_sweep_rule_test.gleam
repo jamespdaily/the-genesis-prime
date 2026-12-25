@@ -25,6 +25,7 @@ import gleam/option.{None, Some}
 import gleam/string
 import support/client_tables
 import support/spell_sweep_support
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/cast/class_resource_support
@@ -50,8 +51,8 @@ fn caster_of(
   let assert Ok(set) =
     loadout.of(tables:, class_id: id.ClassId(class_id), faction_id: faction)
     as "the committed rows give every class and faction a loadout"
-  let bag = ability_book.bag(loadout: set, level:, house_item: False)
-  let book = ability_book.book(tables:, loadout: set, level:, house_item: False)
+  let bag = ability_book.bag(loadout: set, level:)
+  let book = ability_book.book(tables:, loadout: set, level:)
   let resource = class_resource_support.resource_of(class_id)
   let base = support.caster()
   let caster =
@@ -80,6 +81,8 @@ fn caster_of(
         achievements: None,
         materials: [],
         generic_unlocks: None,
+        amps: None,
+        entitlements: None,
       ),
     )
   #(caster, bag)
@@ -212,9 +215,14 @@ fn cast_frames_checked(
 /// Each planned ability of each class: the target the client sends for its kind is not
 /// refused; a spell with a cast time tells its 0x7ff to the map and starts a timer of the table's cast
 /// time, an instant spell writes its 0x7f4; and the plan's cast time and cooldown are the
-/// raw row's. The 156 abilities are the ones the plans hold at level 50: the 155 before
-/// a gate on type 56 was decided, and class 3 Spell4 32815 Restraint, whose proxy spell 38836 holds
-/// effect 84023 behind prerequisite 29553, a type 56 gate on the struck unit.
+/// raw row's. The counted abilities are the ones the plans hold at level 50, among them class 2
+/// Spell4 41543 Mortar Strike, whose child's ring telegraph a player's reading builds, class 3
+/// Spell4 32815 Restraint, whose proxy spell 38836 holds effect 84023 behind prerequisite
+/// 29553, a type 56 gate on the struck unit, class 5 Spell4 39565 Stim Drone, whose
+/// stat-modifier rows hold factor parameters the plan reads, class 5 Spell4 39246 False
+/// Retreat, whose Return Proxy opens no threshold, class 7 Spell4 39134 Voidspring, whose
+/// field's area is ordered by the lowest health, and class 7 Spell4 38507 Runic Healing, whose
+/// surge alternate takes Spell Power (vital 9).
 pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -226,10 +234,16 @@ pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
       let #(caster, bag) = caster_of(tables:, class_id:)
       let rows = list.filter(expectations(class_id:), planned(plans:, row: _))
       list.each(rows, cast_checked(plans:, caster:, bag:, row: _))
-      list.length(rows)
+      #(
+        list.length(rows),
+        list.count(rows, fn(row: Expected) { row.cast_time_ms > 0 }),
+      )
     })
-  assert int.sum(counted) == 156
-    as "156 of the 168 abilities of the six classes are planned at level 50"
+  let #(planned, with_cast_time) = list.unzip(counted)
+  assert int.sum(planned) == spell_sweep_support.planned_abilities
+    as "this many of the 168 abilities of the six classes are planned at level 50"
+  assert int.sum(with_cast_time) == spell_sweep_support.planned_with_cast_time
+    as "this many of the planned abilities have a cast time"
   Nil
 }
 
@@ -326,7 +340,7 @@ pub fn targeted_ability_without_target_refused_test() -> Nil {
   Nil
 }
 
-/// The abilities the plans leave out are exactly 12 of the 168 at level 50, and a press of
+/// The abilities the plans leave out are exactly 7 of the 168 at level 50, and a press of
 /// each is refused SpellUnknown (4).
 pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -362,8 +376,10 @@ pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
       })
       list.length(rows)
     })
-  assert int.sum(counted) == 12
-    as "12 of the 168 abilities are left out of the plans"
+  assert !list.contains(left_out_ids, 39_246)
+    as "Spell4 39246 False Retreat is planned: Spell4Thresholds 300 opens nothing under 39254, and its two hit rows, TelegraphDamage 10975 on the caster and 9465 on the target, centre alike on a press at the caster"
+  assert int.sum(counted) == 7
+    as "7 of the 168 abilities are left out of the plans"
   Nil
 }
 
@@ -377,7 +393,12 @@ pub fn press_past_bag_refused_test() -> Nil {
   let plans = spell_plan.plans_with_later(tables:)
   list.each(gate.classes, fn(class_id) {
     let #(caster, bag) = caster_of(tables:, class_id:)
-    let past = expect.bag_slots(abilities: expectations(class_id:), level:)
+    let past =
+      expect.bag_slots(
+        abilities: expectations(class_id:),
+        gated: spell_tables.gated_rows_of(tables:, class_id:, level:),
+        level:,
+      )
     assert past == list.length(bag)
       as "the bag the expectation counts is the bag the rule holds"
     let #(_, effects) =
@@ -511,7 +532,7 @@ pub fn the_target_the_client_sends_is_the_casters_own_unit_for_each_caster_kind_
 /// A press of a Caster-kind ability that names the caster's own unit id casts the same as one
 /// that names 0: the same effects, at the caster, with no refusal the 0 press did not give. The
 /// client names the caster's own id (`PickCastTarget 0x14055bdc0`), and the server casts a
-/// Caster, Ground or unread kind at the caster whatever it is named (`press.at_a_unit`).
+/// Caster or unread kind at the caster whatever it is named (`press.at_a_unit`).
 pub fn a_caster_kind_press_naming_the_casters_own_id_casts_as_one_naming_0_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")

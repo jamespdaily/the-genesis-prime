@@ -55,8 +55,11 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/character/quest/work_order
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/reward/good_contract
 import genesis_prime/data/gap
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
 import genesis_prime/data/message/quest_accept.{type QuestAccept}
@@ -70,14 +73,18 @@ import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
   type Item2Id, EpisodeId, GameFormulaId, Item2Id, PrerequisiteId, Quest2Id,
+  QuestObjectiveId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/quest_objective
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/quest/contract_accept
 import genesis_prime/shared/quest/periodic_offers
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
@@ -87,6 +94,7 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
 import gleam/dict
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -113,8 +121,6 @@ pub type Asked {
 pub type Gap {
   /// A prerequisite condition of this PrerequisiteType.
   PrerequisiteType(prerequisite_type: Int)
-  /// A quest of the contracts manager (Quest2 flags 0x80000).
-  Contract
 }
 
 /// What the client's `CanAcceptQuest` gives.
@@ -189,8 +195,18 @@ pub const communicator_flag = 0x4
 /// The Quest2 flag of a quest that repeats.
 const repeats_flag = 0x20
 
-/// The Quest2 flag of a contract.
-pub const contract_flag = 0x80000
+/// The Creature2 activationFlags bit that makes the client offer interaction kind 85 (Protostar
+/// Contract Dispenser) on a unit: only Creature2 69721 has it (`0x140479560.contract_mark`).
+const contract_mark = 0x8000000
+
+/// How far a unit of interaction kind 85 may stand for the client to count it near: 6.0 metres
+/// from the player's edge to its own (`0x140c49938`).
+const contract_dispenser_range = 6.0
+
+/// Whether the creature is a Protostar Contract Dispenser: the one that receives contracts.
+pub fn is_contract_dispenser(creature creature: Creature2) -> Bool {
+  int.bitwise_and(creature.activation_flags, contract_mark) != 0
+}
 
 /// The Episode flag that lets any of its quests be taken.
 const episode_open_flag = 0x10
@@ -259,6 +275,9 @@ const log_full = 15
 
 const periodic_refused = 16
 
+/// The code of check 17, a contract the contracts manager does not accept.
+const contract_refused = 17
+
 /// The mask that asks every check of `CanAcceptQuest` (`0x140552550`).
 pub const every_check = 0xffff_ffff
 
@@ -296,7 +315,7 @@ pub fn can_accept(
     #(0x800, fn() { path(quest:, asker:) }),
     #(0x2000, fn() { log_has_room(tables:, quest:, asker:) }),
     #(0x4000, fn() { periodic(tables:, quest:, asker:) }),
-    #(0x8000, fn() { contract(quest:) }),
+    #(0x8000, fn() { contract(tables:, quest:, asker:) }),
   ]
   case
     list.try_each(checks, fn(check) {
@@ -313,24 +332,15 @@ pub fn can_accept(
   }
 }
 
-/// Every `Gap` the quest's own columns reach, for any player: its contract flag, and each
-/// unread type of its prerequisite and the rows that prerequisite nests. A check stops on
-/// the first of these a player meets; this is the whole of what the quest needs the server
-/// to read. A prerequisite row the table lacks is the error.
+/// Every `Gap` the quest's own columns reach, for any player: each unread type of its
+/// prerequisite and the rows that prerequisite nests. A check stops on the first of these
+/// a player meets; this is the whole of what the quest needs the server to read. A
+/// prerequisite row the table lacks is the error.
 pub fn unread_gaps(
   tables tables: table_store.Tables,
   quest quest: Quest2,
 ) -> Result(List(Gap), CheckError) {
-  use own <- result.try(
-    list.try_fold([contract(quest:)], [], fn(found, checked) {
-      case checked {
-        Error(Unread(gap:)) -> Ok([gap, ..found])
-        Error(Broken(error:)) -> Error(error)
-        Ok(Nil) | Error(Refuse(..)) -> Ok(found)
-      }
-    }),
-  )
-  use types <- result.try(case quest.prerequisite_id {
+  case quest.prerequisite_id {
     0 -> Ok([])
     _ ->
       case
@@ -346,8 +356,7 @@ pub fn unread_gaps(
         Error(error) ->
           Error(PrerequisiteNotLoaded(id: quest.prerequisite_id, error:))
       }
-  })
-  Ok(list.flatten([list.reverse(own), types]))
+  }
 }
 
 /// Whether the client marks the creature with a quest dialog for this player
@@ -798,7 +807,7 @@ fn prerequisite_item(
 }
 
 /// The prerequisite an id names, loaded with the rows it nests.
-fn loaded_prerequisite(
+pub fn loaded_prerequisite(
   tables tables: table_store.Tables,
   prerequisite_id prerequisite_id: Int,
 ) -> Result(prerequisite.Prerequisite, prerequisite.LoadError) {
@@ -845,6 +854,17 @@ pub fn prerequisite_read(
   prerequisite_id prerequisite_id: Int,
   asker asker: Asker,
 ) -> Result(Nil, PrerequisiteFailure) {
+  prerequisite_told(tables:, prerequisite_id:, asker:, told: function.identity)
+}
+
+/// `prerequisite_read` for a caller that knows more of the player than the asker holds: `told`
+/// adds it to the subject before the check.
+pub fn prerequisite_told(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+  asker asker: Asker,
+  told told: fn(prerequisite.Subject) -> prerequisite.Subject,
+) -> Result(Nil, PrerequisiteFailure) {
   use <- bool.guard(when: prerequisite_id == 0, return: Ok(Nil))
   case loaded_prerequisite(tables:, prerequisite_id:) {
     Error(error) ->
@@ -864,7 +884,7 @@ pub fn prerequisite_read(
           ),
           quests: Some(quests_of(asker:)),
         )
-      case prerequisite.check(prerequisite: loaded, subject:) {
+      case prerequisite.check(prerequisite: loaded, subject: told(subject)) {
         prerequisite.Passes -> Ok(Nil)
         prerequisite.Fails -> Error(PrerequisiteUnmet)
         prerequisite.NotRead(prerequisite_type:) ->
@@ -911,7 +931,7 @@ fn log_has_room(
     Error(Nil) -> default_quest_limit
   }
   refuse_when(
-    when: !quest_row.has_flag(flags: quest.flags, flag: contract_flag)
+    when: !quest_row.is_contract(quest:)
       && quest_log.active_count(log: asker.log, tables:) >= limit,
     code: log_full,
   )
@@ -939,25 +959,6 @@ fn periodic(
       case periodic_group(tables:, quest:) {
         Error(error) -> Error(Broken(error))
         Ok(group) -> {
-          let tree = periodic_offers.tree(tables:)
-          let offered =
-            periodic_offers.roll(
-              tree:,
-              reset_time: quest_log.told_reset(log: asker.log),
-            ).quests
-            |> dict.get(group.id)
-            |> result.unwrap([])
-          let accepted =
-            list.count(offered, fn(id) {
-              list.contains(
-                [1, 2],
-                quest_log.stored_state(log: asker.log, quest_id: id),
-              )
-            })
-          let done =
-            list.count(offered, fn(id) {
-              quest_log.done_in_period(log: asker.log, quest_id: id, tables:)
-            })
           let id = quest2.id(quest).value
           let held =
             list.contains(
@@ -966,12 +967,12 @@ fn periodic(
             )
             || quest_log.done_in_period(log: asker.log, quest_id: id, tables:)
           refuse_unless(
-            allowed: list.contains(offered, id)
-            && !held
-            && {
-              group.max_periodic_quests_allowed == all_offered
-              || accepted + done < group.max_periodic_quests_allowed
-            },
+            allowed: !held
+            && has_room(
+              group:,
+              offers: offers_of(tables:, group_id: group.id, asker:),
+              quest_id: id,
+            ),
           )
         }
       }
@@ -982,6 +983,52 @@ fn refuse_unless(allowed allowed: Bool) -> Result(Nil, Stop) {
   case allowed {
     True -> Ok(Nil)
     False -> Error(Refuse(periodic_refused))
+  }
+}
+
+/// What the roll and the log say of one periodic group: the quests it offers at the reset
+/// time the player was told, how many of them the log holds accepted (state 1 or 2) and
+/// how many of them are done in the current period.
+type Offers {
+  Offers(offered: List(Int), accepted: Int, done: Int)
+}
+
+fn offers_of(
+  tables tables: table_store.Tables,
+  group_id group_id: Int,
+  asker asker: Asker,
+) -> Offers {
+  let offered =
+    periodic_offers.offered_in_group(
+      tree: periodic_offers.tree(tables:),
+      group: group_id,
+      reset_time: quest_log.told_reset(log: asker.log),
+    )
+  Offers(
+    offered:,
+    accepted: list.count(offered, fn(id) {
+      list.contains(
+        [1, 2],
+        quest_log.stored_state(log: asker.log, quest_id: id),
+      )
+    }),
+    done: list.count(offered, fn(id) {
+      quest_log.done_in_period(log: asker.log, quest_id: id, tables:)
+    }),
+  )
+}
+
+/// Whether the group offers the quest and has room: the offers hold it and the accepted
+/// and done quests number less than the group's `maxPeriodicQuestsAllowed`.
+fn has_room(
+  group group: periodic_quest_group.PeriodicQuestGroup,
+  offers offers: Offers,
+  quest_id quest_id: Int,
+) -> Bool {
+  list.contains(offers.offered, quest_id)
+  && {
+    group.max_periodic_quests_allowed == all_offered
+    || offers.accepted + offers.done < group.max_periodic_quests_allowed
   }
 }
 
@@ -997,14 +1044,69 @@ fn periodic_group(
   ))
 }
 
-/// Check 17: a contract is held by the contracts manager, which the server does
-/// not have.
-fn contract(quest quest: Quest2) -> Result(Nil, Stop) {
+/// Check 17 (inline in `0x140552550`): a contract is refused with code 17 unless the contracts
+/// manager accepts it, which is the client's `ContractCanAccept` (`0x14048a2b0`)
+/// (`genesis_prime/shared/quest/contract_accept`). A quest with no repeat period or
+/// weight joins no group, and the client's manager has no entry for it. The server is fairly
+/// sure of two readings, which no live run has confirmed: the limit is reward property 37
+/// at the tier the server sends, and the first group the manager lists for a type is the
+/// lowest id of that type, the Good group.
+fn contract(
+  tables tables: table_store.Tables,
+  quest quest: Quest2,
+  asker asker: Asker,
+) -> Result(Nil, Stop) {
+  use <- bool.guard(when: !quest_row.is_contract(quest:), return: Ok(Nil))
   use <- bool.guard(
-    when: quest_row.has_flag(flags: quest.flags, flag: contract_flag),
-    return: Error(Unread(Contract)),
+    when: quest.quest_repeat_period_enum == 0
+      || quest.periodic_quest_weight == 0,
+    return: Error(Refuse(contract_refused)),
   )
-  Ok(Nil)
+  use group <- result.try(
+    periodic_group(tables:, quest:) |> result.map_error(Broken),
+  )
+  let id = quest2.id(quest).value
+  let here = offers_of(tables:, group_id: group.id, asker:)
+  let good =
+    good_contract.good_contracts(
+      tables:,
+      reset_time: quest_log.told_reset(log: asker.log),
+    )
+  let first_group =
+    list.find(periodic_quest_group.all(tables), fn(other) {
+      other.contract_type_enum == group.contract_type_enum
+    })
+  case
+    contract_accept.can_accept(contract_accept.Inputs(
+      contract_type: group.contract_type_enum,
+      quality: group.contract_quality_enum,
+      has_room: has_room(group:, offers: here, quest_id: id),
+      quest_id: id,
+      good_id: good_contract.of_type(
+        good:,
+        contract_type: group.contract_type_enum,
+      ),
+      group_accepted: here.accepted,
+      held: quest_log.held_contracts(
+        log: asker.log,
+        tables:,
+        contract_type: group.contract_type_enum,
+      ),
+      first_group_accepted: first_group
+        |> result.map(fn(first) {
+          offers_of(tables:, group_id: first.id, asker:).accepted
+        })
+        |> option.from_result,
+      slots: reward_property.contract_slots(
+        tables:,
+        system: reward_property.hybrid_system,
+        tier: reward_property.signature_tier,
+      ),
+    ))
+  {
+    True -> Ok(Nil)
+    False -> Error(Refuse(contract_refused))
+  }
 }
 
 /// A sentence that says which row a check could not read, for the log.
@@ -1024,21 +1126,15 @@ pub fn describe(error error: CheckError) -> String {
 
 /// What the server does not read, of one kind of `Gap` and with no row's id in it.
 pub fn gap_kind(gap gap: Gap) -> String {
-  case gap {
-    PrerequisiteType(..) ->
-      "a prerequisite condition of a type the server does not read"
-    Contract -> "a contract, which the contracts manager holds"
-  }
+  let PrerequisiteType(..) = gap
+  "a prerequisite condition of a type the server does not read"
 }
 
 /// A sentence that says what the server does not read, for the log: the kind of `Gap` and
 /// the type or group it met.
 pub fn describe_gap(gap gap: Gap) -> String {
-  case gap {
-    Contract -> gap_kind(gap:)
-    PrerequisiteType(prerequisite_type:) ->
-      gap_kind(gap:) <> ", type " <> int.to_string(prerequisite_type)
-  }
+  let PrerequisiteType(prerequisite_type:) = gap
+  gap_kind(gap:) <> ", type " <> int.to_string(prerequisite_type)
 }
 
 /// What the server is not sure of in check 16, which has no `Gap` of its own: the roll is
@@ -1050,7 +1146,6 @@ const periodic_roll_gap =
 pub fn gaps() -> List(gap.Entry) {
   [
     PrerequisiteType(prerequisite_type: 0),
-    Contract,
   ]
   |> list.map(fn(kind) {
     gap.Entry(area: "Quest acceptance", missing: gap_kind(gap: kind))
@@ -1092,6 +1187,7 @@ type Declined {
   CannotMention(quest_id: Int, state: Int, mentioned: Bool)
   NotInActiveList(quest_id: Int, state: Int)
   CannotIgnore(quest_id: Int, state: Int, ignored: Bool)
+  NoWorkOrderRow(quest_id: Int)
 }
 
 /// The two requests that start a quest.
@@ -1142,8 +1238,9 @@ pub fn take(
         tables:,
         now_ms:,
       )
-      |> result.map(fn(log) {
-        #([SendState(quest_id:, state: 1, objective_id: 0)], log)
+      |> result.map(fn(started) {
+        let #(log, objective_id) = started
+        #([SendState(quest_id:, state: 1, objective_id:)], log)
       }),
     )
   }
@@ -1324,7 +1421,7 @@ fn started(
   facts facts: Facts,
   tables tables: table_store.Tables,
   now_ms now_ms: Int,
-) -> Result(QuestLog, Declined) {
+) -> Result(#(QuestLog, Int), Declined) {
   use #(quest, row) <- result.try(read_quest(tables:, quest_id:))
   let state = state_of(asker:, quest_id:)
   use Nil <- result.try(case start, state {
@@ -1344,7 +1441,7 @@ fn started(
     Ok(Refused(code:)) -> Error(NotAccepted(quest_id:, code:))
     Ok(NotRead(gap:)) -> Error(GapUnread(quest_id:, gap:))
     Ok(Acceptable) ->
-      Ok(case start {
+      case start {
         Accepting ->
           quest_log.accept(
             log: asker.log,
@@ -1359,13 +1456,47 @@ fn started(
             max_time_ms: row.max_time_allowed_ms,
             now_ms:,
           )
-      })
+      }
+      |> with_work_order_row(quest:, tables:)
   }
+}
+
+/// The log of a quest just accepted or retried, with the row the server picks for its type 31 slot
+/// held as the slot, and that row's id (0 for a quest with no such slot). A quest whose
+/// slot the join gives no row is declined.
+fn with_work_order_row(
+  log log: QuestLog,
+  quest quest: quest_row.Quest,
+  tables tables: table_store.Tables,
+) -> Result(#(QuestLog, Int), Declined) {
+  let has_slot =
+    list.any(quest.objectives, fn(objective) {
+      objective.kind == objective_kind.Placeholder
+    })
+  use <- bool.guard(when: !has_slot, return: Ok(#(log, 0)))
+  use row <- result.map(
+    work_order.row(tables:, quest_id: quest.id)
+    |> result.try(fn(row_id) {
+      quest_objective.get(tables:, id: QuestObjectiveId(row_id))
+    })
+    |> result.replace_error(NoWorkOrderRow(quest_id: quest.id)),
+  )
+  #(
+    quest_log.place(
+      log:,
+      quest_id: quest.id,
+      placeholder: quest_row.objective_of(tables:, row:),
+    ),
+    row.id,
+  )
 }
 
 /// Whether the client could have started the quest from this place: a giver in reach
 /// or a communicator call for the dialog, a held item for any other place, any of the
-/// three for a retry, which carries no place.
+/// three for a retry, which carries no place. A contract comes only from the contracts
+/// manager: `Contract:Accept` (`0x1406a3760`) sends the accept and the retry of one after
+/// it finds a unit of kind 85, the dispenser, in reach, so a giver, a call or an item
+/// is no source of one.
 fn has_source(
   place place: option.Option(item_place.ItemPlace),
   quest quest: Quest2,
@@ -1374,17 +1505,24 @@ fn has_source(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
+  let contract = quest_row.is_contract(quest:)
   let dialog = fn() {
-    in_reach(
-      quest_id: quest.id,
-      quest_ids: creature_quest.given_quest_ids,
-      standing:,
-      facts:,
-      tables:,
-    )
-    || called(quest:, asker:)
+    case contract {
+      True -> dispenser_in_reach(standing:, facts:, tables:)
+      False ->
+        in_reach(
+          quest_id: quest.id,
+          quest_ids: creature_quest.given_quest_ids,
+          standing:,
+          facts:,
+          tables:,
+        )
+        || called(quest:, asker:)
+    }
   }
-  let item = fn(held: HeldItem) { starts(item: held, quest:, tables:) }
+  let item = fn(held: HeldItem) {
+    !contract && starts(item: held, quest:, tables:)
+  }
   case place {
     option.None -> dialog() || list.any(asker.checker.items, item)
     Some(item_place.ItemPlace(location:, bag_index:)) ->
@@ -1429,11 +1567,47 @@ pub fn in_reach(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
+  any_talkable(facts:, where: fn(talkable) {
+    talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)
+  })
+}
+
+/// Whether the test holds for a shown creature or static object, the units a dialog opens with.
+fn any_talkable(
+  facts facts: Facts,
+  where holds: fn(unit_facts.Talkable) -> Bool,
+) -> Bool {
   list.any(dict.values(facts.units), fn(fact) {
     case fact {
       unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
-        talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)
-      unit_facts.AnotherPlayer -> False
+        holds(talkable)
+      unit_facts.AnotherPlayer(..) -> False
+    }
+  })
+}
+
+/// Whether a shown creature or static object that is a Protostar Contract Dispenser
+/// (`is_contract_dispenser`) is within 6.0 metres of the player, edge to edge. The client's
+/// near test of kind 85 (`0x14045a640`) reads the range only, so the unit's life and its
+/// Hostile state are not tested here: the dispenser receives every contract, as no row names
+/// a contract in its quests.
+pub fn dispenser_in_reach(
+  standing standing: Standing,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  any_talkable(facts:, where: fn(talkable) {
+    case creature2.get(tables, talkable.creature_id) {
+      Ok(row) ->
+        is_contract_dispenser(creature: row)
+        && interaction.within(
+          player: standing,
+          tables:,
+          place: talkable.place,
+          unit_radius: talkable.hit_radius,
+          range: contract_dispenser_range,
+        )
+      Error(Nil) -> False
     }
   })
 }
@@ -1488,6 +1662,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotInActiveList(..) -> "not in the active list"
     CannotIgnore(ignored: True, ..) -> "cannot be ignored"
     CannotIgnore(ignored: False, ..) -> "not ignored"
+    NoWorkOrderRow(quest_id:) -> "no work order row " <> int.to_string(quest_id)
   }
 }
 
@@ -1565,7 +1740,7 @@ fn describe_declined(
     NoSource(quest_id:) ->
       request
       <> of(quest_id)
-      <> ", which no giver in reach, communicator call or held item starts: the client would not have sent it"
+      <> ", which no giver in reach, communicator call or held item starts (a contract starts only at the dispenser in reach): the client would not have sent it"
     NotAccepted(quest_id:, code:) ->
       request
       <> of(quest_id)
@@ -1583,6 +1758,10 @@ fn describe_declined(
       <> of(quest_id)
       <> ", which cannot be checked: "
       <> describe(error:)
+    NoWorkOrderRow(quest_id:) ->
+      request
+      <> of(quest_id)
+      <> ", whose type 31 slot the Work Order join gives no type 38 row: nothing is answered"
   }
 }
 

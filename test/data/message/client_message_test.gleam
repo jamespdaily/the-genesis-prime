@@ -7,8 +7,16 @@
 ////   bits (opcode.0x592).
 
 import genesis_prime/data/message/ability_hold.{AbilityHold}
+import genesis_prime/data/message/account_item_take_request.{
+  AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
+import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/camp_finished.{CampFinished}
@@ -16,10 +24,12 @@ import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/cancel_buff.{CancelBuff}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
@@ -50,6 +60,7 @@ import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/frame_time_report.{FrameTimeReport}
@@ -90,6 +101,12 @@ import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
+import genesis_prime/data/message/instance_settings_chosen.{
+  InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  InstanceSettingsClosed,
+}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -104,6 +121,8 @@ import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_mode.{MovementMode}
@@ -131,8 +150,6 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
-import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
@@ -140,6 +157,9 @@ import genesis_prime/data/message/recall_action.{RecallDeath}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
+import genesis_prime/data/message/reward_track_claim_request.{
+  RewardTrackClaimRequest,
+}
 import genesis_prime/data/message/scanbot_request.{ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
@@ -154,8 +174,21 @@ import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
+import genesis_prime/data/message/trade_accept.{TradeAccept}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/trade_commit.{TradeCommit}
+import genesis_prime/data/message/trade_decline.{TradeDecline}
+import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
+import genesis_prime/data/message/trade_item_remove.{TradeItemRemove}
+import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
+import genesis_prime/data/message/tradeskill_additive_add.{TradeskillAdditiveAdd}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
+import genesis_prime/data/message/tradeskill_craft_abandon.{
+  TradeskillCraftAbandon,
+}
+import genesis_prime/data/message/tradeskill_grid_craft.{TradeskillGridCraft}
+import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
@@ -171,6 +204,8 @@ import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import gleam/int
 import gleam/list
 import simplifile
+import support/message_support
+import support/routed_message
 import tools/message_schema
 import tools/owned_test
 import unitest
@@ -205,6 +240,29 @@ pub fn every_message_the_client_sends_reaches_its_own_decoder_test() -> Nil {
   })
 }
 
+/// A press placed on the ground (opcode.0x9b, writer 0x140093950): the cast id, the bag slot
+/// and the point's three 32-bit floats, here 1.5, -2.25 and 3.0, with no target and no press
+/// bit.
+pub fn a_placed_cast_reads_its_cast_id_bag_slot_and_point_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert client_message.decode(
+      message_id: 0x9B,
+      body: message_support.hex(
+        "03 28 00 80 02 00 00 00 c0 3f 00 00 10 c0 00 00 40 40",
+      ),
+    )
+    == Ok(
+      client_message.CastAbilityAtPoint(CastAbilityAtPoint(
+        client_cast_id: 0x80002803,
+        bag_index: 2,
+        x: 0x3FC00000,
+        y: 0xC0100000,
+        z: 0x40400000,
+      )),
+    )
+    as "opcode.0x9b"
+}
+
 pub fn a_number_no_client_message_has_is_unknown_and_a_refused_body_is_malformed_test() -> Nil {
   use <- owned_test.run(30_000)
   assert client_message.decode(message_id: 0x0003, body: <<>>)
@@ -228,8 +286,18 @@ pub fn a_number_no_client_message_has_is_unknown_and_a_refused_body_is_malformed
 }
 
 /// One message of each kind the client sends, with its number, each field
-/// within its width in the schema.
+/// within its width in the schema: written by hand, or made from the schema for a message whose
+/// entry names its feature and that has none here.
 pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
+  let by_hand = hand_samples()
+  let made =
+    list.filter(routed_message.samples(), fn(sample) {
+      list.key_find(by_hand, sample.0) == Error(Nil)
+    })
+  list.append(by_hand, made)
+}
+
+fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
   [
     #(0x0000, client_message.Ping(message: Ping(sequence_number: 19))),
     #(0x0001, client_message.Pong(message: Pong(sequence_number: 200))),
@@ -407,6 +475,21 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(0x011E, client_message.MailDelete(message: MailDelete(mail_ids: [7]))),
     #(
+      0x0126,
+      client_message.MailTakeItem(message: MailTakeItem(
+        mail_id: 7,
+        position: 1,
+        mailbox_unit_id: 9,
+      )),
+    ),
+    #(
+      0x0127,
+      client_message.MailTakeCredits(message: MailTakeCredits(
+        mail_id: 7,
+        mailbox_unit_id: 9,
+      )),
+    ),
+    #(
       0x03C2,
       client_message.FriendshipRemoveByName(message: FriendshipRemoveByName(
         name: "Zed",
@@ -512,6 +595,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x07CE,
+      client_message.RewardTrackClaimRequest(message: RewardTrackClaimRequest(
+        reward_id: 69,
+        choice_index: 1,
+      )),
+    ),
+    #(
       0x071B,
       client_message.RandomRollRequest(message: RandomRollRequest(
         realm: 0,
@@ -519,6 +609,20 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         min: 1,
         max: 100,
         result: 0,
+      )),
+    ),
+    #(
+      0x0151,
+      client_message.AmpResetRequest(message: AmpResetRequest(
+        action_set_index: 0,
+        reset_type: 2,
+        id: 220,
+      )),
+    ),
+    #(
+      0x0174,
+      client_message.ActionSetSwitchRequest(message: ActionSetSwitchRequest(
+        action_set_index: 1,
       )),
     ),
     #(
@@ -584,6 +688,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x0839,
+      client_message.AccountItemTakeRequest(message: AccountItemTakeRequest(
+        entry_id: 0x0123_4567_89AB_CDEF,
+      )),
+    ),
+    #(
       0x078F,
       client_message.DailyLoginRewardsRequest(message: DailyLoginRewardsRequest),
     ),
@@ -627,6 +737,21 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.WorldZoneChanged(message: WorldZoneChanged(
         old_world_zone_id: 1,
         new_world_zone_id: 2,
+      )),
+    ),
+    #(
+      0x00D2,
+      client_message.InstanceSettingsClosed(message: InstanceSettingsClosed(
+        unit_id: 0,
+      )),
+    ),
+    #(
+      0x0163,
+      client_message.InstanceSettingsChosen(message: InstanceSettingsChosen(
+        unit_id: 9,
+        difficulty: 0,
+        prime_level: 0,
+        flags: 0,
       )),
     ),
     #(
@@ -740,6 +865,46 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x0851,
+      client_message.TradeskillGridCraft(message: TradeskillGridCraft(
+        client_cast_id: 0,
+        station_unit_id: 0x12346,
+        schematic_id: 272,
+        count: 1,
+        catalyst_item2_id: 0,
+      )),
+    ),
+    #(
+      0x084A,
+      client_message.TradeskillAdditiveAdd(message: TradeskillAdditiveAdd(
+        station_unit_id: 0x12346,
+        additive_item2_id: 18_022,
+        catalyst_item2_id: 0,
+      )),
+    ),
+    #(
+      0x0850,
+      client_message.TradeskillGridFinish(message: TradeskillGridFinish(
+        client_cast_id: 0x8000280A,
+        station_unit_id: 0x12346,
+        schematic_id: 272,
+      )),
+    ),
+    #(
+      0x084D,
+      client_message.TradeskillCraftAbandon(message: TradeskillCraftAbandon),
+    ),
+    #(
+      0x009B,
+      client_message.CastAbilityAtPoint(message: CastAbilityAtPoint(
+        client_cast_id: 0x80002803,
+        bag_index: 2,
+        x: 0x3FC00000,
+        y: 0xC0100000,
+        z: 0x40400000,
+      )),
+    ),
+    #(
       0x009D,
       client_message.CastObjectiveAbility(message: CastObjectiveAbility(
         client_cast_id: 0x80002805,
@@ -795,7 +960,7 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
             color_3: 9,
           ),
         ),
-        field_8: 0,
+        alternate_cost: 0,
       )),
     ),
     #(
@@ -809,8 +974,8 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.GuildOperationRequest(message: GuildOperationRequest(
         realm_id: 1,
         guild_id: 7,
-        field_3: 0,
-        field_4: 0,
+        rank: 0,
+        data: 0,
         name: "Ann",
         operation: guild_operation.Invite,
       )),
@@ -854,6 +1019,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.ItemMove(message: ItemMove(
         from: ItemPlace(location: 1, bag_index: 3),
         to: ItemPlace(location: 0, bag_index: 7),
+      )),
+    ),
+    #(
+      0x00B6,
+      client_message.BagItemToBank(message: BagItemToBank(
+        item_guid: 0x1_0000_0002,
+        into_bank: 1,
       )),
     ),
     #(
@@ -1035,6 +1207,33 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.CreddExchangeRequest(message: CreddExchangeRequest),
     ),
     #(0x018F, client_message.TradeCancel(message: TradeCancel)),
+    #(
+      0x018D,
+      client_message.TradeItemAdd(message: TradeItemAdd(
+        item_guid: 0x0102_0304_0506,
+      )),
+    ),
+    #(0x0190, client_message.TradeCommit(message: TradeCommit)),
+    #(
+      0x0194,
+      client_message.TradeItemRemove(message: TradeItemRemove(
+        item_guid: 0x0102_0304_0506,
+      )),
+    ),
+    #(
+      0x0197,
+      client_message.TradeMoneySet(message: TradeMoneySet(
+        amount: 0x0102_0304_0506,
+      )),
+    ),
+    #(0x018C, client_message.TradeAccept(message: TradeAccept)),
+    #(0x0191, client_message.TradeDecline(message: TradeDecline)),
+    #(
+      0x0192,
+      client_message.TradeInvite(message: TradeInvite(
+        partner_unit_id: 0x0102_0304,
+      )),
+    ),
     #(
       0x0570,
       client_message.InputKeySetRequest(message: InputKeySetRequest(

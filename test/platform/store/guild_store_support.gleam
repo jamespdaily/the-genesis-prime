@@ -1,0 +1,133 @@
+//// What the tests of guilds on the real store share: a character that can pay for a guild under
+//// its current login, the founding it asks and a second member written straight to the table.
+//// The ranks 0, 1 and 9 are the server's guess; `permission.bits` gives the leader's mask and
+//// GameFormula row 764 the cost.
+
+import genesis_prime/platform/store/store.{
+  type AccountId, type CharacterId, type GuildId, type SessionEpoch, ForGuilds,
+  GuildId, GuildRank,
+}
+import gleam/dynamic/decode
+import gleam/int
+import platform/store/account_store_support.{type Store}
+import pog
+
+pub const master_mask = 0x28003ffc
+
+pub const cost = 100_000
+
+pub const credits = 150_000
+
+pub fn ranks() -> List(store.GuildRank) {
+  [
+    GuildRank(rank_index: 0, name: "Guild Master", permissions: master_mask),
+    GuildRank(rank_index: 1, name: "Council", permissions: 0x1BC0),
+    GuildRank(rank_index: 9, name: "Member", permissions: 0x800),
+  ]
+}
+
+/// A character that can pay for a guild, under its current login.
+pub type Founder {
+  Founder(
+    account: AccountId,
+    character: CharacterId,
+    number: Int,
+    epoch: SessionEpoch,
+  )
+}
+
+/// Logs the character `number` of the account in and gives it `credits`.
+pub fn founder(
+  store store: Store,
+  account account: AccountId,
+  number number: Int,
+) -> Founder {
+  let character = store.character_id(number)
+  let #(epoch, _) =
+    account_store_support.login(store:, account:, character_id: character)
+  let assert Ok(epoch) = store.session_epoch(epoch)
+  let _saved =
+    account_store_support.ask(
+      store:,
+      request: store.Items(store.SetCurrency(
+        account_id: account,
+        character_id: character,
+        session_epoch: epoch,
+        currency_type_id: 1,
+        held: held_credits(store:, number:),
+        after: credits,
+      )),
+    )
+  Founder(account:, character:, number:, epoch:)
+}
+
+/// The one number the query gives.
+pub fn count(store store: Store, query query: String) -> Int {
+  let assert Ok(pog.Returned(rows: [number], ..)) =
+    pog.query(query)
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(store.pool)
+    as { "one number is read by " <> query }
+  number
+}
+
+pub fn held_credits(store store: Store, number number: Int) -> Int {
+  count(
+    store:,
+    query: "select coalesce(sum(amount), 0)::bigint from character_currency where currency_type_id = 1 and character_id = "
+      <> int.to_string(number),
+  )
+}
+
+/// The founding of the guild `name` with `ranks` by a founder that says it holds `held`.
+pub fn found(
+  founder founder: Founder,
+  name name: String,
+  held held: Int,
+) -> store.Request {
+  store.Guilds(store.FoundGuild(
+    account_id: founder.account,
+    character_id: founder.character,
+    session_epoch: founder.epoch,
+    name:,
+    ranks: ranks(),
+    currency_type_id: 1,
+    held:,
+    cost:,
+  ))
+}
+
+/// The guild the founder founds.
+pub fn founded(
+  store store: Store,
+  founder founder: Founder,
+  name name: String,
+) -> GuildId {
+  let assert ForGuilds(store.GuildFounded(guild_id:)) =
+    account_store_support.ask(
+      store:,
+      request: found(founder:, name:, held: credits),
+    )
+    as "the guild is founded"
+  guild_id
+}
+
+/// The character `number` joins the guild at rank 9.
+pub fn joins(
+  store store: Store,
+  number number: Int,
+  guild guild: GuildId,
+) -> Nil {
+  let GuildId(guild) = guild
+  let assert Ok(_) =
+    pog.query(
+      "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ("
+      <> int.to_string(number)
+      <> ", 1, "
+      <> int.to_string(guild)
+      <> ", 9)",
+    )
+    |> pog.execute(store.pool)
+    as "the member joins"
+  Nil
+}

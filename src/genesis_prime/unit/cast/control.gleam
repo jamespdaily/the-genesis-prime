@@ -41,6 +41,7 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{type Spell4EffectsId}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -177,12 +178,41 @@ pub fn creature_controls_ended(
         list.find(holds, fn(hold) { hold.cast_id == cast_id })
         |> result.try(fn(hold) {
           case hold.node.held_until_ms, hold.node.struck {
-            Some(_), Some(lasting.StruckCreature(life:)) ->
+            Some(lasts.EndsAtMs(..)), Some(lasting.StruckCreature(life:)) ->
               Ok(CreatureControlsEnd(unit_id:, life:, cast_id:))
-            Some(_), None | None, _ -> Error(Nil)
+            Some(lasts.EndsAtMs(..)), None
+            | Some(lasts.EndsUntilRemoved), _
+            | None, _
+            -> Error(Nil)
           }
         })
       lasting.StackOff(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The tells that end the crowd-control states a strike landed on creatures, for the nodes
+/// of the cast `cast_id` that end: each node that holds a state that lasts until removed,
+/// on a creature, tells that creature its cast's states end, in unit id order. A node that
+/// holds only timed states tells nothing, since the creature ends those at their own time
+/// (`creature_control.held`), and the push-off tells its own (`creature_controls_ended`).
+/// The client ends a state only with a 0x880, which the creature sends (`cc_state.end`).
+/// A state that lasts until removed ends with its node on each path that removes the node:
+/// a type 80 removal, the caster's death, the caster's leaving, the creature's leaving the
+/// caster's sight, and the end of the aura.
+pub fn until_removed_ended(
+  cast_id cast_id: Int,
+  nodes nodes: List(#(Int, lasting.Node)),
+) -> List(Effect) {
+  list.sort(nodes, fn(first, second) { int.compare(first.0, second.0) })
+  |> list.filter_map(fn(entry) {
+    case { entry.1 }.held_until_ms, { entry.1 }.struck {
+      Some(lasts.EndsUntilRemoved), Some(lasting.StruckCreature(life:)) ->
+        Ok(CreatureControlsEnd(unit_id: entry.0, life:, cast_id:))
+      Some(lasts.EndsUntilRemoved), None
+      | Some(lasts.EndsAtMs(..)), _
+      | None, _
+      -> Error(Nil)
     }
   })
 }
@@ -326,6 +356,7 @@ fn effect_named(kind kind: spell_plan.Kind) -> Result(String, Nil) {
   }
   case kind {
     spell_plan.ProxyEffect(..)
+    | spell_plan.ReturnProxyEffect(..)
     | spell_plan.GainEffect(..)
     | spell_plan.DelayEffect(..) -> Error(Nil)
     spell_plan.LastingEffect(lasting: row) ->
@@ -670,6 +701,7 @@ fn modifier_armed(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect), Option(PlayerAddress)) {
   let source = unit_properties.Source(cast_id:, effect_id: row.effect_id)
+  let row = factored(row:, caster:, passed_in:)
   case row.change {
     spell_plan.StruckChange(modifier:, ..) ->
       case player {
@@ -774,6 +806,44 @@ fn modifier_armed(
             change: HeldChange(pool),
           ))
       }
+    }
+  }
+}
+
+/// The row with the amount of its factor added to its change's flat amount, worked out at the
+/// go from the caster as it stood before the go's own effects, as an absorb pool is (the
+/// passed-in value is the cast's own when it has one). The amount is held as a 32-bit float,
+/// not rounded or clamped (the server's choice; `Spell4Effects.effectType.11.change`).
+fn factored(
+  row row: spell_plan.PropertyModifier,
+  caster caster: Caster,
+  passed_in passed_in: Option(Float),
+) -> spell_plan.PropertyModifier {
+  case row.factor {
+    None -> row
+    Some(factor) -> {
+      let amount =
+        damage.modifier_value(
+          factor:,
+          caster: cast_heal.on_caster_of(caster:, passed_in:),
+        )
+      let with_amount = fn(modifier) {
+        case modifier {
+          unit_properties.Change(flat:, ..) ->
+            unit_properties.Change(
+              ..modifier,
+              flat: float32.sum(left: flat, right: amount),
+            )
+          unit_properties.Conversion(..) -> modifier
+        }
+      }
+      spell_plan.PropertyModifier(..row, change: case row.change {
+        spell_plan.PropertyChange(modifier:) ->
+          spell_plan.PropertyChange(with_amount(modifier))
+        spell_plan.StruckChange(modifier:, aim:) ->
+          spell_plan.StruckChange(modifier: with_amount(modifier), aim:)
+        spell_plan.LookChange(..) | spell_plan.AbsorbChange(..) -> row.change
+      })
     }
   }
 }
@@ -966,11 +1036,10 @@ fn player_change_armed(
 
 /// The changes of the caster's earlier casts on the player `on` names that the stack rule of
 /// its spell pushes off, as a node pushed off ends the changes it holds
-/// (`lasting.stack_pushed_off`): a change a cast kept after the caster lost sight of the
+/// (`lasting.own_pushed_off`): a change a cast kept after the caster lost sight of the
 /// player is held by no node, so the push off of nodes cannot find it. The casts with a live
 /// node on the player count against the cap here as the kept ones do, and the push off of a
-/// cast with a live node is that path's alone (`lasting.pushed_off`, which counts the kept
-/// casts the same way). A change on a creature pushes none off.
+/// cast with a live node is that path's alone (`lasting.own_pushed_off` names both in one call). A change on a creature pushes none off.
 fn kept_pushed_off(
   cast cast: State,
   cast_id cast_id: Int,
@@ -982,7 +1051,7 @@ fn kept_pushed_off(
       let unit_id = address.unit_id
       let #(holds, kept) = others_on(cast:, cast_id:, unit_id:)
       list.fold(
-        lasting.kept_pushed_off(holds:, kept:, spell4_id:, stack:, unit_id:),
+        lasting.own_pushed_off(holds:, kept:, spell4_id:, stack:, unit_id:).1,
         #(cast, []),
         fn(so_far, old_cast_id) {
           let #(cast, effects) = so_far
@@ -1002,7 +1071,7 @@ fn kept_pushed_off(
 
 /// What the caster's casts other than `cast_id` hold on the player `unit_id`, as the stack rule
 /// reads it: their live and lingering nodes there, and the casts that hold a change there and
-/// no node (`lasting.pushed_off`, `lasting.kept_pushed_off`).
+/// no node (`lasting.own_pushed_off`).
 pub fn others_on(
   cast cast: State,
   cast_id cast_id: Int,
@@ -1174,7 +1243,7 @@ pub fn despawns_told(
 /// | the go is cancelled during the round | `went` finds no live cast and writes and tells nothing: no tell |
 /// | the caster apply prerequisite or the target gate fails | the row is not in `reached`: no tell |
 /// | the row aims at the caster alone, or a player stands in its area | units are creatures only: no tell (the row is left out by the plan for the caster alone) |
-/// | the row lasts until removed, or is behind a persistence prerequisite | the plan leaves it out by name: no tell |
+/// | the row lasts until removed in a spell that never ends, or is behind a persistence prerequisite | the plan leaves it out by name: no tell |
 /// | the round answered the creature `Immune` | the creature is told the rows all the same, a server guess |
 /// | two rows of one go reach one creature | one tell with both rows, in row order |
 pub fn unit_states_told(
@@ -1374,11 +1443,15 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A crowd-control state a creature holds when its cast's node leaves it by a type 80 removal, the caster's death, the caster's leaving or the creature's leaving the caster's sight: the creature holds the state to its own end, as only a push off by the stack rule takes the states with it.",
+      missing: "A crowd-control state with a timer that a creature holds when its cast's node leaves it by a type 80 removal, the caster's death, the caster's leaving or the creature's leaving the caster's sight: the creature holds the state to its timer, as only a push off by the stack rule takes it with it.",
     ),
     gap.Entry(
       area: "Casting",
-      missing: "The stacking of the property modifiers that different casters put on one creature is not built, so each caster's modifier on the creature is kept by its caster.",
+      missing: "The combat-log line that tells the caster a crowd-control state that lasts until removed ended: it has no end time, so no end line is armed for it.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "The stacking of the property modifiers that different casters put on one creature is decided by the creature's ledger only for a spell of a stack group (a declined stack drops its controls); a modifier of a spell with no group is kept by its caster, so two casters' modifiers both count.",
     ),
   ]
 }

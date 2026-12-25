@@ -502,6 +502,7 @@ pub fn landing_of(
       offence: hit_offence(),
       controls: list.index_map(rows, fn(row, index) {
         strike_tell.ControlTell(
+          keeps_full_length: False,
           effect_id: row.effect_id.value,
           instance_id: index + 1,
           row: row.row,
@@ -509,6 +510,7 @@ pub fn landing_of(
         )
       }),
       gates: [],
+      stack: None,
     )
   creature_control.land(
     state: creature_control.new(),
@@ -703,7 +705,8 @@ fn held_of(kind kind: spell_plan.Kind) -> Result(Held, Nil) {
     spell_plan.GainEffect(..) -> Ok(HeldElsewhere(list: "gain"))
     spell_plan.ForcedMoveEffect(..) -> Ok(HeldElsewhere(list: "forced move"))
     spell_plan.RemoveEffect(..) -> Ok(HeldElsewhere(list: "removal"))
-    spell_plan.ProxyEffect(..) -> Ok(HeldElsewhere(list: "proxy"))
+    spell_plan.ProxyEffect(..) | spell_plan.ReturnProxyEffect(..) ->
+      Ok(HeldElsewhere(list: "proxy"))
     spell_plan.RemoveStealthEffect(..)
     | spell_plan.StruckMoveEffect(..)
     | spell_plan.DespawnEffect(..)

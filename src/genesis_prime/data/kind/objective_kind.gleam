@@ -56,8 +56,10 @@ pub type Kind {
   /// (`QuestObjective.type.10`) and says nothing of the world event that counts it, so
   /// the server's own guess is a use or a kill of the unit.
   ServerGroupChecklist(target_group_id: TargetGroupId)
-  /// Type 11: cast a spell a number of times (`QuestObjective.type.11`); the data is a
-  /// Spell4 id, or 0 or an id with no row in a few rows.
+  /// Types 11, 35 and 36: cast a spell a number of times (`QuestObjective.type.11`); the
+  /// data is a Spell4 id, or 0 or an id with no row in a few rows. The client has no rule of
+  /// its own for 35 and 36 (`QuestObjective.type.35`, `.type.36`), so the server counts
+  /// them as it counts 11.
   CastSpell(spell4_id: Spell4Id)
   /// Type 12: use a creature (`QuestObjective.type.12`); the data is a Creature2 id.
   UseCreature(creature2_id: Creature2Id)
@@ -137,7 +139,7 @@ pub fn kind_of(type_number type_number: Int, data data: Int) -> Kind {
     8 | 16 -> KillGroup(TargetGroupId(data))
     10 if data != 0 -> ServerGroupChecklist(TargetGroupId(data))
     10 | 13 -> ServerChecklist
-    11 -> CastSpell(Spell4Id(data))
+    11 | 35 | 36 -> CastSpell(Spell4Id(data))
     12 -> UseCreature(Creature2Id(data))
     14 -> ChecklistUse(TargetGroupId(data))
     15 -> KillByCluster(cluster: data)
@@ -221,7 +223,8 @@ pub fn visited_zone(kind: Kind) -> Result(WorldZoneId, Nil) {
   }
 }
 
-/// The spell a cast objective names: type 11 (`QuestObjective.type.11`), 0 included.
+/// The spell a cast objective names: type 11, 35 or 36 (`QuestObjective.type.11`,
+/// `.type.35`, `.type.36`), 0 included.
 pub fn cast_spell(kind: Kind) -> Result(Spell4Id, Nil) {
   case kind {
     CastSpell(spell4_id:) -> Ok(spell4_id)
@@ -435,6 +438,36 @@ pub fn talked_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | CollectVirtualItem(_)
     | CraftItem(_)
     | ObtainSchematic(_)
+    | KillByDifficulty(_)
+    | Unread(_) -> Error(Nil)
+  }
+}
+
+/// The schematic an obtain-schematic objective names: type 38 (`QuestObjective.type.38`).
+pub fn obtained_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
+  case kind {
+    ObtainSchematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
+    Unconditional
+    | KillCreature(_)
+    | TalkTo(_)
+    | Scripted
+    | KillGroup(_)
+    | ServerChecklist
+    | ServerGroupChecklist(_)
+    | CastSpell(_)
+    | UseCreature(_)
+    | ChecklistUse(_)
+    | KillByCluster(_)
+    | VisitZone(_)
+    | ChecklistTalk(_)
+    | ReachPlace
+    | UseGroup(_)
+    | FinishQuest(_)
+    | ChecklistActivate(_)
+    | Placeholder
+    | CollectItem(_)
+    | CollectVirtualItem(_)
+    | CraftItem(_)
     | KillByDifficulty(_)
     | Unread(_) -> Error(Nil)
   }
@@ -772,10 +805,11 @@ pub fn is_checklist(
 }
 
 /// Whether a rule of the server advances an objective of this type: the coverage
-/// measure's "handled". Types 13, 15 and 31 decode but advance no objective (the progress
-/// of 13 comes only from the server, no kill advances 15, 31 is not shown). Type 10 is
+/// measure's "handled". Types 13 and 15 decode but advance no objective (the progress
+/// of 13 comes only from the server, no kill advances 15). Type 31 is the slot the server
+/// gives a type 38 row, whose held count advances it. Type 10 is
 /// asked with data that names a group, as its rows with data 0 advance none; the measure's
-/// gap says so. Type 46 counts a kill by the unit's rank and hostility.
+/// gap says so. Types 35 and 36 count a cast like type 11. Type 46 counts a kill by the unit's rank and hostility.
 /// Types 27 and 28 both count a use of the creature of their
 /// PathSoldierActivate row (`0x1405517a0`).
 pub fn is_counted(type_number type_number: Int) -> Bool {
@@ -798,11 +832,8 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | CraftItem(_)
     | ObtainSchematic(_)
     | ChecklistActivate(_)
-    | KillByDifficulty(_) -> True
-    Unconditional
-    | ServerChecklist
-    | KillByCluster(_)
     | Placeholder
-    | Unread(_) -> False
+    | KillByDifficulty(_) -> True
+    Unconditional | ServerChecklist | KillByCluster(_) | Unread(_) -> False
   }
 }

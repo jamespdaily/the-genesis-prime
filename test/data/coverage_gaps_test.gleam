@@ -101,10 +101,6 @@ pub fn the_registry_holds_the_spell_plans_and_the_creatures_entries_test() -> Ni
       missing: "a PositionSwitch forced move, which moves a player and has no data in the client",
     ),
     Entry(
-      area: "Procs",
-      missing: "a Proc on landing a critical heal, which never fires because no heal is rolled a critical",
-    ),
-    Entry(
       area: "Property modifiers",
       missing: "a conversion into the source of a conversion that started earlier: the earlier one does not see the change, so a chain of conversions does not settle",
     ),
@@ -221,7 +217,7 @@ pub fn the_registry_holds_the_channel_pulse_and_the_unread_gain_column_gaps_test
         "castMethod 3",
         "CrowdControl",
       ],
-      "a channel without bit 1 fires a phaseFlags 1 row at every pulse, which leaves the masks, the tickTime rows, castMethod 3 and the unchecked crowd-control rows unread",
+      "a channel without bit 1 fires a phaseFlags 1 row at every pulse, which leaves the masks and the tickTime rows unread and the castMethod 3 and crowd-control rows unchecked",
     ),
     #(
       "Resource gains",
@@ -442,8 +438,8 @@ pub fn the_default_attack_gap_names_what_is_left_test() -> Nil {
     "Silence", "Subdue", "never changes",
   ])
     as "an entry says the unarmed attack while disarmed or subdued is not mirrored, and that Silence never changes the choice"
-  assert says(["tradeskill node", "UseItem", "0xE3"])
-    as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
+  assert !says(["tradeskill node"])
+    as "no entry says a tradeskill node target is not mirrored: a gathering tool's use is served"
   assert !says(["the Warrior's and the Stalker's armed attacks"])
     as "no entry says the Warrior's and the Stalker's armed attacks are not built: they plan"
   assert !says(["type 221"])
@@ -502,4 +498,45 @@ pub fn the_registry_states_what_the_buff_cancel_does_not_end_test() -> Nil {
     as "an entry says a live channel's reaction to the click is the server's guess"
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
     as "no entry names an issue"
+}
+
+pub fn the_coverage_measure_no_longer_lists_the_contract_gap_and_names_the_four_ungrouped_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entries = gaps.registry()
+  assert !list.any(entries, fn(entry) {
+    string.contains(
+      entry.missing,
+      "a contract, which the contracts manager holds",
+    )
+  })
+    as "the contract the server could not read is no longer a gap"
+  assert !list.any(entries, fn(entry) {
+    string.contains(
+      entry.missing,
+      "does not refuse the accept of a contract outside the roll",
+    )
+  })
+    as "the stale entry of the Excellent and Superb roll is gone"
+  let named =
+    list.filter(entries, fn(entry) {
+      string.contains(entry.missing, "4 contracts")
+      && string.contains(entry.missing, "no periodic group")
+    })
+  let assert [entry] = named
+    as "one entry names the 4 contracts that no periodic group holds"
+  assert string.contains(entry.missing, "17")
+    && string.contains(entry.missing, "every player")
+    as "and says they are refused with code 17 for every player"
+  let guessed =
+    list.filter(entries, fn(entry) {
+      string.contains(entry.missing, "0x14048a2b0")
+      && string.contains(entry.missing, "reward property 37")
+    })
+  let assert [guess] = guessed
+    as "one entry marks the slot limit and the Good contract's slot as a guess"
+  assert string.contains(guess.missing, "guess")
+    as "and says so in the word guess"
+  assert gaps.breaches(entries:) == []
+    as "the entries are plain and not listed twice"
 }

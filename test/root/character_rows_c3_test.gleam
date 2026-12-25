@@ -58,8 +58,7 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type HeldItem, type QuestRow, ForItems, HeldItem, NewStack, TurnInQuest,
-  TurnedIn,
+  type HeldItem, type QuestRow, ForItems, TurnInQuest, TurnedIn,
 }
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
@@ -82,6 +81,7 @@ import support/character_support
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
+import support/item_builder
 import support/message_support
 import support/place_support
 import support/planted_table.{Integer}
@@ -407,17 +407,9 @@ fn answered_turn_in_state(
     as "the ask is a turn-in"
   let made =
     list.index_map(placed, fn(one, index) {
-      let assert [NewStack(location:, bag_index:, stack_count:, words:)] =
-        one.make
+      let assert [stack] = one.make
         as "one stack of each, the Item2s' counts being 1"
-      HeldItem(
-        item_guid: 900 + index,
-        item2_id: one.item2_id,
-        location:,
-        bag_index:,
-        stack_count:,
-        words:,
-      )
+      item_builder.made(item_guid: 900 + index, item2_id: one.item2_id, stack:)
     })
   settling(
     state:,
@@ -2149,6 +2141,7 @@ pub fn interaction_rows_3_test() -> Nil {
         grow: [store.StackGrowth(item_guid: 500, held_count: 3, new_count: 5)],
         make: [],
         item2_id: id.Item2Id(20_791),
+        reuse_item_guid: None,
         satchel: [],
       ),
     )
@@ -2428,6 +2421,7 @@ fn spending(
   item_guid item_guid: Int,
 ) -> character_message.Message {
   character_message.Spend(
+    open_sets: [],
     from: unit,
     ref:,
     item_guid:,
@@ -2482,6 +2476,7 @@ pub fn the_spend_rows_test() -> Nil {
         item_charge_support.stack(count: 5),
         fn(epoch) {
           store.SpendItem(
+            open_sets: [],
             account_id:,
             character_id:,
             session_epoch: epoch,
@@ -2498,6 +2493,7 @@ pub fn the_spend_rows_test() -> Nil {
         item_charge_support.single(charges: 3),
         fn(epoch) {
           store.SpendItem(
+            open_sets: [],
             account_id:,
             character_id:,
             session_epoch: epoch,
@@ -2514,6 +2510,7 @@ pub fn the_spend_rows_test() -> Nil {
         item_charge_support.single(charges: 1),
         fn(epoch) {
           store.DeleteItem(
+            open_sets: [],
             account_id:,
             character_id:,
             session_epoch: epoch,

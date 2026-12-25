@@ -14,6 +14,7 @@ import genesis_prime/data/table/id.{EldanAugmentationId, Spell4Id}
 import genesis_prime/shared/column_reading.{Question}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/spell/spell_plan.{
@@ -93,6 +94,21 @@ pub fn samples() -> List(Sample) {
       Unbuilt,
     ),
     Sample(spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 3), True, Unbuilt),
+    Sample(
+      spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 15),
+      True,
+      Unbuilt,
+    ),
+    Sample(
+      spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 59),
+      True,
+      Unbuilt,
+    ),
+    Sample(
+      spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 129),
+      True,
+      Unbuilt,
+    ),
     Sample(spell_plan.ControlHelperNotRead(1, 2, 3), True, Unbuilt),
     Sample(
       spell_plan.SpendComparisonNotRead(1, 2, 3),
@@ -138,19 +154,24 @@ pub fn samples() -> List(Sample) {
       Unexplained(fact: "Spell4.spellCastStealthChange"),
     ),
     Sample(
-      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 18),
+      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 6),
       True,
-      modifier_question(marker: "the passed-in value"),
+      modifier_question(marker: "the weapon"),
     ),
     Sample(
-      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 3),
+      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 15),
       True,
-      modifier_question(marker: "an attribute"),
+      modifier_question(marker: "a unit's vital"),
     ),
     Sample(
       spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 24),
       True,
       Unexplained(fact: "Spell4Effects.effectType.11.change"),
+    ),
+    Sample(
+      spell_plan.ModifierFactorOnZeroMultiplier(1, 2),
+      True,
+      modifier_question(marker: "a multiplier of 0"),
     ),
     Sample(
       spell_plan.ParameterNotRead(1, 2, spell_plan.HealRow, 3),
@@ -260,20 +281,20 @@ pub fn samples() -> List(Sample) {
       Structure,
     ),
     Sample(
+      spell_plan.GateNotRead(loadout.MissingPrerequisite(
+        spell_level_id: 1,
+        prerequisite_id: 2,
+      )),
+      False,
+      Structure,
+    ),
+    Sample(
       spell_plan.AmpSpellNotRead(amp_spec.AmpSpellNotRead(
         id: EldanAugmentationId(1),
         spell4_id: Spell4Id(2),
       )),
       False,
       Structure,
-    ),
-    Sample(
-      spell_plan.AmpUnlocksClassAbility(amp_spec.Unlocking(
-        id: EldanAugmentationId(1),
-        spell4_id: Spell4Id(2),
-      )),
-      True,
-      Unbuilt,
     ),
   ]
 }

@@ -1,0 +1,1020 @@
+//// A character's side of its guild (`genesis_prime/character/guild/guild`), and the founding
+//// and the cases that need the character's own rule (`character_rule`). Frames are read back
+//// with the client's layouts. The level and the cost are the client's GameFormula 1044 and
+//// 764, the name rules its text rules 2 and 4, and the registrar its Creature2 31736. Guild
+//// ids, names and counts are the tests' own.
+
+import bots/bot_frames
+import character/world_entry_support
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask.{Answered, StoppedWaiting}
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, Ends, Guilded, ToLink, ToUnit,
+}
+import genesis_prime/character/experience.{Credited, LevelRose, Progress}
+import genesis_prime/character/guild/guild.{
+  type Effect, type Player, type ShellEffect, type State as Feature,
+  CancelsRetry, JoinChannel, LeaveChannel, Player, Send, Shell, Shows,
+  StartsRetry, TellGuilds, Unwatch, Watch,
+}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/item/currency
+import genesis_prime/character/message as character_message
+import genesis_prime/data/message/guild_joined
+import genesis_prime/data/message/guild_list
+import genesis_prime/data/message/guild_member_change
+import genesis_prime/data/message/guild_operation
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest, GuildOperationRequest,
+}
+import genesis_prime/data/message/guild_register.{
+  type GuildRegister, GuildRegister,
+}
+import genesis_prime/data/message/guild_removed
+import genesis_prime/data/message/guild_result
+import genesis_prime/data/message/guild_result_notice
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/guilds/guilds_rule.{
+  type Command, type Delivery, Absent, Addressed, Done, Enter, FromCharacter,
+  Member, MemberChanged, Roster, Standing, Unsettled,
+}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store.{GuildId}
+import genesis_prime/shared/guild/guild_tell
+import genesis_prime/shared/unit/copy.{type Nameplate, GuildChanged, Nameplate}
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/message as unit_message
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/string
+import support/character_rule_driver_support as driver
+import support/character_tables
+import support/facts_support
+import support/game_connection_support
+import support/guilds_rule_support as guilds
+import support/path_change_support
+import support/path_unlock_support
+import support/trainer_support as trainers
+import tools/owned_test
+
+/// How long a connection waits to watch the guilds service again, a guess the server makes.
+const retry_ms = 5000
+
+const realm = 3
+
+/// Thayd's guild registrar (Creature2 activationFlags 0x100).
+const registrar = 31_736
+
+/// The kind the client sends for a guild registrar (`0x1403a71f0`).
+const registrar_kind = 70
+
+/// GameFormula 1044 and 764.
+const founding_level = 12
+
+const founding_cost = 100_000
+
+const exile = 167
+
+/// Now of `world_entry_support`, on the wall clock of the tests of the guilds service.
+const now_unix_ms = 1_700_000_000_000
+
+fn player_at(level level: Int) -> Player {
+  Player(
+    connection: ConnectionId(1),
+    character_id: guilds.character(1),
+    name: "Member One",
+    faction_id: exile,
+    account_id: store.AccountId(1),
+    session_epoch: guilds.session_epoch(),
+    level:,
+    path: 1,
+  )
+}
+
+fn player() -> Player {
+  player_at(level: 12)
+}
+
+fn left(state: Feature) -> #(Feature, List(Effect)) {
+  guild.left(
+    state:,
+    connection: ConnectionId(1),
+    character_id: guilds.character(1),
+  )
+}
+
+fn frames(effects: List(Effect)) -> List(Frame) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Send(frame:) -> Ok(frame)
+      guild.Log(..) | Shell(..) | Shows(..) -> Error(Nil)
+    }
+  })
+}
+
+fn ids(effects: List(Effect)) -> List(Int) {
+  list.map(frames(effects), fn(frame) { frame.message_id })
+}
+
+fn shell(effects: List(Effect)) -> List(ShellEffect) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Shell(effect:) -> Ok(effect)
+      guild.Log(..) | Send(..) | Shows(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The commands the effects tell the service, in order.
+fn told(effects: List(Effect)) -> List(Command) {
+  list.filter_map(shell(effects), fn(effect) {
+    case effect {
+      TellGuilds(message: FromCharacter(command:, ..), ..) -> Ok(command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The result of each 0x4C9 in `frames`.
+fn results(frames: List(Frame)) -> List(guild_result.GuildResult) {
+  bot_frames.decoded(
+    frames,
+    guild_result_notice.message_id,
+    guild_result_notice.decode,
+  )
+  |> list.map(fn(message) { message.result })
+}
+
+/// The number of guilds of each 0x497 in `frames`.
+fn listed(frames: List(Frame)) -> List(Int) {
+  bot_frames.decoded(frames, guild_list.message_id, guild_list.decode)
+  |> list.map(fn(message) { list.length(message.guilds) })
+}
+
+/// The feature of a character that entered the world.
+fn entered() -> Feature {
+  guild.entered(state: guild.new(), player: player(), realm_id: realm).0
+}
+
+/// The delivery as the service sends it now: a standing answers the feature's last Enter.
+fn given(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
+  delivered(state, case delivery {
+    Standing(guild:, online_count:, ..) ->
+      Standing(guild:, online_count:, enter_number: state.enter_number)
+    _ -> delivery
+  })
+}
+
+fn delivered(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
+  guild.delivered(
+    state:,
+    player: player(),
+    addressed: Addressed(to: guilds.character(1), delivery:),
+    now_unix_ms:,
+  )
+}
+
+/// The standing of character 1 as the leader of the guild 7 of two members.
+fn of_guild_7() -> Delivery {
+  Standing(
+    guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 2)),
+    online_count: 1,
+    enter_number: 1,
+  )
+}
+
+const of_none = Standing(guild: None, online_count: 0, enter_number: 1)
+
+/// The feature of a member of the guild 7 that was sent its list.
+fn a_member() -> Feature {
+  given(entered(), of_guild_7()).0
+}
+
+/// The client's 0x4B1 about the guild 7.
+fn an_operation(
+  operation: guild_operation.GuildOperation,
+) -> GuildOperationRequest {
+  GuildOperationRequest(
+    realm_id: realm,
+    guild_id: 7,
+    rank: 0,
+    name: "",
+    data: 0,
+    operation:,
+  )
+}
+
+fn operated(
+  state: Feature,
+  operation: guild_operation.GuildOperation,
+) -> #(Feature, List(Effect)) {
+  guild.operated(
+    state:,
+    player: player(),
+    request: an_operation(operation),
+    realm_id: realm,
+    now_ms: 0,
+  )
+}
+
+fn roster_asked(state: Feature) -> #(Feature, List(Effect)) {
+  operated(state, guild_operation.RequestRoster)
+}
+
+fn ended(state: Feature, end: step.EndKind) -> #(Feature, List(Effect)) {
+  let assert Ok(taken) =
+    guild.watch_ended(
+      state:,
+      player: player(),
+      watch: guild.service_watch,
+      end:,
+    )
+    as "the watch is the feature's"
+  taken
+}
+
+fn map_changed(state: Feature) -> #(Feature, List(Effect)) {
+  guild.entered(state:, player: player(), realm_id: realm)
+}
+
+pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, effects) =
+    guild.entered(state: guild.new(), player: player(), realm_id: realm)
+  let assert [
+    Watch(watch:, target: step.Guilds),
+    TellGuilds(watch: through, ..),
+  ] = shell(effects)
+    as "the watch, then the tell through it"
+  assert watch == guild.service_watch && through == watch
+  assert told(effects) == [Enter(level: 12, arrived: True, enter_number: 1)]
+  assert frames(effects) == [] as "nothing is sent before the standing"
+
+  // In a guild.
+  let #(member, effects) = given(state, of_guild_7())
+  assert listed(frames(effects)) == [1]
+    && ids(effects) == [guild_list.message_id]
+  assert shell(effects) == [JoinChannel(GuildId(7))]
+  assert list.contains(effects, Shows(Some(Nameplate(7, "Guild7"))))
+  assert frames(given(member, of_guild_7()).1) == [] as "the list goes once"
+
+  // In none.
+  let #(_, effects) = given(state, of_none)
+  assert listed(frames(effects)) == [0] && shell(effects) == []
+
+  // The service cannot say first: an empty list, then the guild as one joined.
+  let #(unsettled, effects) = given(state, Unsettled)
+  assert listed(frames(effects)) == [0]
+  assert ids(given(unsettled, of_guild_7()).1) == [guild_joined.message_id]
+
+  // No service: the second watch ends before any delivery.
+  let #(again, effects) = ended(state, step.Crashed)
+  assert frames(effects) == []
+  let #(down, effects) = ended(again, step.Crashed)
+  assert listed(frames(effects)) == [0]
+  assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
+  let #(_, effects) = guild.retry_due(state: down, player: player())
+  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 3)]
+
+  // A map change.
+  let #(moved, effects) = map_changed(member)
+  assert effects == [] && moved == member
+}
+
+pub fn guild_character_standing_replaces_the_view_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A guild for a character listed with none.
+  let none = given(entered(), of_none).0
+  let #(_, effects) = given(none, of_guild_7())
+  assert ids(effects) == [guild_joined.message_id]
+  assert shell(effects) == [JoinChannel(GuildId(7))]
+
+  // None for a member.
+  let #(state, effects) = given(a_member(), of_none)
+  let assert [removed] =
+    bot_frames.decoded(
+      frames(effects),
+      guild_removed.message_id,
+      guild_removed.decode,
+    )
+  assert removed.guild_id == 7 && ids(effects) == [guild_removed.message_id]
+  assert shell(effects) == [LeaveChannel(GuildId(7))]
+  assert list.contains(effects, Shows(None))
+  assert guild.nameplate(state) == None
+
+  // The same again.
+  let #(_, effects) = given(a_member(), of_guild_7())
+  assert effects == []
+
+  // The same after `Unsettled`: the client may have missed a change.
+  let unsettled = given(a_member(), Unsettled).0
+  let #(_, effects) = given(unsettled, of_guild_7())
+  assert ids(effects) == [guild_joined.message_id] && shell(effects) == []
+}
+
+pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Crashed: the view does not hold, and the service is watched and told again.
+  let asked = roster_asked(a_member()).0
+  let #(again, effects) = ended(asked, step.Crashed)
+  let assert [Watch(..), TellGuilds(..)] = shell(effects)
+  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 2)]
+    as "a watch opened again is no arrival"
+  assert results(frames(roster_asked(again).1))
+    == [guild_result.UnableToProcess]
+  // The roster request that was out is free again.
+  let settled = given(again, of_guild_7()).0
+  assert told(roster_asked(settled).1) == [Roster(GuildId(7), sent_ms: 0)]
+
+  // Stopped: the server is stopping.
+  assert ended(a_member(), step.Stopped).1 == []
+
+  // Not running: retried by the timer.
+  let #(down, effects) = ended(again, step.Crashed)
+  assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
+  assert frames(effects) == [] as "the list went already"
+  let #(_, effects) = guild.retry_due(state: down, player: player())
+  let assert [Watch(..), TellGuilds(..)] = shell(effects)
+
+  // A camp while it is down cancels the timer and tells nothing.
+  let #(_, effects) = left(down)
+  assert shell(effects) == [CancelsRetry, LeaveChannel(GuildId(7))]
+  // A camp while it is up tells the service the character is gone from the world.
+  let #(_, effects) = left(a_member())
+  assert told(effects) == [Absent]
+  let assert [TellGuilds(..), Unwatch(..), LeaveChannel(..)] = shell(effects)
+
+  assert guild.watch_ended(
+      state: a_member(),
+      player: player(),
+      watch: step.WatchId(1),
+      end: step.Crashed,
+    )
+    == Error(Nil)
+    as "another watch is not the feature's"
+}
+
+/// A change of the member 2 of the guild `guild`.
+fn a_change_of(guild: Int) -> Delivery {
+  MemberChanged(
+    guild: GuildId(guild),
+    member: Member(row: guilds.member(2, rank: 9), last_online_days: 0.0),
+    member_count: 2,
+    online_count: 2,
+  )
+}
+
+pub fn guild_character_drops_a_delivery_that_is_stale_or_for_another_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // No watch.
+  assert given(guild.new(), of_guild_7()) == #(guild.new(), [])
+  // Another character: the one that was played before.
+  let state = entered()
+  assert guild.delivered(
+      state:,
+      player: player(),
+      addressed: Addressed(to: guilds.character(2), delivery: of_guild_7()),
+      now_unix_ms:,
+    )
+    == #(state, [])
+  // A member's change while the view is unsettled, or about another guild.
+  let unsettled = given(a_member(), Unsettled).0
+  assert given(unsettled, a_change_of(7)).1 == []
+  assert given(a_member(), a_change_of(8)).1 == []
+  assert ids(given(a_member(), a_change_of(7)).1)
+    == [guild_member_change.message_id]
+}
+
+pub fn guild_character_level_up_enters_again_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let changed = fn(state, level, path) {
+    guild.changed(state:, player: Player(..player_at(level:), path:))
+  }
+  let #(state, effects) = changed(a_member(), 13, 1)
+  assert told(effects) == [Enter(level: 13, arrived: False, enter_number: 2)]
+  assert changed(state, 13, 1).1 == []
+  let #(state, effects) = changed(state, 13, 2)
+  assert told(effects) == [Enter(level: 13, arrived: False, enter_number: 3)]
+    as "the roster shows the path too"
+  assert changed(state, 13, 2).1 == []
+  assert changed(guild.new(), 13, 2).1 == []
+    as "outside the world nothing is told"
+}
+
+pub fn guild_character_drops_a_standing_asked_before_the_founding_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Enter 1 is out when the founding is answered, which sends Enter 2.
+  let #(state, effects) =
+    guild.founded(
+      state: entered(),
+      player: player(),
+      guild: guilds.standing(1, guild: 7, rank: 0, members: 1),
+      now_unix_ms:,
+    )
+  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 2)]
+  let none = fn(enter_number) {
+    Standing(guild: None, online_count: 0, enter_number:)
+  }
+  let #(after, effects) = delivered(state, none(1))
+  assert effects == [] && after.guild == state.guild
+    as "a standing read before the founding does not take the guild away"
+  assert ids(delivered(after, none(2)).1) == [guild_removed.message_id]
+    as "the standing of the last Enter is taken"
+}
+
+pub fn guild_character_notice_during_a_map_change_is_kept_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The connection takes no delivery while it waits for the map, so the change comes after
+  // the new world entry: the view it is read against is the one kept.
+  let #(state, effects) = map_changed(a_member())
+  assert effects == []
+  assert ids(given(state, a_change_of(7)).1) == [guild_member_change.message_id]
+  let refusal =
+    Done(
+      ends: guilds_rule.RosterRequest,
+      guild: GuildId(7),
+      name: "",
+      result: Some(guild_result.UnableToProcess),
+    )
+  assert ids(given(state, refusal).1) == [guild_result_notice.message_id]
+}
+
+/// An Exile of `level` holding `credits`, with the unit of its character and the registrar a
+/// yard from it.
+fn a_founder(level level: Int, credits credits: Int) -> #(State, Rules) {
+  let #(player, rules) =
+    driver.a_player_of_faction(
+      tables: character_tables.shared(),
+      faction: exile,
+      level:,
+      quests: [],
+    )
+  let state =
+    State(
+      ..player.character,
+      currencies: currency.with_amount(
+        currencies: player.character.currencies,
+        currency_type_id: currency.credits_type,
+        total: credits,
+      ),
+    )
+  #(state, rules)
+}
+
+/// The character with the registrar's window held: it clicked the registrar beside it, and
+/// the server answers the click with nothing (`0x1403a71f0`).
+fn at_the_registrar(state state: State, rules rules: Rules) -> State {
+  let picture = trainers.picture(creature_id: registrar, gap: 1.0, alive: True)
+  let #(state, outs) =
+    trainers.clicked(
+      state:,
+      rules:,
+      unit_id: trainers.unit,
+      kind: registrar_kind,
+      picture:,
+    )
+  assert written(outs) == []
+  state
+}
+
+fn a_request() -> GuildRegister {
+  let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+  GuildRegister(
+    unit_id: trainers.unit,
+    guild_type: 1,
+    name: "The Dawn Guard",
+    master_rank_name: "Captain",
+    council_rank_name: "Council",
+    member_rank_name: "Recruit",
+    standard: GuildStandard(
+      background_icon: none,
+      foreground_icon: none,
+      scan_lines: none,
+    ),
+    alternate_cost: 0,
+  )
+}
+
+/// The character takes the client's 0x0481 with the registrar `gap` from it.
+fn registered(
+  state state: State,
+  rules rules: Rules,
+  register register: GuildRegister,
+  gap gap: Float,
+) -> #(State, List(Out)) {
+  let picture = trainers.picture(creature_id: registrar, gap:, alive: True)
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.GuildRegister(register:),
+      facts: facts_support.at(picture:, now_ms: 0),
+    ),
+  )
+}
+
+/// Every frame the outs write, whichever way.
+fn written(outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      ToLink(link_message.Settled(frames:, ..)) -> frames
+      ToUnit(unit_message.Copy(before:, ..)) -> before
+      _ -> []
+    }
+  })
+}
+
+fn asks(outs: List(Out)) -> List(character_ask.Kind) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Ask(kind:, ..) -> Ok(kind)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Asserts that the request is answered with `result` and nothing is asked of the store.
+fn refused_with(
+  founder: #(State, Rules),
+  register: GuildRegister,
+  gap: Float,
+  result: guild_result.GuildResult,
+  row: String,
+) -> Nil {
+  let #(state, rules) = founder
+  let #(_, outs) = registered(state:, rules:, register:, gap:)
+  assert asks(outs) == [] as row
+  assert results(written(outs)) == [result] as row
+}
+
+pub fn guild_character_create_refusals_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_founder(level: founding_level, credits: founding_cost)
+  let there = #(at_the_registrar(state:, rules:), rules)
+  let refused = fn(register, result, row) {
+    refused_with(there, register, 1.0, result, row)
+  }
+  refused_with(
+    #(state, rules),
+    a_request(),
+    1.0,
+    guild_result.VendorOutOfRange,
+    "no registrar's window",
+  )
+  refused_with(
+    there,
+    a_request(),
+    50.0,
+    guild_result.VendorOutOfRange,
+    "out of reach",
+  )
+  let low = a_founder(level: founding_level - 1, credits: founding_cost)
+  refused_with(
+    #(at_the_registrar(state: low.0, rules: low.1), low.1),
+    a_request(),
+    1.0,
+    guild_result.NotHighEnoughLevel,
+    "a level below",
+  )
+  let poor = a_founder(level: founding_level, credits: founding_cost - 1)
+  refused_with(
+    #(at_the_registrar(state: poor.0, rules: poor.1), poor.1),
+    a_request(),
+    1.0,
+    guild_result.NotEnoughCredits,
+    "a credit short",
+  )
+  let member = State(..there.0, guild: a_member())
+  refused_with(
+    #(member, rules),
+    a_request(),
+    1.0,
+    guild_result.AtMaxGuildCount,
+    "in a guild already",
+  )
+  refused(
+    GuildRegister(..a_request(), guild_type: 2),
+    guild_result.UnableToProcess,
+    "not a guild",
+  )
+  list.each(
+    ["", "Ab", "Two  Spaces", " Lead", "Tail ", "Under_score"],
+    fn(name) {
+      refused(
+        GuildRegister(..a_request(), name:),
+        guild_result.InvalidGuildName,
+        "the name '" <> name <> "'",
+      )
+    },
+  )
+  refused(
+    GuildRegister(..a_request(), name: string.repeat("a", 26)),
+    guild_result.InvalidGuildName,
+    "26 letters",
+  )
+  refused(
+    GuildRegister(..a_request(), master_rank_name: ""),
+    guild_result.InvalidRankName,
+    "no leader rank name",
+  )
+  refused(
+    GuildRegister(..a_request(), council_rank_name: string.repeat("a", 17)),
+    guild_result.InvalidRankName,
+    "17 letters",
+  )
+  refused(
+    GuildRegister(..a_request(), member_rank_name: "Recruit "),
+    guild_result.InvalidRankName,
+    "a space last",
+  )
+  refused(
+    GuildRegister(..a_request(), member_rank_name: "captain"),
+    guild_result.DuplicateRankName,
+    "two ranks alike",
+  )
+}
+
+pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_founder(level: founding_level, credits: founding_cost)
+  let there = #(at_the_registrar(state:, rules:), rules)
+  let part = fn(part_id) {
+    GuildStandardPart(part_id:, color_1: 0, color_2: 0, color_3: 0)
+  }
+  let standard = a_request().standard
+  list.each(
+    [
+      GuildStandard(..standard, background_icon: part(16_000)),
+      GuildStandard(..standard, foreground_icon: part(16_000)),
+      GuildStandard(..standard, scan_lines: part(16_000)),
+    ],
+    fn(standard) {
+      refused_with(
+        there,
+        GuildRegister(..a_request(), standard:),
+        1.0,
+        guild_result.InvalidStandard,
+        "a part the table does not hold",
+      )
+    },
+  )
+  refused_with(
+    there,
+    GuildRegister(..a_request(), alternate_cost: 1),
+    1.0,
+    guild_result.UnableToProcess,
+    "a service token payment",
+  )
+  // Part 1 is a row of GuildStandardPart: the choice passes and is dropped.
+  let chosen = GuildStandard(..standard, background_icon: part(1))
+  let #(_, outs) =
+    registered(
+      state: there.0,
+      rules:,
+      register: GuildRegister(..a_request(), standard: chosen),
+      gap: 1.0,
+    )
+  let assert [character_ask.FoundingGuild(..)] = asks(outs)
+  Nil
+}
+
+/// The character that asked the store for the guild of `a_request`, with the ask's outs.
+fn founding() -> #(State, Rules, List(Out)) {
+  let #(state, rules) =
+    a_founder(level: founding_level, credits: founding_cost + 5)
+  let #(state, outs) =
+    registered(
+      state: at_the_registrar(state:, rules:),
+      rules:,
+      register: a_request(),
+      gap: 1.0,
+    )
+  #(state, rules, outs)
+}
+
+fn answered(
+  state: State,
+  rules: Rules,
+  outcome: character_ask.Outcome,
+) -> #(State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_message.Answered(outcome),
+  )
+}
+
+pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules, outs) = founding()
+  let assert [
+    Ask(
+      request: store.Guilds(store.FoundGuild(name:, held:, cost:, ranks:, ..)),
+      ..,
+    ),
+  ] =
+    list.filter(outs, fn(out) {
+      case out {
+        Ask(..) -> True
+        _ -> False
+      }
+    })
+    as "one ask of the store"
+  assert name == "The Dawn Guard"
+  assert held == founding_cost + 5 && cost == founding_cost
+  assert list.map(ranks, fn(rank) { #(rank.rank_index, rank.name) })
+    == [#(0, "Captain"), #(1, "Council"), #(9, "Recruit")]
+  assert written(outs) == [] as "nothing is told before the store answers"
+
+  // The character entered the world before it founded.
+  let state = State(..state, guild: given(entered(), of_none).0)
+  let #(state, outs) =
+    answered(
+      state,
+      rules,
+      Answered(store.ForGuilds(store.GuildFounded(guild_id: GuildId(7)))),
+    )
+  let #(state, applied) = driver.applied_each(state:, rules:, outs:)
+  let frames = list.append(written(outs), written(applied))
+  let assert [joined] =
+    bot_frames.decoded(frames, guild_joined.message_id, guild_joined.decode)
+    as "0x493"
+  assert joined.guild.name == "The Dawn Guard"
+  assert joined.guild.member_count == 1 && joined.member.rank_index == 0
+  assert results(frames) == [guild_result.YouCreated]
+  assert currency.credits(currencies: state.currencies) == 5
+  let order = [
+    guild_joined.message_id,
+    guild_result_notice.message_id,
+    0x0919,
+  ]
+  assert list.map(frames, fn(frame) { frame.message_id })
+    |> list.filter(list.contains(order, _))
+    == order
+    as "the guild, then the result, then the new credits"
+  let shell =
+    list.filter_map(outs, fn(out) {
+      case out {
+        Guilded(effect:) -> Ok(effect)
+        _ -> Error(Nil)
+      }
+    })
+  let assert [
+    JoinChannel(GuildId(7)),
+    TellGuilds(
+      message: FromCharacter(command: Enter(arrived: False, ..), ..),
+      ..,
+    ),
+  ] = shell
+  assert guild.nameplate(state.guild) == Some(Nameplate(7, "The Dawn Guard"))
+}
+
+pub fn guild_character_create_with_no_certain_answer_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules, _) = founding()
+  list.each(
+    [
+      character_ask.EndedBeforeAnswer,
+      Answered(store.Unavailable),
+    ],
+    fn(outcome) {
+      let #(_, outs) = answered(state, rules, outcome)
+      let assert [Ends(..)] = outs as "the credits may be spent"
+    },
+  )
+  let #(_, outs) = answered(state, rules, StoppedWaiting)
+  assert written(outs) == []
+}
+
+pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_medic_at(level: 12)
+  // The character stands at the level and path its guild feature last told the service, so the
+  // one thing a step can send it is what the message asks.
+  let told = player_at(level: 12)
+  let state =
+    State(
+      ..player.character,
+      loaded: store.Character(..player.character.loaded, path: told.path),
+      guild: a_member(),
+    )
+  let request = an_operation(guild_operation.RequestRoster)
+  let asked = fn(state) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.GuildAsked(request:, own_realm: realm),
+    )
+  }
+  let sends = fn(outs: List(Out)) {
+    list.any(outs, fn(out) {
+      case out {
+        Guilded(..) -> True
+        _ -> False
+      }
+    })
+  }
+  assert sends(asked(state).1) as "a player that stays is heard"
+  let leaving =
+    State(
+      ..state,
+      leaving: Some(character.Leaving(
+        unit: state.unit,
+        then: character_ask.ToCharacterSelect,
+        left: False,
+        ended: False,
+      )),
+    )
+  let #(after, outs) = asked(leaving)
+  assert !sends(outs) && written(outs) == [] && after == leaving
+
+  // The answer to a held invite needs no unit, and the client has closed its window.
+  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let invitation =
+    guild_tell.Invitation(
+      from: ConnectionId(9),
+      watch: 4,
+      inviter: guilds.character(5),
+      inviter_name: "Zed Qu",
+      guild: GuildId(7),
+      guild_name: "Guild7",
+      faction_id: exile,
+    )
+  let #(invited, _) =
+    guild.told(
+      state: given(entered(), none).0,
+      player: told,
+      tell: guild_tell.Invite(invitation:, invitee: told.name),
+      ignores: [],
+    )
+  let #(after, outs) =
+    character_rule.step(
+      state: State(..leaving, guild: invited),
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.GuildInviteAnswered(accepted: False),
+    )
+  assert sends(outs) && after.guild.invites.held == None
+    as "a player on its way to another map declines"
+}
+
+pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      guild_operation.AddRank,
+      guild_operation.Promote,
+      guild_operation.SetMessageOfTheDay,
+    ],
+    fn(operation) {
+      let #(_, effects) = operated(a_member(), operation)
+      assert results(frames(effects)) == [guild_result.UnableToProcess]
+      assert shell(effects) == []
+    },
+  )
+}
+
+pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules, _) = founding()
+  list.each(
+    [
+      #(
+        "a founder in a guild",
+        store.FounderInGuild,
+        guild_result.AtMaxGuildCount,
+      ),
+      #("a held name", store.GuildNameHeld, guild_result.GuildNameUnavailable),
+      #(
+        "rank names alike",
+        store.RankNamesAlike,
+        guild_result.DuplicateRankName,
+      ),
+      #(
+        "a founder the store does not hold",
+        store.FounderNotHeld,
+        guild_result.UnableToProcess,
+      ),
+      #(
+        "another constraint",
+        store.GuildRefused(constraint: "guild_name_follows_rule_2"),
+        guild_result.UnableToProcess,
+      ),
+    ],
+    fn(row) {
+      let #(why, answer, result) = row
+      let #(after, outs) =
+        answered(state, rules, Answered(store.ForGuilds(answer)))
+      assert results(written(outs)) == [result] as why
+      assert after.currencies == state.currencies && after.guild.guild == None
+        as why
+    },
+  )
+}
+
+/// The guild nameplates the outs copy to the unit.
+fn copied_nameplates(outs: List(Out)) -> List(Option(Nameplate)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(change: GuildChanged(nameplate:), ..)) ->
+        Ok(nameplate)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn guild_character_new_unit_is_told_the_nameplate_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) = a_founder(level: founding_level, credits: 0)
+  let #(_, outs) =
+    character_rule.attached(state: State(..state, guild: a_member()))
+  assert copied_nameplates(outs) == [Some(Nameplate(7, "Guild7"))]
+    as "a map change makes a new unit, which shows no guild until it is told"
+}
+
+/// The commands the character's outs tell the guilds service, in order.
+fn told_by(outs: List(Out)) -> List(Command) {
+  told(
+    list.filter_map(outs, fn(out) {
+      case out {
+        Guilded(effect:) -> Ok(Shell(effect:))
+        _ -> Error(Nil)
+      }
+    }),
+  )
+}
+
+pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(medic, rules) = driver.a_medic_at(level: 3)
+  let held = medic.character
+  // A player of path 3 that holds paths 0, 2 and 3 and has made no change, so it is free.
+  let held =
+    State(
+      ..held,
+      loaded: store.Character(..held.loaded, path: 3),
+      unlocked_paths: 0b1101,
+      path_changed_at: None,
+    )
+  let state = State(..held, guild: entered())
+  let gain =
+    Credited(
+      progress: Progress(experience: 3000, level: 4, rest_experience: 0),
+      effects: [LevelRose(level: 4)],
+    )
+  let #(state, outs) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Credited(credited: gain),
+    )
+  assert told_by(outs) == [Enter(level: 4, arrived: False, enter_number: 2)]
+  let #(state, asking) =
+    path_change_support.requested(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      seq: 1,
+      path: 0,
+      pays: False,
+      in_combat: False,
+      place: path_change_support.zone_of_episodes(),
+    )
+  assert told_by(asking) == [] as "the path is not stored yet"
+  let #(_, saved) =
+    path_unlock_support.answered_and_applied(
+      state:,
+      rules:,
+      answer: store.ItemsSaved,
+    )
+  assert told_by(saved) == [Enter(level: 4, arrived: False, enter_number: 3)]
+}
+
+pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(_, taken) =
+    game_connection_support.feed(
+      game_connection_support.viewer_showing_unit_9(),
+      game_connection_support.news_sent_by_a_peer(
+        unit_id: 9,
+        news: unit_news.GuildChanged(
+          guild_name: "The Dawn Guard",
+          guild_type: 1,
+          guild_ids: [7],
+        ),
+      ),
+    )
+  assert game_connection_support.heard(taken, game_connection_support.keyed())
+    |> list.map(fn(frame) { frame.message_id })
+    == [0x04AE, 0x04D4]
+    as "a player already in view shows the guild founded beside it"
+}

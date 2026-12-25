@@ -172,6 +172,7 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       buyback.BuybackEntry(
         buyback_id: 3,
         item2_id: Item2Id(20_791),
+        item_guid: 31,
         quantity: 2,
         words: store.plain_words,
         currency_type_id: 1,

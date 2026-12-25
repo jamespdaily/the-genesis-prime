@@ -10,6 +10,7 @@ import genesis_prime/shared/creature/creature_turn.{type Face}
 import genesis_prime/unit/sight/shown.{ShownCreature}
 import gleam/dict
 import gleam/option.{type Option, None, Some}
+import support/place_support
 
 /// A yaw no bearing is (a bearing is within one half turn), which a test's creature holds until a
 /// pass stamps it: a creature that still holds it was not resolved.
@@ -39,6 +40,25 @@ pub fn a_creature(
     unit_states: [],
     face:,
     faced_yaw:,
+  )
+}
+
+/// A static object of no particular creature, standing at the origin.
+pub fn an_object() -> shown.Shown {
+  shown.ShownObject(
+    spawn_id: SpawnId(2),
+    creature_id: Creature2Id(26_462),
+    faction_id: 0,
+    checklist_index: 0,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    ),
+    hit_radius: 0.5,
+    hostile_to: Hostile(exile: False, dominion: False),
   )
 }
 

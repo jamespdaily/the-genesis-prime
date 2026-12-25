@@ -13,6 +13,12 @@ pub fn live_character_place() -> Place {
   at(world_id: 3460, world_zone_id: 6009, x: 4605.65, y: -7.571, z: 494.996)
 }
 
+/// The place a player left for its plot: in World 51, another world than the plot's and than
+/// the start of the tests' medic.
+pub fn left_for_a_plot() -> Place {
+  at(world_id: 51, world_zone_id: 1, x: 128.0, y: -16.5, z: 2048.0)
+}
+
 /// The place in the World row `world_id`, with the zone and the position,
 /// facing as a character that has never turned does, for a test whose world is
 /// not 0 (`start_place.place` refuses world 0).
@@ -34,6 +40,18 @@ pub fn at(
     )
     as "the test's world is not 0"
   place
+}
+
+/// `metres` east of the live character's place.
+pub fn east_of_live(metres: Float) -> Place {
+  let live = live_character_place()
+  at(
+    world_id: 3460,
+    world_zone_id: 6009,
+    x: start_place.x(live) +. metres,
+    y: start_place.y(live),
+    z: start_place.z(live),
+  )
 }
 
 /// The place is in the world and zone, at the point, or the test fails with `reason`.

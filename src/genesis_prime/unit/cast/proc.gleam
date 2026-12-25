@@ -206,7 +206,7 @@ import genesis_prime/unit/cast/state.{
   CasterChangeEnding, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
   ChargeStep, Completed, CooldownEnding, CooldownModifierEnds,
   CooldownModifierStarts, CreatureControlsEnd, CreatureDespawns,
-  CreatureHoldsUnitStates, Deflected, FindProxyTickUnits, Finish,
+  CreatureHoldsUnitStates, Deflected, FindProxyTickUnits, Finish, FinishTold,
   ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange, HeldProc, Hit,
   HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, Look,
   ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
@@ -214,7 +214,7 @@ import genesis_prime/unit/cast/state.{
   ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
   SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
   StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
-  TargetModifierStart, Tick, TickStrike, WindowEnd,
+  TargetModifierStart, Tick, TickStrike, UsedUnitDespawns, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -228,12 +228,13 @@ import gleam/result
 /// The events of the heals an input's effects start on the caster: for each `Heal` change
 /// in order, a `LandsHeal` and then a `ReceivesHeal`, since the caster is the one who
 /// heals and the one healed (a heal aimed at another unit starts no change on the caster
-/// and raises neither). Two readings are guesses: a heal that moves nothing is one as well,
+/// and raises neither), and for a critical heal a `LandsCriticalHeal` and a
+/// `ReceivesCriticalHeal` after them. Three readings are guesses: a critical heal is a heal
+/// as well, so it raises the plain events too, a heal that moves nothing is one as well,
 /// and a heal of the shields or of any other vital counts as a heal as a health heal
 /// does (the client reads no Proc row to say what a heal is,
 /// `Spell4Effects.effectType.14.dataBits00`). The event's spell is the spell of the cast
 /// whose row healed, as `after` holds it or, for a cast the input ended, `before`.
-/// `LandsCriticalHeal` is never raised: no heal is rolled a critical.
 pub fn heals_landed(
   before before: State,
   after after: State,
@@ -241,7 +242,7 @@ pub fn heals_landed(
 ) -> List(proc_event.Event) {
   list.flat_map(effects, fn(effect) {
     case effect {
-      CasterChangeStarts(source:, change: Heal(..)) -> {
+      CasterChangeStarts(source:, change: Heal(critical:, ..)) -> {
         let spell =
           option.map(
             option.from_result(
@@ -267,6 +268,23 @@ pub fn heals_landed(
             spell:,
             holder: None,
           ),
+          ..case critical {
+            True -> [
+              proc_event.Event(
+                trigger: spell_plan.LandsCriticalHeal,
+                other_unit: None,
+                spell:,
+                holder: None,
+              ),
+              proc_event.Event(
+                trigger: spell_plan.ReceivesCriticalHeal,
+                other_unit: None,
+                spell:,
+                holder: None,
+              ),
+            ]
+            False -> []
+          }
         ]
       }
       CasterChangeStarts(change: HeldChange(..), ..)
@@ -291,10 +309,12 @@ pub fn heals_landed(
       | CreatureControlsEnd(..)
       | ForcedMoveStarts(..)
       | CreatureDespawns(..)
+      | UsedUnitDespawns(..)
       | CreatureHoldsUnitStates(..)
       | Activated(..)
       | Bound(..)
       | Completed(..)
+      | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> []
@@ -338,10 +358,12 @@ pub fn resources_spent(
       | CreatureControlsEnd(..)
       | ForcedMoveStarts(..)
       | CreatureDespawns(..)
+      | UsedUnitDespawns(..)
       | CreatureHoldsUnitStates(..)
       | Activated(..)
       | Bound(..)
       | Completed(..)
+      | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> Error(Nil)
@@ -874,6 +896,11 @@ pub fn unit_removed(
     let nodes = dict.delete(holder.nodes, unit_id)
     let #(cast, ticks) = cast_tick.ticks_dropped(cast:, cast_id:, unit_id:)
     let #(cast, on_units) = cast_control.unit_unseen(cast:, cast_id:, unit_id:)
+    let states =
+      cast_control.until_removed_ended(
+        cast_id:,
+        nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
+      )
     let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
     let ends = case
       holder.phase == cast_state.LastGoGone && dict.is_empty(nodes)
@@ -881,7 +908,7 @@ pub fn unit_removed(
       True -> cast_tick.finished_effects(cast_id:)
       False -> []
     }
-    #(cast, list.flatten([effects, ticks, on_units, left, ends]))
+    #(cast, list.flatten([effects, ticks, on_units, states, left, ends]))
   })
 }
 
@@ -1296,15 +1323,21 @@ fn procs_split(
 /// holds each state, which no later go moves; a unit left with no effect that has a life
 /// and no state holds no node of the cast. A node on a creature the go's round struck
 /// carries that creature's life (`lasting.StruckCreature`); a node on a unit the
-/// round did not hit as a creature keeps the life of the one it replaces.
+/// round did not hit as a creature keeps the life of the one it replaces. A unit in `left_out`
+/// (the creature's ledger left its node out) is given none.
 pub fn nodes_given(
   cast cast: State,
   cast_id cast_id: Int,
   aimed aimed: Aimed,
   struck struck: List(Struck),
+  left_out left_out: List(Int),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case dict.get(cast.casts, cast_id), cast_tick.nodes_aimed(aimed:) {
+  let units =
+    list.filter(cast_tick.nodes_aimed(aimed:), fn(unit_id) {
+      !list.contains(left_out, unit_id)
+    })
+  case dict.get(cast.casts, cast_id), units {
     Error(Nil), _ | _, [] -> #(cast, [])
     Ok(live), units -> {
       let given =
@@ -1361,10 +1394,13 @@ fn struck_by(
 
 /// A node the go gives a unit its cast holds none on yet makes a new cast on that
 /// unit, which pushes the caster's oldest casts of its stack off the unit at the cap
-/// (the server's choice, `lasting.pushed_off`); a unit the cast holds a node on already is a
+/// (`lasting.own_pushed_off`); a unit the cast holds a node on already is a
 /// later go of the same cast, which pushes nothing. A pushed cast whose node holds
 /// crowd-control states on a creature takes them with it
-/// (`cast_control.creature_controls_ended`).
+/// (`cast_control.creature_controls_ended`). A node on a creature the round struck is decided
+/// by the creature's ledger instead (`cast.pushed_off`), so this rule serves player
+/// targets and the unit an activate cast uses, over the caster's own casts there; a `Refused` verdict is taken as `Lands` in it (a
+/// guess of this server: the refusal is shown only for a creature's ledger until the player step).
 fn pushed_by(
   so_far so_far: #(State, List(Effect)),
   cast_id cast_id: Int,
@@ -1373,28 +1409,39 @@ fn pushed_by(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   use <- bool.guard(
-    when: dict.has_key(live.nodes, node.unit_id),
+    when: dict.has_key(live.nodes, node.unit_id) || option.is_some(node.struck),
     return: so_far,
   )
   let #(cast, effects) = so_far
   let #(holds, kept) =
     cast_control.others_on(cast:, cast_id:, unit_id: node.unit_id)
-  let removals =
-    lasting.pushed_off(
+  let #(removals, _) =
+    lasting.own_pushed_off(
       holds:,
       kept:,
       spell4_id: live.spell.spell4_id,
       stack: live.spell.stack,
       unit_id: node.unit_id,
     )
+  let #(cast, more) = pushed_off_removed(cast:, holds:, removals:, now_ms:)
+  #(cast, list.append(effects, more))
+}
+
+/// The removals of a push off carried out on the casts: each node or stack that goes ends as
+/// `apply_removals` writes it, then the crowd-control states a removed node held on a creature
+/// end with it (`cast_control.creature_controls_ended`). The push of a caster's own stack
+/// (`pushed_by`) and the push a creature's ledger tells (genesis_prime/unit/cast/cast
+/// `pushed_off`) both end a node through this one function.
+pub fn pushed_off_removed(
+  cast cast: State,
+  holds holds: List(lasting.Hold),
+  removals removals: List(lasting.Removal),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
   let #(cast, more) = apply_removals(cast:, removals:, now_ms:)
   #(
     cast,
-    list.flatten([
-      effects,
-      more,
-      cast_control.creature_controls_ended(holds:, removals:),
-    ]),
+    list.append(more, cast_control.creature_controls_ended(holds:, removals:)),
   )
 }
 
@@ -1450,12 +1497,20 @@ fn node_off(
         ])
       let #(cast, on_units) =
         cast_control.units_ended(cast:, cast_id:, unit_ids: [unit_id])
+      let states =
+        cast_control.until_removed_ended(
+          cast_id:,
+          nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
+        )
       let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
       let ends = case holder.phase == cast_state.LastGoGone && emptied && kept {
         True -> cast_tick.finished_effects(cast_id:)
         False -> []
       }
-      #(cast, list.flatten([ticks, removed, modifiers, on_units, left, ends]))
+      #(
+        cast,
+        list.flatten([ticks, removed, modifiers, on_units, states, left, ends]),
+      )
     }
   }
 }
@@ -1470,10 +1525,6 @@ pub fn standing_cleared(cast cast: State, cast_id cast_id: Int) -> State {
 /// What the procs of the casts never see.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Casting",
-      missing: "A heal is never a critical heal: the server rolls no critical for a heal, so a proc that waits for a critical heal never fires.",
-    ),
     gap.Entry(
       area: "Casting",
       missing: "Whether a spell a proc casts may fire a proc is a guess: no client code reads a Proc row, so the server fires none from what a proc's spell does (a hit, a kill, a critical, a heal, a landing, a stealth change or a class resource move of a fired cast and the casts below it). An event of a fired cast that no input of the cast raises, the stealth that the client's own cancel of a fired cast ends, is raised as any player's input raises it.",

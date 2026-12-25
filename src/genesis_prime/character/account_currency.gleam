@@ -1,5 +1,6 @@
 //// What the account of a character holds of each account currency: the totals a login loaded
-//// and the totals its own turn-ins and its development command have saved since.
+//// and the totals its own requests have saved since (turn-ins, takes and claims of the account
+//// inventory, the development command).
 ////
 //// ```
 //// store.CharacterLoaded.account_currencies ─▶ from_held ─▶ AccountCurrencies ─▶ held(id)
@@ -11,9 +12,10 @@
 //// - **An account currency** is a row of the client's AccountCurrencyType table (ids 1 to 9
 ////   and 11 to 18). Its total belongs to the account, so every character of it reads the same
 ////   one; a currency with no saved row is held at 0.
-//// - **The totals are a snapshot.** A login holds what it loaded and what its own turn-ins
-////   and its development command saved. The store adds a turn-in's amount to the total it holds, so a total another
-////   login of the account saved in between is part of the answer and the snapshot takes it.
+//// - **The totals are a snapshot.** A login holds what it loaded and what the store answered its
+////   own requests. The store adds a turn-in's or a take's amount to the total it holds, so a
+////   total another login of the account saved in between is part of the answer and the snapshot
+////   takes it.
 ////   The client's AccountCurrencyType table has no cap column, so no cap is applied.
 
 import genesis_prime/data/message/account_currency_set.{AccountCurrencySet}
@@ -78,8 +80,9 @@ pub fn saved_total(
 
 /// The 0x0967 that tells the client an account currency's new total. The client stores the
 /// total and, for a greater one, raises its own loot event for the gain, so no 0xDD goes with
-/// it (`opcode.0x967`, `opcode.0xdd.account_currency`). Both bonus words are 0: no Signature or
-/// essence part is modelled, and the client reads 0 in both as none.
+/// it (`opcode.0x967`, `opcode.0xdd.account_currency`). Both bonus words are 0, which is right while
+/// the server does not send the player's reward property 39 (AccountCurrency): the client then names
+/// no part in its gain line.
 pub fn total_frame(
   account_currency_type_id account_currency_type_id: Int,
   total total: Int,

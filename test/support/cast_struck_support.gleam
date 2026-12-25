@@ -108,7 +108,9 @@ pub fn selection_of(
     gates: spell.struck_gates,
     players: [],
     acts_on_each_unit: False,
+    leaves_out_primary: False,
     heals: [],
+    stacks: [],
   )
 }
 
@@ -121,7 +123,7 @@ pub fn begun(
     selection:,
     attacker: strike_support.attacker(),
     formulas: rating_support.formulas(),
-    entropy: <<0:size({ strike.entropy_needed(selection:) * 8 })>>,
+    entropy: strike_support.seed_for(selection:),
     gate: cast_tick.strike_gate(
       cast: cast_state.new(),
       caster: support.caster(),

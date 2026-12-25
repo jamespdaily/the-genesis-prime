@@ -119,6 +119,8 @@ type Unit {
     in_combat: Bool,
     /// The crowd-control states the caster's client was told the creature holds.
     held: List(CrowdControlState),
+    /// A harvest node the caster may not gather.
+    barred: Bool,
   )
 }
 
@@ -140,6 +142,7 @@ fn unit(id unit_id: Int, of creature_id: Int, at gap: Float) -> Unit {
     alive: True,
     in_combat: False,
     held: [],
+    barred: False,
   )
 }
 
@@ -208,6 +211,7 @@ fn target_of(scene scene: Scene) -> fn(Int) -> Target {
               held: unit.held,
               unit_states: [],
               withheld: None,
+              barred: unit.barred,
             )
           }
         }
@@ -1344,7 +1348,7 @@ pub fn a_press_that_drops_crowd_control_effects_logs_once_drops_them_and_goes_on
     && string.contains(line, "212028")
     && string.ends_with(
       line,
-      "each a state on another unit held until removed, which the server does not end with its spell",
+      "each a state on another unit held until removed that the server leaves out: its spell never ends, or its apply prerequisite is one the plan cannot read",
     )
     && !string.contains(line, "#")
     as "the log names the spell, the dropped row and what is missing, and names no issue"
@@ -1416,6 +1420,18 @@ pub fn an_aimed_shortcut_press_despawns_its_target_creature_after_the_go_test() 
     as "the go's frame is written"
   assert position_of(cast_state.Send(frame: go)) < position_of(despawn)
     as "the go's frame is written before the creature is told"
+}
+
+pub fn an_aimed_shortcut_press_at_a_node_the_player_may_not_gather_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The press `an_aimed_shortcut_press_despawns_its_target_creature_after_the_go_test`
+  // takes, at a node barred to the caster: 181 TradeskillTier (`0x140466b90`).
+  let scene =
+    Scene(..nothing_shown(), units: [
+      Unit(..unit(id: 913, of: 31_474, at: 10.0), barred: True),
+    ])
+  assert refused_at(scene:, spell4_id: 35_436, target: 913)
+    == [code(cast_result.TradeskillTier)]
 }
 
 pub fn a_press_of_a_target_type_3_spell_tests_its_faction_cast_group_test() -> Nil {

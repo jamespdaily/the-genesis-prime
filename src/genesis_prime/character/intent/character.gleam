@@ -2,7 +2,7 @@
 //// bytes into typed values: chat and whispers, the fanfare of a level, the
 //// ability builder's save, the talk to a unit, the quest messages, the turn-in,
 //// the inventory messages, the moves of crafting material, the vendor's trade, the learn of a tradeskill, the info request and the
-//// add of an ignore or rival entry and the unlock of a path. The character's rules take
+//// add of an ignore or rival entry, the group requests and the unlock of a path. The character's rules take
 //// these values and never the bytes.
 ////
 //// The values are made by `genesis_prime/connection/intent`, which reads a message's
@@ -10,6 +10,7 @@
 
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
@@ -17,8 +18,16 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/account_item_take_request.{
+  type AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
+import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -30,14 +39,21 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_invite_response
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
+import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
+import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type TradeskillId}
 import gleam/option.{type Option}
 
@@ -47,6 +63,10 @@ pub type Intent {
   Chat(asked: chat.Asked)
   /// 0x00B1, the ability builder's save.
   ActionSetSaved(save: ActionSetSave)
+  /// 0x0174, the ability builder's set arrows.
+  ActionSetSwitched(request: ActionSetSwitchRequest)
+  /// 0x0151, the ability builder's request to reset the AMPs of an action set.
+  AmpReset(request: AmpResetRequest)
   /// 0x07EA or 0x0356.
   Interaction(asked: interaction.Asked)
   /// One of the six quest messages.
@@ -70,11 +90,26 @@ pub type Intent {
   /// 0x0857, the learn of the tradeskill `learn`, dropping `replaced` (none when the client
   /// sent 0).
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
+  /// 0x0851, 0x084A or 0x084D: the start, an additive or the abandon of a grid craft.
+  GridCraft(asked: grid_craft.Asked)
   /// 0x0597, the request for a character's name, faction, class, path, level and online state.
   Info(asked: CharacterInfoRequest)
+  /// 0x0959, the /who search.
+  Who(request: WhoRequest)
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
+  /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
+  /// 0x0453).
+  Group(asked: group.Asked)
+  /// The client's request to register a guild at a registrar (0x0481).
+  GuildRegister(register: guild_register.GuildRegister)
+  /// The client's guild operation request (0x04B1).
+  GuildOperation(request: GuildOperationRequest)
+  /// The client's answer to a guild invite (0x0490).
+  GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
+  /// One of the player trade's messages.
+  Trade(asked: TradeAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.
@@ -84,6 +119,9 @@ pub type Intent {
   Keys(asked: keys.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin
+  /// 0x07CE, the claim of one reward track milestone: the id of the reward the track holds for it
+  /// and the choice index.
+  RewardTrackClaim(reward_id: Int, choice_index: Int)
   /// 0x078E, the choice of the title the player shows (0 shows none).
   TitleShowRequest(title_id: Int)
   /// 0x0400, the use of the generic unlock of the held item at a place.
@@ -97,6 +135,8 @@ pub type Intent {
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
   /// and the flag is 1 when the player pays to skip the cooldown).
   PathChange(request: PathChangeRequest)
+  /// 0x0839, the take of one entry of the account inventory (the entry's id is the message's).
+  AccountItemTake(request: AccountItemTakeRequest)
   /// 0x07CC, the request for the reward rotation of one content type (0 to 6).
   RewardRotationAsked(content_type: Int)
   /// 0x071B, the random roll the slash commands random and roll ask for (the bounds are the

@@ -180,7 +180,10 @@ pub fn chat_rows_2_test() -> Nil {
         as { text <> ": the line is answered before the ask" }
       assert list.all(outs, fn(out) {
         case out {
-          character_rule.ToUnit(unit_message.Say(..)) -> False
+          character_rule.ToUnit(unit_message.TellMap(
+            told: map_message.Say(..),
+            ..,
+          )) -> False
           _ -> True
         }
       })
@@ -302,7 +305,10 @@ pub fn chat_rows_2_test() -> Nil {
         as { text <> ": opcode.0x1c2, the speaker's own line" }
       assert list.count(outs, fn(out) {
           case out {
-            character_rule.ToUnit(unit_message.Say(..)) -> True
+            character_rule.ToUnit(unit_message.TellMap(
+              told: map_message.Say(..),
+              ..,
+            )) -> True
             _ -> False
           }
         })
@@ -487,11 +493,21 @@ fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
       ))
   }
   let assert Ok(#(ended, outs)) =
-    character_rule.watch_ended(state: one, watch: step.WatchId(101))
+    character_rule.watch_ended(
+      state: one,
+      rules:,
+      watch: step.WatchId(101),
+      end: step.Crashed,
+    )
     as "101 is the first whisper's watch"
   let assert [frame] = written(outs) as "one 0x1D9"
   failed(frame, "Cd Ef")
-  assert character_rule.watch_ended(state: ended, watch: step.WatchId(101))
+  assert character_rule.watch_ended(
+      state: ended,
+      rules:,
+      watch: step.WatchId(101),
+      end: step.Crashed,
+    )
     == Error(Nil)
     as "the whisper is forgotten, so its watch's end is taken once"
   let #(_, camp) =
@@ -958,11 +974,9 @@ pub fn dev_command_rows_2_test() -> Nil {
         bag_index: 0,
         stack_count: 1,
         words: store.ItemWords(
-          random_stats: 0,
+          ..store.plain_words,
           charges: 1,
-          item_flags: 0,
           expires_at_unix_ms: expires,
-          refund: None,
         ),
       ),
     ]

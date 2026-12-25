@@ -419,11 +419,13 @@ pub fn tells_the_map_it_moved(
         from: FromConnection(connection),
         input: ToMap(
           OwnEvent(
-            Told(message: map_message.Moved(
-              unit: map_support.unit(state: scene.map, connection:),
-              place:,
-              seq:,
-            )),
+            Told(
+              message: map_message.Tells(map_message.Moved(
+                unit: map_support.unit(state: scene.map, connection:),
+                place:,
+                seq:,
+              )),
+            ),
           ),
         ),
         name: "Moved by " <> int_name(connection),
@@ -644,7 +646,7 @@ fn tells_of_the_connection(
           order_explorer.Mail(
             to: MapProcess,
             from: FromConnection(connection),
-            input: ToMap(OwnEvent(Told(message:))),
+            input: ToMap(OwnEvent(Told(message: map_message.Tells(message)))),
             name: "tell of "
               <> int_name(connection)
               <> " to the map: "
@@ -685,31 +687,56 @@ fn tells_of_the_connection(
 /// The name of a request, as the mail's name says it.
 pub fn request_name(request request: exchange.Request) -> String {
   case request {
-    connection_exchange.AskGame(exchange.TellMoved(..)) -> "Moved"
+    connection_exchange.AskGame(exchange.TellMap(told:)) -> told_name(told:)
     connection_exchange.AskGame(exchange.TellMove(..)) -> "TellMove"
-    connection_exchange.AskGame(exchange.TellBroadcast(news:, ..)) ->
-      "TellBroadcast " <> unit_news_name(news: news.news)
-    connection_exchange.AskGame(exchange.TellSnapshot(..)) -> "TellSnapshot"
-    connection_exchange.AskGame(exchange.TellLanding(..)) -> "TellLanding"
-    connection_exchange.AskGame(exchange.TellSay(..)) -> "TellSay"
     connection_exchange.AskGame(exchange.TellChat(..)) -> "TellChat"
+    connection_exchange.AskGame(exchange.TellTrades(..)) -> "TellTrades"
+    connection_exchange.AskGame(exchange.TellTrader(..)) -> "TellTrader"
+    connection_exchange.AskGame(exchange.TellWhoIndex(..)) -> "TellWhoIndex"
+    connection_exchange.AskGame(exchange.ReadWho(..)) -> "ReadWho"
     connection_exchange.AskGame(exchange.TellFriend(..)) -> "TellFriend"
-    connection_exchange.AskGame(exchange.TellReady(..)) -> "TellReady"
-    connection_exchange.AskGame(exchange.TellStealthChanged(..)) ->
-      "TellStealthChanged"
-    connection_exchange.AskGame(exchange.TellLifeChanged(..)) ->
-      "TellLifeChanged"
-    connection_exchange.AskGame(exchange.TellVisibilityChanged(..)) ->
-      "TellVisibilityChanged"
-    connection_exchange.AskGame(exchange.TellReleased(..)) -> "TellReleased"
-    connection_exchange.AskGame(exchange.TellCreature(..)) -> "TellCreature"
     connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
+    connection_exchange.AskGame(exchange.TellGroups(..)) -> "TellGroups"
+    connection_exchange.AskGame(exchange.TellGuilds(..)) -> "TellGuilds"
+    connection_exchange.AskGame(exchange.TellGroupPeer(..)) -> "TellGroupPeer"
+    connection_exchange.AskGame(exchange.TellGuildPeer(..)) -> "TellGuildPeer"
     connection_exchange.AskStore(..)
     | connection_exchange.AskHandOff(..)
     | connection_exchange.AskSessions(..)
     | connection_exchange.AskGame(exchange.AskMap(..))
     | connection_exchange.AskGame(exchange.AskMapRun(..))
-    | connection_exchange.AskGame(exchange.AskPresence(..)) -> "an ask"
+    | connection_exchange.AskGame(exchange.AskPresence(..))
+    | connection_exchange.AskGame(exchange.AskTrades(..)) -> "an ask"
+  }
+}
+
+/// The name of a tell of the map, as the mail's name says it: one arm per `Told` variant, so a
+/// new tell does not compile here until it has its name. The creature's own tells to the map
+/// are not the unit's, and keep the name "TellMap".
+fn told_name(told told: map_message.Told) -> String {
+  case told {
+    map_message.Moved(..) -> "Moved"
+    map_message.PlayerBroadcast(news:, ..) ->
+      "TellBroadcast " <> unit_news_name(news: news.news)
+    map_message.PlayerSnapshot(..) -> "TellSnapshot"
+    map_message.TellLanding(..) -> "TellLanding"
+    map_message.FromCharacter(told:) ->
+      case told {
+        map_message.Say(..) -> "TellSay"
+        map_message.Released(..) -> "TellReleased"
+        map_message.ClaimChair(..) -> "TellClaimChair"
+        map_message.ReleaseChair(..) -> "TellReleaseChair"
+      }
+    map_message.Ready(..) -> "TellReady"
+    map_message.StealthChanged(..) -> "TellStealthChanged"
+    map_message.LifeChanged(..) -> "TellLifeChanged"
+    map_message.VisibilityChanged(..) -> "TellVisibilityChanged"
+    map_message.TellCreature(..) -> "TellCreature"
+    map_message.Snapshot(..)
+    | map_message.Broadcast(..)
+    | map_message.Relay(..)
+    | map_message.Expired(..)
+    | map_message.Slain(..) -> "TellMap"
   }
 }
 
@@ -997,10 +1024,12 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Select(..)
     | store.World(..)
     | store.Items(..)
+    | store.AccountItems(..)
     | store.Schematics(..)
     | store.TaxiNodes(..)
     | store.Tradeskills(..)
     | store.Achievements(..)
+    | store.PathMissions(..)
     | store.Titles(..)
     | store.Bind(..)
     | store.Friendships(..)
@@ -1009,7 +1038,9 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Chat(..)
     | store.KeySets(..)
     | store.Residence(..)
-    | store.Info(..) ->
+    | store.Info(..)
+    | store.Guilds(..)
+    | store.GridCraft(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"
   }
 }

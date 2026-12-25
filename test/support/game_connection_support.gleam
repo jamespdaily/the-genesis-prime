@@ -8,6 +8,9 @@ import character/quest/tutorial_support
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection
@@ -84,6 +87,8 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/game_settings.{GameSettings}
+import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/random
@@ -124,6 +129,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
@@ -133,7 +139,7 @@ import genesis_prime/shared/unit/unit_news.{
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, AskMap, AskMapRun, FromMap, SentByMap,
-  SentByPeer, SentBySessions, TellChat, TellMoved,
+  SentByPeer, SentBySessions, TellChat,
 }
 import genesis_prime/unit/state as unit_state
 import gleam/bit_array
@@ -186,13 +192,14 @@ pub fn settings() -> game_connection.Settings {
     vendors: vendor.none(),
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    harvest: harvest_yield.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
     visibility: dict.new(),
     tutorial_chain: tutorial_support.none(),
     projector_landings: projector_support.landings(),
     reused_unit_objectives: set.new(),
-    loaded_spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    loaded_spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     bind_places: dict.new(),
     arrival_objectives: set.new(),
     held_objectives: set.new(),
@@ -287,7 +294,7 @@ pub fn answer(
 }
 
 /// The map's answer to the join, taken: the entry as it wrote it. The entry's one store ask, the
-/// read of the character's due mail (`mail.inbox_request`), is answered with no mail by the unit
+/// read of the character's due mail (`mail.listing_request`), is answered with no mail by the unit
 /// driver, which sends nothing; a test that holds the ask itself calls
 /// `unit_driver.hold_the_inbox_ask` first.
 pub fn map_joined(
@@ -690,6 +697,43 @@ pub fn playing_from(
   read(state: in_character_select, bytes: play_message(character_id))
 }
 
+/// The watch the character's group feature opens on the groups service at its world entry.
+pub const groups_watch = WatchId(500_000_000)
+
+/// What the connection 1 tells the groups service through that watch.
+pub fn groups_told(
+  command command: groups_rule.Command,
+) -> step.Effect(step.ConnectionEffect(Request)) {
+  OwnEffect(step.TellWatched(
+    groups_watch,
+    connection_exchange.AskGame(
+      exchange.TellGroups(groups_rule.Message(ConnectionId(1), command)),
+    ),
+  ))
+}
+
+/// What the connection 1 tells the guilds service through the watch the character's guild
+/// feature opens at its world entry.
+pub fn guilds_told(
+  command command: guilds_rule.Command,
+) -> step.Effect(step.ConnectionEffect(Request)) {
+  OwnEffect(step.TellWatched(
+    guild.service_watch,
+    connection_exchange.AskGame(
+      exchange.TellGuilds(guilds_rule.FromCharacter(
+        ConnectionId(1),
+        store.character_id(42),
+        command,
+      )),
+    ),
+  ))
+}
+
+/// The character of `world_character` as the groups service knows it.
+pub fn groups_identity() -> groups_rule.Identity {
+  groups_rule.Identity(realm_id: settings().realm_id, character_id: 42)
+}
+
 /// A Dominion human male, class 2, who stands in World 3460 at the place of
 /// WorldLocation2 row 51596 (the Novice start): its body is the look of
 /// CharacterCustomization row 10 (labels 21 = 2 and 2 = 1, display 137 on slot
@@ -851,13 +895,16 @@ pub fn joining_holding_account_totals(
     reputations:,
     friendships: [],
     account_currencies:,
+    residence: None,
     rest_experience: 0,
     seconds_away: 0,
+    return_place: None,
   )
 }
 
 /// `joining_holding_currencies` for a character whose store holds these ignore and rival
-/// entries and this rested pool, and saved it this many seconds before the entry.
+/// entries, this residence (`None` for none) and this rested pool, and saved it this many
+/// seconds before the entry.
 pub fn joining_holding_rested(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
@@ -870,8 +917,10 @@ pub fn joining_holding_rested(
   reputations reputations: List(store.HeldReputation),
   friendships friendships: List(store.HeldFriendship),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
+  residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
+  return_place return_place: Option(Place),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
   answer(
@@ -895,14 +944,18 @@ pub fn joining_holding_rested(
           bind_point_id: 0,
           account_currencies:,
           tradeskills: [],
+          current_craft: None,
           achievements: [],
+          path_missions: [],
           titles: [],
           materials: [],
           daily_login: store.no_daily_login,
           taxi_nodes: [],
           generic_unlocks: [],
+          account_items: [],
+          account_entitlements: [],
           friendships:,
-          residence: None,
+          residence:,
           rest_experience:,
           path_experience: character_support.no_path_experience,
           unlocked_paths: character_support.only_its_own_path(character:),
@@ -910,6 +963,7 @@ pub fn joining_holding_rested(
           saved_at_unix_ms: world_entry_support.saved_at_entry()
             - seconds_away
             * 1000,
+          return_place:,
         )),
       ),
     ),
@@ -1000,6 +1054,7 @@ pub fn empty_map_of_world(map map_id: MapId, run run: Int) -> map.State {
     numbers: spawn_support.numbers,
     idle_stop_ms: 60_000,
     sweep_ms: 10_000,
+    creature_sets: creature_set.none(),
   ))
 }
 
@@ -1155,8 +1210,10 @@ fn entered_after_the_load(
       reputations: [],
       friendships:,
       account_currencies: [],
+      residence: None,
       rest_experience:,
       seconds_away:,
+      return_place: None,
     )
   let answer_of = mapped(map_state: map_with_four_players(), taken:).1
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
@@ -1187,6 +1244,53 @@ pub fn entered_with_quests(
   quests quests: List(store.QuestRow),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   entered_under(settings: settings(), character: world_character(), quests:)
+}
+
+/// The tests' connection in the world after the store gave `character` these quest rows and
+/// this residence and the map took it: the burst is written.
+pub fn entered_residing(
+  character character: store.Character,
+  quests quests: List(store.QuestRow),
+  residence residence: store.HeldResidence,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  residing(character:, quests:, residence:, return_place: None)
+}
+
+/// `entered_residing` of no quests for a character whose store also holds the place it left
+/// for a plot.
+pub fn entered_returning(
+  character character: store.Character,
+  residence residence: store.HeldResidence,
+  return_place return_place: Place,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  residing(character:, quests: [], residence:, return_place: Some(return_place))
+}
+
+fn residing(
+  character character: store.Character,
+  quests quests: List(store.QuestRow),
+  residence residence: store.HeldResidence,
+  return_place return_place: Option(Place),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) =
+    joining_holding_rested(
+      in_character_select: in_select(),
+      character:,
+      saved_health: None,
+      saved_experience: None,
+      quests:,
+      items: world_entry_support.novice_items(character:),
+      currencies: [],
+      action_sets: no_action_sets(),
+      reputations: [],
+      friendships: [],
+      account_currencies: [],
+      residence: Some(residence),
+      rest_experience: 0,
+      seconds_away: 0,
+      return_place:,
+    )
+  map_joined(state:, taken:)
 }
 
 /// The connection made with these settings after the store gave `character` these quest
@@ -1428,12 +1532,16 @@ pub fn entered_stocking_with_quests(
             bind_point_id: 0,
             account_currencies: [],
             tradeskills: [],
+            current_craft: None,
             achievements: [],
+            path_missions: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
+            account_entitlements: [],
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -1441,6 +1549,7 @@ pub fn entered_stocking_with_quests(
             unlocked_paths: character_support.only_its_own_path(character:),
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
+            return_place: None,
           )),
         ),
       ),
@@ -1647,6 +1756,7 @@ pub fn save_asked_keeping(
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: world_entry_support.daily_login_at_entry,
+      return_place: None,
     )),
   )
 }
@@ -1940,7 +2050,10 @@ pub fn snapshot_items(taken: ConnectionStep(Request)) -> List(PeerNews) {
   list.flat_map(told_the_map(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellSnapshot(burst:, ..)),
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerSnapshot(
+          burst:,
+          ..,
+        ))),
         ..,
       )) -> burst
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> []
@@ -2050,22 +2163,21 @@ pub fn mapped_logging(
     AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
-    | AskGame(TellMoved(..))
-    | connection_exchange.AskGame(exchange.TellReady(..))
-    | connection_exchange.AskGame(exchange.TellStealthChanged(..))
-    | connection_exchange.AskGame(exchange.TellVisibilityChanged(..))
-    | connection_exchange.AskGame(exchange.TellLifeChanged(..))
-    | connection_exchange.AskGame(exchange.TellReleased(..))
+    | connection_exchange.AskGame(exchange.TellMap(..))
     | connection_exchange.AskGame(exchange.TellMove(..))
-    | connection_exchange.AskGame(exchange.TellCreature(..))
-    | connection_exchange.AskGame(exchange.TellBroadcast(..))
-    | connection_exchange.AskGame(exchange.TellSnapshot(..))
-    | connection_exchange.AskGame(exchange.TellLanding(..))
-    | connection_exchange.AskGame(exchange.TellSay(..))
     | connection_exchange.AskGame(exchange.TellUnit(..))
     | AskGame(TellChat(..))
     | AskGame(exchange.TellFriend(..))
-    | connection_exchange.AskGame(exchange.AskPresence(..)) ->
+    | AskGame(exchange.TellGroups(..))
+    | AskGame(exchange.TellGuilds(..))
+    | AskGame(exchange.TellGroupPeer(..))
+    | AskGame(exchange.TellGuildPeer(..))
+    | AskGame(exchange.TellTrades(..))
+    | AskGame(exchange.TellTrader(..))
+    | AskGame(exchange.TellWhoIndex(..))
+    | AskGame(exchange.ReadWho(..))
+    | connection_exchange.AskGame(exchange.AskPresence(..))
+    | connection_exchange.AskGame(exchange.AskTrades(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
   let #(map_state, mapped) =
@@ -2248,8 +2360,10 @@ pub fn sent_by_a_mover(
 pub fn move_order(taken taken: ConnectionStep(Request)) -> List(String) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: AskGame(TellMoved(..)), ..)) ->
-        Ok("the map's place")
+      OwnEffect(step.Tell(
+        request: AskGame(exchange.TellMap(told: map_message.Moved(..))),
+        ..,
+      )) -> Ok("the map's place")
       OwnEffect(step.Tell(
         request: connection_exchange.AskGame(exchange.TellMove(..)),
         ..,
@@ -2401,10 +2515,10 @@ pub fn broadcasts(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: connection_exchange.AskGame(exchange.TellBroadcast(
-          unit:,
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
+          from: unit,
           news:,
-        )),
+        ))),
       )) -> Ok(#(unit, news))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -2606,7 +2720,9 @@ pub fn told_the_map_decisions(
   list.filter(told_the_map_but_creatures(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+        request: connection_exchange.AskGame(exchange.TellMap(
+          told: map_message.PlayerBroadcast(..),
+        )),
         ..,
       )) -> False
       _ -> True
@@ -2622,7 +2738,9 @@ pub fn told_the_map_but_creatures(
   list.filter(told_the_map(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellCreature(..)),
+        request: connection_exchange.AskGame(exchange.TellMap(
+          told: map_message.TellCreature(..),
+        )),
         ..,
       )) -> False
       _ -> True
@@ -2830,12 +2948,16 @@ pub fn entered_with_dev_commands(
             bind_point_id: 0,
             account_currencies: [],
             tradeskills: [],
+            current_craft: None,
             achievements: [],
+            path_missions: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
+            account_entitlements: [],
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -2843,6 +2965,7 @@ pub fn entered_with_dev_commands(
             unlocked_paths: character_support.only_its_own_path(character:),
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
+            return_place: None,
           )),
         ),
       ),
@@ -2961,7 +3084,9 @@ fn is_the_map_tell(
   case effect {
     OwnEffect(step.Tell(
       to: Map(..),
-      request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+      request: connection_exchange.AskGame(exchange.TellMap(
+        told: map_message.PlayerBroadcast(..),
+      )),
     )) -> False
     OwnEffect(step.Tell(to: Map(..), ..)) -> True
     OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
@@ -2998,10 +3123,10 @@ pub fn news_told_after_the_map_tell(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: connection_exchange.AskGame(exchange.TellBroadcast(
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
           news: PeerNews(news:, ..),
           ..,
-        )),
+        ))),
       )) -> Ok(news)
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -3426,6 +3551,7 @@ pub fn landed(
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   )
 }
@@ -3460,6 +3586,7 @@ pub fn landed_with_damage(
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   )
 }
@@ -3492,12 +3619,12 @@ pub fn creature_tells(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellCreature(
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellCreature(
           unit_id:,
           life:,
           payload:,
           ..,
-        )),
+        ))),
         ..,
       )) -> Ok(#(unit_id, life, payload))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
@@ -3510,7 +3637,10 @@ pub fn creature_tells(
 pub fn moves_told(taken: ConnectionStep(Request)) -> List(Int) {
   list.filter_map(told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: AskGame(TellMoved(seq:, ..)), ..)) -> Ok(seq)
+      OwnEffect(step.Tell(
+        request: AskGame(exchange.TellMap(told: map_message.Moved(seq:, ..))),
+        ..,
+      )) -> Ok(seq)
       OwnEffect(_) | Watch(..) | step.Log(..) | step.Stop | Unwatch(..) ->
         Error(Nil)
     }
@@ -3536,21 +3666,38 @@ pub fn a_strike_of(
   offence offence: Offence,
   unit_id unit_id: Int,
 ) -> Event(ConnectionEvent(Message, Answer)) {
+  a_strike_with(
+    striker:,
+    offence:,
+    unit_id:,
+    cast_id: 2_147_500_000,
+    controls: [],
+  )
+}
+
+/// A creature's strike of the cast `cast_id` on `unit_id` by this striker, with this offence
+/// and these states.
+pub fn a_strike_with(
+  striker striker: strike_tell.Striker,
+  offence offence: Offence,
+  unit_id unit_id: Int,
+  cast_id cast_id: Int,
+  controls controls: List(strike_tell.ControlTell),
+) -> Event(ConnectionEvent(Message, Answer)) {
   foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_000,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id:,
-        ),
-        from: fighter(),
-        striker:,
-        offence:,
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id:,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id:,
       ),
-    ),
+      from: fighter(),
+      striker:,
+      offence:,
+      controls:,
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -3628,11 +3775,11 @@ pub fn player_strikes(
 ) -> List(#(step.Address, strike_tell.PlayerStrike)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      connection_exchange.AskGame(exchange.TellLanding(
+      connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
         to:,
         landing: map_message.HealStrike(strike:),
         ..,
-      )) -> Ok(#(step.Unit(to), strike))
+      ))) -> Ok(#(step.Unit(to), strike))
       _ -> Error(Nil)
     }
   })
@@ -3645,11 +3792,11 @@ pub fn player_answers(
 ) -> List(#(Int, strike_tell.PlayerAnswered)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      connection_exchange.AskGame(exchange.TellLanding(
+      connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
         to:,
         landing: map_message.HealAnswer(answered:),
         ..,
-      )) -> Ok(#(unit_address.number(address: to), answered))
+      ))) -> Ok(#(unit_address.number(address: to), answered))
       _ -> Error(Nil)
     }
   })
@@ -3663,33 +3810,32 @@ pub fn a_creatures_blow(
   damage damage: Int,
 ) -> Event(ConnectionEvent(Message, Answer)) {
   foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_000,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id:,
-        ),
-        from: fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: Offence(
-          blows: [
-            Blow(
-              spell4_effects_id: 62_159,
-              damage_type:,
-              damage: Worked(damage),
-              delay_ms: 0,
-              threat_multiplier: 1.0,
-            ),
-          ],
-          crit_chance: 0.0,
-          crit_severity: 1.5,
-          strikethrough: 0.0,
-        ),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_000,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id:,
       ),
-    ),
+      from: fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: Offence(
+        blows: [
+          Blow(
+            spell4_effects_id: 62_159,
+            damage_type:,
+            damage: Worked(damage),
+            delay_ms: 0,
+            threat_multiplier: 1.0,
+          ),
+        ],
+        crit_chance: 0.0,
+        crit_severity: 1.5,
+        strikethrough: 0.0,
+      ),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -3751,20 +3897,19 @@ pub fn property_values(
 pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
   let offence = spawn_support.beast_attack().offence
   foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_001,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: own_unit_id,
-        ),
-        from: fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: spawn_support.dealing(offence:, damage: 100_000),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_001,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: own_unit_id,
       ),
-    ),
+      from: fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: spawn_support.dealing(offence:, damage: 100_000),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -4090,10 +4235,9 @@ pub fn bag_index_of(
     loadout.of(tables:, class_id: ClassId(class_id), faction_id: 166)
     as "the tables hold the class's Novice set"
   let assert Ok(bag_index) =
-    list.index_map(
-      ability_book.bag(loadout: set, level:, house_item: False),
-      fn(base, index) { #(base, index) },
-    )
+    list.index_map(ability_book.bag(loadout: set, level:), fn(base, index) {
+      #(base, index)
+    })
     |> list.key_find(Spell4BaseId(ability))
     as "a player of the class at this level holds the ability"
   bag_index
@@ -4203,6 +4347,7 @@ pub fn landing_with_its_blows(
             controls: [],
             armor_removed: 0,
             gates_passed: [],
+            stack: None,
           ),
         ),
       )
@@ -4517,63 +4662,6 @@ pub fn item_change_saved(
   )
 }
 
-/// The store's answer to the turn-in the step asked: saved as asked, each stack
-/// the turn-in placed made with its own guid and each account currency total the amount
-/// added (the account held none before).
-pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
-  let assert AskStore(store.Items(store.TurnInQuest(
-    credits_after:,
-    placed:,
-    account_currencies:,
-    ..,
-  ))) = ask_request(taken)
-    as "the step asks the store for a turn-in"
-  step.Answer(
-    FromStore(
-      store.ForItems(store.TurnedIn(
-        credits: credits_after,
-        made: list.index_map(placed, fn(one, index) {
-          let assert [
-            store.NewStack(
-              location:,
-              bag_index:,
-              stack_count:,
-              words: store.ItemWords(
-                random_stats: 0,
-                charges:,
-                item_flags: 0,
-                expires_at_unix_ms: None,
-                refund: None,
-              ),
-            ),
-          ] = one.make
-            as "one stack of each, the Item2s' counts being 1"
-          store.HeldItem(
-            item_guid: 900 + index,
-            item2_id: one.item2_id,
-            location:,
-            bag_index:,
-            stack_count:,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges:,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
-          )
-        }),
-        account_currencies: list.map(account_currencies, fn(change) {
-          store.HeldAccountCurrency(
-            account_currency_type_id: change.account_currency_type_id,
-            amount: change.amount,
-          )
-        }),
-      )),
-    ),
-  )
-}
-
 /// The handle of the unit the tests' map started for the tests' player, not yet entered.
 pub fn the_unit() -> unit_handle.Unit {
   unit_handle.started(
@@ -4608,6 +4696,8 @@ pub fn session_in(
     unknown_zones_logged: set.new(),
     next_whisper: 1,
     invite_numbers: friend_invite.first_numbers(),
+    next_group_watch: group.new().next_watch,
+    next_guild_invite: guild_invite.first_number(),
     carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,

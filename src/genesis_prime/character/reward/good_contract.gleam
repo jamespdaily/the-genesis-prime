@@ -170,6 +170,18 @@ pub fn good_contracts(
   )
 }
 
+/// The day's Good contract of a contract type: 1 is PvP, 2 is PvE, any other has none (0).
+pub fn of_type(
+  good good: GoodContracts,
+  contract_type contract_type: Int,
+) -> Int {
+  case contract_type {
+    1 -> good.pvp_quest_id
+    2 -> good.pve_quest_id
+    _ -> 0
+  }
+}
+
 /// 0x0252 for the day's Good contracts.
 pub fn frame(good good: GoodContracts) -> Frame {
   Frame(

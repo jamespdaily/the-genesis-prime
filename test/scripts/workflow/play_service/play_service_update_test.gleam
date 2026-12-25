@@ -17,11 +17,13 @@ import scripts/workflow/play_service/play_service_support as support
 import scripts/workflow/play_service/play_service_update_support as update
 import simplifile
 import tools/owned_test
+import unitest
 
 const scripts = "scripts/workflow/play_service"
 
 pub fn a_commit_that_moves_the_play_service_scripts_and_the_migration_entrypoint_still_deploys_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   let commit =
@@ -47,6 +49,7 @@ pub fn a_commit_that_moves_the_play_service_scripts_and_the_migration_entrypoint
 
 pub fn the_scripts_folder_is_found_by_the_update_sh_beside_lib_sh_at_any_depth_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("one folder deep", "play", []),
     #("two folders deep", "tools/play", []),
@@ -81,6 +84,7 @@ pub fn the_scripts_folder_is_found_by_the_update_sh_beside_lib_sh_at_any_depth_t
 
 pub fn a_commit_with_no_update_sh_beside_lib_sh_installs_nothing_and_leaves_the_server_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let no_lib = fn(files: List(#(String, String))) {
     list.filter(files, fn(file) { !string.ends_with(file.0, "/lib.sh") })
   }
@@ -124,6 +128,7 @@ pub fn a_commit_with_no_update_sh_beside_lib_sh_installs_nothing_and_leaves_the_
 
 pub fn a_commit_whose_scripts_fail_bash_n_installs_nothing_and_is_logged_once_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   let before = update.installed_files(scene)
@@ -160,6 +165,7 @@ pub fn a_commit_whose_scripts_fail_bash_n_installs_nothing_and_is_logged_once_te
 
 pub fn the_updater_runs_the_commits_update_sh_once_per_run_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("scripts that differ from the installed ones", [], 1, False),
     #(
@@ -193,6 +199,7 @@ pub fn the_updater_runs_the_commits_update_sh_once_per_run_test() -> Nil {
 
 pub fn the_re_executed_run_keeps_the_update_lock_and_removes_it_at_its_end_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   update.push_commit(
@@ -215,6 +222,7 @@ pub fn the_re_executed_run_keeps_the_update_lock_and_removes_it_at_its_end_test(
 
 pub fn a_commit_whose_check_has_not_passed_installs_no_scripts_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #(
       "a red check",
@@ -255,6 +263,7 @@ pub fn a_commit_whose_check_has_not_passed_installs_no_scripts_test() -> Nil {
 
 pub fn a_deploy_that_fails_to_come_up_puts_back_the_last_good_revision_with_the_new_scripts_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.DoesNotComeUp)
   let commit =
@@ -286,6 +295,7 @@ pub fn a_deploy_that_fails_to_come_up_puts_back_the_last_good_revision_with_the_
 
 pub fn a_commit_that_merged_during_the_re_exec_is_asked_at_the_next_run_with_its_own_scripts_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   let later =
@@ -313,6 +323,7 @@ pub fn a_commit_that_merged_during_the_re_exec_is_asked_at_the_next_run_with_its
 
 pub fn an_image_is_started_by_the_launcher_of_its_own_commit_not_the_installed_scripts_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("an address change while a newer commit's check is unfinished", False),
     #("the put-back after a deploy that did not come up", True),
@@ -369,6 +380,7 @@ pub fn an_image_is_started_by_the_launcher_of_its_own_commit_not_the_installed_s
 
 pub fn the_server_container_gets_the_record_accounts_list_only_when_env_sh_sets_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   // Each row: what env.sh adds, then the variable lines the container's
   // environment must hold (an empty value would refuse the sitting's start, so
   // an unset list is passed as nothing).
@@ -419,6 +431,7 @@ const margin_denominator = 2
 
 pub fn the_server_container_is_run_with_a_memory_limit_that_holds_the_measured_start_peak_with_margin_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   // A failing deploy makes two server calls: the new commit's, then the
   // put-back of the last good revision.
@@ -479,6 +492,7 @@ fn scaled(reversed_digits: String, unit: Int) -> Int {
 
 pub fn the_image_is_checked_against_the_client_files_folder_env_sh_names_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   // The start mounts the folder `GENESIS_CLIENT_FILES_DIR` names (`lib.sh`), so the check that

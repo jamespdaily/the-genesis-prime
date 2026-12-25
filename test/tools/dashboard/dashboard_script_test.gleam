@@ -26,6 +26,7 @@ import simplifile
 import tools/dashboard/script
 import tools/dashboard_support
 import tools/owned_test
+import unitest
 
 /// A script that records that it started, prints a line, runs for sixteen waits
 /// of a tenth of a second, records any signal it is sent and exits 7. A signal
@@ -43,6 +44,7 @@ exit 7
 
 pub fn run_to_end_waits_for_a_script_that_outlives_every_run_with_deadline_and_signals_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   let path = home <> "/outlives.sh"
   let assert Ok(Nil) = simplifile.write(path, planted)
@@ -141,6 +143,7 @@ fn end_recorded_child(home home: String) -> Nil {
 
 pub fn run_with_ends_a_script_that_prints_without_stopping_at_its_deadline_and_returns_deadline_reached_with_no_text_and_the_script_gone_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   let path = plant_script(home:, name: "printing.sh", text: printing)
 
@@ -161,6 +164,7 @@ pub fn run_with_ends_a_script_that_prints_without_stopping_at_its_deadline_and_r
 
 pub fn run_with_kills_a_script_that_ignores_the_end_signal_and_keeps_printing_within_the_two_end_waits_after_the_deadline_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   let path = plant_script(home:, name: "ignoring.sh", text: ignoring)
 
@@ -184,6 +188,7 @@ pub fn run_with_kills_a_script_that_ignores_the_end_signal_and_keeps_printing_wi
 
 pub fn run_with_returns_deadline_reached_when_a_child_of_the_script_keeps_the_output_open_after_the_script_is_ended_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   let path = plant_script(home:, name: "parent.sh", text: parent_of_a_sleeper)
 
@@ -218,6 +223,7 @@ fn full_line(number: Int) -> String {
 
 pub fn run_with_hands_over_the_status_and_the_whole_output_of_a_script_that_ends_before_its_deadline_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
 
   // The size of the coverage tool's second measured output: 184,191 bytes.

@@ -21,7 +21,7 @@
 //// - **The store not running or stopping.** `ask` catches only
 ////   `start_child`'s noproc and shutdown exits, as `Error(Nil)`.
 //// - **A unit ends in the database before the asker's deadline.** The job carries
-////   the moment the asker ends the worker; each transaction (`in_unit`) sets
+////   the moment the asker ends the worker; each transaction (`unit_of_work.in_unit`) sets
 ////   `statement_timeout` to the time left less a margin, so a statement behind a row
 ////   lock held elsewhere is ended by Postgres (57014), where an ended worker would leave
 ////   its backend waiting. With no time left the unit takes no connection. Reads wait for
@@ -32,11 +32,13 @@
 ////   row lock inside its statement: three; a chat leave, kick, mute, moderator or password
 ////   change's channel row lock, then a member row another transaction holds: two; a pass's
 ////   channel row lock, the old owner's row and the target's row: three; a character's delete's
-////   character row lock, one wait for each of its channels' row locks, then the delete's own
-////   rows: the count of its channels and two); and a server stop shortens the asker's bound after the ask was made,
+////   character row lock, one wait for each of its channels' row locks, its guild's row lock,
+////   then the delete's own rows: the count of its channels and three; a founding's character
+////   row lock, then its guild's name behind another transaction's uncommitted insert of the
+////   same name: two); and a server stop shortens the asker's bound after the ask was made,
 ////   which the worker does not learn, so a worker behind a held row can be ended by the stop
 ////   before its limit, and its backend waits as before, on a node that is stopping.
-//// - **Failures.** `attempt` maps pog's `ConnectionUnavailable`,
+//// - **Failures.** `unit_of_work.attempt` maps pog's `ConnectionUnavailable`,
 ////   `QueryTimeout`, Postgres's 57014 (a cancelled statement, as the unit's limit does) and a pool not running to
 ////   `Unavailable`; a refused
 ////   constraint is mapped by the name the schema gave it
@@ -100,6 +102,7 @@
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
+import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
@@ -107,7 +110,7 @@ import genesis_prime/platform/migration.{
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
-import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest, type Answer,
@@ -116,37 +119,45 @@ import genesis_prime/platform/store/store.{
   type FriendshipType, type FriendshipsAnswer, type FriendshipsRequest,
   type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
   type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
-  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
-  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type Naming, type NewCharacter, type NewItem, type PathMissionsAnswer,
+  type PathMissionsRequest, type QuestRow, type RenameAnswer, type Request,
+  type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
   type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
   type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
   AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
   ActionSlotRow, ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind,
   BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
-  Character, CharacterCreated, CharacterDeleted, CharacterFound, CharacterLoaded,
-  CharacterNotFound, CharacterRenamed, ChargesFilled, CreateCharacter,
-  CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
-  Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
-  ForAchievements, ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove,
-  ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
+  Character, CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild,
+  CharacterFound, CharacterLoaded, CharacterNotFound, CharacterRenamed,
+  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
+  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
+  FindAccount, FindCharacterByName, ForAchievements, ForBind, ForFriendships,
+  ForInfo, ForItems, ForLogin, ForMove, ForPathMissions, ForSchematics,
+  ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
   FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
-  FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
-  HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
-  ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
-  MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
-  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
-  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
+  FriendshipRefused, FriendshipSaved, Friendships, GuildLeaderRefused,
+  HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound, ItemMade,
+  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
+  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move,
+  MoveFromSatchel, MoveItems, MoveToSatchel, NameBreaksRule, NameStands,
+  NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
+  NoSuchAccount, NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved,
+  PathMissions, PathMissionsAlreadyStored, PathMissionsNotHeld,
+  PathMissionsRefused, PathMissionsSaved, PlaceRefused, PlaceSaved,
   QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
-  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
-  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePathMissions,
+  SavePlace, SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
   SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
   SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
   TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
   UnlockPath, UnsetItem, UsedSpawn, World,
 }
+import genesis_prime/platform/store/unit_of_work.{
+  type Failure, type Pool, Pool, Refused, Unexpected, Unreachable,
+}
 import gleam/bool
+import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
@@ -241,7 +252,13 @@ const action_set_checks = [
   "character_ability_tier_is_above_the_first_and_fits_the_message",
   "character_action_amp_set_is_one_of_four",
   "character_action_amp_id_fits_the_message",
+  "character_active_action_set_is_one_of_four",
 ]
+
+/// The check of the character_action_set_unlock table (migration 0097) that an opened set is one
+/// of the four, which a spend refused answers `SaveRefused` with.
+const character_action_set_unlock_set_is_one_of_four =
+  "character_action_set_unlock_set_is_one_of_four"
 
 /// The check of the character_schematic table (migration 0055) that a recipe's id is above 0,
 /// which a learn refused answers `SchematicRefused` with.
@@ -273,6 +290,17 @@ const character_achievement_word_b_in_range =
 
 const character_achievement_completed_filetime_is_not_negative =
   "character_achievement_completed_filetime_is_not_negative"
+
+/// The checks of the character_path_mission table (migration 0100) that a save can break: a
+/// mission id is 1 to 32,767 and each of its two words is one 32-bit word. A save that a check
+/// refuses answers `PathMissionsRefused` with the check's name.
+const character_path_mission_id_in_range = "character_path_mission_id_in_range"
+
+const character_path_mission_objective_word_in_range =
+  "character_path_mission_objective_word_in_range"
+
+const character_path_mission_state_word_in_range =
+  "character_path_mission_state_word_in_range"
 
 /// The foreign key and the checks of the character_friendship table (migration 0074) that an add
 /// can break: the character the entry names exists, it is not the owner and the note fits the
@@ -362,6 +390,7 @@ pub fn mapped_constraints() -> List(String) {
     character_scientist_experience_is_in_range,
     character_explorer_experience_is_in_range,
     character_schematic_id_is_positive,
+    character_action_set_unlock_set_is_one_of_four,
     character_taxi_node_id_fits_14_bits,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
@@ -369,6 +398,9 @@ pub fn mapped_constraints() -> List(String) {
     character_achievement_word_a_in_range,
     character_achievement_word_b_in_range,
     character_achievement_completed_filetime_is_not_negative,
+    character_path_mission_id_in_range,
+    character_path_mission_objective_word_in_range,
+    character_path_mission_state_word_in_range,
     character_friendship_other_character_exists,
     character_friendship_not_self,
     character_friendship_note_fits_the_client,
@@ -386,6 +418,8 @@ pub fn mapped_constraints() -> List(String) {
     account_key_binding_action_id_fits_14_bits,
     character_key_binding_action_id_fits_14_bits,
     character_input_key_set_is_3_or_4,
+    guild_requests.guild_name_per_type,
+    guild_requests.guild_rank_name,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -443,44 +477,6 @@ pub fn ask(
   |> service.sent_to_worker
 }
 
-/// The time a unit of work may run in the database: what is left of the time to the
-/// moment its asker ends the worker, less a margin for the answer to reach the asker. The
-/// margin is `margin_ms` or half the time left, whichever is smaller, so a short ask (a
-/// final save on a server stop) still runs and still ends before the asker ends the worker.
-/// `Error(Nil)` when less than 1 ms is left, since 0 would turn Postgres's limit off. The
-/// most is Postgres's own largest `statement_timeout`.
-pub fn time_left_ms(
-  ends_at_ms ends_at_ms: Int,
-  now_ms now_ms: Int,
-  margin_ms margin_ms: Int,
-) -> Result(Int, Nil) {
-  let remaining_ms = ends_at_ms - now_ms
-  case remaining_ms >= 1 {
-    False -> Error(Nil)
-    True ->
-      Ok(int.min(
-        remaining_ms - int.min(margin_ms, remaining_ms / 2),
-        longest_limit_ms,
-      ))
-  }
-}
-
-/// Postgres's largest `statement_timeout`, 2^31 - 1 ms, which a longer limit would be
-/// refused above (error 22023).
-const longest_limit_ms = 2_147_483_647
-
-/// The most of a deadline kept for the answer to reach the asker: a unit's limit ends this
-/// many milliseconds before the asker ends the worker, or half the time left if that is
-/// less. A server guess: nothing in the client or a recording says how long an answer takes,
-/// and 500 ms is far above the measured time of a statement.
-pub const margin_ms = 500
-
-/// What a worker runs its units on: the pool, and the moment (the node's monotonic
-/// milliseconds) at which the asker ends the worker.
-type Pool {
-  Pool(connection: pog.Connection, ends_at_ms: Int)
-}
-
 /// Starts a worker for the probe, for the readiness ask
 /// (genesis_prime/platform/readiness): `Error(Nil)` when the store's supervisor is not
 /// running or will not start the worker, else `ToWorker` with the worker the
@@ -527,7 +523,7 @@ fn run(job: Job, pool: pog.Connection) -> Nil {
 /// `select 1`, through the same `query` the requests use, then the read of the
 /// recorded migrations.
 fn probed(pool: pog.Connection) -> Probed {
-  case query(fn() { sql.select_one(pool) }) {
+  case unit_of_work.query(fn() { sql.select_one(pool) }) {
     Ok(_) ->
       case recorded(pool) {
         Ok(recorded) -> Reached(recorded:)
@@ -545,7 +541,7 @@ fn probed(pool: pog.Connection) -> Probed {
 /// database answered and what it holds cannot be told. `Error(Nil)` when the
 /// database is away.
 fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
-  case attempt(fn() { sql.list_migrations(pool) }) {
+  case unit_of_work.attempt(fn() { sql.list_migrations(pool) }) {
     Ok(rows) ->
       Ok(
         Recorded(
@@ -568,7 +564,7 @@ fn record_missing(pool: pog.Connection) -> Result(Recorded, Nil) {
   let in_migration_schema =
     pog.query("select to_regclass('migration.schema_migration') is not null")
     |> pog.returning(decode.at([0], decode.bool))
-  case attempt(fn() { pog.execute(in_migration_schema, pool) }) {
+  case unit_of_work.attempt(fn() { pog.execute(in_migration_schema, pool) }) {
     Ok([True]) -> Ok(NotOnSearchPath)
     Ok(_) -> Ok(NoRecord)
     Error(Unreachable) -> Error(Nil)
@@ -613,15 +609,24 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Schematics(request:) ->
       schematics(pool, request)
       |> result.map(ForSchematics)
+    store.AccountItems(request:) ->
+      account_items(pool, request)
+      |> result.map(store.ForAccountItems)
     store.TaxiNodes(request:) ->
       taxi_nodes(pool, request)
       |> result.map(store.ForTaxiNodes)
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
+    store.GridCraft(request:) ->
+      grid_craft(pool, request)
+      |> result.map(store.ForGridCraft)
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
+    PathMissions(request:) ->
+      path_missions(pool, request)
+      |> result.map(ForPathMissions)
     store.Titles(request:) ->
       titles(pool, request)
       |> result.map(store.ForTitles)
@@ -649,6 +654,8 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Guilds(request:) ->
+      guild_requests.run(pool, request) |> result.map(store.ForGuilds)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -774,6 +781,215 @@ fn tradeskills(
   )
 }
 
+/// Runs one save of a grid craft: one transaction under the character's row lock, which rolls
+/// back whole when a statement returns no row (`CraftNotSaved`), and when the database refuses it
+/// for a constraint (`CraftRefused`); `Error(Nil)` when the database is away.
+fn grid_craft(
+  pool: Pool,
+  request: store.GridCraftRequest,
+) -> Result(store.GridCraftAnswer, Nil) {
+  case request {
+    store.StartCraft(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      tradeskill_id:,
+      experience:,
+      tradeskill_schematic2_id:,
+      craft_count:,
+      taken:,
+      satchel_out:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          craft_statement(
+            connection:,
+            account_id:,
+            character_id:,
+            session_epoch:,
+            tradeskill_id:,
+            experience:,
+            experience_after: experience,
+            taken:,
+            satchel: satchel_out,
+            placed: [],
+          )
+        },
+        then: fn(connection) {
+          sql.insert_current_craft(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            tradeskill_schematic2_id,
+            craft_count,
+          )
+        },
+      )
+      |> grid_craft_answer(saved: fn(row, _) {
+        store.CraftStarted(row.craft_id)
+      })
+    }
+    store.AddAdditive(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      craft_id:,
+      additive_count:,
+      credits_held:,
+      credits_after:,
+      marker:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      let epoch = store.session_epoch_number(session_epoch)
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          sql.set_currency(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            currency_kind.credits_type,
+            credits_held,
+            credits_after,
+          )
+        },
+        then: fn(connection) {
+          sql.move_craft_marker(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            craft_id,
+            additive_count,
+            grid_point.x(marker),
+            grid_point.y(marker),
+          )
+        },
+      )
+      |> grid_craft_answer(saved: fn(_, _) { store.AdditiveAdded })
+    }
+    store.FinishCraft(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      craft_id:,
+      additive_count:,
+      tradeskill_id:,
+      experience:,
+      experience_after:,
+      satchel_in:,
+      placed:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      use <- bool.lazy_guard(
+        when: !list.all(satchel_in, fn(change) { change.after > change.held }),
+        return: fn() {
+          panic as "a finish takes no material: the start took them"
+        },
+      )
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          sql.delete_current_craft(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            craft_id,
+            additive_count,
+          )
+        },
+        then: fn(connection) {
+          craft_statement(
+            connection:,
+            account_id:,
+            character_id:,
+            session_epoch:,
+            tradeskill_id:,
+            experience:,
+            experience_after:,
+            taken: [],
+            satchel: satchel_in,
+            placed:,
+          )
+        },
+      )
+      |> grid_craft_answer(saved: fn(first, rest) {
+        store.CraftFinished(made: made_items([first, ..rest]))
+      })
+    }
+    store.AbandonCraft(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      craft_id:,
+      additive_count:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.delete_current_craft(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          craft_id,
+          additive_count,
+        )
+      })
+      |> grid_craft_answer(saved: fn(_, _) { store.CraftAbandoned })
+    }
+  }
+}
+
+/// The answer to a grid craft's save from what its statements gave.
+fn grid_craft_answer(
+  attempted: Result(List(row), Failure),
+  saved saved: fn(row, List(row)) -> store.GridCraftAnswer,
+) -> Result(store.GridCraftAnswer, Nil) {
+  rows_answer(
+    attempted,
+    saved:,
+    not_saved: store.CraftNotSaved,
+    refused: store.CraftRefused,
+  )
+}
+
+/// Two statements on a character in one transaction under its row lock: the second runs only when
+/// the first returned a row, and both roll back unless each returns one. Gives the second's rows,
+/// none when they rolled back for returning none.
+fn locked_pair(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  first first: fn(pog.Connection) ->
+    Result(pog.Returned(before), pog.QueryError),
+  then then: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  attempt_transaction(fn() {
+    unit_of_work.in_unit(pool, fn(connection) {
+      use _ <- result.try(
+        sql.lock_character_for_save(connection, character_id, account_id)
+        |> result.map_error(Failed),
+      )
+      use before <- result.try(first(connection) |> result.map_error(Failed))
+      use <- bool.guard(before.rows == [], Error(Unchanged))
+      use after <- result.try(then(connection) |> result.map_error(Failed))
+      use <- bool.guard(after.rows == [], Error(Unchanged))
+      Ok(after)
+    })
+  })
+}
+
 /// Runs the player's achievement save: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then save_character_achievements.sql, which names the
 /// account, the character, the epoch and the entries. Entries stored are `AchievementsSaved`,
@@ -813,6 +1029,58 @@ fn achievements(
       }
     },
     refused: AchievementsRefused,
+  )
+}
+
+/// Runs the player's path mission save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_path_missions.sql, which names the
+/// account, the character, the epoch, the rows and the four path experience totals, so a
+/// completed mission and the experience it gave are stored together. Values stored are
+/// `PathMissionsSaved`, values the database already holds `PathMissionsAlreadyStored`, a
+/// character another login holds `PathMissionsNotHeld`, and a refusal of a check
+/// `PathMissionsRefused` (the transaction rolled back); `Error(Nil)` when the database is away.
+fn path_missions(
+  pool: Pool,
+  request: PathMissionsRequest,
+) -> Result(PathMissionsAnswer, Nil) {
+  let SavePathMissions(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    missions:,
+    path_experience:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_path_missions(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(missions, fn(row) { row.path_mission_id }),
+        list.map(missions, fn(row) { row.completed }),
+        list.map(missions, fn(row) { row.objective_word }),
+        list.map(missions, fn(row) { row.state_word }),
+        path_experience.soldier,
+        path_experience.settler,
+        path_experience.scientist,
+        path_experience.explorer,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterPathMissionsRow(held: 0, ..) -> PathMissionsNotHeld
+        sql.SaveCharacterPathMissionsRow(held: _, stored: 0) ->
+          PathMissionsAlreadyStored
+        sql.SaveCharacterPathMissionsRow(held: _, stored: _) ->
+          PathMissionsSaved
+      }
+    },
+    refused: PathMissionsRefused,
   )
 }
 
@@ -985,12 +1253,26 @@ fn friendships(
   case request {
     FindCharacterByName(folded_name:) -> {
       use rows <- result.map(
-        query(fn() { sql.find_character_by_name(pool.connection, folded_name) }),
+        unit_of_work.query(fn() {
+          sql.find_character_by_name(pool.connection, folded_name)
+        }),
       )
       case rows {
         [] -> CharacterNotFound
-        [sql.FindCharacterByNameRow(character_id:, name:)] ->
-          CharacterFound(character_id: store.character_id(character_id), name:)
+        [
+          sql.FindCharacterByNameRow(
+            character_id:,
+            account_id:,
+            name:,
+            faction_id:,
+          ),
+        ] ->
+          CharacterFound(
+            character_id: store.character_id(character_id),
+            account_id: AccountId(account_id),
+            name:,
+            faction_id:,
+          )
         _ -> panic as "the unique index allows one character for a folded name"
       }
     }
@@ -1248,12 +1530,20 @@ fn friendship_changed(
   }
 }
 
-/// Runs one of the player's mail's requests. A send, a mark and a delete are one transaction each,
-/// the character's row lock (lock_character_for_save.sql) and then their statement, which names the
-/// account, the character and the epoch: a character another login holds, or a purse other than
-/// the request names, is `MailNotHeld`, and a refusal of a check or the foreign key on the
-/// recipient `MailRefused` (the transaction rolled back, so no credits are taken). A list is one
-/// read that takes no lock. `Error(Nil)` when the database is away.
+/// Runs one of the player's mail's requests, each one transaction that takes the character's row
+/// lock first (lock_character_for_save.sql). A step that finds what it names changed rolls all of
+/// it back (`Unchanged`) and answers `MailNotHeld`; a check or key that refuses a row rolls it back
+/// too and answers `MailRefused`. `Error(Nil)` when the database is away.
+///
+/// ```
+/// SendMail        ─▶ send_mail (its debit is cost + gift_credits) ─ not held: back
+///                 ─▶ move_items_to_mail ─ fewer than named: back
+/// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ list_due_mail ─▶ list_due_mail_items
+/// TakeMailItem    ─▶ lock_mail ─▶ take_mail_item ─ no row: back
+/// TakeMailCredits ─▶ lock_mail ─▶ set_currency ─ no row: back ─▶ empty_mail_gift ─ no row: back
+/// MarkMailRead    ─▶ lock_mail ─▶ mark_mail_read
+/// DeleteMail      ─▶ lock_mail ─▶ delete_mail
+/// ```
 fn mail(
   pool: Pool,
   request: store.MailRequest,
@@ -1266,109 +1556,286 @@ fn mail(
       recipient_id:,
       credits_held:,
       cost:,
+      gift_credits:,
+      items:,
       subject:,
       body:,
       deliver_after_seconds:,
+      expire_after_days:,
     ) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.send_mail(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use made <- result.try(
+        changed(sql.send_mail(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           currency_kind.credits_type,
           credits_held,
-          cost,
+          cost + gift_credits,
           store.character_id_number(recipient_id),
           subject,
           body,
           deliver_after_seconds,
+          gift_credits,
+          expire_after_days,
+        )),
+      )
+      use <- bool.guard(made.held == 0, Error(Unchanged))
+      use moved <- result.try(
+        sql.move_items_to_mail(
+          connection,
+          character_id,
+          made.mail_id,
+          list.map(items, fn(item) { item.item_guid }),
+          list.map(items, fn(item) { item.bag_index }),
+          list.map(items, fn(item) {
+            let Item2Id(number) = item.item2_id
+            number
+          }),
+          list.map(items, fn(item) { item.stack_count }),
+          list.map(items, fn(item) { item.words.item_flags }),
         )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.SendMailRow(held: 0, ..) -> store.MailNotHeld
-            sql.SendMailRow(mail_id:, amount:, ..) ->
-              store.MailSent(mail_id:, credits: amount)
-          }
-        },
-        refused: store.MailRefused,
+        |> result.map_error(Failed),
       )
+      use <- bool.guard(
+        list.length(moved.rows) != list.length(items),
+        Error(Unchanged),
+      )
+      Ok(store.MailSent(mail_id: made.mail_id, credits: made.amount))
     }
-    store.ListDueMail(character_id:) -> {
-      use rows <- result.map(
-        query(fn() {
-          sql.list_due_mail(
-            pool.connection,
-            store.character_id_number(character_id),
-          )
-        }),
+    store.SettleMail(account_id:, character_id:, session_epoch:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      settled_mail(connection:, account_id:, character_id:, session_epoch:)
+    }
+    store.TakeMailItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      mail_id:,
+      item_guid:,
+      bag_index:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(
+        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
       )
-      store.DueMail(
-        mails: list.map(rows, fn(row) {
-          let sql.ListDueMailRow(mail_id:, sender_id:, subject:, body:, read:) =
-            row
-          store.StoredMail(
-            mail_id:,
-            sender_id: case sender_id {
-              0 -> None
-              sender_id -> Some(sender_id)
-            },
-            subject:,
-            body:,
-            read:,
-          )
-        }),
+      use _ <- result.map(
+        changed(sql.take_mail_item(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          mail_id,
+          item_guid,
+          bag_index,
+        )),
       )
+      store.MailItemTaken
+    }
+    store.TakeMailCredits(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      mail_id:,
+      gift_credits:,
+      credits_held:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(
+        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
+      )
+      use set <- result.try(
+        changed(sql.set_currency(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          credits_held + gift_credits,
+        )),
+      )
+      use _ <- result.map(
+        changed(sql.empty_mail_gift(
+          connection,
+          character_id,
+          mail_id,
+          gift_credits,
+        )),
+      )
+      store.MailCreditsTaken(credits: set.amount)
     }
     store.MarkMailRead(account_id:, character_id:, session_epoch:, mail_ids:) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.mark_mail_read(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+      use marked <- result.try(
+        changed(sql.mark_mail_read(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           mail_ids,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.MarkMailReadRow(held: 0, ..) -> store.MailNotHeld
-            sql.MarkMailReadRow(mail_ids:, ..) -> store.MailMarked(mail_ids:)
-          }
-        },
-        refused: store.MailRefused,
+        )),
       )
+      case marked {
+        sql.MarkMailReadRow(held: 0, ..) -> Error(Unchanged)
+        sql.MarkMailReadRow(mail_ids:, ..) -> Ok(store.MailMarked(mail_ids:))
+      }
     }
     store.DeleteMail(account_id:, character_id:, session_epoch:, mail_ids:) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.delete_mail(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+      use removed <- result.try(
+        changed(sql.delete_mail(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           mail_ids,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.DeleteMailRow(held: 0, ..) -> store.MailNotHeld
-            sql.DeleteMailRow(mail_ids:, ..) -> store.MailRemoved(mail_ids:)
-          }
-        },
-        refused: store.MailRefused,
+        )),
       )
+      case removed {
+        sql.DeleteMailRow(held: 0, ..) -> Error(Unchanged)
+        sql.DeleteMailRow(mail_ids:, ..) -> Ok(store.MailRemoved(mail_ids:))
+      }
     }
   }
+}
+
+/// One mail request as one transaction on the character's row lock: `work` runs after the lock
+/// and its error rolls all of it back. `Unchanged` answers `MailNotHeld`, a refusing check or key
+/// `MailRefused`, and `Error(Nil)` is the database away.
+fn mail_transaction(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
+) -> Result(store.MailAnswer, Nil) {
+  let transaction = fn() {
+    unit_of_work.in_unit(pool, fn(connection) {
+      use _ <- result.try(
+        sql.lock_character_for_save(connection, character_id, account_id)
+        |> result.map_error(Failed),
+      )
+      result.map(work(connection), unit_of_work.one)
+    })
+  }
+  case attempt_transaction(transaction) {
+    Ok([answer]) -> Ok(answer)
+    Ok([]) -> Ok(store.MailNotHeld)
+    Ok(_) -> panic as "a mail request gives one answer"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
+    Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
+  }
+}
+
+/// The one row a statement of a transaction returns; no row is a statement that changed nothing.
+fn changed(
+  returned: Result(pog.Returned(row), pog.QueryError),
+) -> Result(row, RolledBack) {
+  case returned {
+    Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+    Ok(pog.Returned(rows: [row], ..)) -> Ok(row)
+    Ok(_) -> panic as "the statement returns one row at most"
+    Error(error) -> Error(Failed(error))
+  }
+}
+
+/// The row locks of the character's mails among `mail_ids` (lock_mail.sql).
+fn lock_mail(
+  connection connection: pog.Connection,
+  character_id character_id: Int,
+  mail_ids mail_ids: List(Int),
+) -> Result(Nil, RolledBack) {
+  sql.lock_mail(connection, character_id, mail_ids)
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
+}
+
+/// The mail the character sent to a character that is gone made its own (bring_mail_home.sql),
+/// then every due mail for it with its items.
+fn settled_mail(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+) -> Result(store.MailAnswer, RolledBack) {
+  use home <- result.try(
+    changed(sql.bring_mail_home(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+    )),
+  )
+  use <- bool.guard(home.held == 0, Error(Unchanged))
+  use mails <- result.try(
+    sql.list_due_mail(connection, character_id) |> result.map_error(Failed),
+  )
+  use items <- result.map(
+    sql.list_due_mail_items(connection, character_id)
+    |> result.map_error(Failed),
+  )
+  // The rows come by the mail's id, so each mail's items are one run, in their order.
+  let attached =
+    list.chunk(items.rows, fn(item) { item.mail_id })
+    |> list.filter_map(fn(run) {
+      use first <- result.map(list.first(run))
+      #(first.mail_id, list.map(run, mailed_item))
+    })
+    |> dict.from_list
+  store.DueMail(
+    mails: list.map(mails.rows, fn(row) {
+      let sql.ListDueMailRow(
+        mail_id:,
+        sender_id:,
+        subject:,
+        body:,
+        read:,
+        gift_credits:,
+      ) = row
+      store.StoredMail(
+        mail_id:,
+        sender_id: case sender_id {
+          0 -> None
+          sender_id -> Some(sender_id)
+        },
+        subject:,
+        body:,
+        read:,
+        gift_credits:,
+        items: result.unwrap(dict.get(attached, mail_id), []),
+      )
+    }),
+  )
+}
+
+fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
+  store.MailedItem(
+    item_guid: row.item_guid,
+    item2_id: Item2Id(row.item2_id),
+    stack_count: row.stack_count,
+    words: store.ItemWords(
+      ..store.plain_words,
+      random_stats: row.random_stats,
+      charges: row.charges,
+      item_flags: row.item_flags,
+    ),
+  )
 }
 
 /// Runs one of the player's report requests: one insert, with no row lock and no epoch, since a
@@ -1388,7 +1855,7 @@ fn support(
       quest_id:,
       text:,
     ) ->
-      attempt(fn() {
+      unit_of_work.attempt(fn() {
         sql.save_support_report(
           pool.connection,
           case kind {
@@ -1419,7 +1886,7 @@ fn support(
       ignore_permanently:,
       text:,
     ) ->
-      attempt(fn() {
+      unit_of_work.attempt(fn() {
         sql.save_player_report(
           pool.connection,
           store.character_id_number(character_id),
@@ -1458,7 +1925,9 @@ fn key_sets(
       let character_id = store.character_id_number(character_id)
       case scope {
         store.AccountSet ->
-          query(fn() { sql.load_account_key_set(pool.connection, account_id) })
+          unit_of_work.query(fn() {
+            sql.load_account_key_set(pool.connection, account_id)
+          })
           |> result.map(fn(rows) {
             store.KeySetLoaded(
               bindings: list.map(rows, fn(row) {
@@ -1467,7 +1936,7 @@ fn key_sets(
             )
           })
         store.CharacterSet ->
-          query(fn() {
+          unit_of_work.query(fn() {
             sql.load_character_key_set(
               pool.connection,
               character_id,
@@ -1661,7 +2130,7 @@ fn chat(
       }
     store.LoadChatMemberships(character_ids:) -> {
       use rows <- result.map(
-        query(fn() {
+        unit_of_work.query(fn() {
           sql.load_chat_memberships(
             pool.connection,
             list.map(character_ids, store.character_id_number),
@@ -1683,7 +2152,9 @@ fn chat(
     }
     store.ListChatMembers(channel_id:) -> {
       use rows <- result.map(
-        query(fn() { sql.list_chat_members(pool.connection, channel_id) }),
+        unit_of_work.query(fn() {
+          sql.list_chat_members(pool.connection, channel_id)
+        }),
       )
       store.ChatMembers(
         list.map(rows, fn(row) {
@@ -1893,7 +2364,7 @@ fn chat_unit(
   pool: Pool,
   work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
-  attempt(fn() { in_transaction(pool, work) })
+  unit_of_work.attempt(fn() { unit_of_work.in_transaction(pool, work) })
 }
 
 /// The answer for the number a chat statement gives, which is the client's result: 0 is done.
@@ -2011,7 +2482,9 @@ fn info(
   case number < 0 || number > largest_key {
     True -> Ok(InfoNotFound)
     False ->
-      query(fn() { sql.read_character_info(pool.connection, number) })
+      unit_of_work.query(fn() {
+        sql.read_character_info(pool.connection, number)
+      })
       |> result.map(fn(rows) {
         case rows {
           [] -> InfoNotFound
@@ -2035,21 +2508,26 @@ fn info(
 /// that names the account, the character, the epoch and each item as the request
 /// holds it (move_character_items.sql, split_character_item.sql,
 /// merge_character_items.sql, delete_character_item.sql, buy_from_vendor.sql,
-/// craft_item.sql, set_currency.sql); a spend or a delete of a use that taught recipes runs
-/// learn_character_schematics.sql after its statement matched, in the same transaction. A
-/// move answers `ItemsSaved` when it moved as many items as the request has moves,
-/// a split and a craft that makes a stack `ItemMade` with the new stack's guid (a craft that makes none
-/// `ItemsSaved`), a merge and a delete `ItemsSaved`,
-/// a purchase `Bought` with the amount of its currency left and the stacks it made, a
-/// sale `Sold` with the amount of its currency held after it, a turn-in `TurnedIn` with the
-/// credits held after it and the stacks it made, a currency set `CurrencySet` with the
-/// amount held after it, a daily login claim `DailyLoginClaimed` with the stacks it made and the
-/// row it stored (or `DailyLoginAlreadyClaimed` with the stored row when another claim moved first);
+/// craft_item.sql, set_currency.sql); an AMP reset runs save_place.sql and then set_currency.sql,
+/// both or neither; a spend or a delete of a use that taught recipes or opened action sets runs
+/// learn_character_schematics.sql or open_character_action_sets.sql after its statement matched,
+/// in the same transaction. A
+/// move answers `ItemsSaved` when it moved as many items as the request has moves, a split
+/// `ItemMade` with the new stack's guid, a craft `StacksMade` with the stacks it made, a merge
+/// and a delete `ItemsSaved`, a purchase `Bought` with the amount of its currency left and the
+/// stacks it made, a sale `Sold` with the amount of its currency held after it, a turn-in
+/// `TurnedIn` with the credits held after it and the stacks it made, a currency set and an AMP
+/// reset `CurrencySet` with the amount held after it, a daily login claim `DailyLoginClaimed`
+/// with the stacks it made and the row it stored (or `DailyLoginAlreadyClaimed` with the stored
+/// row when another claim moved first);
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
+    store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
+    store.ResetAmps(place_save:, credits_held:, credits_after:) ->
+      reset_amps(pool:, save: place_save, credits_held:, credits_after:)
     store.ClaimDailyLogin(
       account_id:,
       character_id:,
@@ -2068,6 +2546,27 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         daily_login:,
         placed:,
         held_days:,
+      )
+    store.ClaimRewardTrack(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      expected_claimed_mask:,
+      row:,
+      reward:,
+      credits_held:,
+      credits_after:,
+    ) ->
+      claim_reward_track(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        expected_claimed_mask:,
+        row:,
+        reward:,
+        credits_held:,
+        credits_after:,
       )
     store.OpenBag(
       account_id:,
@@ -2144,6 +2643,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       session_epoch:,
       item:,
       learn:,
+      open_sets:,
       unlock:,
     ) ->
       delete_item(
@@ -2153,6 +2653,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         session_epoch:,
         item:,
         learn:,
+        open_sets:,
         unlock:,
       )
     SpendItem(
@@ -2163,6 +2664,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       stack_count:,
       charges:,
       learn:,
+      open_sets:,
       unlock:,
     ) ->
       spend_item(
@@ -2174,6 +2676,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         stack_count:,
         charges:,
         learn:,
+        open_sets:,
         unlock:,
       )
     MoveToSatchel(
@@ -2223,6 +2726,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       make:,
       satchel:,
       item2_id:,
+      reuse_item_guid:,
     ) ->
       buy_from_vendor(
         pool:,
@@ -2236,6 +2740,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         make:,
         satchel:,
         item2_id:,
+        reuse_item_guid:,
       )
     SellToVendor(
       account_id:,
@@ -2347,6 +2852,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       save_sequence:,
       saved_at_unix_ms:,
       place:,
+      return_place:,
       health:,
       experience:,
       rest_experience:,
@@ -2362,6 +2868,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       account_currencies:,
       tradeskills:,
       achievements:,
+      track_points:,
     ) ->
       turn_in_quest(
         pool:,
@@ -2371,6 +2878,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         save_sequence:,
         saved_at_unix_ms:,
         place:,
+        return_place:,
         health:,
         experience:,
         rest_experience:,
@@ -2386,6 +2894,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         account_currencies:,
         tradeskills:,
         achievements:,
+        track_points:,
       )
   }
 }
@@ -2394,8 +2903,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
 /// of `reputations` to its total, then set_currency.sql for each of `currencies`, then
 /// add_account_currency.sql for `account_currencies` when there are any, then
 /// save_character_tradeskills.sql for `tradeskills` and save_character_achievements.sql for
-/// `achievements` when there are any, in the one
-/// transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
+/// `achievements` when there are any, then add_reward_track_points.sql for `track_points` when
+/// it is given, in the one transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
 /// save and the rewards statement have each returned a row, so a stale, refused or repeated
 /// turn-in adds nothing; a tradeskill or achievement row that already holds its words is left as it is, and
 /// a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
@@ -2412,6 +2921,7 @@ fn turn_in_quest(
   save_sequence save_sequence: Int,
   saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
+  return_place return_place: Option(Place),
   health health: Option(Int),
   experience experience: Int,
   rest_experience rest_experience: Int,
@@ -2427,6 +2937,7 @@ fn turn_in_quest(
   account_currencies account_currencies: List(store.AccountCurrencyChange),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  track_points track_points: Option(store.RewardTrackPoints),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -2436,6 +2947,7 @@ fn turn_in_quest(
       save_sequence:,
       saved_at_unix_ms:,
       place:,
+      return_place:,
       health:,
       experience:,
       rest_experience:,
@@ -2447,29 +2959,10 @@ fn turn_in_quest(
     )
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let grown =
-    list.flat_map(placed, fn(one) {
-      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
-    })
-  let made =
-    list.flat_map(placed, fn(one) {
-      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
-    })
-  let item2_number = fn(item2_id: Item2Id) {
-    let Item2Id(number) = item2_id
-    number
-  }
+  let columns = stack_columns(placed:)
   let transaction = fn() {
-    in_unit(pool, fn(connection) {
-      use _ <- result.try(
-        sql.lock_character_for_save(connection, character_id, account_id)
-        |> result.map_error(Failed),
-      )
-      use saved <- result.try(
-        save_place(connection, save) |> result.map_error(Failed),
-      )
-      use <- bool.guard(saved.rows == [], Error(Unchanged))
-      let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
+    unit_of_work.in_unit(pool, fn(connection) {
+      use _ <- result.try(locked_place_save(connection:, save:))
       use rewarded <- result.try(
         sql.turn_in_rewards(
           connection,
@@ -2479,18 +2972,18 @@ fn turn_in_quest(
           currency_kind.credits_type,
           credits_held,
           credits_after,
-          list.map(grown, fn(one) { { one.1 }.item_guid }),
-          list.map(grown, fn(one) { item2_number(one.0) }),
-          list.map(grown, fn(one) { { one.1 }.held_count }),
-          list.map(grown, fn(one) { { one.1 }.new_count }),
-          list.map(made, fn(one) { item2_number(one.0) }),
-          list.map(made, fn(one) { { one.1 }.location }),
-          list.map(made, fn(one) { { one.1 }.bag_index }),
-          list.map(made, fn(one) { { one.1 }.stack_count }),
-          made_words.random_stats,
-          made_words.charges,
-          made_words.item_flags,
-          made_words.expires_at_unix_ms,
+          columns.grown_guids,
+          columns.grown_item2_ids,
+          columns.grown_held_counts,
+          columns.grown_new_counts,
+          columns.made_item2_ids,
+          columns.made_locations,
+          columns.made_bag_indexes,
+          columns.made_stack_counts,
+          columns.made_words.random_stats,
+          columns.made_words.charges,
+          columns.made_words.item_flags,
+          columns.made_words.expires_at_unix_ms,
           list.map(reputations, fn(standing) { standing.faction2_id }),
           list.map(reputations, fn(standing) { standing.value }),
         )
@@ -2544,6 +3037,25 @@ fn turn_in_quest(
         session_epoch:,
         achievements:,
       ))
+      use _ <- result.try(case track_points {
+        None -> Ok(Nil)
+        Some(store.RewardTrackPoints(held:, after:)) ->
+          case
+            sql.add_reward_track_points(
+              connection,
+              character_id,
+              account_id,
+              store.session_epoch_number(session_epoch),
+              held.reward_track_id,
+              held.points,
+              after,
+            )
+          {
+            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
+            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+            Error(error) -> Error(Failed(error))
+          }
+      })
       Ok(
         pog.Returned(..rewarded, rows: [
           TurnedInRows(rewards: rewarded.rows, account_totals: added),
@@ -2551,15 +3063,7 @@ fn turn_in_quest(
       )
     })
   }
-  attempt(fn() {
-    case transaction() {
-      Ok(returned) -> Ok(returned)
-      Error(pog.TransactionQueryError(error))
-      | Error(pog.TransactionRolledBack(Failed(error))) -> Error(error)
-      Error(pog.TransactionRolledBack(Unchanged)) ->
-        Ok(pog.Returned(count: 0, rows: []))
-    }
-  })
+  attempt_transaction(transaction)
   |> items_answer(saved: fn(rows) {
     let assert [TurnedInRows(rewards: [first, ..] as rewards, account_totals:)] =
       rows
@@ -2589,6 +3093,153 @@ fn turn_in_quest(
   })
 }
 
+/// An AMP reset as one transaction: the character's row lock, the whole place save with the
+/// lists the reset leaves (save_place.sql), then the credits (set_currency.sql). `CurrencySet`
+/// with the credits held after it; a statement that changes nothing rolls both back
+/// (`ItemsNotSaved`), as a check that refuses the credits does (`SaveRefused`).
+fn reset_amps(
+  pool pool: Pool,
+  save save: MoveRequest,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = save.account_id
+  let character_id = store.character_id_number(save.character_id)
+  let transaction = fn() {
+    unit_of_work.in_unit(pool, fn(connection) {
+      use _ <- result.try(locked_place_save(connection:, save:))
+      use set <- result.try(
+        sql.set_currency(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(save.session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          credits_after,
+        )
+        |> result.map_error(Failed),
+      )
+      use <- bool.guard(set.rows == [], Error(Unchanged))
+      Ok(set)
+    })
+  }
+  attempt_transaction(transaction)
+  |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+}
+
+/// The swap of a trade in one transaction: both characters' row locks
+/// (lock_character_for_save.sql, a statement each, the lower character id first), then
+/// swap_trade.sql, whose snapshot is taken with both locks held. Any count but every stack and
+/// two purses rolls back as `Unchanged`. No account is locked and no realm bank row is touched.
+/// One character as both sides is refused with no statement, since the purse of each side is
+/// worked out from the other's.
+fn swap_trade(
+  pool pool: Pool,
+  swap swap: store.TradeSwap,
+) -> Result(ItemsAnswer, Nil) {
+  let store.TradeSwap(inviter:, invited:) = swap
+  use <- bool.guard(
+    inviter.character_id == invited.character_id,
+    Ok(ItemsNotSaved),
+  )
+  let sides = [inviter, invited]
+  let number = fn(side: store.TradeSide) {
+    store.character_id_number(side.character_id)
+  }
+  let account = fn(side: store.TradeSide) {
+    let AccountId(account_id) = side.account_id
+    account_id
+  }
+  let stacks =
+    list.flat_map([#(inviter, invited), #(invited, inviter)], fn(pair) {
+      let #(giver, taker) = pair
+      list.map(giver.gives, fn(given) {
+        let Item2Id(item2) = given.item.item2_id
+        #(given, item2, number(giver), number(taker))
+      })
+    })
+  let moves = list.length(stacks)
+  let owners = list.map(sides, fn(side) { #(account(side), number(side)) })
+  let transaction = fn() {
+    unit_of_work.in_unit(pool, fn(connection) {
+      use _ <- result.try(
+        lock_owners(connection, owners) |> result.map_error(Failed),
+      )
+      use swapped <- result.try(
+        sql.swap_trade(
+          connection,
+          list.map(sides, number),
+          list.map(sides, account),
+          list.map(sides, fn(side) {
+            store.session_epoch_number(side.session_epoch)
+          }),
+          list.map(sides, fn(side) { side.credits_held }),
+          list.map(sides, fn(side) { side.credits_given }),
+          list.map(sides, fn(side) { side.most_credits }),
+          currency_kind.credits_type,
+          list.map(stacks, fn(stack) { { stack.0 }.item.item_guid }),
+          list.map(stacks, fn(stack) { stack.2 }),
+          list.map(stacks, fn(stack) { stack.3 }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.bag_index }),
+          list.map(stacks, fn(stack) { { stack.0 }.to_index }),
+          list.map(stacks, fn(stack) { stack.1 }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.stack_count }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.words.item_flags }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.words.random_stats }),
+        )
+        |> result.map_error(Failed),
+      )
+      case swapped.rows {
+        [sql.SwapTradeRow(moved:, paid: 2)] if moved == moves -> Ok(swapped)
+        [] | [_, ..] -> Error(Unchanged)
+      }
+    })
+  }
+  attempt_transaction(transaction)
+  |> items_answer(saved: fn(_) { store.ItemsSaved })
+}
+
+/// The start of a transaction that writes the place with other writes: the character's row lock
+/// (lock_character_for_save.sql), then the place save (save_place.sql), `Unchanged` when the save
+/// matched no row.
+fn locked_place_save(
+  connection connection: pog.Connection,
+  save save: MoveRequest,
+) -> Result(Nil, RolledBack) {
+  let AccountId(account_id) = save.account_id
+  use _ <- result.try(
+    sql.lock_character_for_save(
+      connection,
+      store.character_id_number(save.character_id),
+      account_id,
+    )
+    |> result.map_error(Failed),
+  )
+  use saved <- result.try(
+    save_place(connection, save) |> result.map_error(Failed),
+  )
+  use <- bool.guard(saved.rows == [], Error(Unchanged))
+  Ok(Nil)
+}
+
+/// `attempt` of a transaction that a statement may roll back for changing nothing: it gives no
+/// row, as a statement of its own that matched none does.
+fn attempt_transaction(
+  transaction: fn() ->
+    Result(pog.Returned(row), pog.TransactionError(RolledBack)),
+) -> Result(List(row), Failure) {
+  unit_of_work.attempt(fn() {
+    case transaction() {
+      Ok(returned) -> Ok(returned)
+      Error(pog.TransactionQueryError(error))
+      | Error(pog.TransactionRolledBack(Failed(error))) -> Error(error)
+      Error(pog.TransactionRolledBack(Unchanged)) ->
+        Ok(pog.Returned(count: 0, rows: []))
+    }
+  })
+}
+
 /// The tradeskill entries a turn-in saves, whole, in the turn-in's transaction: none when there
 /// are none; otherwise save_character_tradeskills.sql, which leaves a row that already holds the
 /// entry as it is. A character the statement does not find held fails the turn-in as the other
@@ -2599,7 +3250,7 @@ fn turn_in_tradeskills(
   character_id character_id: Int,
   session_epoch session_epoch: store.SessionEpoch,
   tradeskills tradeskills: List(store.HeldTradeskill),
-) -> Result(Nil, TurnInFailure) {
+) -> Result(Nil, RolledBack) {
   use <- bool.guard(when: tradeskills == [], return: Ok(Nil))
   case
     sql.save_character_tradeskills(
@@ -2629,7 +3280,7 @@ fn turn_in_achievements(
   character_id character_id: Int,
   session_epoch session_epoch: store.SessionEpoch,
   achievements achievements: List(store.HeldAchievement),
-) -> Result(Nil, TurnInFailure) {
+) -> Result(Nil, RolledBack) {
   use <- bool.guard(when: achievements == [], return: Ok(Nil))
   case
     sql.save_character_achievements(
@@ -2659,9 +3310,9 @@ type TurnedInRows {
   )
 }
 
-/// Why a turn-in's transaction rolled back: the database failed a statement, or a
+/// Why a transaction of more than one write rolled back: the database failed a statement, or a
 /// statement changed nothing.
-type TurnInFailure {
+type RolledBack {
   Failed(pog.QueryError)
   Unchanged
 }
@@ -2670,7 +3321,10 @@ type TurnInFailure {
 /// account's row, or, when it changed nothing, the row the account holds now (none for an
 /// account with no row).
 type ClaimOutcome {
-  ClaimMade(rows: List(sql.ClaimDailyLoginRow))
+  ClaimMade(
+    rows: List(sql.ClaimDailyLoginRow),
+    currencies: List(sql.LoadAccountCurrenciesRow),
+  )
   ClaimRefused(stored: Option(sql.LoadAccountDailyLoginRow))
 }
 
@@ -2691,19 +3345,7 @@ fn claim_daily_login(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let grown =
-    list.flat_map(placed, fn(one) {
-      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
-    })
-  let made =
-    list.flat_map(placed, fn(one) {
-      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
-    })
-  let item2_number = fn(item2_id: Item2Id) {
-    let Item2Id(number) = item2_id
-    number
-  }
-  let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
+  let columns = stack_columns(placed:)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     use claimed <- result.try(sql.claim_daily_login(
       connection,
@@ -2715,24 +3357,31 @@ fn claim_daily_login(
       daily_login.streak,
       daily_login.last_login_day,
       daily_login.claimed_through,
-      list.map(grown, fn(one) { { one.1 }.item_guid }),
-      list.map(grown, fn(one) { item2_number(one.0) }),
-      list.map(grown, fn(one) { { one.1 }.held_count }),
-      list.map(grown, fn(one) { { one.1 }.new_count }),
-      list.map(made, fn(one) { item2_number(one.0) }),
-      list.map(made, fn(one) { { one.1 }.location }),
-      list.map(made, fn(one) { { one.1 }.bag_index }),
-      list.map(made, fn(one) { { one.1 }.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
+      columns.grown_guids,
+      columns.grown_item2_ids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_item2_ids,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
       list.map(held_days, fn(day) { day.login_day }),
       list.map(held_days, fn(day) { day.account_item_id }),
     ))
     case claimed.rows {
-      [_, ..] ->
-        Ok(pog.Returned(count: 1, rows: [ClaimMade(rows: claimed.rows)]))
+      [_, ..] -> {
+        use currencies <- result.map(sql.load_account_currencies(
+          connection,
+          account_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          ClaimMade(rows: claimed.rows, currencies: currencies.rows),
+        ])
+      }
       [] -> {
         use stored <- result.map(sql.load_account_daily_login(
           connection,
@@ -2746,7 +3395,7 @@ fn claim_daily_login(
   })
   |> items_answer(saved: fn(outcomes) {
     case outcomes {
-      [ClaimMade(rows: [first, ..] as rows)] ->
+      [ClaimMade(rows: [first, ..] as rows, currencies:)] ->
         store.DailyLoginClaimed(
           made: list.filter_map(rows, fn(row) {
             made_item(
@@ -2767,6 +3416,12 @@ fn claim_daily_login(
             last_login_day: first.last_login_day,
             claimed_through: first.claimed_through,
           ),
+          held_items: list.map2(
+            first.entry_ids,
+            first.entry_account_item_ids,
+            store.HeldAccountItem,
+          ),
+          account_currencies: list.map(currencies, held_account_currency),
         )
       [ClaimRefused(stored: Some(row))]
         if row.claimed_through != expected_claimed_through
@@ -2780,6 +3435,388 @@ fn claim_daily_login(
       _ -> ItemsNotSaved
     }
   })
+}
+
+/// What a reward track claim's statement leaves: the rows of claim_reward_track.sql when it
+/// changed the track's row, or, when it changed nothing, whether the login is the character's
+/// current one and the row the character holds now (none for a track with no row).
+type TrackClaimOutcome {
+  TrackClaimMade(
+    rows: List(sql.ClaimRewardTrackRow),
+    currencies: List(sql.LoadAccountCurrenciesRow),
+  )
+  TrackClaimRefused(
+    login_is_current: Bool,
+    stored: Option(sql.LoadCharacterRewardTracksRow),
+  )
+}
+
+/// A reward track claim: claim_reward_track.sql, in the character's row lock. When it changed
+/// nothing, read_character_epoch.sql and load_character_reward_tracks.sql read the character's
+/// epoch and rows in the same transaction: for the current login, a stored `claimed_mask` that
+/// holds the bit the claim adds to `expected_claimed_mask` means another claim of the milestone
+/// moved first (`RewardTrackAlreadyClaimed` with that row); anything else (the login is no longer
+/// current, another milestone's bit moved the mask, the credits or a stack to raise are no longer
+/// as held) is `ItemsNotSaved`.
+fn claim_reward_track(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  expected_claimed_mask expected_claimed_mask: Int,
+  row row: store.HeldRewardTrack,
+  reward reward: store.TrackReward,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  // The stacks of an item reward, or the AccountItem id of the entry to add, 0 for none.
+  let #(placed, account_item_id) = case reward {
+    store.TrackItem(placed:) -> #([placed], 0)
+    store.TrackAccountItem(account_item_id:) -> #([], account_item_id)
+  }
+  let columns = stack_columns(placed:)
+  // The bits the claim adds to the mask it expected.
+  let added_bits =
+    int.bitwise_exclusive_or(row.claimed_mask, expected_claimed_mask)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    use claimed <- result.try(sql.claim_reward_track(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      row.reward_track_id,
+      expected_claimed_mask,
+      row.points,
+      row.claimed_mask,
+      credits_held,
+      credits_after,
+      columns.grown_guids,
+      columns.grown_item2_ids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_item2_ids,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
+      account_item_id,
+    ))
+    case claimed.rows {
+      [_, ..] -> {
+        use currencies <- result.map(sql.load_account_currencies(
+          connection,
+          account_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          TrackClaimMade(rows: claimed.rows, currencies: currencies.rows),
+        ])
+      }
+      [] -> {
+        use epoch <- result.try(sql.read_character_epoch(
+          connection,
+          character_id,
+          account_id,
+        ))
+        use stored <- result.map(sql.load_character_reward_tracks(
+          connection,
+          character_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          TrackClaimRefused(
+            login_is_current: list.map(epoch.rows, fn(held) {
+              held.session_epoch
+            })
+              == [store.session_epoch_number(session_epoch)],
+            stored: list.find(stored.rows, fn(held) {
+              held.reward_track_id == row.reward_track_id
+            })
+              |> option.from_result,
+          ),
+        ])
+      }
+    }
+  })
+  |> items_answer(saved: fn(outcomes) {
+    case outcomes {
+      [TrackClaimMade(rows: [first, ..] as rows, currencies:)] ->
+        store.RewardTrackClaimed(
+          made: list.filter_map(rows, fn(made) {
+            made_item(
+              item_guid: made.item_guid,
+              item2_id: made.item2_id,
+              location: made.location,
+              bag_index: made.bag_index,
+              stack_count: made.stack_count,
+              random_stats: made.random_stats,
+              charges: made.charges,
+              item_flags: made.item_flags,
+              expires_at_unix_ms: made.expires_at_unix_ms,
+            )
+          }),
+          credits: first.credits,
+          row: store.HeldRewardTrack(
+            reward_track_id: row.reward_track_id,
+            points: first.points,
+            claimed_mask: first.claimed_mask,
+          ),
+          held_items: list.map(first.entry_ids, store.HeldAccountItem(
+            _,
+            account_item_id,
+          )),
+          account_currencies: list.map(currencies, held_account_currency),
+        )
+      [TrackClaimRefused(login_is_current: True, stored: Some(stored))] ->
+        case int.bitwise_and(stored.claimed_mask, added_bits) {
+          0 -> ItemsNotSaved
+          _ ->
+            store.RewardTrackAlreadyClaimed(row: store.HeldRewardTrack(
+              reward_track_id: stored.reward_track_id,
+              points: stored.points,
+              claimed_mask: stored.claimed_mask,
+            ))
+        }
+      _ -> ItemsNotSaved
+    }
+  })
+}
+
+/// Runs one of the account inventory's requests.
+fn account_items(
+  pool: Pool,
+  request: store.AccountItemsRequest,
+) -> Result(store.AccountItemsAnswer, Nil) {
+  case request {
+    store.AddAccountItem(account_id:, account_item_id:) ->
+      add_account_item(pool:, account_id:, account_item_id:)
+    store.TakeAccountItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      entry_id:,
+      keeps_entry:,
+      grant:,
+    ) ->
+      take_account_item(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        entry_id:,
+        keeps_entry:,
+        grant:,
+      )
+  }
+}
+
+/// A new entry: add_account_item.sql, then load_account_currencies.sql in the same
+/// transaction for the totals the answer carries.
+fn add_account_item(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  account_item_id account_item_id: Int,
+) -> Result(store.AccountItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  unit_of_work.attempt(fn() {
+    unit_of_work.in_transaction(pool, fn(connection) {
+      use added <- result.try(sql.add_account_item(
+        connection,
+        account_id,
+        account_item_id,
+      ))
+      use currencies <- result.map(sql.load_account_currencies(
+        connection,
+        account_id,
+      ))
+      pog.Returned(
+        count: added.count,
+        rows: list.map(added.rows, fn(row) {
+          store.AccountItemAdded(
+            held: store.HeldAccountItem(
+              entry_id: row.account_item_row_id,
+              account_item_id:,
+            ),
+            account_currencies: list.map(currencies.rows, held_account_currency),
+          )
+        }),
+      )
+    })
+  })
+  |> one_row_answer(
+    answer: fn(added) { added },
+    refused: store.AccountItemSaveRefused,
+  )
+}
+
+/// What a take's transaction leaves: the rows of take_account_item.sql when it took the
+/// entry, or, when it changed nothing, whether the login is the character's current one, whether
+/// the account still holds the entry and what it holds of the currency, or has stored of the
+/// entitlement, the take would have added to (`None` for items).
+type TakeOutcome {
+  Took(rows: List(sql.TakeAccountItemRow))
+  TakeRefused(login_is_current: Bool, entry_held: Bool, total: Option(Int))
+}
+
+/// A take: in the character's row lock, lock_account_no_key.sql, then
+/// take_account_item.sql. When it changed nothing, read_character_epoch.sql,
+/// load_account_items.sql, load_account_currencies.sql and load_account_entitlements.sql read
+/// in the same transaction whether the login is current, the entry is gone, or the entitlement
+/// is at its cap.
+fn take_account_item(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  entry_id entry_id: Int,
+  keeps_entry keeps_entry: Bool,
+  grant grant: store.AccountItemGrant,
+) -> Result(store.AccountItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let #(currency_type_id, amount, entitlement_id, count, most_stored, placed) = case
+    grant
+  {
+    store.GrantedCurrency(account_currency_type_id:, amount:) -> #(
+      account_currency_type_id,
+      amount,
+      0,
+      0,
+      0,
+      [],
+    )
+    store.GrantedEntitlement(entitlement_id:, count:, most_stored:) -> #(
+      0,
+      0,
+      entitlement_id,
+      count,
+      most_stored,
+      [],
+    )
+    store.GrantedItem(placed:) -> #(0, 0, 0, 0, 0, [placed])
+  }
+  let columns = stack_columns(placed:)
+  let outcome =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      use _ <- result.try(sql.lock_account_no_key(connection, account_id))
+      use taken <- result.try(sql.take_account_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        entry_id,
+        keeps_entry,
+        currency_type_id,
+        amount,
+        columns.grown_guids,
+        columns.grown_item2_ids,
+        columns.grown_held_counts,
+        columns.grown_new_counts,
+        columns.made_item2_ids,
+        columns.made_locations,
+        columns.made_bag_indexes,
+        columns.made_stack_counts,
+        columns.made_words.random_stats,
+        columns.made_words.charges,
+        columns.made_words.item_flags,
+        columns.made_words.expires_at_unix_ms,
+        entitlement_id,
+        count,
+        most_stored,
+      ))
+      case taken.rows {
+        [_, ..] -> Ok(pog.Returned(count: 1, rows: [Took(rows: taken.rows)]))
+        [] -> {
+          use epoch <- result.try(sql.read_character_epoch(
+            connection,
+            character_id,
+            account_id,
+          ))
+          use entries <- result.try(sql.load_account_items(
+            connection,
+            account_id,
+          ))
+          use currencies <- result.try(sql.load_account_currencies(
+            connection,
+            account_id,
+          ))
+          use entitlements <- result.map(sql.load_account_entitlements(
+            connection,
+            account_id,
+          ))
+          let total = case grant {
+            store.GrantedItem(..) -> None
+            store.GrantedCurrency(..) ->
+              Some(
+                list.find(currencies.rows, fn(row) {
+                  row.account_currency_type_id == currency_type_id
+                })
+                |> result.map(fn(row) { row.amount })
+                |> result.unwrap(0),
+              )
+            store.GrantedEntitlement(..) ->
+              Some(
+                list.find(entitlements.rows, fn(row) {
+                  row.entitlement_id == entitlement_id
+                })
+                |> result.map(fn(row) { row.entitlement_count })
+                |> result.unwrap(0),
+              )
+          }
+          pog.Returned(count: 1, rows: [
+            TakeRefused(
+              login_is_current: list.map(epoch.rows, fn(held) {
+                held.session_epoch
+              })
+                == [store.session_epoch_number(session_epoch)],
+              entry_held: list.any(entries.rows, fn(row) {
+                row.account_item_row_id == entry_id
+              }),
+              total:,
+            ),
+          ])
+        }
+      }
+    })
+  case outcome {
+    Ok([Took(rows: [first, ..] as rows)]) ->
+      Ok(store.AccountItemTaken(
+        made: list.filter_map(rows, fn(row) {
+          made_item(
+            item_guid: row.item_guid,
+            item2_id: row.item2_id,
+            location: row.location,
+            bag_index: row.bag_index,
+            stack_count: row.stack_count,
+            random_stats: row.random_stats,
+            charges: row.charges,
+            item_flags: row.item_flags,
+            expires_at_unix_ms: row.expires_at_unix_ms,
+          )
+        }),
+        total: option.or(first.total, first.entitlement_total),
+      ))
+    Ok([TakeRefused(login_is_current: True, entry_held: False, total:)]) ->
+      Ok(store.AccountItemGone(total:))
+    Ok([TakeRefused(login_is_current: True, entry_held: True, total:)]) ->
+      case grant, total {
+        store.GrantedEntitlement(count:, most_stored:, ..), Some(stored)
+          if stored + count > most_stored
+        -> Ok(store.AccountItemOverCap(stored:))
+        store.GrantedEntitlement(..), _
+        | store.GrantedItem(..), _
+        | store.GrantedCurrency(..), _
+        -> Ok(store.AccountItemNotSaved)
+      }
+    Ok(_) -> Ok(store.AccountItemNotSaved)
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) ->
+      Ok(store.AccountItemSaveRefused(constraint:))
+    Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
+  }
 }
 
 /// A sale: sell_to_vendor.sql, answered with `Sold` and the amount held of the currency
@@ -3015,7 +4052,7 @@ fn open_bag(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = placed.item2_id
-  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  let columns = stack_columns(placed: [placed])
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.open_bag(
       connection,
@@ -3028,16 +4065,16 @@ fn open_bag(
       bag.stack_count,
       bag_after,
       item2,
-      list.map(placed.grow, fn(growth) { growth.item_guid }),
-      list.map(placed.grow, fn(growth) { growth.held_count }),
-      list.map(placed.grow, fn(growth) { growth.new_count }),
-      list.map(placed.make, fn(stack) { stack.location }),
-      list.map(placed.make, fn(stack) { stack.bag_index }),
-      list.map(placed.make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
+      columns.grown_guids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -3053,8 +4090,8 @@ fn open_bag(
   })
 }
 
-/// A craft: craft_item.sql, answered with `ItemMade` and the made stack's guid, or `ItemsSaved`
-/// when the craft made no stack.
+/// A craft: craft_item.sql, answered with `StacksMade` and the stacks it made in the order of
+/// `placed`; a taken place that broke the table's unique key is `SaveRefused`.
 fn craft_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3065,51 +4102,86 @@ fn craft_item(
   experience_after experience_after: Int,
   taken taken: List(store.SoldStack),
   satchel satchel: List(store.MaterialChange),
-  placed placed: store.Placed,
+  placed placed: List(store.Placed),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let Item2Id(item2) = placed.item2_id
-  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.craft_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      tradeskill_id,
-      experience,
-      experience_after,
-      list.map(taken, fn(stack) { stack.item_guid }),
-      list.map(taken, fn(stack) { stack.location }),
-      list.map(taken, fn(stack) { stack.held_count }),
-      list.map(taken, fn(stack) { stack.sold_count }),
-      list.map(satchel, fn(change) { change.material_id }),
-      list.map(satchel, fn(change) { change.held }),
-      list.map(satchel, fn(change) { change.after }),
-      item2,
-      list.map(placed.grow, fn(growth) { growth.item_guid }),
-      list.map(placed.grow, fn(growth) { growth.held_count }),
-      list.map(placed.grow, fn(growth) { growth.new_count }),
-      list.map(placed.make, fn(stack) { stack.location }),
-      list.map(placed.make, fn(stack) { stack.bag_index }),
-      list.map(placed.make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
+    craft_statement(
+      connection:,
+      account_id:,
+      character_id:,
+      session_epoch:,
+      tradeskill_id:,
+      experience:,
+      experience_after:,
+      taken:,
+      satchel:,
+      placed:,
     )
   })
-  |> items_answer(saved: fn(rows) {
-    case rows {
-      [row] ->
-        case row.item_guid {
-          Some(item_guid) -> ItemMade(item_guid:)
-          None -> ItemsSaved
-        }
-      _ ->
-        panic as "the statement makes at most one stack: the rule gives one item"
-    }
+  |> items_answer(saved: fn(rows) { store.StacksMade(made: made_items(rows)) })
+}
+
+/// craft_item.sql on a transaction's connection: the materials of `taken` and `satchel` and the
+/// items of `placed` and the experience.
+fn craft_statement(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+  tradeskill_id tradeskill_id: Int,
+  experience experience: Int,
+  experience_after experience_after: Int,
+  taken taken: List(store.SoldStack),
+  satchel satchel: List(store.MaterialChange),
+  placed placed: List(store.Placed),
+) -> Result(pog.Returned(sql.CraftItemRow), pog.QueryError) {
+  let columns = stack_columns(placed:)
+  sql.craft_item(
+    connection,
+    character_id,
+    account_id,
+    store.session_epoch_number(session_epoch),
+    tradeskill_id,
+    experience,
+    experience_after,
+    list.map(taken, fn(stack) { stack.item_guid }),
+    list.map(taken, fn(stack) { stack.location }),
+    list.map(taken, fn(stack) { stack.held_count }),
+    list.map(taken, fn(stack) { stack.sold_count }),
+    list.map(satchel, fn(change) { change.material_id }),
+    list.map(satchel, fn(change) { change.held }),
+    list.map(satchel, fn(change) { change.after }),
+    columns.grown_guids,
+    columns.grown_item2_ids,
+    columns.grown_held_counts,
+    columns.grown_new_counts,
+    columns.made_item2_ids,
+    columns.made_locations,
+    columns.made_bag_indexes,
+    columns.made_stack_counts,
+    columns.made_words.random_stats,
+    columns.made_words.charges,
+    columns.made_words.item_flags,
+    columns.made_words.expires_at_unix_ms,
+  )
+}
+
+/// The stacks craft_item.sql made, as the rows it returned give them.
+fn made_items(rows: List(sql.CraftItemRow)) -> List(HeldItem) {
+  list.filter_map(rows, fn(row) {
+    made_item(
+      item_guid: row.item_guid,
+      item2_id: row.item2_id,
+      location: row.location,
+      bag_index: row.bag_index,
+      stack_count: row.stack_count,
+      random_stats: row.random_stats,
+      charges: row.charges,
+      item_flags: row.item_flags,
+      expires_at_unix_ms: row.expires_at_unix_ms,
+    )
   })
 }
 
@@ -3127,21 +4199,27 @@ fn split_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.split_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      source.item_guid,
-      source.location,
-      source.bag_index,
-      source.stack_count,
-      count,
-      to.location,
-      to.bag_index,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [source.location, to.location],
+    statement: fn(connection) {
+      sql.split_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        source.item_guid,
+        source.location,
+        source.bag_index,
+        source.stack_count,
+        count,
+        to.location,
+        to.bag_index,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [row] -> ItemMade(item_guid: row.item_guid)
@@ -3163,23 +4241,29 @@ fn merge_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.merge_character_items(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      source.item_guid,
-      source.location,
-      source.bag_index,
-      source.stack_count,
-      target.item_guid,
-      target.location,
-      target.bag_index,
-      target.stack_count,
-      count,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [source.location, target.location],
+    statement: fn(connection) {
+      sql.merge_character_items(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        source.item_guid,
+        source.location,
+        source.bag_index,
+        source.stack_count,
+        target.item_guid,
+        target.location,
+        target.bag_index,
+        target.stack_count,
+        count,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_, _] -> ItemsSaved
@@ -3203,11 +4287,12 @@ fn buy_from_vendor(
   make make: List(store.NewStack),
   satchel satchel: List(store.MaterialChange),
   item2_id item2_id: Item2Id,
+  reuse_item_guid reuse_item_guid: Option(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = item2_id
-  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  let columns = stack_columns(placed: [store.Placed(item2_id:, grow:, make:)])
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.buy_from_vendor(
       connection,
@@ -3218,22 +4303,23 @@ fn buy_from_vendor(
       held,
       cost,
       item2,
-      list.map(grow, fn(growth) { growth.item_guid }),
-      list.map(grow, fn(growth) { growth.held_count }),
-      list.map(grow, fn(growth) { growth.new_count }),
-      list.map(make, fn(stack) { stack.location }),
-      list.map(make, fn(stack) { stack.bag_index }),
-      list.map(make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
-      made_words.refund_until_unix_ms,
-      made_words.refund_unit_price,
-      made_words.refund_currency_type_id,
+      columns.grown_guids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
+      columns.made_words.refund_until_unix_ms,
+      columns.made_words.refund_unit_price,
+      columns.made_words.refund_currency_type_id,
       list.map(satchel, fn(change) { change.material_id }),
       list.map(satchel, fn(change) { change.held }),
       list.map(satchel, fn(change) { change.after }),
+      option.unwrap(reuse_item_guid, -1),
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -3368,7 +4454,7 @@ fn move_from_satchel(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = item2_id
-  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  let columns = stack_columns(placed: [store.Placed(item2_id:, grow:, make:)])
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.move_from_satchel(
       connection,
@@ -3379,19 +4465,19 @@ fn move_from_satchel(
       material.held,
       material.after,
       item2,
-      list.map(grow, fn(growth) { growth.item_guid }),
-      list.map(grow, fn(growth) { growth.held_count }),
-      list.map(grow, fn(growth) { growth.new_count }),
-      list.map(make, fn(stack) { stack.location }),
-      list.map(make, fn(stack) { stack.bag_index }),
-      list.map(make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
-      made_words.refund_until_unix_ms,
-      made_words.refund_unit_price,
-      made_words.refund_currency_type_id,
+      columns.grown_guids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
+      columns.made_words.refund_until_unix_ms,
+      columns.made_words.refund_unit_price,
+      columns.made_words.refund_currency_type_id,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -3422,8 +4508,8 @@ fn move_from_satchel(
 }
 
 /// A delete: delete_character_item.sql, answered with `ItemsSaved` when it
-/// deleted the stack, and then, in the same transaction, learn_character_schematics.sql for
-/// the recipes `learn` the use taught and the entries `unlock` it gave (`use_stored`).
+/// deleted the stack, and then, in the same transaction, the recipes `learn` the use taught, the
+/// action sets `open_sets` it opened and the entries `unlock` it gave (`use_stored`).
 fn delete_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3431,24 +4517,38 @@ fn delete_item(
   session_epoch session_epoch: store.SessionEpoch,
   item item: store.HeldItem,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.delete_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      item.item_guid,
-      item.location,
-      item.bag_index,
-      item.stack_count,
-      item.words.charges,
-    )
-    |> use_stored(connection:, account_id:, character_id:, learn:, unlock:)
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [item.location],
+    statement: fn(connection) {
+      sql.delete_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        item.item_guid,
+        item.location,
+        item.bag_index,
+        item.stack_count,
+        item.words.charges,
+      )
+      |> use_stored(
+        connection:,
+        account_id:,
+        character_id:,
+        learn:,
+        open_sets:,
+        unlock:,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_] -> ItemsSaved
@@ -3458,8 +4558,8 @@ fn delete_item(
 }
 
 /// A spend: spend_character_item.sql, answered with `ItemsSaved` when it lowered the
-/// row, and then, in the same transaction, learn_character_schematics.sql for the recipes
-/// `learn` the use taught and the entries `unlock` it gave (`use_stored`).
+/// row, and then, in the same transaction, the recipes `learn` the use taught, the action sets
+/// `open_sets` it opened and the entries `unlock` it gave (`use_stored`).
 fn spend_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3469,26 +4569,40 @@ fn spend_item(
   stack_count stack_count: Int,
   charges charges: Int,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.spend_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      item.item_guid,
-      item.location,
-      item.bag_index,
-      item.stack_count,
-      stack_count,
-      charges,
-      item.words.charges,
-    )
-    |> use_stored(connection:, account_id:, character_id:, learn:, unlock:)
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [item.location],
+    statement: fn(connection) {
+      sql.spend_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        item.item_guid,
+        item.location,
+        item.bag_index,
+        item.stack_count,
+        stack_count,
+        charges,
+        item.words.charges,
+      )
+      |> use_stored(
+        connection:,
+        account_id:,
+        character_id:,
+        learn:,
+        open_sets:,
+        unlock:,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_] -> ItemsSaved
@@ -3498,35 +4612,50 @@ fn spend_item(
 }
 
 /// What a spend statement gave, and, when it matched a row, what the use gave on the same
-/// connection: the recipes it taught (learn_character_schematics.sql) and the unlock entries it
-/// gave the account (unlock_account_generic_entries.sql), so the item's change, the recipes and
-/// the entries are one transaction's. A spend that matched nothing stores none; a recipe or an
-/// entry the database refuses gives its error, which rolls the spend back.
+/// connection: the recipes it taught (learn_character_schematics.sql), the action sets it opened
+/// (open_character_action_sets.sql) and the unlock entries it gave the account
+/// (unlock_account_generic_entries.sql), so the item's change and all three are one
+/// transaction's. A spend that matched nothing stores none; a recipe, a set or an entry the
+/// database refuses gives its error, which rolls the spend back.
 fn use_stored(
   spent spent: Result(pog.Returned(row), pog.QueryError),
   connection connection: pog.Connection,
   account_id account_id: Int,
   character_id character_id: Int,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Result(pog.Returned(row), pog.QueryError) {
   use returned <- result.try(spent)
   case returned.rows {
     [] -> Ok(returned)
     [_, ..] -> {
-      use _ <- result.try(case learn {
-        [] -> Ok(Nil)
-        _ ->
-          sql.learn_character_schematics(connection, character_id, learn)
-          |> result.replace(Nil)
+      use _ <- result.try(
+        stored_unless_empty(learn, fn(recipes) {
+          sql.learn_character_schematics(connection, character_id, recipes)
+        }),
+      )
+      use _ <- result.try(
+        stored_unless_empty(open_sets, fn(sets) {
+          sql.open_character_action_sets(connection, character_id, sets)
+        }),
+      )
+      stored_unless_empty(unlock, fn(entries) {
+        sql.unlock_account_generic_entries(connection, account_id, entries)
       })
-      case unlock {
-        [] -> Ok(returned)
-        _ ->
-          sql.unlock_account_generic_entries(connection, account_id, unlock)
-          |> result.replace(returned)
-      }
+      |> result.replace(returned)
     }
+  }
+}
+
+/// Runs `statement` for `ids`, and nothing when there are none.
+fn stored_unless_empty(
+  ids: List(Int),
+  statement: fn(List(Int)) -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(Nil, pog.QueryError) {
+  case ids {
+    [] -> Ok(Nil)
+    _ -> statement(ids) |> result.replace(Nil)
   }
 }
 
@@ -3541,20 +4670,28 @@ fn move_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.move_character_items(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      list.map(moves, fn(move) { move.item_guid }),
-      list.map(moves, fn(move) { move.from.location }),
-      list.map(moves, fn(move) { move.from.bag_index }),
-      list.map(moves, fn(move) { move.to.location }),
-      list.map(moves, fn(move) { move.to.bag_index }),
-      list.map(moves, fn(move) { move.flags_set }),
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: list.flat_map(moves, fn(move) {
+      [move.from.location, move.to.location]
+    }),
+    statement: fn(connection) {
+      sql.move_character_items(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(moves, fn(move) { move.item_guid }),
+        list.map(moves, fn(move) { move.from.location }),
+        list.map(moves, fn(move) { move.from.bag_index }),
+        list.map(moves, fn(move) { move.to.location }),
+        list.map(moves, fn(move) { move.to.bag_index }),
+        list.map(moves, fn(move) { move.flags_set }),
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case list.length(rows) == list.length(moves) {
       True -> ItemsSaved
@@ -3576,7 +4713,7 @@ fn one_row_answer(
     Ok(_) -> panic as "the statement returns exactly one row"
     Error(Unreachable) -> Error(Nil)
     Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
-    Error(Unexpected(error:)) -> exit_with(error)
+    Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
   }
 }
 
@@ -3588,12 +4725,29 @@ fn items_answer(
   attempted: Result(List(row), Failure),
   saved saved: fn(List(row)) -> ItemsAnswer,
 ) -> Result(ItemsAnswer, Nil) {
+  rows_answer(
+    attempted,
+    saved: fn(first, rest) { saved([first, ..rest]) },
+    not_saved: ItemsNotSaved,
+    refused: SaveRefused,
+  )
+}
+
+/// The answer to a request from what its statement gave: `not_saved` for no row, `saved` of the
+/// rows otherwise, `refused` of the constraint a check or a unique key broke, and `Error(Nil)`
+/// for the database being away.
+fn rows_answer(
+  attempted: Result(List(row), Failure),
+  saved saved: fn(row, List(row)) -> answer,
+  not_saved not_saved: answer,
+  refused refused: fn(String) -> answer,
+) -> Result(answer, Nil) {
   case attempted {
-    Ok([]) -> Ok(ItemsNotSaved)
-    Ok(rows) -> Ok(saved(rows))
+    Ok([]) -> Ok(not_saved)
+    Ok([first, ..rest]) -> Ok(saved(first, rest))
     Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(SaveRefused(constraint:))
-    Error(Unexpected(error:)) -> exit_with(error)
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
+    Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
   }
 }
 
@@ -3610,27 +4764,78 @@ fn locked(
   locked_all(pool:, owners: [#(account_id, character_id)], statement:)
 }
 
+/// `locked` for an item statement whose request names the places of the locations `named`.
+/// Only a request that names the realm bank locks the account and has its rows
+/// (`with_realm_bank`): the statement matches each item by the place named and puts it only in a
+/// place named, so any other request reads and writes no realm bank row.
+fn locked_banks(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  named named: List(Int),
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    case list.contains(named, store.realm_bank_location) {
+      True ->
+        with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+          statement(connection)
+        })
+      False -> statement(connection)
+    }
+  })
+}
+
+/// Runs `run` on the transaction's connection with the account's realm bank among the
+/// character's items, at location 10 (borrow_realm_bank_items.sql), and moves it back after
+/// (return_realm_bank_items.sql), so one statement reads and writes the items of both. The
+/// account's row is locked first (lock_account_no_key.sql), so no other character of
+/// the account reads the realm bank while it is moved. A character that is not the account's
+/// is given none of it.
+fn with_realm_bank(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  run run: fn() -> Result(value, pog.QueryError),
+) -> Result(value, pog.QueryError) {
+  use _ <- result.try(sql.lock_account_no_key(connection, account_id))
+  use _ <- result.try(sql.borrow_realm_bank_items(
+    connection,
+    character_id,
+    account_id,
+  ))
+  use value <- result.try(run())
+  use _ <- result.map(sql.return_realm_bank_items(connection, character_id))
+  value
+}
+
 /// Runs one statement in a transaction that first takes the row lock of each of the characters
-/// `owners` (account id and character id), the lowest character id first whatever the order
-/// given, so two statements that take the same characters the other way round wait for each other
-/// and never deadlock.
+/// `owners` (`lock_owners`), so two statements that take the same characters the other way round
+/// wait for each other and never deadlock.
 fn locked_all(
   pool pool: Pool,
   owners owners: List(#(Int, Int)),
   statement statement: fn(pog.Connection) ->
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
-  let in_order =
-    list.sort(owners, fn(one, other) { int.compare(one.1, other.1) })
-  attempt(fn() {
-    in_transaction(pool, fn(connection) {
-      use _ <- result.try(
-        list.try_each(in_order, fn(owner) {
-          sql.lock_character_for_save(connection, owner.1, owner.0)
-        }),
-      )
+  unit_of_work.attempt(fn() {
+    unit_of_work.in_transaction(pool, fn(connection) {
+      use _ <- result.try(lock_owners(connection, owners))
       statement(connection)
     })
+  })
+}
+
+/// Takes the row lock of each of the characters `owners` (account id and character id), the
+/// lowest character id first whatever the order given.
+fn lock_owners(
+  connection: pog.Connection,
+  owners: List(#(Int, Int)),
+) -> Result(Nil, pog.QueryError) {
+  list.sort(owners, fn(one, other) { int.compare(one.1, other.1) })
+  |> list.try_each(fn(owner) {
+    sql.lock_character_for_save(connection, owner.1, owner.0)
   })
 }
 
@@ -3675,7 +4880,7 @@ fn find_account(
   login_name: String,
 ) -> Result(FindAccountAnswer, Nil) {
   use rows <- result.map(
-    query(fn() { sql.find_account(pool.connection, login_name) }),
+    unit_of_work.query(fn() { sql.find_account(pool.connection, login_name) }),
   )
   case rows {
     [] -> NoSuchAccount
@@ -3774,7 +4979,7 @@ fn move(pool: Pool, request: MoveRequest) -> Result(MoveAnswer, Nil) {
         _, True -> Ok(ActionSetRefused(constraint:))
         False, False -> Ok(PlaceRefused(constraint:))
       }
-    Error(Unexpected(error:)) -> exit_with(error)
+    Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
   }
 }
 
@@ -3791,6 +4996,7 @@ fn save_place(
     save_sequence:,
     saved_at_unix_ms:,
     place:,
+    return_place:,
     health:,
     experience:,
     rest_experience:,
@@ -3808,6 +5014,9 @@ fn save_place(
     Some(health) -> #(health, True)
     None -> #(0, False)
   }
+  // The same for the return place: with none, the place stands in and is not kept.
+  let kept = option.unwrap(return_place, place)
+  let kept_facing = start_place.facing(kept)
   use saved <- result.try(sql.save_place(
     connection,
     character_id,
@@ -3853,6 +5062,16 @@ fn save_place(
     path_experience.settler,
     path_experience.scientist,
     path_experience.explorer,
+    action_sets.active,
+    option.is_some(return_place),
+    start_place.world_id(kept),
+    start_place.world_zone_id(kept),
+    start_place.x(kept),
+    start_place.y(kept),
+    start_place.z(kept),
+    kept_facing.yaw,
+    kept_facing.pitch,
+    kept_facing.roll,
   ))
   // The day the sitting counted goes with the place save, inside its transaction and
   // only when the character's row matched, so a fenced save writes nothing.
@@ -3879,7 +5098,7 @@ fn list_characters(
   account_id: AccountId,
 ) -> Result(List(ListedCharacter), Nil) {
   let AccountId(account_id) = account_id
-  query(fn() { sql.list_characters(pool.connection, account_id) })
+  unit_of_work.query(fn() { sql.list_characters(pool.connection, account_id) })
   |> result.map(
     list.map(_, fn(row) {
       ListedCharacter(
@@ -3897,7 +5116,9 @@ fn list_account_currencies(
   account_id: AccountId,
 ) -> Result(List(store.HeldAccountCurrency), Nil) {
   let AccountId(account_id) = account_id
-  query(fn() { sql.load_account_currencies(pool.connection, account_id) })
+  unit_of_work.query(fn() {
+    sql.load_account_currencies(pool.connection, account_id)
+  })
   |> result.map(list.map(_, held_account_currency))
 }
 
@@ -3932,7 +5153,8 @@ fn of_the_loaded(
 /// character without the items it had. `NotTheAccounts` when the account has no
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
-/// (delete_expired_character_items.sql).
+/// (delete_expired_character_items.sql). The items are the character's and the account's realm
+/// bank's (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -3942,7 +5164,7 @@ fn load_character(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let transaction = fn() {
-    in_transaction(pool, fn(connection) {
+    unit_of_work.in_transaction(pool, fn(connection) {
       use loaded <- result.try(sql.load_character(
         connection,
         character_id,
@@ -3950,12 +5172,14 @@ fn load_character(
       ))
       use item_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
-          use _ <- result.try(sql.delete_expired_character_items(
-            connection,
-            character_id,
-            now_unix_ms,
-          ))
-          sql.load_character_items(connection, character_id)
+          with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+            use _ <- result.try(sql.delete_expired_character_items(
+              connection,
+              character_id,
+              now_unix_ms,
+            ))
+            sql.load_character_items(connection, character_id)
+          })
         }),
       )
       use quest_rows <- result.try(
@@ -3988,6 +5212,11 @@ fn load_character(
           sql.load_character_action_amps(connection, character_id)
         }),
       )
+      use opened_set_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_action_set_unlocks(connection, character_id)
+        }),
+      )
       use schematic_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_schematics(connection, character_id)
@@ -4008,9 +5237,19 @@ fn load_character(
           sql.load_character_tradeskills(connection, character_id)
         }),
       )
+      use current_craft_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_current_craft(connection, character_id)
+        }),
+      )
       use achievement_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_achievements(connection, character_id)
+        }),
+      )
+      use path_mission_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_path_missions(connection, character_id)
         }),
       )
       use title_rows <- result.try(
@@ -4043,9 +5282,19 @@ fn load_character(
           sql.load_account_daily_login(connection, account_id)
         }),
       )
-      use generic_unlock_rows <- result.map(
+      use generic_unlock_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_generic_unlocks(connection, account_id)
+        }),
+      )
+      use account_item_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_items(connection, account_id)
+        }),
+      )
+      use account_entitlement_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_entitlements(connection, account_id)
         }),
       )
       pog.Returned(
@@ -4060,11 +5309,14 @@ fn load_character(
             action_slots: action_slot_rows.rows,
             ability_tiers: ability_tier_rows.rows,
             action_amps: action_amp_rows.rows,
+            opened_sets: opened_set_rows.rows,
             schematics: schematic_rows.rows,
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
+            current_crafts: current_craft_rows.rows,
             achievements: achievement_rows.rows,
+            path_missions: path_mission_rows.rows,
             titles: title_rows.rows,
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
@@ -4072,12 +5324,14 @@ fn load_character(
             account_currencies: account_currency_rows.rows,
             daily_logins: daily_login_rows.rows,
             generic_unlocks: generic_unlock_rows.rows,
+            account_items: account_item_rows.rows,
+            account_entitlements: account_entitlement_rows.rows,
           )
         }),
       )
     })
   }
-  use rows <- result.map(query(transaction))
+  use rows <- result.map(unit_of_work.query(transaction))
   case rows {
     [
       LoadedRow(
@@ -4089,18 +5343,23 @@ fn load_character(
         action_slots: action_slot_rows,
         ability_tiers: ability_tier_rows,
         action_amps: action_amp_rows,
+        opened_sets: opened_set_rows,
         schematics: schematic_rows,
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
+        current_crafts: current_craft_rows,
         achievements: achievement_rows,
+        path_missions: path_mission_rows,
         titles: title_rows,
         satchel: satchel_rows,
         friendships: friendship_rows,
         residences: residence_rows,
         account_currencies: account_currency_rows,
+        account_items: account_item_rows,
         daily_logins: daily_login_rows,
         generic_unlocks: generic_unlock_rows,
+        account_entitlements: account_entitlement_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -4132,6 +5391,7 @@ fn load_character(
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
         ),
+        return_place: returned_place(row:),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
           [] -> store.no_daily_login
@@ -4145,8 +5405,20 @@ fn load_character(
           _ ->
             panic as "an account's daily login row is unique, so a read returns at most one"
         },
+        account_items: list.map(account_item_rows, fn(row) {
+          store.HeldAccountItem(
+            entry_id: row.account_item_row_id,
+            account_item_id: row.account_item_id,
+          )
+        }),
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
+        }),
+        account_entitlements: list.map(account_entitlement_rows, fn(row) {
+          store.HeldAccountEntitlement(
+            entitlement_id: row.entitlement_id,
+            count: row.entitlement_count,
+          )
         }),
         saved_health: row.health,
         saved_experience: row.experience,
@@ -4160,9 +5432,11 @@ fn load_character(
           )
         }),
         action_sets: action_sets_of(
+          active: row.active_action_set,
           slots: action_slot_rows,
           tiers: ability_tier_rows,
           amps: action_amp_rows,
+          opened: opened_set_rows,
         ),
         reputations: list.map(reputation_rows, fn(row) {
           store.HeldReputation(faction2_id: row.faction2_id, value: row.value)
@@ -4183,6 +5457,18 @@ fn load_character(
           account_currency_rows,
           held_account_currency,
         ),
+        current_craft: current_craft_rows
+          |> list.first
+          |> option.from_result
+          |> option.map(fn(row) {
+            store.CurrentCraft(
+              craft_id: row.craft_id,
+              tradeskill_schematic2_id: row.tradeskill_schematic2_id,
+              craft_count: row.craft_count,
+              additive_count: row.additive_count,
+              marker: grid_point.new(x: row.marker_x, y: row.marker_y),
+            )
+          }),
         tradeskills: list.map(tradeskill_rows, fn(row) {
           store.HeldTradeskill(
             tradeskill_id: row.tradeskill_id,
@@ -4196,6 +5482,14 @@ fn load_character(
             word_a: row.word_a,
             word_b: row.word_b,
             completed_filetime: row.completed_filetime,
+          )
+        }),
+        path_missions: list.map(path_mission_rows, fn(row) {
+          store.HeldPathMission(
+            path_mission_id: row.path_mission_id,
+            completed: row.completed,
+            objective_word: row.objective_word,
+            state_word: row.state_word,
           )
         }),
         materials: list.map(satchel_rows, fn(row) {
@@ -4244,7 +5538,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals, inventory entries and entitlements.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -4255,11 +5549,14 @@ type LoadRow {
     action_slots: List(sql.LoadCharacterActionSlotsRow),
     ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
     action_amps: List(sql.LoadCharacterActionAmpsRow),
+    opened_sets: List(sql.LoadCharacterActionSetUnlocksRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
+    current_crafts: List(sql.LoadCurrentCraftRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
+    path_missions: List(sql.LoadCharacterPathMissionsRow),
     titles: List(sql.LoadCharacterTitlesRow),
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
@@ -4267,17 +5564,23 @@ type LoadRow {
     account_currencies: List(sql.LoadAccountCurrenciesRow),
     daily_logins: List(sql.LoadAccountDailyLoginRow),
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
+    account_items: List(sql.LoadAccountItemsRow),
+    account_entitlements: List(sql.LoadAccountEntitlementsRow),
   )
 }
 
 /// The action sets a load's rows hold, in the order the queries gave them (set, then slot;
 /// set, then Spell4Base; set, then EldanAugmentation).
 fn action_sets_of(
+  active active: Int,
   slots slots: List(sql.LoadCharacterActionSlotsRow),
   tiers tiers: List(sql.LoadCharacterAbilityTiersRow),
   amps amps: List(sql.LoadCharacterActionAmpsRow),
+  opened opened: List(sql.LoadCharacterActionSetUnlocksRow),
 ) -> store.ActionSets {
   store.ActionSets(
+    active:,
+    opened_sets: list.map(opened, fn(row) { row.action_set }),
     slots: list.map(slots, fn(row) {
       ActionSlotRow(
         action_set: row.action_set,
@@ -4560,6 +5863,45 @@ fn made_item(
   }
 }
 
+/// The stacks of a statement's `grow` and `make` lists, column by column.
+type StackColumns {
+  StackColumns(
+    grown_guids: List(Int),
+    grown_item2_ids: List(Int),
+    grown_held_counts: List(Int),
+    grown_new_counts: List(Int),
+    made_item2_ids: List(Int),
+    made_locations: List(Int),
+    made_bag_indexes: List(Int),
+    made_stack_counts: List(Int),
+    made_words: WordLists,
+  )
+}
+
+/// Each stack of `placed` to raise and to make, with the Item2 it holds, in the order of
+/// `placed`, as a statement's parallel lists take them.
+fn stack_columns(placed placed: List(store.Placed)) -> StackColumns {
+  let grown =
+    list.flat_map(placed, fn(one) {
+      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
+    })
+  let made =
+    list.flat_map(placed, fn(one) {
+      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
+    })
+  StackColumns(
+    grown_guids: list.map(grown, fn(one) { { one.1 }.item_guid }),
+    grown_item2_ids: list.map(grown, fn(one) { { one.0 }.value }),
+    grown_held_counts: list.map(grown, fn(one) { { one.1 }.held_count }),
+    grown_new_counts: list.map(grown, fn(one) { { one.1 }.new_count }),
+    made_item2_ids: list.map(made, fn(one) { { one.0 }.value }),
+    made_locations: list.map(made, fn(one) { { one.1 }.location }),
+    made_bag_indexes: list.map(made, fn(one) { { one.1 }.bag_index }),
+    made_stack_counts: list.map(made, fn(one) { { one.1 }.stack_count }),
+    made_words: word_lists(list.map(made, fn(one) { { one.1 }.words })),
+  )
+}
+
 /// The words of the stacks a statement makes, as one list for each word in the stacks' order,
 /// which its parallel `unnest` lists take. A moment that never comes is -1 (a list cannot
 /// hold a missing value); the statement stores it as NULL, and `minus_one_as_never` reads it
@@ -4684,6 +6026,30 @@ fn saved_place(
   |> option.from_result
 }
 
+/// The place the row keeps for the player's way back from a plot, or `None` for a character
+/// that has left for none: its columns are NULL all together
+/// (`character_return_place_is_whole`).
+fn returned_place(row row: sql.LoadCharacterRow) -> Option(Place) {
+  use world_id <- option.then(row.return_world_id)
+  use world_zone_id <- option.then(row.return_world_zone_id)
+  use position_x <- option.then(row.return_position_x)
+  use position_y <- option.then(row.return_position_y)
+  use position_z <- option.then(row.return_position_z)
+  use rotation_yaw <- option.then(row.return_rotation_yaw)
+  use rotation_pitch <- option.then(row.return_rotation_pitch)
+  use rotation_roll <- option.then(row.return_rotation_roll)
+  saved_place(
+    world_id:,
+    world_zone_id:,
+    position_x:,
+    position_y:,
+    position_z:,
+    rotation_yaw:,
+    rotation_pitch:,
+    rotation_roll:,
+  )
+}
+
 /// Whether the row's rename mark is set.
 fn naming(needs_rename: Bool) -> Naming {
   use <- bool.guard(needs_rename, NeedsRename)
@@ -4703,7 +6069,7 @@ fn create_character(
 ) -> Result(CreateAnswer, Nil) {
   let AccountId(account_id) = account_id
   let transaction = fn() {
-    in_transaction(pool, fn(connection) {
+    unit_of_work.in_transaction(pool, fn(connection) {
       use locked <- result.try(sql.lock_account(connection, account_id))
       use <- bool.guard(
         locked.rows == [],
@@ -4750,7 +6116,7 @@ fn create_character(
       )
     })
   }
-  case attempt(transaction) {
+  case unit_of_work.attempt(transaction) {
     Ok([MadeRow(character_id:)]) ->
       Ok(CharacterCreated(store.character_id(character_id)))
     Ok([NoAccountRow]) -> Ok(CreateForNoSuchAccount)
@@ -4762,81 +6128,9 @@ fn create_character(
     Error(Refused(constraint:, ..))
       if constraint == character_name_follows_rule_0
     -> Ok(NameBreaksRule)
-    Error(Refused(error:, ..)) | Error(Unexpected(error:)) -> exit_with(error)
+    Error(Refused(error:, ..)) | Error(Unexpected(error:)) ->
+      unit_of_work.exit_with(error)
   }
-}
-
-/// Runs the work on one connection of the pool in a transaction: it commits when
-/// the work gives rows and rolls back when it gives an error, which is the
-/// error given.
-fn in_transaction(
-  pool: Pool,
-  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
-) -> Result(pog.Returned(row), pog.QueryError) {
-  in_unit(pool, work)
-  |> result.map_error(fn(error) {
-    case error {
-      pog.TransactionQueryError(error) | pog.TransactionRolledBack(error) ->
-        error
-    }
-  })
-}
-
-/// What a unit's transaction gives when its limit could not be set or its work failed.
-type Unit(error) {
-  LimitNotSet(error: pog.QueryError)
-  WorkFailed(error: error)
-}
-
-/// Runs the work in a transaction whose first statement limits every statement after it
-/// to the time left to the ask's deadline less its margin (`set local statement_timeout`),
-/// read after the connection is taken, so the wait for it counts,
-/// so a statement that waits for a row lock another transaction holds is ended by Postgres
-/// (error 57014, which `attempt` makes `Unreachable`) before the asker ends the worker.
-/// Without it Postgres leaves the backend waiting after the worker is gone, as it does not
-/// look for a client that has gone while it waits. When no time is left no connection is
-/// taken, and the answer is a query that timed out. Every transaction of a request opens
-/// here.
-fn in_unit(
-  pool: Pool,
-  work: fn(pog.Connection) -> Result(value, error),
-) -> Result(value, pog.TransactionError(error)) {
-  case time_left_ms(pool.ends_at_ms, runtime.monotonic_ms(), margin_ms) {
-    Error(Nil) -> Error(pog.TransactionQueryError(pog.QueryTimeout))
-    Ok(_) ->
-      pog.transaction(pool.connection, fn(connection) {
-        // The time left is read again here, as the wait for a connection took some.
-        case time_left_ms(pool.ends_at_ms, runtime.monotonic_ms(), margin_ms) {
-          Error(Nil) -> Error(LimitNotSet(error: pog.QueryTimeout))
-          Ok(left_ms) ->
-            case limit_statements(connection, left_ms) {
-              Ok(Nil) -> result.map_error(work(connection), WorkFailed)
-              Error(error) -> Error(LimitNotSet(error:))
-            }
-        }
-      })
-      |> result.map_error(fn(error) {
-        case error {
-          pog.TransactionQueryError(error) -> pog.TransactionQueryError(error)
-          pog.TransactionRolledBack(LimitNotSet(error:)) ->
-            pog.TransactionQueryError(error)
-          pog.TransactionRolledBack(WorkFailed(error:)) ->
-            pog.TransactionRolledBack(error)
-        }
-      })
-  }
-}
-
-/// Ends any statement of the transaction that runs longer than `left_ms`. The number is in
-/// the text, as Postgres takes no parameter in `set`, and is always above 0, which would
-/// turn the limit off.
-fn limit_statements(
-  connection: pog.Connection,
-  left_ms: Int,
-) -> Result(Nil, pog.QueryError) {
-  pog.query("set local statement_timeout = " <> int.to_string(left_ms))
-  |> pog.execute(connection)
-  |> result.replace(Nil)
 }
 
 /// The one row a create's transaction gives: the character it made, or the
@@ -4847,10 +6141,16 @@ type CreateRow {
 }
 
 /// Deletes the account's character with the id, which the statement names the account for too,
-/// after the character's row lock (lock_character_for_save.sql, so a join of the character
-/// that is in flight ends first) and the row locks of its custom chat channels
+/// after the character's row lock (lock_character_for_delete.sql, so a join of the character and a
+/// mail to it that are in flight end first; no row ends the delete before it changes anything),
+/// the row locks of its custom chat channels
 /// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
-/// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing.
+/// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
+/// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
+/// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
+/// another member's row goes with the character. Then the row locks of the mail to and from it
+/// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
+/// holds the goods of a sender who exists stays, and the sender's next listing brings it home.
 /// `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,
@@ -4859,27 +6159,70 @@ fn delete_character(
 ) -> Result(DeleteAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  use rows <- result.map(
-    query(fn() {
-      in_transaction(pool, fn(connection) {
-        use _ <- result.try(sql.lock_character_for_save(
+  use answers <- result.map(
+    unit_of_work.query(fn() {
+      unit_of_work.in_transaction(pool, fn(connection) {
+        use held <- result.try(sql.lock_character_for_delete(
           connection,
           character_id,
           account_id,
         ))
+        use <- bool.guard(
+          held.rows == [],
+          Ok(unit_of_work.one(NoSuchCharacter)),
+        )
         use _ <- result.try(sql.lock_character_chat_channels(
           connection,
           character_id,
           account_id,
         ))
-        sql.delete_character(connection, character_id, account_id)
+        use _ <- result.try(sql.lock_guild_of_character(
+          connection,
+          character_id,
+          account_id,
+        ))
+        use guild <- result.try(sql.find_guild_of_character(
+          connection,
+          character_id,
+          account_id,
+        ))
+        case guild.rows {
+          [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
+            Ok(unit_of_work.one(GuildLeaderRefused))
+          rows -> {
+            use _ <- result.try(sql.lock_character_mail(
+              connection,
+              character_id,
+            ))
+            use _ <- result.try(sql.delete_character_mail(
+              connection,
+              character_id,
+            ))
+            use deleted <- result.try(sql.delete_character(
+              connection,
+              character_id,
+              account_id,
+            ))
+            case deleted.rows, rows {
+              [], _ -> Ok(unit_of_work.one(NoSuchCharacter))
+              [_], [] -> Ok(unit_of_work.one(CharacterDeleted))
+              [_], [sql.FindGuildOfCharacterRow(guild_id:, ..)] ->
+                Ok(
+                  unit_of_work.one(
+                    CharacterDeletedFromGuild(guild_id: store.GuildId(guild_id)),
+                  ),
+                )
+              _, _ ->
+                panic as "a character id is unique, and it is in one guild at most"
+            }
+          }
+        }
       })
     }),
   )
-  case rows {
-    [_] -> CharacterDeleted
-    [] -> NoSuchCharacter
-    _ -> panic as "a character id is unique, so a delete removes at most one"
+  case answers {
+    [answer] -> answer
+    _ -> panic as "a delete gives one answer"
   }
 }
 
@@ -4896,8 +6239,8 @@ fn rename_character(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   case
-    attempt(fn() {
-      in_transaction(pool, fn(connection) {
+    unit_of_work.attempt(fn() {
+      unit_of_work.in_transaction(pool, fn(connection) {
         sql.rename_character(connection, character_id, account_id, name)
       })
     })
@@ -4911,66 +6254,7 @@ fn rename_character(
     Error(Refused(constraint:, ..))
       if constraint == character_name_follows_rule_0
     -> Ok(NewNameBreaksRule)
-    Error(Refused(error:, ..)) | Error(Unexpected(error:)) -> exit_with(error)
+    Error(Refused(error:, ..)) | Error(Unexpected(error:)) ->
+      unit_of_work.exit_with(error)
   }
 }
-
-/// Why a unit of work on the pool gave no rows.
-type Failure {
-  /// The pool is not running, no connection can be had or the query timed out.
-  Unreachable
-  /// The database refused a change for a constraint, whose name and error are
-  /// here.
-  Refused(constraint: String, error: pog.QueryError)
-  /// The database failed the query in a way no request expects, with its error:
-  /// a bug in the query or the schema, which `query` ends the worker for. Only
-  /// the probe's read of `schema_migration` reads it, to tell a database
-  /// without the table, or one it cannot read, from a database that is away.
-  Unexpected(error: pog.QueryError)
-}
-
-/// Runs one read on the pool and gives its rows, or `Error(Nil)` for the
-/// failures that answer `Unavailable`. Any other error is a bug in the query
-/// or the schema, and ends the worker.
-fn query(
-  run: fn() -> Result(pog.Returned(row), pog.QueryError),
-) -> Result(List(row), Nil) {
-  case attempt(run) {
-    Ok(rows) -> Ok(rows)
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(error:, ..)) | Error(Unexpected(error:)) -> exit_with(error)
-  }
-}
-
-/// Runs one unit of work on the pool and gives its rows, or why it gave none:
-/// the pool not running, as when it restarts, a connection that cannot be had
-/// and a query that timed out are `Unreachable`, a constraint the database
-/// refused is `Refused`, and any other error is `Unexpected`, which every
-/// caller but the probe's read of the record ends the worker with.
-fn attempt(
-  run: fn() -> Result(pog.Returned(row), pog.QueryError),
-) -> Result(List(row), Failure) {
-  case unless_pool_not_running(run) {
-    Error(Nil) -> Error(Unreachable)
-    Ok(Error(pog.ConnectionUnavailable)) | Ok(Error(pog.QueryTimeout)) ->
-      Error(Unreachable)
-    Ok(Error(pog.PostgresqlError(code: "57014", ..))) -> Error(Unreachable)
-    Ok(Ok(pog.Returned(rows:, ..))) -> Ok(rows)
-    Ok(Error(pog.ConstraintViolated(constraint:, ..) as error)) ->
-      Error(Refused(constraint:, error:))
-    Ok(Error(pog.PostgresqlError(..) as error))
-    | Ok(Error(pog.UnexpectedArgumentCount(..) as error))
-    | Ok(Error(pog.UnexpectedArgumentType(..) as error))
-    | Ok(Error(pog.UnexpectedResultType(..) as error)) ->
-      Error(Unexpected(error:))
-  }
-}
-
-@external(erlang, "genesis_prime_store_worker_ffi", "unless_pool_not_running")
-fn unless_pool_not_running(run: fn() -> a) -> Result(a, Nil)
-
-/// Ends the worker with the error as its exit reason. A query failing in the
-/// database or in decoding its rows is a bug in the query or the schema, and
-/// the asker gets `EndedBeforeAnswer`.
-@external(erlang, "erlang", "exit")
-fn exit_with(reason: pog.QueryError) -> a

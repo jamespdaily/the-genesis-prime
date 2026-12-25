@@ -9,6 +9,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 1039	0	0	0	2	0	0	24	83	170	0	0	0	0	0	1	0	0	0	0	20	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x00000000	9959	9960		Icon_ItemMisc_egg_0002	0
 1133	0	0	0	2	0	0	1	1	1	3233	0	4	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	10428	0		Icon_ItemArmorChest_shirt_0002	0
 1136	3	415	0	3	0	0	15	7	298	0	0	32	0	0	9	9	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	10431	0		Icon_SkillMisc_UI_m_slvo	0
+1139	4	425	0	3	0	0	1	3	19	1887	0	0	0	0	25	25	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf800000	10434	506972		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
 1154	0	0	0	2	0	0	2	8	51	119	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	1	0	0	0	0	0x3f800000	10449	0		Icon_ItemWeaponSword_sword2H_0002	0
 1156	6	51	0	4	0	0	15	7	299	0	105	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	10451	31222			0
 1229	0	0	0	2	0	0	1	2	8	3239	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	10970	0		Icon_ItemArmorChest_shirt_0001	0
@@ -59,7 +60,11 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 6053	0	0	0	2	0	0	24	83	170	0	0	0	0	0	1	0	0	0	0	99	0	0	0	0	0	0	0	0	0	0	17	8	1	0	0	0	0	0	0	0	0	0	0x00000000	89923	89924		Icon_ItemMisc_UI_Item_Leaf	0
 6084	0	0	0	5	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	3229	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x00000000	92748	92749		Icon_ItemMisc_bag_0001	0
 6141	0	0	0	2	0	0	25	94	180	0	0	0	0	0	1	0	0	0	0	20	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	92938	0		Icon_ItemMisc_bag_0004	0
+6167	0	0	0	2	0	0	24	84	171	0	0	0	0	0	1	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0x00000000	93148	93149		Icon_ItemMisc_UI_Item_Skull	0
 6217	0	0	0	2	0	0	24	83	170	0	0	0	0	0	1	0	0	0	0	16	0	0	0	3292	0	0	0	0	0	0	20	8	1	0	0	0	0	0	0	0	0	0	0x00000000	94170	94171		Icon_ItemMisc_egg_0004	0
+6267	0	0	0	3	3664	0	16	54	143	0	0	0	0	0	6	0	0	0	0	10	1	0	0	0	-1	0	0	0	0	0	8	0	1	0	0	0	0	0	0	0	0	0	0x00000000	95455	95456		Icon_ItemMisc_potion_0004	0
+6268	0	0	0	3	3771	0	16	54	143	0	0	0	0	0	6	0	0	0	0	10	1	0	0	0	-1	0	0	0	0	0	8	0	1	0	0	0	0	0	0	0	0	0	0x00000000	95457	95458		Icon_ItemMisc_potion_0002	0
+6269	0	0	0	3	3666	0	16	54	143	0	0	0	0	0	6	0	0	0	0	10	1	0	0	0	-1	0	0	0	0	0	8	0	1	0	0	0	0	0	0	0	0	0	0x00000000	95459	95460		Icon_ItemMisc_potion_0001	0
 6283	0	0	0	2	0	0	1	1	1	3239	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	96006	102041		Icon_ItemArmorChest_shirt_0003	0
 6285	0	0	0	2	0	0	1	1	2	3240	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	96008	102043		Icon_ItemArmorLegs_pants_0002	0
 6286	0	0	0	2	0	0	1	1	5	3241	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	96009	102044		Icon_ItemArmorFeet_UI_Item_Arcane_Boot_001	0
@@ -112,6 +117,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 7395	0	0	0	2	0	0	1	3	15	3239	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	136309	0		Icon_ItemArmorChest_shirt_0001	0
 7396	0	0	0	2	0	0	1	3	16	3240	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	136310	0		Icon_ItemArmorLegs_pants_0001	0
 7439	0	0	0	1	0	0	25	94	237	0	0	0	0	0	10	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	136485	0		Icon_ItemMisc_UI_Item_Gears	0
+7964	0	0	0	1	0	0	25	94	229	0	0	0	0	0	35	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	137010	0		Icon_ItemMisc_UI_Item_Leaf	0
 8195	0	0	0	1	0	0	25	94	250	0	0	0	0	0	5	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	137241	0		Icon_ItemArmorWaist_UI_Item_Battle_Buckle	0
 8441	8	20	0	3	0	0	2	8	51	3199	77	0	0	0	20	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	137764	0		Icon_ItemWeaponSword_UI_Item_Greatsword_001	0
 8491	3	414	0	3	0	0	1	3	16	3844	0	0	0	0	5	5	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf800000	137814	0		Icon_ItemArmorLegs_pants_0002	0
@@ -210,6 +216,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 12911	0	0	0	2	0	0	27	110	208	0	0	0	0	0	1	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	174867	174868		ClientSprites:Icon_ItemMisc_Generic_plantleaf_01	0
 12912	0	0	0	2	4943	0	16	47	290	0	0	0	0	0	12	0	0	0	0	20	1	0	0	0	0	0	0	0	0	0	0	0	5	0	0	0	0	0	0	0	0	0	0x00000000	174876	174877		ClientSprites:Icon_ItemMisc_Grilled_steak	0
 12918	10	40	0	4	0	0	1	3	15	4140	77	0	0	0	38	36	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	174909	0		Icon_ItemArmorChest_shirt_0002	0
+12927	0	0	0	2	4952	0	16	127	286	0	0	0	0	0	20	0	0	0	0	99	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	174964	297683		ClientSprites:Icon_ItemMisc_Juicy_Pultry	0
 12937	0	0	0	2	0	0	27	103	197	0	0	0	0	0	15	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	175455	225152		ClientSprites:Icon_TradeskillMisc_Titanium_Ore	0
 12959	3	22	0	3	0	0	1	1	4	3890	77	0	0	0	19	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	175753	347031		Icon_ItemArmorShoulders_shoulder_0001	0
 13025	0	0	0	2	4506	0	19	66	259	0	0	0	0	0	10	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	178225	178226		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
@@ -391,11 +398,18 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 14784	0	0	0	2	0	0	27	107	202	0	0	0	0	0	35	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	226166	327446		ClientSprites:Icon_TradeskillMisc_DynamicOmniplasm	0
 14785	0	0	0	2	0	0	18	63	151	0	0	0	0	0	38	0	0	0	0	50	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	226212	226213		ClientSprites:Icon_ItemMisc_Generic_rope_02	0
 14838	0	0	0	2	5154	0	16	48	328	0	0	0	0	0	5	1	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	228060	229680		ClientSprites:Icon_ItemMisc_Medishot_InstantHeal	0
+14840	0	0	0	2	5154	0	16	48	328	0	0	0	0	0	10	5	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	228064	297448		ClientSprites:Icon_ItemMisc_Medishot_InstantHeal	0
+14841	0	0	0	2	5155	0	16	48	328	0	0	0	0	0	10	5	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	228069	297449		ClientSprites:Icon_ItemMisc_Medishot_HealOverTime	0
+14842	0	0	0	2	5156	0	16	48	328	0	0	0	0	0	10	5	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	228071	297450		ClientSprites:Icon_ItemMisc_Medishot_HealOverTime_InstantHeal	0
 14845	0	0	0	2	5154	0	16	48	328	0	0	0	0	0	20	10	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	228500	229684		ClientSprites:Icon_ItemMisc_Medishot_InstantHeal	0
 14850	0	0	0	2	5181	0	16	48	329	0	0	0	0	0	10	5	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	228506	297456		ClientSprites:Icon_ItemMisc_potion_0002	0
 14892	0	0	0	2	5194	0	16	48	361	0	0	0	0	0	14	5	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229016	229017		ClientSprites:Icon_ItemMisc_cylindar	0
+14893	0	0	0	2	5198	0	16	48	361	0	0	0	0	0	16	10	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229019	229020		ClientSprites:Icon_ItemMisc_UI_Item_Bomb	0
 14912	0	0	0	2	5231	0	16	48	361	0	0	0	0	0	36	25	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229596	0		ClientSprites:Icon_ItemMisc_Gas_Mask	0
 14914	0	0	0	2	5484	0	16	48	361	0	0	0	0	0	39	25	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229598	229639		ClientSprites:Icon_ItemMisc_Eldan_Detonator	0
+14935	0	0	0	3	8134	0	15	7	215	0	0	0	0	0	33	31	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x00000000	229619	229667		ClientSprites:Icon_ItemMisc_Gadget_03	0
+14936	0	0	0	3	6283	0	15	7	215	0	0	0	0	0	35	35	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x00000000	229620	229670		ClientSprites:Icon_ItemMisc_brewing_set	0
+14938	0	0	0	3	6242	0	15	7	215	0	0	0	0	0	36	34	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x00000000	229622	0		ClientSprites:Icon_ItemMisc_SurvivalSupplyStash	0
 14960	0	0	0	3	5211	0	16	48	329	0	0	0	0	0	30	20	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229720	0		ClientSprites:Icon_ItemMisc_potion_0001	0
 14961	0	0	0	3	5183	0	16	48	329	0	0	0	0	0	30	20	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229721	0		ClientSprites:Icon_ItemMisc_potion_0002	0
 14974	0	0	0	2	0	0	27	109	391	0	0	0	0	0	10	5	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	1	0	178	0	0	0x00000000	229735	625883		ClientSprites:Icon_ItemMisc_Bottle_01	0
@@ -490,6 +504,9 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 15775	0	0	0	4	0	0	25	105	199	0	0	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	241470	241471		Icon_ItemMisc_UI_Item_Bag_001	0
 15777	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	6233	0	0	0	0	0	0	0	0	9	1	0	0	0	0	0	0	0	0	0	0x00000000	241489	241516			0
 15778	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	6238	0	0	0	0	0	0	0	0	9	1	0	0	0	0	0	0	0	0	0	0x00000000	241517	241518			0
+15869	0	0	0	3	0	0	20	67	155	0	0	0	0	0	10	0	0	0	0	99	0	0	0	0	0	0	0	449	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	242492	288543		ClientSprites:Icon_ItemMisc_Pyramid	0
+15870	0	0	0	3	0	0	20	67	155	0	0	0	0	0	9	0	0	0	0	99	0	0	0	0	0	0	0	450	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	242493	288544		ClientSprites:Icon_ItemMisc_Pyramid	0
+15871	0	0	0	3	0	0	20	67	155	0	0	0	0	0	10	0	0	0	0	99	0	0	0	0	0	0	0	451	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	242494	288545		ClientSprites:Icon_ItemMisc_Pyramid	0
 15961	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	6309	0	0	0	0	0	0	0	32	9	1	0	0	0	0	0	0	0	0	0	0x00000000	243280	243281		Icon_ItemMisc_UI_Item_Skull	0
 16001	0	0	0	4	0	0	27	103	271	0	0	0	0	0	15	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	246004	327327		ClientSprites:Icon_TradeskillMisc_Zephyrite_Crystal	0
 16002	0	0	0	4	0	0	27	103	271	0	0	0	0	0	25	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	246005	327329		ClientSprites:Icon_TradeskillMisc_Hydrogem_crystal	0
@@ -502,6 +519,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 16034	0	0	0	1	0	0	25	94	283	0	0	0	0	0	60	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	247875	247876		IconSprites:Icon_ItemMisc_EldenTransformer	0
 16035	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	6222	0	0	0	0	0	0	0	50	9	1	0	0	0	0	0	0	0	0	0	0x00000000	247938	247939		ClientSprites:Icon_ItemMisc_AirEnergyBall	0
 16037	0	0	0	2	0	0	24	82	169	0	0	0	0	0	32	0	0	0	0	1	0	0	6166	0	0	0	0	0	0	0	50	9	1	0	0	0	0	0	0	0	0	0	0x00000000	248045	248046		ClientSprites:Icon_ItemMisc_DynamicOmniplasm	0
+16051	0	0	0	2	4862	0	28	116	272	3161	0	0	0	0	10	0	0	40034	0	1	0	0	0	0	-1	0	0	0	0	0	0	8	1	1	0	99	0	1	0	0	0	0	0x00000000	251525	251526		ClientSprites:Icon_ItemMisc_LaserChainsaw	0
 16053	23	79	0	4	0	0	15	7	299	0	0	0	0	0	78	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	7	0	60	0	0	0xbf800000	251625	251784		IconSprites:Icon_ItemMisc_Support_System_05	0
 16078	6	71	0	4	0	0	1	2	11	4366	0	0	0	0	78	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	7	0	60	0	0	0xbf800000	251661	251662		IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_04	0
 16109	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	5601	0	0	0	0	0	0	0	34	9	1	0	0	0	0	0	0	0	0	0	0x00000000	252947	252948		Icon_ItemMisc_gadget_0001	0
@@ -528,6 +546,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 16455	8	62	0	3	0	0	1	3	17	4414	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	256327	257977		IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_03	0
 16464	3	56	0	3	0	0	1	2	10	4201	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	256343	417574		IconSprites:Icon_ItemArmor_Medium_Armor_Helm_02	0
 16565	0	0	0	2	0	0	27	107	202	0	0	0	0	0	45	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	257807	327448		ClientSprites:Icon_TradeskillMisc_AdvancedOmniplasm	0
+17194	0	0	0	2	0	0	27	102	281	0	0	0	0	0	2	0	0	0	0	100	0	0	0	0	0	2	0	0	0	0	0	0	10	0	0	0	0	0	0	0	0	0	0x00000000	261727	262269		IconSprites:Icon_CraftingUI_Item_Crafting_Powder_RockSalt	0
 17201	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	6013	0	0	0	0	0	0	0	0	9	1	1	0	0	0	1	0	0	0	0	0x00000000	262189	262190		Icon_ItemMisc_UI_Item_Parchment	0
 17247	0	0	0	3	0	0	25	105	199	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	263715	263716		ClientSprites:Icon_ItemMisc_Bag_01	0
 17377	0	0	0	3	0	0	25	105	212	0	0	0	0	0	35	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	265755	265756		Icon_ItemMisc_Crate_of_Cogs	0
@@ -545,6 +564,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 17723	3	13	0	4	0	0	1	3	19	3855	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	281742	281743		Icon_ItemArmorFeet_UI_Item_Battle_Boot_001	0
 17740	3	8	0	3	0	0	1	1	5	82	77	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	281767	281768		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
 17758	3	11	0	3	0	0	15	7	301	0	112	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	281794	281795			0
+17761	0	0	0	2	0	0	27	118	282	0	0	0	0	0	1	0	0	0	0	144	0	0	0	0	0	19	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	281855	281856		ClientSprites:Icon_TradeskillAdditiveArchitect_Nail_00	0
 17770	47	139	0	3	0	0	15	7	53	0	116	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	281985	281986			0
 17778	49	139	0	3	0	0	15	7	53	0	116	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	282001	282002			0
 17787	3	12	0	3	0	0	1	1	2	3821	77	0	0	0	13	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	282019	282020		Icon_ItemArmorLegs_pants_0002	0
@@ -560,8 +580,13 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 17831	3	5	0	4	0	0	1	1	1	94	77	0	0	0	7	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	284929	284930		Icon_ItemArmorChest_shirt_0003	0
 17924	3	8	0	4	0	3	2	108	204	3406	0	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	286585	286586		IconSprites:Icon_ItemWeapon_Launcher_05	0
 17936	5	50	0	4	0	0	2	22	46	3553	77	0	0	0	44	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	286609	286610		IconSprites:Icon_ItemWeapon_Psyblade_01	0
+17978	0	0	0	2	4927	0	28	117	273	3138	0	0	0	0	10	0	0	40044	0	1	0	0	0	0	-1	0	0	0	0	0	0	8	1	1	0	99	0	1	0	0	0	0	0x00000000	286871	286872		ClientSprites:Icon_ItemMisc_RelicBlaster	0
 18005	0	0	0	2	0	0	27	110	208	0	0	0	0	0	15	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	289809	328385		ClientSprites:Icon_ItemMisc_Tough_meat	0
 18006	0	0	0	2	0	0	27	110	208	0	0	0	0	0	25	0	0	0	0	250	0	0	0	0	-1	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	289812	328390		ClientSprites:Icon_ItemMisc_Tender_Meat	0
+18010	0	0	0	2	0	0	27	5	318	0	0	0	0	0	10	0	0	0	0	200	0	0	0	0	0	30	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	292223	327346		ClientSprites:Icon_TradeskillAdditiveTechnology_Air_00	0
+18016	0	0	0	2	0	0	27	5	318	0	0	0	0	0	15	0	0	0	0	200	0	0	0	0	0	35	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	292229	327352		ClientSprites:Icon_TradeskillAdditiveTechnology_AirWater_01	0
+18022	0	0	0	2	0	0	27	5	318	0	0	0	0	0	10	0	0	0	0	200	0	0	0	0	0	39	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	292235	327358		ClientSprites:Icon_TradeskillAdditiveTechnology_Water_00	0
+18046	0	0	0	2	0	0	27	5	318	0	0	0	0	0	10	0	0	0	0	200	0	0	0	0	0	57	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	292259	327383		ClientSprites:Icon_TradeskillAdditiveTechnology_Fire_00	0
 18061	0	0	0	3	0	0	25	105	199	0	0	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	293839	293840		Icon_MedKit	0
 18062	0	0	0	2	0	0	24	83	170	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	5	9	1	0	0	0	0	0	0	0	0	0	0x00000000	293992	293993		Icon_ItemMisc_UI_Item_Book	0
 18063	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	7026	0	0	0	0	0	0	0	32	9	1	0	0	0	0	0	0	0	0	0	0x00000000	294091	294092		Icon_ItemMisc_claw_0001	0
@@ -588,6 +613,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 18665	0	0	0	2	0	0	27	110	208	0	0	0	0	0	45	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299449	328455		ClientSprites:Icon_ItemMisc_UI_Item_Meat	0
 18666	0	0	0	2	0	0	27	110	208	0	0	0	0	0	45	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299450	328456		ClientSprites:Icon_ItemMisc_Tender_Meat	0
 18667	0	0	0	2	0	0	24	82	169	0	0	0	0	0	11	0	0	0	0	1	0	0	6958	0	0	0	0	0	0	0	32	9	1	0	0	0	0	0	0	0	0	0	0x00000000	299471	299472		Icon_ItemWeaponSword_sword2H_0004	0
+18669	0	0	0	2	0	0	27	102	281	0	0	0	0	0	8	0	0	0	0	100	0	0	0	0	0	96	0	0	0	0	0	0	10	0	0	0	0	0	0	0	0	0	0x00000000	299566	0		IconSprites:Icon_CraftingUI_Item_Crafting_Powder_SeaSalt	0
 18747	0	0	0	2	5027	0	19	66	259	0	0	0	0	0	10	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299746	299979		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 18756	0	0	0	2	5030	0	19	66	259	0	0	0	0	0	10	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299755	299988		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
 18767	0	0	0	2	5035	0	19	66	259	0	0	0	0	0	1	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	299766	299999		ClientSprites:Icon_TradeskillMisc_CookRecipe	0
@@ -674,6 +700,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 22153	0	0	0	2	0	0	24	82	169	0	0	0	0	0	46	0	0	0	0	1	0	0	8046	0	0	0	0	0	0	0	32	1	1	0	0	0	0	0	0	0	0	0	0x00000000	376995	376996		Icon_ItemMisc_stone_0001	0
 22422	0	0	0	3	0	0	25	105	199	0	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	9	1	0	0	0	0	0	0	0	0	0	0x00000000	380301	380302		Icon_ItemMisc_UI_Item_Chest	0
 22851	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	8368	0	0	0	0	0	0	0	32	9	1	0	0	0	0	0	0	0	0	0	0x00000000	385504	385505		ClientSprites:Icon_SkillShadow_UI_SM_eye	0
+23309	0	0	0	2	0	0	27	5	318	0	0	0	0	0	12	0	0	0	0	1	0	0	0	0	0	86	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	387858	0		ClientSprites:Icon_TradeskillAdditiveTechnology_WaterEarth_00	0
 23318	0	0	0	3	0	0	27	5	318	0	0	0	0	0	47	0	0	0	0	1	0	0	0	0	0	95	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	387867	0		ClientSprites:Icon_TradeskillAdditiveTechnology_WaterEarth_04	0
 23541	0	0	0	5	0	0	25	105	199	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	1	1	0	1	0	1	0	1	0	0	0x00000000	389986	389987		Icon_MedKit	0
 24260	0	0	0	2	0	0	24	82	169	0	0	0	0	0	29	0	0	0	0	1	0	0	8268	0	0	0	0	0	0	0	4	9	1	0	0	0	0	0	0	0	0	0	0x00000000	393719	393720		Icon_ItemMisc_letter_0002	0
@@ -1204,6 +1231,9 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 37951	5	61	0	4	0	0	1	2	8	678	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	527337	0		IconSprites:Icon_ItemArmor_Medium_Armor_Chest_01	0
 37952	7	40	0	4	0	0	1	2	8	678	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527338	0		IconSprites:Icon_ItemArmor_Medium_Armor_Chest_01	0
 37953	5	40	0	4	0	0	1	1	1	299	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527339	0		IconSprites:Icon_ItemArmor_Light_Armor_Chest_01	0
+37954	9	41	0	4	0	0	1	3	18	4490	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527340	0		IconSprites:Icon_ItemArmor_Heavy_Armor_Shoulders_01	0
+37956	5	41	0	4	0	0	1	2	11	681	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527342	0		IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_03	0
+37957	7	41	0	4	0	0	1	1	4	303	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527343	0		IconSprites:Icon_ItemArmor_Light_Armor_Shoulders_02	0
 37969	3	35	0	4	0	0	1	3	15	4486	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527355	0		IconSprites:Icon_ItemArmor_Heavy_Armor_Chest_01	0
 37970	4	58	0	4	0	0	1	2	8	678	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	527356	0		IconSprites:Icon_ItemArmor_Medium_Armor_Chest_01	0
 37971	3	35	0	4	0	0	1	2	8	678	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527357	0		IconSprites:Icon_ItemArmor_Medium_Armor_Chest_01	0
@@ -1227,6 +1257,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 38767	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	9293	0	0	0	0	0	0	0	32	9	1	0	0	0	0	0	0	0	0	0	0x00000000	537770	537771		ClientSprites:Icon_ItemMisc_Generic_tooth_02	0
 38768	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	9291	0	0	0	0	0	0	0	32	9	1	0	0	0	0	0	0	0	0	0	0x00000000	537772	537773		ClientSprites:Icon_ItemMisc_Generic_tooth_02	0
 38769	0	0	0	5	0	0	31	128	392	0	0	0	0	0	50	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	538001	538002		ClientSprites:Icon_TradeskillMisc_EldenPowercore	0
+38783	0	0	0	5	0	0	16	54	332	0	0	0	0	0	1	0	0	0	0	1	1	0	0	0	0	0	0	0	0	112	1	9	1	1	0	50000	0	1	0	0	0	0	0x00000000	539407	0		IconSprites:Icon_ItemDyes_UI_Item_Dye_Deluxe_Eldan_Green_000	0
 39312	0	0	0	3	0	0	25	138	447	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	540330	540331		ClientSprites:Icon_ItemMisc_Bag_01	0
 39313	0	0	0	3	0	0	25	138	447	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	540337	540338		ClientSprites:Icon_ItemMisc_Bag_01	0
 39314	0	0	0	4	0	0	25	138	447	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	540340	540341		ClientSprites:Icon_ItemMisc_Bag_01	0
@@ -1256,6 +1287,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 40486	49	139	0	4	0	0	15	7	53	0	0	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	545662	0		IconSprites:Icon_ItemMisc_Shields_03	0
 40487	50	139	0	4	0	0	15	7	53	0	0	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	545663	0		IconSprites:Icon_ItemMisc_Shields_02	0
 40490	0	0	0	6	0	0	31	128	392	0	0	0	0	0	50	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	546352	546353		ClientSprites:Icon_ItemMisc_EldanPowerFragment	0
+40611	0	0	0	5	0	0	20	67	155	0	0	0	0	0	26	0	0	0	0	1	0	0	0	0	0	0	0	1338	0	0	256	9	1	0	0	0	0	1	0	0	0	0	0x00000000	546733	561115		IconSprites:Icon_ItemMisc_Beacon_02	0
 40691	0	0	0	5	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	9	1	1	0	0	0	1	0	0	0	0	0x00000000	548735	548736		Icon_ItemMisc_UI_Item_Bag_001	0
 40707	0	0	0	3	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	550905	550906		Icon_ItemMisc_UI_Item_Bag_001	0
 40708	0	0	0	4	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	550907	550908		Icon_ItemMisc_UI_Item_Bag_001	0
@@ -1268,6 +1300,10 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 40915	0	0	0	4	0	0	25	105	199	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	552079	552080		Icon_ItemMisc_UI_Item_Bag_001	0
 40916	0	0	0	5	0	0	25	105	199	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	552081	0		Icon_ItemMisc_UI_Item_Bag_001	0
 41240	0	0	0	7	0	0	24	82	169	0	0	0	0	0	50	0	0	0	0	1	0	0	9428	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x00000000	553057	562250		ClientSprites:Icon_ItemMisc_EldanInsignia	0
+41263	0	0	0	4	7953	0	16	54	143	0	0	0	0	0	20	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	555303	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
+41264	0	0	0	4	7954	0	16	54	143	0	0	0	0	0	50	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	9	1	3	0	450	0	1	0	0	0	0	0x00000000	555304	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
+41265	0	0	0	4	7955	0	16	54	143	0	0	0	0	0	50	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	9	1	3	0	525	0	1	0	0	0	0	0x00000000	555305	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
+41266	0	0	0	4	7956	0	16	54	143	0	0	0	0	0	1	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	555314	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
 41425	0	0	0	5	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	9	1	1	0	0	0	1	0	0	0	0	0x00000000	558368	558369		Icon_ItemMisc_UI_Item_Bag_001	0
 41458	0	0	0	4	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	559750	559751		IconSprites:Icon_ItemMisc_Bag_10Slot	0
 41459	0	0	0	4	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	559755	559756		IconSprites:Icon_ItemMisc_Bag_10Slot	0
@@ -1597,6 +1633,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 55397	0	0	0	4	0	0	25	138	449	0	0	0	0	0	25	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	1	0	0	0	0	0x00000000	651563	0		IconSprites:Icon_ItemMisc_Bag_10Slot	0
 55398	0	0	0	5	0	0	25	138	449	0	0	0	0	0	25	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	1	0	0	0	0	0x00000000	651564	0		IconSprites:Icon_ItemMisc_Bag_10Slot	0
 61522	0	0	0	6	9565	0	15	7	215	0	129	0	0	0	100	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1048576	8	1	0	0	0	0	0	0	0	0	0	0x00000000	660655	0			0
+69754	7	74	140	6	0	0	1	3	15	4595	0	0	0	0	100	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1048576	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	669621	771318		Icon_ItemArmor_Heavy_Armor_Chest_01	0
 69826	9	71	140	6	0	0	1	3	15	4589	0	0	0	0	120	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	669693	0		Icon_ItemArmor_Heavy_Armor_Chest_01	0
 71653	10	226	0	3	0	0	15	7	301	0	0	0	0	0	21	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	671688	0		IconSprites:Icon_ItemMisc_cylindar	0
 71833	0	0	0	3	0	0	25	138	449	0	0	0	0	0	25	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	1	0	0	0	0	0x00000000	671871	671872		IconSprites:Icon_ItemMisc_Coin_02	0
@@ -1668,6 +1705,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 74270	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	8193	8	1	0	0	0	0	0	0	0	0	0	0x00000000	683053	683054		IconSprites:Icon_ItemMisc_UI_Item_Chest	0
 74271	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	8193	8	1	0	0	0	0	0	0	0	0	0	0x00000000	683055	683056		IconSprites:Icon_ItemMisc_UI_Item_Chest	0
 74275	0	0	0	2	0	0	29	111	210	0	0	0	0	0	47	0	0	0	0	200	0	0	0	0	-1	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	683681	683682		IconSprites:Icon_ItemMisc_ResonatingIsotopicRock	0
+74331	2	2	2	4	0	2	2	8	51	30	0	0	0	0	100	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	685547	685594		IconSprites:Icon_ItemWeapon_2H_Sword_01	0
 74336	0	0	0	5	0	0	25	138	449	0	0	0	0	0	1	0	0	0	0	99	0	0	0	0	0	0	0	0	0	0	1025	8	1	0	0	0	0	1	0	0	0	0	0x00000000	685823	685824		IconSprites:Icon_ItemMisc_bag_0001	0
 74349	0	0	0	1	0	0	33	179	531	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	686927	686928		IconSprites:Icon_ItemMisc_UI_Item_Bag_001	0
 74350	0	0	0	1	0	0	33	179	531	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	686929	686930		IconSprites:Icon_ItemMisc_UI_Item_Bag_001	0
@@ -1811,6 +1849,9 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 76613	3	8	0	3	0	0	1	3	19	0	77	0	0	0	7	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693340	0			0
 76634	3	14	0	3	0	0	15	7	298	0	104	0	0	0	8	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693361	0			0
 76635	3	11	0	3	0	0	15	7	298	0	101	0	0	0	8	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693362	0			0
+76636	3	14	0	3	0	0	15	7	299	0	107	0	0	0	7	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693363	0			0
+76637	3	8	0	3	0	0	15	7	299	0	107	0	0	0	7	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693364	0			0
+76638	3	11	0	3	0	0	15	7	299	0	109	0	0	0	7	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693365	0			0
 76650	3	12	0	4	0	0	1	1	6	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693377	0			0
 76651	3	13	0	4	0	0	1	2	13	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693378	0			0
 76652	3	12	0	4	0	0	1	2	13	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693379	0			0
@@ -1920,6 +1961,10 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 77566	3	47	0	4	0	0	1	1	1	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694293	0			0
 77567	9	59	0	4	0	0	1	3	15	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694294	0			0
 77568	10	51	0	4	0	0	1	1	1	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694295	0			0
+77569	4	60	0	4	0	0	1	3	18	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694296	0			0
+77570	9	60	0	4	0	0	1	2	11	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694297	0			0
+77571	3	45	0	4	0	0	1	2	11	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694298	0			0
+77572	3	45	0	4	0	0	1	1	4	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694299	0			0
 77599	24	138	0	4	0	0	15	7	301	0	114	0	0	0	55	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694326	0			0
 77643	3	35	0	4	0	0	1	3	20	0	77	0	0	0	44	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	694370	0			0
 77644	3	55	0	4	0	0	1	3	20	0	77	0	0	0	44	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694371	0			0
@@ -2247,6 +2292,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 84766	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	262145	9	1	1	0	0	0	0	0	0	0	0	0x00000000	730446	0		IconSprites:Icon_ItemMisc_Bag_02	0
 84771	3	46	0	4	0	0	1	2	8	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730587	0			0
 84803	0	0	0	4	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	1	0	0	0	0	0x00000000	730669	730670		IconSprites:Icon_ItemMisc_GenericVoucher	0
+84804	3	6	139	3	0	0	1	3	18	0	77	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	257	8	1	0	0	0	0	1	0	0	0	0	0xbf800000	730671	0			0
 84809	0	0	0	4	0	0	25	138	451	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	730676	730677		IconSprites:Icon_ItemMisc_Box_02	0
 84830	0	0	0	3	0	0	25	138	449	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	1	0	1	0	1	0	1	0	0	0x00000000	731116	731117		IconSprites:Icon_ItemMisc_UI_Item_Chest	0
 84831	0	0	0	3	0	0	25	138	449	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	8	1	1	0	1	0	1	0	1	0	0	0x00000000	731118	731119		IconSprites:Icon_ItemMisc_UI_Item_Chest	0
@@ -2547,6 +2593,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 86206	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	1	0	0	0	0	0x00000000	744789	744791		IconSprites:Icon_ItemMisc_UI_Item_Bag_001	0
 86211	0	0	0	4	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	1025	9	1	0	0	0	0	1	0	0	0	0	0x00000000	744822	744823		IconSprites:Icon_ItemFortune_Icon_Item_Fortune_Mount_Custom_Kit	0
 86229	0	0	0	4	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	1025	9	1	0	0	0	0	1	0	0	0	0	0x00000000	745015	745016		IconSprites:Icon_ItemFortune_Icon_Item_Fortune_Mount_Custom_Kit	0
+86230	0	0	0	4	8268	0	16	54	143	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1281	9	1	0	0	0	0	1	0	0	0	0	0x00000000	745048	745049		IconSprites:Icon_SkillMisc_UI_recall_housing	0
 86231	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	1025	16	1	0	0	0	0	1	0	0	0	0	0x00000000	745051	745052		IconSprites:Icon_ItemFortune_Icon_Item_Fortune_Grimvoid_Marauder_Kit	0
 86232	0	0	0	4	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	1025	0	1	0	0	0	0	1	0	0	0	0	0x00000000	745055	745056		IconSprites:Icon_ItemFortune_Icon_Item_Fortune_Sci_Tek_Crate	0
 86243	0	0	0	5	0	0	16	54	143	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1025	9	1	0	0	0	0	0	0	0	0	0	0x00000000	745143	0		IconSprites:Icon_ItemMisc_Icons_Firework_NewYear	0

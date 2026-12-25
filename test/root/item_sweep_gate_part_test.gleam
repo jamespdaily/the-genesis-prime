@@ -1,7 +1,7 @@
 //// The check part of the item sweep: the part runs the sweep for every item the client gives a
 //// spell on one server, holds the run to the committed baseline, and prints the table of the
 //// server's answers, the notes and the wall time it took, each line after `item_sweep ` for the
-//// check's summary to show. The part is skipped when GENESIS_NO_CLIENT=1, as `real-start` is
+//// check's summary to show. The part is skipped when GENESIS_NO_CLIENT=1, as `real-tables` is
 //// (the `check` header).
 
 import bots/item_sweep

@@ -77,8 +77,11 @@ import genesis_prime/data/message/quest_objective_progress.{
 }
 import genesis_prime/data/message/quest_periodic_reset.{QuestPeriodicReset}
 import genesis_prime/data/message/quest_state.{QuestState}
-import genesis_prime/data/table/id.{Quest2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  PeriodicQuestGroupId, Quest2Id, QuestObjectiveId,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -935,21 +938,53 @@ pub fn active_count(
   log log: QuestLog,
   tables tables: table_store.Tables,
 ) -> Int {
+  count_active(log:, tables:, counting: fn(row) {
+    !quest_row.is_contract(quest: row)
+  })
+}
+
+/// How many quests of this contract type the log holds in the client's active list: the
+/// active entries whose Quest2 carries flags 0x80000 and whose periodic group, the row its
+/// `periodicQuestGroupId` names, has this contract type (`0x14048a2b0`). A botched
+/// contract is a known entry and is not counted.
+pub fn held_contracts(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  contract_type contract_type: Int,
+) -> Int {
+  count_active(log:, tables:, counting: fn(row) {
+    quest_row.is_contract(quest: row)
+    && case
+      periodic_quest_group.get(
+        tables:,
+        id: PeriodicQuestGroupId(row.periodic_quest_group_id),
+      )
+    {
+      Ok(group) -> group.contract_type_enum == contract_type
+      Error(Nil) -> False
+    }
+  })
+}
+
+/// How many active entries of the log have a Quest2 row that `counting` accepts; an entry
+/// with no Quest2 row is not counted.
+fn count_active(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  counting counting: fn(Quest2) -> Bool,
+) -> Int {
   dict.to_list(log.entries)
   |> list.count(fn(pair) {
     case pair.1 {
       Active(..) ->
         case quest2.get(tables:, id: Quest2Id(pair.0)) {
-          Ok(row) -> !quest_row.has_flag(flags: row.flags, flag: contract_flag)
+          Ok(row) -> counting(row)
           Error(Nil) -> False
         }
       Completed(..) | Known(..) -> False
     }
   })
 }
-
-/// The Quest2 flag of a contract.
-const contract_flag = 0x80000
 
 /// The log after the player accepts the quest: an active Accepted entry in place of
 /// whatever the log held of it, tracked (the client gives a new entry the flag word
@@ -963,6 +998,33 @@ pub fn accept(
   now_ms now_ms: Int,
 ) -> QuestLog {
   started(log:, quest:, quest_ms_left: 0, max_time_ms:, now_ms:)
+}
+
+/// The log after the server picks the row of an Active quest's type 31 slot: the entry
+/// holds that row as its placeholder, which the client is told (0x35C, 0x35F) and which
+/// stands in the slot where the quest is read as the log holds it. Any other entry is
+/// left as it is.
+pub fn place(
+  log log: QuestLog,
+  quest_id quest_id: Int,
+  placeholder placeholder: Objective,
+) -> QuestLog {
+  case dict.get(log.entries, quest_id) {
+    Ok(Active(..) as entry) ->
+      QuestLog(
+        ..log,
+        entries: dict.insert(
+          log.entries,
+          quest_id,
+          Active(
+            ..entry,
+            placeholder_objective_id: placeholder.objective_id,
+            placeholder: Some(placeholder),
+          ),
+        ),
+      )
+    _ -> log
+  }
 }
 
 /// The log after the player turns the quest in: a Completed entry at `at_seconds` (Unix

@@ -47,7 +47,10 @@ pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_r
     login_support.start_on(time:, shared:, database:, change: fn(settings) {
       server.Settings(
         ..settings,
-        pool: settings.pool |> pog.host(through.host) |> pog.port(through.port),
+        pool: settings.pool
+          |> pog.host(through.host)
+          |> pog.port(through.port)
+          |> database_support.refusing_soon,
       )
     })
   let player =

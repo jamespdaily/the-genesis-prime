@@ -194,6 +194,16 @@ pub fn run(
         ),
         command: "!currency account",
       )
+    dev_command.AddAccountItem(account_item_id:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.AccountItemGiven(
+          account_item_id: account_item_id.value,
+        ),
+        command: "!account-item",
+      )
     dev_command.GiveItem(item2_id:, count:) ->
       given(session:, now:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->
@@ -364,7 +374,7 @@ pub fn went(
   residence residence: Option(store.HeldResidence),
 ) -> exchange.Handled(Session) {
   case session.status {
-    InWorld(unit: entered, ..) ->
+    InWorld(unit: entered, character:, ..) ->
       case facts.life.dead {
         True -> refused(session:, written:, text: dead_text)
         False ->
@@ -380,9 +390,11 @@ pub fn went(
             Ok(place) ->
               case
                 residence_map.go_outcome(
+                  tables: session.settings.tables,
                   current: entered.map,
                   place:,
                   residence:,
+                  character_id: character.character_id,
                 )
               {
                 residence_map.Refused ->

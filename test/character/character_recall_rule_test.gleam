@@ -24,11 +24,13 @@
 //// - A move taken while the character is paused is handed back whole to the unit
 ////   (`DepartureHeld`), as any move is.
 
+import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{JoinAt, LeavingMap}
 import genesis_prime/character/character_rule.{type Out, AskMap, ToUnit}
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/recall_action.{
   type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
 }
@@ -38,10 +40,12 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/step/step.{LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import map/map_support
 import support/character_rule_driver_support as driver
 import support/place_support
 import tools/owned_test
@@ -62,6 +66,12 @@ fn the_bind_place() -> Place {
     y: 64.5,
     z: -512.0,
   )
+}
+
+/// Where the medic's unit stands: the world's start, outside the Skyplot.
+fn the_start_place() -> Place {
+  let #(player, _) = driver.a_medic_at(level: 3)
+  movement.place(state: player.unit.movement)
 }
 
 /// A medic at the world's start, holding this bind point, with the bind place of BindPoint 6
@@ -110,6 +120,25 @@ fn recalled(
   action action: RecallAction,
   alive alive: Bool,
 ) -> #(State, List(Out)) {
+  asked_for(
+    state:,
+    rules:,
+    map:,
+    action:,
+    source: character_message.Pressed,
+    alive:,
+  )
+}
+
+/// As `recalled`, the recall asked for by `source`.
+fn asked_for(
+  state state: State,
+  rules rules: character_rule.Rules,
+  map map: MapId,
+  action action: RecallAction,
+  source source: character_message.RecallSource,
+  alive alive: Bool,
+) -> #(State, List(Out)) {
   character_rule.step(
     state:,
     rules:,
@@ -117,21 +146,13 @@ fn recalled(
     message: character_message.Recall(
       from: state.unit,
       action:,
+      source:,
       health: health_now,
       alive:,
       map:,
+      place: the_start_place(),
     ),
   )
-}
-
-/// The outs that ask the map to take the player out, or hand a move back to the unit.
-fn moves(outs outs: List(Out)) -> List(Out) {
-  list.filter(outs, fn(out) {
-    case out {
-      AskMap(..) | ToUnit(unit_message.DepartureHeld(..)) -> True
-      _ -> False
-    }
-  })
 }
 
 pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
@@ -147,7 +168,7 @@ pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
     )
   assert after == state
     as "Stuck.lua:66: with no bind point held the recall starts nothing and changes nothing"
-  assert moves(outs:) == []
+  assert driver.moves(outs:) == []
     as "no map ask and no move for the unit: the player stays where it is"
   assert driver.written_ids(outs) == [] as "the client is told nothing"
   let assert [line] = driver.warnings(outs:)
@@ -164,7 +185,7 @@ pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
       action: RecallBind,
       alive: True,
     )
-  assert moves(outs:) != []
+  assert driver.moves(outs:) != []
     as "with a bind point held the same press moves the player"
 }
 
@@ -181,7 +202,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
       action: RecallBind,
       alive: True,
     )
-  assert moves(outs:)
+  assert driver.moves(outs:)
     == [
       AskMap(
         message: map_message.Leave(unit: state.unit),
@@ -237,7 +258,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
     )
   assert after == state
     as "a dead player is refused the bind recall: nothing changes"
-  assert moves(outs:) == [] as "and no move starts"
+  assert driver.moves(outs:) == [] as "and no move starts"
   let assert [line] = driver.warnings(outs:)
     as "the refusal is logged once, as a warning"
   assert string.contains(line, "dead") as "and the line says the player is dead"
@@ -249,7 +270,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
       action: RecallDeath,
       alive: False,
     )
-  assert moves(outs:) == [] as "the death recall moves nobody yet"
+  assert driver.moves(outs:) == [] as "the death recall moves nobody yet"
   let assert [line] = driver.warnings(outs:)
     as "and says so once: its effect is not built"
   assert string.contains(line, "not built") && !string.contains(line, "dead")
@@ -264,7 +285,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
       action: Other(5),
       alive: True,
     )
-  assert after == state && moves(outs:) == []
+  assert after == state && driver.moves(outs:) == []
     as "an action outside 1 to 3 moves nobody"
 }
 
@@ -283,7 +304,7 @@ pub fn a_house_go_of_a_living_owner_outside_their_instance_leaves_the_map_then_j
   // Skyplot's entry place (WorldLocation2 17419) with the health the player had.
   let #(after, outs) =
     recalled(state:, rules:, map:, action: RecallHouse, alive: True)
-  assert moves(outs:)
+  assert driver.moves(outs:)
     == [
       AskMap(
         message: map_message.Leave(unit: state.unit),
@@ -349,7 +370,8 @@ pub fn a_house_go_that_moves_nobody_says_why_by_its_cause_test() -> Nil {
     let #(after, outs) =
       recalled(state:, rules:, map:, action: RecallHouse, alive:)
     assert after == state as { who <> ": nothing changes" }
-    assert moves(outs:) == [] as { who <> ": no ask and no move for the unit" }
+    assert driver.moves(outs:) == []
+      as { who <> ": no ask and no move for the unit" }
     assert driver.written_ids(outs) == []
       as { who <> ": the client is told nothing" }
     let assert [#(logged_level, line)] = driver.logs(outs:)
@@ -359,4 +381,122 @@ pub fn a_house_go_that_moves_nobody_says_why_by_its_cause_test() -> Nil {
     assert string.contains(line, cause)
       as { who <> ": the line names its cause, " <> cause }
   })
+}
+
+/// The bodies of the housing results (0x0536) the outs write to the link.
+fn housing_results(outs outs: List(Out)) -> List(HousingResult) {
+  bot_frames.decoded(
+    driver.link_frames(outs:),
+    housing_result.message_id,
+    housing_result.decode,
+  )
+}
+
+pub fn a_hologram_use_with_no_home_is_refused_with_the_housing_result_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(owner, rules, map) = owning(residence_id: 7)
+  let homeless = character.State(..owner, residence: None)
+  let #(after, outs) =
+    asked_for(
+      state: homeless,
+      rules:,
+      map:,
+      action: RecallHouse,
+      source: character_message.Hologram,
+      alive: True,
+    )
+  assert after == homeless as "nothing changes"
+  assert driver.moves(outs:) == [] as "and nobody moves"
+  let assert [result] = housing_results(outs:)
+    as "opcode.0x536: the client is told once why the hologram did nothing"
+  assert result.result == 5
+    as "HousingLib.HousingResult.no_home: 5, HousingResult_Neighbor_PlayerNotAHomeowner"
+  assert result.name == ""
+    as "with an empty name the client prints 'You are not a homeowner.' (HousingAlerts.lua:43)"
+  assert driver.written_ids(outs) == [housing_result.message_id]
+    as "and nothing else is written"
+}
+
+pub fn a_hologram_use_by_a_dead_player_or_from_a_replaced_unit_moves_nobody_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(owner, rules, map) = owning(residence_id: 7)
+  let homeless = character.State(..owner, residence: None)
+  // A marked server guess, as for the Stuck window's House button: the dead are refused.
+  list.each([owner, homeless], fn(state) {
+    let #(after, outs) =
+      asked_for(
+        state:,
+        rules:,
+        map:,
+        action: RecallHouse,
+        source: character_message.Hologram,
+        alive: False,
+      )
+    assert after == state as "a dead player's use changes nothing"
+    assert driver.moves(outs:) == [] as "and moves nobody"
+  })
+  // A use the character's replaced unit sent is dropped whole, as its recall is.
+  let replaced = map_support.address(number: 99)
+  assert replaced != owner.unit
+  list.each([owner, homeless], fn(state) {
+    let #(after, outs) =
+      character_rule.step(
+        state:,
+        rules:,
+        now: world_entry_support.now(),
+        message: character_message.Recall(
+          from: replaced,
+          action: RecallHouse,
+          source: character_message.Hologram,
+          health: health_now,
+          alive: True,
+          map:,
+          place: the_start_place(),
+        ),
+      )
+    assert after == state as "a replaced unit's use changes nothing"
+    assert driver.moves(outs:) == [] as "moves nobody"
+    assert driver.written_ids(outs) == [] as "and the client is told nothing"
+  })
+  // The same use from the current unit of a living player is answered: a home takes the
+  // player there, no home is told so.
+  let use_of = fn(state) {
+    asked_for(
+      state:,
+      rules:,
+      map:,
+      action: RecallHouse,
+      source: character_message.Hologram,
+      alive: True,
+    )
+  }
+  let #(_, outs) = use_of(owner)
+  assert driver.moves(outs:) != [] as "a living owner goes to the plot"
+  let #(_, outs) = use_of(homeless)
+  assert driver.written_ids(outs) == [housing_result.message_id]
+    as "a living player with no home is told so"
+}
+
+pub fn a_bind_recall_inside_a_residence_leaves_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(held, rules) = holding(bind_point_id: the_point)
+  let #(owner, _, _) = owning(residence_id: 7)
+  let state = character.State(..held, residence: owner.residence)
+  // The owner stands in their own instance of the Skyplot (World 1229).
+  let own_instance = MapId(world_id: 1229, instance: 7)
+  let #(after, outs) =
+    recalled(state:, rules:, map: own_instance, action: RecallBind, alive: True)
+  let join =
+    JoinAt(place: the_bind_place(), health: Some(health_now), told: None)
+  assert driver.moves(outs:)
+    == [
+      AskMap(
+        message: map_message.Leave(unit: state.unit),
+        kind: LeavingMap(then: join),
+      ),
+    ]
+    as "the bind recall leaves the plot for the bind place, in another world"
+  assert after.asking == Some(LeavingMap(then: join))
+    as "the character waits for the map's answer to the leave"
+  assert after.residence == state.residence as "the home is kept"
 }

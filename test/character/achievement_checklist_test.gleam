@@ -279,133 +279,149 @@ pub fn the_real_type_7_rows_are_indexed_and_a_listed_achievement_that_cannot_com
 /// The world prime level the server tells every player (0xF1), which type 290 reads.
 const world_prime_level = 0
 
-/// A quest checklist behind a prerequisite of one condition, ticked by its quest for a character
-/// that passes the gate.
-fn behind(
-  prerequisite_id prerequisite_id: Int,
-  body body: fn(table_store.Tables) -> a,
-  added added: achievement_support.Added,
-) -> a {
-  achievement_support.with_listed_and_added(
-    added: [added],
-    listed: [
-      Listed(
-        ..achievement_support.listing(id: 20_001, quests: [first_quest]),
-        prerequisite_id:,
-      ),
-    ],
-    body:,
+/// One case of the gate: the one condition of its Prerequisite row, given the row's id, and the
+/// check of what the quest earned, given the case's number.
+type GateCase {
+  GateCase(
+    condition: fn(Int) -> achievement_support.Added,
+    check: fn(Int, achievement_earn.Earned) -> Nil,
   )
+}
+
+/// The achievement of the gate's case `number`, and the quest and the prerequisite row of its own.
+fn case_achievement(number: Int) -> Int {
+  20_000 + number
+}
+
+fn case_quest(number: Int) -> Int {
+  910_000 + number
+}
+
+fn case_prerequisite(number: Int) -> Int {
+  900_000 + number
 }
 
 /// The gate reads types 193 and 203 as the client's stub that never passes (unmet, not unread),
 /// type 290 against the world prime level the server tells (0) by the six comparisons, and a type
-/// the server cannot read stays reported as unread.
+/// the server cannot read stays reported as unread. The tables are built once: each case is a
+/// quest checklist of its own, behind a prerequisite of one condition and ticked by its own quest.
 pub fn the_gate_reads_prerequisite_types_193_203_and_290_as_the_client_does_test() -> Nil {
   use <- owned_test.run(60_000)
-  list.each([193, 203], fn(type_id) {
-    list.each([1, 2, 3], fn(comparison) {
-      use tables <- behind(
-        prerequisite_id: 900_000,
-        added: AddedCondition(
-          prerequisite_id: 900_000,
-          type_id:,
-          comparison:,
-          value: 0,
-        ),
-      )
-      let earned =
-        achievement_support.earn_by(
-          tables:,
-          held: [],
-          subjects: [Quest(first_quest)],
-          asker: achievement_support.exile(level: 10),
+  let never_passes =
+    list.flat_map([193, 203], fn(type_id) {
+      list.map([1, 2, 3], fn(comparison) {
+        GateCase(
+          condition: AddedCondition(
+            prerequisite_id: _,
+            type_id:,
+            comparison:,
+            value: 0,
+          ),
+          check: fn(_number, earned) {
+            assert earned.changes == []
+              as {
+                "type "
+                <> int.to_string(type_id)
+                <> ", comparison "
+                <> int.to_string(comparison)
+                <> ": the client's slot never passes, so nothing ticks"
+              }
+            assert earned.unread == []
+              as {
+                "type "
+                <> int.to_string(type_id)
+                <> ": it is read, and unmet, not reported as unread"
+              }
+          },
         )
-      assert earned.changes == []
-        as {
-          "type "
-          <> int.to_string(type_id)
-          <> ", comparison "
-          <> int.to_string(comparison)
-          <> ": the client's slot never passes, so nothing ticks"
-        }
-      assert earned.unread == []
-        as {
-          "type "
-          <> int.to_string(type_id)
-          <> ": it is read, and unmet, not reported as unread"
-        }
+      })
     })
-  })
   // Comparisons of `ComparePrerequisiteValue` `0x1404a2090`: 1 equal, 2 not equal, 3 greater, 4 at
   // least, 5 less, 6 at most, the world prime level against the condition's value.
-  list.each(
-    [
-      #(1, 0, True),
-      #(1, 1, False),
-      #(2, 0, False),
-      #(2, 1, True),
-      #(3, 0, False),
-      #(4, 0, True),
-      #(4, 1, False),
-      #(5, 0, False),
-      #(5, 1, True),
-      #(6, 0, True),
-      #(6, 1, True),
-    ],
-    fn(row) {
-      let #(comparison, value, holds) = row
-      use tables <- behind(
-        prerequisite_id: 900_290,
-        added: AddedCondition(
-          prerequisite_id: 900_290,
-          type_id: 290,
-          comparison:,
-          value:,
-        ),
-      )
-      let earned =
-        achievement_support.earn_by(
-          tables:,
-          held: [],
-          subjects: [Quest(first_quest)],
-          asker: achievement_support.exile(level: 10),
+  let by_level =
+    list.map(
+      [
+        #(1, 0, True),
+        #(1, 1, False),
+        #(2, 0, False),
+        #(2, 1, True),
+        #(3, 0, False),
+        #(4, 0, True),
+        #(4, 1, False),
+        #(5, 0, False),
+        #(5, 1, True),
+        #(6, 0, True),
+        #(6, 1, True),
+      ],
+      fn(row) {
+        let #(comparison, value, holds) = row
+        GateCase(
+          condition: AddedCondition(
+            prerequisite_id: _,
+            type_id: 290,
+            comparison:,
+            value:,
+          ),
+          check: fn(number, earned) {
+            let why =
+              "type 290, the world prime level "
+              <> int.to_string(world_prime_level)
+              <> " against comparison "
+              <> int.to_string(comparison)
+              <> " and value "
+              <> int.to_string(value)
+            assert earned.changes
+              == case holds {
+                True -> [met(id: case_achievement(number))]
+                False -> []
+              }
+              as { why <> ": ticks only when it holds" }
+            assert earned.unread == [] as { why <> ": it is read" }
+          },
         )
-      let why =
-        "type 290, the world prime level "
-        <> int.to_string(world_prime_level)
-        <> " against comparison "
-        <> int.to_string(comparison)
-        <> " and value "
-        <> int.to_string(value)
-      assert earned.changes
-        == case holds {
-          True -> [met(id: 20_001)]
-          False -> []
-        }
-        as { why <> ": ticks only when it holds" }
-      assert earned.unread == [] as { why <> ": it is read" }
-    },
-  )
-  // A type the server cannot read yet (5) is reported, not treated as unmet.
-  use tables <- behind(
-    prerequisite_id: 900_005,
-    added: AddedPrerequisite(prerequisite_id: 900_005, type_id: 5),
-  )
-  let earned =
-    achievement_support.earn_by(
-      tables:,
-      held: [],
-      subjects: [Quest(first_quest)],
-      asker: achievement_support.exile(level: 10),
+      },
     )
-  assert earned.changes == []
-    as "a prerequisite of a type the server cannot read ticks nothing"
-  assert list.map(earned.unread, fn(unread) {
-      #(unread.achievement_id, unread.prerequisite_id)
-    })
-    == [#(20_001, 900_005)]
-    as "and is reported as unread, as a type the server reads is not"
+  // A type the server cannot read yet (5) is reported, not treated as unmet.
+  let unreadable =
+    GateCase(
+      condition: AddedPrerequisite(prerequisite_id: _, type_id: 5),
+      check: fn(number, earned) {
+        assert earned.changes == []
+          as "a prerequisite of a type the server cannot read ticks nothing"
+        assert list.map(earned.unread, fn(unread) {
+            #(unread.achievement_id, unread.prerequisite_id)
+          })
+          == [#(case_achievement(number), case_prerequisite(number))]
+          as "and is reported as unread, as a type the server reads is not"
+      },
+    )
+  let cases =
+    list.flatten([never_passes, by_level, [unreadable]])
+    |> list.index_map(fn(gate_case, at) { #(at + 1, gate_case) })
+  use tables <- achievement_support.with_listed_and_added(
+    added: list.map(cases, fn(one) {
+      { one.1 }.condition(case_prerequisite(one.0))
+    }),
+    listed: list.map(cases, fn(one) {
+      Listed(
+        ..achievement_support.listing(id: case_achievement(one.0), quests: [
+          case_quest(one.0),
+        ]),
+        prerequisite_id: case_prerequisite(one.0),
+      )
+    }),
+  )
+  list.each(cases, fn(one) {
+    let #(number, gate_case) = one
+    let earned =
+      achievement_support.earn_by(
+        tables:,
+        held: [],
+        subjects: [Quest(case_quest(number))],
+        asker: achievement_support.exile(level: 10),
+      )
+    gate_case.check(number, earned)
+  })
 }
 
 /// The 23 Prerequisite rows that hold a condition of type 193, 203 or 290 are named by Achievement
@@ -597,6 +613,7 @@ fn spent(
   let #(asking, _) =
     driver.steps(state:, rules:, messages: [
       character_message.Spend(
+        open_sets: [],
         from: address,
         ref: 1,
         item_guid:,
@@ -656,6 +673,7 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   let #(asking, _) =
     driver.steps(state:, rules:, messages: [
       character_message.Spend(
+        open_sets: [],
         from: address,
         ref: 1,
         item_guid:,

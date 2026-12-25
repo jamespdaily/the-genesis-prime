@@ -21,6 +21,7 @@ import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/cancel_buff.{CancelBuff}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
@@ -40,6 +41,12 @@ import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/instance_settings_chosen.{
+  InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  InstanceSettingsClosed,
+}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
@@ -53,6 +60,7 @@ import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
+import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/link/routing.{InsideWorldMessage}
@@ -119,6 +127,14 @@ fn rows() -> List(Row) {
   let camp = CampRequest(start: 1)
   let press =
     CastAbility(client_cast_id: 3, bag_index: 1, target_unit_id: 9, press: 1)
+  let placed =
+    CastAbilityAtPoint(
+      client_cast_id: 3,
+      bag_index: 1,
+      x: 0x3FC00000,
+      y: 0xC0100000,
+      z: 0x40400000,
+    )
   let hold = AbilityHold(bag_index: 1, target_unit_id: 9, held: 1)
   let cancel =
     CancelCast(
@@ -143,6 +159,12 @@ fn rows() -> List(Row) {
       schematic_id: 1243,
       count: 1,
     )
+  let grid_finish =
+    TradeskillGridFinish(
+      client_cast_id: 7,
+      station_unit_id: 0x12346,
+      schematic_id: 272,
+    )
   let shortcut =
     CastObjectiveAbility(
       client_cast_id: 5,
@@ -166,6 +188,8 @@ fn rows() -> List(Row) {
   let resurrection =
     ChooseResurrection(unit_id: 9, choice: 1, caster_unit_id: 0)
   let innate = InnateIndexChosen(innate_index: 0)
+  let portal_answer =
+    InstanceSettingsChosen(unit_id: 9, difficulty: 0, prime_level: 0, flags: 0)
   let replay = ReplayLevelUp(level: 7)
   [
     row(
@@ -253,6 +277,12 @@ fn rows() -> List(Row) {
       why: "0x009A is the press of an ability",
     ),
     row(
+      message_id: 0x009B,
+      encoded: cast_ability_at_point.encode(placed),
+      expected: unit.Casting(unit.PressedAtPoint(placed)),
+      why: "0x009B is the press of an ability at a point on the ground",
+    ),
+    row(
       message_id: 0x04DB,
       encoded: ability_hold.encode(hold),
       expected: unit.Casting(unit.KeyHeld(hold)),
@@ -329,6 +359,12 @@ fn rows() -> List(Row) {
       why: "0x0852 is the press of Craft for a plain recipe at a station",
     ),
     row(
+      message_id: 0x0850,
+      encoded: tradeskill_grid_finish.encode(grid_finish),
+      expected: unit.GridFinishing(grid_finish),
+      why: "0x0850 is the finish of the grid craft held, at a station",
+    ),
+    row(
       message_id: 0x009D,
       encoded: cast_objective_ability.encode(shortcut),
       expected: unit.ShortcutPressed(shortcut),
@@ -399,6 +435,20 @@ fn rows() -> List(Row) {
       encoded: toggle_weapons.encode(ToggleWeapons(sheathe: 0)),
       expected: unit.ToggledWeapons(toggle: ToggleWeapons(sheathe: 0)),
       why: "0x0177 is the weapons toggle, bit 0 draws",
+    ),
+    row(
+      message_id: 0x0163,
+      encoded: instance_settings_chosen.encode(portal_answer),
+      expected: unit.PortalChosen(choice: portal_answer),
+      why: "0x0163 is Enter in the dialog of a dungeon's entrance",
+    ),
+    row(
+      message_id: 0x00D2,
+      encoded: instance_settings_closed.encode(InstanceSettingsClosed(
+        unit_id: 9,
+      )),
+      expected: unit.PortalDialogClosed,
+      why: "0x00D2 is the close of that dialog",
     ),
   ]
 }

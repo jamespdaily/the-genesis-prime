@@ -9,6 +9,7 @@
 ////   (`disconnect_reason.LostUserServer`), which the host tells when the unit is gone.
 
 import character/world_entry_support
+import genesis_prime/character/guild/guild
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
@@ -180,6 +181,8 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
   let rows = [
     #("the host, at the map's answer", support.watches(hosted), [
       #(connection_state.unit_watch, step.Unit(address)),
+      #(game_connection_support.groups_watch, step.Groups),
+      #(guild.service_watch, step.Guilds),
     ]),
     #(
       "the unit, at its start: its map, then the host that is its link",

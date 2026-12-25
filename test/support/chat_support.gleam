@@ -158,6 +158,7 @@ pub fn frames_of(effects: List(chat.Effect)) -> List(Frame) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -179,6 +180,7 @@ pub fn tells_of(
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -263,7 +265,8 @@ pub fn held(
 /// The record a link to the held item `item` carries, stated here from the client's reader and
 /// not taken from the server's code: the guid and the Item2 id, the random-stat word as message
 /// 0x111 carries it (`opcode.0x111.shared_item_random_stats`), and 0 or empty in every field the
-/// server has no value for.
+/// server has no value for. It holds for an item that is neither armor nor a weapon; those two
+/// are sent with other words (`genesis_prime/shared/item/sent_words`).
 pub fn item_record(item: store_data.HeldItem) -> ChatItemRecord {
   ChatItemRecord(
     item_guid: item.item_guid,

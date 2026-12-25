@@ -31,11 +31,11 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldItem}
 import gleam/list
-import gleam/option
 import gleam/set
 import gleam/string
 import shared/item/item_charge_support
 import support/character_tables
+import support/item_builder
 import support/message_support
 import support/quest_support
 import tools/owned_test
@@ -81,9 +81,9 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
     as "the empty log is three empty lists and the latest reset time"
   assert quest_log.told_reset(played.quests) == reset_time
     as "the log the connection keeps remembers the time the client was told"
-  // A character with quests is sent each in its list, in quest id order. Quest 2347's
-  // three objectives are collects of one each (objectives 2709 to 2711, items 4857 to
-  // 4859), counted from what the player holds at entry: one of item 4857, so the
+  // A character with quests is sent each in its list, in quest id order. Quest 3626's
+  // three objectives are collects of one each (objectives 4652 to 4654, items 6875, 6752
+  // and 6753), counted from what the player holds at entry: one of item 6875, so the
   // saved progress [5, 0, 3] is sent as [1, 0, 0] and the done mask keeps bit 0.
   let #(effects, _, _) =
     world_entry_support.entry_at_played(
@@ -91,24 +91,18 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
       character:,
       items: list.append(world_entry_support.novice_items(character:), [
         HeldItem(
-          item_guid: 4857,
-          item2_id: Item2Id(4857),
+          ..item_builder.held_item(),
+          item_guid: 6875,
+          item2_id: Item2Id(6875),
           location: 1,
           bag_index: 7,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: option.None,
-            refund: option.None,
-          ),
         ),
       ]),
       quests: [
         quest_support.completed(quest_id: quest_support.daily, at: reset_time),
         quest_support.active(
-          quest_id: quest_support.one_time,
+          quest_id: 3626,
           state: 1,
           placeholder: 0,
           tracked: True,
@@ -139,7 +133,7 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
       known: [QuestKnown(quest_id: 3204, state: 6)],
       active: [
         QuestActive(
-          quest_id: 2347,
+          quest_id: 3626,
           state: 1,
           placeholder_objective_id: 0,
           flags: 6,
@@ -159,7 +153,7 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
       ],
       reset_time:,
     )
-    as "the saved quests are sent as the saved rows give them, each in its list, but a collect objective's progress is the held count (item 4857 x1 for 2347's first objective)"
+    as "the saved quests are sent as the saved rows give them, each in its list, but a collect objective's progress is the held count (item 6875 x1 for 3626's first objective)"
 }
 
 pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
@@ -167,33 +161,27 @@ pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
   let tables = character_tables.shared()
   let character =
     world_entry_support.character(class: 2, faction: 166, level: 1)
-  // Quest 1854's objective 1959 is a type 4 for item 3993, count 3. The saved
-  // row says three were counted and the quest is Achieved, but the bag holds one
-  // (location 1), so the player has lost two since the save.
+  // Quest 3185's objective 4130 is a type 4 for item 6053, count 8. The saved
+  // row says eight were counted and the quest is Achieved, but the bag holds one
+  // (location 1), so the player has lost seven since the save.
   let items = [
     HeldItem(
-      item_guid: 3993,
-      item2_id: Item2Id(3993),
+      ..item_builder.held_item(),
+      item_guid: 6053,
+      item2_id: Item2Id(6053),
       location: 1,
       bag_index: 0,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: option.None,
-        refund: option.None,
-      ),
     ),
   ]
   let saved =
     quest_support.active(
-      quest_id: 1854,
+      quest_id: 3185,
       state: 2,
       placeholder: 0,
       tracked: False,
       done_mask: 1,
-      progress: [3],
+      progress: [8],
     )
   let #(effects, played, _) =
     world_entry_support.entry_at_played(
@@ -210,7 +198,7 @@ pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
       known: [],
       active: [
         QuestActive(
-          quest_id: 1854,
+          quest_id: 3185,
           state: 1,
           placeholder_objective_id: 0,
           flags: 0,
@@ -224,7 +212,7 @@ pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
     as "0x035F carries the held count (one), the done bit cleared and the quest Accepted, as the client's own accept check counts (0x140552550)"
   assert !list.contains(cast_support.ids(frames:), 0x0361)
     as "the whole log is one message, so no 0x361 follows at login"
-  assert quest_log.stored_state(log: played.quests, quest_id: 1854) == 1
+  assert quest_log.stored_state(log: played.quests, quest_id: 3185) == 1
     as "the log the connection keeps is the one sent"
 }
 
@@ -449,6 +437,7 @@ pub fn a_used_spawn_the_loaded_world_lacks_is_dropped_at_load_and_reported_test(
         ],
         spawns: spawn_id.LoadedSpawns(
           ids: set.from_list([SpawnId(5), SpawnId(7), SpawnId(placed)]),
+          beaconed: set.new(),
         ),
         unset:,
       )

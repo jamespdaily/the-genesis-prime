@@ -11,7 +11,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper.{SendWhisper}
-import genesis_prime/map/message.{Left, SeenBy, Summoned} as _
+import genesis_prime/map/message.{Left, SeenBy, Summoned} as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
 import genesis_prime/platform/step/step.{
@@ -47,7 +47,10 @@ fn said_to_the_map(
     case effect {
       OwnEffect(step.Tell(
         to: step.Map(..),
-        request: connection_exchange.AskGame(exchange.TellSay(unit:, said:)),
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.FromCharacter(map_message.Say(
+          from: unit,
+          said:,
+        )))),
       )) -> Ok(#(unit, said))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -485,12 +488,16 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             bind_point_id: 0,
             account_currencies: [],
             tradeskills: [],
+            current_craft: None,
             achievements: [],
+            path_missions: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
+            account_entitlements: [],
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -500,6 +507,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             ),
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
+            return_place: None,
           )),
         ),
       ),

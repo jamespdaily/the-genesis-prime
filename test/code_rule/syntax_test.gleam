@@ -38,6 +38,29 @@ pub fn an_import_goes_by_its_alias_or_its_last_segment_and_not_when_discarded_te
     ]
 }
 
+pub fn a_qualifier_names_the_module_of_the_import_that_goes_by_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let imports =
+    syntax.parse(
+      planted.file("src/planted.gleam", [
+        "import gleam/list", "import genesis_prime/map/message as map_message",
+        "import gleam/io as _",
+      ]),
+    ).imports
+    |> list.map(fn(definition) { definition.definition })
+  assert syntax.module_imported_as(imports:, qualifier: "list")
+    == Ok("gleam/list")
+    as "an import without an alias goes by its last segment"
+  assert syntax.module_imported_as(imports:, qualifier: "map_message")
+    == Ok("genesis_prime/map/message")
+    as "an import with an alias goes by the alias"
+  assert syntax.module_imported_as(imports:, qualifier: "message") == Error(Nil)
+    as "the last segment of an aliased import names nothing"
+  assert syntax.module_imported_as(imports:, qualifier: "io") == Error(Nil)
+    as "a module imported as `_` goes by no name"
+}
+
 pub fn a_function_binds_its_parameters_lets_closures_and_patterns_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
@@ -218,8 +241,13 @@ pub fn a_call_names_a_variable_or_a_function_of_a_variable_or_another_expression
       ),
       #(
         "m.n.f(1)",
+        syntax.CalledThroughField(variable: "m", field: "n", label: "f"),
+        "a field of a field names the variable, the field and the label",
+      ),
+      #(
+        "m.n.o.f(1)",
         syntax.CalledOtherwise,
-        "a field of a field is no variable's function",
+        "a field of a field of a field is no variable's function",
       ),
       #("f(1)(2)", syntax.CalledOtherwise, "a call's result called again"),
       #(

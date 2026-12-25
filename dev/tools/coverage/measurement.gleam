@@ -4,9 +4,9 @@ import genesis_prime/data/table/loader/store
 import gleam/bool
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
-import tools/coverage/engine.{type EngineDeclaration}
+import tools/coverage/engine.{type EngineDeclaration, type Unreachable}
 import tools/coverage/starting_ability.{type MissingRow}
 import tools/coverage/type_count
 
@@ -64,6 +64,9 @@ pub type Measurement {
     /// The rows the starting abilities' trees name that the tables lack: the
     /// starting abilities' column is then empty and the measure fails.
     missing_rows: List(MissingRow),
+    /// The rows of the engine's table the client never reaches, left out of `rows` and
+    /// of every type's count.
+    unreachable: Option(Unreachable),
   )
   /// The engine's types are not recorded; `needed` says what must be.
   Unmeasured(engine: EngineDeclaration, needed: String)
@@ -116,7 +119,12 @@ pub fn measure(
     engine.CasesNotRecorded(needed:, ..) -> Unmeasured(engine:, needed:)
   }
   case measured {
-    Measured(..) -> Measured(..measured, missing_rows:)
+    Measured(..) ->
+      Measured(
+        ..measured,
+        missing_rows:,
+        unreachable: engine.unreachable_rows(tables),
+      )
     Unmeasured(..) -> measured
   }
 }
@@ -153,15 +161,8 @@ fn from_values_reading(
 ) -> Measurement {
   case engine.source {
     engine.CasesNotRecorded(needed:, ..) -> Unmeasured(engine:, needed:)
-    engine.TableColumns(..) ->
-      measured(
-        engine:,
-        values:,
-        starting:,
-        zero: type_count.EmptySlot,
-        unread:,
-        unread_starting:,
-      )
+    engine.TableColumns(zero:, ..) ->
+      measured(engine:, values:, starting:, zero:, unread:, unread_starting:)
     engine.Cases(..) ->
       measured(
         engine:,
@@ -239,6 +240,7 @@ fn measured(
     ]),
     conflicts:,
     missing_rows: [],
+    unreachable: None,
   )
 }
 

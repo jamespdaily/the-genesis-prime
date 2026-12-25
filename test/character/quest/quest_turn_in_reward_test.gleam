@@ -10,7 +10,7 @@
 ////   tradeskill; a type 5 row is not refused (the server's choice, `quest_turn_in`'s own rule).
 ////   The tradeskill rewards themselves are tested in `quest_tradeskill_reward_rule_test`.
 //// - The lines a turn-in leaves out are the server's own text, one per kind, in the order
-////   reputation, currency, rotation, tradeskill, contract, each saying the server does not
+////   reputation, currency, rotation, tradeskill, each saying the server does not
 ////   give that reward.
 //// - Quest 10520 is the quest Dorian Walker receives: no Quest2Reward row, difficulty 6
 ////   whose cashRewardMultiplier is 0, so it pays no credits of its own; its rows are
@@ -19,7 +19,7 @@
 import character/quest/quest_turn_in_support as support
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
-import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/id.{Item2Id, Quest2Id, Quest2RewardId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
@@ -27,6 +27,7 @@ import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{HeldTradeskill, NewStack, Placed}
 import gleam/list
 import gleam/option
+import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
@@ -295,13 +296,7 @@ pub fn item_rewards_of_one_item_add_together_and_place_in_order_of_first_appeara
           location: 1,
           bag_index: 0,
           stack_count: 5,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: option.None,
-            refund: option.None,
-          ),
+          words: store.plain_words,
         ),
       ]),
       Placed(Item2Id(179), grow: [], make: [
@@ -309,13 +304,7 @@ pub fn item_rewards_of_one_item_add_together_and_place_in_order_of_first_appeara
           location: 1,
           bag_index: 1,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: option.None,
-            refund: option.None,
-          ),
+          words: store.plain_words,
         ),
       ]),
     ]
@@ -412,15 +401,6 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
       "quest 10520 has a reward of type 6, which the client's tables do not name for the server; the turn-in goes on without it",
     ]
     as "one line for each kind in the order currency, rotation, tradeskill, and the unknown type last, whatever the order of the rows"
-  use tables <- support.with_changes(changes: [
-    #("Quest2", quest_id, [#("flags", Integer(0x80000))]),
-  ])
-  let assert quest_turn_in.Asks(effects:, logged:, ..) =
-    support.taken(scene: support.scene(quest_id:), tables:)
-    as "a contract quest is turned in"
-  assert effects == [Log(level: LogWarning, text: said("a contract reward"))]
-    as "Quest2 flag 0x80000 is a contract, whose reward is left out"
-  assert set.to_list(logged) == ["contract reward"]
 }
 
 /// Item2 12078 holds flags 0x4000, a deprecated item; Item2 179 is an ordinary item the other
@@ -536,4 +516,48 @@ pub fn all_stand_in_choices_offer_none_test() -> Nil {
     as "a client that names one of the deprecated choices gets the fixed rows and nothing for the choice"
   assert completes(option.Some(2)) == [plain]
     as "likewise the second deprecated choice"
+}
+
+pub fn a_reward_row_with_no_quest_row_is_never_reached_by_a_turn_in_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The client attaches a Quest2Reward row to the quest object of its quest2Id and skips a
+  // row whose quest2Id has no quest object, with no error (`0x1405a7c90.rewards`). The row
+  // here is a fixed type 4 row that refuses quest 10520's turn-in when filed under it
+  // (above), filed under a quest id no Quest2 row has.
+  let orphan_quest = 4_000_000
+  let plain = fixture_tables.shared()
+  let assert quest_turn_in.Asks(turn_in: without, ..) =
+    support.taken(scene: support.scene(quest_id:), tables: plain)
+    as "quest 10520 passes every check on the fixture's own tables"
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "Quest2Reward",
+      copy_of: 2471,
+      id: first_added_id,
+      with: [
+        #("quest2Id", Integer(orphan_quest)),
+        #("quest2RewardTypeId", Integer(4)),
+        #("objectId", Integer(1)),
+        #("objectAmount", Integer(1)),
+        #("flags", Integer(0)),
+      ],
+    )
+    as "the fixture takes a reward row filed under a quest id no Quest2 row has"
+  use tables <- fixture_tables.on_rows(rows:, reaching: [])
+  assert quest2.get(tables:, id: Quest2Id(orphan_quest)) == Error(Nil)
+    as "no Quest2 row has the orphan's quest id"
+  assert result.is_ok(quest2_reward.get(
+    tables:,
+    id: Quest2RewardId(first_added_id),
+  ))
+    as "the row is in the table"
+  assert support.reward_rows_of(tables:, quest_id:)
+    == support.reward_rows_of(tables: plain, quest_id:)
+    as "quest 10520's own reward rows are the same with the orphan row in the table"
+  let assert quest_turn_in.Asks(turn_in: with, ..) =
+    support.taken(scene: support.scene(quest_id:), tables:)
+    as "the orphan's refusing reward is not reached: quest 10520 is taken"
+  assert with == without
+    as "the turn-in of quest 10520 asks the store the same with the orphan row in the table"
 }

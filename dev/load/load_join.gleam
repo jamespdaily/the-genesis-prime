@@ -5,6 +5,7 @@
 //// player's rules in between. The server's own units are what `load_moves` and `load_wait`
 //// measure, through the real protocol.
 
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{ClassId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
@@ -24,6 +25,7 @@ import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{
   type UnitStart, ArrivesFromPlay, Identity, UnitStart,
 }
+import gleam/dict
 import gleam/option.{None}
 import gleam/result
 import gleam/set
@@ -49,11 +51,16 @@ pub fn start(
     moving: False,
     hidden: set.new(),
     bind_held: False,
-    house_item: False,
-    bars: Bars(held_tiers: [], held_amps: [], bar: []),
+    bars: Bars(
+      held_tiers: [],
+      held_amps: [],
+      bar: [],
+      open_sets: limited_action_set.open_sets_of(opened: []),
+    ),
     quests: Quests(view: quest_view, held_buttons: set.new()),
     items: [],
     schematics: set.new(),
+    tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
     gear: gear.of_items(tables:, items: [], level: 1),
     path: 0,
@@ -65,6 +72,8 @@ pub fn start(
       gear: 0,
       path: 0,
       title: 0,
+      guild: 0,
+      tradeskills: 0,
     ),
     move_seq: 0,
     report_seq: 0,

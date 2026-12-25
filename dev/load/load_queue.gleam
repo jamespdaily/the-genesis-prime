@@ -243,6 +243,19 @@ pub type Finder {
   Finder(kind: String, find: fn() -> List(Pid))
 }
 
+/// The finder of the process registered as `name`, none while it is not running.
+pub fn registered(
+  kind kind: String,
+  name name: process.Name(message),
+) -> Finder {
+  Finder(kind:, find: fn() {
+    case process.named(name) {
+      Ok(pid) -> [pid]
+      Error(Nil) -> []
+    }
+  })
+}
+
 /// What the sampler read of one mailbox: the hash of each message in the order it waits, or
 /// that the queue was over `read_cap` and was not read.
 pub type Read {
@@ -488,6 +501,18 @@ pub fn mailbox_lines(mailboxes mailboxes: Mailboxes) -> List(String) {
 
 /// A running sampler of one `start_mailboxes`, the process that takes the samples.
 pub type Sampler
+
+/// (ms, messages waiting) of each sample, the queues of its mailboxes summed.
+pub fn queued_series(mailboxes mailboxes: Mailboxes) -> List(#(Int, Int)) {
+  list.map(mailboxes.samples, fn(sample) {
+    #(
+      sample.at_ms,
+      list.fold(sample.mailboxes, 0, fn(queued, mailbox) {
+        queued + mailbox.queued
+      }),
+    )
+  })
+}
 
 /// How often the sampler reads the mailboxes, in milliseconds.
 const sample_every_ms = 10

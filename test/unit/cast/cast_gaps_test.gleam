@@ -10,7 +10,6 @@ import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/press as cast_press
-import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/spell/strike
@@ -73,6 +72,24 @@ fn limits() -> List(Limit) {
     Limit(
       cast_press.gaps(),
       "Casting",
+      ["placed on the ground", "(0, 0, 0)"],
+      "a press placed at the origin is judged by range, which the client does not do",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
+      ["placed on the ground", "primary target"],
+      "a placed cast is on the caster, a guess",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
+      ["placed on the ground", "counts the caster as standing at its centre"],
+      "a placed heal area counts the caster at its centre",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
       ["prerequisite type the server does not read"],
       "a prerequisite type the server does not read refuses a press",
     ),
@@ -109,14 +126,35 @@ fn limits() -> List(Limit) {
     Limit(
       activate.gaps(),
       "Casting",
-      ["strikes no unit", "refused"],
+      ["strikes no unit", "Fluff or Scale", "refused"],
       "an activate cast strikes no unit, so a spell with a strike effect is refused",
     ),
     Limit(
       activate.gaps(),
       "Casting",
-      ["Heal", "RavelSignal", "DespawnUnit", "UnitStateSet", "drops"],
+      ["releases the object at the go", "shows for no time", "31873", "5891"],
+      "a counted use ends the look of a quest object at the go",
+    ),
+    Limit(
+      activate.gaps(),
+      "Casting",
+      ["carries no life of the creature", "comes into sight", "stack group"],
+      "a used unit's look is not shown to a player who comes into sight of it later, and other casters' casts on it do not count to a shared stack cap",
+    ),
+    Limit(
+      activate.gaps(),
+      "Casting",
+      ["Heal", "RavelSignal", "UnitStateSet", "drops"],
       "an activate cast drops the target and area effects it cannot apply",
+    ),
+    Limit(
+      activate.gaps(),
+      "Casting",
+      [
+        "DespawnUnit", "removal", "static object", "leaves out",
+        "no use of a creature", "plan is refused",
+      ],
+      "an activate cast reads a despawn row as the used unit's removal and leaves out a row with a dataBits column or a prerequisite and a row of an item's spell with no Activate row, reads none of a spell whose plan is refused, and removes no static object",
     ),
     Limit(
       activate.gaps(),
@@ -135,12 +173,6 @@ fn limits() -> List(Limit) {
       "Casting",
       ["0x6c", "0x148"],
       "the creature words that make the client pick no spell are not read",
-    ),
-    Limit(
-      cast_proc.gaps(),
-      "Casting",
-      ["critical heal"],
-      "no heal is a critical heal",
     ),
     Limit(
       cast.gaps(),

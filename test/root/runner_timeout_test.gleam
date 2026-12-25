@@ -14,6 +14,7 @@ import root/serving_node
 import simplifile
 import support/recording_support
 import tools/owned_test
+import unitest
 
 type Entry {
   Entry(
@@ -48,6 +49,7 @@ fn function_line(source: String, name: String) -> Int {
 
 pub fn a_planted_hung_test_is_ended_at_the_limit_and_named_in_the_report_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use folder <- recording_support.in_folder
   let report = folder <> "/report.json"
   let node =

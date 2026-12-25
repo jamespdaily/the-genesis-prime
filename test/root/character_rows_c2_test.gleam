@@ -65,7 +65,7 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId, LogError, TimerId}
 import genesis_prime/platform/store/store.{
-  AccountId, ForItems, HeldItem, ItemMove, ItemWords, MoveItems,
+  AccountId, ForItems, ItemMove, MoveItems,
 }
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
@@ -112,7 +112,9 @@ import support/fixture_tables
 import support/game_connection_support
 import support/place_support
 import support/planted_table
+import support/player_state_support
 import support/quest_support
+import support/shown_creature_support
 import support/unit_support
 import support/vendor_support
 import support/worn_item_support
@@ -386,14 +388,6 @@ pub fn inventory_rows_2_test() -> Nil {
       bag_index: 11,
     )
   let items = list.append(entry.items, [gadget])
-  let words =
-    ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    )
   let selling =
     character_ask.Selling(
       sale: vendor_sale.Sale(
@@ -427,7 +421,7 @@ pub fn inventory_rows_2_test() -> Nil {
         outcome: character_ask.Answered(
           answer: ForItems(
             answer: store.Sold(amount: 112, words: [
-              store.SoldWord(item_guid: 60, words:),
+              store.SoldWord(item_guid: 60, words: store.plain_words),
             ]),
           ),
         ),
@@ -491,6 +485,7 @@ pub fn departures_rows_1_test() -> Nil {
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )
@@ -644,20 +639,20 @@ pub fn inventory_rows_3_test() -> Nil {
     as "a player at full health, 736, is cut to the new maximum 586"
   assert list.contains(
     chest_told,
-    unit_out.TellMap(unit_tell.broadcast(
+    unit_tell.broadcast(
       entered: unit,
       news: unit_news.Health(health: 586, dead: False),
-    )),
+    ),
   )
     as "each viewer is told the capped health"
   assert list.contains(
     chest_told,
-    unit_out.TellMap(unit_tell.broadcast(
+    unit_tell.broadcast(
       entered: unit,
       news: unit_news.LookChanged(item_visuals: [
         game_connection_support.look(slot: 1, display: 0),
       ]),
-    )),
+    ),
   )
     as "and the look"
   // The boots (worn slot 4) are deleted: the same gear frames, the boots' slot emptied.
@@ -878,19 +873,11 @@ pub fn inventory_rows_5_test() -> Nil {
     as "the gear after both moves: the chest's 150 and the boots' 90 off the 600, and their 62.5 and 37.5 off the armor 250"
   // A split of a stack of 10 of Item2 1039 in bag slot 1, 3 of it to slot 2.
   let stack =
-    HeldItem(
-      item_guid: 20,
-      item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 1039)),
-      location: 1,
-      bag_index: 1,
-      stack_count: 10,
-      words: ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+    vendor_support.in_bag(
+      guid: 20,
+      item2_id: fixture_tables.root(table: "Item2", id: 1039),
+      index: 1,
+      count: 10,
     )
   let #(held, _, _) = an_engineer_with_unit_on(tables:)
   let held = State(..held, items: list.append(held.items, [stack]))
@@ -1204,7 +1191,8 @@ fn used_creature(
       }),
       list.filter_map(outs, fn(out) {
         case out {
-          ToUnit(unit_message.Release(unit_id:, ..)) -> Ok(unit_id)
+          ToUnit(unit_message.TellMap(told: map_message.Released(unit_id:), ..)) ->
+            Ok(unit_id)
           _ -> Error(Nil)
         }
       }),
@@ -1435,7 +1423,10 @@ pub fn objective_rows_2_test() -> Nil {
     ])
   assert list.last(outs)
     == Ok(
-      ToUnit(unit_message.Release(from: entered.character.address, unit_id: 40)),
+      ToUnit(unit_message.TellMap(
+        from: entered.character.address,
+        told: map_message.Released(unit_id: 40),
+      )),
     )
     as "the use that sets a checklist bit releases the unit after its 0x361: the release is the last out"
 }
@@ -1550,19 +1541,11 @@ pub fn objective_rows_3_test() -> Nil {
 /// A held stack of Item2 14838 (quest 1854's objective 1959 once its data is changed to it,
 /// type 4, count 3), the guid differing between the stacks.
 fn stack_of_14838(slot slot: Int, count count: Int) -> store.HeldItem {
-  HeldItem(
-    item_guid: 3_993_000 + slot,
-    item2_id: Item2Id(14_838),
-    location: 1,
-    bag_index: slot,
-    stack_count: count,
-    words: ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
+  vendor_support.in_bag(
+    guid: 3_993_000 + slot,
+    item2_id: 14_838,
+    index: slot,
+    count:,
   )
 }
 
@@ -1755,6 +1738,7 @@ pub fn objective_rows_4_test() -> Nil {
           kind: vendor_purchase.Bought,
           unit_id: 7,
           item2_id: Item2Id(14_838),
+          reuse_item_guid: None,
           items_bought: 1,
           cost: 33,
           currency_type_id: 1,
@@ -1847,6 +1831,7 @@ fn moved_to_x(
         from:,
         facts: shown.facts(
           picture: dict.new(),
+          addresses: dict.new(),
           life: player_life_support.alive(),
           control: facts_support.free(),
           place: place_support.at(
@@ -2009,6 +1994,7 @@ pub fn objective_rows_6_test() -> Nil {
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )
@@ -2503,5 +2489,80 @@ pub fn objective_rows_1_test() -> Nil {
   list.each(rows, fn(row) {
     let #(name, events, expected) = row
     assert used(events) == expected as name
+  })
+}
+
+/// What the unit tells the map of the removal of unit 40 at the go of its activation, when the
+/// player's picture holds `picture`.
+fn told_of_the_used_units_removal(
+  picture picture: shown.Picture,
+) -> List(unit_out.Out) {
+  let entered = unit_state.State(..unit_take_support.entered(), shown: picture)
+  let #(_, outs) =
+    casting.cast_effects(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      effects: [
+        cast_state.UsedUnitDespawns(
+          unit_id: 40,
+          went_at_ms: 1500,
+          delay_ms: 900,
+        ),
+      ],
+    )
+  let removal =
+    unit_tell.creature(
+      entered:,
+      unit_id: 40,
+      life: 4,
+      payload: map_message.Despawn(delay_ms: 900, went_at_ms: 1500),
+    )
+  list.filter(outs, fn(out) { out == removal })
+}
+
+/// The removal a go tells for the unit it used reaches only a live creature the player's
+/// picture holds: a creature that died or left the picture since the press is told nothing,
+/// and the unit's tell carries the creature's life, delay and the go's time.
+pub fn an_activation_of_a_unit_that_left_the_picture_or_died_at_the_press_tells_no_despawn_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let alive = dict.from_list([#(40, the_survivor(alive: True))])
+  let died = shown.with_alive(picture: alive, unit_id: 40, alive: False)
+  let rows = [
+    #(
+      "a creature the picture shows alive is told to despawn once",
+      told_of_the_used_units_removal(picture: alive),
+      1,
+    ),
+    #(
+      "a creature that died since the press is told nothing",
+      told_of_the_used_units_removal(picture: died),
+      0,
+    ),
+    #(
+      "a creature that left the picture is told nothing",
+      told_of_the_used_units_removal(picture: dict.new()),
+      0,
+    ),
+    #(
+      "a static object is told nothing, since the map holds no pending state for it",
+      told_of_the_used_units_removal(
+        picture: dict.from_list([#(40, shown_creature_support.an_object())]),
+      ),
+      0,
+    ),
+    #(
+      "another player is told nothing",
+      told_of_the_used_units_removal(
+        picture: dict.from_list([
+          #(40, shown.ShownPlayer(state: player_state_support.a_player())),
+        ]),
+      ),
+      0,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, told, expected) = row
+    assert list.length(told) == expected as name
   })
 }

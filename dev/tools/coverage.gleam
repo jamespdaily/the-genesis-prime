@@ -52,6 +52,9 @@
 //// is played when the item is used and, for the rest, the reason with the row's id left
 //// out, apart from the proxy items (Item2.flags 0x4000), which the client never sends a use for, and the spells the passed-in value (parameter type 18) opened to the plan.
 ////
+//// It then counts the account inventory's takes (tools/coverage/account_item): the AccountItem
+//// rows that give an item or a currency and, for the rest, why a take is refused.
+////
 //// It then counts the collect objectives of the quests by where their item comes from
 //// (tools/coverage/collect_class): the creatures a row links and the reward panes the server
 //// gives the item for, and, apart, the objectives whose item has no Item2 row, a harvest node,
@@ -101,6 +104,7 @@ import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/virtual_pane
+import genesis_prime/data/client_folder
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
@@ -145,6 +149,7 @@ import gleam/set.{type Set}
 import gleam/string
 import pog
 import simplifile
+import tools/coverage/account_item
 import tools/coverage/checklist
 import tools/coverage/collect_class
 import tools/coverage/creature_set_reach
@@ -231,6 +236,8 @@ pub fn main() -> Nil {
       io.println("")
       io.println(item_use.render(report: item_use.measure(tables:)))
       io.println("")
+      io.println(account_item.report(tables:))
+      io.println("")
       io.println(collect_class.render(report: collect_class.measure(tables:)))
       io.println("")
       io.println(collect_placement)
@@ -303,7 +310,7 @@ type LaterAbility {
 /// The class abilities above level 1 no plan is built for: how many, how many for each
 /// class, and each with its class, level, Spell4 and why, so the difference between the abilities
 /// a character is granted and the ones it can cast is read here.
-fn later_abilities_report(tables tables: store.Tables) -> String {
+pub fn later_abilities_report(tables tables: store.Tables) -> String {
   case spell_plan.unplanned(tables:, area_checked: spell_area.checker) {
     Error(error) ->
       "Later abilities, not planned: not listed, "
@@ -365,7 +372,7 @@ type LeftOutTier {
 /// with the tier a held one plays (genesis_prime/shared/spell/held_tier), so what a player who buys it
 /// gets is read here. A line counts the Spell4Effects rows only the tier plans reach and how
 /// many of them the plan reads.
-fn tier_abilities_report(tables tables: store.Tables) -> String {
+pub fn tier_abilities_report(tables tables: store.Tables) -> String {
   let tiers = spell_tier.tiers(tables)
   let tier_plans = spell_plan.tier_plans(tables)
   let left_out = spell_plan.unplanned_tiers(tables)
@@ -915,7 +922,7 @@ pub fn giver_record(
   use context <- result.map(
     retail_giver_import.read_context(
       tables:,
-      language_file: table_folder.language_path(),
+      language_file: client_folder.language_path(),
       folder: table_folder.terrain_path(),
     )
     |> result.map_error(fn(failure) { ContextUnreadable(failure.reason) }),
@@ -1052,7 +1059,7 @@ fn spawn_coverage_kinds(
     objective_set.named_creatures(checked: objectives, tables:, stored: rows)
   case
     creature_names.read(
-      file: table_folder.language_path(),
+      file: client_folder.language_path(),
       tables:,
       named:,
       spawn_rows: rows,

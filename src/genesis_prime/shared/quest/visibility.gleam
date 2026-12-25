@@ -5,7 +5,7 @@
 //// ```
 //// world_entry (the Join)      ─▶ hidden_at_entry(world's prerequisites, character, place, quests)
 //// the end of each step        ─▶ hidden(world's prerequisites, the cast rule's subject)
-//// hidden changed since the last step ─▶ TellVisibilityChanged ─▶ the map's VisibilityChanged
+//// hidden changed since the last step ─▶ VisibilityChanged told to the map ─▶ the map's VisibilityChanged
 //// ```
 ////
 //// - **What hides a unit** is a verdict of `Fails` for the prerequisite named by
@@ -65,6 +65,7 @@ pub fn hidden_at_entry(
   place place: Place,
   quests quests: QuestView,
   health health: Option(prerequisite.Vital),
+  open_sets open_sets: List(Int),
 ) -> Set(PrerequisiteId) {
   let player =
     prerequisite.player_of(
@@ -77,6 +78,7 @@ pub fn hidden_at_entry(
       zone: start_place.world_zone_id(place),
       level: character.level,
       true_level: character.level,
+      open_sets:,
     )
   let subject =
     prerequisite.entering_subject(

@@ -20,7 +20,6 @@
 
 import bots/game_client
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
@@ -42,7 +41,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/unit/exchange.{type Request, TellMoved}
+import genesis_prime/unit/exchange.{type Request, TellMap}
 import gleam/list
 import gleam/option.{Some}
 import shared/player/departures_support
@@ -117,23 +116,7 @@ fn exile_before_the_combat_projector() -> game_connection.State {
 fn pressed(
   state state: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request), List(#(Int, TimerId))) {
-  let assert Ok(body) =
-    cast_activate.encode(CastActivate(
-      client_cast_id: departures_support.clients_cast_id,
-      target_unit_id: departures_support.terminal_unit,
-    ))
-    as "the message fits"
-  let #(state, started) =
-    connection_support.at(
-      state:,
-      ms: 0,
-      event: OwnEvent(
-        step.Read(connection_support.world_message(
-          message_id: cast_activate.message_id,
-          body:,
-        )),
-      ),
-    )
+  let #(state, started) = departures_support.press_at(state:, ms: 0)
   #(state, started, connection_support.cast_timers(steps: [started], ms: 0))
 }
 
@@ -317,16 +300,22 @@ pub fn the_combat_projector_moves_the_player_to_warfare_woods_at_the_casts_end_t
   assert told_the_map(steps:)
     == [
       connection_support.map_tell(
-        connection_exchange.AskGame(exchange.TellReleased(
-          unit_id: departures_support.terminal_unit,
-        )),
+        connection_exchange.AskGame(
+          exchange.TellMap(
+            told: map_message.FromCharacter(map_message.Released(
+              unit_id: departures_support.terminal_unit,
+            )),
+          ),
+        ),
       ),
       connection_support.map_tell(
-        AskGame(TellMoved(
-          unit: connection_support.own_address(),
-          place: warfare_woods(),
-          seq: 1,
-        )),
+        AskGame(
+          TellMap(told: map_message.Moved(
+            unit: connection_support.own_address(),
+            place: warfare_woods(),
+            seq: 1,
+          )),
+        ),
       ),
     ]
     as "the use credits a type 12 objective, so the map is told to release the projector (a static object it leaves in place), then the landing with the move's number"
@@ -577,10 +566,12 @@ pub fn a_move_before_the_clients_terrain_is_ready_still_tells_the_map_ready_test
   use <- owned_test.run(60_000)
   let expected = [
     connection_support.map_tell(
-      connection_exchange.AskGame(exchange.TellReady(
-        unit: connection_support.own_address(),
-        seq: 1,
-      )),
+      connection_exchange.AskGame(
+        exchange.TellMap(told: map_message.Ready(
+          unit: connection_support.own_address(),
+          seq: 1,
+        )),
+      ),
     ),
   ]
   // The go runs before the stay's first 0xF2, which then arrives while the placement

@@ -39,7 +39,7 @@ pub type Input {
 }
 
 /// A timer of the unit, by the family that owns its id (`cast_state.owns`, `strike.owns`,
-/// `class_resource.owns`, `player_life.owns`, `departures.owns`), decoded once where the timer
+/// `class_resource.owns`, `player_life.owns`, `departures.owns`, `player_control.owns`), decoded once where the timer
 /// is taken.
 pub type Timer {
   CastTimer(timer: TimerId)
@@ -47,4 +47,5 @@ pub type Timer {
   ResourceTimer(timer: TimerId)
   RegenerationTimer(timer: TimerId)
   DeparturesTimer
+  ControlTimer(timer: TimerId)
 }

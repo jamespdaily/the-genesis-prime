@@ -575,6 +575,7 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
       OwnEffect(CancelTimer(TimerId(17))),
       OwnEffect(CancelTimer(TimerId(21))),
       OwnEffect(CancelTimer(TimerId(18))),
+      OwnEffect(CancelTimer(TimerId(23))),
     ]
     as "the save timer is cancelled with the claim's wait, so no save fires while the claim is out; a firing already queued is dropped by the shell; the save retry's timer is not a stay timer, so the character's rule cancels it (a periodic wait) or keeps it (an end's wait), and none runs here"
   let #(state, taken) =
@@ -582,11 +583,12 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
   let #(state, taken) = game_connection_support.claimed(state:, taken:)
   assert support.effects_of(taken)
     == [
+      OwnEffect(StartTimer(TimerId(23), 60_000)),
       OwnEffect(StartTimer(TimerId(2), 60_000)),
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
       OwnEffect(StartTimer(TimerId(18), 12_800_000)),
     ]
-    as "the claim answered, the player is in the world and the save timer, the reset timer (Friday 2025-04-25 10:00 UTC, 48,800,000 ms after) and the daily login timer run again"
+    as "the claim answered, the player is in the world and the who list's resend timer, the save timer, the reset timer (Friday 2025-04-25 10:00 UTC, 48,800,000 ms after) and the daily login timer run again"
   let state =
     game_connection_support.moved_to(state: state, x: 4.5, y: 5.5, z: 6.5)
   let #(_, taken) =

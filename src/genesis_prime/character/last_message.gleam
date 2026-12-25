@@ -25,9 +25,11 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
+    | message.AccountItemGiven(..)
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested
+    | message.RewardTrackClaimRequested(..)
     | message.ChallengeChosen(..)
     | message.GenericUnlockRequested(..)
     | message.ItemSalvageRequested(..)
@@ -42,8 +44,10 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Learn(..)
     | message.Bind(..)
     | message.Recall(..)
+    | message.LeavePlot(..)
     | message.RapidTransport(..)
     | message.Craft(..)
+    | message.GridFinish(..)
     | message.Timer(..)
     | message.Completing(..)
     | message.Drawn(..)
@@ -66,11 +70,23 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Emoted(..)
     | message.FlightPurchased(..)
     | message.Friended(..)
-    | message.Mailed(..)
     | message.MailEntered(..)
+    | message.GroupEntered(..)
+    | message.GroupAsked(..)
+    | message.GroupTold(..)
+    | message.GroupDelivered(..)
+    | message.GuildEntered(..)
+    | message.GuildAsked(..)
+    | message.GuildDelivered(..)
+    | message.GuildTold(..)
+    | message.GuildInviteAnswered(..)
+    | message.TradeDelivered(..)
     | message.ReportAsked(..)
     | message.KeysAsked(..)
-    | message.Presence(..) -> Error(Nil)
+    | message.Presence(..)
+    | message.WhoEntered
+    | message.WhoAsked(..)
+    | message.WhoFound(..) -> Error(Nil)
   }
 }
 
@@ -93,9 +109,11 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
+    | message.AccountItemGiven(..)
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested
+    | message.RewardTrackClaimRequested(..)
     | message.ChallengeChosen(..)
     | message.GenericUnlockRequested(..)
     | message.ItemSalvageRequested(..)
@@ -110,8 +128,10 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Learn(..)
     | message.Bind(..)
     | message.Recall(..)
+    | message.LeavePlot(..)
     | message.RapidTransport(..)
     | message.Craft(..)
+    | message.GridFinish(..)
     | message.Timer(..)
     | message.Completing(..)
     | message.Drawn(..)
@@ -134,10 +154,22 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Emoted(..)
     | message.FlightPurchased(..)
     | message.Friended(..)
-    | message.Mailed(..)
     | message.MailEntered(..)
+    | message.GroupEntered(..)
+    | message.GroupAsked(..)
+    | message.GroupTold(..)
+    | message.GroupDelivered(..)
+    | message.GuildEntered(..)
+    | message.GuildAsked(..)
+    | message.GuildDelivered(..)
+    | message.GuildTold(..)
+    | message.GuildInviteAnswered(..)
+    | message.TradeDelivered(..)
     | message.ReportAsked(..)
     | message.KeysAsked(..)
-    | message.Presence(..) -> Error(Nil)
+    | message.Presence(..)
+    | message.WhoEntered
+    | message.WhoAsked(..)
+    | message.WhoFound(..) -> Error(Nil)
   }
 }

@@ -492,6 +492,40 @@ fn record_block(parsed: Parsed) -> Result(#(BitArray, BitArray), FileError) {
   #(records, string_data)
 }
 
+/// The id lookup of a parsed file: for each id from 0, the index of its record.
+fn lookup_block(parsed: Parsed) -> Result(BitArray, FileError) {
+  slice(
+    body: parsed.body,
+    at: parsed.header.lookup_offset,
+    length: 4 * parsed.header.lookup_count,
+    part: Lookup,
+  )
+}
+
+/// Each id the lookup names a record for, in id order, with the index of that
+/// record: its place in the file, by which the client walks a table
+/// (`0x1407c11b0`). It checks neither the schema nor the records, so it is for a
+/// file `read` accepts.
+pub fn places(bytes: BitArray) -> Result(List(#(Int, Int)), FileError) {
+  use parsed <- result.try(parse(bytes))
+  use lookup <- result.map(lookup_block(parsed))
+  named_places(lookup:, id: 0, named: [])
+}
+
+fn named_places(
+  lookup lookup: BitArray,
+  id id: Int,
+  named named: List(#(Int, Int)),
+) -> List(#(Int, Int)) {
+  case lookup {
+    <<entry:size(32)-little, rest:bits>> if entry == no_row ->
+      named_places(lookup: rest, id: id + 1, named:)
+    <<entry:size(32)-little, rest:bits>> ->
+      named_places(lookup: rest, id: id + 1, named: [#(id, entry), ..named])
+    _ -> list.reverse(named)
+  }
+}
+
 /// A file's header and the bytes of its records, `record_size` bytes each and
 /// `record_count` of them, one after another in the order of the file, not of
 /// the lookup.
@@ -522,12 +556,7 @@ pub fn read(
   let header = parsed.header
   let records_size = header.record_count * header.record_size
   use #(records, string_data) <- result.try(record_block(parsed))
-  use lookup <- result.try(slice(
-    body: parsed.body,
-    at: header.lookup_offset,
-    length: 4 * header.lookup_count,
-    part: Lookup,
-  ))
+  use lookup <- result.try(lookup_block(parsed))
   let reader =
     Reader(
       records:,

@@ -18,6 +18,7 @@ import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/unit/copy.{type Bars, type Quests, type Revisions}
+import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -78,10 +79,6 @@ pub type UnitStart {
     /// frame's button (`lua.RecallFrame.RefreshDefaultCommand`); a bind in the stay reaches the
     /// unit as `BindHeld`.
     bind_held: Bool,
-    /// Whether the character owns a residence, so its ability bag holds the House item that the
-    /// unit's casts read for the recall bar's House press (`ability_book.bag`); the bag is sent at
-    /// each join, so a residence settled in play reaches the unit at the next join.
-    house_item: Bool,
     /// The character's values the unit reads, at the revisions the character holds: a copy the
     /// character sent an earlier unit leaves no barrier waiting. The unit starts with none
     /// unconfirmed (genesis_prime/unit/player/copies `entering`).
@@ -96,6 +93,9 @@ pub type UnitStart {
     /// The character's path (0 to 3) as the store holds it at the start: the unit's own copy of it
     /// follows a change in the path window (`PathKind`).
     path: Int,
+    /// The tier of each active tradeskill by tradeskill id as the character holds them at the
+    /// start: the unit's own copy of them follows each tradeskills copy.
+    tradeskill_tiers: Dict(Int, Int),
     revisions: Revisions,
     /// The counters of the connection's life the unit goes on from: the move sequence
     /// number, the number of its last report, the movement kinds already logged as not

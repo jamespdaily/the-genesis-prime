@@ -11,6 +11,7 @@ import gleam/string
 import root/ask_support
 import simplifile
 import support/already_there
+import support/database_support
 import support/driven_time
 import support/event_wait
 import support/fixed_seed
@@ -70,7 +71,7 @@ pub fn the_build_warning_names_the_open_keys_test() -> Nil {
     as "build b opened inside build a, so the keys read outermost first"
 }
 
-/// The lines of the progress file as the words each holds.
+/// The lines of a file `owned_test` writes, as the words each holds.
 fn progress_lines(file: String) -> List(List(String)) {
   let assert Ok(text) = simplifile.read(file) as "the progress file reads"
   text
@@ -162,6 +163,51 @@ pub fn a_test_the_runner_killed_is_listed_as_ended_test() -> Nil {
   let assert [["start", id, _, _], ["end", ended]] = progress_lines(file)
     as "a killed test has one start line and one end line"
   assert id == ended as "and the end line carries the start's id"
+}
+
+/// `./check` judges a test by its own time, which `owned_test` writes to the file
+/// `GENESIS_TEST_TIME_FILE` names: a line `module function milliseconds`. A shared build is no
+/// part of it, so a rerun of a test alone is not charged for one.
+pub fn the_own_time_of_a_test_leaves_out_a_shared_build_test() -> Nil {
+  // Deadline: a planted build of 3 s and 100 ms of the body's own work.
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let file = folder <> "/times"
+  let key = "owned_test_own_time " <> folder
+  let started = owned_test.monotonic_milliseconds()
+  owned_test.run_from(
+    get: fn(variable) {
+      case variable {
+        "GENESIS_TEST_TIME_FILE" -> Ok(file)
+        _ -> Error(Nil)
+      }
+    },
+    timeout_ms: 30_000,
+    body: fn() {
+      database_support.once(key, fn() { ask_support.let_pass(ms: 3000) })
+      ask_support.let_pass(ms: 100)
+    },
+  )
+  let elapsed = owned_test.monotonic_milliseconds() - started
+  let assert [[module, function, milliseconds]] = progress_lines(file)
+    as "the test has one line"
+  assert #(module, function)
+    == #(
+      "platform/socket/owned_test_test",
+      "the_own_time_of_a_test_leaves_out_a_shared_build_test",
+    )
+    as "named as the runner's report names it"
+  let assert Ok(own) = int.parse(milliseconds) as "a number of milliseconds"
+  // Held to the time the call took and not to a number: a slow machine adds to both.
+  assert own >= 100 && own <= elapsed - 2000
+    as "the body's own work is counted and the build of 3 s inside it is left out"
+  owned_test.run_from(
+    get: fn(_variable) { Error(Nil) },
+    timeout_ms: 30_000,
+    body: fn() { Nil },
+  )
+  assert list.length(progress_lines(file)) == 1
+    as "without the variable nothing is written"
 }
 
 /// The scripts of a driven clock, which a listener's seeded scripts wrap.

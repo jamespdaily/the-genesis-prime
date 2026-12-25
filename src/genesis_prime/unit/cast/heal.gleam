@@ -3,7 +3,7 @@
 //// - **A go's heals** (`Spell4Effects.effectType.10` and `.118`): each Heal or HealShields
 ////   effect of the phase that reaches the caster (genesis_prime/shared/spell/spell_plan `Heal`)
 ////   whose gate against the caster passes is listed in the caster's target info with a
-////   damage description of its amount (type Heal or HealShields, result Hit, the amount as
+////   damage description of its amount (type Heal or HealShields, result Hit or, for a critical heal, Critical, the amount as
 ////   the raw, the scaled raw and the health change, and as the overheal what the amount
 ////   leaves over the vital's room), which the client shows as a floater and logs itself
 ////   as a heal with that overheal, and never applies (`spell.heal_result_log`). The amount
@@ -30,8 +30,13 @@
 ////   arms it, and neither gates nor rolls the rows the strike told again
 ////   (`genesis_prime/unit/cast/gate` `heal_told`, `heal_answered`); a row the answer does
 ////   not name, and a heal on a unit that has no answer, lands nothing and a debug line says
-////   so. The server rolls no critical for a heal: the description is always a Hit, so the
-////   seed draws nothing for it (the server's choice).
+////   so. The caster's own heal takes one critical roll at its go (`heal_rolls_needed`), drawn
+////   by the connection: it is critical when the roll is below the caster's crit chance, and
+////   its amount is made the severity times as much (`hit.heal_rolled`). A heal told to
+////   another player is rolled the same way by the caster's connection when it tells the
+////   row (genesis_prime/unit/spell/strike `heal_tell`), and the player's answer carries the
+////   critical, which `applied` lists as the description's result. A heal that is not rolled
+////   is a plain Hit.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/combat_result
@@ -43,9 +48,11 @@ import genesis_prime/data/table/id.{type Spell4EffectsId}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/gate as cast_gate
@@ -119,6 +126,7 @@ pub fn ticking_heals(
         ))
       spell_plan.HealEffect(..), _
       | spell_plan.ProxyEffect(..), _
+      | spell_plan.ReturnProxyEffect(..), _
       | spell_plan.GainEffect(..), _
       | spell_plan.LastingEffect(..), _
       | spell_plan.RemoveEffect(..), _
@@ -165,21 +173,27 @@ pub fn healed_on(
   caster caster: Caster,
   passed_in passed_in: Option(Float),
   struck struck: List(Struck),
+  heal_roll heal_roll: Option(Float),
 ) -> #(Product, List(Effect)) {
   case row, unit_id == caster.unit_id {
     spell_plan.Heal(effect_id:, vital:, formula:, delay_ms:, ..), True -> {
-      let amount =
-        damage.amount_on_caster(
-          formula:,
-          caster: on_caster_of(caster:, passed_in:),
+      let rolled =
+        hit.heal_rolled(
+          roll: heal_roll,
+          critical: caster.critical,
+          amount: damage.amount_on_caster(
+            formula:,
+            caster: on_caster_of(caster:, passed_in:),
+          ),
         )
       #(
         Healing(healed: Healed(
           effect_id:,
           vital:,
           delay_ms:,
-          amount:,
-          split: split_of(vital:, amount:, caster:),
+          amount: rolled.amount,
+          split: split_of(vital:, amount: rolled.amount, caster:),
+          critical: rolled.critical,
         )),
         [],
       )
@@ -207,6 +221,7 @@ pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
     delay_ms: 0,
     amount: landed.split.amount,
     split: landed.split,
+    critical: landed.critical,
   )
 }
 
@@ -270,7 +285,8 @@ pub fn on_caster_of(
 }
 
 /// The damage description of a heal: the split's amount as the raw, the scaled raw and the
-/// health change, the part the vitals had no room for as the overkill, a Hit of damage type Heal
+/// health change, the part the vitals had no room for as the overkill, a Hit (a Critical for
+/// a critical heal) of damage type Heal
 /// (4) or HealShields (5), nothing absorbed or killed and no hit entries
 /// (`Spell4Effects.effectType.10`, `.118`, `GameLib.CodeEnumDamageType`,
 /// `GameLib.CodeEnumCombatResult`). The client builds the heal's combat log line from the
@@ -286,13 +302,46 @@ pub fn heal_description(healed healed: Healed) -> SpellDamageDescription {
     overkill: healed.split.overheal,
     glance: 0,
     killed: 0,
-    combat_result: combat_result.Hit,
+    combat_result: case healed.critical {
+      True -> combat_result.Critical
+      False -> combat_result.Hit
+    },
     damage_type: case healed.vital {
       effect_kind.Health -> damage_type.Heal
       effect_kind.Shield -> damage_type.HealShields
     },
     hits: [],
   )
+}
+
+/// How many critical rolls the go of `phase` of the live cast `cast_id` may take: one for
+/// each heal row of the phase, an upper bound as `cast_gate.rolls_needed` is. One roll for
+/// each heal row, not one for the whole cast, is the server's guess: no client code is
+/// traced for it.
+///
+/// A shield heal on the caster rolls a critical like any other heal row, while a shield heal
+/// told to another player takes no roll: the two differ as a marked guess, since no client
+/// code is traced for either and only bezgelor's shield heal (no critical) is a lead.
+pub fn heal_rolls_needed(
+  cast cast: State,
+  cast_id cast_id: Int,
+  phase phase: Int,
+) -> Int {
+  case dict.get(cast.casts, cast_id) {
+    Error(Nil) -> 0
+    Ok(live) ->
+      spell_effect.in_phase(
+        effects: live.spell.effects,
+        phase:,
+        spent: live.spent,
+      )
+      |> list.count(fn(planned) {
+        case spell_plan.as_heal(kind: planned.kind) {
+          Ok(spell_plan.Heal(..)) -> True
+          Ok(spell_plan.TickingHeal(..)) | Error(Nil) -> False
+        }
+      })
+  }
 }
 
 /// The heals a go applies: a heal with no delay lands in this step, after the go's
@@ -328,7 +377,8 @@ fn heal_armed(
   healed healed: Healed,
 ) -> #(State, List(Effect)) {
   let source = unit_properties.Source(cast_id:, effect_id: healed.effect_id)
-  let change = Heal(vital: healed.vital, amount: healed.amount)
+  let change =
+    Heal(vital: healed.vital, amount: healed.amount, critical: healed.critical)
   case healed.delay_ms > 0 {
     True -> {
       let #(cast, _, start) =
@@ -346,6 +396,10 @@ fn heal_armed(
 /// What a heal does not reach.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Casting",
+      missing: "A heal of an activate cast takes no critical roll, so it is a plain heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced. The caster's own shield heal does roll a critical, so a shield heal differs between the caster and another player: a guess for each.",
+    ),
     gap.Entry(
       area: "Casting",
       missing: "A heal aimed at a creature, or at another player with a delay, lands nothing, with a debug line, because the server heals the caster by its own rule and another player only by its answer to an instant row at the go (the primary target and the allies a friendly area finds) or a periodic row at each tick. A periodic heal on another player in the caster's sight ticks on it; one on a player not in sight lands nothing. A row aimed at the caster and at another player keeps its caster gate at the go, so the player's heal, which it applied, is listed only while that gate still passes.",

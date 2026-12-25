@@ -11,6 +11,9 @@
 ////   midnight (Jim's decision of 2026-12-13).
 //// - `0x140080810`: field 6 of 0x96E is the 3-bit key status, whose value 5 is Disabled
 ////   (`ui_key_status`); the premium key is a later step.
+//// - DailyLoginReward names Item2 83632 on days 11 and 21 and 84946 on days 12 and 22; the two
+////   stack to 100 and 30 (`Item2.maxStackCount`). `claim_daily_login.sql` raises a stored stack
+////   only when its guid and held count match, so a claim names each held stack once.
 //// The clock below is 2025-04-24 20:26:40 UTC, 73,600,000 ms into UTC day 20,202.
 
 import genesis_prime/character/daily_login.{type Claim, UnreadDay}
@@ -23,9 +26,14 @@ import genesis_prime/data/table/daily_login_reward.{
 }
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
-  type HeldDailyLogin, HeldDailyDay, HeldDailyLogin, NewStack, Placed,
+  type HeldDailyLogin, type HeldItem, HeldDailyDay, HeldDailyLogin, NewStack,
+  Placed, StackGrowth,
 }
+import gleam/int
 import gleam/list
+import qcheck
+import support/fixture_tables
+import support/vendor_support
 import tools/owned_test
 
 /// 2025-04-24 20:26:40 UTC in Unix milliseconds: day 20,202 of the epoch, 73,600,000 ms in.
@@ -452,4 +460,244 @@ pub fn lockbox_key_status_is_disabled_test() -> Nil {
     ))
     as "opcode.0x970: operation 16 (RequestDailyLoginRewards), result 1 (GenericFail)"
   Nil
+}
+
+// ---- days of one item ----
+
+/// Item2 83632 stacks to 100, 84946 to 30 and 84958 not at all (1).
+const of_a_hundred = 83_632
+
+const of_thirty = 84_946
+
+const of_one = 84_958
+
+/// The claim of the days, each `#(login day, Item2)`, over bags of `size` slots that `items` fill,
+/// with the real tables and placement.
+fn claimed_into(
+  days days: List(#(Int, Int)),
+  items items: List(HeldItem),
+  size size: Int,
+) -> Claim {
+  let tables = fixture_tables.shared()
+  let rewards =
+    list.map(days, fn(day) {
+      daily_login.Reward(
+        login_day: day.0,
+        account_item_id: day.0,
+        item2_id: day.1,
+        held: False,
+      )
+    })
+  let total = daily_login.last_day(rewards:)
+  let assert Ok(claim) =
+    daily_login.claim(
+      rewards:,
+      held: held(total:, claimed: 0),
+      bags: items,
+      place: fn(bags, item2_id, amount) {
+        item_placement.place(
+          tables:,
+          items: bags,
+          size:,
+          item2_id: Item2Id(item2_id),
+          amount:,
+          item_flags: 0,
+          unix_ms: clock,
+        )
+      },
+    )
+    as "days wait, so the claim is made"
+  claim
+}
+
+/// What a claim saves of its stacks: for each entry its Item2, each growth as
+/// `#(guid, held count, new count)` and each new stack's count.
+fn stack_changes(
+  claim claim: Claim,
+) -> List(#(Int, List(#(Int, Int, Int)), List(Int))) {
+  list.map(claim.placed, fn(placed) {
+    #(
+      placed.item2_id.value,
+      list.map(placed.grow, fn(growth) {
+        let StackGrowth(item_guid:, held_count:, new_count:) = growth
+        #(item_guid, held_count, new_count)
+      }),
+      list.map(placed.make, fn(stack) { stack.stack_count }),
+    )
+  })
+}
+
+pub fn days_of_one_item_are_saved_as_one_stack_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let two_days = [#(11, of_a_hundred), #(21, of_a_hundred)]
+  let stack_of = fn(count) {
+    [vendor_support.in_bag(guid: 500, item2_id: of_a_hundred, index: 0, count:)]
+  }
+  let thirty_one_days =
+    list.index_map(list.repeat(of_thirty, 31), fn(item2, at) {
+      #(at + 1, item2)
+    })
+  let cases = [
+    #("not held", two_days, [], 16, [#(of_a_hundred, [], [2])], []),
+    #(
+      "a stack holds 5",
+      two_days,
+      stack_of(5),
+      16,
+      [#(of_a_hundred, [#(500, 5, 7)], [])],
+      [],
+    ),
+    #(
+      "a stack holds 99 with a free slot",
+      two_days,
+      stack_of(99),
+      2,
+      [#(of_a_hundred, [#(500, 99, 100)], [1])],
+      [],
+    ),
+    #(
+      "a stack holds 99 with no free slot",
+      two_days,
+      stack_of(99),
+      1,
+      [#(of_a_hundred, [#(500, 99, 100)], [])],
+      [21],
+    ),
+    #(
+      "two items on two days each",
+      [
+        #(11, of_a_hundred),
+        #(12, of_thirty),
+        #(21, of_a_hundred),
+        #(22, of_thirty),
+      ],
+      [],
+      16,
+      [#(of_a_hundred, [], [2]), #(of_thirty, [], [2])],
+      [],
+    ),
+    #(
+      "31 days of a stack of 30",
+      thirty_one_days,
+      [],
+      16,
+      [#(of_thirty, [], [30, 1])],
+      [],
+    ),
+  ]
+  use #(name, days, items, size, changes, kept) <- list.each(cases)
+  let claim = claimed_into(days:, items:, size:)
+  assert stack_changes(claim:) == changes as name
+  assert list.map(claim.held_days, fn(day) { day.login_day }) == kept as name
+}
+
+/// The bags `place` answers are what a claim's next day reads. A stack still to be made has no
+/// guid, so a growth of one must leave the other, full one as it was.
+pub fn a_growth_of_a_planned_stack_leaves_the_full_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let put = fn(items, amount) {
+    let assert Ok(#(_, bags)) =
+      item_placement.place(
+        tables: fixture_tables.shared(),
+        items:,
+        size: 16,
+        item2_id: Item2Id(of_thirty),
+        amount:,
+        item_flags: 0,
+        unix_ms: clock,
+      )
+      as "the bags have room"
+    bags
+  }
+  assert list.map(put(put([], 31), 1), fn(item) { item.stack_count }) == [30, 2]
+    as "31 make stacks of 30 and 1, and one more raises the second"
+}
+
+/// The Item2 ids a generated claim is drawn from, with the most one stack of each holds.
+const drawn = [#(of_a_hundred, 100), #(of_thirty, 30), #(of_one, 1)]
+
+fn a_drawn_item() -> qcheck.Generator(#(Int, Int)) {
+  let assert [first, ..rest] = drawn
+  qcheck.from_generators(qcheck.return(first), list.map(rest, qcheck.return))
+}
+
+/// A held stack's Item2 and count, the count often at or next to the limit.
+fn a_held_count() -> qcheck.Generator(#(Int, Int)) {
+  use #(item2, limit) <- qcheck.bind(a_drawn_item())
+  use count <- qcheck.map(
+    qcheck.from_generators(qcheck.bounded_int(from: 1, to: limit), [
+      qcheck.return(limit),
+      qcheck.return(int.max(1, limit - 1)),
+    ]),
+  )
+  #(item2, count)
+}
+
+pub fn a_claims_stack_changes_match_the_bags_test() -> Nil {
+  use <- owned_test.run(60_000)
+  qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(300),
+    qcheck.tuple3(
+      qcheck.generic_list(
+        elements_from: a_drawn_item(),
+        length_from: qcheck.bounded_int(from: 1, to: 80),
+      ),
+      qcheck.generic_list(
+        elements_from: a_held_count(),
+        length_from: qcheck.bounded_int(from: 0, to: 3),
+      ),
+      qcheck.bounded_int(from: 0, to: 4),
+    ),
+    fn(drawn_claim) {
+      let #(wanted, held_counts, free) = drawn_claim
+      let items =
+        list.index_map(held_counts, fn(one, bag_index) {
+          vendor_support.in_bag(
+            guid: 500 + bag_index,
+            item2_id: one.0,
+            index: bag_index,
+            count: one.1,
+          )
+        })
+      let claim =
+        claimed_into(
+          days: list.index_map(wanted, fn(one, at) { #(at + 1, one.0) }),
+          items:,
+          size: list.length(items) + free,
+        )
+      let growths =
+        list.flat_map(claim.placed, fn(placed) {
+          list.map(placed.grow, fn(growth) { #(placed.item2_id, growth) })
+        })
+      let grown = list.map(growths, fn(one) { { one.1 }.item_guid })
+      assert list.unique(grown) == grown as "each growth names a stack once"
+      list.each(growths, fn(one) {
+        let #(item2_id, growth) = one
+        let assert Ok(stack) =
+          list.find(items, fn(item) { item.item_guid == growth.item_guid })
+          as "each growth names a held stack"
+        assert stack.item2_id == item2_id as "of the placement's Item2"
+        assert stack.stack_count == growth.held_count as "with its held count"
+      })
+      list.each(claim.placed, fn(placed) {
+        let assert Ok(limit) = list.key_find(drawn, placed.item2_id.value)
+        assert list.all(placed.grow, fn(growth) { growth.new_count <= limit })
+          as "no grown stack passes the limit"
+        assert list.all(placed.make, fn(stack) { stack.stack_count <= limit })
+          as "no new stack passes the limit"
+      })
+      let put =
+        list.fold(claim.placed, 0, fn(sum, placed) {
+          let grew =
+            list.fold(placed.grow, sum, fn(sum, growth) {
+              sum + growth.new_count - growth.held_count
+            })
+          list.fold(placed.make, grew, fn(sum, stack) {
+            sum + stack.stack_count
+          })
+        })
+      assert put + list.length(claim.held_days) == list.length(wanted)
+        as "each waiting day's item is placed or kept"
+    },
+  )
 }

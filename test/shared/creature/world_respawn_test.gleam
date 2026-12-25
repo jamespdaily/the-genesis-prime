@@ -121,7 +121,7 @@ pub fn a_creature_that_expired_is_removed_and_created_again_by_a_new_life_under_
     as "death.creature_respawn: the 0x355 and then the 0x262, from the map's one stream"
   assert again.unit_id == first.unit_id as "the same unit id"
   assert creature_unit.health_of(unit: again) == 52
-    && again.tail.properties == []
+    && again.tail.properties == first.tail.properties
     as "at full health and from the base properties: no trace of the modifier the first life held"
   assert again.tail.movement_commands == first.tail.movement_commands
     as "the next life stands at its spawn, where the first life was created, and the corpse lay off it"
@@ -212,10 +212,10 @@ pub fn two_ring_players_are_both_aggroed_by_the_life_that_replaces_their_killed_
     list.map([1, 2], fn(connection) {
       service.tell_subject(
         run.subject,
-        map_message.Ready(
+        map_message.Tells(map_message.Ready(
           unit: world_watch_support.address_of(run:, connection:),
           seq: 0,
-        ),
+        )),
       )
     })
   driven_time.wait_until_quiet(time)

@@ -33,6 +33,8 @@ import genesis_prime/data/message/spell_effect_tick.{
   type SpellEffectTick, SpellEffectTick,
 }
 import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_target_info
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/combat/heal_parts
@@ -44,8 +46,9 @@ import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
 import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/shared/unit/unit_news.{CastTicked}
+import genesis_prime/shared/unit/unit_news.{CastTicked, CastWent}
 import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
@@ -327,6 +330,7 @@ pub fn a_heal_pressed_at_another_player_does_not_heal_the_caster_test() -> Nil {
             health: 100,
             overheal: 21,
           ),
+          critical: False,
         ),
       ]),
       descriptions: [],
@@ -382,7 +386,21 @@ fn landed(
   vital vital: effect_kind.Vital,
   split split: heal_parts.Split,
 ) -> strike_tell.HealLanded {
-  strike_tell.HealLanded(effect_id: Spell4EffectsId(effect_id), vital:, split:)
+  strike_tell.HealLanded(
+    effect_id: Spell4EffectsId(effect_id),
+    vital:,
+    split:,
+    critical: False,
+  )
+}
+
+/// The same answer for a heal the caster's connection rolled critical.
+fn landed_critical(
+  effect_id effect_id: Int,
+  vital vital: effect_kind.Vital,
+  split split: heal_parts.Split,
+) -> strike_tell.HealLanded {
+  strike_tell.HealLanded(..landed(effect_id:, vital:, split:), critical: True)
 }
 
 /// A round whose one unit is the ally, who answered these heals.
@@ -1207,6 +1225,176 @@ pub fn a_periodic_heal_pressed_at_an_ally_ticks_on_the_ally_and_on_the_caster_on
         as { row.why <> ": the debug line of a heal that lands nothing" }
     },
   )
+}
+
+/// The ally's answers to Mind Over Body's one row: a critical heal of 182 of which 100 rose,
+/// and the same answer for a plain heal.
+fn critical_and_plain_answers() -> #(
+  strike_tell.HealLanded,
+  strike_tell.HealLanded,
+) {
+  let split =
+    heal_parts.Split(amount: 182, shield: 0, health: 100, overheal: 82)
+  #(
+    landed_critical(effect_id: 62_019, vital: effect_kind.Health, split:),
+    landed(effect_id: 62_019, vital: effect_kind.Health, split:),
+  )
+}
+
+pub fn a_critical_heal_answered_by_another_player_is_listed_with_combat_result_1_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(critical, plain) = critical_and_plain_answers()
+  let rows = [
+    health_row(
+      id: 62_019,
+      aim: spell_plan.AimsAtPrimaryTarget,
+      condition: spell_plan.Always,
+    ),
+  ]
+  let #(_, went) =
+    healer_pressed_at(
+      rows:,
+      target: ally,
+      struck: ally_answered(heals: [critical]),
+    )
+  assert support.listed_on(effects: went, unit_id: ally)
+    == [
+      #(
+        62_019,
+        support.critical_heal_result(
+          amount: 182,
+          kind: damage_type.Heal,
+          overkill: 82,
+        ),
+      ),
+    ]
+    as "a heal the ally applied as critical is listed with combat result Critical (1), the answer's 182 and 82 overheal"
+  let assert [info] = support.go_targets(effects: went)
+  assert info.combat_result == combat_result.Critical
+    as "the ally's unit target info is marked Critical"
+  let #(_, plain_went) =
+    healer_pressed_at(
+      rows:,
+      target: ally,
+      struck: ally_answered(heals: [plain]),
+    )
+  assert support.listed_on(effects: plain_went, unit_id: ally)
+    == [
+      #(
+        62_019,
+        support.heal_result(amount: 182, kind: damage_type.Heal, overkill: 82),
+      ),
+    ]
+    as "the same answer that is not critical is a Hit (2)"
+  let assert [plain_info] = support.go_targets(effects: plain_went)
+  assert plain_info.combat_result == combat_result.Hit
+    as "and its unit target info is a Hit"
+}
+
+pub fn the_viewers_go_carries_the_same_critical_description_for_a_player_healed_by_another_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(critical, _) = critical_and_plain_answers()
+  let #(_, went) =
+    healer_pressed_at(
+      rows: [
+        health_row(
+          id: 62_019,
+          aim: spell_plan.AimsAtPrimaryTarget,
+          condition: spell_plan.Always,
+        ),
+      ],
+      target: ally,
+      struck: ally_answered(heals: [critical]),
+    )
+  let assert [written] =
+    support.frames_of(message_id: spell_go.message_id, effects: went)
+  let told =
+    list.filter_map(support.tells(effects: went), fn(tell) {
+      case tell {
+        CastWent(go:) -> Ok(go)
+        _ -> Error(Nil)
+      }
+    })
+  assert list.length(told) == 1 as "the map is told the go once"
+  assert list.all(told, fn(go) { cast_frame.went_frame(go:) == written })
+    as "each viewer, the healed player's own client among them, is written the very 0x7f4 the caster is"
+  let assert [go] = told
+  let assert [info] =
+    list.filter(go.targets, fn(target: spell_target_info.SpellTargetInfo) {
+      target.unit_id == ally
+    })
+  assert info.combat_result == combat_result.Critical
+    as "and it describes the ally's heal as Critical"
+  assert list.map(info.effects, fn(effect) { effect.result })
+    == [
+      support.critical_heal_result(
+        amount: 182,
+        kind: damage_type.Heal,
+        overkill: 82,
+      ),
+    ]
+    as "with the answer's amount and overheal"
+}
+
+pub fn a_critical_heal_tick_another_player_applied_writes_a_critical_0x7f8_test() -> Nil {
+  use <- owned_test.run(5000)
+  let heal =
+    periodic_row(
+      id: 80_077,
+      vital: effect_kind.Health,
+      aim: spell_plan.AimsAtPrimaryTarget,
+      condition: spell_plan.Always,
+    )
+  let #(state, cast_id, tick) = first_tick_at_ally(row: heal)
+  let assert [asked] = support.tick_strikes(effects: tick)
+  let split =
+    heal_parts.Split(amount: 110, shield: 0, health: 100, overheal: 10)
+  let ticked_with = fn(landed) {
+    let #(_, closed) =
+      cast.ticked(
+        cast: state,
+        caster: healing_ally_in_sight(),
+        now: support.at(ms: 2000),
+        asked:,
+        struck: tick_answered(heals: [landed]),
+      )
+    ticks_written(effects: closed)
+  }
+  assert ticked_with(landed_critical(
+      effect_id: 80_077,
+      vital: effect_kind.Health,
+      split:,
+    ))
+    == [
+      SpellEffectTick(
+        cast_id:,
+        spell4_effects_id: 80_077,
+        unit_id: ally,
+        descriptions: [
+          spell_damage_description.SpellDamageDescription(
+            ..heal_described(amount: 110, overkill: 10, kind: damage_type.Heal),
+            combat_result: combat_result.Critical,
+          ),
+        ],
+      ),
+    ]
+    as "a tick the ally applied as critical is written with combat result Critical (1)"
+  assert ticked_with(landed(
+      effect_id: 80_077,
+      vital: effect_kind.Health,
+      split:,
+    ))
+    == [
+      SpellEffectTick(
+        cast_id:,
+        spell4_effects_id: 80_077,
+        unit_id: ally,
+        descriptions: [
+          heal_described(amount: 110, overkill: 10, kind: damage_type.Heal),
+        ],
+      ),
+    ]
+    as "the same answer that is not critical stays a Hit (2)"
 }
 
 /// One periodic row pressed at the ally and run to its first tick (1000 ms after the go):
@@ -2109,6 +2297,9 @@ fn first_go_answered(
     rolls: [],
     gates_passed: dict.new(),
     fired: False,
+    heal_rolls: [],
+    node_left_out: dict.new(),
+    stack_lodged: [],
   )
 }
 
