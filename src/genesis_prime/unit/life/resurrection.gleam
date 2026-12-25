@@ -1,13 +1,16 @@
 //// Which ways back a dead player is offered (`offered`), and what the client's 0x15a does
 //// with one: the player's own unit, a choice the last
 //// 0x1b3 offered and 0 bring it back at full health and full shield where its body lies
-//// (genesis_prime/unit/life/player_life `came_back`); the Holocrypt choice also asks the
-//// connection to move it. Anything else is refused with no change
+//// (genesis_prime/unit/life/player_life `came_back`); the Holocrypt and Exit Instance
+//// choices also ask the connection to move it. Anything else is refused with no change
 //// (`opcode.0x15a`, `death.server_choices`).
 ////
 //// - **The open world** offers Wake Here and the Holocrypt, the two built.
-//// - **A dungeon** offers the Holocrypt alone, so a player cannot wake beside what killed
-////   it: this project's marked guess.
+//// - **A built dungeon** (genesis_prime/data/world/dungeon) offers the Holocrypt and Exit
+////   Instance, which goes to the dungeon's return place (`opcode.0x1b3.exit_instance`).
+////   It has no Wake Here, so a player cannot wake beside what killed it: this project's
+////   marked guess.
+//// - **A dungeon not built** offers the Holocrypt alone: it has no return place.
 
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/table/loader/store as table_store
@@ -24,8 +27,10 @@ pub type Choice {
   WakeHere
   /// 2: at the Holocrypt place.
   Holocrypt
-  /// Any other value: 4 a caster's resurrection, 32 Exit Instance, or one no
-  /// button sends; none is offered.
+  /// 32: outside the dungeon, at its return place.
+  ExitInstance
+  /// Any other value: 4 a caster's resurrection, or one no button sends;
+  /// none is offered.
   OtherChoice(value: Int)
 }
 
@@ -35,9 +40,11 @@ pub fn offered(
   tables tables: table_store.Tables,
   body body: Place,
 ) -> List(Choice) {
-  case dungeon.is_dungeon(tables:, world_id: start_place.world_id(body)) {
-    True -> [Holocrypt]
-    False -> [WakeHere, Holocrypt]
+  let world_id = start_place.world_id(body)
+  case dungeon.by_world(world_id:), dungeon.is_dungeon(tables:, world_id:) {
+    Ok(_), _ -> [Holocrypt, ExitInstance]
+    Error(Nil), True -> [Holocrypt]
+    Error(Nil), False -> [WakeHere, Holocrypt]
   }
 }
 
@@ -65,8 +72,8 @@ pub type Refusal {
 
 /// What the client's 0x15a does: a choice offered, for the
 /// player's own unit `unit_id`, while dead and with 0 brings the player back at
-/// full health where its body lies, and for the Holocrypt asks the connection to
-/// move it. Anything else is refused and changes nothing.
+/// full health where its body lies, and for the Holocrypt or Exit Instance asks the
+/// connection to move it. Anything else is refused and changes nothing.
 pub fn take(
   life life: Life,
   chosen chosen: ChooseResurrection,
@@ -99,6 +106,10 @@ pub fn take(
       let #(life, effects) = player_life.came_back(life:)
       Ok(#(life, list.append(effects, [player_life.GoToHolocrypt])))
     }
+    ExitInstance -> {
+      let #(life, effects) = player_life.came_back(life:)
+      Ok(#(life, list.append(effects, [player_life.GoOutside])))
+    }
     OtherChoice(..) -> Error(NotOffered(choice:))
   }
 }
@@ -108,6 +119,7 @@ fn choice(value value: Int) -> Choice {
   case value {
     1 -> WakeHere
     2 -> Holocrypt
+    32 -> ExitInstance
     other -> OtherChoice(value: other)
   }
 }
@@ -136,6 +148,7 @@ fn choice_value(choice choice: Choice) -> Int {
   case choice {
     WakeHere -> 1
     Holocrypt -> 2
+    ExitInstance -> 32
     OtherChoice(value:) -> value
   }
 }

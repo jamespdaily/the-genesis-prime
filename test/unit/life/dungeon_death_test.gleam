@@ -1,18 +1,25 @@
 //// A death in a dungeon, by the unit's own rule (`genesis_prime/unit/life/life`). Expected
 //// values come from these places.
-//// - `opcode.0x1b3`: the window's choices are GameLib.RezType flags, 1 Wake Here and 2
-////   Holocrypt. `opcode.0x15a`: the choice the player sends back is one of those values.
-//// - A dungeon offers the Holocrypt alone, and it goes to the dungeon's start: this
-////   project's marked guesses.
-//// - `World 1336`: the Ruins of Kel Voreth, a dungeon. `WorldLocation2 40297`: its start.
+//// - `opcode.0x1b3`: the window's choices are GameLib.RezType flags, 1 Wake Here, 2
+////   Holocrypt and 32 Exit Instance. `opcode.0x15a`: the choice the player sends back is
+////   one of those values, and the client does not check that it was offered.
+//// - `opcode.0x1b3.exit_instance`: flag 32 alone shows the button, in any world.
+////   The client's Lua documentation says the option leaves an instance
+////   (`UI/LuaDocData/data.xml`, Id 14555).
+//// - A built dungeon offers the Holocrypt, which goes to its start, and Exit Instance,
+////   which goes to its return place; a dungeon not built has no return place. No Wake
+////   Here in a dungeon: this project's marked guess.
+//// - `World 1336`: the Ruins of Kel Voreth, a built dungeon. `World 1263`: a dungeon not
+////   built. Worlds 22, 1229 (housing) and 3460 are no dungeons.
+//// - `WorldLocation2 40297`: the start of World 1336. `WorldLocation2 24997`: its return
+////   place, in World 22.
 
 import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/resurrection_window
-import genesis_prime/data/table/id.{WorldLocation2Id}
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/unit/life/life
@@ -21,10 +28,13 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
+import gleam/int
 import gleam/list
+import gleam/option.{None}
 import root/unit_take_support
-import support/fixture_tables
 import support/place_support
+import support/quest_plan_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -33,16 +43,7 @@ const wake_here = 1
 
 const holocrypt = 2
 
-/// The dungeon's start, WorldLocation2 40297.
-fn dungeon_start() -> Place {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(40_297),
-    )
-  let assert Ok(place) = start_place.of_row(row:)
-  place
-}
+const exit_instance = 32
 
 /// A place far inside the dungeon.
 fn deep_inside() -> Place {
@@ -66,10 +67,27 @@ fn dead_at(place place: Place) -> unit_state.State {
   )
 }
 
-/// A dead player in World 3460, an open world.
-fn dead_outside() -> unit_state.State {
-  let unit = unit_take_support.entered_as(class_id: 4, level: 22)
-  unit_state.State(..unit, life: player_life_support.dead())
+/// A dead player whose body lies in the world.
+fn dead_in(world_id world_id: Int) -> unit_state.State {
+  dead_at(place: place_support.at(
+    world_id:,
+    world_zone_id: 0,
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  ))
+}
+
+/// Whether the out tells the map that the player's life changed.
+fn tells_life(out out: Out) -> Bool {
+  case out {
+    out.TellMap(request:) ->
+      case unit_tell.told_to_the_map(request:) {
+        Ok(map_message.LifeChanged(..)) -> True
+        _ -> False
+      }
+    _ -> False
+  }
 }
 
 fn chose(
@@ -113,19 +131,34 @@ fn moved_to(outs: List(Out)) -> Place {
   place
 }
 
-pub fn a_death_in_a_dungeon_offers_only_the_holocrypt_test() -> Nil {
+pub fn a_death_offers_the_choices_of_its_world_test() -> Nil {
   use <- owned_test.run(30_000)
-  let inside = dead_at(place: deep_inside())
-  assert offered(inside) == holocrypt
-  assert offered(dead_outside()) == wake_here + holocrypt
-    as "an open world offers both"
+  // Each row: the World the body lies in and the offered byte.
+  let offers = [
+    #(1336, holocrypt + exit_instance),
+    #(1263, holocrypt),
+    #(22, wake_here + holocrypt),
+    #(1229, wake_here + holocrypt),
+    #(3460, wake_here + holocrypt),
+  ]
+  list.each(offers, fn(row) {
+    let #(world_id, expected) = row
+    assert offered(dead_in(world_id:)) == expected
+      as { "the choices of World " <> int.to_string(world_id) }
+  })
 
-  let #(after, outs) = chose(unit: inside, choice: wake_here)
-  assert after == inside
-    as "a Wake Here the window did not offer changes nothing"
-  let assert [out.Log(level: LogWarning, ..)] = outs
+  // Each row: the World and a choice its window did not offer.
+  let refused = [#(1336, wake_here), #(22, exit_instance)]
+  list.each(refused, fn(row) {
+    let #(world_id, choice) = row
+    let unit = dead_in(world_id:)
+    let #(after, outs) = chose(unit:, choice:)
+    assert after == unit
+      as { "World " <> int.to_string(world_id) <> " changes nothing" }
+    let assert [out.Log(level: LogWarning, ..)] = outs
+  })
 
-  let #(after, _) = chose(unit: dead_outside(), choice: wake_here)
+  let #(after, _) = chose(unit: dead_in(world_id: 3460), choice: wake_here)
   assert player_life.state(after.life) == player_life.Alive
 }
 
@@ -134,5 +167,27 @@ pub fn the_holocrypt_of_a_dungeon_goes_to_its_start_test() -> Nil {
   let #(after, outs) =
     chose(unit: dead_at(place: deep_inside()), choice: holocrypt)
   assert player_life.state(after.life) == player_life.Alive
-  assert moved_to(outs) == dungeon_start()
+  assert moved_to(outs) == quest_plan_support.place_of(location_id: 40_297)
+}
+
+pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(_, woken) = chose(unit: dead_in(world_id: 3460), choice: wake_here)
+  assert list.any(woken, tells_life) as "a Wake Here tells the map the life"
+
+  let #(after, outs) =
+    chose(unit: dead_at(place: deep_inside()), choice: exit_instance)
+  assert player_life.state(after.life) == player_life.Alive
+  let assert [move] =
+    list.filter_map(outs, fn(written) {
+      case written {
+        out.ToCharacter(character_message.MapChange(move:, ..)) -> Ok(move)
+        _ -> Error(Nil)
+      }
+    })
+    as "one change of map"
+  let assert character_message.Move(place:, health: None, ..) = move
+    as "the join is at full health"
+  assert place == quest_plan_support.place_of(location_id: 24_997)
+  assert !list.any(outs, tells_life) as "the leave follows at once"
 }

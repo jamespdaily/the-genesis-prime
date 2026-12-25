@@ -66,6 +66,8 @@ pub fn the_bot_answers_a_resurrection_offer_by_its_offered_choices_test() -> Nil
     #(5, 0, Choose(wake_here)),
     #(2, 0, Choose(holocrypt)),
     #(6, 0, Choose(holocrypt)),
+    // A built dungeon's offer.
+    #(34, 0, Choose(holocrypt)),
     #(0, 0, Stop(choices: 0)),
     #(4, 0, Stop(choices: 4)),
     #(32, 0, Stop(choices: 32)),
