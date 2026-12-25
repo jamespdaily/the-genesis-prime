@@ -26672,10 +26672,9 @@ proof = "0x140602c49 mov edx, dword ptr [rdx + 0x10]; 0x140602c4c call SetGroupM
 grade = "sure"
 
 ["opcode.0x469"]
-statement = "Message 0x469, world server to client: the positions of group members, for the map. Body: group id (64 bits); World id (15 bits); a 32-bit count; then four lists of that length, one after another: identities (14-bit realm id, 64-bit character id), positions (three floats), flags (32 bits: bit 0 in PvP combat, bit 1 in PvE combat), WorldZone ids (32 bits). One message covers one world."
-proof = "Entry for 0x469 in the case table at 0x1403f1344 gives 0x1403f0723. Reader 0x140084030: 0x140084069 group id; 0x14008407a 15 bits; 0x140084094 count; 0x1400840de call ReadRealmCharacterId; 0x14008412f call 0x1400a8a30; 0x14008416d and 0x1400841ab lists of 32-bit values. Meanings: record 0x140426bc0."
-grade = "fairly sure"
-gap = "Not run in the client's own reader. The client holds no send rate; the rate is the server's own marked guess (bezgelor sends each second, its own choice)."
+statement = "Message 0x469, world server to client: the positions of group members, for the map. Body: group id (64 bits); World id (15 bits); a 32-bit count; then four lists of that length, one after another: identities (14-bit realm id, 64-bit character id), positions (three floats), WorldZone ids (32 bits), flags (32 bits: bit 0 in PvP combat, bit 1 in PvE combat). One message covers one world. No send rate was found in the client."
+proof = "Entry for 0x469 in the case table at 0x1403f1344 gives 0x1403f0723. Reader 0x140084030: 0x140084069 group id; 0x14008407a 15 bits; 0x140084094 count; 0x1400840de call ReadRealmCharacterId; 0x14008412f call 0x1400a8a30; 0x14008416d the first 32-bit list, kept at record +0x20; 0x1400841ab the second, kept at +0x28. Case 0x1403f0723: 0x1403f0760 mov rax, [rdi+0x20] goes to [rsp+0x28] (argument 6); 0x1403f0769 mov rax, [rdi+0x28] goes to [rsp+0x20] (argument 5). Handler 0x140426bc0: argument 5 is tested with 1 (0x140426f54, bInCombatPvp) and 2 (0x140427051, bInCombatPve), so the second list is the flags; argument 6 is read at 0x140427263 as the zone passed to 0x14043edc0, so the first list is the WorldZone ids."
+grade = "sure"
 
 ["0x140426bc0"]
 name = "HandleGroupPositions"
