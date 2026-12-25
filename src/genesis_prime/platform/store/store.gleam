@@ -906,9 +906,9 @@ pub type MailRequest {
   /// due `deliver_after_seconds` after it is sent and running out `expire_after_days` after it is
   /// sent; and each of `items`, still in the bags as held (its guid, place, Item2, count and
   /// flags, with no moment it runs out), moves into the mail at its position in the list, with
-  /// the words of its own row and no refund. A recipient that holds `inbox_cap` mails, the ones
-  /// not yet due among them, takes no more: `MailNotHeld`. Two sends to one recipient are
-  /// ordered, so both never pass the cap together.
+  /// the words of its own row and no refund. A recipient that holds `inbox_cap` mails that have
+  /// not run out, the ones not yet due among them, takes no more: `MailNotHeld`. Two sends to one
+  /// recipient are ordered, so both never pass the cap together.
   /// Answered by `ForMail` with `MailSent`, `MailNotHeld` or `MailRefused`.
   SendMail(
     account_id: AccountId,

@@ -322,6 +322,26 @@ pub fn a_full_inbox_refuses_a_send_and_takes_a_return_or_a_payment_test() -> Nil
   account_store_support.stop(cast.store)
 }
 
+pub fn mail_that_ran_out_leaves_room_in_a_full_inbox_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = db.cast()
+  fill(cast:, recipient: cast.theirs, sender: cast.mine, count: 200)
+  // Both characters were away as they ran out, so no settle has ended them.
+  let assert Ok(_) =
+    pog.query(
+      "update \"character\".character_mail set sent_at = now() - interval '40 days', deliver_at = now() - interval '40 days', expires_at = now() - interval '10 days' where recipient_id = $1",
+    )
+    |> pog.parameter(pog.int(cast.theirs))
+    |> pog.execute(cast.store.pool)
+    as "the inbox's mail ran out"
+  let assert store.MailSent(..) =
+    db.ask(
+      store: cast.store,
+      request: db.mail_request(cast:, gift: 0, cod: 0, items: [], after: 0),
+    )
+  account_store_support.stop(cast.store)
+}
+
 pub fn goods_sent_to_a_deleted_character_come_home_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()

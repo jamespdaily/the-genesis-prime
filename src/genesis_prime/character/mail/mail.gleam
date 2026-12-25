@@ -153,7 +153,8 @@ const payment_subject_text_id = 175_766
 
 const payment_body_text_id = 175_768
 
-/// The most mails a character holds, the ones not yet due among them: bezgelor's value.
+/// The most mails that have not run out a character holds, the ones not yet due among them:
+/// bezgelor's value.
 const inbox_cap = 200
 
 /// The most mails one 0x05A3 holds: a marked guess. The client's reader sets no count of its own
