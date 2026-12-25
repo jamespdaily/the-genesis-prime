@@ -27290,6 +27290,30 @@ gap = "Read from the decompile, not run."
 
 # Housing: decor and props (2026-12-22)
 
+["0x140735880"]
+statement = "HousingLib.GetDecorCatalogList's body: the decor the Vendor window lists. On a warplot it lists the HousingDecorInfo rows of hookTypeId 53. Anywhere else it lists the rows of hookTypeId 12, 54 and 22, in that order. The list comes from the client's own table, so the server sends no catalogue. See 0x140734230 for which rows of a hook type are left out."
+proof = "Saved C 0x140735880.c (8eb22adb6de47956). 0x1407358f7 mov edx, 0xc; 0x1407358fc call 0x140734230; 0x140735906 mov edx, 0x36; 0x14073590e call 0x140734230; 0x140735918 mov edx, 0x16; the other branch 0x140735922 mov edx, 0x35; both end at 0x140735927 call 0x140734230."
+grade = "sure"
+name = "GetDecorCatalogList"
+
+["0x1406ad5f0"]
+statement = "Adds one HousingDecorInfo row to a list for Lua. When the row's prerequisiteIdUnlock is not 0 and the player does not meet that prerequisite, it adds nothing. So a locked decor is not in the vendor's list."
+proof = "Saved C 0x1406ad5f0.c (6ba38d868f75acff). 0x1406ad5fb mov r8d, dword ptr [rdx + 0x24] (prerequisiteIdUnlock, the tenth column); 0x1406ad605 test r8d, r8d; 0x1406ad608 je 0x1406ad63d; 0x1406ad62d call qword ptr [r10 + 0x18] (the prerequisite check for the player); 0x1406ad631 test eax, eax; 0x1406ad633 jne 0x1406ad63d; else it returns at 0x1406ad63c."
+grade = "sure"
+name = "AddDecorInfoRowIfUnlocked"
+
+["0x1406aa5a0"]
+statement = "The most decor a residence can own, placed and in the crate together (GetMaxOwnedDecor). On the player's own plot: GameFormula 1035's dataint0 (1,000) plus 2 for each point of reward property 31."
+proof = "Saved C 0x1406aa5a0.c (73a2c399c3faf4ef). 0x1406aa61b mov ecx, 0x40b; 0x1406aa66a lea edx, [r8 + 0x1f] (the reward property); 0x1406aa673 lea r11d, [r11 + 2*rax]. table_rows GameFormula 1035: dataint0 1000, dataint01 100, dataint02 5000."
+grade = "sure"
+name = "GetMaxOwnedDecor"
+
+["0x1404ca3f0"]
+statement = "Whether a decor may be linked to a parent. No parent is always allowed. A decor may not be its own parent, and a link that would close a ring of parents is refused."
+proof = "Saved C 0x1404ca3f0.c (8eb22adb6de47956). 0x1404ca409 test r9, r9; 0x1404ca40e lea eax, [r9 + 0x1] (no parent: 1); 0x1404ca423 cmp r9, qword ptr [r8 + 0x58]; 0x1404ca429 xor eax, eax (its own id: 0); then it walks the parents two at a time through 0x1404c9e20."
+grade = "sure"
+name = "DecorLinkAllowed"
+
 ["opcode.0x4de.decor_entry"]
 statement = "One decor entry, 700 bits, the same in 0x4de (server) and 0x50b (client). In order: residence realm (14 bits), residence id (u64), decor id (u64), decor type (u32), mannequin word (u32), hook index (u32), second hook choice (u32), plot index (u32), scale (float), position x y z (floats), rotation quaternion x y z w (floats), HousingDecorInfo id (u32), unit id of the decor's active prop (u32), parent decor id (u64), colour shift id (14 bits). Decor types: 0 in the crate, 2 on a hook, 4 free placed (HousingDecorInfo hookTypeId 12), 6 the second free-placed kind (hookTypeId 22), 7 upright only (hookTypeId 53, keeps yaw and scale 1), 8 mannequin (hookTypeId 54, scale 1). The client also reads type 3, but no sender of it was found. An entry of any other type is skipped, so the player never sees that decor. The mannequin word holds the slot in its low 16 bits (0xffff for none) and the pose in its high 16; for other decor the client hands back what it was given. The plot index is the plot whose square holds the position, 0x7fffffff for none. The prop's unit id is read only when the info row's creature2IdActiveProp is not 0."
 proof = "Reader saved C 0x14009d350.c (8eb22adb6de47956) and writer 0x14009d0a0.c (73a2c399c3faf4ef) take the same fields in the same widths. Names: the filler 0x1404b89a0.c (8eb22adb6de47956), the builder 0x1404bcb00.c (49fd5a78aaad3411) and the attach 0x1405b2450.c (8eb22adb6de47956). Plot index: 0x1404c69f0 calls 0x1405b0840 (tests the position against each HousingPlotInfo's square, 0x7fffffff when none) and 0x1404c6a69 mov [rdi+0x7c], eax stores it in the field 0x1404c011a fills from the builder. Types by hookTypeId: 0x1406b0f90.c (73a2c399c3faf4ef), the ladder 0xc -> 4, 0x16 -> 6, 0x35 -> 7, 0x36 -> 8, else 2."

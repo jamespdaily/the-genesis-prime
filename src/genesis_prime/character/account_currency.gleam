@@ -42,6 +42,16 @@ pub fn from_held(
   )
 }
 
+/// The totals as rows, as the rules that take the store's rows read them.
+pub fn to_held(
+  account_currencies account_currencies: AccountCurrencies,
+) -> List(store.HeldAccountCurrency) {
+  dict.to_list(account_currencies.amounts)
+  |> list.map(fn(row) {
+    store.HeldAccountCurrency(account_currency_type_id: row.0, amount: row.1)
+  })
+}
+
 /// What is held of an account currency, 0 when there is no row.
 pub fn held(
   account_currencies account_currencies: AccountCurrencies,

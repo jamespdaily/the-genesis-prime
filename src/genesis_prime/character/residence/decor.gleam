@@ -110,7 +110,7 @@ pub type Save {
 /// of HousingLib.HousingResult).
 pub const failed = 1
 
-const no_home = 5
+pub const no_home = 5
 
 const off_the_plot = 14
 
@@ -126,7 +126,7 @@ const cannot_modify = 29
 
 const cannot_delete = 30
 
-const not_sold = 31
+pub const not_sold = 31
 
 const another_residence = 38
 
@@ -200,9 +200,11 @@ fn formula(
   tables tables: table_store.Tables,
   id id: Int,
 ) -> game_formula.GameFormula {
-  let assert Ok(row) = game_formula.get(tables:, id: GameFormulaId(id))
-    as "the decor's GameFormula rows are required at load (requirements)"
-  row
+  case game_formula.get(tables:, id: GameFormulaId(id)) {
+    Ok(row) -> row
+    Error(Nil) ->
+      panic as "requirements() fails the load without the decor's GameFormula rows"
+  }
 }
 
 /// The most decor a residence owns, crate and placed together, with `reward_decor` points of
@@ -450,20 +452,18 @@ fn unlocked(
   prerequisite_id prerequisite_id: Int,
 ) -> Bool {
   use <- bool.guard(when: prerequisite_id == 0, return: True)
-  case
-    prerequisite.load(
-      id: PrerequisiteId(prerequisite_id),
-      lookups: prerequisite.lookups_of(tables:),
+  prerequisite.load(
+    id: PrerequisiteId(prerequisite_id),
+    lookups: prerequisite.lookups_of(tables:),
+  )
+  |> result.map(fn(prerequisite) {
+    prerequisite.check(
+      prerequisite:,
+      subject: equip_requirement.subject_of(wearer:),
     )
-  {
-    Ok(prerequisite) ->
-      prerequisite.check(
-        prerequisite:,
-        subject: equip_requirement.subject_of(wearer:),
-      )
-      == prerequisite.Passes
-    Error(_) -> False
-  }
+    == prerequisite.Passes
+  })
+  |> result.unwrap(False)
 }
 
 /// What the use of the decor item `item` takes from the bags and adds to the crate, or the
@@ -541,6 +541,40 @@ pub fn frames(entries entries: List(DecorEntry)) -> List(Frame) {
         housing_decor.encode,
       ),
     )
+  })
+}
+
+/// What a saved change tells the client: each added decor's entry, and each destroyed decor's
+/// with the info id 0, which removes it (`opcode.0x4de.decor_entry`).
+pub fn changed_frames(
+  realm_id realm_id: Int,
+  residence residence: HeldResidence,
+  added added: List(HeldDecor),
+  removed removed: List(HeldDecor),
+) -> List(Frame) {
+  let entry = crate_entry(realm_id:, residence:, decor: _)
+  frames(entries: list.append(
+    list.map(added, entry),
+    list.map(removed, fn(held) {
+      DecorEntry(..entry(held), housing_decor_info_id: 0)
+    }),
+  ))
+}
+
+/// What the refused entries of one message tell the client: each one's result, then the stored
+/// entry again where there is one, which puts the client's copy back.
+pub fn refusal_frames(
+  realm_id realm_id: Int,
+  residence residence: Option(HeldResidence),
+  refusals refusals: List(Refusal),
+) -> List(Frame) {
+  list.flat_map(refusals, fn(refusal) {
+    let stored = case residence, refusal.stored {
+      Some(residence), Some(held) ->
+        frames(entries: [crate_entry(realm_id:, residence:, decor: held)])
+      _, _ -> []
+    }
+    [result_frame(code: refusal.code), ..stored]
   })
 }
 

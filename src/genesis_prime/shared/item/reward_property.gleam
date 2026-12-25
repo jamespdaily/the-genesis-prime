@@ -216,8 +216,8 @@ pub fn contract_slots(
 /// The reward property whose value is the contract slots.
 const contract_slots_property = 37
 
-/// The decor the tier's reward properties add, 2 decor for each point (`0x1406aa5a0`), 0 when no
-/// row gives one.
+/// The points of reward property 31, which add to the decor a residence owns
+/// (`0x1406aa5a0`), 0 when no row gives one.
 pub fn owned_decor_reward(
   tables tables: table_store.Tables,
   system system: Int,

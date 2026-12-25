@@ -50,9 +50,21 @@ fn bits_of(
   schema schema: Schema,
   fields fields: List(Field),
 ) -> List(#(Int, Int)) {
+  let counts =
+    list.filter_map(fields, fn(field) {
+      case field.kind {
+        message_schema.ArrayOfRecordCountedByField(count_field:, ..) ->
+          Ok(count_field)
+        _ -> Error(Nil)
+      }
+    })
   list.index_map(fields, fn(field, index) {
     case field.kind {
-      message_schema.Unsigned(bits:, ..) -> [#(bits, pattern(index, bits))]
+      message_schema.Unsigned(bits:, ..) ->
+        case list.contains(counts, field.name) {
+          True -> [#(bits, 1)]
+          False -> [#(bits, pattern(index, bits))]
+        }
       message_schema.UnsignedBelow(bits:, limit:) -> [
         #(bits, int.max(limit - 1 - index, 0)),
       ]
@@ -67,6 +79,13 @@ fn bits_of(
       ]
       message_schema.ArrayOfUnsigned(count_bits:, bits:) -> [
         #(count_bits, 1),
+        #(bits, pattern(index, bits)),
+      ]
+      // The count, 1, stands in the field the array names.
+      message_schema.ArrayOfRecordCountedByField(record:, ..) ->
+        record_bits(schema, record)
+      // One element for each of the one record of the array it is counted by.
+      message_schema.UnsignedArrayCountedBy(bits:, ..) -> [
         #(bits, pattern(index, bits)),
       ]
       _ ->

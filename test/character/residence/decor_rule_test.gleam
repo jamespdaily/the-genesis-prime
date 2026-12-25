@@ -20,8 +20,7 @@ import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, Item2Id, RaceId
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldItem, CurrencyChange, HeldAccountCurrency,
-  HeldAchievement, HeldCurrency, HeldDecor, HeldItem, HeldResidence, ItemWords,
-  NewDecor,
+  HeldAchievement, HeldCurrency, HeldDecor, HeldItem, HeldResidence, NewDecor,
 }
 import genesis_prime/shared/item/item_charge
 import gleam/int
@@ -29,6 +28,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import shared/spell/ability_book_support
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Integer}
 import tools/owned_test
 
@@ -544,18 +544,10 @@ pub fn a_crate_decor_is_destroyed_and_pays_nothing_test() {
 /// A held item of the Item2 row in the bags (location 1).
 fn item(item2 item2: Int, stack stack: Int) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: 77,
     item2_id: Item2Id(item2),
-    location: 1,
-    bag_index: 0,
     stack_count: stack,
-    words: ItemWords(
-      charges: 0,
-      random_stats: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 

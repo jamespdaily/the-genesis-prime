@@ -11,6 +11,7 @@
 //// - Item2 15082 is the decor item of HousingDecorInfo 27 and stacks.
 //// - A save that gets no answer ends the connection, as a buy's does (`character_ask`).
 
+import character/character_loot_support
 import character/world_entry_support as support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
@@ -32,8 +33,7 @@ import genesis_prime/data/table/id.{HousingDecorInfoId, Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type HeldDecor, CurrencyChange, ForDecor, HeldDecor, HeldItem, ItemWords,
-  NewDecor,
+  type HeldDecor, CurrencyChange, ForDecor, HeldDecor, HeldItem, NewDecor,
 }
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/unit/unit_facts
@@ -41,6 +41,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/facts_support
+import support/item_builder
 import tools/owned_test
 
 const residence_id = 9
@@ -346,18 +347,11 @@ fn with_item() -> #(State, Rules, store.HeldItem) {
   let #(state, rules) = owning(decor: [], credits_held: 100_000)
   let item =
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 500,
       item2_id: Item2Id(15_082),
-      location: 1,
       bag_index: 30,
       stack_count: 2,
-      words: ItemWords(
-        charges: 0,
-        random_stats: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   #(State(..state, items: [item, ..state.items]), rules, item)
 }
@@ -391,7 +385,8 @@ pub fn a_decor_item_used_away_from_the_plot_sends_no_decor_message_test() {
   let new = held(1_099_511_627_776, 27, 0)
   let #(after, told) =
     answered(state: asking, rules:, outcome: saved(added: [new]))
-  assert driver.all_frames(told)
+  // The item's frame goes to the unit with its copy of the items, to write first.
+  assert character_loot_support.written(outs: told)
     == [
       item_frame.count_changed_frame(
         guid: item.item_guid,
