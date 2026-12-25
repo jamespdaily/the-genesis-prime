@@ -17,7 +17,7 @@ import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{type Outcome}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, StopsWaiting,
+  type Out, type Rules, Ends, StopsWaiting,
 }
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
@@ -42,6 +42,7 @@ import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/item_builder
+import support/path_unlock_support
 import tools/owned_test
 
 const residence_id = 9
@@ -174,15 +175,6 @@ fn saved(added added: List(HeldDecor)) -> Outcome {
   character_ask.Answered(ForDecor(store.DecorSaved(added:)))
 }
 
-fn requests(outs outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 fn decor_frame(decor decor: List(DecorEntry)) -> Frame {
   Frame(
     message_id: frame_0x4de,
@@ -227,7 +219,7 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
   let #(state, rules) = owning(decor: [], credits_held: 100_000)
   let #(asking, outs) =
     sends(state:, rules:, operation: 0, entry: entry(27, 0, 0), token: 0)
-  assert requests(outs)
+  assert path_unlock_support.asked(outs:)
     == [
       save_of(
         state:,
@@ -267,7 +259,7 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
   // A colour paid with a token tells the token total between the two.
   let #(asking, outs) =
     sends(state:, rules:, operation: 0, entry: entry(27, 0, 2), token: 1)
-  assert requests(outs)
+  assert path_unlock_support.asked(outs:)
     == [
       save_of(
         state:,
@@ -317,7 +309,7 @@ pub fn a_refused_decor_change_tells_its_result_and_the_stored_entry_test() {
       entry: entry(27, lamp.decor_id, 0),
       token: 0,
     )
-  assert requests(outs) == [] as "nothing to save"
+  assert path_unlock_support.asked(outs:) == [] as "nothing to save"
   assert driver.all_frames(outs)
     == [result_frame(30), decor_frame([entry(86, lamp.decor_id, 0)])]
     as "HousingAlerts shows the result; the stored entry puts the crate back"
@@ -325,7 +317,7 @@ pub fn a_refused_decor_change_tells_its_result_and_the_stored_entry_test() {
   // A purchase there is no money for: the result alone.
   let #(_, outs) =
     sends(state:, rules:, operation: 0, entry: entry(27, 0, 0), token: 0)
-  assert requests(outs) == []
+  assert path_unlock_support.asked(outs:) == []
   assert driver.all_frames(outs) == [result_frame(21)]
     as "a refused purchase has no stored entry"
   // A store that changed nothing: the result 1, Failed.
@@ -368,7 +360,7 @@ pub fn a_decor_item_used_away_from_the_plot_sends_no_decor_message_test() {
       )),
       place: support.join_place(),
     )
-  assert requests(outs)
+  assert path_unlock_support.asked(outs:)
     == [
       store.Decor(store.CrateDecorItem(
         account_id: rules.account_id,
@@ -412,7 +404,7 @@ pub fn a_decor_item_used_away_from_the_plot_sends_no_decor_message_test() {
       )),
       place: support.join_place(),
     )
-  assert requests(outs) == []
+  assert path_unlock_support.asked(outs:) == []
   assert driver.all_frames(outs) == [result_frame(31)]
 }
 
@@ -434,12 +426,12 @@ pub fn a_second_change_waits_for_the_first_test() {
   assert after.asking == None
   let #(_, outs) =
     sends(state: after, rules:, operation: 0, entry: entry(27, 0, 0), token: 0)
-  assert requests(outs) == []
+  assert path_unlock_support.asked(outs:) == []
   assert driver.all_frames(outs) == [result_frame(21)]
     as "judged on the 2,000 credits left, not on the 7,000 it was sent with"
   let #(_, outs) =
     sends(state: after, rules:, operation: 0, entry: entry(109, 0, 0), token: 0)
-  assert requests(outs)
+  assert path_unlock_support.asked(outs:)
     == [
       save_of(
         state: after,

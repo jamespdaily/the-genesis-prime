@@ -27,11 +27,9 @@ import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
 import genesis_prime/data/message/housing_decor.{HousingDecor}
 import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/table/color_shift
-import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/housing_decor_info
 import genesis_prime/data/table/id.{
-  type HousingDecorInfoId, ColorShiftId, GameFormulaId, HousingDecorInfoId,
-  PrerequisiteId,
+  type HousingDecorInfoId, ColorShiftId, HousingDecorInfoId, PrerequisiteId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/formula_requirement
@@ -196,24 +194,13 @@ pub fn gaps() -> List(gap.Entry) {
   )
 }
 
-fn formula(
-  tables tables: table_store.Tables,
-  id id: Int,
-) -> game_formula.GameFormula {
-  case game_formula.get(tables:, id: GameFormulaId(id)) {
-    Ok(row) -> row
-    Error(Nil) ->
-      panic as "requirements() fails the load without the decor's GameFormula rows"
-  }
-}
-
 /// The most decor a residence owns, crate and placed together, with `reward_decor` points of
 /// reward property 31.
 pub fn owned_limit(
   tables tables: table_store.Tables,
   reward_decor reward_decor: Int,
 ) -> Int {
-  formula(tables:, id: owned_limit_formula).dataint0
+  formula_requirement.required_row(tables:, id: owned_limit_formula).dataint0
   + owned_per_reward_point
   * reward_decor
 }
@@ -388,10 +375,19 @@ fn bought(
   let #(price, token_price) = case colour, token {
     0, _ -> #(price, [])
     _, 1 -> #(price, [
-      #(service_token, formula(tables:, id: colour_formula).dataint01),
+      #(
+        service_token,
+        formula_requirement.required_row(tables:, id: colour_formula).dataint01,
+      ),
     ])
     _, _ -> #(
-      [#(credits, formula(tables:, id: colour_formula).dataint0), ..price],
+      [
+        #(
+          credits,
+          formula_requirement.required_row(tables:, id: colour_formula).dataint0,
+        ),
+        ..price
+      ],
       [],
     )
   }
