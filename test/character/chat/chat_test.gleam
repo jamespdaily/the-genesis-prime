@@ -959,6 +959,7 @@ pub fn every_0x1c3_gets_exactly_one_answer_test() -> Nil {
         qcheck.return(6),
         qcheck.return(7),
         qcheck.return(15),
+        qcheck.return(18),
         qcheck.return(19),
         qcheck.return(1),
         qcheck.return(34),
@@ -991,11 +992,13 @@ pub fn every_0x1c3_gets_exactly_one_answer_test() -> Nil {
       || frame.message_id == chat_result.message_id
     })
   // A party line that passes the checks is handed over, and the group feature answers it
-  // (`party_chat_test`); a guild line the guild feature (`guild_chat_test`).
+  // (`party_chat_test`); a guild line the guild feature (`guild_chat_test`); a custom
+  // channel's line the custom channels (`custom_channels_test`).
   let handed =
     list.count(effects, fn(effect) {
       case effect {
-        chat.SaysToParty(..) | chat.SaysToGuild(..) -> True
+        chat.SaysToParty(..) | chat.SaysToGuild(..) | chat.SaysToCustom(..) ->
+          True
         _ -> False
       }
     })
