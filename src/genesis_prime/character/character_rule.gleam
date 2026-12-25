@@ -12117,7 +12117,16 @@ fn craft_answered(
 ) -> #(State, List(Out)) {
   case answer {
     store.StacksMade(made:) ->
-      craft_saved(state:, rules:, now:, crafted:, facts:, made:)
+      craft_saved(
+        state:,
+        rules:,
+        now:,
+        crafted:,
+        facts:,
+        made:,
+        hint: craft_spell.NoHint,
+        before_result: [],
+      )
     store.ItemsNotSaved ->
       craft_refused(
         state:,
@@ -12159,6 +12168,8 @@ fn craft_saved(
   crafted crafted: craft.Crafted,
   facts facts: unit_facts.Facts,
   made made: List(HeldItem),
+  hint hint: craft_spell.Hint,
+  before_result before_result: List(Frame),
 ) -> #(State, List(Out)) {
   let held_before = state.items
   let placed = crafted.placed
@@ -12194,12 +12205,13 @@ fn craft_saved(
       ),
       character_frame.supply_satchel_frames(changes: crafted.satchel),
       experience_told,
+      before_result,
       [
         craft_spell.passed_frame(
           schematic_id: crafted.schematic_id,
           item2_id: placed.item2_id.value,
           experience: crafted.experience_after - crafted.entry.experience,
-          hint: craft_spell.NoHint,
+          hint:,
         ),
       ],
     ])
@@ -12620,15 +12632,7 @@ fn grid_answered(
     store.AdditiveAdded, grid_craft.SavingAdditive(craft:, credits_after:, seq:)
     -> grid_added(state:, craft:, credits_after:, seq:)
     store.CraftFinished(made:), grid_craft.SavingFinish(finished:, facts:, ..)
-    ->
-      craft_saved(
-        state: ended,
-        rules:,
-        now:,
-        crafted: finished.crafted,
-        facts:,
-        made:,
-      )
+    -> grid_crafted(state: ended, rules:, now:, finished:, facts:, made:)
     store.CraftAbandoned, grid_craft.SavingAbandon(seq:, ..) ->
       intent_settled(
         state: ended,
@@ -12644,6 +12648,46 @@ fn grid_answered(
     | store.CraftAbandoned, _
     -> panic as "the store answers a grid craft save with that save's end"
   }
+}
+
+/// The saved finish: the circles stored with it are the character's, a hidden recipe it found
+/// is learned and told with its circle before the 0x853, which clears the client's craft, and
+/// then what any saved craft does.
+fn grid_crafted(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  finished finished: grid_craft.Finished,
+  facts facts: unit_facts.Facts,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let grid_craft.Finished(crafted:, hint:, found:, centres:) = finished
+  let state =
+    State(
+      ..state,
+      hidden_centres: list.fold(centres, state.hidden_centres, fn(held, kept) {
+        dict.insert(held, kept.tradeskill_schematic2_id, kept.centre)
+      }),
+    )
+  let #(state, logs, learned) =
+    recipes_taught(
+      state:,
+      rules:,
+      teaches: option.values([found]),
+      because: "a grid craft's finish",
+    )
+  let #(state, outs) =
+    craft_saved(
+      state:,
+      rules:,
+      now:,
+      crafted:,
+      facts:,
+      made:,
+      hint:,
+      before_result: learned,
+    )
+  #(state, list.append(logs, outs))
 }
 
 fn grid_not_saved(

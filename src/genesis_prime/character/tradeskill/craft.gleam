@@ -12,7 +12,8 @@
 ////   TradeskillSchematic2, plain (`craft_spell.is_plain`), known (the set and the recipes the
 ////   client learns for itself at the book's tiers) and of a tier the book measures
 ////   (`tradeskill_book.tiers`: a tradeskill the character does not hold or holds inactive is
-////   tier 0); the count is 1; every material is held; the output has room. The client checks
+////   tier 0); the count is 1 to the recipe's most (`most_at_once`); every material is held;
+////   the output has room. Materials, output and experience follow the count. The client checks
 ////   its own materials before it sends (`opcode.0x852`), so a missing material is a stale or
 ////   modified client. The station's tradeskill is never compared with the recipe's: neither is
 ////   it in the client (`0x1403a0e80`, `0x14065f3b0`).
@@ -22,13 +23,13 @@
 //// - **The output** is the row's outputCount of Item2 item2IdOutput, placed as a development
 ////   command's item is (`vendor_purchase.given`) over the items and the satchel the take left:
 ////   a material goes to the satchel first, the rest grows a stack or makes one. Bags with no
-////   room refuse the whole craft and nothing is taken (a marked guess). An output that needs
-////   more than one new stack is refused: this rule's own limit, as the store saves several.
+////   room refuse the whole craft and nothing is taken (a marked guess).
 //// - **The experience** is the craftXp of the TradeskillTier row of the recipe's tradeskill and
 ////   tier (tier 0 takes tier 1), added to the book entry with its `active` unchanged and stopped
 ////   at the requiredXp of the tradeskill's top tier (bezgelor's cap, `experience_after`).
 ////   A first craft of a recipe adds nothing more (a marked guess). The client measures the
-////   tier from the experience itself (`opcode.0x860`).
+////   tier from the experience itself (`opcode.0x860`). Several crafts at once give each one's
+////   craftXp: a marked guess, as no client rule says.
 
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
@@ -56,9 +57,6 @@ import gleam/list
 import gleam/option.{type Option}
 import gleam/result
 import gleam/set.{type Set}
-
-/// The count of a craft: the server builds no craft of more than one at once (`gaps`).
-pub const craft_count = 1
 
 /// What a craft the rule accepts asks the store for, and what the answer's frames and state
 /// follow from.
@@ -92,7 +90,6 @@ pub type Refusal {
   MakesNothing(schematic_id: Int)
   OutputHasNoRow(schematic_id: Int, item2_id: Int)
   OutputHasNoRoom(schematic_id: Int, item2_id: Int)
-  OutputNeedsManyStacks(schematic_id: Int)
   OutputGrowsTakenStack(schematic_id: Int)
 }
 
@@ -140,8 +137,6 @@ pub fn refusal_text(refusal: Refusal) -> String {
       <> "'s output, the item "
       <> int.to_string(item2_id)
       <> ", has no room in the bags or is deprecated"
-    OutputNeedsManyStacks(schematic_id:) ->
-      named(schematic_id) <> "'s output needs more than one new stack"
     OutputGrowsTakenStack(schematic_id:) ->
       named(schematic_id) <> "'s output grows a stack its materials leave"
   }
@@ -173,12 +168,19 @@ pub fn decide(
   use schematic <- result.try(schematic_row(tables:, schematic_id:))
   use <- require(craft_spell.is_plain(schematic:), NotPlain(schematic_id:))
   use <- require(
-    count == craft_count,
-    CountNotAllowed(schematic_id:, count:, most: craft_count),
-  )
-  use <- require(
     knows(known:, book:, tables:, schematic_id:),
     NotKnown(schematic_id:),
+  )
+  let most =
+    most_at_once(tables:, schematic:, knows: knows(
+      known:,
+      book:,
+      tables:,
+      schematic_id: _,
+    ))
+  use <- require(
+    count >= 1 && count <= most,
+    CountNotAllowed(schematic_id:, count:, most:),
   )
   use entry <- result.try(usable_entry(book:, tables:, schematic:))
   use award <- result.try(award_of(tables:, schematic:))
@@ -211,13 +213,26 @@ pub fn decide(
   ))
 }
 
-/// The most crafts of the recipe that one request may ask for.
+/// The most crafts of the recipe that one request may ask for, as the client counts it
+/// (`0x1405e47c0`): GameFormula 1091's for a tradeskill that crafts by coordinates, when the
+/// character knows every variant of the recipe or it has none, else 1.
 pub fn most_at_once(
-  tables _tables: table_store.Tables,
-  schematic _schematic: TradeskillSchematic2,
-  knows _knows: fn(Int) -> Bool,
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+  knows knows: fn(Int) -> Bool,
 ) -> Int {
-  1
+  let every_variant_known = fn() {
+    tradeskill_schematic2.all(tables)
+    |> list.all(fn(row) {
+      row.tradeskill_schematic2_id_parent != schematic.id || knows(row.id)
+    })
+  }
+  case
+    craft_spell.has_coordinates(tables:, schematic:) && every_variant_known()
+  {
+    True -> craft_spell.most_crafts(tables:)
+    False -> 1
+  }
 }
 
 /// Whether the window held is the station's and the station still stands
@@ -469,10 +484,6 @@ pub fn placed(
       Error(OutputHasNoRoom(schematic_id:, item2_id: item2_id.value))
     Ok(vendor_purchase.Asks(purchase:, logged:)) -> {
       use <- require(
-        list.length(purchase.make) <= 1,
-        OutputNeedsManyStacks(schematic_id:),
-      )
-      use <- require(
         !list.any(purchase.grow, fn(growth) {
           list.any(paid.taken, fn(stack) { stack.item_guid == growth.item_guid })
         }),
@@ -530,7 +541,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "a craft of 2 to 10 at once: the client's count list for a plain recipe at 0x1405be260 is unread, so the server builds a craft of 1 and refuses another count",
+      missing: "the experience of several crafts at once: the server gives each craft's, a marked guess, as no client rule says",
     ),
     gap.Entry(
       area: "Crafting",
@@ -550,7 +561,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "an output that needs more than one new stack, or that grows a stack its materials leave, which a craft refuses",
+      missing: "an output that grows a stack its materials leave, which a craft refuses",
     ),
     gap.Entry(
       area: "Crafting",

@@ -17,7 +17,10 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult, TradeskillCraftResult,
 }
-import genesis_prime/data/table/id.{TradeskillId, TradeskillSchematic2Id}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
+  GameFormulaId, TradeskillId, TradeskillSchematic2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
@@ -97,8 +100,15 @@ pub fn is_grid(
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
 ) -> Bool {
-  !is_plain(schematic:)
-  && tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id))
+  !is_plain(schematic:) && has_coordinates(tables:, schematic:)
+}
+
+/// Whether the recipe's tradeskill crafts by coordinates: its flags hold bit 8.
+pub fn has_coordinates(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+) -> Bool {
+  tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id))
   |> result.map(fn(skill) { int.bitwise_and(skill.flags, grid_flag) != 0 })
   |> result.unwrap(False)
 }
@@ -135,8 +145,19 @@ fn named(schematic_id: Int) -> String {
   "TradeskillSchematic2 " <> int.to_string(schematic_id)
 }
 
+/// The most crafts the client asks for in one request: GameFormula 1091's dataint0
+/// (`0x1405e47c0`), and 1 in tables without the row.
+pub fn most_crafts(tables tables: table_store.Tables) -> Int {
+  game_formula.get(tables:, id: GameFormulaId(crafts_formula))
+  |> result.map(fn(row) { row.dataint0 })
+  |> result.unwrap(1)
+}
+
+const crafts_formula = 1091
+
 /// The verdict on a press of `schematic_id` for `count` crafts: only a recipe of the table that
-/// is plain, for one craft, is built.
+/// is plain is built, for 1 to `most_crafts`. The character holds what the recipe's own limit
+/// is read from, and refuses a count above it (`craft.most_at_once`).
 pub fn verdict(
   tables tables: table_store.Tables,
   schematic_id schematic_id: Int,
@@ -146,10 +167,10 @@ pub fn verdict(
   case row(tables:, schematic_id:) {
     Error(refused) -> refused
     Ok(schematic) ->
-      case is_plain(schematic:), count {
+      case is_plain(schematic:), count >= 1 && count <= most_crafts(tables:) {
         False, _ -> NotBuilt(why: recipe <> " is no plain recipe")
-        True, 1 -> Buildable
-        True, _ ->
+        True, True -> Buildable
+        True, False ->
           NotBuilt(
             why: recipe <> " for " <> int.to_string(count) <> " crafts at once",
           )
@@ -183,27 +204,53 @@ pub fn failed_frames(schematic_id schematic_id: Int) -> List(Frame) {
   ]
 }
 
-/// The 0x853 that tells the client a craft made `item2_id` and gave `experience`: pass 1.
-/// The reader's fourth value is written 0 (open in the schema), the hot or cold value 3 and the
-/// direction 0, as a craft that rolls none of them tells.
+/// The 0x853 that tells the client a craft made `item2_id` and gave `experience`: pass 1, with
+/// what the craft tells of a hidden circle (`hint`). The reader's fourth value is written 0 (open
+/// in the schema).
 pub fn passed_frame(
   schematic_id schematic_id: Int,
   item2_id item2_id: Int,
   experience experience: Int,
-  hint _hint: Hint,
+  hint hint: Hint,
 ) -> Frame {
+  let #(hot_or_cold, direction) = hint_words(hint)
   result_frame(
     TradeskillCraftResult(
       pass: 1,
       schematic_id:,
       item2_id:,
       field_4: 0,
-      hot_or_cold: 3,
-      direction: 0,
+      hot_or_cold:,
+      direction:,
       experience:,
       returned_materials: [],
     ),
   )
+}
+
+/// 0x853's hot or cold value and direction (`CraftingLib.CodeEnumCraftingDiscoveryHotCold`,
+/// `CraftingLib.CodeEnumCraftingDirection`): 3 and 0 where a craft tells neither.
+fn hint_words(hint: Hint) -> #(Int, Int) {
+  case hint {
+    NoHint -> #(3, 0)
+    Hint(heat:, direction:) -> #(
+      case heat {
+        Cold -> 0
+        Warm -> 1
+        Hot -> 2
+      },
+      case direction {
+        North -> 1
+        NorthEast -> 2
+        East -> 3
+        SouthEast -> 4
+        South -> 5
+        SouthWest -> 6
+        West -> 7
+        NorthWest -> 8
+      },
+    )
+  }
 }
 
 fn result_frame(result result: TradeskillCraftResult) -> Frame {

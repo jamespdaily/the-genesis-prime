@@ -160,7 +160,7 @@ fn assert_in_zone(centre: GridPoint, variant: TradeskillSchematic2) -> Nil {
 }
 
 pub fn a_hidden_centre_is_inside_its_drawn_zone_and_never_moves_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   list.each(
     [

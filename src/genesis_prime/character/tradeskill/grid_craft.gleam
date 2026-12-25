@@ -19,6 +19,10 @@
 ////   the client has asked for already.
 //// - **A refusal tells 0x854 with what the character holds**, and never 0x853, which clears the
 ////   client's craft (`0x1405e6690`).
+//// - **A finish makes** the first variant the character knows whose circle holds the marker,
+////   else the hidden variant it lands in, which the finish learns (`made`), else the base. A
+////   finish that finds none tells which way the nearest unknown hidden circle lies and how near
+////   (`discovery.hint`).
 
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
@@ -53,6 +57,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
@@ -60,10 +65,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam_community/maths
-
-/// The flag of a variant that a player discovers: its vectorX and vectorY are distances and no
-/// centre (`0x14059e9a0`).
-const discovered_flag = 2
 
 /// The Tradeskill flag of a hobby (bIsHobby): its additives are of tier 1 only.
 const hobby_flag = 1
@@ -250,16 +251,19 @@ pub fn start(
     NotGrid(schematic_id:),
   )
   use <- craft.require(
-    press.count == craft.craft_count,
-    Shared(craft.CountNotAllowed(
-      schematic_id:,
-      count: press.count,
-      most: craft.craft_count,
-    )),
-  )
-  use <- craft.require(
     craft.knows(known:, book:, tables:, schematic_id:),
     Shared(craft.NotKnown(schematic_id:)),
+  )
+  let most =
+    craft.most_at_once(tables:, schematic:, knows: craft.knows(
+      known:,
+      book:,
+      tables:,
+      schematic_id: _,
+    ))
+  use <- craft.require(
+    press.count >= 1 && press.count <= most,
+    Shared(craft.CountNotAllowed(schematic_id:, count: press.count, most:)),
   )
   use entry <- result.try(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
@@ -361,10 +365,7 @@ pub fn landed(
   additive additive: TradeskillAdditive,
   entropy entropy: BitArray,
 ) -> GridPoint {
-  let #(far, turn) = case random.words(bytes: entropy) {
-    [far, turn, ..] -> #(random.fraction(far), random.fraction(turn))
-    _ -> panic as "an additive's landing takes two words of entropy"
-  }
+  let #(far, turn) = random.fraction_pair(bytes: entropy)
   // A fraction is never negative, so the root has no error case.
   let distance = additive.radius *. result.unwrap(float.square_root(far), 0.0)
   let angle = turn *. 2.0 *. maths.pi()
@@ -390,51 +391,56 @@ pub type Finished {
   )
 }
 
-/// The recipe that a finish of `base` makes with its marker at `marker`, for a character that
-/// knows the recipes `known`: the first of its variants the character knows whose centre is
-/// within its radius of the marker, else `base` (`0x1405a0050`). First is in the order of the
-/// records of TradeskillSchematic2's file, which the client's list of variants keeps
-/// (`0x1405be260`) and which is not id order, so where two circles overlap the file decides.
+/// What a finish with its marker at `marker` makes of the recipe `base` (`0x1405a0050`): the
+/// first variant the character knows whose circle holds the marker, an edge a hit, in the order
+/// the client's list has them; else a hidden variant it does not know, which it then finds; else
+/// the base.
 pub fn made(
   tables tables: table_store.Tables,
   base base: TradeskillSchematic2,
   marker marker: GridPoint,
   known known: Set(Int),
-  places _places: discovery.Places,
+  places places: discovery.Places,
 ) -> Made {
-  Made(schematic: made_known(tables:, base:, marker:, known:), found: False)
+  let holding =
+    variants(tables:, base:)
+    |> list.filter(fn(variant) {
+      let #(x, y) = discovery.floats(places:, schematic: variant)
+      grid_point.distance(from: marker, to: grid_point.new(x:, y:))
+      <=. float32.rounded(value: variant.radius)
+    })
+  let #(held, unknown) =
+    list.partition(holding, fn(variant) { set.contains(known, variant.id) })
+  let first_known =
+    held
+    // The client's list is of the file's records, so it is read by each one's place there.
+    |> list.filter_map(fn(variant) {
+      table_store.place(
+        entry: tradeskill_schematic2.entry(),
+        tables:,
+        id: variant.id,
+      )
+      |> result.map(fn(place) { #(place, variant) })
+    })
+    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+    |> list.first
+    |> result.map(fn(first) { Made(schematic: first.1, found: False) })
+  use <- result.lazy_unwrap(first_known)
+  unknown
+  |> list.find(fn(variant) { discovery.is_hidden(variant:) })
+  |> result.map(fn(variant) { Made(schematic: variant, found: True) })
+  |> result.unwrap(Made(schematic: base, found: False))
 }
 
-fn made_known(
+/// The variants of a base recipe.
+fn variants(
   tables tables: table_store.Tables,
   base base: TradeskillSchematic2,
-  marker marker: GridPoint,
-  known known: Set(Int),
-) -> TradeskillSchematic2 {
+) -> List(TradeskillSchematic2) {
   tradeskill_schematic2.all(tables)
   |> list.filter(fn(variant) {
     variant.tradeskill_schematic2_id_parent == base.id
-    && int.bitwise_and(variant.flags, discovered_flag) == 0
-    && set.contains(known, variant.id)
-    && grid_point.distance(
-      from: marker,
-      to: grid_point.new(x: variant.vector_x, y: variant.vector_y),
-    )
-    <=. float32.rounded(value: variant.radius)
   })
-  // The client's list is of the file's records, so it is read by each one's place there.
-  |> list.filter_map(fn(variant) {
-    table_store.place(
-      entry: tradeskill_schematic2.entry(),
-      tables:,
-      id: variant.id,
-    )
-    |> result.map(fn(place) { #(place, variant) })
-  })
-  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-  |> list.first
-  |> result.map(fn(first) { first.1 })
-  |> result.unwrap(base)
 }
 
 /// What the finish of the craft gives at the station its cast began at, or why the craft stays.
@@ -450,7 +456,7 @@ pub fn finish(
   logged logged: Set(String),
   now_unix_ms now_unix_ms: Int,
   places places: discovery.Places,
-  distances _distances: discovery.HintDistances,
+  distances distances: discovery.HintDistances,
 ) -> Result(Finished, Refusal) {
   let tables = at.tables
   use _ <- result.try(station_held(at:))
@@ -462,8 +468,11 @@ pub fn finish(
     craft.usable_entry(book:, tables:, schematic: base)
     |> result.map_error(Shared),
   )
-  let Made(schematic: variant, found: _) =
+  let Made(schematic: variant, found:) =
     made(tables:, base:, marker: held.marker, known:, places:)
+  let hidden =
+    variants(tables:, base:)
+    |> list.filter(fn(row) { discovery.is_hidden(variant: row) })
   use award <- result.try(
     craft.award_of(tables:, schematic: base) |> result.map_error(Shared),
   )
@@ -497,7 +506,37 @@ pub fn finish(
       placed:,
       logged:,
     )
-  Ok(Finished(crafted:, hint: craft_spell.NoHint, found: None, centres: []))
+  let #(found, hint) = case found {
+    True -> #(Some(variant.id), craft_spell.NoHint)
+    False -> #(
+      None,
+      discovery.hint(
+        marker: held.marker,
+        circles: hidden
+          |> list.filter(fn(row) { !set.contains(known, row.id) })
+          |> list.map(fn(row) {
+            #(
+              discovery.centre(places:, variant: row),
+              float32.rounded(value: row.radius),
+            )
+          }),
+        distances:,
+      ),
+    )
+  }
+  Ok(Finished(
+    crafted:,
+    hint:,
+    found:,
+    centres: hidden
+      |> list.filter(fn(row) { !dict.has_key(places.stored, row.id) })
+      |> list.map(fn(row) {
+        store.HiddenCentre(
+          tradeskill_schematic2_id: row.id,
+          centre: discovery.centre(places:, variant: row),
+        )
+      }),
+  ))
 }
 
 /// The finish cast `client_cast_id` of the recipe `schematic_id` began: the craft held is pinned
@@ -598,15 +637,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Crafting",
-      missing: "a hidden variant of a grid recipe: none is discovered, so a finish makes the base recipe or a taught variant the character knows, and no hot, warm or cold is told",
+      missing: "where a hidden circle lies inside the zone the client draws for it, how near is hot and how near warm: the server's choices, marked, as the client names none; which way its arrow points has not been seen in play",
     ),
     gap.Entry(
       area: "Crafting",
       missing: "a catalyst in a grid craft: a start or an additive that names one is refused",
-    ),
-    gap.Entry(
-      area: "Crafting",
-      missing: "a grid craft of 2 to 10 at once: a count above 1 is refused",
     ),
     gap.Entry(
       area: "Crafting",

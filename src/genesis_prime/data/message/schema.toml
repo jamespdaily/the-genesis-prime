@@ -4576,7 +4576,7 @@ direction = "server_to_client"
 evidence = "opcode.0x856"
 summary = "the character's tradeskills at login, replacing the whole list the client held: for each profession record the client makes an entry (id, experience, the active flag, and the tier it measures from the experience, 0x1405e4cd0) and learns for itself every recipe of that tradeskill with flags bit 0 and a tier up to the measured one, active or not; it then appends each listed learned id (an id with no TradeskillSchematic2 row is skipped, and an id it already learned is listed twice), takes the discovered entries and the bit array, and sets its relearn timer to the last value in seconds, or clears it at 0"
 gaps = [
-  { area = "Tradeskill login list", missing = "the discovered entries and the relearn time: the server sends no discovered entry and a time of 0, since the store holds neither" },
+  { area = "Tradeskill login list", missing = "the relearn time: the server sends a time of 0, since the store holds none" },
   { area = "Tradeskill login list", missing = "the bit array: what a set bit marks for the player is not read; the client reads one word of it for each 32 listed learned ids with no check of its length (0x1405e4cd0.flag_words), so the server sends ceil(m / 32) zero words for m listed ids" },
   { area = "Tradeskill login list", missing = "the client's failure on a body shorter than its reader expects: its own run of the reader, which read the 164-byte body back to every value, had 72 zero bytes after the stream and never reached that path" },
 ]

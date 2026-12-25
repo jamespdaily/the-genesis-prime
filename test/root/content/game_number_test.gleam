@@ -38,9 +38,9 @@ fn seeded() -> List(Row) {
   [
     Row(name: "aggro_range", value: 10.0, unit: "units"),
     Row(name: "aggro_threat", value: 1.0, unit: "threat"),
+    Row(name: "chase_stop_fraction", value: 0.5, unit: "fraction"),
     Row(name: "craft_hot_distance", value: 1.0, unit: "units"),
     Row(name: "craft_warm_distance", value: 2.5, unit: "units"),
-    Row(name: "chase_stop_fraction", value: 0.5, unit: "fraction"),
     Row(name: "daily_quest_reset_ms", value: 36_000_000.0, unit: "ms"),
     Row(name: "health_regen_fraction", value: 0.025, unit: "fraction"),
     Row(name: "health_regen_tick_ms", value: 500.0, unit: "ms"),
@@ -263,12 +263,12 @@ pub fn a_migrated_database_holds_the_seeded_numbers_test() -> Nil {
     content_game_number.rows(db: content_support.connect(database:))
     as "the query ran"
   assert rows == seeded()
-    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts and migration 0083's refund window, in name order"
+    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts and migration 0083's refund window and migration 0112's two hint distances, in name order"
   assert content_support.count(
       database:,
       sql: "select count(*) from game_number where source = 'server_choice'",
     )
-    == 24
+    == 26
     as "each is a server choice"
 }
 

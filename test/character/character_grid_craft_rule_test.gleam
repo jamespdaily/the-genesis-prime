@@ -1420,9 +1420,11 @@ pub fn landing_in_a_hidden_variant_makes_it_and_saves_it_once_test() -> Nil {
     )
   let #(asking, outs) = finished(state: again, bench:)
   let request = the_ask(outs:)
-  let assert store.FinishCraft(found:, centres:, ..) = request as "a finish"
+  let assert store.FinishCraft(found:, centres:, placed: [placed], ..) = request
+    as "a finish"
   assert found == None && centres == [] as "found once and stored once"
-  assert made_of(request:) == #(14_618, 3)
+  // The second output joins the stack of the first.
+  assert placed.item2_id == Item2Id(14_618)
   let #(_, told) = saved(state: asking, bench:, answer: made_answer(request:))
   assert list.filter(frames(outs: told), fn(frame) {
       case frame {

@@ -420,8 +420,12 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     == [#(stack, metal_item, 0, 4), #(made, output_item, 1, 4)]
     as "the item is given and no material leaves"
   assert finished.satchel == [#(paste_material, 4)]
+  // The load gives Cooking with the tradeskill the craft raised.
   assert finished.tradeskills
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    == [
+      HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+    ]
   // An abandon removes the craft and nothing comes back; with none it changes nothing.
   refused(
     stored:,

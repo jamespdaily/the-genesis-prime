@@ -26,7 +26,8 @@
 ////   is empty by default, and no retail capture or recording shows the message).
 //// - The bit array of the list is sent with one zero word for every 32 listed ids, since the
 ////   client reads the word of each listed id's index with no bound (open question CB2); the
-////   discovered list is sent empty and the relearn time 0.
+////   discovered list holds the listed hidden variants (`discovery_test`), of which these rows
+////   list none, and the relearn time is 0.
 
 import character/world_entry_support as support
 import genesis_prime/character/character

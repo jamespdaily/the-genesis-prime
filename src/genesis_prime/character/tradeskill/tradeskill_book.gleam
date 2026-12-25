@@ -34,6 +34,10 @@ import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/discovered_schematic.{
+  type DiscoveredSchematic, DiscoveredSchematic,
+}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/profession_entry.{
   type ProfessionEntry, ProfessionEntry,
 }
@@ -367,12 +371,13 @@ pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
 /// flags bit 0 and a tier at most the tier it measures from the experience, with no test for a
 /// duplicate (`0x1405e4cd0.auto_learn`), so the list names only the other learned recipes, lowest
 /// id first, and none the table has no row for. The bit array holds a zero word for every 32
-/// listed ids and the discovered list is empty (see `gaps`).
+/// listed ids. The discovered list holds each listed hidden variant with the centre of its
+/// circle, without which the client draws it at its row's vectors (`opcode.0x85f.floats`).
 pub fn login_list(
   book book: List(store.HeldTradeskill),
   learned learned: Set(Int),
   tables tables: table_store.Tables,
-  places _places: discovery.Places,
+  places places: discovery.Places,
 ) -> List(Frame) {
   let learned_by_itself = auto_recipes(book:, tables:)
   let listed =
@@ -394,7 +399,7 @@ pub fn login_list(
         ProfessionsList(
           professions: list.map(book, fn(entry) { profession_record(entry:) }),
           learned_schematic2_ids: listed,
-          discovered: [],
+          discovered: discovered(listed:, tables:, places:),
           flag_words: list.repeat(0, { list.length(listed) + 31 } / 32),
           relearn_seconds: 0,
         ),
@@ -402,6 +407,27 @@ pub fn login_list(
       ),
     ),
   ]
+}
+
+/// 0x856's discovered entries: the hidden variants among the listed recipes.
+fn discovered(
+  listed listed: List(Int),
+  tables tables: table_store.Tables,
+  places places: discovery.Places,
+) -> List(DiscoveredSchematic) {
+  list.filter_map(listed, fn(schematic_id) {
+    use row <- result.try(tradeskill_schematic2.get(
+      tables:,
+      id: TradeskillSchematic2Id(schematic_id),
+    ))
+    use <- bool.guard(!discovery.is_hidden(variant: row), Error(Nil))
+    let #(x, y) = discovery.floats(places:, schematic: row)
+    Ok(DiscoveredSchematic(
+      tradeskill_schematic2_id: schematic_id,
+      centre_x: float32.to_bits(x),
+      centre_y: float32.to_bits(y),
+    ))
+  })
 }
 
 /// Whether the book holds the tradeskill as an active entry.
