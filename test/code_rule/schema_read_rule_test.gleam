@@ -11,15 +11,18 @@ import gleam/string
 import tools/owned_test
 import unitest
 
-/// The files that may name the schema's path, and why.
+/// The files that may name the schema's path, on how many lines, and why.
 const readers = [
-  #("test/support/committed_schema.gleam", "the one read"),
+  #("test/support/committed_schema.gleam", 1, "the one read"),
   #(
     "test/code_rule/schema_evidence_test.gleam",
-    "its rule takes the file's text, not the parsed schema",
+    2,
+    "the read of the text its rule takes, and the path it gives that rule",
   ),
-  #("test/code_rule/schema_read_rule_test.gleam", "this rule"),
 ]
+
+/// This file, which plants the path.
+const this_file = "test/code_rule/schema_read_rule_test.gleam"
 
 const names_of_the_path = [
   "\"src/genesis_prime/data/message/schema.toml\"",
@@ -46,14 +49,19 @@ fn breaches(file: SourceFile) -> List(Breach) {
 pub fn no_test_reads_the_message_schema_for_itself_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let #(allowed, others) =
+  let found =
     repository.sources(under: ["test"])
-    |> list.partition(fn(file) {
-      list.any(readers, fn(row) { row.0 == file.path })
+    |> list.filter(fn(file) { file.path != this_file })
+    |> list.flat_map(breaches)
+  list.each(readers, fn(row) {
+    let #(path, lines, _reason) = row
+    assert list.count(found, fn(breach) { breach.path == path }) == lines
+      as { path <> " names the schema's path on the lines its row counts" }
+  })
+  assert list.filter(found, fn(breach) {
+      !list.any(readers, fn(row) { row.0 == breach.path })
     })
-  assert list.length(allowed) == list.length(readers)
-    as "each file of the list exists"
-  assert list.flat_map(others, breaches) == []
+    == []
     as "take the schema from `committed_schema.read()`"
 }
 
