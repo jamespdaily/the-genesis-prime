@@ -38,6 +38,8 @@ fn seeded() -> List(Row) {
   [
     Row(name: "aggro_range", value: 10.0, unit: "units"),
     Row(name: "aggro_threat", value: 1.0, unit: "threat"),
+    Row(name: "craft_hot_distance", value: 1.0, unit: "units"),
+    Row(name: "craft_warm_distance", value: 2.5, unit: "units"),
     Row(name: "chase_stop_fraction", value: 0.5, unit: "fraction"),
     Row(name: "daily_quest_reset_ms", value: 36_000_000.0, unit: "ms"),
     Row(name: "health_regen_fraction", value: 0.025, unit: "fraction"),
@@ -133,6 +135,8 @@ pub fn the_seeded_rows_select_into_the_numbers_a_fight_reads_test() -> Nil {
       loot_items_per_kill: 1,
       loot_stack_count: 1,
       refund_window_ms: 7_200_000,
+      craft_hot_distance: 1.0,
+      craft_warm_distance: 2.5,
     ))
 }
 
@@ -556,6 +560,8 @@ pub fn the_numbers_put_under_a_key_are_read_back_test() -> Nil {
       loot_items_per_kill: 1,
       loot_stack_count: 1,
       refund_window_ms: 7_200_000,
+      craft_hot_distance: 1.0,
+      craft_warm_distance: 2.5,
     )
   content_game_number.put(key:, numbers:)
   assert content_game_number.numbers(key:) == numbers

@@ -43,6 +43,7 @@ import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/store/store.{
@@ -137,6 +138,9 @@ pub type State {
     materials: List(store.HeldMaterial),
     /// The grid craft the character holds and the finish cast that runs on it.
     grid_craft: grid_craft.State,
+    /// The centres stored for hidden variants, by TradeskillSchematic2 id
+    /// (genesis_prime/character/tradeskill/discovery); a map change keeps them.
+    hidden_centres: Dict(Int, GridPoint),
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),

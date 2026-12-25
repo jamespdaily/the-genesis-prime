@@ -664,6 +664,7 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         current_craft:,
+        hidden_centres: [],
         achievements:,
         path_missions: [],
         titles:,

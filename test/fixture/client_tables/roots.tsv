@@ -3212,3 +3212,5 @@ Item2	18669	additive 96, Cooking tier 2	grid_craft_test, character_grid_craft_ru
 TradeskillSchematic2	1277	a tradeskill 17 grid base, tier 1, whose variants 1278 and 1280 overlap	grid_craft_test
 TradeskillSchematic2	1278	its variant at (-5.0,2.5), radius 1.0, record 1992 of the client's file	grid_craft_test
 TradeskillSchematic2	1280	its variant at (-5.5,3.5), radius 1.0, record 1964 of the client's file	grid_craft_test
+TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
+TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test

@@ -84,7 +84,7 @@ pub type Refusal {
   StationGone(lost: interaction.StationLost)
   NoSchematicRow(schematic_id: Int)
   NotPlain(schematic_id: Int)
-  CountNotOne(schematic_id: Int, count: Int)
+  CountNotAllowed(schematic_id: Int, count: Int, most: Int)
   NotKnown(schematic_id: Int)
   AboveMeasuredTier(schematic_id: Int, tier: Int, measured: Int)
   NoTierRow(tradeskill_id: Int, tier: Int)
@@ -103,11 +103,12 @@ pub fn refusal_text(refusal: Refusal) -> String {
     NoSchematicRow(schematic_id:) ->
       named(schematic_id) <> " is no row of the table"
     NotPlain(schematic_id:) -> named(schematic_id) <> " is no plain recipe"
-    CountNotOne(schematic_id:, count:) ->
+    CountNotAllowed(schematic_id:, count:, most:) ->
       named(schematic_id)
-      <> " is crafted "
+      <> " is asked "
       <> int.to_string(count)
-      <> " at once"
+      <> " times at once, and may be 1 to "
+      <> int.to_string(most)
     NotKnown(schematic_id:) -> named(schematic_id) <> " is not known"
     AboveMeasuredTier(schematic_id:, tier:, measured:) ->
       named(schematic_id)
@@ -171,7 +172,10 @@ pub fn decide(
   use _ <- result.try(station_held(window:, station:, player:, facts:, tables:))
   use schematic <- result.try(schematic_row(tables:, schematic_id:))
   use <- require(craft_spell.is_plain(schematic:), NotPlain(schematic_id:))
-  use <- require(count == craft_count, CountNotOne(schematic_id:, count:))
+  use <- require(
+    count == craft_count,
+    CountNotAllowed(schematic_id:, count:, most: craft_count),
+  )
   use <- require(
     knows(known:, book:, tables:, schematic_id:),
     NotKnown(schematic_id:),
@@ -205,6 +209,15 @@ pub fn decide(
     placed:,
     logged:,
   ))
+}
+
+/// The most crafts of the recipe that one request may ask for.
+pub fn most_at_once(
+  tables _tables: table_store.Tables,
+  schematic _schematic: TradeskillSchematic2,
+  knows _knows: fn(Int) -> Bool,
+) -> Int {
+  1
 }
 
 /// Whether the window held is the station's and the station still stands

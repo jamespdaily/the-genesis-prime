@@ -887,6 +887,8 @@ fn grid_craft(
       experience_after:,
       satchel_in:,
       placed:,
+      centres: _,
+      found: _,
     ) -> {
       let character_id = store.character_id_number(character_id)
       use <- bool.lazy_guard(
@@ -5457,6 +5459,7 @@ fn load_character(
           account_currency_rows,
           held_account_currency,
         ),
+        hidden_centres: [],
         current_craft: current_craft_rows
           |> list.first
           |> option.from_result

@@ -194,6 +194,7 @@ import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
@@ -7768,6 +7769,7 @@ fn learn_taken(
       known: state.schematics,
       tables: rules.tables,
       recipes: [tradeskill_schematic2_id],
+      places: places_of(state:),
     )
   case taught.told, taught.dropped {
     [message, ..], _ ->
@@ -10434,6 +10436,7 @@ fn recipes_taught(
       known: state.schematics,
       tables: rules.tables,
       recipes: teaches,
+      places: places_of(state:),
     )
   let logs = case taught.dropped {
     [] -> []
@@ -12017,6 +12020,14 @@ fn bag_saved(
   )
 }
 
+/// What the character's hidden circles are read from.
+fn places_of(state state: State) -> discovery.Places {
+  discovery.Places(
+    character_id: store.character_id_number(state.character_id),
+    stored: state.hidden_centres,
+  )
+}
+
 /// The craft the unit's cast raised at its last go: `craft.decide` judges it over what the
 /// character holds. One that makes nothing is logged and the client is told 0x853 pass 0 (it
 /// keeps a craft pending until that arrives); one it accepts asks the store for the materials,
@@ -12188,6 +12199,7 @@ fn craft_saved(
           schematic_id: crafted.schematic_id,
           item2_id: placed.item2_id.value,
           experience: crafted.experience_after - crafted.entry.experience,
+          hint: craft_spell.NoHint,
         ),
       ],
     ])
@@ -12543,6 +12555,11 @@ fn grid_finished(
       currencies: state.currencies,
       logged: state.logged,
       now_unix_ms: step.unix_milliseconds(now:),
+      places: places_of(state:),
+      distances: discovery.HintDistances(
+        hot: rules.numbers.craft_hot_distance,
+        warm: rules.numbers.craft_warm_distance,
+      ),
     )
   {
     Error(why) ->
@@ -12552,10 +12569,10 @@ fn grid_finished(
           <> int.to_string(held.tradeskill_schematic2_id),
         why: grid_craft.refusal_text(why),
       )
-    Ok(crafted) ->
+    Ok(grid_craft.Finished(crafted:, found:, centres:, ..) as finished) ->
       grid_saves(
         state: State(..state, logged: crafted.logged),
-        save: grid_craft.SavingFinish(crafted:, craft: held, facts:),
+        save: grid_craft.SavingFinish(finished:, craft: held, facts:),
         request: store.FinishCraft(
           account_id: rules.account_id,
           character_id: state.character_id,
@@ -12567,6 +12584,8 @@ fn grid_finished(
           experience_after: crafted.experience_after,
           satchel_in: crafted.satchel,
           placed: [crafted.placed],
+          centres:,
+          found:,
         ),
       )
   }
@@ -12600,8 +12619,16 @@ fn grid_answered(
     -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
     store.AdditiveAdded, grid_craft.SavingAdditive(craft:, credits_after:, seq:)
     -> grid_added(state:, craft:, credits_after:, seq:)
-    store.CraftFinished(made:), grid_craft.SavingFinish(crafted:, facts:, ..) ->
-      craft_saved(state: ended, rules:, now:, crafted:, facts:, made:)
+    store.CraftFinished(made:), grid_craft.SavingFinish(finished:, facts:, ..)
+    ->
+      craft_saved(
+        state: ended,
+        rules:,
+        now:,
+        crafted: finished.crafted,
+        facts:,
+        made:,
+      )
     store.CraftAbandoned, grid_craft.SavingAbandon(seq:, ..) ->
       intent_settled(
         state: ended,

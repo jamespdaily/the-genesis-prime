@@ -116,8 +116,8 @@ pub fn the_professions_list_0x856_round_trips_test() -> Nil {
       discovered: [
         DiscoveredSchematic(
           tradeskill_schematic2_id: 0x1234,
-          field_2: float32.to_bits(value: 1.5),
-          field_3: float32.to_bits(value: -2.25),
+          centre_x: float32.to_bits(value: 1.5),
+          centre_y: float32.to_bits(value: -2.25),
         ),
       ],
       flag_words: [2],
@@ -198,8 +198,8 @@ pub fn the_professions_list_0x856_round_trips_test() -> Nil {
         let #(id, first, second) = entry
         DiscoveredSchematic(
           tradeskill_schematic2_id: id,
-          field_2: first,
-          field_3: second,
+          centre_x: first,
+          centre_y: second,
         )
       }),
       flag_words:,

@@ -49,6 +49,36 @@ pub type FinishEvent {
   Broke
 }
 
+/// How near a finish's marker lies to a hidden circle: the client's
+/// CodeEnumCraftingDiscoveryHotCold, 0 to 2 in this order
+/// (`CraftingLib.CodeEnumCraftingDiscoveryHotCold`).
+pub type Heat {
+  Cold
+  Warm
+  Hot
+}
+
+/// Where the hidden circle lies from the marker: the client's CodeEnumCraftingDirection, 1 to 8
+/// in this order, north toward a rising Y (`CraftingLib.CodeEnumCraftingDirection`).
+pub type Direction {
+  North
+  NorthEast
+  East
+  SouthEast
+  South
+  SouthWest
+  West
+  NorthWest
+}
+
+/// What a result tells of the hidden circles: nothing, or how near and which way the nearest is.
+/// A direction comes with every heat, as the client's window joins the two into one sprite name
+/// (`CraftingGrid.lua` 340).
+pub type Hint {
+  NoHint
+  Hint(heat: Heat, direction: Direction)
+}
+
 /// What the cast rule needs to know of the recipe a press names: whether the server builds its
 /// craft, and why not when it does not.
 pub type Verdict {
@@ -160,6 +190,7 @@ pub fn passed_frame(
   schematic_id schematic_id: Int,
   item2_id item2_id: Int,
   experience experience: Int,
+  hint _hint: Hint,
 ) -> Frame {
   result_frame(
     TradeskillCraftResult(

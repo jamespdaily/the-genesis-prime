@@ -241,3 +241,32 @@ pub fn the_tradeskill_table_refuses_what_its_checks_name_and_keeps_what_they_all
     as "the primary key keeps one row for each character and tradeskill"
   account_store_support.stop(store)
 }
+
+/// A character made before the hobby holds no row of it: its load stores Cooking once.
+pub fn an_old_character_loads_with_cooking_stored_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 1)
+  list.each([16, 17], fn(tradeskill_id) {
+    assert plant(
+        store:,
+        character_id: mine,
+        tradeskill_id:,
+        experience: 10,
+        active: True,
+      )
+      == Ok(Nil)
+  })
+  let expected = [
+    HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    HeldTradeskill(tradeskill_id: 16, experience: 10, active: True),
+    HeldTradeskill(tradeskill_id: 17, experience: 10, active: True),
+  ]
+  assert loaded(store:, account:, character_id: mine) == expected
+    as "the load gives Cooking with the two the character held"
+  assert rows_of(store:, character_id: mine) == 3 as "and stores it"
+  assert loaded(store:, account:, character_id: mine) == expected
+  assert rows_of(store:, character_id: mine) == 3 as "once"
+  account_store_support.stop(store)
+}

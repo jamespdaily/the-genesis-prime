@@ -23,6 +23,7 @@
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/vendor/item_price
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -122,7 +123,7 @@ pub type Save {
   SavingStart(start: Start, facts: Facts, seq: Int)
   /// `craft` as the store holds it once the additive is saved.
   SavingAdditive(craft: CurrentCraft, credits_after: Int, seq: Int)
-  SavingFinish(crafted: craft.Crafted, craft: CurrentCraft, facts: Facts)
+  SavingFinish(finished: Finished, craft: CurrentCraft, facts: Facts)
   SavingAbandon(craft: CurrentCraft, seq: Int)
 }
 
@@ -250,7 +251,11 @@ pub fn start(
   )
   use <- craft.require(
     press.count == craft.craft_count,
-    Shared(craft.CountNotOne(schematic_id:, count: press.count)),
+    Shared(craft.CountNotAllowed(
+      schematic_id:,
+      count: press.count,
+      most: craft.craft_count,
+    )),
   )
   use <- craft.require(
     craft.knows(known:, book:, tables:, schematic_id:),
@@ -369,12 +374,38 @@ pub fn landed(
   )
 }
 
+/// What a finish makes: the recipe, and whether the finish discovers it.
+pub type Made {
+  Made(schematic: TradeskillSchematic2, found: Bool)
+}
+
+/// What a finish the rule accepts gives: the craft as the store is asked for it, what the result
+/// tells of the hidden circles, the variant it discovers and the centres to store.
+pub type Finished {
+  Finished(
+    crafted: craft.Crafted,
+    hint: craft_spell.Hint,
+    found: Option(Int),
+    centres: List(store.HiddenCentre),
+  )
+}
+
 /// The recipe that a finish of `base` makes with its marker at `marker`, for a character that
 /// knows the recipes `known`: the first of its variants the character knows whose centre is
 /// within its radius of the marker, else `base` (`0x1405a0050`). First is in the order of the
 /// records of TradeskillSchematic2's file, which the client's list of variants keeps
 /// (`0x1405be260`) and which is not id order, so where two circles overlap the file decides.
 pub fn made(
+  tables tables: table_store.Tables,
+  base base: TradeskillSchematic2,
+  marker marker: GridPoint,
+  known known: Set(Int),
+  places _places: discovery.Places,
+) -> Made {
+  Made(schematic: made_known(tables:, base:, marker:, known:), found: False)
+}
+
+fn made_known(
   tables tables: table_store.Tables,
   base base: TradeskillSchematic2,
   marker marker: GridPoint,
@@ -418,7 +449,9 @@ pub fn finish(
   currencies currencies: Currencies,
   logged logged: Set(String),
   now_unix_ms now_unix_ms: Int,
-) -> Result(craft.Crafted, Refusal) {
+  places places: discovery.Places,
+  distances _distances: discovery.HintDistances,
+) -> Result(Finished, Refusal) {
   let tables = at.tables
   use _ <- result.try(station_held(at:))
   use base <- result.try(schematic_row(
@@ -429,7 +462,8 @@ pub fn finish(
     craft.usable_entry(book:, tables:, schematic: base)
     |> result.map_error(Shared),
   )
-  let variant = made(tables:, base:, marker: held.marker, known:)
+  let Made(schematic: variant, found: _) =
+    made(tables:, base:, marker: held.marker, known:, places:)
   use award <- result.try(
     craft.award_of(tables:, schematic: base) |> result.map_error(Shared),
   )
@@ -447,21 +481,23 @@ pub fn finish(
     )
     |> result.map_error(Shared),
   )
-  Ok(craft.Crafted(
-    schematic_id: variant.id,
-    tradeskill_id: base.trade_skill_id,
-    entry:,
-    experience_after: craft.experience_after(
-      tables:,
+  let crafted =
+    craft.Crafted(
+      schematic_id: variant.id,
       tradeskill_id: base.trade_skill_id,
-      held: entry.experience,
-      gained: award * held.craft_count,
-    ),
-    taken: [],
-    satchel:,
-    placed:,
-    logged:,
-  ))
+      entry:,
+      experience_after: craft.experience_after(
+        tables:,
+        tradeskill_id: base.trade_skill_id,
+        held: entry.experience,
+        gained: award * held.craft_count,
+      ),
+      taken: [],
+      satchel:,
+      placed:,
+      logged:,
+    )
+  Ok(Finished(crafted:, hint: craft_spell.NoHint, found: None, centres: []))
 }
 
 /// The finish cast `client_cast_id` of the recipe `schematic_id` began: the craft held is pinned

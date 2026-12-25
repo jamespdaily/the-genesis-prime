@@ -30,6 +30,7 @@
 ////   and no id to list sends no 0x856 (no UI script listens for the event it raises).
 
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -371,6 +372,7 @@ pub fn login_list(
   book book: List(store.HeldTradeskill),
   learned learned: Set(Int),
   tables tables: table_store.Tables,
+  places _places: discovery.Places,
 ) -> List(Frame) {
   let learned_by_itself = auto_recipes(book:, tables:)
   let listed =

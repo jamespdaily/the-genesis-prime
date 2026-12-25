@@ -30,6 +30,7 @@
 
 import character/world_entry_support as support
 import genesis_prime/character/character
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/profession_entry.{
@@ -241,6 +242,7 @@ fn assert_listed(row row: Row, tables tables: table_store.Tables) -> Nil {
       book: row.book,
       learned: set.from_list(row.learned),
       tables:,
+      places: discovery.Places(character_id: 1, stored: dict.new()),
     )
   assert list.length(frames) == 1 as { row.why <> ": one frame" }
   let assert [listing] = support.professions_lists(frames:)
@@ -371,6 +373,7 @@ pub fn a_character_entering_at_tier_3_holds_its_auto_recipes_and_learning_one_is
       known: character.schematics,
       tables:,
       schematic: tier_3,
+      places: discovery.Places(character_id: 1, stored: dict.new()),
     )
     == schematic_book.AlreadyKnown
     as "learning one of them is told nothing and saved nowhere: the set holds it"
@@ -402,6 +405,7 @@ pub fn a_stored_recipe_row_of_an_auto_recipe_is_not_told_twice_and_not_saved_aga
       known: character.schematics,
       tables:,
       schematic: 270,
+      places: discovery.Places(character_id: 1, stored: dict.new()),
     )
     == schematic_book.AlreadyKnown
     as "a learn of the stored auto recipe asks the store for nothing"
