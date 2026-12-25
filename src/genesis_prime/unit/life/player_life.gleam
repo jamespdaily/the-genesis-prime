@@ -99,7 +99,7 @@
 ////                                                    ─▶ 0x247 type 22 P           0x247 type 22 P
 ////                                                    ─▶ 0x262 ghost (type 23)
 ////                                                    ─▶ 0x1b3 {ghost, 0, 0, 1, 3, 0, 0, 0}, the 3 the
-////                                                       choices: 2 in a dungeon
+////                                                       choices: 34 in a built dungeon, 2 in another
 ////                                                    ─▶ 0x636 ghost
 //// 0x637 while dead      ─▶  decoded and dropped (genesis_prime/connection/connection): the body, the map,
 ////                            viewers and fighters untouched
@@ -115,6 +115,7 @@
 ////                            to each creature whose ring holds P
 //// 0x15a {P, 2, 0}       ─▶  the same but TellMap, then GoToHolocrypt: the connection leaves the map and
 ////                            joins at the Holocrypt place (genesis_prime/connection/connection)
+//// 0x15a {P, 32, 0}      ─▶  the same, with GoOutside: it joins at the dungeon's return place
 //// ```
 ////
 //// - **One owner rolls.** A creature keeps no random state, so the struck player's
@@ -402,7 +403,7 @@ pub type Effect {
   /// creatures it sees (genesis_prime/map/map `LifeChanged`). A death puts it before
   /// `EndCasts`, so the map takes it before the `StealthChanged` that ends a stealthed
   /// player's casts at its death; a Wake Here puts it after the coming back's news; the
-  /// Holocrypt sends none, since its `Leave` follows at once.
+  /// Holocrypt and Exit Instance send none, since their `Leave` follows at once.
   TellMap(alive: Bool)
   /// Start a regeneration timer: its firing comes back to `timer_fired`.
   StartTimer(timer: TimerId, after_ms: Int)
