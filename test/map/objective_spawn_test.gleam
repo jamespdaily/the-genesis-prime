@@ -1809,7 +1809,7 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
   let candidates =
     candidates_of(
       tables:,
-      rows: list.flatten([stored, placed.rows, placed.click_rows]),
+      rows: list.append(stored, objective_spawn.rows_of(placed)),
     )
   // A checklist objective counts one bit for each target spawn, so it reaches its count only
   // with that many targets. The type 10 rows whose data names no TargetGroup row have no
@@ -1833,13 +1833,6 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
     |> list.sort(int.compare)
   assert short == list.sort(objective.short_group_objectives, int.compare)
     as "the type 10 objectives with a TargetGroup that holds fewer spawns (stored or placed) than the count are the ones the gap names"
-  // The gap asks of 16438, which has one unit against a count of 3, whether a respawn of
-  // that unit sets a second bit.
-  let assert Ok(#(_, _, lone)) =
-    list.find(checklists, fn(found) { found.1 == 16_438 })
-    as "objective 16438 is a checklist"
-  assert list.length(lone.targets) == 1 && lone.count == 3
-    as "objective 16438 has one target spawn against a count of 3"
 }
 
 /// Over the client's real tables and the world database's stored rows (with
@@ -1996,15 +1989,7 @@ fn one_objective(
             row.world_id == world_id
             && list.contains(free, row.creature_id)
             && list.any(own_circles, fn(marker) {
-              stands_in(
-                row:,
-                marker:,
-                units: units_of_one_creature_at(
-                  placed:,
-                  marker:,
-                  creature_id: row.creature_id,
-                ),
-              )
+              stands_in(row:, marker:, units: most_units_at(placed:, marker:))
             })
           })
         assert free == [] || own_rows >= objective.count
@@ -2068,27 +2053,30 @@ fn marker_world(
   }
 }
 
-/// How many units of the creature stand within 2 m of the marker's circle, of every kind: the
-/// units of one creature on its ring, which stays inside that reach in today's tables (the
-/// widest, 10 units of one creature on a radius-1 marker, is 1.6 across).
-fn units_of_one_creature_at(
+/// The most units of one creature that stand within 2 m of the marker's circle, of every kind
+/// of row: the marker has one ring for every creature it stands, as wide as this many units of
+/// one creature need, so the checklist units of one creature push the others out with them.
+fn most_units_at(
   placed placed: Placed,
   marker marker: world_location2.WorldLocation2,
-  creature_id creature_id: Int,
 ) -> Int {
-  list.count(objective_spawn.rows_of(placed), fn(row: Row) {
+  objective_spawn.rows_of(placed)
+  |> list.filter(fn(row: Row) {
     row.world_id == marker.world_id
-    && row.creature_id == creature_id
     && terrain_support.distance(
       across: row.x -. marker.position0,
       down: row.z -. marker.position2,
     )
     <=. marker.radius +. 2.0
   })
+  |> list.group(fn(row: Row) { row.creature_id })
+  |> dict.values
+  |> list.map(list.length)
+  |> list.fold(0, int.max)
 }
 
 /// Whether the row stands within the marker's circle, horizontally, or the wider ring that
-/// `units` units of its creature need on a small marker to stand 1 m apart.
+/// `units` units of one creature need on a small marker to stand 1 m apart.
 fn stands_in(
   row row: Row,
   marker marker: world_location2.WorldLocation2,
@@ -4325,7 +4313,13 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
       |> list.first
     let stands_in_the_circle =
       list.count(placed.stand_rows, fn(row: Row) {
-        row.creature_id == chosen.id && inside(row:, circle:)
+        row.creature_id == chosen.id
+        && row.world_id == circle.world_id
+        && stands_in(
+          row:,
+          marker: circle,
+          units: most_units_at(placed:, marker: circle),
+        )
       })
     assert stands_in_the_circle <= 1
       as {

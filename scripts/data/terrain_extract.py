@@ -21,7 +21,7 @@ column 64 + floor(x / 512)) and each of its 8 neighbouring squares, the world's 
 A square with no file in the index is left out and counted in the report; so is a world whose asset holds no
 area file.
 Each circle a quest step puts a unit at (quest_circles: the markers of talk, use and choice objectives, types 3,
-12 and 23, and each quest's receiver circle) adds the files of the squares its disc reaches (reach_squares:
+12 and 23, of checklist objectives, types 10, 14 and 18, and each quest's receiver circle) adds the files of the squares its disc reaches (reach_squares:
 the box of its radius plus 32 around the centre, not the 8 neighbours), so that a creature standing there in a
 world with no spawn row reads the client's ground. A circle's centre square the index lists no area file for is
 counted in the report, and the client has no ground there either (a World row whose folder lacks the files
@@ -93,7 +93,7 @@ AREA_ORIGIN = 64  # area_file.cell
 # a name past it, and the client's index lists no area file past 0x7f (15,051 under Map/), so the one bound is 0x7f.
 AREA_LIMIT = 0x7F
 CIRCLE_PAD = 32.0  # a marked guess, reach_squares
-CIRCLE_OBJECTIVE_TYPES = (3, 12, 23)  # QuestObjective types whose markers a creature stands at, quest_circles
+CIRCLE_OBJECTIVE_TYPES = (3, 10, 12, 14, 18, 23)  # QuestObjective types whose markers a creature stands at, quest_circles
 INDICATORS = ["worldLocationsIdIndicator0%d" % number for number in range(4)]
 DEFAULT_DATABASE = "genesis_play"
 
@@ -287,7 +287,8 @@ class Circle(NamedTuple):
 def quest_circles(objectives: bytes, quests: bytes, locations: bytes) -> tuple[list[Circle], list[int]]:
     """The circles the server stands a quest step's creature at, by id, and the ids with no WorldLocation2 row.
     Each is the marker (worldLocationsIdIndicator00 to 03, an id of 0 naming none) of a QuestObjective of type 3,
-    12 or 23 (talk, use, choice: objective_spawn.step_pairs reads the same), or a Quest2's
+    12 or 23 (talk, use, choice: objective_spawn.step_pairs reads the same), or of type 10, 14 or 18 (checklists:
+    objective_spawn.checklist_stands), or a Quest2's
     WorldLocation2IdReceiver (objective_spawn.receiver_pairs; its alternate receiver circles are not read).
     Takes the bytes of QuestObjective.tbl, Quest2.tbl and WorldLocation2.tbl; raises Refused as table_rows does."""
     wanted: set[int] = set()

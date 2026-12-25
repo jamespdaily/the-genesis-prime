@@ -1801,16 +1801,113 @@ pub fn frames(effects effects: List(Effect)) -> List(Frame) {
 /// unit sets one bit, and a checklist is no objective in `objective_units.reused`, so none of
 /// them reaches its count. The list is measured by objective_spawn_test
 /// the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_the_gap_names_test.
-pub const short_group_objectives: List(Int) = [
-  7038, 16_257, 16_300, 16_337, 16_438, 16_476, 19_132,
-]
+pub const short_group_objectives: List(Int) = [16_257, 16_300]
 
 /// The gap of those objectives, in the words of the coverage measure's type 10 reason and of
 /// `gaps`.
 pub fn short_group_gap() -> String {
   "an objective whose TargetGroup holds fewer units in the world than its count never reaches its count, since each unit sets one bit: the type 10 objectives "
   <> string.join(list.map(short_group_objectives, int.to_string), with: ", ")
-  <> ", over the world database's stored spawns and the units the server places; open: whether the world database's spawns for them are incomplete and, for 16438, which has one unit against a count of 3, whether a respawn of that unit sets a second bit"
+  <> ", over the world database's stored spawns and the units the server places; open: whether the world database's spawns for them are incomplete"
+}
+
+/// The type 14 and 18 objectives whose TargetGroup holds fewer spawns in the world (the world
+/// database's stored rows and the units the server places) than the objective's count: most
+/// name no circle, so nothing is placed for them (`genesis_prime/map/objective_spawn`). The
+/// list is measured by checklist_stand_test
+/// a_checklist_objective_with_fewer_units_than_count_is_named_test.
+pub const short_checklist_objectives: List(Int) = [
+  1915,
+  3673,
+  3872,
+  3913,
+  4734,
+  4832,
+  4847,
+  5361,
+  5368,
+  5370,
+  5373,
+  5868,
+  5879,
+  5884,
+  5887,
+  5901,
+  5906,
+  5913,
+  5939,
+  5940,
+  6083,
+  6111,
+  6170,
+  6218,
+  6298,
+  6317,
+  6319,
+  6321,
+  6351,
+  6860,
+  7207,
+  7341,
+  7355,
+  7793,
+  7894,
+  8222,
+  8895,
+  9195,
+  9522,
+  9964,
+  10_011,
+  10_076,
+  10_225,
+  11_515,
+  11_516,
+  14_039,
+  14_063,
+  14_435,
+  14_540,
+  14_940,
+  14_941,
+  15_008,
+  15_009,
+  15_010,
+  15_014,
+  15_064,
+  15_177,
+  15_195,
+  15_207,
+  15_241,
+  15_356,
+  15_360,
+  15_366,
+  16_136,
+  16_140,
+  16_235,
+  17_863,
+  18_202,
+  18_310,
+  18_329,
+  18_560,
+  18_620,
+  18_639,
+  18_729,
+  18_750,
+  18_992,
+  18_997,
+  21_151,
+  21_152,
+  21_342,
+  21_351,
+]
+
+/// The gap of those objectives, in the words of `gaps`.
+fn short_checklist_gap() -> String {
+  "a checklist objective of type 14 or 18 whose TargetGroup holds fewer units in the world than its count never reaches it, since each unit sets one bit: "
+  <> string.join(
+    list.map(short_checklist_objectives, int.to_string),
+    with: ", ",
+  )
+  <> ", over the world database's stored spawns and the units the server places"
 }
 
 /// What the objectives count differently from the client, or by a guess.
@@ -1829,6 +1926,7 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "what raises a type 10 objective whose data names a TargetGroup: the client names no world event for it, so a use or a kill of a unit of the group sets the unit's bit, one bit for each spawn, as the server's guess; a kill of a unit the player's picture does not show has no bit and counts nothing",
     ),
     gap.Entry(area: "Quest objectives", missing: short_group_gap()),
+    gap.Entry(area: "Quest objectives", missing: short_checklist_gap()),
     gap.Entry(
       area: "Quest objectives",
       missing: "what raises the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress",

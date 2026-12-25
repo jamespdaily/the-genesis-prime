@@ -99,6 +99,7 @@ type RealPlacement {
   RealPlacement(
     rows: List(Row),
     stands: List(Row),
+    checklist: List(Row),
     markers: List(world_location2.WorldLocation2),
     grounds: Dict(Int, Ground),
     stored: List(Row),
@@ -165,6 +166,7 @@ fn placed_over_the_real_ground() -> RealPlacement {
   RealPlacement(
     rows: objective_spawn.rows_of(placed),
     stands: placed.stand_rows,
+    checklist: placed.checklist_rows,
     markers:,
     grounds:,
     stored:,
@@ -331,8 +333,9 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 /// extractor takes the squares each quest circle's disc reaches, so a stand in World 51 has its
 /// file, and the stands in a world no stored spawn is in that have none are in squares the
 /// client's index lists no area file for: each of the 38 stands stands in a (world, square) that
-/// the extractor's `state.json` names among the circles' centre squares with no area file (28
-/// squares of the 37 it names).
+/// the extractor's `state.json` names among the circles' centre squares with no area file (27
+/// squares of the 46 it names). The checklist units are counted beside them: all of Worlds 790,
+/// 1064 and 1629 stand in squares with no area file.
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -341,7 +344,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
     whole_data.world_database(),
     whole_data.real_ground(),
   ])
-  let RealPlacement(rows:, stands:, grounds:, stored:, ..) =
+  let RealPlacement(rows:, stands:, checklist:, grounds:, stored:, ..) =
     placed_over_the_real_ground()
   let stored_worlds =
     list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
@@ -384,8 +387,8 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
     })
     |> list.unique
   let no_file_in_the_index = circle_squares_with_no_area_file()
-  assert list.length(no_file_in_the_index) == 37
-    as "the extractor's state.json names 37 circle centre squares the client's index holds no area file for"
+  assert list.length(no_file_in_the_index) == 46
+    as "the extractor's state.json names 46 circle centre squares the client's index holds no area file for"
   assert list.all(squares_without_file, fn(place) {
       let #(world_id, square) = place
       let assert Ok(#(row, column)) = square
@@ -406,9 +409,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(in_no_stored_world, has_no_file),
       list.count(in_no_stored_world, has_no_read),
       list.length(squares_without_file),
+      list.length(checklist),
+      list.count(checklist, has_no_read),
+      list.count(checklist, has_no_file),
     ]
-    == [2965, 178, 870, 104, 2, 4, 0, 0, 323, 38, 98, 28]
-    as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, and the squares the ones with no file stand in"
+    == [3668, 295, 871, 104, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
+    as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
 }
 
 /// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671
@@ -451,11 +457,12 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
 /// creature it stands: Jim approved only that units of one creature stand 1 m apart. The
 /// five radius-1 markers of today's tables that stand a crowd, each with its slots, the most
 /// units of one creature there and the radius that creature needs (ring radius, then rows
-/// on it): 32779 44 slots, 2, 0.5; 38258 19, 2, 0.5; 33429 22, 4, 0.7071; 18112 11, 10, 1.618;
-/// 44702 10, 10, 1.618. The slots beyond the kill and click units are one unit each of the
-/// receivers and the talk, use and choice creatures, which stand on the ring and widen nothing
-/// (32779 has 10 more, 38258 3, 33429 1 beyond the 21 it held and 18112 1: measured over the
-/// real tables).
+/// on it): 32779 76 slots, 8, 1.307; 38258 40, 8, 1.307; 33429 42, 16, 2.563; 18112 11, 10,
+/// 1.618; 44702 10, 10, 1.618. The checklist units of the first three (32 at 32779, 21 at
+/// 38258 and 20 at 33429, 16 of them Creature2 41696) are what hold the most of one creature
+/// there, so the whole ring is as wide as they need. The receivers and the talk, use and
+/// choice creatures stand one each on the ring and widen nothing (10 at 32779, 3 at 38258,
+/// 4 at 33429 and 1 at 18112: measured over the real tables).
 pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -466,9 +473,9 @@ pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test(
   ])
   let RealPlacement(rows:, markers:, ..) = placed_over_the_real_ground()
   let cases = [
-    #(32_779, 44, 0.5),
-    #(38_258, 19, 0.5),
-    #(33_429, 22, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
+    #(32_779, 76, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 8.0) }),
+    #(38_258, 40, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 8.0) }),
+    #(33_429, 42, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 16.0) }),
     #(18_112, 11, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
     #(44_702, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
   ]

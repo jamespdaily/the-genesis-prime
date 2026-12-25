@@ -463,9 +463,11 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
       },
     )
   let types = set.from_list([10, 14, 18])
-  let short =
+  let checklists =
     checklist_index.checklists(tables: real.tables, candidates:)
     |> quest_support.quest_checklists
+  let short =
+    checklists
     |> list.filter(fn(found) {
       let #(_, objective_id, checklist) = found
       let assert Ok(row) =
@@ -479,8 +481,41 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
     |> list.map(fn(found) { found.1 })
     |> list.unique
     |> list.sort(int.compare)
-  assert short == list.sort(objective.short_group_objectives, int.compare)
-    as "the objectives of types 10, 14 and 18 with fewer units than their count are the ones the gap names"
+  assert short
+    == list.sort(
+      list.append(
+        objective.short_group_objectives,
+        objective.short_checklist_objectives,
+      ),
+      int.compare,
+    )
+    as "the objectives of types 10, 14 and 18 with fewer units than their count are the ones the gaps name"
+  // Every placed objective has its count of targets with indexes of their own.
+  let given = checklist_index.assign(tables: real.tables, candidates:)
+  let placed_objectives =
+    list.filter_map(real.outcomes, fn(one) {
+      case one.group == objective_spawn.StepPlaced {
+        True -> Ok(one.objective_id)
+        False -> Error(Nil)
+      }
+    })
+    |> set.from_list
+  let alike =
+    list.filter_map(checklists, fn(found) {
+      let #(_, objective_id, checklist) = found
+      let distinct =
+        list.filter_map(checklist.targets, dict.get(given, _))
+        |> list.unique
+      case
+        set.contains(placed_objectives, objective_id)
+        && list.length(distinct) < checklist.count
+      {
+        True -> Ok(objective_id)
+        False -> Error(Nil)
+      }
+    })
+  assert alike == []
+    as "no placed objective needs a checklist index past the mask's 32"
 }
 
 pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
@@ -509,7 +544,24 @@ pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
       list.length(real.placed.checklist_rows),
       by_world,
     )
-    == #([], 0, [])
+    == #([5, 147, 5], 701, [
+      #(22, 40),
+      #(51, 119),
+      #(426, 6),
+      #(790, 15),
+      #(990, 3),
+      #(1061, 164),
+      #(1064, 3),
+      #(1068, 85),
+      #(1387, 5),
+      #(1421, 132),
+      #(1629, 75),
+      #(1634, 4),
+      #(1658, 22),
+      #(2979, 7),
+      #(2997, 16),
+      #(3335, 5),
+    ])
     as "placed checklist objectives by type (10, 14, 18), units, and units by world"
 }
 
@@ -554,8 +606,6 @@ pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
       9730,
       10_099,
       14_176,
-      14_327,
-      14_328,
       16_337,
       16_476,
       19_132,
