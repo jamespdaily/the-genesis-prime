@@ -98,6 +98,7 @@ fn written(effects effects: List(Effect)) -> List(Effect) {
       | player_life.CombatLeft
       | player_life.EndCasts
       | player_life.GoToHolocrypt
+      | player_life.GoOutside
       | player_life.TellMap(..) -> False
     }
   })
@@ -209,6 +210,7 @@ pub fn a_blow_taken_wholly_by_the_absorb_counts_as_damage_taken_but_does_not_res
         | player_life.CombatLeft
         | player_life.EndCasts
         | player_life.GoToHolocrypt
+        | player_life.GoOutside
         | player_life.TellMap(..) -> False
       }
     })
@@ -231,6 +233,7 @@ pub fn a_blow_taken_wholly_by_the_absorb_counts_as_damage_taken_but_does_not_res
       | player_life.CombatLeft
       | player_life.EndCasts
       | player_life.GoToHolocrypt
+      | player_life.GoOutside
       | player_life.TellMap(..) -> False
     }
   })

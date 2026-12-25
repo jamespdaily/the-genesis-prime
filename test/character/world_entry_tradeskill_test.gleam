@@ -58,6 +58,7 @@ pub fn world_entry_hands_the_stored_tradeskills_to_the_character_test() -> Nil {
           tables:,
           character:,
           unset: [],
+          quests: [],
           tradeskills: held,
         )
       let assert world_entry.Join(state:, ..) = loaded
@@ -80,6 +81,7 @@ pub fn world_entry_hands_the_stored_tradeskills_to_the_character_test() -> Nil {
           count: 1,
         ),
       ],
+      quests: [],
       tradeskills: stored(),
     )
   let assert world_entry.Fill(state: filling, ..) = loaded

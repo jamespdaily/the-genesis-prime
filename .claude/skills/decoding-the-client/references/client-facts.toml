@@ -7090,6 +7090,11 @@ proof = "Registered in 0x14006c290 (saved C line 478): id 0x1b3, record 0x20, re
 grade = "fairly sure"
 gap = "What 0x14055b0e0 and 0x1405f9e30 (both called on every 0x1b3) do is not read. Whether the ghost needs message 0x636 to move after this message makes it the controlled unit is not read; a live check settles it."
 
+["opcode.0x1b3.exit_instance"]
+statement = "The death window's Exit Instance is offered by flag 32 of the choices byte alone. The death-state table's bExitInstance is that bit of the byte the last 0x1b3, 0x1ab or 0x100 stored; the client compares it with no world, map or instance of its own, so a server that sets it in an open world shows the button there."
+proof = "BuildPlayerDeathStateTable 0x14050e830, llvm-objdump: 0x14050ee56 movzx edi, byte [rax+0x1b6c] (the choices byte); the name at 0x14050f017 lea rdx, [0x140b115b0] ('bExitInstance'); 0x14050f065 mov eax, edi; 0x14050f073 shr eax, 0x5; 0x14050f076 and eax, 0x1; 0x14050f079 stores it as the table's boolean. A grep of all saved C for '0x1b6c' finds 8 functions: the writers 0x1403c1080, 0x1403cb990, 0x1403ec6a0 and the game object's setup 0x1403e1400, this one, and 0x1404792b0, 0x140479560 and 0x140609d70, which test only flag 4."
+grade = "sure"
+
 ["0x1403c1080"]
 statement = "Handles message 0x1b3: stores the player's death state (dead, offered choices, Wake Here cost, caster request), hands control to the named unit while dead or back to the player when alive, starts the death penalty, Wake Here cooldown and forced-release countdowns, and raises ShowResurrectDialog."
 proof = "See opcode.0x1b3: the stores at 0x1403c115a..0x1403c1176, the countdowns at 0x1403c127e..0x1403c12ba, 0x1403c1310 call 0x140425850."
@@ -7136,10 +7141,9 @@ gap = "Read from the decompile."
 name = "WriteMessage015ABody"
 
 ["0x140659070"]
-statement = "Unit:Resurrect(eRezType, n) in the UI's Lua: sends message 0x15a with the unit's id, eRezType and n, unless eRezType is 64 (WakeHereServiceToken), which sends nothing. It fails with 'invalid unit' when the unit is gone."
-proof = "Saved C 0x140659070.c: FUN_1406622c0 and FindUnit, else 'invalid unit'; arguments 2 and 3 by 0x1400f26a0; 'if (iVar1 != 0x40)' SendWorldMessage(DAT_140c65898, 0x15a, &local_18) with the unit id (unit word 8) and the type."
-grade = "fairly sure"
-gap = "Read from the decompile."
+statement = "Unit:Resurrect(eRezType, n) in the UI's Lua: sends message 0x15a with the unit's id, the low byte of eRezType (the message's writer keeps 7 bits) and n, unless eRezType is 64 (WakeHereServiceToken), which sends nothing. So Exit Instance goes out as choice 32 through the same message as Wake Here and the Holocrypt. It fails with 'invalid unit' when the unit is gone. It does not check that the choice was offered."
+proof = "llvm-objdump: 0x140659082 call 0x1406622c0 and 0x140659099 call 0x1403d90d0 (FindUnit), each null -> 0x140659161 (the error text, 'invalid unit' in saved C 8eb22adb6de47956); 0x140659101 call 0x1400f26a0 with index 2 (0x1406590fa lea edx, [r8+0x2]) = the type, 0x140659112 call 0x1400f26a0 with index 3 = n; 0x140659119 cmp edi, 0x40; 0x14065911c je 0x14065914f (no send); 0x140659125 mov edx, 0x15a; 0x140659136 n at record +8; 0x140659141 mov byte [rsp+0x24], dil = the type at record +4; 0x140659146 the unit id (unit +8) at record +0; 0x14065914a call 0x1403f4900 (SendWorldMessage). No instruction of the function reads the offered choices (game 0x1b6c)."
+grade = "sure"
 name = "LuaUnitResurrect"
 
 ["opcode.0x88c"]

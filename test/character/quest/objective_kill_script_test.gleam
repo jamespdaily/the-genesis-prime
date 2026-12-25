@@ -392,6 +392,7 @@ fn settle(
     now_ms: 0,
     scripts: kill_rows(objectives: kills),
     materials: [],
+    tradeskills: [],
   )
 }
 
