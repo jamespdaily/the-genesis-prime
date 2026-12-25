@@ -1310,13 +1310,7 @@ fn told_by(
       stealth_changed(state:, unit:, stealthed:)
     LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
     map_message.GroupChanged(unit:, group_id:) ->
-      told_about_player(
-        state:,
-        unit:,
-        about: "group",
-        change: fn(player) { Player(..player, group_id:) },
-        decided: fn(player) { #(player, []) },
-      )
+      group_changed(state:, unit:, group_id:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -3907,6 +3901,22 @@ fn stealth_changed(
         Loaded -> rings_decided(state:, player:)
       }
     },
+  )
+}
+
+/// The unit's player is now in the group `group_id`, 0 for none: the map holds it and tells
+/// nobody.
+fn group_changed(
+  state state: State,
+  unit unit: UnitAddress,
+  group_id group_id: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  told_about_player(
+    state:,
+    unit:,
+    about: "group",
+    change: fn(player) { Player(..player, group_id:) },
+    decided: fn(player) { #(player, []) },
   )
 }
 
