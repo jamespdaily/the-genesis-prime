@@ -11,6 +11,7 @@
 //// the watch ends Stopped ──▶ nothing (the server is stopping)
 //// camp ──▶ tell Absent, stop watching, leave the channel, end the invites
 //// an operation that changes the guild, an accepted invite ──▶ tell Change; its `Done` ends it
+////   an operation while one is out ──▶ waits; that `Done` ──▶ tell the first that waits
 //// invite ──▶ `guild_invite`, whose effects are carried out here
 //// ranks, a text or a member's record changed ──▶ the view, then 0x4C5, 0x4A5, 0x48F or 0x4A3
 //// guild and officer chat ──▶ `may_say` and `hears` read the view's rank
@@ -30,8 +31,10 @@
 ////   nameplate again.
 //// - A delivery is taken only while the watch is up, and only for the character played. A
 ////   notice (a member's change) that comes while the view is unsettled is dropped.
-//// - One change or invite is out at a time, and the roster apart from them: a second is
-////   refused with UnableToProcess.
+//// - One change or invite is out at a time, and the roster apart from them. An operation
+////   that changes the guild, asked while a change is out, waits its turn, at most
+////   `waiting_changes` of them. Another second change or invite is refused with
+////   UnableToProcess, and a second roster request is dropped.
 //// - With no service at the world entry, or `Unsettled` before the first standing, 0x497 goes
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
@@ -103,6 +106,24 @@ const retry_ms = 5000
 /// (`permission.bits`).
 const no_rank = 1
 
+/// The most changes that wait behind the one the service was told, a guess the server
+/// makes. One Save of the client's rank window sends two, the rank's name and then its rights
+/// (`GuildRoster.lua` `OnRankSettingsSaveBtn`), with no answer between them.
+const waiting_changes = 3
+
+/// A change of a guild as the character asked it: the guild's name then and the monotonic
+/// time then, which the service counts the change's lateness from.
+pub type AskedChange {
+  AskedChange(change: store.GuildChange, guild_name: String, sent_ms: Int)
+}
+
+/// The changes the connection has with the service: none, or one told and ended by its
+/// `Done`, with those that wait for it in the order they were asked.
+pub type Changes {
+  NoChange
+  ChangeOut(waiting: List(AskedChange))
+}
+
 /// The watch on the service: none outside the world, open, or lost while the retry timer runs.
 /// `again` marks a watch opened after the service was lost that has delivered nothing.
 pub type ServiceWatch {
@@ -133,8 +154,8 @@ pub type State {
     enter_number: Int,
     /// The invite sent and the one held.
     invites: guild_invite.Invites,
-    /// A change asked of the service is out, ended by its `Done`.
-    change_out: Bool,
+    /// The changes asked of the service.
+    changes: Changes,
   )
 }
 
@@ -193,7 +214,7 @@ pub fn starting(next_invite next_invite: Int) -> State {
     path: 0,
     enter_number: 0,
     invites: guild_invite.starting(next_number: next_invite),
-    change_out: False,
+    changes: NoChange,
   )
 }
 
@@ -398,11 +419,12 @@ fn refusal(
 
 /// Whether a change or an invite is out.
 fn busy(state: State) -> Bool {
-  state.change_out || option.is_some(state.invites.sent)
+  state.changes != NoChange || option.is_some(state.invites.sent)
 }
 
-/// The change told to the service, unless a change or an invite is out. The service refuses
-/// one for a guild the character is not in.
+/// The change told to the service, or kept to wait while another is out. It is refused while
+/// an invite is out, or when `waiting_changes` wait already. The service refuses one for a
+/// guild the character is not in.
 fn asked_change(
   state: State,
   player: Player,
@@ -411,37 +433,58 @@ fn asked_change(
 ) -> #(State, List(Effect)) {
   let guild_name =
     option.map(state.guild, fn(guild) { guild.name }) |> option.unwrap("")
-  case busy(state) {
-    True ->
-      refusal(
-        state,
-        state.realm_id,
-        number(change.guild),
-        "",
-        guild_result.UnableToProcess,
-      )
-    False -> #(State(..state, change_out: True), [
-      change_told(player, change, guild_name, now_ms),
-    ])
+  let asked = AskedChange(change:, guild_name:, sent_ms: now_ms)
+  let refused = fn() {
+    refusal(
+      state,
+      state.realm_id,
+      number(change.guild),
+      "",
+      guild_result.UnableToProcess,
+    )
+  }
+  case state.invites.sent, state.changes {
+    Some(_), _ -> refused()
+    None, NoChange -> telling(state, player, asked, waiting: [])
+    None, ChangeOut(waiting:) ->
+      case list.length(waiting) < waiting_changes {
+        True -> {
+          let waiting = list.append(waiting, [asked])
+          #(State(..state, changes: ChangeOut(waiting:)), [])
+        }
+        False -> refused()
+      }
   }
 }
 
-fn change_told(
+/// The change told to the service ended: the first that waits is told.
+fn next_change(state: State, player: Player) -> #(State, List(Effect)) {
+  case state.changes {
+    ChangeOut(waiting: [next, ..waiting]) ->
+      telling(state, player, next, waiting:)
+    ChangeOut(waiting: []) | NoChange -> #(
+      State(..state, changes: NoChange),
+      [],
+    )
+  }
+}
+
+/// The change `asked` told to the service, with `waiting` behind it.
+fn telling(
+  state: State,
   player: Player,
-  change: store.GuildChange,
-  guild_name: String,
-  now_ms: Int,
-) -> Effect {
-  tell(
-    player,
+  asked: AskedChange,
+  waiting waiting: List(AskedChange),
+) -> #(State, List(Effect)) {
+  let told =
     Change(
-      change:,
-      guild_name:,
+      change: asked.change,
+      guild_name: asked.guild_name,
       account_id: player.account_id,
       session_epoch: player.session_epoch,
-      sent_ms: now_ms,
-    ),
-  )
+      sent_ms: asked.sent_ms,
+    )
+  #(State(..state, changes: ChangeOut(waiting:)), [tell(player, told)])
 }
 
 /// An invite by name, checked against the view: the character's guild, its rank's right to
@@ -653,24 +696,24 @@ pub fn delivered(
             ),
           ])
         }
-        Done(ends:, guild:, name:, result:, ..) -> {
+        Done(ends:, guild:, name:, result:, rank_index:) -> {
           let shown = case result {
             Some(code) -> [
               notice(
                 state.realm_id,
                 guild_id: number(guild),
-                rank_index: 0,
+                rank_index:,
                 name: subject(player, code, name),
                 result: code,
               ),
             ]
             None -> []
           }
-          let state = case ends {
-            RosterRequest -> State(..state, roster_out: False)
-            ChangeRequest -> State(..state, change_out: False)
+          let #(state, told) = case ends {
+            RosterRequest -> #(State(..state, roster_out: False), [])
+            ChangeRequest -> next_change(state, player)
           }
-          #(state, shown)
+          #(state, list.append(shown, told))
         }
       }
     }
@@ -871,9 +914,10 @@ pub fn may_say(
         True -> guild_change.may_chat_as_officer(permissions: rights)
         False -> guild_change.may_chat(permissions: rights)
       }
-      case may {
-        True -> Ok(Nil)
-        False -> Error(chat_channel_result.NoPermissions)
+      case may, channel_type == chat_channel.GuildOfficer {
+        True, _ -> Ok(Nil)
+        False, True -> Error(chat_channel_result.NotGuildOfficer)
+        False, False -> Error(chat_channel_result.NoPermissions)
       }
     }
     Up(..), Error(Nil) | Down, _ | Unwatched, _ ->
@@ -928,7 +972,7 @@ pub fn watch_ended(
         step.Stopped, _ -> Ok(#(state, []))
         step.Crashed, False -> {
           let state =
-            State(..state, settled: False, roster_out: False, change_out: False)
+            State(..state, settled: False, roster_out: False, changes: NoChange)
           Ok(watching(state:, player:, again: True))
         }
         step.Crashed, True -> {
@@ -938,7 +982,7 @@ pub fn watch_ended(
                 ..state,
                 service: Down,
                 roster_out: False,
-                change_out: False,
+                changes: NoChange,
               ),
             )
           Ok(#(
@@ -1029,8 +1073,13 @@ pub fn invite_answered(
         Up(..), False -> {
           let join = store.Join(guild:, inviter: held.invitation.inviter)
           let asked =
-            change_told(player, join, held.invitation.guild_name, now_ms)
-          #(State(..state, change_out: True), list.append(effects, [asked]))
+            AskedChange(
+              change: join,
+              guild_name: held.invitation.guild_name,
+              sent_ms: now_ms,
+            )
+          let #(state, told) = telling(state, player, asked, waiting: [])
+          #(state, list.append(effects, told))
         }
         Up(..), True | Down, _ | Unwatched, _ -> {
           let unable =

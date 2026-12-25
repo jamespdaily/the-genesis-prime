@@ -738,8 +738,9 @@ pub type GuildChange {
   AddRank(guild: GuildId, rank_index: Int, name: String)
   /// The character removes the rank of the slot.
   RemoveRank(guild: GuildId, rank_index: Int)
-  /// The character sets the rank's rights to the client's `word`, whose bit 0 set means the
-  /// rank is valid: the other way round from a stored word.
+  /// The character sets the rank's rights to the client's `word`. Its bit 0 is the client's
+  /// bValid, set for a rank it holds as valid and clear for a new one (`0x140696f30`); the
+  /// stored word never has it.
   ModifyRank(guild: GuildId, rank_index: Int, word: Int)
   RenameRank(guild: GuildId, rank_index: Int, name: String)
   /// The character moves the member named `name` one rank up.

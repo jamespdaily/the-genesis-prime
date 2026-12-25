@@ -373,12 +373,13 @@ pub fn guild_character_changes_wait_their_turn_test() -> Nil {
   let #(same, effects) = modify.0(full, 5)
   assert same == full
   assert course(effects) == [Ok(guild_result.UnableToProcess)]
-  let _ =
+  let last =
     list.fold([#(modify, 2), #(rename, 3), #(add, 4)], full, fn(state, row) {
       let #(state, effects) = finished(state, None)
       assert course(effects) == [Error(change_of(row.0.1, sent_ms: row.1))]
       state
     })
+  assert finished(last, None).1 == []
 
   // A change that waits keeps the guild's name of the moment it was asked.
   let waiting = modify.0(add.0(leader(), 1).0, 2).0

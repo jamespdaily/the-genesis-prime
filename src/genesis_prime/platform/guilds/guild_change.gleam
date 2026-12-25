@@ -58,7 +58,8 @@ const message_of_the_day_bit = 0x8000000
 /// or no row's.
 pub const guild_bits = 0x28003ffc
 
-/// The bit of a wire permission word that marks its rank valid; the store keeps the rest.
+/// The bit of a request's permission word that is the client's bValid: set for a rank the
+/// client holds as valid, clear for a new one (`0x140696f30`). The store never keeps it.
 const valid_bit = 0x1
 
 /// A character's place in a guild: the guild, its rank there and the rank's permission bits.
@@ -192,7 +193,7 @@ pub fn decide(
     store.ModifyRank(guild:, rank_index:, word:) -> {
       use actor <- result.try(own(facts, guild))
       use <- slot(rank_index)
-      let permissions = int.bitwise_exclusive_or(word, valid_bit)
+      let permissions = int.bitwise_and(word, int.bitwise_not(valid_bit))
       use <- bool.guard(
         int.bitwise_and(permissions, guild_bits) != permissions,
         Error(guild_result.UnableToProcess),

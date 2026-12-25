@@ -205,7 +205,7 @@ type Asking {
   Counting(guild: GuildId, character: CharacterId)
   Changing(actor: CharacterId, change: store.GuildChange, guild_name: String)
   /// The settle after a change nobody knows the end of, whose actor still has it out.
-  SettlingAfter(actor: CharacterId, guild: GuildId, name: String)
+  SettlingAfter(actor: CharacterId, change: store.GuildChange, name: String)
 }
 
 pub opaque type State {
@@ -524,14 +524,14 @@ fn answered(
   let state = State(..state, asking: None)
   case asking, outcome {
     Settling, _ -> done(settle_answered(state, outcome))
-    SettlingAfter(actor:, guild:, name:), _ -> {
+    SettlingAfter(actor:, change:, name:), _ -> {
       let #(state, effects) = settle_answered(state, outcome)
       // Only a settle that succeeded leaves no retry to come.
       let result = case state.retrying {
         None -> None
         Some(_) -> Some(guild_result.UnableToProcess)
       }
-      done(ending(#(state, effects), actor, guild, name, result))
+      done(ending(#(state, effects), actor, change, name, result))
     }
     Changing(actor:, change:, guild_name:), _ ->
       change_answered(state:, actor:, change:, guild_name:, outcome:, now:)
@@ -598,20 +598,34 @@ fn change_done(
   guild: GuildId,
   name: String,
   result: Option(GuildResult),
+  rank_index rank_index: Int,
 ) -> Delivery {
-  Done(ends: ChangeRequest, guild:, name:, result:, rank_index: 0)
+  Done(ends: ChangeRequest, guild:, name:, result:, rank_index:)
+}
+
+/// The end of the change `change`, about the rank slot it names, 0 for none.
+fn done_of(
+  change: store.GuildChange,
+  name: String,
+  result: Option(GuildResult),
+) -> Delivery {
+  let rank_index = case announced(change) {
+    Some(#(_, rank_index)) -> rank_index
+    None -> 0
+  }
+  change_done(change.guild, name, result, rank_index:)
 }
 
 /// `done`, and after it the end of the actor's change.
 fn ending(
   done: Done,
   actor: CharacterId,
-  guild: GuildId,
+  change: store.GuildChange,
   name: String,
   result: Option(GuildResult),
 ) -> Done {
   let #(state, effects) = done
-  let ended = send(state, actor, change_done(guild, name, result))
+  let ended = send(state, actor, done_of(change, name, result))
   #(state, list.append(effects, ended))
 }
 
@@ -666,8 +680,7 @@ fn change_asked(
         now:,
       )
     Error(refusal) -> {
-      let ended =
-        change_done(change.guild, shown(change, guild_name), Some(refusal))
+      let ended = done_of(change, shown(change, guild_name), Some(refusal))
       done(#(state, send(state, actor, ended)))
     }
   }
@@ -703,7 +716,7 @@ fn change_answered(
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   let name = shown(change, guild_name)
   let refused = fn(result) {
-    send(state, actor, change_done(change.guild, name, Some(result)))
+    send(state, actor, done_of(change, name, Some(result)))
   }
   case outcome {
     step.Answer(store.ForGuilds(store.GuildChanged(done: written))) ->
@@ -713,17 +726,17 @@ fn change_answered(
           left(state, change.guild, name, member, member_count)
         store.MemberKicked(member:, member_count:) ->
           kicked(state, change.guild, guild_name, member, member_count)
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
         store.Disbanded ->
           disbanded(state, change.guild, guild_name)
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
         store.RanksChanged(ranks:) ->
           ranks_changed(state, change, name, ranks)
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
         store.MembersChanged(named:, others:) -> {
           let now_ms = step.unix_milliseconds(now:)
           members_changed(state, change, named, others, now_ms)
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
         }
         store.MessageWritten(text:) ->
           text_written(
@@ -731,14 +744,14 @@ fn change_answered(
             change.guild,
             MessageChanged(guild: change.guild, text:),
           )
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
         store.InfoWritten(text:) ->
           text_written(
             state,
             change.guild,
             InfoChanged(guild: change.guild, text:),
           )
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
       })
     step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
       done(#(state, refused(result)))
@@ -752,7 +765,7 @@ fn change_answered(
     // The server is stopping, and nothing more is sent.
     step.StoppedWaiting -> done(#(state, []))
     step.Answer(_) | step.EndedBeforeAnswer | step.NoAnswerInTime ->
-      doubt(state:, actor:, guild: change.guild, name:, now:)
+      doubt(state:, actor:, change:, name:, now:)
   }
 }
 
@@ -762,11 +775,11 @@ fn change_answered(
 fn doubt(
   state state: State,
   actor actor: CharacterId,
-  guild guild: GuildId,
+  change change: store.GuildChange,
   name name: String,
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
-  let doubted = list.unique([actor, ..online_members(state, guild)])
+  let doubted = list.unique([actor, ..online_members(state, change.guild)])
   let state = list.fold(doubted, state, without_guild)
   let state =
     State(
@@ -782,7 +795,7 @@ fn doubt(
       ..list.flat_map(doubted, send(state, _, Unsettled))
     ],
     request: store.SettleGuilds(state.owed),
-    asking: SettlingAfter(actor:, guild:, name:),
+    asking: SettlingAfter(actor:, change:, name:),
     now:,
   )
 }
@@ -857,7 +870,12 @@ fn joined(
       send(
         state,
         actor,
-        change_done(guild, standing.name, Some(guild_result.YouJoined)),
+        change_done(
+          guild,
+          standing.name,
+          Some(guild_result.YouJoined),
+          rank_index: 0,
+        ),
       ),
     )
   let told =
@@ -902,7 +920,8 @@ fn left(
 ) -> Done {
   let leaver = member.character_id
   let state = state |> held_as(leaver, None) |> counted(guild, member_count)
-  let ended = change_done(guild, guild_name, Some(guild_result.YouQuit))
+  let ended =
+    change_done(guild, guild_name, Some(guild_result.YouQuit), rank_index: 0)
   #(
     state,
     list.flatten([

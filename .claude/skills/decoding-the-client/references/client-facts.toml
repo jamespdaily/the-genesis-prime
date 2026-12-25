@@ -26917,8 +26917,8 @@ grade = "sure"
 
 ["0x140696f30"]
 name = "GuildModifyRank"
-statement = "Guild:ModifyRank(rank, permissions): builds the permission word from the Lua table in the order bValid, then GuildPermission rows 1 and up, and sends it as the data of operation 4 in 0x4b1. In this request bit 0 set means the rank is valid. That is the opposite of a rank record from the server, where bit 0 set means not valid. A server that stores the request's word as it is makes the rank disappear."
-proof = "0x140697084 xor esi, esi; 0x140697088 lea ebx, [rsi + 0x1]; 0x1406970d8 or rsi, rbx; 0x1406970db rol rbx, 0x1; 0x1406970ed mov r8d, esi; 0x1406970f6 call 0x14057eb50. No xor with 1 follows, where GetRanks 0x1406973d0 has one. The name list starts with bValid (built in 0x140695c20)."
+statement = "Guild:ModifyRank(rank, permissions): builds the permission word from the Lua table in the order bValid, then GuildPermission rows 1 and up, and sends it as the data of operation 4 in 0x4b1. In this request bit 0 set means the rank is valid. That is the opposite of a rank record from the server, where bit 0 set means not valid. A server that stores the request's word as it is makes the rank disappear. For a new rank the request's bit 0 is clear: the client's rank window passes the empty slot's own table, whose bValid is false, and sets nothing in it but the name and the permissions."
+proof = "UI/GuildContentRoster/GuildRoster.lua: OnAddRankBtnSignal takes the first of GetRanks() with `not tRankInfo.bValid` (lines 385 to 392), and OnRankSettingsSaveBtn writes strName and the permissions into that table and calls ModifyRank(nRankId, tRankInfo) with it (lines 450 to 483); no line of the file sets bValid in a rank's table. The builder: 0x140697084 xor esi, esi; 0x140697088 lea ebx, [rsi + 0x1]; 0x1406970d8 or rsi, rbx; 0x1406970db rol rbx, 0x1; 0x1406970ed mov r8d, esi; 0x1406970f6 call 0x14057eb50. No xor with 1 follows, where GetRanks 0x1406973d0 has one. The name list starts with bValid (built in 0x140695c20)."
 grade = "sure"
 
 ["0x140524160"]
