@@ -1438,7 +1438,17 @@ pub fn taken(
       }
       Ok(Moved(state:, items:, credits: credits_held, effects: refused))
     }
-    _, _ -> Error(Nil)
+    store.MailSent(..), _
+    | store.MailItemTaken, _
+    | store.MailCreditsTaken(..), _
+    | store.MailPaid(..), _
+    | store.MailReturned(..), _
+    | store.MailAllTaken(..), _
+    | store.MailRefused(..), _
+    | store.DueMail(..), _
+    | store.MailMarked(..), _
+    | store.MailRemoved(..), _
+    -> Error(Nil)
   }
 }
 

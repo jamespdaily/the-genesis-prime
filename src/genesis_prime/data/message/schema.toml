@@ -6340,8 +6340,8 @@ direction = "client_to_server"
 evidence = "opcode.0x125"
 summary = "the client takes everything from the mails it names: the ids of the mail and the nearest mailbox's unit id (0 when none is near)"
 fields = [
-  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "0x140089ed0", named_by = "opcode.0x125" },
-  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140089ed0", named_by = "opcode.0x125" },
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "opcode.0x125", named_by = "opcode.0x125" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x125", named_by = "opcode.0x125" },
 ]
 
 [[message]]

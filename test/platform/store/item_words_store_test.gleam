@@ -34,12 +34,12 @@ const far_ahead_ms = 4_000_000_000_000
 /// The words of a stack a claim, a craft or an opened bag makes, every one of them set.
 fn made_words() -> ItemWords {
   ItemWords(
+    ..store.plain_words,
     // A word of the one version the store takes, its roll not 0.
     random_stats: 0x010000000012D687,
     charges: 3,
     item_flags: 9,
     expires_at_unix_ms: Some(far_ahead_ms),
-    refund: None,
   )
 }
 

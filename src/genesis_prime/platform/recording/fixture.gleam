@@ -149,12 +149,18 @@ pub fn write(
   use mail_sequence <- result.try(
     sql.mail_sequence(database) |> result.map_error(database_failed),
   )
-  let assert [account_sequence] = account_sequence.rows
+  let assert #(
+    [account_sequence],
+    [character_sequence],
+    [item_sequence],
+    [mail_sequence],
+  ) = #(
+    account_sequence.rows,
+    character_sequence.rows,
+    item_sequence.rows,
+    mail_sequence.rows,
+  )
     as "a sequence holds one row"
-  let assert [character_sequence] = character_sequence.rows
-    as "a sequence holds one row"
-  let assert [item_sequence] = item_sequence.rows as "a sequence holds one row"
-  let assert [mail_sequence] = mail_sequence.rows as "a sequence holds one row"
   use Nil <- result.try(
     simplifile.create_file(path) |> result.map_error(file_failed(path)),
   )
