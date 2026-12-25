@@ -240,7 +240,8 @@ fn quest_objectives() -> EngineDeclaration {
     // TargetGroup of a type 23 objective counts one for each unit, once (the once is the
     // server's choice),
     // and a departures choice objective counts only its own terminal
-    // (genesis_prime/character/quest/objective).
+    // (genesis_prime/character/quest/objective). A learn tradeskills (type 37) objective
+    // takes the number of tradeskills the character holds, the server's choice.
     handled: Decoded(is_read: objective_kind.is_counted),
     partial: [
       Missing(

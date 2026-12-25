@@ -344,10 +344,15 @@ pub type Kind {
   /// `message`): the frame and the set change wait for the store's answer.
   Learning(message: SchematicLearned)
   /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn
-  /// or a swap: `tradeskill_book.learn` made them), for the client's intent `seq`: the book change
-  /// and the frames of 0x0860 wait for the store's answer, and so does the intent, so a second
-  /// learn is judged against the book this answer leaves.
-  Tradeskilling(changes: List(store.HeldTradeskill), seq: Int)
+  /// or a swap: `tradeskill_book.learn` made them), made against `facts` (what the answer's quest
+  /// count reads), for the client's intent `seq`: the book change and the frames of 0x0860 wait
+  /// for the store's answer, and so does the intent, so a second learn is judged against the
+  /// book this answer leaves.
+  Tradeskilling(
+    changes: List(store.HeldTradeskill),
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
   /// The unlock of a path the store is asked to make (`unlock`: the mask and the Service Token
   /// total, from what the character holds to what it holds after), for the client's intent
   /// `seq`: the frames and the character's mask and snapshot wait for the store's answer, and so
@@ -612,6 +617,7 @@ pub type Reading {
   /// The answer of saved tradeskill entries.
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
+    facts: unit_facts.Facts,
     seq: Int,
     answer: store.TradeskillsAnswer,
   )
@@ -1187,9 +1193,9 @@ fn expects(kind kind: Kind) -> Expects {
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
     Learning(message:) ->
       ExpectsSchematics(fn(answer) { ReadLearning(message:, answer:) })
-    Tradeskilling(changes:, seq:) ->
+    Tradeskilling(changes:, facts:, seq:) ->
       ExpectsTradeskills(fn(answer) {
-        ReadTradeskilling(changes:, seq:, answer:)
+        ReadTradeskilling(changes:, facts:, seq:, answer:)
       })
     Unlocking(unlock:, seq:) ->
       ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
