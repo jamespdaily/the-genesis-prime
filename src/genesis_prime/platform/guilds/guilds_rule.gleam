@@ -26,6 +26,10 @@
 ////          leave:   Standing(None), Done ──▶ leaver; MemberGone, Notice ──▶ the others
 ////          kick:    Notice, Standing(None) ──▶ target; MemberGone, Notice ──▶ the others
 ////          disband: Notice, Standing(None) ──▶ each member online
+////          ranks:   Notice, RanksChanged ──▶ the members online
+////          moves:   MemberChanged ..., Notice (none for a note) ──▶ the members online
+////          texts:   MessageChanged or InfoChanged ──▶ the members online
+////          each:    Done ──▶ actor
 //// delete:  link ── CharacterGone ──▶ guilds ── CountGuildMembers ──▶ store
 ////          store ── GuildMembersCounted ──▶ guilds ── MemberGone ──▶ the members online
 //// ```
@@ -107,9 +111,9 @@ pub type Command {
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
   Roster(guild: GuildId, sent_ms: Int)
-  /// A change of a guild's members: an invite accepted, or 0x4B1's leave, kick or disband.
-  /// `guild_name` is the name the result shows; `account_id` and `session_epoch` are the
-  /// login the store holds the write to.
+  /// A change of a guild: an invite accepted, or an operation of 0x4B1. `guild_name` is the
+  /// name the result shows; `account_id` and `session_epoch` are the login the store holds the
+  /// write to.
   Change(
     change: store.GuildChange,
     guild_name: String,
@@ -156,13 +160,26 @@ pub type Delivery {
     member_count: Int,
     online_count: Int,
   )
+  /// 0x4C5: the guild's ten ranks.
+  RanksChanged(guild: GuildId, ranks: List(store.GuildRank))
+  /// 0x4A5: the guild's message of the day.
+  MessageChanged(guild: GuildId, text: String)
+  /// 0x48F: the guild's info text.
+  InfoChanged(guild: GuildId, text: String)
   /// 0x4C9: a result about the player `name`.
   Notice(guild: GuildId, result: GuildResult, name: String, rank_index: Int)
   /// 0x4A0: some of the members; `done` on the last.
   RosterPart(guild: GuildId, members: List(Member), done: Bool)
   /// A request the connection had out is over, with the result to show, if any, about
-  /// `name` in the guild `guild`, which the connection's view may no longer hold.
-  Done(ends: Request, guild: GuildId, name: String, result: Option(GuildResult))
+  /// `name` in the guild `guild`, which the connection's view may no longer hold, and about
+  /// the rank slot the request names, 0 for one that names none.
+  Done(
+    ends: Request,
+    guild: GuildId,
+    name: String,
+    result: Option(GuildResult),
+    rank_index: Int,
+  )
 }
 
 /// Where a character in the world is reached, its level, the number of its last Enter,
@@ -188,7 +205,7 @@ type Asking {
   Counting(guild: GuildId, character: CharacterId)
   Changing(actor: CharacterId, change: store.GuildChange, guild_name: String)
   /// The settle after a change nobody knows the end of, whose actor still has it out.
-  SettlingAfter(actor: CharacterId, guild: GuildId, name: String)
+  SettlingAfter(actor: CharacterId, change: store.GuildChange, name: String)
 }
 
 pub opaque type State {
@@ -507,14 +524,14 @@ fn answered(
   let state = State(..state, asking: None)
   case asking, outcome {
     Settling, _ -> done(settle_answered(state, outcome))
-    SettlingAfter(actor:, guild:, name:), _ -> {
+    SettlingAfter(actor:, change:, name:), _ -> {
       let #(state, effects) = settle_answered(state, outcome)
       // Only a settle that succeeded leaves no retry to come.
       let result = case state.retrying {
         None -> None
         Some(_) -> Some(guild_result.UnableToProcess)
       }
-      done(ending(#(state, effects), actor, guild, name, result))
+      done(ending(#(state, effects), actor, change, name, result))
     }
     Changing(actor:, change:, guild_name:), _ ->
       change_answered(state:, actor:, change:, guild_name:, outcome:, now:)
@@ -556,11 +573,24 @@ fn settle_answered(state: State, outcome: step.Outcome(store.Answer)) -> Done {
   }
 }
 
-/// The name a change's end shows: the member a kick names, else the guild.
+/// The name a change's end shows: the member or the rank name the change gives, else the
+/// guild's.
 fn shown(change: store.GuildChange, guild_name: String) -> String {
   case change {
-    store.Kick(name:, ..) -> name
-    store.Join(..) | store.Leave(..) | store.Disband(..) -> guild_name
+    store.Kick(name:, ..)
+    | store.Promote(name:, ..)
+    | store.Demote(name:, ..)
+    | store.MakeLeader(name:, ..)
+    | store.AddRank(name:, ..)
+    | store.RenameRank(name:, ..) -> name
+    store.Join(..)
+    | store.Leave(..)
+    | store.Disband(..)
+    | store.RemoveRank(..)
+    | store.ModifyRank(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..)
+    | store.SetNote(..) -> guild_name
   }
 }
 
@@ -568,20 +598,34 @@ fn change_done(
   guild: GuildId,
   name: String,
   result: Option(GuildResult),
+  rank_index rank_index: Int,
 ) -> Delivery {
-  Done(ends: ChangeRequest, guild:, name:, result:)
+  Done(ends: ChangeRequest, guild:, name:, result:, rank_index:)
+}
+
+/// The end of the change `change`, about the rank slot it names, 0 for none.
+fn done_of(
+  change: store.GuildChange,
+  name: String,
+  result: Option(GuildResult),
+) -> Delivery {
+  let rank_index = case announced(change) {
+    Some(#(_, rank_index)) -> rank_index
+    None -> 0
+  }
+  change_done(change.guild, name, result, rank_index:)
 }
 
 /// `done`, and after it the end of the actor's change.
 fn ending(
   done: Done,
   actor: CharacterId,
-  guild: GuildId,
+  change: store.GuildChange,
   name: String,
   result: Option(GuildResult),
 ) -> Done {
   let #(state, effects) = done
-  let ended = send(state, actor, change_done(guild, name, result))
+  let ended = send(state, actor, done_of(change, name, result))
   #(state, list.append(effects, ended))
 }
 
@@ -601,8 +645,19 @@ fn change_asked(
   let late = now.monotonic_ms - sent_ms > state.settings.request_ms
   let view = case change {
     store.Join(..) -> Ok(Nil)
-    store.Leave(guild:) | store.Kick(guild:, ..) | store.Disband(guild:) ->
-      own_guild(state, actor, presence, guild)
+    store.Leave(..)
+    | store.Kick(..)
+    | store.Disband(..)
+    | store.AddRank(..)
+    | store.RemoveRank(..)
+    | store.ModifyRank(..)
+    | store.RenameRank(..)
+    | store.Promote(..)
+    | store.Demote(..)
+    | store.MakeLeader(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..)
+    | store.SetNote(..) -> own_guild(state, actor, presence, change.guild)
   }
   let allowed = case late || state.retrying != None, state.epoch, view {
     True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
@@ -625,8 +680,7 @@ fn change_asked(
         now:,
       )
     Error(refusal) -> {
-      let ended =
-        change_done(change.guild, shown(change, guild_name), Some(refusal))
+      let ended = done_of(change, shown(change, guild_name), Some(refusal))
       done(#(state, send(state, actor, ended)))
     }
   }
@@ -662,7 +716,7 @@ fn change_answered(
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   let name = shown(change, guild_name)
   let refused = fn(result) {
-    send(state, actor, change_done(change.guild, name, Some(result)))
+    send(state, actor, done_of(change, name, Some(result)))
   }
   case outcome {
     step.Answer(store.ForGuilds(store.GuildChanged(done: written))) ->
@@ -672,10 +726,32 @@ fn change_answered(
           left(state, change.guild, name, member, member_count)
         store.MemberKicked(member:, member_count:) ->
           kicked(state, change.guild, guild_name, member, member_count)
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
         store.Disbanded ->
           disbanded(state, change.guild, guild_name)
-          |> ending(actor, change.guild, name, None)
+          |> ending(actor, change, name, None)
+        store.RanksChanged(ranks:) ->
+          ranks_changed(state, change, name, ranks)
+          |> ending(actor, change, name, None)
+        store.MembersChanged(named:, others:) -> {
+          let now_ms = step.unix_milliseconds(now:)
+          members_changed(state, change, named, others, now_ms)
+          |> ending(actor, change, name, None)
+        }
+        store.MessageWritten(text:) ->
+          text_written(
+            state,
+            change.guild,
+            MessageChanged(guild: change.guild, text:),
+          )
+          |> ending(actor, change, name, None)
+        store.InfoWritten(text:) ->
+          text_written(
+            state,
+            change.guild,
+            InfoChanged(guild: change.guild, text:),
+          )
+          |> ending(actor, change, name, None)
       })
     step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
       done(#(state, refused(result)))
@@ -689,7 +765,7 @@ fn change_answered(
     // The server is stopping, and nothing more is sent.
     step.StoppedWaiting -> done(#(state, []))
     step.Answer(_) | step.EndedBeforeAnswer | step.NoAnswerInTime ->
-      doubt(state:, actor:, guild: change.guild, name:, now:)
+      doubt(state:, actor:, change:, name:, now:)
   }
 }
 
@@ -699,11 +775,11 @@ fn change_answered(
 fn doubt(
   state state: State,
   actor actor: CharacterId,
-  guild guild: GuildId,
+  change change: store.GuildChange,
   name name: String,
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
-  let doubted = list.unique([actor, ..online_members(state, guild)])
+  let doubted = list.unique([actor, ..online_members(state, change.guild)])
   let state = list.fold(doubted, state, without_guild)
   let state =
     State(
@@ -719,7 +795,7 @@ fn doubt(
       ..list.flat_map(doubted, send(state, _, Unsettled))
     ],
     request: store.SettleGuilds(state.owed),
-    asking: SettlingAfter(actor:, guild:, name:),
+    asking: SettlingAfter(actor:, change:, name:),
     now:,
   )
 }
@@ -794,7 +870,12 @@ fn joined(
       send(
         state,
         actor,
-        change_done(guild, standing.name, Some(guild_result.YouJoined)),
+        change_done(
+          guild,
+          standing.name,
+          Some(guild_result.YouJoined),
+          rank_index: 0,
+        ),
       ),
     )
   let told =
@@ -839,7 +920,8 @@ fn left(
 ) -> Done {
   let leaver = member.character_id
   let state = state |> held_as(leaver, None) |> counted(guild, member_count)
-  let ended = change_done(guild, guild_name, Some(guild_result.YouQuit))
+  let ended =
+    change_done(guild, guild_name, Some(guild_result.YouQuit), rank_index: 0)
   #(
     state,
     list.flatten([
@@ -883,6 +965,85 @@ fn disbanded(state: State, guild: GuildId, guild_name: String) -> Done {
       )
     })
   #(state, told)
+}
+
+/// The result the members online are told of a change to a rank or to a member's rank, with
+/// the rank slot the change names, 0 for none. Every other change is told by what it wrote.
+fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
+  case change {
+    store.AddRank(rank_index:, ..) ->
+      Some(#(guild_result.RankCreated, rank_index))
+    store.ModifyRank(rank_index:, ..) ->
+      Some(#(guild_result.RankModified, rank_index))
+    store.RenameRank(rank_index:, ..) ->
+      Some(#(guild_result.RankRenamed, rank_index))
+    store.RemoveRank(rank_index:, ..) ->
+      Some(#(guild_result.RankDeleted, rank_index))
+    store.Promote(..) -> Some(#(guild_result.PromotedMember, 0))
+    store.Demote(..) -> Some(#(guild_result.DemotedMember, 0))
+    store.MakeLeader(..) -> Some(#(guild_result.PromotedToGuildMaster, 0))
+    store.Join(..)
+    | store.Leave(..)
+    | store.Kick(..)
+    | store.Disband(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..)
+    | store.SetNote(..) -> None
+  }
+}
+
+/// The members online are told what was done to a rank and then the guild's ranks. The notice
+/// goes first: the client words it with the ranks it still holds (GuildAlerts.lua).
+fn ranks_changed(
+  state: State,
+  change: store.GuildChange,
+  name: String,
+  ranks: List(store.GuildRank),
+) -> Done {
+  let guild = change.guild
+  let notices = case announced(change) {
+    Some(#(result, rank_index)) -> [Notice(guild:, result:, name:, rank_index:)]
+    None -> []
+  }
+  let deliveries = list.append(notices, [RanksChanged(guild:, ranks:)])
+  #(state, to_each(state, online_members(state, guild), deliveries))
+}
+
+/// Holds the changed records, and tells the members online each of them, the one the change
+/// names first, and then what was done to that one.
+fn members_changed(
+  state: State,
+  change: store.GuildChange,
+  named: GuildMemberRow,
+  others: List(GuildMemberRow),
+  now_ms: Int,
+) -> Done {
+  let guild = change.guild
+  let rows = [named, ..others]
+  let state =
+    list.fold(rows, state, fn(state, row) {
+      case known_member(state, row.character_id, guild) {
+        True -> held_as(state, row.character_id, Some(#(guild, row)))
+        False -> state
+      }
+    })
+  let members = online_members(state, guild)
+  let online_count = list.length(members)
+  let records =
+    list.map(rows, fn(row) {
+      let member = recorded(state, row, now_ms)
+      member_changed(state, guild, member, online_count:)
+    })
+  let notices = case announced(change) {
+    Some(#(result, _)) -> [notice(guild, result, named)]
+    None -> []
+  }
+  #(state, to_each(state, members, list.append(records, notices)))
+}
+
+/// The members online are sent the text a change wrote.
+fn text_written(state: State, guild: GuildId, delivery: Delivery) -> Done {
+  #(state, to_each(state, online_members(state, guild), [delivery]))
 }
 
 /// A result about the guild itself.
@@ -1052,6 +1213,21 @@ fn roster(
   }
 }
 
+/// A member's record now: in the world, or the days since it left it.
+fn recorded(state: State, row: GuildMemberRow, now_ms: Int) -> Member {
+  case dict.has_key(state.online, row.character_id) {
+    True -> in_world(state, row)
+    False ->
+      Member(
+        row:,
+        last_online_days: offline_days(
+          last_saved_ms: row.last_saved_ms,
+          now_ms:,
+        ),
+      )
+  }
+}
+
 fn roster_read(
   state state: State,
   character character: CharacterId,
@@ -1060,20 +1236,7 @@ fn roster_read(
   now now: Now,
 ) -> List(Out) {
   let now_ms = step.unix_milliseconds(now:)
-  let records =
-    list.map(members, fn(row) {
-      case dict.has_key(state.online, row.character_id) {
-        True -> in_world(state, row)
-        False ->
-          Member(
-            row:,
-            last_online_days: offline_days(
-              last_saved_ms: row.last_saved_ms,
-              now_ms:,
-            ),
-          )
-      }
-    })
+  let records = list.map(members, recorded(state, _, now_ms))
   let parts = list.sized_chunk(records, state.settings.roster_part)
   let last = list.length(parts) - 1
   list.index_map(parts, fn(part, index) {
@@ -1088,7 +1251,7 @@ fn roster_read(
 }
 
 fn roster_done(guild: GuildId, result: Option(GuildResult)) -> Delivery {
-  Done(ends: RosterRequest, guild:, name: "", result:)
+  Done(ends: RosterRequest, guild:, name: "", result:, rank_index: 0)
 }
 
 /// A connection that crashed leaves its character offline to the others; a stopping server
