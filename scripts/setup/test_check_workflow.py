@@ -470,7 +470,7 @@ class NightlyWorkflowTest(unittest.TestCase):
         # for its two tests by name, because a change that moves their counts was only seen after its merge.
         self.assertNotIn("GENESIS_WHOLE_DATA", WORKFLOW.read_text())
         set_in = [line.strip() for line in without_comments(CHECK.read_text()).splitlines() if "GENESIS_WHOLE_DATA" in line]
-        self.assertEqual(set_in, ['test_run spawn-counts GENESIS_WHOLE_DATA=1 -- --test "$name" $(part_limit_arguments world-data) --json-report "$report" --no-color || status=1'])
+        self.assertEqual(set_in, ['test_run spawn-counts GENESIS_WHOLE_DATA=1 -- --test "$name" --json-report "$report" --no-color || status=1'])
         self.assertEqual(len(script_variable("spawn_count_tests")), 2)
 
     def test_the_nightly_and_every_leg_set_up_the_database_and_the_client_through_one_action_and_repeat_none_of_its_steps(self):

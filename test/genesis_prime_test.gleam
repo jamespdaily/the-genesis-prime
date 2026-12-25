@@ -186,11 +186,7 @@ fn run_ahead_phase(phase: String) -> Nil {
         use <- bool.guard(when: !client_tables.present(), return: Nil)
         // The run's connections take seeds named after a test body; this build
         // has none, so the calling process is the body of the run's own name.
-        fixed_seed.enter(
-          name: "item_sweep_run",
-          salt: fixed_seed.salt(),
-          log: fixed_seed.new_log(),
-        )
+        enter_run_body("item_sweep_run")
         let _run = item_sweep_support.run_of_all()
         Nil
       })
@@ -201,11 +197,7 @@ fn run_ahead_phase(phase: String) -> Nil {
         // `spell_sweep_support.tiered_run_of` (`fixed_seed.under`), whatever name this body
         // has: the body is entered because `under` puts the calling body back after the run,
         // and a process with none has none to put back.
-        fixed_seed.enter(
-          name: "spell_sweep_run",
-          salt: fixed_seed.salt(),
-          log: fixed_seed.new_log(),
-        )
+        enter_run_body("spell_sweep_run")
         let _run =
           spell_sweep_support.tiered_run_of(
             faction_id: spell_sweep_support.gate_faction,
@@ -215,28 +207,26 @@ fn run_ahead_phase(phase: String) -> Nil {
     "quest_walk" ->
       warm_up_phase(phase, fn() {
         use <- bool.guard(when: !client_tables.present(), return: Nil)
-        fixed_seed.enter(
-          name: "quest_walk_run",
-          salt: fixed_seed.salt(),
-          log: fixed_seed.new_log(),
-        )
+        enter_run_body("quest_walk_run")
         let _run = quest_walk_support.fixture_run()
         Nil
       })
     "world_data" ->
       warm_up_phase(phase, fn() {
         use <- bool.guard(when: !world_content_support.present(), return: Nil)
-        fixed_seed.enter(
-          name: "world_data_run",
-          salt: fixed_seed.salt(),
-          log: fixed_seed.new_log(),
-        )
+        enter_run_body("world_data_run")
         let _selection = world_content_support.selection()
         Nil
       })
     "real_process" -> warm_up_phase(phase, build_the_real_process_tables)
     _ -> Nil
   }
+}
+
+/// Makes the calling process the body of `name`, the run's own: a build made before the runner
+/// starts is in no test whose name its connections' seeds could take.
+fn enter_run_body(name: String) -> Nil {
+  fixed_seed.enter(name:, salt: fixed_seed.salt(), log: fixed_seed.new_log())
 }
 
 /// What the real-process part's tests open: the run's database template, and the client's

@@ -32,14 +32,14 @@ import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
 import gleam/string
 import support/fixture_tables
 import support/place_support
-import support/planted_table.{Integer}
+import support/planted_table.{type Cell, Integer}
 import support/quest_support
 import support/settle_support
 import support/tradeskill_learn_support
@@ -164,12 +164,11 @@ pub fn the_pick_follows_each_leg_of_the_join_test() -> Nil {
     as "only a type 38 row can be the pick"
 }
 
-pub fn a_quest_with_no_derivable_row_refuses_accept_and_logs_once_test() -> Nil {
+pub fn a_quest_whose_texts_give_no_row_refuses_accept_and_logs_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let base = scenario.texts()
-  let reward = fn(id, cells) { #("Quest2Reward", id, cells) }
-  // The text or rows changed, and what leaves the quest with no row.
-  let cases = [
+  // The texts changed, and what leaves the quest with no row.
+  refuse_accept_and_log_once([
     #(
       dict.insert(base, scenario.quest_title_text, "Work Order: Novice Armor"),
       [],
@@ -198,6 +197,15 @@ pub fn a_quest_with_no_derivable_row_refuses_accept_and_logs_once_test() -> Nil 
       [],
       "a place no row links",
     ),
+  ])
+}
+
+pub fn a_quest_whose_rewards_give_no_row_refuses_accept_and_logs_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = scenario.texts()
+  let reward = fn(id, cells) { #("Quest2Reward", id, cells) }
+  // The rows changed, and what leaves the quest with no row.
+  refuse_accept_and_log_once([
     #(
       base,
       [reward(992_001, [#("quest2Id", Integer(1))])],
@@ -218,7 +226,24 @@ pub fn a_quest_with_no_derivable_row_refuses_accept_and_logs_once_test() -> Nil 
       [reward(992_001, [#("objectId", Integer(8))])],
       "a tier with no schematic of the kind",
     ),
-  ]
+  ])
+  // The fixture's quest 6216 has a slot and no TradeSkillXp reward.
+  use tables <- scenario.on_tables
+  assert work_order.row(tables:, quest_id: 6216) == Error(Nil)
+  assert list.contains(work_order.refused(tables:), 6216)
+    as "the refused list names it"
+  assert !list.contains(work_order.refused(tables:), quest_id)
+    as "a quest with a row is not refused"
+}
+
+/// Holds each case (the texts, the row edits and why the quest then has no row) to a refused
+/// accept that is logged as a warning once. A case loads every table, so the cases of one test
+/// are few.
+fn refuse_accept_and_log_once(
+  cases: List(
+    #(Dict(Int, String), List(#(String, Int, List(#(String, Cell)))), String),
+  ),
+) -> Nil {
   list.each(cases, fn(entry) {
     let #(texts, edits, why) = entry
     use tables <- scenario.on_scenario(texts:, edits:)
@@ -239,13 +264,6 @@ pub fn a_quest_with_no_derivable_row_refuses_accept_and_logs_once_test() -> Nil 
       as { why <> ": the same refusal is logged once, then at debug" }
     Nil
   })
-  // The fixture's quest 6216 has a slot and no TradeSkillXp reward.
-  use tables <- scenario.on_tables
-  assert work_order.row(tables:, quest_id: 6216) == Error(Nil)
-  assert list.contains(work_order.refused(tables:), 6216)
-    as "the refused list names it"
-  assert !list.contains(work_order.refused(tables:), quest_id)
-    as "a quest with a row is not refused"
 }
 
 pub fn accept_stores_the_row_and_the_state_message_carries_it_test() -> Nil {

@@ -96,6 +96,13 @@ pub fn config(
   |> pog.queue_interval(10_000)
 }
 
+/// The pool configuration with a short queue, for a test that takes its database away: an ask
+/// with no connection to take is refused within a few hundred milliseconds, not after the 5 s
+/// target of `config`.
+pub fn refusing_soon(pool: pog.Config) -> pog.Config {
+  pool |> pog.queue_target(50) |> pog.queue_interval(100)
+}
+
 /// The pool configuration with its connection part set to the Postgres server
 /// `settings` describe and the database: host, port, database, user, password
 /// and internet protocol. The pool's sizes are the configuration's own.

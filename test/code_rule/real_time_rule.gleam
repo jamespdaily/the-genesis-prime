@@ -692,7 +692,7 @@ pub type Rule {
   DeadlineLimit(
     limit_ms: Int,
     long: List(LongTest),
-    part_limits: List(#(String, Int)),
+    part_limits: List(PartLimit),
   )
   /// A pong read (`game_client.read_until_pong`, `read_through_pong`) in a function not on
   /// the list `listed`, a listed function that reads none, and a list that is not exactly
@@ -967,22 +967,28 @@ fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
 
 // ── The deadline limit ──────────────────────────────────────────────────────
 
-/// A test whose deadline may be over the runner's limit: it is the whole job of its check
-/// part, which ends its tests at a limit of its own (`part_limits` in `check`).
+/// A test that may run over 20 s alone (60 s in world-data, `slow_milliseconds` in `check`): a row
+/// of its part in `check`'s table of part limits names it, so it is not run again alone, and it may ask for a deadline up to that row's number.
 pub type LongTest {
   LongTest(
     path: String,
     function: String,
     part: String,
-    ci_ms: Int,
+    measured_ms: Int,
     reason: String,
   )
 }
 
-/// The tests that may ask for a deadline over the runner's limit, each with its longest time on
-/// CI, which `check`'s limit for its part is three times (`part_limits`). The world-data tests
-/// passed under the part's earlier limit of 150 s and their own time is not reported, so
-/// 150 s is their bound.
+/// One row of `check`'s table of part limits: the part, the milliseconds its tests may take and
+/// the tests it names.
+pub type PartLimit {
+  PartLimit(part: String, limit_ms: Int, tests: List(String))
+}
+
+/// The tests that may run over 20 s alone (60 s in world-data), each with its longest measured time
+/// (on CI where the reason names a run, else alone on the development Mac). The world-data tests
+/// that passed under the part's earlier limit of 150 s have no time of their own reported, so 150 s
+/// is their bound.
 pub fn long_tests() -> List(LongTest) {
   [
     LongTest(
@@ -1083,39 +1089,57 @@ pub fn long_tests() -> List(LongTest) {
       125_000,
       "samples the walk of every stored route: 124.9 s on CI (run 51032599666)",
     ),
+    LongTest(
+      "test/data/table/world_data_counts_test.gleam",
+      "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
+      "spawn-counts",
+      29_000,
+      "the same test in a run of its own, which loads the world, so it keeps the world-data part's limit: 29.0 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
+    ),
+    LongTest(
+      "test/root/real_start_test.gleam",
+      "the_real_server_boots_and_a_bot_plays_the_opening_test",
+      "real-process",
+      39_300,
+      "boots the whole server and plays the opening: 39.3 and 36.6 s on CI (runs 51516607036 and 51522619033), 34.0 s alone on the development Mac",
+    ),
+    LongTest(
+      "test/root/real_start_test.gleam",
+      "the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test",
+      "real-process",
+      38_100,
+      "boots the whole server with a record directory: 38.1 and 33.5 s on CI (runs 51516607036 and 51522619033), 30.8 s alone on the development Mac",
+    ),
+    LongTest(
+      "test/scripts/workflow/play_service/play_service_state_test.gleam",
+      "state_sh_only_reads_test",
+      "real-process",
+      20_300,
+      "runs the state script once for each case: 20.3 and 20.2 s alone on the development Mac; the part passes on CI",
+    ),
+    LongTest(
+      "test/scripts/workflow/soak/soak_launcher_test.gleam",
+      "the_soak_launcher_decides_each_start_and_stop_case_test",
+      "real-process",
+      20_100,
+      "runs the soak launcher once for each case: 20.1 s alone on the development Mac; the part passes on CI",
+    ),
   ]
 }
 
-/// The part limits `check` names (`part_limits`, one row of part, milliseconds, tests and reason each).
-pub fn part_limits(check_text check_text: String) -> List(#(String, Int)) {
-  list.map(limit_rows(check_text:), fn(row) {
-    let assert [part, milliseconds, ..] = row
-    let assert Ok(limit) = int.parse(milliseconds)
-      as "a part limit is a number of milliseconds"
-    #(part, limit)
-  })
-}
-
-/// The tests each part limit of `check` is for (the third column of its row, their names
-/// separated by commas), which `check` lets run over 60 s in that part.
-pub fn part_long_tests(
-  check_text check_text: String,
-) -> List(#(String, List(String))) {
-  limit_rows(check_text:)
-  |> list.map(fn(row) {
-    let assert [part, _, tests, ..] = row
-    #(part, string.split(tests, ","))
-  })
-}
-
-/// The rows of `check`'s table of part limits, each split at its spaces into part,
-/// milliseconds, tests and the reason as one text.
-fn limit_rows(check_text check_text: String) -> List(List(String)) {
+/// The rows of `check`'s table of part limits (`part_limits`: part, milliseconds, the tests'
+/// names separated by commas, and the reason).
+pub fn part_limits(check_text check_text: String) -> List(PartLimit) {
   let assert Ok(#(_, after)) = string.split_once(check_text, "\npart_limits='")
     as "check holds its table of part limits"
   let assert Ok(#(rows, _)) = string.split_once(after, "'")
     as "the table of part limits ends with a quote"
-  list.map(string.split(rows, "\n"), fn(row) { string.split(row, " ") })
+  list.map(string.split(rows, "\n"), fn(row) {
+    let assert [part, milliseconds, tests, ..] = string.split(row, " ")
+    let assert Ok(limit_ms) = int.parse(milliseconds)
+      as "a part limit is a number of milliseconds"
+    PartLimit(part:, limit_ms:, tests: string.split(tests, ","))
+  })
 }
 
 /// The row over the real tree: the runner's limit, the listed tests and `check`'s part limits.
@@ -1133,7 +1157,7 @@ fn deadline_breaches(
   file: SourceFile,
   limit_ms: Int,
   long: List(LongTest),
-  part_limits: List(#(String, Int)),
+  part_limits: List(PartLimit),
 ) -> List(Breach) {
   let module = syntax.parse(file)
   let functions = syntax.function_starts(module)
@@ -1159,8 +1183,12 @@ fn deadline_breaches(
                       row.path == file.path && row.function == function
                     })
                     |> result.try(fn(row) {
-                      list.key_find(part_limits, row.part)
+                      list.find(part_limits, fn(entry) {
+                        entry.part == row.part
+                        && list.contains(entry.tests, row.function)
+                      })
                     })
+                    |> result.map(fn(entry) { entry.limit_ms })
                     |> result.unwrap(limit_ms)
                   case deadline > allowed_up_to {
                     True ->
@@ -1171,7 +1199,7 @@ fn deadline_breaches(
                           <> int.to_string(deadline)
                           <> " ms, over its limit of "
                           <> int.to_string(allowed_up_to)
-                          <> " ms (the runner's, or its part's for a test in `long_tests`)",
+                          <> " ms (the runner's, or its part row's for a test in `long_tests`)",
                       ))
                     False -> Error(Nil)
                   }
@@ -1191,10 +1219,12 @@ fn deadline_breaches(
 }
 
 /// The tag a part's tests carry (`check` runs a part's tag alone): the part's name with `_` for
-/// `-`, except client-suite, whose tests are tagged client_rows.
+/// `-`, except client-suite, whose tests are tagged client_rows, and spawn-counts, which runs
+/// tests of the world-data part by name.
 pub fn part_tag(part part: String) -> String {
   case part {
     "client-suite" -> "client_rows"
+    "spawn-counts" -> "world_data"
     _ -> string.replace(part, "-", "_")
   }
 }

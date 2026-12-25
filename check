@@ -298,6 +298,21 @@
 #   fact-checker   check_facts.py over the fact file; ./check fast runs it too; a problem of
 #                  form (see its docstring) only warns here, and fails ./check fast
 #
+# Slow tests: a passed test of a run that writes a report, that takes over 20 s (60 s in
+# world-data, whose whole-table sweeps no pull request waits for and where a rerun loads the world
+# again: slow_milliseconds) and that no row of part_limits names for its part, is run again: each
+# such test in a new VM of its own, one VM after another, with the run's own arguments (so a tag
+# run keeps its tag, and the builds made before its runner starts). The part fails only for a test
+# still over that time alone, or one the rerun did not run and see pass. 20 s, 60 s and a row's
+# number are a test's own time, which owned_test writes to the file GENESIS_TEST_TIME_FILE names:
+# a shared build (database_support.once) is left out of it, and a test with no line there is
+# judged by its time in the report. The runner's limit does count a shared build that a rerun
+# makes. A run whose report cannot be read fails. The summary prints, for each test run again, its
+# time in the run and its time alone, and for each run the number of its tests run again and the
+# seconds they took together. Not held to 20 s: spell-sweep, item-sweep, real-tables,
+# changed-tests and the tag parts of ./check fast write no report; the tests of those tag parts
+# are held to it in gleam-test.
+#
 # A rule that only warns prints a `check WARNING: rule NAME` line in its part's log, which the
 # summary repeats, and the part passes: format, glinter's style group (glinter_style), the
 # fact checker's form checks (fact_checker_form) and the code rules named in
@@ -1311,81 +1326,93 @@ wait_for_status() {
 # serial run may run none: a shard holds a serial test only by chance. A shard of world-data
 # (part world-data K/N) is given to its one run and fails the same way.
 
-# part_limits: the parts that hold a test that runs past the runner's 60 s: a whole measure or a
-# whole-table sweep. One row each: the part, its limit in ms (three times the longest the part's
-# longest test took on CI, which only has to catch a hang, and under the wall cap), the tests
-# that may run over 60 s in it (function names, separated by commas), and the measured time as
-# the reason. A part's run is given --timeout with its limit, so a hung test is still ended and
-# named, and --json-report: the limit covers every test of the part, so test_run fails the part
-# for a test over 60 s that its row does not name (tests_over_the_runner_limit). Every other
-# part and the shards keep 60 s. The tests over 60 s are listed in test/code_rule/real_time_rule.gleam
-# (long_tests), which a test holds equal to this table.
+# part_limits: the tests that may run over their part's slow_milliseconds alone, on CI or on the
+# development Mac, since the full check has to pass on both: a whole measure, a whole-table sweep,
+# a boot of the whole server, a script run for each of many cases. One row each: the part, the ms
+# of its own time each of the row's tests may take, the tests (function names, separated by
+# commas), and the measured time as the reason. A part may have two rows. A part with a row is
+# given --timeout with the highest number of its rows, so a hung test is still ended and named,
+# and --json-report. A named test over its own row's number fails the part; a test no row names is
+# held to its part's slow_milliseconds alone (hold_to_time), whatever the limit of its part. The
+# limit that lets a test run past the runner's 60 s is three times the longest the part's longest
+# test took on CI, which only has to catch a hang, and under the wall cap. The tests are listed in
+# test/code_rule/real_time_rule.gleam (long_tests), which a test holds equal to this table.
 part_limits='bot-measure-exile 1197000 six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Exile bots one after the other on fresh servers: the part took 399 s on CI, its six rows 385.8 s (run 49694548436)
 bot-measure-dominion 1059000 six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Dominion bots one after the other on fresh servers: the part took 353 s on CI, its six rows 340.3 s (run 49694548436)
 vendor-sweep 267000 gate_part_runs_on_fresh_databases_test runs the vendor gate on fresh databases: 89 s on CI (run 49608692889)
 quest-walk 585000 the_walker_gets_past_the_creatures_that_stopped_it_test walks five quests against spawned creatures, their routes and the real ground: 195 s on CI (run 51174049966)
 client-suite 570000 the_committed_files_are_what_the_generator_makes_from_the_client_test reads the client for every table: 190 s on CI (run 49592353055)
-world-data 450000 no_started_trainer_fights_on_sight_test,the_coverage_run_lists_the_receiver_gaps_with_their_counts_test,the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test,the_coverage_run_states_no_service_link_leave_outs_and_names_the_portal_test,every_bind_place_names_a_world_row_test,every_creature2_row_summons_the_same_after_the_drop_test,over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test,every_spell_whose_target_row_masks_no_state_passes_the_target_check_test,the_bound_contains_the_sampled_walk_test load the world content or sweep whole data: the first two ended under 150 s on CI (run 49608692889), their own time not reported; the third took 73.9 s (run 49650860675); the fourth took 61.4 s (run 49659349226); the fifth took 61.4 s (run 49663773325); the sixth sweeps every Creature2 row and took 88 s (run 49593137589); the seventh, eighth and ninth took 70.2 s, 73.9 s and 124.9 s (run 51032599666)'
+world-data 450000 no_started_trainer_fights_on_sight_test,the_coverage_run_lists_the_receiver_gaps_with_their_counts_test,the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test,the_coverage_run_states_no_service_link_leave_outs_and_names_the_portal_test,every_bind_place_names_a_world_row_test,every_creature2_row_summons_the_same_after_the_drop_test,over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test,every_spell_whose_target_row_masks_no_state_passes_the_target_check_test,the_bound_contains_the_sampled_walk_test load the world content or sweep whole data: the first two ended under 150 s on CI (run 49608692889), their own time not reported; the third took 73.9 s (run 49650860675); the fourth took 61.4 s (run 49659349226); the fifth took 61.4 s (run 49663773325); the sixth sweeps every Creature2 row and took 88 s (run 49593137589); the seventh, eighth and ninth took 70.2 s, 73.9 s and 124.9 s (run 51032599666)
+spawn-counts 450000 the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test its run loads the world, so it keeps the limit of the world-data part: 29.0 s alone on the development Mac, shared builds taken off
+real-process 60000 the_real_server_boots_and_a_bot_plays_the_opening_test,the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test,state_sh_only_reads_test,the_soak_launcher_decides_each_start_and_stop_case_test the first two boot the whole server: 39.3 and 36.6 s, 38.1 and 33.5 s in two CI runs (51516607036 and 51522619033), 34.0 and 30.8 s alone on the development Mac; the other two run a script once for each of their cases: 20.3 and 20.2 s, and 20.1 s, alone on the development Mac (the part passes on CI)'
 
-# part_limit_arguments PART: `--timeout LIMIT` for a part with a row in part_limits, nothing for
-# any other run (it keeps the 60 s that genesis_prime_test sets).
+# slow_milliseconds PART: the own time over which a passed test of the part that no row of
+# part_limits names is run again alone, and over which it fails the part when it is still there
+# alone: 20 s, and 60 s in world-data, whose tests sweep whole tables that no pull request waits
+# for, and where each rerun loads the world again.
+slow_milliseconds() {
+  case "$1" in
+    world-data) echo 60000 ;;
+    *) echo 20000 ;;
+  esac
+}
+
+# part_limit_arguments PART: `--timeout LIMIT` for a part with a row in part_limits, LIMIT the
+# highest number of its rows; nothing for any other run (it keeps the 60 s that genesis_prime_test
+# sets).
 part_limit_arguments() {
-  awk -v part="$1" '$1 == part { print "--timeout " $2 }' <<<"$part_limits"
+  awk -v part="$1" '$1 == part && $2 + 0 > most { most = $2 + 0 } END { if (most) print "--timeout " most }' <<<"$part_limits"
 }
 
-# part_limit_tests PART: the tests part_limits names for the part, one in each line.
+# part_limit_tests PART: `NAME LIMIT` for each test the rows of part_limits name for the part, one
+# in each line.
 part_limit_tests() {
-  awk -v part="$1" '$1 == part { count = split($3, names, ","); for (i = 1; i <= count; i++) print names[i] }' <<<"$part_limits"
+  awk -v part="$1" '$1 == part { count = split($3, names, ","); for (i = 1; i <= count; i++) print names[i], $2 }' <<<"$part_limits"
 }
 
-# tests_over_the_runner_limit PART REPORT: prints a `too slow:` line for each test of REPORT (a
-# part's JSON report) that ran past the runner's 60 s and that PART's row in part_limits does
-# not name: a limit of its own covers every test of the part, so it must not hide a test that
-# slowed down. The runner ends a test only at the limit, and a test that took more than 60 s and
-# passed is one that the limit let run.
-tests_over_the_runner_limit() {
-  local named
-  named=$(part_limit_tests "$1" | paste -sd, -)
-  report_rows "$2" | awk -F'\t' -v part="$1" -v named="$named" '
-    BEGIN { count = split(named, names, ","); for (i = 1; i <= count; i++) listed[names[i]] = 1 }
-    ($1 == "passed" || $1 == "failed") && $4 > 60000 && !($3 in listed) {
-      printf "too slow: %s %s took %d ms in the part %s, over the 60000 ms of every other part, and its row in part_limits does not name it\n", $2, $3, $4, part
-    }'
+# judged_tests PART REPORT: what the own times of REPORT (a run's JSON report) say of PART's run: a
+# `too slow:` line for a test a row names that took over its row's number, and a line
+# `again MODULE TEST MILLISECONDS` for a passed test over slow_milliseconds that no row names. A
+# test the runner stopped did not pass, so it has failed the run already.
+judged_tests() {
+  report_rows "$2" | awk -F'\t' -v part="$1" -v named="$(part_limit_tests "$1" | tr '\n' ' ')" -v slow="$(slow_milliseconds "$1")" '
+    BEGIN { count = split(named, words, " "); for (i = 1; i < count; i += 2) limit[words[i]] = words[i + 1] }
+    $1 == "skipped" { next }
+    $3 in limit {
+      if ($9 > limit[$3] + 0) printf "too slow: %s %s took %d ms in the part %s, over the %d ms of its row in part_limits\n", $2, $3, $9, part, limit[$3]
+      next
+    }
+    $1 == "passed" && $9 > slow + 0 { print "again", $2, $3, $9 }
+    END { if (!NR) printf "unread: no test can be read from the report of the part %s or from its times, so no time was judged\n", part }'
 }
 
-# test_run NAME [VARIABLE=VALUE...] -- ARGUMENTS...: one run of the built tests, in a shell
+# run_test_vm NAME REPORT [VARIABLE=VALUE...] -- ARGUMENTS...: one VM of the built tests, in a shell
 # of its own so its variables reach no other run: its tests are listed in $work/NAME.running
-# (GENESIS_TEST_PROGRESS_FILE) and each VARIABLE=VALUE is set for it. A VM that dies by a
-# signal (an abort, or a kill for memory, 9) prints the signal and the tests that had
-# started and not ended (`still running:` lines, as the hang report has them), and the
-# run fails with the VM's status. A run given --json-report FILE that ends with a status
-# other than 0 and wrote no file prints its status and those tests the same way: the
-# report is written when a run ends, so a run that died before has only its progress file.
-# A run's report is copied to CHECK_REPORT_DIR when that is set (CI keeps it as an artifact of the
-# leg). A part with a limit of its own is given a report file (--json-report $work/NAME.report.json)
-# when its caller gave none, and fails for a test of it over 60 s that part_limits does not name
-# (tests_over_the_runner_limit).
-test_run() {
-  local name=$1 status report= previous= argument limit=() report_arguments=()
-  limit=($(part_limit_arguments "$name"))
-  shift
-  for argument in "$@"; do
-    [ "$previous" != --json-report ] || report=$argument
-    previous=$argument
-  done
-  if [ "${#limit[@]}" -gt 0 ] && [ -z "$report" ]; then
-    report="$work/$name.report.json"
-    rm -f "$report"
-    report_arguments=(--json-report "$report")
-  fi
+# (GENESIS_TEST_PROGRESS_FILE), a run with a REPORT writes each test's own time to REPORT.times
+# (GENESIS_TEST_TIME_FILE), and each VARIABLE=VALUE is set for it. A VM that dies by a signal (an
+# abort, or a kill for memory, 9) prints the signal and the tests that had started and not ended
+# (`still running:` lines, as the hang report has them), and the run fails with the VM's status. A
+# run with a REPORT that ends with a status other than 0 and wrote no file prints its status and
+# those tests the same way: the report is written when a run ends, so a run that died before has
+# only its progress file. A report is copied to CHECK_REPORT_DIR, its own times beside it, when that
+# is set (CI keeps both as an artifact of the leg).
+run_test_vm() {
+  local name=$1 report=$2 status
+  shift 2
   (
+    # A VM that died left its tests in the list as running; the next one starts a list of its own.
+    rm -f "$work/$name.running"
     export GENESIS_TEST_PROGRESS_FILE="$work/$name.running"
+    if [ -n "$report" ]; then
+      rm -f "$report.times"
+      export GENESIS_TEST_TIME_FILE="$report.times"
+    fi
     while [ "$1" != -- ]; do
       export "$1"
       shift
     done
     shift
-    run_built genesis_prime_test "$@" "${limit[@]}" "${report_arguments[@]}"
+    run_built genesis_prime_test "$@"
   )
   status=$?
   if [ "$status" -gt 128 ]; then
@@ -1397,14 +1424,97 @@ test_run() {
   fi
   if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -n "$report" ] && [ -f "$report" ]; then
     mkdir -p "$CHECK_REPORT_DIR" && cp "$report" "$CHECK_REPORT_DIR/"
+    [ ! -f "$report.times" ] || cp "$report.times" "$CHECK_REPORT_DIR/"
   fi
-  if [ "${#limit[@]}" -gt 0 ] && [ -f "$report" ]; then
-    local slow
-    slow=$(tests_over_the_runner_limit "$name" "$report")
-    if [ -n "$slow" ]; then
-      echo "$slow"
+  return $status
+}
+
+# hold_to_time NAME REPORT [VARIABLE=VALUE...] -- ARGUMENTS...: holds the run of NAME that wrote
+# REPORT, given those settings and arguments, to the times of its tests (judged_tests). The passed
+# tests over slow_milliseconds that no row names are run again, each in a VM of its own, one VM after
+# another: the run's own arguments with --workers 1, a report of the rerun's own and the one --test,
+# so a tag run keeps its tag and with it the builds made before its runner starts. A rerun is given the
+# run's settings but the literal peak file, whose lower peak would replace the run's, and the shard,
+# since it runs the tests it names. Its output is printed after `alone|`, so no line of it reads as
+# the run's. Fails for a named test over its row's number, for a test still over slow_milliseconds
+# alone and for one the rerun did not run and see pass. A rerun starts no rerun.
+hold_to_time() {
+  local name=$1 report=$2 judged again rerun module test_name in_run alone begin slow number=0 status=0
+  local settings=() arguments=()
+  shift 2
+  while [ "$1" != -- ]; do
+    case "$1" in
+      GENESIS_LITERAL_PEAK_FILE=* | GENESIS_TEST_SHARD=*) ;;
+      *) settings+=("$1") ;;
+    esac
+    shift
+  done
+  shift
+  judged=$(judged_tests "$name" "$report")
+  ! grep -E '^(too slow|unread):' <<<"$judged" || status=1
+  again=$(sed -n 's/^again //p' <<<"$judged")
+  [ -n "$again" ] || return $status
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --workers | --json-report) shift 2 ;;
+      *)
+        arguments+=("$1")
+        shift
+        ;;
+    esac
+  done
+  slow=$(slow_milliseconds "$name")
+  begin=$(date +%s)
+  while read -r module test_name in_run; do
+    number=$((number + 1))
+    rerun=${report%.json}.rerun.$number.json
+    rm -f "$rerun"
+    # Without an input of its own the VM could read the lines of the tests still to run.
+    run_test_vm "$name" "$rerun" "${settings[@]}" GENESIS_TEST_SHARD= -- \
+      "${arguments[@]}" --workers 1 --json-report "$rerun" --test "$module.$test_name" </dev/null 2>&1 | sed 's/^/  alone| /'
+    [ "${PIPESTATUS[0]}" = 0 ] || status=1
+    alone=$(report_rows "$rerun" | awk -F'\t' -v module="$module" -v wanted="$test_name" '$1 == "passed" && $2 == module && $3 == wanted { print $9 }')
+    if [ -z "$alone" ]; then
+      echo "too slow: $module $test_name took $in_run ms in the run, and the rerun did not run it and see it pass, in the part $name"
       status=1
+    elif [ "$alone" -gt "$slow" ]; then
+      echo "too slow: $module $test_name took $in_run ms in the run and $alone ms alone, over the $slow ms a test may take alone, in the part $name"
+      status=1
+    else
+      echo "rerun: $name: $module $test_name took $in_run ms in the run and $alone ms alone"
     fi
+  done <<<"$again"
+  echo "rerun: $name: $number test(s) run again, each alone in its own VM, in $(($(date +%s) - begin)) s together, VM starts and loads included"
+  return $status
+}
+
+# test_run NAME [VARIABLE=VALUE...] -- ARGUMENTS...: one run of the built tests (run_test_vm) with
+# those settings. A part with a row in part_limits is given its --timeout, and a report file
+# (--json-report $work/NAME.report.json) when its caller gave none. A run that wrote a report is
+# held to its tests' times (hold_to_time).
+test_run() {
+  local name=$1 status report= previous= argument limit=() report_arguments=() settings=()
+  limit=($(part_limit_arguments "$name"))
+  shift
+  while [ "$1" != -- ]; do
+    settings+=("$1")
+    shift
+  done
+  shift
+  for argument in "$@"; do
+    [ "$previous" != --json-report ] || report=$argument
+    previous=$argument
+  done
+  if [ "${#limit[@]}" -gt 0 ] && [ -z "$report" ]; then
+    report="$work/$name.report.json"
+    rm -f "$report"
+    report_arguments=(--json-report "$report")
+  fi
+  set -- "$@" "${limit[@]}" "${report_arguments[@]}"
+  run_test_vm "$name" "$report" "${settings[@]}" -- "$@"
+  status=$?
+  if [ -n "$report" ] && [ -f "$report" ]; then
+    hold_to_time "$name" "$report" "${settings[@]}" -- "$@" || status=1
   fi
   return $status
 }
@@ -1418,8 +1528,9 @@ ran_a_test() {
 
 # report_rows REPORT...: prints one tab-separated line for each test of each unitest JSON
 # report that exists: OUTCOME (passed, skipped or failed), module, test, milliseconds, file,
-# line, kind (timeout or assert, for a failed test) and the first line of its message. A file
-# that is not a report is passed over.
+# line, kind (timeout or assert, for a failed test), the first line of its message and the test's
+# own milliseconds, from the file REPORT.times (owned_test's lines `module test milliseconds`),
+# else the report's milliseconds. A file that is not a report is passed over.
 report_rows() {
   local file
   for file in "$@"; do
@@ -1431,11 +1542,20 @@ try:
         tests = json.load(handle)["tests"]
 except (OSError, ValueError, KeyError):
     sys.exit(0)
+own = {}
+try:
+    with open(sys.argv[1] + ".times") as handle:
+        for line in handle:
+            module, function, milliseconds = line.split()
+            own[module, function] = max(int(milliseconds), own.get((module, function), 0))
+except OSError:
+    pass
 for test in tests:
     message = (test.get("message") or "").strip().splitlines()
     fields = [test.get("outcome", ""), test.get("module", ""), test.get("function", ""),
               str(test.get("duration_ms", 0)), test.get("file") or "", str(test.get("line") or ""),
-              test.get("kind") or "", message[0] if message else ""]
+              test.get("kind") or "", message[0] if message else "",
+              str(own.get((test.get("module"), test.get("function")), test.get("duration_ms", 0)))]
     print("\t".join(field.replace("\t", " ").replace("\n", " ") for field in fields))' "$file"
   done
 }
@@ -1736,8 +1856,8 @@ built_chain() {
 }
 
 # spawn_counts_run: each spawn count test (spawn_count_tests) in a run of its own, by name, with the
-# whole-data switch the ground count needs and the world-data part's limit, since a run's one test loads
-# the whole world. A run of its own, because on CI's runner the ground count's import, after the other
+# whole-data switch the ground count needs (and the limit of the spawn-counts row of part_limits, since a
+# run's one test loads the whole world). A run of its own, because on CI's runner the ground count's import, after the other
 # test in one VM, took 106 s (18 s in the nightly) and the load after it timed out. It fails unless every
 # test passed: a skipped test counted nothing.
 spawn_counts_run() {
@@ -1745,7 +1865,7 @@ spawn_counts_run() {
   for name in $spawn_count_tests; do
     report="$work/spawn-counts.${name##*.}.report.json"
     rm -f "$report"
-    test_run spawn-counts GENESIS_WHOLE_DATA=1 -- --test "$name" $(part_limit_arguments world-data) --json-report "$report" --no-color || status=1
+    test_run spawn-counts GENESIS_WHOLE_DATA=1 -- --test "$name" --json-report "$report" --no-color || status=1
     passed=$(report_passed "$report")
     if [ "$passed" != 1 ]; then
       echo "a spawn count test did not run and pass: $name"
@@ -1935,7 +2055,7 @@ if [ -n "$test_rows" ]; then
     echo "  slowest test modules (the sum of each module's test times, gleam-test part):"
     echo "$module_times"
     test_total_time "$test_rows"
-    echo "  slowest tests (each test's own time, gleam-test part):"
+    echo "  slowest tests (each test's time in the report, shared builds included, gleam-test part):"
     slowest_tests "$test_rows"
   fi
 fi
@@ -1974,6 +2094,12 @@ done
 for part in bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk; do
   if [ -f "$work/$part.log" ]; then
     grep -ho "${part//-/_} .*" "$work/$part.log"
+  fi
+done
+# What each rerun of slow tests found and cost (hold_to_time), whether its part passed or not.
+for part in $parts; do
+  if [ -f "$work/$part.log" ]; then
+    grep -h '^rerun: ' "$work/$part.log"
   fi
 done
 # A rule that only warns (the code rules of rule_report, format, glinter's style group, the

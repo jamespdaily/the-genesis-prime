@@ -1825,7 +1825,7 @@ pub fn the_limit_is_60_seconds_and_no_owned_test_deadline_is_over_it_test() -> N
     as "no `owned_test.run` under test/ asks for more than the runner's limit, but the listed tests"
 }
 
-pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_test() -> Nil {
+pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_test() -> Nil {
   // Deadline: planted files are parsed in memory and the test folder is read once; under 2 s.
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
@@ -1834,7 +1834,7 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       path: "test/planted_test.gleam",
       function:,
       part: "bot-measure",
-      ci_ms: 73_000,
+      measured_ms: 73_000,
       reason: "one measure",
     )
   }
@@ -1842,7 +1842,12 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
     real_time_rule.DeadlineLimit(
       limit_ms: 60_000,
       long: [long("listed_test"), long("listed_over_test")],
-      part_limits: [#("bot-measure", 110_000)],
+      part_limits: [
+        real_time_rule.PartLimit("bot-measure", 200_000, ["another_test"]),
+        real_time_rule.PartLimit("bot-measure", 110_000, [
+          "listed_test", "listed_over_test",
+        ]),
+      ],
     )
   let planted_file =
     planted.file("test/planted_test.gleam", [
@@ -1858,10 +1863,17 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       real_time_rule.breaches(rule: limit, files: [planted_file]),
     )
     == [11, 17]
-    as "a deadline over the runner's limit is a breach unless its test is listed, and a listed test's is a breach over its part's limit"
+    as "a deadline over the runner's limit is a breach unless its test is listed, and a listed test's is a breach over the limit of the row that names it"
   let real = real_time_rule.long_tests()
+  // The own time `check` holds a test to that no row names (`slow_milliseconds`).
+  let slow_ms = fn(part) {
+    case part {
+      "world-data" -> 60_000
+      _ -> 20_000
+    }
+  }
   assert list.map(real, fn(row) {
-      #(row.function, row.part, row.ci_ms > 60_000)
+      #(row.function, row.part, row.measured_ms > slow_ms(row.part))
     })
     == [
       #(
@@ -1918,12 +1930,33 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         True,
       ),
       #("the_bound_contains_the_sampled_walk_test", "world-data", True),
+      #(
+        "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
+        "spawn-counts",
+        True,
+      ),
+      #(
+        "the_real_server_boots_and_a_bot_plays_the_opening_test",
+        "real-process",
+        True,
+      ),
+      #(
+        "the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test",
+        "real-process",
+        True,
+      ),
+      #("state_sh_only_reads_test", "real-process", True),
+      #(
+        "the_soak_launcher_decides_each_start_and_stop_case_test",
+        "real-process",
+        True,
+      ),
     ]
-    as "the fourteen tests over the runner's limit are listed, each in its part, with a CI time over it"
+    as "the tests that may run over 20 s alone (60 s in world-data) are listed, each in its part, with a measured time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
   let limits = real_time_rule.part_limits(check_text: source.read("check"))
-  assert list.map(limits, fn(row) { row.0 })
+  assert list.map(limits, fn(row) { row.part })
     == [
       "bot-measure-exile",
       "bot-measure-dominion",
@@ -1931,46 +1964,55 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       "quest-walk",
       "client-suite",
       "world-data",
+      "spawn-counts",
+      "real-process",
     ]
-    as "the parts `check` gives a limit of its own: the parts of the listed tests and no other, since the item sweep's one-time build is made before the runner's limit starts counting"
-  let named = real_time_rule.part_long_tests(check_text: source.read("check"))
-  assert list.map(named, fn(row) { row.0 })
-    == list.map(limits, fn(row) { row.0 })
-    as "each part limit names the tests it is for"
-  list.each(named, fn(row) {
-    assert list.sort(row.1, string.compare)
+    as "the rows of `check`'s part limits: the parts of the listed tests and no other, since the item sweep's one-time build is made before the runner's limit starts counting"
+  let parts = list.map(limits, fn(row) { row.part }) |> list.unique
+  list.each(parts, fn(part) {
+    assert list.filter(limits, fn(row) { row.part == part })
+      |> list.flat_map(fn(row) { row.tests })
+      |> list.sort(string.compare)
       == list.filter_map(real, fn(long) {
-        case long.part == row.0 {
+        case long.part == part {
           True -> Ok(long.function)
           False -> Error(Nil)
         }
       })
       |> list.sort(string.compare)
       as {
-        "the tests check's row of "
-        <> row.0
-        <> " names are the listed tests of that part"
+        "the tests check's rows of "
+        <> part
+        <> " name are the listed tests of that part"
       }
   })
   list.each(real, fn(row) {
-    let assert Ok(#(_, limit)) =
-      list.find(limits, fn(entry) { entry.0 == row.part })
-      as { row.function <> " is in a part with no limit of its own" }
-    // The header of part_limits in `check`: three times the longest test the part lists.
+    let assert Ok(entry) =
+      list.find(limits, fn(entry) {
+        entry.part == row.part && list.contains(entry.tests, row.function)
+      })
+      as { row.function <> " is named by no row of its part" }
+    // The header of part_limits in `check`: three times the longest test the row's part lists.
+    // spawn-counts runs a test of world-data under that part's limit, since its run loads the
+    // world.
+    let measured_in = case row.part {
+      "spawn-counts" -> "world-data"
+      part -> part
+    }
     let longest =
       list.fold(real, 0, fn(most, other) {
-        case other.part == row.part {
-          True -> int.max(most, other.ci_ms)
+        case other.part == measured_in {
+          True -> int.max(most, other.measured_ms)
           False -> most
         }
       })
-    assert limit <= longest * 3
+    assert entry.limit_ms <= longest * 3
       as {
         row.part
-        <> "'s limit is not within three times its longest listed test's time on CI"
+        <> "'s limit is not within three times its longest listed test's measured time"
       }
-    assert limit > row.ci_ms
-      as { row.part <> "'s limit is not over its listed test's time on CI" }
+    assert entry.limit_ms > row.measured_ms
+      as { row.part <> "'s limit is not over its listed test's measured time" }
   })
 }
 
@@ -1983,7 +2025,7 @@ pub fn a_listed_test_must_exist_and_carry_its_parts_tag_test() -> Nil {
       path: "test/planted_test.gleam",
       function:,
       part:,
-      ci_ms: 73_000,
+      measured_ms: 73_000,
       reason: "one measure",
     )
   }
@@ -1999,9 +2041,9 @@ pub fn a_listed_test_must_exist_and_carry_its_parts_tag_test() -> Nil {
         long("gone_test", "bot-measure"),
       ],
       part_limits: [
-        #("bot-measure", 110_000),
-        #("world-data", 110_000),
-        #("client-suite", 110_000),
+        real_time_rule.PartLimit("bot-measure", 110_000, []),
+        real_time_rule.PartLimit("world-data", 110_000, []),
+        real_time_rule.PartLimit("client-suite", 110_000, []),
       ],
     )
   let planted_file =
