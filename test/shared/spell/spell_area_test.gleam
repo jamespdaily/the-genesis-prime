@@ -4327,9 +4327,14 @@ pub fn each_party_only_spell_plans_with_its_party_area_test() -> Nil {
     assert #(spell4_id, spell_area.finds_players(valid_targets:))
       == #(spell4_id, True)
   })
-  assert !list.any(spell_area.gaps(), fn(entry) {
-    string.contains(entry.missing, "54475")
-    || string.contains(entry.missing, "group id 0")
+  let texts = list.append(spell_area.gaps(), spell_plan.gaps())
+  assert !list.any(texts, fn(entry) {
+    string.contains(entry.missing, "group id 0")
+    || string.contains(entry.missing, "no player has a group")
+    || string.contains(
+      entry.missing,
+      "reach nobody, since the spell takes party",
+    )
   })
     as "no gap still says a party-only area reaches nobody"
 }

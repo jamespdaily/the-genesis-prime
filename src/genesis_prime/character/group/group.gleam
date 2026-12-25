@@ -521,7 +521,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule.",
+      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule. In a group of both factions a party-only spell pressed at a member of the other faction is accepted, and a party-only area never selects that member, since an area picks Friendly players only.",
     ),
   ]
 }
