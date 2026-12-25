@@ -55,6 +55,7 @@ import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
@@ -62,7 +63,6 @@ import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
-import genesis_prime/shared/chat/channel_rule
 import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}

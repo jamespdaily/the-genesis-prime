@@ -11,13 +11,13 @@ import genesis_prime/character/chat/custom_channels
 import genesis_prime/data/message/chat_channel_join_failed
 import genesis_prime/data/message/chat_channel_left
 import genesis_prime/data/message/chat_channel_result
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type State, Absent, Channel, Done, FullList, JoinRefused, NotRun, Request,
   ToEntry, ToMembers, Uncertain, Unhandled,
 }
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/chat/channel_rule
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

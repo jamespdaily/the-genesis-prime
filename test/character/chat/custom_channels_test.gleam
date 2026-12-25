@@ -25,7 +25,7 @@ import genesis_prime/platform/channels/channels_rule.{
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step
 
-import genesis_prime/shared/chat/channel_rule
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import gleam/list

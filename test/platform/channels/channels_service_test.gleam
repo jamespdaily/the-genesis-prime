@@ -5,6 +5,7 @@
 //// (`character/chat/custom_channels`), stepped by the test.
 
 import genesis_prime/character/chat/custom_channels.{type Effect, type State}
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type Addressed, Done, FullList, ToEntry, Uncertain,
 }
@@ -17,7 +18,6 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/store/worker
 import genesis_prime/root/server
-import genesis_prime/shared/chat/channel_rule
 import genesis_prime/unit/exchange
 import gleam/dict
 import gleam/erlang/process.{type Subject}

@@ -178,7 +178,7 @@ pub fn a_new_member_is_plain_and_joined_now_test() -> Nil {
     as "the channel is stored"
   let assert Ok(returned) =
     pog.query(
-      "insert into \"character\".character_chat_member (channel_id, character_id) values ($1, $2) returning is_owner, is_moderator, is_muted, joined_at = now()",
+      "insert into \"character\".character_chat_member (channel_id, character_id, slot) values ($1, $2, 1) returning is_owner, is_moderator, is_muted, joined_at = now()",
     )
     |> pog.parameter(pog.int(guild))
     |> pog.parameter(pog.int(mine))
@@ -190,7 +190,7 @@ pub fn a_new_member_is_plain_and_joined_now_test() -> Nil {
       decode.success(#(is_owner, is_moderator, is_muted, joined_now))
     })
     |> pog.execute(store.pool)
-    as "a member with only the key is stored"
+    as "a member with only the key and its number is stored"
   assert returned.rows == [#(False, False, False, True)]
     as "the three flags are false and the join moment is the transaction's"
   account_store_support.stop(store)

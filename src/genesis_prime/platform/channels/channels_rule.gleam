@@ -47,6 +47,7 @@
 //// - **The service crashes:** its supervisor restarts it holding nothing. Each connection's
 ////   watch ends, so each enters again and is sent its list.
 
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type ServiceInput, type ServiceStep, type TimerId,
   type WatchId, Ask, AskId, Connection, ConnectionId, Effects, EffectsThenAsk,
@@ -54,7 +55,6 @@ import genesis_prime/platform/step/step.{
   Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
 }
 import genesis_prime/platform/store/store.{type CharacterId}
-import genesis_prime/shared/chat/channel_rule
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -466,7 +466,12 @@ fn requested(
               case tell.message {
                 channel_rule.JoinFailed(name:, result:) ->
                   ended(JoinRefused(name:, result:))
-                _ -> panic as "a refused request is a refused join"
+                channel_rule.Joined(..)
+                | channel_rule.Left(..)
+                | channel_rule.Members(..)
+                | channel_rule.Action(..)
+                | channel_rule.Flag(..) ->
+                  panic as "a refused request is a refused join"
               }
             }),
           )
@@ -570,7 +575,15 @@ fn told_of(
     store.ChatLeft(new_owner: Some(owner)) ->
       dict.get(state.online, owner.character_id)
       |> result.map(fn(presence) { #(owner.character_id, presence) })
-    _ -> Error(Nil)
+    store.ChatLeft(new_owner: None)
+    | store.ChatJoined(..)
+    | store.ChatDone
+    | store.ChatRefused(..)
+    | store.ChatConstraintRefused(..)
+    | store.ChatMemberships(..)
+    | store.ChatMembers(..)
+    | store.ChatSettled(..)
+    | store.ChatStale -> Error(Nil)
   }
   let online = case owner {
     Ok(#(character, presence)) ->
@@ -628,11 +641,12 @@ fn told_effect(
         to: step.CustomChannel(channel_id),
         message: ToMembers(channel_id:, actor:, acted_on:, action:),
       ))
-    channel_rule.ToConnection(..), channel_rule.Flag(channel_id:, flags:) -> {
-      let assert Ok(#(character, presence)) = owner
-        as "only an owner online is told its flags"
-      deliver(entry_of(character, presence), Flags(channel_id:, flags:))
-    }
+    channel_rule.ToConnection(..), channel_rule.Flag(channel_id:, flags:) ->
+      case owner {
+        Ok(#(character, presence)) ->
+          deliver(entry_of(character, presence), Flags(channel_id:, flags:))
+        Error(Nil) -> panic as "only an owner online is told its flags"
+      }
     channel_rule.ChannelGroup(..), _ | channel_rule.ToConnection(..), _ ->
       panic as "the channel rule tells a group a passed ownership and a connection its flags"
   }

@@ -15,7 +15,7 @@ import genesis_prime/platform/store/store.{
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import load/load_wait_lock
 import platform/store/account_store_support
 import pog
@@ -192,21 +192,18 @@ pub fn an_owners_leave_finds_a_new_owner_past_the_list_cut_test() -> Nil {
   account_store_support.stop(cast.store)
 }
 
-/// The outcome of the request when it came before `count` statements waited for a lock, or none
-/// once that many wait.
-fn answered_before_waiting(
+/// Returns once `count` statements wait for a lock, and fails when the request ended first.
+fn waits_unanswered(
   cast cast: Cast,
   started started: chat_store_support.Started,
   count count: Int,
-) -> Option(chat_store_support.Outcome) {
-  case process.selector_receive(from: started.outcome, within: 1) {
-    Ok(outcome) -> Some(outcome)
-    Error(Nil) ->
-      case load_wait_lock.waiting(pool: cast.store.pool) >= count {
-        True -> None
-        False -> answered_before_waiting(cast:, started:, count:)
-      }
-  }
+) -> Nil {
+  event_wait.until("the request to end or to wait for a lock", fn() {
+    !process.is_alive(started.worker)
+    || load_wait_lock.waiting(pool: cast.store.pool) >= count
+  })
+  assert process.is_alive(started.worker)
+    as "the request waits and has not answered"
 }
 
 pub fn a_settle_waits_for_a_join_in_progress_and_reads_it_test() -> Nil {
@@ -240,7 +237,7 @@ pub fn a_settle_waits_for_a_join_in_progress_and_reads_it_test() -> Nil {
         channel_ids: [],
       ),
     )
-  assert answered_before_waiting(cast:, started: settle, count: 2) == None
+  waits_unanswered(cast:, started: settle, count: 2)
   table_lock_support.release_lock(lock)
 
   let assert Answered(store.ForChat(ChatJoined(membership:))) =

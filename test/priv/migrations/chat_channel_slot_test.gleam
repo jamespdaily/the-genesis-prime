@@ -7,6 +7,7 @@ import gleam/string
 import support/content_support
 import support/database_support
 import tools/owned_test
+import unitest
 
 /// The character's id, the channel's id and the value of `column` of each place, by character
 /// and channel.
@@ -21,7 +22,8 @@ fn places(database database: String, column column: String) -> List(String) {
 }
 
 pub fn the_channel_migration_numbers_old_places_in_join_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(

@@ -268,7 +268,8 @@ pub fn insert_channel(
   })
 }
 
-/// A member row inserted with SQL, with the flags given and the rest by the table's defaults.
+/// A member row inserted with SQL, with the flags given, the number above the character's
+/// highest and the rest by the table's defaults.
 pub fn insert_member(
   store store: Store,
   channel channel_id: Int,
@@ -277,7 +278,7 @@ pub fn insert_member(
   moderator is_moderator: Bool,
 ) -> Result(Nil, pog.QueryError) {
   pog.query(
-    "insert into \"character\".character_chat_member (channel_id, character_id, is_owner, is_moderator) values ($1, $2, $3, $4)",
+    "insert into \"character\".character_chat_member (channel_id, character_id, is_owner, is_moderator, slot) values ($1, $2, $3, $4, (select coalesce(max(slot), 0) + 1 from \"character\".character_chat_member where character_id = $2))",
   )
   |> pog.parameter(pog.int(channel_id))
   |> pog.parameter(pog.int(character_id))

@@ -2018,7 +2018,7 @@ pub fn a_join_in_flight_is_not_lost_when_the_last_members_character_is_deleted_t
     hold_channel(cast:, channel:, work: fn(connection) {
       let assert Ok(_) =
         pog.query(
-          "insert into \"character\".character_chat_member (channel_id, character_id) values ($1, $2)",
+          "insert into \"character\".character_chat_member (channel_id, character_id, slot) values ($1, $2, 1)",
         )
         |> pog.parameter(pog.int(channel))
         |> pog.parameter(pog.int(joiner))

@@ -39,8 +39,8 @@ import genesis_prime/link/intent/link
 import genesis_prime/link/intent/reader.{
   type Owner, type Refusal, NotDecoded, NotTheOwners,
 }
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/socket/client_refusal
-import genesis_prime/shared/chat/channel_rule
 import genesis_prime/unit/intent/unit
 import gleam/option.{None, Some}
 import gleam/result

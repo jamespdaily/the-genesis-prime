@@ -1,4 +1,4 @@
-//// The custom chat channel rule (genesis_prime/shared/chat/channel_rule): what a client's join
+//// The custom chat channel rule (genesis_prime/platform/channels/channel_rule): what a client's join
 //// (0x1ba), leave (0x1be) or list (0x1d2) for a channel of type 18 is asked of the store, and
 //// what each answer of the store is told (0x1bc, 0x1bb, 0x1bf, 0x1b5, 0x1b7, 0x1c0). The rule is
 //// pure: the answer and the map of online characters come in, and the tells come out.
@@ -11,6 +11,11 @@
 //// a refused join is 2, 12, 13, 18 or 23 (`opcode.0x1bb`). Where the client states nothing a
 //// row says so in its name or its comment, and `channel_rule.gaps` lists it.
 
+import genesis_prime/platform/channels/channel_rule.{
+  type Pending, type Settled, Action, Ask, Asker, ChannelGroup, Flag, Join,
+  JoinFailed, Joined, Leave, Left, ListMembers, Listed, Members, Refuse, Settled,
+  Tell, ToAsker, ToConnection, Unhandled,
+}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{
   type ChatMember, type ChatRefusal, AlreadyChatMember, ChatChannelDoesNotExist,
@@ -18,11 +23,6 @@ import genesis_prime/platform/store/store.{
   ChatMembership, ChatNoPermission, ChatRefused, InvalidChatTarget,
   JoinChatChannel, LeaveChatChannel, ListChatMembers, NotChatMember,
   TooManyChatChannels, WrongChatPassword,
-}
-import genesis_prime/shared/chat/channel_rule.{
-  type Pending, type Settled, Action, Ask, Asker, ChannelGroup, Flag, Join,
-  JoinFailed, Joined, Leave, Left, ListMembers, Listed, Members, Refuse, Settled,
-  Tell, ToAsker, ToConnection, Unhandled,
 }
 import gleam/dict
 import gleam/int

@@ -55,7 +55,7 @@ import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type TradeskillId}
-import genesis_prime/shared/chat/channel_rule
+import genesis_prime/platform/channels/channel_rule
 import gleam/option.{type Option}
 
 /// A message the character takes, with what it says.

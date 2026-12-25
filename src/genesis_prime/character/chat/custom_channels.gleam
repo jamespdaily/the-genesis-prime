@@ -23,6 +23,7 @@ import genesis_prime/data/message/chat_channel_members.{ChatChannelMembers}
 import genesis_prime/data/message/chat_channel_result.{
   type ChatChannelResult, DoesntExist, Muted, Throttled,
 }
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type Addressed, type Channel, type Command, type Outcome,
 }
@@ -32,7 +33,6 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
 import genesis_prime/platform/store/store.{type CharacterId}
-import genesis_prime/shared/chat/channel_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/player/name_fold
 import gleam/dict.{type Dict}
@@ -43,7 +43,7 @@ import gleam/result
 
 /// The connection's watch on the channels service: above the mail's and the guild feature's
 /// numbers and below the chat's.
-const service_watch = WatchId(70)
+pub const service_watch = WatchId(70)
 
 /// How long after the service is lost the connection watches it again, a guess the server makes.
 const retry_ms = 5000
@@ -316,7 +316,7 @@ pub fn delivered(
       case state.service, named == entry(state, player) {
         Up(..), True ->
           deliver(State(..state, service: Up(again: False)), delivery)
-        _, _ -> #(state, [])
+        Up(..), False | Down, _ | Unwatched, _ -> #(state, [])
       }
     channels_rule.ToMembers(channel_id:, actor:, acted_on:, action:) ->
       case held(state, channel_id) {
