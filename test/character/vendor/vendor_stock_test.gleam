@@ -6,8 +6,10 @@
 //// leaves out of the stock; both are rows of the committed tables.
 
 import genesis_prime/character/character_frame
-import genesis_prime/character/vendor/vendor.{type ItemRow, ItemRow, VendorRow}
-import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/character/vendor/vendor.{
+  type ItemRow, type Vendors, ItemRow, VendorRow,
+}
+import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/id
 import genesis_prime/platform/socket/encrypted_frame
 import gleam/list
@@ -24,7 +26,7 @@ fn stock(count count: Int) -> List(ItemRow) {
   })
 }
 
-fn load(items items: List(ItemRow)) {
+fn load(items items: List(ItemRow)) -> Result(Vendors, List(Refusal)) {
   vendor.select(
     vendors: [VendorRow(28_739, 1.0, 1.0)],
     items:,

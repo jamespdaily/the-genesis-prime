@@ -6,6 +6,7 @@
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/held_item
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/player_character_state.{PlayerCharacterState}
 import genesis_prime/data/message/quest_active.{QuestActive}
@@ -45,7 +46,7 @@ import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/result
 import support/client_tables
 import support/game_connection_support as connection_support
@@ -195,7 +196,10 @@ pub fn the_largest_effect_tick_fits_one_frame_test() -> Nil {
 }
 
 /// The held item of the frame the server writes for one item at a place.
-fn held_at(location location: Int, bag_index bag_index: Int) {
+fn held_at(
+  location location: Int,
+  bag_index bag_index: Int,
+) -> held_item.HeldItem {
   let added =
     item_frame.item_added_frame(
       item_guid: bag_index + 1,
@@ -222,10 +226,10 @@ pub fn the_held_items_of_a_character_with_every_slot_filled_fit_one_frame_test()
   let tables = client_tables.shared()
   let largest_bag =
     list.fold(item2.all(tables), 0, fn(largest, item) {
-      case item_property.bag_size(tables:, item2_id: item.id) {
-        Ok(Some(size)) -> int.max(largest, size)
-        Ok(None) | Error(_) -> largest
-      }
+      item_property.bag_size(tables:, item2_id: item.id)
+      |> result.unwrap(None)
+      |> option.unwrap(0)
+      |> int.max(largest)
     })
   assert largest_bag == 18 as "the largest bag of the client's Item2"
   // The inventory's slot array (0x1403ad100), 31 worn places (indices 0 to 30, the

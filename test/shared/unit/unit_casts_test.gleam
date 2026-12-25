@@ -817,6 +817,7 @@ pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
       [600],
     ])
   assert wraps(kept) as "the create of the casts that fit wraps"
-  assert !wraps(list.filter_map(many, unit_casts.entry_of(_, now_ms: 0)))
-    as "a create of every cast does not"
+  let every = list.filter_map(many, unit_casts.entry_of(_, now_ms: 0))
+  assert !wraps(list.take(every, 511))
+    as "a create of as many of them as the list counts does not"
 }
