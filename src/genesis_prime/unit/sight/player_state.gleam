@@ -28,6 +28,8 @@
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/faction_level.{type Disposition}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/sight/held_state.{type HeldState}
@@ -80,4 +82,18 @@ pub fn base_health_of(
 /// equal (`UnitsShareGroup` `0x140561e60`).
 pub fn shares_group(group_id group_id: Int, state state: PlayerState) -> Bool {
   group_id != 0 && group_id == state.group_id
+}
+
+/// Whether a spell with these valid targets takes the player by its group, for a caster in the
+/// group `group_id`: bit 16 takes only a player who shares it (`0x1403b0880`).
+pub fn allows_group(
+  valid_targets valid_targets: Int,
+  group_id group_id: Int,
+  state state: PlayerState,
+) -> Bool {
+  !spell_effect.has_flag(
+    flags: valid_targets,
+    bit: target_mechanic.valid_same_group_only,
+  )
+  || shares_group(group_id:, state:)
 }

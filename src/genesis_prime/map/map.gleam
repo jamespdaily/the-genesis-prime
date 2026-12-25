@@ -1041,7 +1041,7 @@ pub type RelationState {
 /// told (`Join`, `VisibilityChanged`): a static object or a spawn whose creature's
 /// visibility prerequisite is in `hidden` is in neither `objects` nor `seen`.
 /// `group_id` is the group its connection last told (`GroupChanged`), 0 for none; no rule of
-/// the map reads it: a kill's credit does not yet go to a group.
+/// the map reads it: a kill's credit goes to no group.
 type Player {
   Player(
     joiner: ConnectionId,

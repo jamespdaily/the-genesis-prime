@@ -150,17 +150,10 @@ fn groups_told(frames: List(Frame)) -> List(#(Int, Int)) {
 
 /// The group ids told of each unit, in the order read, the units in unit id order.
 fn by_unit(told: List(#(Int, Int))) -> List(List(Int)) {
-  list.map(
-    list.sort(list.unique(list.map(told, fn(one) { one.0 })), int.compare),
-    fn(unit_id) {
-      list.filter_map(told, fn(one) {
-        case one.0 == unit_id {
-          True -> Ok(one.1)
-          False -> Error(Nil)
-        }
-      })
-    },
-  )
+  list.map(told, fn(one) { one.0 })
+  |> list.unique
+  |> list.sort(int.compare)
+  |> list.map(list.key_filter(told, _))
 }
 
 /// Two players in sight form a group, the first inviting: the group's id, each client's

@@ -165,7 +165,7 @@ pub type Told {
   /// that wakes inside a ring is told to its creatures as `Approached`. Taken only
   /// from a connection that is in the map.
   LifeChanged(unit: UnitAddress, alive: Bool)
-  /// The connection's player is now in the group `group_id`, 0 for none. A tell from the
+  /// The connection's player is in the group `group_id`, 0 for none. A tell from the
   /// player's unit. Taken only from a connection that is in the map.
   GroupChanged(unit: UnitAddress, group_id: Int)
   /// The visibility prerequisites that fail for the connection's player are now

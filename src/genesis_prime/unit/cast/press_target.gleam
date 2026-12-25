@@ -157,11 +157,11 @@ fn group_refusal(
   target target: PlayerState,
 ) -> Option(Verdict) {
   use <- bool.guard(
-    when: !has(
-      flags: spell.targeting.valid_targets,
-      bit: target_mechanic.valid_same_group_only,
-    )
-      || player_state.shares_group(group_id: caster.group_id, state: target),
+    when: player_state.allows_group(
+      valid_targets: spell.targeting.valid_targets,
+      group_id: caster.group_id,
+      state: target,
+    ),
     return: None,
   )
   refused_as(result: cast_result.TargetNotInSameGroup)

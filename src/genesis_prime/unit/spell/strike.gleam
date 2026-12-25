@@ -200,9 +200,7 @@ import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_area.{type Areas}
-import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type News}
@@ -871,24 +869,21 @@ fn area_selection(
   }
 }
 
-/// Whether the valid targets allow the player `unit_id` by its group: a mask with bit 16
-/// takes only a player who shares the caster's group (`UnitsShareGroup` 0x140561e60).
+/// Whether the valid targets allow the player `unit_id` of the picture by its group
+/// (`player_state.allows_group`).
 fn of_the_party(
   attacker attacker: Attacker,
   picture picture: Picture,
   valid_targets valid_targets: Int,
   unit_id unit_id: Int,
 ) -> Bool {
-  use <- bool.guard(
-    when: !spell_effect.has_flag(
-      flags: valid_targets,
-      bit: target_mechanic.valid_same_group_only,
-    ),
-    return: True,
-  )
   case dict.get(picture, unit_id) {
     Ok(shown.ShownPlayer(state:)) ->
-      player_state.shares_group(group_id: attacker.group_id, state:)
+      player_state.allows_group(
+        valid_targets:,
+        group_id: attacker.group_id,
+        state:,
+      )
     Ok(shown.ShownCreature(..)) | Ok(shown.ShownObject(..)) | Error(Nil) ->
       False
   }

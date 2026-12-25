@@ -456,6 +456,26 @@ fn emission_changing(count count: Int) -> spell_area.Areas {
   )
 }
 
+/// `areas` with Emission's area made to take the caster's party only (bit 16).
+fn party_only(areas: spell_area.Areas) -> spell_area.Areas {
+  let assert Ok(emission) = dict.get(areas, 58_841)
+    as "Emission is in the areas"
+  dict.insert(
+    areas,
+    58_841,
+    spell_area.SpellArea(
+      ..emission,
+      spell: spell_plan.Spell(
+        ..emission.spell,
+        targeting: target_mechanic.Targeting(
+          ..emission.spell.targeting,
+          valid_targets: target_mechanic.valid_same_group_only,
+        ),
+      ),
+    ),
+  )
+}
+
 /// The fixture's areas with Emission's heal row 141384 made a Proc held by the units its area
 /// selects (the cells of Healing Salve's row 86457, `fixture_tables.area_proc_cells`), so the
 /// phase holds that Proc and no heal, Proxy or change, and its area row 662 taking `count` units.
@@ -823,24 +843,8 @@ pub fn a_friendly_area_selects_the_allies_inside_it_by_its_order_and_count_and_a
   assert struck
     == [hit_of(unit_id: 32, heals: []), hit_of(unit_id: 33, heals: [])]
     as "each ally is answered as a hit with no heal landed, in the area's order"
-  let assert Ok(emission) = dict.get(emission_changing(count: 2), 58_841)
-    as "Emission is in the areas"
-  let party_only =
-    dict.insert(
-      emission_changing(count: 2),
-      58_841,
-      spell_area.SpellArea(
-        ..emission,
-        spell: spell_plan.Spell(
-          ..emission.spell,
-          targeting: target_mechanic.Targeting(
-            ..emission.spell.targeting,
-            valid_targets: 16,
-          ),
-        ),
-      ),
-    )
-  assert around(party_only, [31, 32, 33], three) == []
+  assert around(party_only(emission_changing(count: 2)), [31, 32, 33], three)
+    == []
     as "valid targets 16 take the caster's party only (Defense Grid's 54475), and the caster is in no group, so no ally is selected"
   let kick =
     strike.select(
@@ -1032,12 +1036,32 @@ fn selected_around(
   caster_missing caster_missing: Int,
   picture picture: List(#(Int, shown.Shown)),
 ) -> Selection {
+  selected_in_group(
+    group_id: 0,
+    areas:,
+    spell4_id:,
+    primary_target:,
+    caster_missing:,
+    picture:,
+  )
+}
+
+/// `selected_around` for a caster in the group `group_id`.
+fn selected_in_group(
+  group_id group_id: Int,
+  areas areas: spell_area.Areas,
+  spell4_id spell4_id: Int,
+  primary_target primary_target: Int,
+  caster_missing caster_missing: Int,
+  picture picture: List(#(Int, shown.Shown)),
+) -> Selection {
   let ids = list.map(picture, fn(entry) { entry.0 })
   let attacker = healer(sight: list.map(ids, fn(unit_id) { ally(unit_id:) }))
   strike.select(
     asked: go(primary_target:, spell4_id:),
     attacker: strike.Attacker(
       ..attacker,
+      group_id:,
       vitals: damage.Vitals(
         health: player_state_support.full_health - caster_missing,
         max_health: player_state_support.full_health,
@@ -3128,24 +3152,7 @@ pub fn a_party_only_area_picks_group_players_in_range_test() -> Nil {
   use <- owned_test.run(60_000)
   // Emission's heal row aimed at the area alone, the caster a candidate, its valid targets
   // made bit 16 (the caster's party only), ordered by missing health.
-  let areas = emission_by_health_at_the_area_alone(count: 10)
-  let assert Ok(emission) = dict.get(areas, 58_841)
-    as "Emission is in the areas"
-  let party_only =
-    dict.insert(
-      areas,
-      58_841,
-      spell_area.SpellArea(
-        ..emission,
-        spell: spell_plan.Spell(
-          ..emission.spell,
-          targeting: target_mechanic.Targeting(
-            ..emission.spell.targeting,
-            valid_targets: target_mechanic.valid_same_group_only,
-          ),
-        ),
-      ),
-    )
+  let areas = party_only(emission_by_health_at_the_area_alone(count: 10))
   list.each(
     [
       #(
@@ -3172,29 +3179,17 @@ pub fn a_party_only_area_picks_group_players_in_range_test() -> Nil {
     ],
     fn(row) {
       let #(reason, group_id, picture, expected) = row
-      let attacker =
-        healer(sight: list.map(picture, fn(entry) { ally(unit_id: entry.0) }))
       let selection =
-        strike.select(
-          asked: go(primary_target: 7, spell4_id: 58_841),
-          attacker: strike.Attacker(
-            ..attacker,
-            group_id:,
-            vitals: damage.Vitals(
-              health: player_state_support.full_health - 500,
-              max_health: player_state_support.full_health,
-              shield: 0,
-              max_shield: 0,
-            ),
-          ),
-          picture: dict.from_list(picture),
-          areas: party_only,
-          now_ms: 1000,
+        selected_in_group(
+          group_id:,
+          areas:,
+          spell4_id: 58_841,
+          primary_target: 7,
+          caster_missing: 500,
+          picture:,
         )
       assert #(reason, selection.area) == #(reason, expected)
-      assert list.map(selection.players, fn(address) { address.unit_id })
-        == expected
-        as reason
+      assert unit_ids_of(selection:) == expected as reason
     },
   )
 }

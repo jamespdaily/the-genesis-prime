@@ -331,8 +331,8 @@ pub fn ended(state state: unit_state.State) -> unit_state.State {
   unit_state.State(..state, stage: Ended)
 }
 
-/// The map told the group a player enters in, since its join carried none; nothing for a player
-/// in no group, which the map's player starts with.
+/// The map told the group a player enters in, which its join leaves at 0; nothing for a player
+/// in no group.
 fn group_at_entry(state state: unit_state.State) -> List(Out) {
   case state.unit.group_id {
     0 -> []

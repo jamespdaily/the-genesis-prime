@@ -928,9 +928,12 @@ fn valid_targets_checked(
 /// Whether an area whose spell has these valid targets can select another player: not when
 /// the mask refuses a player target (bit 1: the client answers 102, `0x1403b2240`). A mask
 /// that takes only the caster's group (bit 16) selects the players who share it
-/// (`player_state.shares_group`).
+/// (`player_state.allows_group`).
 pub fn finds_players(valid_targets valid_targets: Int) -> Bool {
-  !holds_any(valid_targets:, bits: [target_mechanic.valid_refuses_player])
+  !spell_effect.has_flag(
+    flags: valid_targets,
+    bit: target_mechanic.valid_refuses_player,
+  )
 }
 
 /// Whether an area whose spell has these valid targets can select a creature: not when the
