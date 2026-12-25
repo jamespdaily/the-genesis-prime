@@ -4,7 +4,8 @@
 ////   (`genesis_prime/platform/store/store`).
 //// - The server's rules: a mail runs out 30 days after it is made and one with goods then goes
 ////   home to its sender; a paid mail, a payment and a returned mail never run out (Jim's
-////   decision); a character holds 200 mails that have not run out (bezgelor's value), which
+////   decision), and each of these ends with its owner when that character is deleted, as its bags
+////   do; a character holds 200 mails that have not run out (bezgelor's value), which
 ////   returns and payments pass.
 
 import genesis_prime/platform/store/store
@@ -361,6 +362,59 @@ pub fn goods_sent_to_a_deleted_character_come_home_test() -> Nil {
     && home.expires_in_ms == None
     && guids(home.items) == [item.item_guid]
   account_store_support.stop(cast.store)
+}
+
+pub fn a_mail_that_never_runs_out_ends_with_its_deleted_owner_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let paid = fn(cast: Cast, mail_id: Int) {
+    let assert store.MailPaid(..) =
+      db.ask(
+        store: cast.store,
+        request: db.pay_request(cast:, mail_id:, cod: price),
+      )
+    Nil
+  }
+  let returned = fn(cast: Cast, mail_id: Int) {
+    let assert store.MailReturned(..) =
+      db.ask(store: cast.store, request: db.return_request(cast:, mail_id:))
+    Nil
+  }
+  let ran_out = fn(cast: Cast, mail_id: Int) {
+    db.run_out(store: cast.store, mail_id:)
+    let assert [_] = db.mine_settles(cast:).mails as "the goods came home"
+    Nil
+  }
+  // What was done with goods sent for a price, whether their buyer or their seller is then
+  // deleted, and the mails and the items in them that are left to the other one.
+  list.each(
+    [
+      #("the payment of a deleted seller", paid, False, 1, 1),
+      #("the paid goods of a deleted buyer", paid, True, 1, 0),
+      #("the returned goods of a deleted sender", returned, False, 0, 0),
+      #("the goods that came home to a deleted sender", ran_out, False, 0, 0),
+    ],
+    fn(row) {
+      let #(what, done, buyer_deleted, mails_left, items_left) = row
+      let cast = db.cast()
+      let item = db.stack(cast:, bag_index: 0)
+      let mail_id =
+        db.posted(cast:, gift: 0, cod: price, items: [item], after: 0)
+      done(cast, mail_id)
+      let #(character_id, survivors) = case buyer_deleted {
+        True -> #(cast.theirs, db.mine_settles)
+        False -> #(cast.mine, db.theirs_settles)
+      }
+      db.delete_character(cast:, character_id:)
+      let mails = survivors(cast).mails
+      assert list.length(mails) == mails_left as what
+      assert list.length(list.flat_map(mails, fn(mail) { mail.items }))
+        == items_left
+        as { what <> ": the items" }
+      assert list.length(db.mailed_items(store: cast.store)) == items_left
+        as { what <> ": no item is left in a mail of nobody" }
+      account_store_support.stop(cast.store)
+    },
+  )
 }
 
 pub fn two_deleted_characters_who_mailed_each_other_do_not_deadlock_test() -> Nil {

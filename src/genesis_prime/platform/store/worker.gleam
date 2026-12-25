@@ -6320,7 +6320,8 @@ type CreateRow {
 /// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
 /// another member's row goes with the character. Then the row locks of the mail to and from it
 /// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
-/// holds the goods of a sender who exists stays, and the sender's next listing brings it home.
+/// holds the goods of a sender who exists stays, unless it never runs out, and the sender's next
+/// listing brings it home.
 /// `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,
