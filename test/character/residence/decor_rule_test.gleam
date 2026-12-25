@@ -33,6 +33,7 @@ import support/decor_entry_support
 import support/fixture_tables
 import support/item_builder
 import support/planted_table.{Integer}
+import support/quest_support
 import tools/owned_test
 
 const realm = 3
@@ -125,6 +126,7 @@ fn at_with(
       loadout: ability_book_support.loadout_of(tables:, class_id: 1),
       open_sets: [],
     ),
+    quests: quest_support.view_of(rows: []),
   )
 }
 
@@ -217,6 +219,7 @@ pub fn the_catalogue_sells_the_rows_the_client_lists_test() {
     #(999_999, refused(not_sold), "no such row"),
     #(588, refused(locked), "prerequisite 18 wants base faction 166"),
     #(1894, refused(locked), "prerequisite 36568 wants achievement 5744"),
+    #(1727, refused(locked), "prerequisite 31743 wants quest 9585 completed"),
   ]
   |> list.each(fn(row) {
     let #(info, expected, reason) = row
@@ -231,6 +234,16 @@ pub fn the_catalogue_sells_the_rows_the_client_lists_test() {
   assert bought(tables:, at: achieved, infos: [1894])
     == sold(1894, 0, [#(renown, purse - 25_000)], [])
     as "a row of flags 12 is sold on the player's own plot"
+  let finished =
+    At(
+      ..exile,
+      quests: quest_support.view_of(rows: [
+        quest_support.completed(quest_id: 9585, at: 1),
+      ]),
+    )
+  assert bought(tables:, at: finished, infos: [1727])
+    == sold(1727, 0, [#(credits, purse - 10_000)], [])
+    as "the finished quest of prerequisite 31743"
 }
 
 pub fn a_purchase_costs_the_rows_price_in_its_currency_test() {
@@ -533,9 +546,9 @@ pub fn a_crate_decor_is_destroyed_and_pays_nothing_test() {
           account_currencies: [],
         ),
       ),
-      refusals: [Refusal(cannot_delete, Some(lamp))],
+      refusals: [Refusal(cannot_delete, None)],
     )
-    as "one decor is destroyed once"
+    as "one decor is destroyed once, and its entry is not sent again"
 }
 
 /// A held item of the Item2 row in the bags (location 1).

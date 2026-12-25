@@ -37,6 +37,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/unit/unit_facts
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
@@ -241,6 +242,23 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
   assert currency.held(currencies: after.currencies, currency_type_id: credits)
     == 95_000
   assert after.asking == None
+
+  // More decor than one message holds: in the world no message says that more follow.
+  let many =
+    list.map(int.range(from: 101, to: 0, with: [], run: list.prepend), held(
+      _,
+      27,
+      0,
+    ))
+  let #(_, told) = answered(state: asking, rules:, outcome: saved(added: many))
+  let entries = list.map(many, fn(one) { entry(27, one.decor_id, 0) })
+  assert driver.all_frames(told)
+    == [
+      currency.changed_frame(currency_type_id: credits, total: 95_000),
+      decor_frame(list.take(entries, 100)),
+      decor_frame(list.drop(entries, 100)),
+    ]
+    as "101 decor are two messages, neither with a remaining above 0"
 
   // A colour paid with a token tells the token total between the two.
   let #(asking, outs) =

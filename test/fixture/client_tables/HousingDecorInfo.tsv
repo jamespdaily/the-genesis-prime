@@ -15,6 +15,8 @@ ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	cost
 726	50	54	433627	0	2152	2000	2	47305	0	38109	1	Art\\Prop\\Housing\\Decor\\Mannequin\\PRP_MannequinPreview_000_Human_M.m3		0x3e4ccccd	0x41000000
 822	30	22	447730	1	814	0	1	0	0	0	0			0x3e4ccccd	0x41000000
 1338	14	12	546732	3	1298	0	1	0	0	38109	0			0x3e4ccccd	0x41000000
+1727	46	12	585470	0	1639	10000	1	0	31743	0	0			0x3e4ccccd	0x41000000
+1729	46	12	585485	0	1628	20000	1	0	31743	0	0			0x3e4ccccd	0x41000000
 1894	46	12	640599	12	2152	25000	2	68976	36568	0	0	Art\\Icon\\Trash\\Skull\\Icon_Trash_Skull_000.m3		0x3f000000	0x40000000
 1897	46	12	640638	12	2152	0	2	68987	36569	0	0	Art\\Icon\\Trash\\Skull\\Icon_Trash_Skull_000.m3		0x3f000000	0x40000000
 2290	64	12	705553	4	2152	10000	1	71739	39060	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a

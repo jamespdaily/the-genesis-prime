@@ -2770,12 +2770,7 @@ fn housing_sent(
         False -> [basics]
         True -> {
           let listed =
-            decor.changed_frames(
-              realm_id:,
-              residence: held,
-              added: crate,
-              removed: [],
-            )
+            decor.entry_frames(realm_id:, residence: held, decor: crate)
             |> list.map(Send)
           [
             basics,

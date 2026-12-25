@@ -3221,6 +3221,8 @@ HousingDecorInfo	29	flags 1, not sold	decor_rule_test
 HousingDecorInfo	685	hookTypeId 53, warplot, not sold on a plot	decor_rule_test
 HousingDecorInfo	588	needs prerequisite 18 (base faction 166)	decor_rule_test
 HousingDecorInfo	1894	flags 12, needs prerequisite 36568	decor_rule_test
+HousingDecorInfo	1727	needs quest 9585 completed	decor_rule_test
+Quest2	9585	prerequisite 31743 of decor 1727 wants it completed	decor_rule_test
 HousingDecorInfo	1897	flags 12, costs nothing, needs prerequisite 36569	decor_rule_test
 HousingDecorInfo	2464	costs currency 9	decor_rule_test
 HousingDecorInfo	334	the decor of item 15238	decor_rule_test

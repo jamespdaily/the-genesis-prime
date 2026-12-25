@@ -4181,6 +4181,7 @@ fn decor_at(
       ),
     ),
     wearer: wearer_of(state:, rules:, place:),
+    quests: quest_log.view(log: state.quests),
   )
 }
 

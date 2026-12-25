@@ -2480,19 +2480,13 @@ fn decor(
       account_currencies:,
       ..,
     ) -> {
-      use _ <- result.try(
-        list.try_map(currencies, fn(change) {
-          changed(sql.set_currency(
-            connection,
-            character_id,
-            account_id,
-            session_epoch,
-            change.currency_type_id,
-            change.held,
-            change.after,
-          ))
-        }),
-      )
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currencies:,
+      ))
       use _ <- result.try(
         list.try_map(account_currencies, fn(change) {
           changed(sql.set_account_currency(
@@ -2514,6 +2508,8 @@ fn decor(
         residence_id:,
         decor: added,
       ))
+      let saved = store.DecorSaved(added: made)
+      use <- bool.guard(removed == [], Ok(saved))
       use destroyed <- result.try(
         sql.delete_residence_decor(
           connection,
@@ -2529,7 +2525,7 @@ fn decor(
         list.length(destroyed.rows) != list.length(removed),
         Error(Unchanged),
       )
-      Ok(store.DecorSaved(added: made))
+      Ok(saved)
     }
     store.CrateDecorItem(residence_id:, item:, stack_count:, decor:, ..) -> {
       use _ <- result.try(case stack_count {
@@ -2577,8 +2573,31 @@ fn decor(
   }
 }
 
+/// Each currency set from what the login holds to its new total (set_currency.sql); `Unchanged`
+/// when one is not as held or a later login holds the character.
+fn set_currencies(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  currencies currencies: List(store.CurrencyChange),
+) -> Result(Nil, RolledBack) {
+  list.try_each(currencies, fn(change) {
+    changed(sql.set_currency(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      change.currency_type_id,
+      change.held,
+      change.after,
+    ))
+  })
+}
+
 /// The new crate decor of a residence in the order given (insert_residence_decor.sql);
-/// `Unchanged` when the residence is not the character's or a later login holds it.
+/// `Unchanged` when the residence is not the character's or a later login holds it. No decor
+/// runs no statement.
 fn added_decor(
   connection connection: pog.Connection,
   account_id account_id: Int,
@@ -2587,6 +2606,7 @@ fn added_decor(
   residence_id residence_id: Int,
   decor decor: List(store.NewDecor),
 ) -> Result(List(store.HeldDecor), RolledBack) {
+  use <- bool.guard(decor == [], Ok([]))
   use returned <- result.try(
     sql.insert_residence_decor(
       connection,
@@ -3194,25 +3214,13 @@ fn turn_in_quest(
         |> result.map_error(Failed),
       )
       use <- bool.guard(rewarded.rows == [], Error(Unchanged))
-      use _ <- result.try(
-        list.try_fold(currencies, Nil, fn(_, change) {
-          case
-            sql.set_currency(
-              connection,
-              character_id,
-              account_id,
-              store.session_epoch_number(session_epoch),
-              change.currency_type_id,
-              change.held,
-              change.after,
-            )
-          {
-            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
-            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
-            Error(error) -> Error(Failed(error))
-          }
-        }),
-      )
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch: store.session_epoch_number(session_epoch),
+        currencies:,
+      ))
       use added <- result.try(case account_currencies {
         [] -> Ok([])
         _ ->

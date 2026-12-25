@@ -44,9 +44,11 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -63,6 +65,7 @@ pub type At {
     account_currencies: AccountCurrencies,
     owned_limit: Int,
     wearer: equip_requirement.Wearer,
+    quests: QuestView,
   )
 }
 
@@ -187,7 +190,7 @@ pub fn gaps() -> List(gap.Entry) {
       "placing a decor, moving it, putting it back in the crate, linking it and posing a mannequin (0x050B operation 1), and a purchase put straight into the house: they are refused with HousingResult 29 and 28",
       "the unit of a decor's active prop: 3,196 of the 6,930 decor a vendor sells name one, and the server spawns none",
       "the buffs a decor gives the inside of a house: none is given",
-      "an unlock prerequisite with a condition the server does not read (datacubes, login days): the decor is refused with HousingResult 25 although the client lists it once the condition is met",
+      "an unlock prerequisite with a condition the server does not read (datacubes for 37 of the decor sold, login days for 6): the decor is refused with HousingResult 25 although the client lists it once the condition is met",
       "what retail answered for a colour with no ColorShift row, a use of an item with no decor and an operation above 2: the server sends HousingResult 24, 31 and 1, marked guesses",
       "how many decor one 0x04DE carries: 100, a marked guess",
     ],
@@ -313,22 +316,26 @@ fn judged_entry(
 }
 
 /// A decor taken off the crate: the one of this id, held with this info id and not yet taken by
-/// an earlier entry. Nothing is paid back.
+/// an earlier entry. Nothing is paid back. A second destroy of one decor names no stored entry,
+/// which would put the decor back on the client.
 fn destroyed(
   running running: Running,
   stored stored: Option(HeldDecor),
   entry entry: DecorEntry,
 ) -> Result(Running, Refusal) {
   case stored {
+    None -> Error(Refusal(code: cannot_delete, stored: None))
     Some(held) -> {
       use <- bool.guard(
-        when: held.housing_decor_info_id.value != entry.housing_decor_info_id
-          || list.contains(running.removed, held),
+        when: list.contains(running.removed, held),
+        return: Error(Refusal(code: cannot_delete, stored: None)),
+      )
+      use <- bool.guard(
+        when: held.housing_decor_info_id.value != entry.housing_decor_info_id,
         return: Error(Refusal(code: cannot_delete, stored:)),
       )
       Ok(Running(..running, removed: [held, ..running.removed]))
     }
-    None -> Error(Refusal(code: cannot_delete, stored:))
   }
 }
 
@@ -347,11 +354,7 @@ fn bought(
   let info = HousingDecorInfoId(entry.housing_decor_info_id)
   use row <- result.try(sold_row(tables:, id: info))
   use <- bool.guard(
-    when: !unlocked(
-      tables:,
-      wearer: at.wearer,
-      prerequisite_id: row.prerequisite_id_unlock,
-    ),
+    when: !unlocked(tables:, at:, prerequisite_id: row.prerequisite_id_unlock),
     return: Error(locked),
   )
   let colour = entry.color_shift_id
@@ -436,7 +439,7 @@ fn sold_row(
 /// hold, and a condition the server does not read, are not met.
 fn unlocked(
   tables tables: table_store.Tables,
-  wearer wearer: equip_requirement.Wearer,
+  at at: At,
   prerequisite_id prerequisite_id: Int,
 ) -> Bool {
   use <- bool.guard(when: prerequisite_id == 0, return: True)
@@ -447,7 +450,10 @@ fn unlocked(
   |> result.map(fn(prerequisite) {
     prerequisite.check(
       prerequisite:,
-      subject: equip_requirement.subject_of(wearer:),
+      subject: prerequisite.Subject(
+        ..equip_requirement.subject_of(wearer: at.wearer),
+        quests: Some(at.quests),
+      ),
     )
     == prerequisite.Passes
   })
@@ -516,25 +522,47 @@ pub fn crate_entry(
   )
 }
 
-/// The 0x04DE frames of the entries, `decor_per_message` to each, each naming how many follow;
-/// none for no entry, since a count of 0 must not be sent (`opcode.0x4de.count_zero`).
-pub fn frames(entries entries: List(DecorEntry)) -> List(Frame) {
+/// The 0x04DE frames of the entries, `decor_per_message` to each; none for no entry, since a
+/// count of 0 must not be sent (`opcode.0x4de.count_zero`). `remaining` gives what a frame
+/// states as remaining from how many follow it.
+fn frames(
+  entries entries: List(DecorEntry),
+  remaining remaining: fn(Int) -> Int,
+) -> List(Frame) {
   let messages = list.sized_chunk(entries, decor_per_message)
   let last = list.length(messages) - 1
   list.index_map(messages, fn(decor, index) {
     Frame(
       message_id: housing_decor.message_id,
       body: bit_stream.must(
-        HousingDecor(messages_remaining: last - index, decor:),
+        HousingDecor(messages_remaining: remaining(last - index), decor:),
         housing_decor.encode,
       ),
     )
   })
 }
 
-/// What a saved change tells the client, and an entry onto the plot with the whole crate as
-/// `added`: each added decor's entry, and each destroyed decor's with the info id 0, which
-/// removes it (`opcode.0x4de.decor_entry`).
+/// The whole crate as an entry onto the plot tells it: each message states how many follow, so
+/// the loading screen stays until the last one (`opcode.0x4de`).
+pub fn entry_frames(
+  realm_id realm_id: Int,
+  residence residence: HeldResidence,
+  decor decor: List(HeldDecor),
+) -> List(Frame) {
+  frames(
+    entries: list.map(decor, crate_entry(realm_id:, residence:, decor: _)),
+    remaining: function.identity,
+  )
+}
+
+/// The frames of a player already in the world: each states 0 remaining, since a number above 0
+/// holds the loading screen (`opcode.0x4de`).
+fn world_frames(entries entries: List(DecorEntry)) -> List(Frame) {
+  frames(entries:, remaining: fn(_following) { 0 })
+}
+
+/// What a saved change tells the client: each added decor's entry, and each destroyed decor's
+/// with the info id 0, which removes it (`opcode.0x4de.decor_entry`).
 pub fn changed_frames(
   realm_id realm_id: Int,
   residence residence: HeldResidence,
@@ -542,7 +570,7 @@ pub fn changed_frames(
   removed removed: List(HeldDecor),
 ) -> List(Frame) {
   let entry = crate_entry(realm_id:, residence:, decor: _)
-  frames(entries: list.append(
+  world_frames(entries: list.append(
     list.map(added, entry),
     list.map(removed, fn(held) {
       DecorEntry(..entry(held), housing_decor_info_id: 0)
@@ -560,7 +588,7 @@ pub fn refusal_frames(
   list.flat_map(refusals, fn(refusal) {
     let stored = case residence, refusal.stored {
       Some(residence), Some(held) ->
-        frames(entries: [crate_entry(realm_id:, residence:, decor: held)])
+        world_frames(entries: [crate_entry(realm_id:, residence:, decor: held)])
       _, _ -> []
     }
     [result_frame(code: refusal.code), ..stored]
