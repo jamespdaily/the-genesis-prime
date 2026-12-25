@@ -133,7 +133,7 @@ fn crowd(cast cast: Cast, owner owner: Int, last last: Int) -> Int {
       <> chat_store_support.pad_number_sql
       <> " * interval '1 millisecond' from character where name like 'Pad %'",
   )
-  let _ = chat_store_support.joined(store:, character: last, name: "Crowd")
+  let _joined = chat_store_support.joined(store:, character: last, name: "Crowd")
   assert list.length(chat_store_support.rows(store:)) == crowded + 2
   channel.channel_id
 }

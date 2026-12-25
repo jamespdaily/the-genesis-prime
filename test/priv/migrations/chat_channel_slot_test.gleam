@@ -39,7 +39,7 @@ pub fn the_channel_migration_numbers_old_places_in_join_order_test() -> Nil {
     "insert into \"character\".character_chat_member (channel_id, character_id, joined_at) select channel.channel_id, character.character_id, joined.at::timestamptz from (values ('Three', 'Zed Qu', '2026-01-01'), ('One', 'Zed Qu', '2026-01-02'), ('Two', 'Zed Qu', '2026-01-03'), ('Two', 'Abe Cd', '2026-01-04'), ('One', 'Abe Cd', '2026-01-04')) as joined (channel, character, at) join \"character\".character_chat_channel as channel on channel.name = joined.channel join character on character.name = joined.character",
   ]
   |> list.each(fn(sql) {
-    let _ = content_support.psql(database:, sql:)
+    let _printed = content_support.psql(database:, sql:)
     Nil
   })
 
