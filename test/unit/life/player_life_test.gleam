@@ -44,8 +44,8 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/player_life.{
   Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
-  GhostCreated, GhostRemoved, GoToHolocrypt, OwnCameBackLogged, OwnCombatState,
-  OwnDeathLogged, OwnDeathState, OwnHealth, OwnInterruptArmor,
+  GhostCreated, GhostRemoved, GoOutside, GoToHolocrypt, OwnCameBackLogged,
+  OwnCombatState, OwnDeathLogged, OwnDeathState, OwnHealth, OwnInterruptArmor,
   OwnResurrectionWindow, OwnShield, StartTimer, StreamTo, ToClient, ToViewers,
 }
 import genesis_prime/unit/life/resurrection
@@ -570,6 +570,7 @@ fn a_dead_warrior() -> #(player_life.Life, List(player_life.Effect)) {
         | player_life.CombatLeft
         | EndCasts
         | GoToHolocrypt
+        | GoOutside
         | player_life.TellMap(..)
         | StartTimer(..)
         | CancelTimer(..) -> True
@@ -705,9 +706,7 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
         value: 0,
       ),
     )
-    == Error(
-      resurrection.NotOffered(choice: resurrection.OtherChoice(value: 32)),
-    )
+    == Error(resurrection.NotOffered(choice: resurrection.ExitInstance))
     && chosen(
       dead,
       message_support.choice_body(
@@ -822,6 +821,26 @@ pub fn the_holocrypt_comes_back_as_wake_here_does_then_asks_to_go_to_the_holocry
     )
   assert effects == list.append(came_back_effects(), [GoToHolocrypt])
     as "the coming back's messages where the body lies, then the move to the Holocrypt place, last"
+  assert player_life.state(life:) == player_life.Alive
+}
+
+pub fn exit_instance_comes_back_as_wake_here_does_then_asks_to_go_outside_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(dead, _) = a_dead_warrior()
+  // 32 is GameLib.RezType.ExitInstance (`lua.GameLib.RezType`); full health is a guess.
+  let assert Ok(#(life, effects)) =
+    resurrection.take(
+      life: dead,
+      chosen: intent_support.resurrection(body: message_support.choice_body(
+        unit_id: player_life_support.own_unit,
+        choice: 32,
+        value: 0,
+      )),
+      unit_id: player_life_support.own_unit,
+      offered: [resurrection.Holocrypt, resurrection.ExitInstance],
+    )
+  assert effects == list.append(came_back_effects(), [GoOutside])
+    as "the coming back's messages where the body lies, then the move outside, last"
   assert player_life.state(life:) == player_life.Alive
 }
 
@@ -1218,6 +1237,7 @@ fn writes_armor(effect: player_life.Effect) -> Bool {
     | player_life.CombatLeft
     | EndCasts
     | GoToHolocrypt
+    | GoOutside
     | player_life.TellMap(..)
     | StartTimer(..)
     | CancelTimer(..) -> False
@@ -1346,6 +1366,7 @@ fn mark_of(effect: player_life.Effect) -> Mark {
     | player_life.CombatLeft
     | player_life.EndCasts
     | player_life.GoToHolocrypt
+    | player_life.GoOutside
     | player_life.TellMap(..)
     | player_life.StartTimer(..)
     | player_life.CancelTimer(..) -> MarkOther

@@ -339,6 +339,7 @@ pub fn carried(
           #(entered, list.append(written, more), to_the_holocrypt)
         }
         player_life.GoToHolocrypt -> #(entered, written, True)
+        player_life.GoOutside -> #(entered, written, to_the_holocrypt)
         player_life.TellMap(alive:) -> #(
           entered,
           list.flatten([

@@ -394,6 +394,9 @@ pub type Effect {
   /// The player chose the Holocrypt: the connection takes it out of its map and
   /// joins it at the Holocrypt place, whose entry burst follows.
   GoToHolocrypt
+  /// The player chose Exit Instance: the connection takes it out of the dungeon's
+  /// copy and joins it at the dungeon's return place.
+  GoOutside
   /// Tell the player's map it died (`alive` False) or woke where its body lies
   /// (True), so the map keeps a dead player out of every creature's ring and tells the
   /// creatures it sees (genesis_prime/map/map `LifeChanged`). A death puts it before
@@ -501,6 +504,7 @@ pub fn life_events(effects effects: List(Effect)) -> List(LifeEvent) {
       | CombatLeft
       | EndCasts
       | GoToHolocrypt
+      | GoOutside
       | TellMap(..)
       | StartTimer(..)
       | CancelTimer(..) -> Error(Nil)

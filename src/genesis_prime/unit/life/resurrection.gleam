@@ -24,6 +24,8 @@ pub type Choice {
   WakeHere
   /// 2: at the Holocrypt place.
   Holocrypt
+  /// 32: outside the dungeon, at its return place.
+  ExitInstance
   /// Any other value: 4 a caster's resurrection, 32 Exit Instance, or one no
   /// button sends; none is offered.
   OtherChoice(value: Int)
@@ -99,7 +101,7 @@ pub fn take(
       let #(life, effects) = player_life.came_back(life:)
       Ok(#(life, list.append(effects, [player_life.GoToHolocrypt])))
     }
-    OtherChoice(..) -> Error(NotOffered(choice:))
+    ExitInstance | OtherChoice(..) -> Error(NotOffered(choice:))
   }
 }
 
@@ -136,6 +138,7 @@ fn choice_value(choice choice: Choice) -> Int {
   case choice {
     WakeHere -> 1
     Holocrypt -> 2
+    ExitInstance -> 32
     OtherChoice(value:) -> value
   }
 }
