@@ -80,7 +80,9 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
+import genesis_prime/platform/store/store.{
+  type HeldItem, type HeldMaterial, type HeldTradeskill,
+}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_event.{
@@ -925,6 +927,7 @@ pub fn settle_on(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   materials materials: List(HeldMaterial),
+  tradeskills tradeskills: List(HeldTradeskill),
   zones zones: List(Int),
   facts facts: unit_facts.Facts,
   numbers numbers: GameNumbers,
@@ -939,6 +942,7 @@ pub fn settle_on(
     tables:,
     items:,
     materials:,
+    tradeskills:,
     zones:,
     place: facts.place,
     standing: fn() { unit_standing.of_facts(tables:, facts:) },
@@ -997,6 +1001,7 @@ pub fn settle(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   materials materials: List(HeldMaterial),
+  tradeskills _tradeskills: List(HeldTradeskill),
   zones zones: List(Int),
   place place: Place,
   standing standing: fn() -> List(unit_standing.Standing),

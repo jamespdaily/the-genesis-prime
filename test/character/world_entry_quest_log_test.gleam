@@ -29,7 +29,7 @@ import genesis_prime/data/message/quest_log as quest_message
 import genesis_prime/data/table/id.{Item2Id, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{HeldItem}
+import genesis_prime/platform/store/store.{HeldItem, HeldTradeskill}
 import gleam/list
 import gleam/set
 import gleam/string
@@ -469,4 +469,39 @@ pub fn a_used_spawn_the_loaded_world_lacks_is_dropped_at_load_and_reported_test(
     assert world_entry.warnings_of(effects: join_effects) == []
       as { reason <> ": the join that follows the fill reports nothing again" }
   })
+}
+
+pub fn login_sets_the_learn_tradeskills_progress_from_the_stored_book_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 2, faction: 167, level: 10)
+  // Quest 9022's objective 16221 (type 37, count 2) is saved with no progress; the store
+  // holds one tradeskill (row 1), learned since the save or before the accept was counted.
+  let #(_, loaded) =
+    world_entry_support.loaded_with_quests_and_tradeskills(
+      tables:,
+      character:,
+      quests: [quest_support.accepted(quest_id: 9022, progress: [0])],
+      tradeskills: [
+        HeldTradeskill(tradeskill_id: 1, experience: 0, active: True),
+      ],
+    )
+  let assert world_entry.Join(state:, ..) = loaded as "the load joins at once"
+  let played =
+    world_entry_support.played_in(joined: world_entry_support.joined_state(
+      state:,
+      tables:,
+      character:,
+      place: world_entry_support.join_place(),
+      now: world_entry_support.now(),
+    ))
+  let frames = world_entry_support.frames_of(effects: played.effects)
+  let assert [quest] = quest_log_of(frames:).active
+    as "the log holds the one quest"
+  assert quest.progress == [1]
+    as "QuestObjective.type.37: 0x035F carries the count of the stored tradeskills"
+  assert quest.state == 1 as "one of two: the quest stays Accepted"
+  assert !list.contains(cast_support.ids(frames:), 0x0361)
+    as "the whole log is one message, so no 0x361 follows at login"
 }

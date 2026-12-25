@@ -433,6 +433,7 @@ pub fn loaded_with_tradeskills(
     character:,
     held: novice_items(character:),
     unset:,
+    quests: [],
     schematics: [],
     tradeskills:,
     achievements: [],
@@ -457,6 +458,7 @@ pub fn loaded_with_unset_and_schematics(
     character:,
     held: items,
     unset:,
+    quests: [],
     schematics:,
     tradeskills: [],
     achievements: [],
@@ -466,13 +468,37 @@ pub fn loaded_with_unset_and_schematics(
   )
 }
 
+/// What the store's answer to a play of the character leads to when the store holds these
+/// quest rows and tradeskills for it, with its Novice items.
+pub fn loaded_with_quests_and_tradeskills(
+  tables tables: table_store.Tables,
+  character character: Character,
+  quests quests: List(QuestRow),
+  tradeskills tradeskills: List(store.HeldTradeskill),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_with_unset_schematics_and_tradeskills(
+    tables:,
+    character:,
+    held: novice_items(character:),
+    unset: [],
+    quests:,
+    schematics: [],
+    tradeskills:,
+    achievements: [],
+    titles: [],
+    materials: [],
+    friendships: [],
+  )
+}
+
 /// The store's answer to a play of the character when it holds these items (`held` with their
-/// charges, `unset` with none recorded), recipes and tradeskills, and nothing else.
+/// charges, `unset` with none recorded), quest rows, recipes and tradeskills, and nothing else.
 fn loaded_with_unset_schematics_and_tradeskills(
   tables tables: table_store.Tables,
   character character: Character,
   held items: List(HeldItem),
   unset unset: List(UnsetItem),
+  quests quests: List(QuestRow),
   schematics schematics: List(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
@@ -489,7 +515,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
     unset:,
     saved_health: None,
     saved_experience: None,
-    quests: [],
+    quests:,
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics:,
     visibility: dict.new(),
@@ -1318,6 +1344,7 @@ fn entry_with_stored_rows(
       character:,
       held: novice_items(character:),
       unset: [],
+      quests: [],
       schematics:,
       tradeskills:,
       achievements:,

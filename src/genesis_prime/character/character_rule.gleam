@@ -5128,6 +5128,7 @@ fn settle(
     unix_ms: step.unix_milliseconds(now:),
     now_ms: now.monotonic_ms,
     materials: state.materials,
+    tradeskills: state.tradeskills,
   )
 }
 

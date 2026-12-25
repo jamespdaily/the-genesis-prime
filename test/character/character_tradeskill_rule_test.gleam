@@ -33,7 +33,12 @@ import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Ends, Log, StopsWaiting, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/quest/quest_log
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
+import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/schematic_learned.{SchematicLearned}
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{Creature2Id}
@@ -55,12 +60,18 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import support/character_rule_driver_support as driver
+import support/fixture_tables
+import support/planted_table.{Integer}
+import support/quest_request_support
+import support/quest_support
 import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 const seq = 7
 
 const frame_0x860 = 0x0860
+
+const exile = 167
 
 fn by_id(book: List(HeldTradeskill)) -> List(HeldTradeskill) {
   list.sort(book, fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) })
@@ -672,4 +683,166 @@ pub fn the_unit_learns_the_tradeskill_tiers_its_character_holds_test() -> Nil {
       assert tiers_told(outs:) == row.told as row.why
     },
   )
+}
+
+/// A level 10 Exile (Quest2 9022 is Exile's, `questPlayerFactionEnum` 0) whose log holds
+/// these rows, as the character holds it, and the rules.
+fn an_exile_of_level_10(
+  quests quests: List(store.QuestRow),
+) -> #(State, Rules) {
+  let #(player, rules) =
+    driver.a_player_of_faction(
+      tables: fixture_tables.shared(),
+      faction: exile,
+      level: 10,
+      quests:,
+    )
+  #(player.character, rules)
+}
+
+/// The character after a click that learns `learn_id` and the store's `outcome`, the unit
+/// applying each copy it is sent, and the quest frames of every step, in order, each with
+/// its message id.
+fn learn_ending(
+  state state: State,
+  rules rules: Rules,
+  learn_id learn_id: Int,
+  outcome outcome: character_ask.Outcome,
+) -> #(State, List(Frame)) {
+  let #(asking, _) =
+    learning.clicked(state:, rules:, seq:, learn_id:, replaced_id: 0)
+  let #(answered, outs) = learning.answered(state: asking, rules:, outcome:)
+  let #(applied, released) = driver.applied_each(state: answered, rules:, outs:)
+  #(applied, driver.all_frames(outs: list.append(outs, released)))
+}
+
+/// The 0x0860, 0x0361 and 0x035C frames, in order: the learned tradeskill as (id, active
+/// word), a progress as (quest, objective index, count) and a state as (quest, state).
+type Told {
+  Entry(tradeskill_id: Int, active: Int)
+  Progress(quest_id: Int, objective_index: Int, count: Int)
+  Moved(quest_id: Int, state: Int)
+}
+
+fn quest_news(frames frames: List(Frame)) -> List(Told) {
+  list.map(frames, fn(frame) {
+    case frame.message_id {
+      0x0860 -> {
+        let assert Ok(update) = tradeskill_update.decode(frame.body)
+          as "a 0x0860 the codec reads"
+        Entry(update.entry.tradeskill_id, update.entry.active)
+      }
+      0x0361 -> {
+        let assert Ok(progress) = quest_objective_progress.decode(frame.body)
+          as "a 0x0361 the codec reads"
+        Progress(progress.quest_id, progress.objective_index, progress.progress)
+      }
+      0x035C -> {
+        let assert Ok(moved) = quest_state.decode(frame.body)
+          as "a 0x035C the codec reads"
+        Moved(moved.quest_id, moved.state)
+      }
+      _ -> panic as "a learn writes only 0x0860, 0x0361 and 0x035C here"
+    }
+  })
+}
+
+const saved = Answered(ForTradeskills(TradeskillsSaved))
+
+pub fn a_learn_sends_the_quest_progress_after_its_0x0860_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) =
+    an_exile_of_level_10(quests: [
+      quest_support.accepted(quest_id: 9022, progress: [0]),
+    ])
+  let #(state, frames) =
+    learn_ending(state:, rules:, learn_id: 1, outcome: saved)
+  assert quest_news(frames:) == [Entry(1, 1), Progress(9022, 0, 1)]
+    as "the first learn: its 0x0860, then 1 of 2"
+  assert quest_log.stored_state(log: state.quests, quest_id: 9022) == 1
+    as "the quest stays Accepted"
+  let #(state, frames) =
+    learn_ending(state:, rules:, learn_id: 12, outcome: saved)
+  assert quest_news(frames:)
+    == [Entry(12, 1), Progress(9022, 0, 2), Moved(9022, 2)]
+    as "the second learn: its 0x0860, then 2 of 2 and the quest Achieved"
+  assert quest_log.stored_state(log: state.quests, quest_id: 9022) == 2
+    as "the log holds the quest Achieved"
+}
+
+pub fn a_learn_the_store_did_not_save_changes_no_quest_progress_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) =
+    an_exile_of_level_10(quests: [
+      quest_support.accepted(quest_id: 9022, progress: [0]),
+    ])
+  // The control: the stored answer does count, so the silence of the others means something.
+  let #(_, frames) = learn_ending(state:, rules:, learn_id: 1, outcome: saved)
+  assert list.contains(quest_news(frames:), Progress(9022, 0, 1))
+    as "a saved learn counts"
+  list.each(
+    [
+      #(Answered(ForTradeskills(TradeskillsNotHeld)), "NotHeld"),
+      #(
+        Answered(ForTradeskills(TradeskillsRefused(constraint: "a_check"))),
+        "Refused",
+      ),
+      #(Answered(store.Unavailable), "Unavailable"),
+      #(NotRunning, "NotRunning"),
+      #(EndedBeforeAnswer, "EndedBeforeAnswer"),
+      #(NoAnswerInTime, "NoAnswerInTime"),
+      #(StoppedWaiting, "StoppedWaiting"),
+    ],
+    fn(row) {
+      let #(outcome, why) = row
+      let #(after, frames) = learn_ending(state:, rules:, learn_id: 1, outcome:)
+      assert quest_news(frames:) == [] as { why <> ": no 0x0860 and no 0x0361" }
+      assert quest_support.progress_of(log: after.quests, quest_id: 9022) == [0]
+        as { why <> ": the count stays" }
+    },
+  )
+}
+
+pub fn a_quest_accepted_with_two_tradeskills_held_is_achieved_at_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A giver of Quest2 9022 alone: the Creature2 26263, which gives no quest, edited to give it.
+  // The client's gate (Prerequisite 22591) asks that nine achievements are not held, and the
+  // server earns none of them, so a character that holds two tradeskills is offered the quest.
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: fixture_tables.root(table: "Creature2", id: 26_263),
+    with: [#("questIdGiven00", Integer(9022))],
+  )
+  let #(player, rules) =
+    driver.a_player_of_faction(tables:, faction: exile, level: 10, quests: [])
+  let state =
+    State(..player.character, tradeskills: [
+      learning.held_active(1, 0),
+      learning.held_active(12, 0),
+    ])
+  let #(after, outs) =
+    quest_request_support.accepted_from(
+      state:,
+      rules:,
+      quest_id: 9022,
+      creature_id: 26_263,
+    )
+  let #(_, released) = driver.applied_each(state: after, rules:, outs:)
+  assert quest_support.progress_of(log: after.quests, quest_id: 9022) == [2]
+    as "the objective holds 2 at the accept"
+  assert quest_log.stored_state(log: after.quests, quest_id: 9022) == 2
+    as "the quest is Achieved at once"
+  assert list.any(
+    driver.all_frames(outs: list.append(outs, released)),
+    fn(frame) {
+      frame.message_id == 0x0361
+      && quest_objective_progress.decode(frame.body)
+      == Ok(QuestObjectiveProgress(
+        quest_id: 9022,
+        objective_index: 0,
+        progress: 2,
+      ))
+    },
+  )
+    as "the client is told 2 of 2"
 }
