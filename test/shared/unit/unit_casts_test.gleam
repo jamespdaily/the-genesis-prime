@@ -34,6 +34,7 @@ import genesis_prime/shared/unit/unit_casts.{
 }
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/cast/frame as cast_frame
+import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -812,4 +813,29 @@ pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
   let every = list.filter_map(many, unit_casts.entry_of(_, now_ms: 0))
   assert !connection_support.wraps(widest_create(casts: list.take(every, 511)))
     as "a create of as many of them as the list counts does not"
+}
+
+pub fn the_bytes_counted_for_a_cast_are_the_bytes_the_codec_writes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Enough targets and effects that a width one bit off changes the bytes.
+  let held = holding(cast_id: 1, effects: 255, current: False)
+  let empty = holding(cast_id: 2, effects: 0, current: False)
+  let views = [
+    view(cast_id: 3),
+    held,
+    CastView(
+      ..empty,
+      targets: list.flat_map([1, 2, 3, 4, 5, 6, 7, 8], fn(_) { empty.targets }),
+    ),
+  ]
+  list.each(views, fn(view) {
+    let assert Ok(entry) = unit_casts.entry_of(view, now_ms: 0)
+    let written =
+      bit_stream.must(entry, fn(entry) {
+        bit_stream.new_writer()
+        |> unit_create_cast.write(entry)
+        |> bit_stream.finish
+      })
+    assert unit_casts.bytes_of(entry) == bit_array.byte_size(written)
+  })
 }

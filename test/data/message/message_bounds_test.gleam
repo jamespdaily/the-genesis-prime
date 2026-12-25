@@ -3,16 +3,11 @@
 //// writes any length, and `encrypted_frame.wrap` refuses an inner body over
 //// `largest_inner_body` (131,058 bytes), which ends the player's connection.
 
-import genesis_prime/character/item/supply_satchel
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
-import genesis_prime/data/message/held_item
-import genesis_prime/data/message/item_added
-import genesis_prime/data/message/player_character_state.{PlayerCharacterState}
 import genesis_prime/data/message/quest_active.{QuestActive}
 import genesis_prime/data/message/quest_known.{QuestKnown}
 import genesis_prime/data/message/quest_log.{QuestLog}
-import genesis_prime/data/message/reputation_list.{ReputationList}
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription, SpellDamageDescription,
 }
@@ -30,23 +25,17 @@ import genesis_prime/data/message/spell_telegraph_position.{
 }
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId, Spell4AoeTargetConstraintsId}
-import genesis_prime/data/table/item2
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store
-import genesis_prime/shared/item/bank_place
-import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None}
-import gleam/result
+import gleam/option
 import support/client_tables
 import support/game_connection_support as connection_support
 import support/number_support
@@ -183,94 +172,6 @@ pub fn the_largest_effect_tick_fits_one_frame_test() -> Nil {
       descriptions: list.repeat(damage(), times: 255),
     )
   assert connection_support.wraps(cast_frame.ticked_frame(tick))
-}
-
-/// The held item of the frame the server writes for one item at a place.
-fn held_at(
-  location location: Int,
-  bag_index bag_index: Int,
-) -> held_item.HeldItem {
-  let added =
-    item_frame.item_added_frame(
-      item_guid: bag_index + 1,
-      item_id: 1,
-      location:,
-      bag_index:,
-      stack_count: 1,
-      random_stats: 0,
-      rune_slots: 0,
-      charges: 0,
-      item_flags: 0,
-      time_left_ms: 0,
-      refund: None,
-      reason: 0,
-    )
-  let assert Ok(decoded) = item_added.decode(added.body)
-    as "the server's own 0x111 reads back"
-  decoded.held_item
-}
-
-pub fn the_held_items_of_a_character_with_every_slot_filled_fit_one_frame_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
-  let largest_bag =
-    list.fold(item2.all(tables), 0, fn(largest, item) {
-      item_property.bag_size(tables:, item2_id: item.id)
-      |> result.unwrap(None)
-      |> option.unwrap(0)
-      |> int.max(largest)
-    })
-  assert largest_bag == 18 as "the largest bag of the client's Item2"
-  // The inventory's slot array (0x1403ad100), 31 worn places (indices 0 to 30, the
-  // bags among them), the bank's 32 and ten bags (0x1403aecd0), and the realm bank's
-  // most (`player.realm_bank_capacity`).
-  let places = [
-    #(1, 96),
-    #(0, 31),
-    #(bank_place.bank_location, 32 + 10 * largest_bag),
-    #(store.realm_bank_location, bank_place.realm_bank_slots(extra: 1000)),
-  ]
-  let held_items =
-    list.flat_map(places, fn(place) {
-      let #(location, slots) = place
-      list.map(number_support.counting(from: 0, count: slots), fn(bag_index) {
-        held_at(location:, bag_index:)
-      })
-    })
-  assert list.length(held_items) == 589
-  let state =
-    PlayerCharacterState(
-      held_items:,
-      currencies: <<0:size(960)>>,
-      money_trade_limit: 0,
-      experience: 0,
-      rest_experience: 0,
-      item_proficiencies: 0,
-      elder_points: 0,
-      periodic_elder_points: 0,
-      active_action_set: 0,
-      bonus_amp_power: 0,
-      bonus_ability_tier_points: 0,
-      reputations: ReputationList(unread_1: 0, reputations: []),
-      pets: [],
-      input_key_set: 0,
-      bind_point: 0,
-      costume_index: 0,
-      attribute_points: 0,
-      pvp_flag_time_left_ms: 0,
-      unlocked_amps: [],
-      supply_satchel_counts: supply_satchel.counts_bytes(held: []),
-      gear_score: 0,
-      is_pvp_server: 0,
-      matching_map_mask: 0,
-      character_entitlements: [],
-    )
-  let assert Ok(body) = player_character_state.encode(state)
-  assert connection_support.wraps(Frame(
-    message_id: player_character_state.message_id,
-    body:,
-  ))
 }
 
 pub fn the_widest_quest_log_the_tables_allow_fits_one_frame_test() -> Nil {

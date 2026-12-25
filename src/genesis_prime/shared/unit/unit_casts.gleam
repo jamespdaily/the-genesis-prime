@@ -73,7 +73,6 @@
 ////   ledger.
 
 import genesis_prime/data/gap
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
 import genesis_prime/data/message/unit_create_cast.{
@@ -83,7 +82,6 @@ import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/target_info
-import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/pair
@@ -95,6 +93,15 @@ const most_entries = 511
 /// The bytes of a create kept for everything but its casts. The server's own creates hold
 /// far less; this is above a create whose other lists are each at their count's most.
 const other_fields_bytes = 8192
+
+/// The bits of an entry of `entry_of` before its targets, of one of its targets before
+/// its effects and of one effect, whose result is the bit (the schema's
+/// `unit_create_cast`, `spell_target_info` and `spell_effect_info`).
+const entry_bits = 163
+
+const target_bits = 76
+
+const effect_bits = 118
 
 /// When a held effect ends.
 pub type EffectEnd {
@@ -237,18 +244,25 @@ pub fn entries_of(
     |> list.filter_map(fn(view) {
       entry_of(view:, now_ms:) |> result.map(pair.new(view.current, _))
     })
-  let #(current, others) = list.partition(entries, pair.first)
-  let kept = fitting(list.map(list.append(current, others), pair.second))
-  case list.length(kept) == list.length(entries) {
-    True -> list.map(entries, pair.second)
-    False -> kept
+  let in_id_order = list.map(entries, pair.second)
+  let room = encrypted_frame.largest_inner_body() - other_fields_bytes
+  let bytes =
+    list.fold(in_id_order, 0, fn(total, entry) { total + bytes_of(entry) })
+  case list.length(in_id_order) <= most_entries && bytes <= room {
+    True -> in_id_order
+    False -> {
+      let #(current, others) = list.partition(entries, pair.first)
+      fitting(list.map(list.append(current, others), pair.second), room:)
+    }
   }
 }
 
-/// The entries that fit a create's list, taken in order: each that fits the bytes the
-/// ones before it left, at most `most_entries`.
-fn fitting(entries: List(UnitCreateCast)) -> List(UnitCreateCast) {
-  let room = encrypted_frame.largest_inner_body() - other_fields_bytes
+/// The entries that fit a create's list, taken in order: each that fits the bytes of
+/// `room` the ones before it left, at most `most_entries`.
+fn fitting(
+  entries: List(UnitCreateCast),
+  room room: Int,
+) -> List(UnitCreateCast) {
   let #(_, _, kept) =
     list.fold(entries, #(room, most_entries, []), fn(taken, entry) {
       let #(room, places, kept) = taken
@@ -261,15 +275,14 @@ fn fitting(entries: List(UnitCreateCast)) -> List(UnitCreateCast) {
   list.reverse(kept)
 }
 
-/// The bytes of one entry, its last one counted whole.
-fn bytes_of(entry: UnitCreateCast) -> Int {
-  bit_array.byte_size(
-    bit_stream.must(entry, fn(entry) {
-      bit_stream.new_writer()
-      |> unit_create_cast.write(entry)
-      |> bit_stream.finish
-    }),
-  )
+/// The bytes of one entry of `entry_of`, its last one counted whole. It is counted from
+/// the entry's targets and effects, so that no create encodes its casts twice.
+pub fn bytes_of(entry: UnitCreateCast) -> Int {
+  let bits =
+    list.fold(entry.targets, entry_bits, fn(bits, target) {
+      bits + target_bits + effect_bits * list.length(target.effects)
+    })
+  { bits + 7 } / 8
 }
 
 /// What the client does that the server does not (`gap.Entry`).

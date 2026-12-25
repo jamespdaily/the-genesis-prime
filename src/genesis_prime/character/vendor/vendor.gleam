@@ -247,8 +247,9 @@ fn stock_cap() -> Int {
     ))
   }
   // 8 items are a whole number of bytes, so the bytes they add are one item's bits.
-  let item_bits = listing(8) - listing(0)
-  { encrypted_frame.largest_inner_body() * 8 - listing(0) * 8 } / item_bits
+  let empty = listing(0)
+  let item_bits = listing(8) - empty
+  { encrypted_frame.largest_inner_body() - empty } * 8 / item_bits
 }
 
 /// The creature's items in position order, each at the price its vendor's buy multiplier gives
