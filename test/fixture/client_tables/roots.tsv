@@ -3222,9 +3222,11 @@ HousingDecorInfo	685	hookTypeId 53, warplot, not sold on a plot	decor_rule_test
 HousingDecorInfo	588	needs prerequisite 18 (base faction 166)	decor_rule_test
 HousingDecorInfo	1894	flags 12, needs prerequisite 36568	decor_rule_test
 HousingDecorInfo	1897	flags 12, costs nothing, needs prerequisite 36569	decor_rule_test
-HousingDecorInfo	2464	costs account currency 9	decor_rule_test
+HousingDecorInfo	2464	costs currency 9	decor_rule_test
 HousingDecorInfo	334	the decor of item 15238	decor_rule_test
 Item2	15082	decor item of decor 27, stacks to 20	decor_rule_test
 Item2	15083	decor item of decor 29, which no vendor sells	decor_rule_test
 Item2	15238	decor item of decor 334, one to a stack	decor_rule_test
 Item2	15100	decor item of decor 50	decor_rule_test
+Achievement	5743	prerequisite 36569 wants it	decor_rule_test
+Achievement	5744	prerequisite 36568 wants it	decor_rule_test

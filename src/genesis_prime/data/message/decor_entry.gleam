@@ -50,7 +50,7 @@ pub fn write(writer writer: Writer, record record: DecorEntry) -> Writer {
   |> bit_stream.write_unsigned("residence_realm", record.residence_realm, 14)
   |> bit_stream.write_unsigned("residence_id", record.residence_id, 64)
   |> bit_stream.write_unsigned("decor_id", record.decor_id, 64)
-  |> bit_stream.write_unsigned("decor_type", record.decor_type, 8)
+  |> bit_stream.write_unsigned("decor_type", record.decor_type, 32)
   |> bit_stream.write_unsigned("mannequin_word", record.mannequin_word, 32)
   |> bit_stream.write_unsigned("hook_index", record.hook_index, 32)
   |> bit_stream.write_unsigned(
@@ -89,7 +89,7 @@ pub fn read(reader: Reader) -> Result(#(DecorEntry, Reader), DecodeError) {
   ))
   use #(residence_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(decor_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
-  use #(decor_type, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
+  use #(decor_type, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(mannequin_word, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,

@@ -5233,7 +5233,7 @@ fields = [
   { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
   { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
   { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
-  { name = "decor_type", kind = "unsigned", bits = 8, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "decor_type", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
   { name = "mannequin_word", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
   { name = "hook_index", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
   { name = "second_hook_choice", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
@@ -5290,7 +5290,7 @@ reads = ["picture", "life", "place"]
 evidence = "opcode.0x4e7"
 summary = "the player used a decor item from the bags, to turn it into decor in the crate: the item's GUID (opcode.0x4e7)"
 fields = [
-  { name = "item_guid", kind = "unsigned", bits = 32, evidence = "opcode.0x4e7", named_by = "opcode.0x4e7" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x4e7", named_by = "opcode.0x4e7" },
 ]
 
 [[message]]

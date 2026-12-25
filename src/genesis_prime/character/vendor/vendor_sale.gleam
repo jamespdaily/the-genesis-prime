@@ -254,8 +254,6 @@ const vendor_reason = 7
 const worn_location = 0
 
 /// The usable slots of the inventory are in this location (`inventory`).
-const inventory_location = 1
-
 /// The bank's second location (`0x1403d6a10`: the bank and this one, 2 and 3, are refused
 /// with 23). A stack in the realm bank is refused as they are.
 const bank_vault_location = 3
@@ -558,7 +556,7 @@ fn checked(
   case paying, item.location {
     None, _ -> Ok(stopped(code: wont_buy, logged:))
     Some(_), location
-      if location != worn_location && location != inventory_location
+      if location != worn_location && location != bank_place.inventory_location
     ->
       Ok(Withheld(
         reason: "unknown location",
@@ -635,7 +633,7 @@ fn junk(
   now_unix_ms now_unix_ms: Int,
 ) -> Result(Picked, Refusal) {
   items
-  |> list.filter(fn(item) { item.location == inventory_location })
+  |> list.filter(fn(item) { item.location == bank_place.inventory_location })
   |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
   |> list.try_map(fn(item) {
     junk_stack(item:, vendor: stock, tables:, now_unix_ms:)
