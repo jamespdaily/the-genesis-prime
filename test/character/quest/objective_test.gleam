@@ -133,6 +133,7 @@ import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
+import support/tradeskill_learn_support as learning
 import tools/owned_test
 import unitest
 
@@ -1100,6 +1101,7 @@ fn settled(
     tables:,
     items:,
     materials: [],
+    tradeskills: [],
     zones:,
     place: place_support.live_character_place(),
   )
@@ -1110,6 +1112,7 @@ fn settled_at(
   tables tables: table_store.Tables,
   items items: List(store.HeldItem),
   materials materials: List(store.HeldMaterial),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   zones zones: List(Int),
   place place: start_place.Place,
 ) -> objective.Advanced {
@@ -1127,6 +1130,7 @@ fn settled_at(
     unix_ms: settled_at_ms,
     scripts: objective.no_rows(),
     materials:,
+    tradeskills:,
   )
 }
 
@@ -2113,6 +2117,7 @@ pub fn a_place_arrival_opens_a_finish_objective_that_counts_in_the_same_pass_tes
       tables:,
       items: [],
       materials: [],
+      tradeskills: [],
       zones: [],
       place: at_the_marker,
     ).effects
@@ -4463,6 +4468,7 @@ pub fn a_collect_objective_counts_the_satchel_and_the_bags_together_test() -> Ni
         tables:,
         items:,
         materials:,
+        tradeskills: [],
         zones: [],
         place: place_support.live_character_place(),
       ).effects,
@@ -4492,4 +4498,114 @@ pub fn a_collect_objective_counts_the_satchel_and_the_bags_together_test() -> Ni
       SendProgress(quest_id: 9077, objective_index: 2, progress: 5),
     ]
     as "7 held are capped at the objective's 5"
+}
+
+/// The settle of the log of quest 9022, whose one objective (QuestObjective 16221) is of
+/// type 37 with count 2, when the character's tradeskill book is `book`.
+fn learning_trades(
+  tables tables: table_store.Tables,
+  book book: List(store.HeldTradeskill),
+) -> objective.Advanced {
+  settled_at(
+    log: quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: 9022, progress: [0]),
+    ]),
+    tables:,
+    items: [],
+    materials: [],
+    tradeskills: book,
+    zones: [],
+    place: place_support.live_character_place(),
+  )
+}
+
+/// The progress of quest 9022's one objective and the state it ends in: 1 while it is
+/// Accepted, 2 once it is Achieved.
+fn count_and_state(advanced advanced: objective.Advanced) -> #(List(Int), Int) {
+  #(
+    quest_support.progress_of(log: advanced.log, quest_id: 9022),
+    quest_log.stored_state(log: advanced.log, quest_id: 9022),
+  )
+}
+
+pub fn a_learn_tradeskills_objective_holds_the_count_of_held_tradeskills_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // QuestObjective.type.37: the number is the server's choice, the active tradeskills a
+  // trainer teaches that the character holds now; row 16221 needs 2. Tradeskill rows 1
+  // and 12 are such (flags 4).
+  use tables <- quest_support.with_learning_trades_creature
+  list.each(
+    [
+      #([], 0, 1, [], "no tradeskill: the count stays 0 and nothing is told"),
+      #(
+        [learning.held_active(1, 0)],
+        1,
+        1,
+        [SendProgress(quest_id: 9022, objective_index: 0, progress: 1)],
+        "one tradeskill: 1 of 2",
+      ),
+      #(
+        [learning.held_active(1, 0), learning.held_active(12, 0)],
+        2,
+        2,
+        [
+          SendProgress(quest_id: 9022, objective_index: 0, progress: 2),
+          SendState(quest_id: 9022, state: 2),
+        ],
+        "two tradeskills: 2 of 2, and the quest is Achieved",
+      ),
+    ],
+    fn(row) {
+      let #(book, count, state, effects, why) = row
+      let advanced = learning_trades(tables:, book:)
+      assert count_and_state(advanced:) == #([count], state) as why
+      assert advanced.effects == effects as why
+    },
+  )
+}
+
+pub fn an_untaught_or_dropped_tradeskill_is_not_counted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Tradeskill.flags bit 1 (hobby) and 16 (learned at once) mark the tradeskills no
+  // trainer teaches, which the client's trainer window counts in none of its
+  // knMaxTradeskills (0x14065efc0, TradeskillTrainer.lua): row 2 (flags 9) is a hobby and
+  // row 22 (flags 16) is learned at once.
+  use tables <- quest_support.with_learning_trades_creature
+  list.each(
+    [
+      #(
+        [learning.held_active(1, 0), learning.held_active(2, 0)],
+        1,
+        "a hobby adds nothing",
+      ),
+      #(
+        [learning.held_active(1, 0), learning.held_active(22, 0)],
+        1,
+        "a tradeskill learned at once adds nothing",
+      ),
+      #(
+        [learning.held_active(1, 0), learning.held_inactive(12, 0)],
+        1,
+        "a dropped tradeskill adds nothing",
+      ),
+      #(
+        [
+          learning.held_active(1, 0),
+          learning.held_active(12, 0),
+          learning.held_inactive(13, 0),
+        ],
+        2,
+        "after a swap the book holds two active tradeskills and one dropped: 2",
+      ),
+    ],
+    fn(row) {
+      let #(book, count, why) = row
+      assert quest_support.progress_of(
+          log: learning_trades(tables:, book:).log,
+          quest_id: 9022,
+        )
+        == [count]
+        as why
+    },
+  )
 }

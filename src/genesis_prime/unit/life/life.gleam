@@ -1,6 +1,6 @@
 //// The player's life on the game connection (genesis_prime/connection/connection): a
 //// creature's fight on the player, its death, its coming back and the leave
-//// for the Holocrypt.
+//// for the Holocrypt or out of a dungeon.
 ////
 //// - **A creature's fight** on the player is a feature of its own
 ////   (genesis_prime/unit/life/player_life), whose module holds the sequence: the
@@ -30,10 +30,11 @@
 ////   0x038C. Wake Here writes the coming back where the body lies. The Holocrypt
 ////   writes the same, then leaves the map and joins again at the Holocrypt place
 ////   (`start_place.holocrypt`, else the place the stay entered at) with no store
-////   ask; the save timer stops at the leave and starts again with the burst:
+////   ask; the save timer stops at the leave and starts again with the burst. Exit
+////   Instance does the same to the dungeon's return place, in another world:
 ////
 ////   ```
-////   0x15a {P, 2, 0} ─▶ the coming back's frames and news; the unit's 0x355 to each viewer
+////   0x15a {P, 2 or 32, 0} ─▶ the coming back's frames and news; the unit's 0x355 to each viewer
 ////                    ─▶ map run: Leave(connection)                       (LeavingMap, JoinAt(place, None, None))
 ////   Left, NotRunning or EndedBeforeAnswer
 ////                    ─▶ the map's watch dropped; map of place's world: Join(connection, character, place)
@@ -59,7 +60,9 @@
 ////                              TellMap(True) ─▶ Tell(map, LifeChanged(P, True))
 ////   0x15a {P, 2, 0} (Holocrypt) ─▶ the coming back's frames and news, GoToHolocrypt: Leave, then
 ////                              the join with `alive` True; no LifeChanged
-////                              in a dungeon, the only choice; in a built one, to its start
+////                              in a built dungeon, to its start
+////   0x15a {P, 32, 0} (Exit Instance) ─▶ as the Holocrypt, GoOutside: the join is at the
+////                              dungeon's return place
 ////   an entry with saved health 0 ─▶ Join(.., alive: False) (`entry_health.saved_dead`); no tell
 ////   ```
 ////
@@ -77,7 +80,9 @@ import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/random
-import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
+import genesis_prime/platform/step/step.{
+  type Now, type TimerId, LogError, LogWarning,
+}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
@@ -103,7 +108,7 @@ import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// A creature's threat, release, strike or `Unlisted` on the player in the world; a strike
@@ -242,26 +247,35 @@ pub fn life_message(
 /// back and combat flag did to the class resource (`resource.life_effects`): the
 /// frames and news as `life_effects` makes them, `BlowTaken` as the cast rule's
 /// `blow_taken`, `CombatLeft` as its `combat_left` and `EndCasts` as its `died`, whose
-/// 0x7fe and the procs' casts go out in their place in the order, and `GoToHolocrypt` as the leave of the map
-/// that the Holocrypt's join follows (`leaving_for_the_holocrypt`), which comes
-/// last.
+/// 0x7fe and the procs' casts go out in their place in the order, and `GoToHolocrypt` or
+/// `GoOutside` as the leave of the map that the join at the destination follows
+/// (`leaving_for`), which comes last.
 fn life_carried(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(player_life.Effect),
 ) -> #(unit_state.State, List(Out)) {
-  let #(entered, written, to_the_holocrypt) =
+  let #(entered, written, destination) =
     carried(entered:, unit_settings:, now:, effects:)
-  case to_the_holocrypt {
-    True -> leaving_for_the_holocrypt(entered:, unit_settings:, before: written)
-    False -> #(entered, written)
+  case destination {
+    Some(destination) ->
+      leaving_for(entered:, unit_settings:, destination:, before: written)
+    None -> #(entered, written)
   }
 }
 
+/// Where a dead player's choice asks its character to move it.
+pub type Destination {
+  /// The Holocrypt of the world the player is in.
+  HolocryptPlace
+  /// The return place of the dungeon the player is in.
+  OutsideTheDungeon
+}
+
 /// What player_life decided, carried out in order, with what it did to the class resource
-/// after it, as `life_carried` carries it, but for the Holocrypt: whether the effects asked
-/// to go there is the last of the three results. The map's `Gone` of a fighter carries the
+/// after it, as `life_carried` carries it, but for the move: where the effects asked
+/// to go, if anywhere, is the last of the three results. The map's `Gone` of a fighter carries the
 /// life's effects this way too, so the combat it ends reaches the cast rule
 /// (`CombatLeft`), as the last release by a creature's own tell does.
 pub fn carried(
@@ -269,10 +283,10 @@ pub fn carried(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   effects effects: List(player_life.Effect),
-) -> #(unit_state.State, List(Out), Bool) {
-  let #(entered, written, to_the_holocrypt) =
-    list.fold(effects, #(entered, [], False), fn(so_far, effect) {
-      let #(entered, written, to_the_holocrypt) = so_far
+) -> #(unit_state.State, List(Out), Option(Destination)) {
+  let #(entered, written, destination) =
+    list.fold(effects, #(entered, [], None), fn(so_far, effect) {
+      let #(entered, written, destination) = so_far
       case effect {
         player_life.EndCasts -> {
           let #(entered, more) =
@@ -297,11 +311,7 @@ pub fn carried(
               now:,
               taken: player_control.died(state: entered.controls),
             )
-          #(
-            entered,
-            list.flatten([written, more, held, dropped]),
-            to_the_holocrypt,
-          )
+          #(entered, list.flatten([written, more, held, dropped]), destination)
         }
         player_life.CombatLeft -> {
           let #(entered, more) =
@@ -318,12 +328,12 @@ pub fn carried(
                 now:,
               ),
             )
-          #(entered, list.append(written, more), to_the_holocrypt)
+          #(entered, list.append(written, more), destination)
         }
         player_life.BlowTaken(striker:, took:) -> {
           let #(entered, more) =
             blow_carried(entered:, unit_settings:, now:, striker:, took:)
-          #(entered, list.append(written, more), to_the_holocrypt)
+          #(entered, list.append(written, more), destination)
         }
         player_life.StatesLanded(cast_id:, states:) -> {
           let #(entered, more) =
@@ -336,9 +346,10 @@ pub fn carried(
                 landed: states,
               ),
             )
-          #(entered, list.append(written, more), to_the_holocrypt)
+          #(entered, list.append(written, more), destination)
         }
-        player_life.GoToHolocrypt -> #(entered, written, True)
+        player_life.GoToHolocrypt -> #(entered, written, Some(HolocryptPlace))
+        player_life.GoOutside -> #(entered, written, Some(OutsideTheDungeon))
         player_life.TellMap(alive:) -> #(
           entered,
           list.flatten([
@@ -351,7 +362,7 @@ pub fn carried(
             ],
             died_told(entered:, unit_settings:, now:, alive:),
           ]),
-          to_the_holocrypt,
+          destination,
         )
         player_life.ToClient(..)
         | player_life.ToViewers(..)
@@ -366,7 +377,7 @@ pub fn carried(
               effect,
             ]),
           ),
-          to_the_holocrypt,
+          destination,
         )
       }
     })
@@ -387,7 +398,7 @@ pub fn carried(
   #(
     entered,
     list.flatten([written, resource_written, sprint_written, fired]),
-    to_the_holocrypt,
+    destination,
   )
 }
 
@@ -525,34 +536,44 @@ fn blow_without_facts(
   ])
 }
 
-/// The Holocrypt's first step: the place is the dungeon's start in a built dungeon (a
-/// marked guess), else the start of the player's race and faction in its world
-/// (`start_place.holocrypt`), or, when its world holds none, the place the player
-/// entered this stay at (the server's choice, `death.server_choices`); after the outs
-/// `before`, the unit asks the character to move to it (`MapChange`), which leaves the unit's viewers, chat groups, casts and strikes and asks
-/// the map to take the player out, with the Holocrypt's join to follow in place of character
-/// select. The place is saved by the next stay's timer.
-fn leaving_for_the_holocrypt(
+/// The first step of a move a dead player chose. The Holocrypt's place is the dungeon's
+/// start in a built dungeon (a marked guess), else the start of the player's race and
+/// faction in its world (`start_place.holocrypt`), or, when its world holds none, the
+/// place the player entered this stay at (the server's choice, `death.server_choices`).
+/// The place outside is the built dungeon's return place. After the outs `before`, the
+/// unit asks the character to move there (`MapChange`), which leaves the unit's viewers,
+/// chat groups, casts and strikes and asks the map to take the player out, with the join
+/// to follow in place of character select. The place is saved by the next stay's timer.
+fn leaving_for(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
+  destination destination: Destination,
   before before: List(Out),
 ) -> #(unit_state.State, List(Out)) {
   let world_id = start_place.world_id(movement.place(entered.movement))
-  let place =
-    dungeon.by_world(world_id:)
-    |> result.try(dungeon.start(tables: unit_settings.tables, dungeon: _))
-    |> result.lazy_or(fn() {
-      start_place.holocrypt(
+  let built = dungeon.by_world(world_id:)
+  let place = case destination {
+    HolocryptPlace ->
+      built
+      |> result.try(dungeon.start(tables: unit_settings.tables, dungeon: _))
+      |> result.lazy_or(fn() {
+        start_place.holocrypt(
+          tables: unit_settings.tables,
+          faction_id: entered.identity.faction_id,
+          race_id: entered.identity.race_id,
+          world_id:,
+        )
+      })
+      |> result.unwrap(entered.entered_at)
+      |> Ok
+    OutsideTheDungeon ->
+      result.try(built, dungeon.return_place(
         tables: unit_settings.tables,
-        faction_id: entered.identity.faction_id,
-        race_id: entered.identity.race_id,
-        world_id:,
-      )
-    })
-    |> result.unwrap(entered.entered_at)
-  #(
-    entered,
-    list.append(before, [
+        dungeon: _,
+      ))
+  }
+  let moved = case place {
+    Ok(place) ->
       out.ToCharacter(message: character_message.MapChange(
         from: entered.address,
         move: character_message.Move(
@@ -561,9 +582,18 @@ fn leaving_for_the_holocrypt(
           told: None,
           kind: character_message.Ordered,
         ),
-      )),
-    ]),
-  )
+      ))
+    // Not reached by a 0x15a: Exit Instance is offered only in a built dungeon, whose
+    // return row the load requires.
+    Error(Nil) ->
+      out.Log(
+        level: LogError,
+        text: "World "
+          <> int.to_string(world_id)
+          <> " has no return place: the player is not moved",
+      )
+  }
+  #(entered, list.append(before, [moved]))
 }
 
 /// A state's timer fired: the state a creature's strike holds on the player ends, with its

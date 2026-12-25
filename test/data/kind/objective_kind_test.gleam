@@ -9,19 +9,20 @@
 //// - The checklist types 10, 13, 14, 18 and, by their PathSoldierActivate row's
 ////   mode, 27 and 28: `0x1405517a0`.
 //// - The types the client's QuestObjective table uses, counted from the extracted
-////   table: 40 types, 26 of them with a variant.
+////   table: 40 types, 27 of them with a variant.
 
 import genesis_prime/data/kind/objective_kind.{
   type Kind, CastSpell, ChecklistActivate, ChecklistTalk, ChecklistUse,
   CollectItem, CollectVirtualItem, CraftItem, FinishQuest, GroupOf,
-  KillByCluster, KillByDifficulty, KillCreature, KillGroup, ObtainSchematic,
-  OneCreature, Placeholder, ReachPlace, Scripted, ServerChecklist,
-  ServerGroupChecklist, TalkTo, Unconditional, UnitOfSoldier, UnitsOfGroup,
-  Unread, UseCreature, UseGroup, VisitZone,
+  KillByCluster, KillByDifficulty, KillCreature, KillGroup, LearnTradeskills,
+  ObtainSchematic, OneCreature, Placeholder, ReachPlace, Scripted,
+  ServerChecklist, ServerGroupChecklist, TalkTo, Unconditional, UnitOfSoldier,
+  UnitsOfGroup, Unread, UseCreature, UseGroup, VisitZone,
 }
 import genesis_prime/data/table/id.{
   Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
-  Spell4Id, TargetGroupId, TradeskillSchematic2Id, VirtualItemId, WorldZoneId,
+  QuestObjectiveId, Spell4Id, TargetGroupId, TradeskillSchematic2Id,
+  VirtualItemId, WorldZoneId,
 }
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/quest_objective
@@ -195,8 +196,8 @@ pub fn objective_kind_checklist_kinds_are_10_13_14_18_and_the_path_soldier_pair_
 }
 
 /// The types of the client's QuestObjective table no rule reads (the table holds 40
-/// types; the other 26 have a variant).
-const unread_types = [9, 19, 20, 21, 25, 29, 37, 39, 40, 41, 42, 44, 47, 48]
+/// types; the other 27 have a variant).
+const unread_types = [9, 19, 20, 21, 25, 29, 39, 40, 41, 42, 44, 47, 48]
 
 pub fn objective_kind_has_a_variant_for_every_type_the_real_tables_use_that_the_code_reads_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -405,4 +406,23 @@ pub fn type_38_rows_decode_test() -> Nil {
     assert !objective.checklist
       as { "0x1405517a0: row " <> int.to_string(row.id) <> " is no checklist" }
   })
+}
+
+pub fn a_type_37_objective_is_read_as_learning_tradeskills_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // QuestObjective.type.37: the four rows of the quests "Learning Your Trades" (9019, 9022,
+  // 9023, 9024), each with data 0 and count 2.
+  list.each([16_213, 16_221, 16_222, 16_223], fn(id) {
+    let assert Ok(row) = quest_objective.get(tables:, id: QuestObjectiveId(id))
+      as "the fixture holds the row"
+    assert objective_kind.of_row(row) == LearnTradeskills
+      as {
+        "QuestObjective row "
+        <> int.to_string(id)
+        <> " of type 37 is read as learning tradeskills, not left unread"
+      }
+  })
+  assert objective_kind.is_counted(37)
+    as "the server advances a type 37 objective, so the coverage measure counts it"
 }

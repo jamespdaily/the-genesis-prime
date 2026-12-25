@@ -24,10 +24,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session_state  # noqa: E402
 
-PROJECT = "2"
+PROJECT = 2
 OWNER = "jamespdaily"
+REPOSITORY = "the-genesis-prime"
 WITHOUT_COMMENT = timedelta(hours=24)
-# The board's item list took 11.7 s at 545 items (2026-11-27), past the session start's 10 s cap.
 CAP_SECONDS = 60
 
 
@@ -51,28 +51,53 @@ def merged_since(since):
     return [(row["number"], row["title"]) for row in sorted(fresh, key=lambda row: row["mergedAt"])]
 
 
-def board_items(milestone_title, parent):
-    """The milestone's board issues other than the parent, as (number, title, status)."""
-    items = gh_json("project", "item-list", PROJECT, "--owner", OWNER, "--format", "json", "--limit", "1000")["items"]
+# One page of a milestone's open issues with their card and blockers, 2 of the 5,000 points GitHub
+# gives an hour. `gh project item-list` would read every card of the board: about 1,000 points a run.
+# 50 is the most blockers GitHub lets an issue have.
+ISSUES_QUERY = """
+query($owner: String!, $repo: String!, $milestone: String!, $endCursor: String) {
+  repository(owner: $owner, name: $repo) {
+    issues(states: OPEN, first: 100, after: $endCursor, filterBy: {milestoneNumber: $milestone}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number
+        title
+        blockedBy(first: 50) { nodes { number state } }
+        projectItems(first: 5) {
+          nodes {
+            project { number }
+            status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def open_issues(milestone_number):
+    """The milestone's open issues, as GitHub's nodes with number, title, blockers and cards."""
+    pages = gh_json(
+        "api", "graphql", "--paginate", "--slurp", "-f", f"query={ISSUES_QUERY}",
+        "-F", f"owner={OWNER}", "-F", f"repo={REPOSITORY}", "-f", f"milestone={milestone_number}",
+    )
+    return [node for page in pages for node in page["data"]["repository"]["issues"]["nodes"]]
+
+
+def board_items(nodes, parent):
+    """The issues on the board other than the parent, as (number, title, status)."""
     return [
-        (item["content"]["number"], item["title"], item.get("status", ""))
-        for item in items
-        if (item.get("milestone") or {}).get("title") == milestone_title
-        and item["content"].get("type") == "Issue"
-        and item["content"]["number"] != parent
+        (node["number"], node["title"], (card["status"] or {}).get("name", ""))
+        for node in nodes
+        for card in node["projectItems"]["nodes"]
+        if card["project"]["number"] == PROJECT and node["number"] != parent
     ]
 
 
-def open_issue_numbers(milestone_title):
-    """The numbers of the milestone's open issues."""
-    rows = gh_json("issue", "list", "--milestone", milestone_title, "--state", "open", "--limit", "500", "--json", "number")
-    return {row["number"] for row in rows}
-
-
-def open_blockers(number):
+def open_blockers(node):
     """The numbers of an issue's open blockers."""
-    data = gh_json("issue", "view", str(number), "--json", "blockedBy")
-    return [node["number"] for node in data["blockedBy"]["nodes"] if node["state"] == "OPEN"]
+    return [blocker["number"] for blocker in node["blockedBy"]["nodes"] if blocker["state"] == "OPEN"]
 
 
 def pushed_branches(cutoff, with_pull_request):
@@ -149,19 +174,17 @@ def draft(parent):
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         merged_job = pool.submit(merged_since, since)
-        open_numbers_job = pool.submit(open_issue_numbers, milestone_title)
+        issues_job = pool.submit(open_issues, parent_data["milestone"]["number"])
         pulls = session_state.open_pull_requests()
         pushed_job = pool.submit(
             pushed_branches, min(since, now - WITHOUT_COMMENT), {branch for _, _, branch, _ in pulls}
         )
-        items = board_items(milestone_title, parent)
-        open_numbers = open_numbers_job.result()
-        open_items = [item for item in items if item[0] in open_numbers]
-        todo = [item[0] for item in open_items if item[2] == "To do"]
-        found = dict(zip(todo, pool.map(open_blockers, todo)))
+        nodes = issues_job.result()
         merged = merged_job.result()
         pushed = pushed_job.result()
 
+    open_items = board_items(nodes, parent)
+    found = {node["number"]: open_blockers(node) for node in nodes}
     pull_lines = [f"- #{number} {title} [{state}]" for number, title, _, state in pulls] or ["- none"]
     lines = [f"**Where it stands ({now.strftime('%Y-%m-%d')}, {milestone_title})**"]
     lines.append(f"- Merged {window}:")
