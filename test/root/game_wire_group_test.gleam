@@ -260,7 +260,7 @@ fn next_news(
 
 // Whole server: a unit of one map and then another, both connections and the groups service must agree on the order of the reports and the news, over two real connections
 pub fn a_member_who_changes_map_shows_the_new_place_to_the_others_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let #(started, _, #(first, first_have, _), #(second, second_have, _)) =
     two_in_a_group_on(

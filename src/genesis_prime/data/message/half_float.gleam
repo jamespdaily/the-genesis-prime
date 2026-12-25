@@ -76,24 +76,25 @@ pub fn to_bits(value value: Float) -> Result(Int, Nil) {
     when: float.absolute_value(value) >. 65_504.0,
     return: Error(Nil),
   )
+  Ok(written(value:))
+}
+
+/// The runtime's 16 bits of a number within the half float's range.
+fn written(value value: Float) -> Int {
   let assert <<bits:size(16)>> = <<value:float-size(16)>>
     as "a number within 65504 fits a half float"
-  Ok(bits)
+  bits
 }
 
 /// The 16 bits the client's converter reads as the number nearest `value`, the inverse of
 /// `client_value` (0x1401c9770). A number beyond the largest it reads, 131008.0, takes that
 /// one's bits.
 pub fn client_bits(value value: Float) -> Int {
-  case to_bits(value:) {
+  let held = float.clamp(value, min: -131_008.0, max: 131_008.0)
+  case to_bits(value: held) {
     Ok(bits) -> bits
     // Above `to_bits`' range the client reads exponent 31 as one more doubling: the bits of
     // half the number, one exponent up.
-    Error(Nil) -> {
-      let held = float.clamp(value, min: -131_008.0, max: 131_008.0)
-      let assert Ok(halved) = to_bits(value: held /. 2.0)
-        as "half of the client's largest number fits a half float"
-      halved + 0x400
-    }
+    Error(Nil) -> written(value: held /. 2.0) + 0x400
   }
 }

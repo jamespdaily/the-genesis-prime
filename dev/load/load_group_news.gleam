@@ -73,7 +73,8 @@ const between_sends_ms = 100
 pub fn main() -> Nil {
   let members = case argv.load().arguments {
     [given] -> {
-      let assert Ok(members) = int.parse(given) as "the argument is a count"
+      let members =
+        load_wait_lock.expect(int.parse(given), "the argument is a count")
       members / group_size * group_size
     }
     _ -> default_members
