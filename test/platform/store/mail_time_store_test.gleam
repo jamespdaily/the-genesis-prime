@@ -3,8 +3,8 @@
 //// - The store's contract in the doc comments of `MailRequest` and `MailAnswer`
 ////   (`genesis_prime/platform/store/store`).
 //// - The server's rules: a mail runs out 30 days after it is made and one with goods then goes
-////   home to its sender; a paid mail, a payment and a returned mail never run out (a marked
-////   guess); a character holds 200 mails (bezgelor's value), which returns and payments pass.
+////   home to its sender; a paid mail, a payment and a returned mail never run out (Jim's
+////   decision of 2026-12-25); a character holds 200 mails (bezgelor's value), which returns and payments pass.
 
 import genesis_prime/platform/store/store
 import gleam/erlang/process
