@@ -91,6 +91,7 @@ fn visit(
       unix_ms: 0,
       scripts: rule.no_rows(),
       materials: [],
+      tradeskills: [],
     )
   Visit(
     done: quest_view.objective_done(

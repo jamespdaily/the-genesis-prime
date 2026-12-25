@@ -94,6 +94,7 @@ import link/dropped_support.{type Recorded, Recorded}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/connection_rule_support as support
+import support/facts_support
 import support/game_connection_support as connection_support
 import tools/owned_test
 
@@ -897,7 +898,14 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
       character_ask.Summoning(creature2_id: Creature2Id(1), level: None),
       "a summon",
     ),
-    #(character_ask.Tradeskilling(changes: [], seq: 0), "a tradeskill save"),
+    #(
+      character_ask.Tradeskilling(
+        changes: [],
+        facts: facts_support.none(),
+        seq: 0,
+      ),
+      "a tradeskill save",
+    ),
     #(character_ask.SavingAchievements(changes: []), "an achievement save"),
   ]
   list.each(end_saves, fn(row) {
