@@ -187,17 +187,26 @@ fn guilded(
       ..held,
       unit: UnitCreatePlayer(..held.unit, guild_name:, guild_type:, guild_ids:),
     )
-  seen_by_others(
-    state:,
-    written:,
-    frames: connection_frames.unit_guild_frames(
+  let frames =
+    connection_frames.unit_guild_frames(
       unit_id: held.unit_id,
       guild_name:,
       guild_type:,
       guild_ids:,
-    ),
-    news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
-    also: [],
+    )
+  Copied(
+    state:,
+    outs: list.flatten([
+      written,
+      list.map(frames, out.Write),
+      [
+        unit_tell.broadcast(
+          entered: state,
+          news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
+        ),
+      ],
+    ]),
+    standing: False,
   )
 }
 

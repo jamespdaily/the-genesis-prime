@@ -1276,8 +1276,7 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
   // A new unit shows no guild until it is told.
   case guild.nameplate(state.guild) {
     Some(shown) -> {
-      let #(state, out) =
-        unit_shown(state:, change: GuildChanged(nameplate: Some(shown)))
+      let #(state, out) = guild_shown(state:, nameplate: Some(shown))
       #(state, list.append(released, [out]))
     }
     None -> #(state, released)
@@ -3364,8 +3363,8 @@ fn group_decided(
           AsFrame(frame: chat.party_frame(chat: state.chat, news:)),
         )
         group.CopiesToUnit(group_id:) -> {
-          let #(state, out) =
-            unit_shown(state:, change: GroupChanged(group_id:))
+          let #(state, out, _) =
+            copy_sent(state:, change: GroupChanged(group_id:), before: [])
           #(state, AsCarried(out))
         }
       }
@@ -3389,10 +3388,13 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
   )
 }
 
-/// The unit is copied what others see of its player (the guild of its nameplate, its group),
-/// with no intent of the client's behind it, so nothing waits for it.
-fn unit_shown(state state: State, change change: copy.Change) -> #(State, Out) {
-  let #(state, out, _) = copy_sent(state:, change:, before: [])
+/// The unit is copied the guild its nameplate shows.
+fn guild_shown(
+  state state: State,
+  nameplate nameplate: Option(copy.Nameplate),
+) -> #(State, Out) {
+  let #(state, out, _) =
+    copy_sent(state:, change: GuildChanged(nameplate:), before: [])
   #(state, out)
 }
 
@@ -3421,8 +3423,7 @@ fn guild_parts(
         guild.Send(frame:) -> #(state, AsFrame(frame:))
         guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
         guild.Shows(guild: shown) -> {
-          let #(state, out) =
-            unit_shown(state:, change: GuildChanged(nameplate: shown))
+          let #(state, out) = guild_shown(state:, nameplate: shown)
           #(state, AsCarried(out))
         }
       }
