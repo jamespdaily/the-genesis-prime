@@ -17,8 +17,8 @@ import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/id.{GameFormulaId, GuildStandardPartId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/store/store
 import genesis_prime/data/text_rule
+import genesis_prime/platform/store/store
 import gleam/bool
 import gleam/list
 import gleam/result

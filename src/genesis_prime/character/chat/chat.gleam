@@ -72,6 +72,7 @@ import genesis_prime/data/message/whisper_failed.{WhisperFailed}
 import genesis_prime/data/table/chat_channel.{type ChatChannel} as chat_channel_table
 import genesis_prime/data/table/id.{ChatChannelId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/text_rule
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -86,7 +87,6 @@ import genesis_prime/shared/chat/chat_tell.{
 }
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/top_zone.{type TopZones}
-import genesis_prime/data/text_rule
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

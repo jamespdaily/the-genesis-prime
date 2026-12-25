@@ -7,10 +7,10 @@
 //// rank number is a higher rank.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/text_rule
 import genesis_prime/platform/store/store.{
   type CharacterId, type GuildChange, type GuildId,
 }
-import genesis_prime/data/text_rule
 import gleam/bool
 import gleam/int
 import gleam/list

@@ -12,9 +12,9 @@
 ////   tables of migration 0106. The ranks 0, 1 and 9 are the server's guess.
 
 import genesis_prime/data/message/guild_result
+import genesis_prime/data/text_rule
 import genesis_prime/platform/store/store.{type CharacterId, ForGuilds}
 import genesis_prime/platform/store/worker
-import genesis_prime/data/text_rule
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
