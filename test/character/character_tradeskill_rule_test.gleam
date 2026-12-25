@@ -637,6 +637,7 @@ pub fn the_unit_learns_the_tradeskill_tiers_its_character_holds_test() -> Nil {
       tables: rules.tables,
       character:,
       unset: [],
+      quests: [],
       tradeskills: [learning.held_active(13, 1200)],
     )
   let assert world_entry.Join(state: joining, ..) = loaded
@@ -731,9 +732,9 @@ fn quest_news(frames frames: List(Frame)) -> List(Told) {
   list.map(frames, fn(frame) {
     case frame.message_id {
       0x0860 -> {
-        let assert Ok(update) = tradeskill_update.decode(frame.body)
-          as "a 0x0860 the codec reads"
-        Entry(update.entry.tradeskill_id, update.entry.active)
+        let assert [#(tradeskill_id, _, active)] = told(frames: [frame])
+          as "one frame, one entry"
+        Entry(tradeskill_id, active)
       }
       0x0361 -> {
         let assert Ok(progress) = quest_objective_progress.decode(frame.body)

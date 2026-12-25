@@ -479,9 +479,10 @@ pub fn login_sets_the_learn_tradeskills_progress_from_the_stored_book_test() -> 
   // Quest 9022's objective 16221 (type 37, count 2) is saved with no progress; the store
   // holds one tradeskill (row 1), learned since the save or before the accept was counted.
   let #(_, loaded) =
-    world_entry_support.loaded_with_quests_and_tradeskills(
+    world_entry_support.loaded_with_tradeskills(
       tables:,
       character:,
+      unset: [],
       quests: [quest_support.accepted(quest_id: 9022, progress: [0])],
       tradeskills: [
         HeldTradeskill(tradeskill_id: 1, experience: 0, active: True),

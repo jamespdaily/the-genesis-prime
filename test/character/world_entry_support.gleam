@@ -420,12 +420,13 @@ pub fn loaded_with_schematics(
 }
 
 /// What the store's answer to a play of the character leads to when the store holds these
-/// tradeskills for it and the items `unset` with no charges recorded (the charges path, which
+/// quest rows and tradeskills for it and the items `unset` with no charges recorded (the charges path, which
 /// asks the store to fill them first).
 pub fn loaded_with_tradeskills(
   tables tables: table_store.Tables,
   character character: Character,
   unset unset: List(UnsetItem),
+  quests quests: List(QuestRow),
   tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_with_unset_schematics_and_tradeskills(
@@ -433,7 +434,7 @@ pub fn loaded_with_tradeskills(
     character:,
     held: novice_items(character:),
     unset:,
-    quests: [],
+    quests:,
     schematics: [],
     tradeskills:,
     achievements: [],
@@ -461,29 +462,6 @@ pub fn loaded_with_unset_and_schematics(
     quests: [],
     schematics:,
     tradeskills: [],
-    achievements: [],
-    titles: [],
-    materials: [],
-    friendships: [],
-  )
-}
-
-/// What the store's answer to a play of the character leads to when the store holds these
-/// quest rows and tradeskills for it, with its Novice items.
-pub fn loaded_with_quests_and_tradeskills(
-  tables tables: table_store.Tables,
-  character character: Character,
-  quests quests: List(QuestRow),
-  tradeskills tradeskills: List(store.HeldTradeskill),
-) -> #(world_entry.State, world_entry.Loaded) {
-  loaded_with_unset_schematics_and_tradeskills(
-    tables:,
-    character:,
-    held: novice_items(character:),
-    unset: [],
-    quests:,
-    schematics: [],
-    tradeskills:,
     achievements: [],
     titles: [],
     materials: [],

@@ -976,9 +976,9 @@ pub fn settle_on(
 /// (`held_item`),
 /// and a type 17 objective to done while its zone is among `zones` (or at once when its
 /// count is 0). A type 37 objective (learn tradeskills) is set, the same way, to the number
-/// of tradeskills of `tradeskills` that a trainer teaches (`tradeskill_book.trainable_count`). A count that falls
-/// takes the done bit away, and an Achieved quest with an objective not done is Accepted
-/// again. A held count is set whether or not its objective is reachable; a visit counts
+/// of tradeskills of `tradeskills` that a trainer teaches
+/// (`tradeskill_book.trainable_count`). A count that falls takes the done bit away, and an
+/// Achieved quest with an objective not done is Accepted again. A held count is set whether or not its objective is reachable; a visit counts
 /// only once it is open (`0x140553790`), so a visit that an earlier count opens counts
 /// in the same pass. A quest at a time in id order, its progress messages in objective
 /// order for each objective that changed, then one state message when the quest's state
