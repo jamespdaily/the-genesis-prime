@@ -53,6 +53,7 @@ def merged_since(since):
 
 # One page of a milestone's open issues with their card and blockers, 2 of the 5,000 points GitHub
 # gives an hour. `gh project item-list` would read every card of the board: about 1,000 points a run.
+# 50 is the most blockers GitHub lets an issue have.
 ISSUES_QUERY = """
 query($owner: String!, $repo: String!, $milestone: String!, $endCursor: String) {
   repository(owner: $owner, name: $repo) {
@@ -61,7 +62,7 @@ query($owner: String!, $repo: String!, $milestone: String!, $endCursor: String) 
       nodes {
         number
         title
-        blockedBy(first: 20) { nodes { number state } }
+        blockedBy(first: 50) { nodes { number state } }
         projectItems(first: 5) {
           nodes {
             project { number }
