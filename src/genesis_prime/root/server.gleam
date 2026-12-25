@@ -1274,6 +1274,7 @@ pub fn channels(
     ),
   ))
   |> supervisor.supervised
+  |> supervision.restart(supervision.Temporary)
 }
 
 /// The who list's subtree: the table's actor, then the index, under a `rest_for_one` supervisor of

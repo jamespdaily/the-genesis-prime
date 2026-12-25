@@ -31,7 +31,7 @@ pub fn encode(
   message: ChatChannelJoinRequest,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("channel_type", message.channel_type, 13)
+  |> bit_stream.write_unsigned("channel_type", message.channel_type, 14)
   |> bit_stream.write_wide_text("name", message.name)
   |> bit_stream.write_wide_text("password", message.password)
   |> bit_stream.write_unsigned("command_number", message.command_number, 32)
@@ -41,7 +41,7 @@ pub fn encode(
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(ChatChannelJoinRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(channel_type, reader) <- result.try(bit_stream.read_unsigned(reader, 13))
+  use #(channel_type, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(name, reader) <- result.try(bit_stream.read_wide_text(reader))
   use #(password, reader) <- result.try(bit_stream.read_wide_text(reader))
   use #(command_number, reader) <- result.try(bit_stream.read_unsigned(

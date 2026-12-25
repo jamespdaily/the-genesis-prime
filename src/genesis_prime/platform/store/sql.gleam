@@ -3383,7 +3383,7 @@ numbered as (
   select coalesce(
     (
       select $5::bigint
-      where false and $5::bigint between 1 and 99
+      where $5::bigint between 1 and 99
         and not exists (
           select 1 from character_chat_member where character_id = $1 and slot = $5::bigint
         )
@@ -3810,7 +3810,7 @@ with first_joined as (
   from character_chat_member
   where channel_id = $1
   order by joined_at, character_id
-  limit $3 * 1000
+  limit $3
 )
 select
   member.character_id,
@@ -5429,7 +5429,7 @@ select
   member.is_owner,
   member.is_moderator,
   member.is_muted,
-  (row_number() over (partition by member.character_id order by member.joined_at, member.channel_id))::int as slot
+  member.slot::int as slot
 from character_chat_member as member
 join character_chat_channel as channel on channel.channel_id = member.channel_id
 where member.character_id = any($1::bigint[])

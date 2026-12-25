@@ -8,7 +8,7 @@ from (
   select
     channel_id,
     character_id,
-    row_number() over (partition by character_id order by channel_id desc) as slot
+    row_number() over (partition by character_id order by joined_at, channel_id) as slot
   from "character".character_chat_member
 ) as numbered
 where numbered.channel_id = member.channel_id

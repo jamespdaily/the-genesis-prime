@@ -215,9 +215,23 @@ pub fn step(
   state state: State,
   input input: ServiceInput(Message, store.Answer),
 ) -> Stepped {
+  let now = input.now
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
-    _ -> #(state, Effects([]))
+    step.OwnEvent(step.Started) -> done(state, [])
+    step.OwnEvent(step.Told(message: FromCharacter(entry:, command:))) ->
+      told(state:, entry:, command:, now:)
+    step.OwnEvent(step.ServiceTimerFired(timer:)) ->
+      timer_fired(state:, timer:, now:)
+    step.OwnEvent(step.ServiceAnswered(ask:, outcome:)) ->
+      answered(state:, ask:, outcome:, now:)
+    step.WatchEnded(watch:, ..) -> done(watch_ended(state:, watch:), [])
+    step.OwnEvent(step.Asked(..)) ->
+      panic as "the channels service takes tells only; nothing asks it"
+    step.OwnEvent(step.CreatureNotStarted(..))
+    | step.OwnEvent(step.UnitNotStarted(..))
+    | step.OwnEvent(step.UnitStarted(..)) ->
+      panic as "the channels service starts no creature and no unit"
   }
 }
 

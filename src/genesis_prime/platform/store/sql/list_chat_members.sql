@@ -7,7 +7,7 @@ with first_joined as (
   from character_chat_member
   where channel_id = $1
   order by joined_at, character_id
-  limit $3 * 1000
+  limit $3
 )
 select
   member.character_id,

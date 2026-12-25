@@ -192,8 +192,17 @@ pub fn left(
   state state: State,
   player player: Player,
 ) -> #(State, List(Effect)) {
-  let _ = player
-  #(state, [])
+  let service = case state.service {
+    Up(..) -> [
+      tell(state, player, channels_rule.Absent),
+      Shell(Unwatch(watch: service_watch)),
+    ]
+    Down -> [Shell(CancelsRetry)]
+    Unwatched -> []
+  }
+  let groups =
+    list.map(state.held, fn(channel) { Shell(LeaveGroup(channel.channel_id)) })
+  #(starting(entry: state.entry), list.append(service, groups))
 }
 
 /// The client asked to join or leave a channel, or for its members.
@@ -203,8 +212,45 @@ pub fn asked(
   request request: channel_rule.Request,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let _ = #(player, request, now_ms)
-  #(state, [])
+  let wait = case request {
+    channel_rule.Join(name:, ..) -> JoinWait(name)
+    channel_rule.Leave(..) -> LeaveWait
+    channel_rule.ListMembers(..) -> ListWait
+  }
+  let taken = case state.service {
+    Up(again: False) ->
+      case dict.size(state.pending) >= request_burst {
+        True -> Error(Nil)
+        False ->
+          spent(
+            state.requests,
+            burst: request_burst,
+            per_second: requests_a_second,
+            now_ms:,
+          )
+      }
+    Up(again: True) | Down | Unwatched -> Error(Nil)
+  }
+  case taken {
+    Ok(requests) -> {
+      let number = state.next_request + 1
+      let state =
+        State(
+          ..state,
+          next_request: number,
+          requests: Some(requests),
+          pending: dict.insert(state.pending, number, wait),
+        )
+      #(state, [
+        tell(
+          state,
+          player,
+          channels_rule.Request(number:, request:, sent_ms: now_ms),
+        ),
+      ])
+    }
+    Error(Nil) -> #(state, [not_now(wait)])
+  }
 }
 
 /// One taken from what is left of a limit, which starts full.
@@ -257,8 +303,31 @@ pub fn delivered(
   player player: Player,
   addressed addressed: Addressed,
 ) -> #(State, List(Effect)) {
-  let _ = #(player, addressed)
-  #(state, [])
+  case addressed {
+    channels_rule.ToEntry(entry: named, delivery:) ->
+      case state.service, named == entry(state, player) {
+        Up(..), True ->
+          deliver(State(..state, service: Up(again: False)), delivery)
+        _, _ -> #(state, [])
+      }
+    channels_rule.ToMembers(channel_id:, actor:, acted_on:, action:) ->
+      case held(state, channel_id) {
+        Ok(_) -> #(state, [
+          sent(
+            chat_channel_action_taken.message_id,
+            ChatChannelActionTaken(
+              channel_type: channel_rule.custom_channel_type,
+              channel_id:,
+              actor_name: actor,
+              acted_on_name: acted_on,
+              action: chat_channel_action.from_value(action),
+            ),
+            chat_channel_action_taken.encode,
+          ),
+        ])
+        Error(Nil) -> #(state, [])
+      }
+  }
 }
 
 fn deliver(
@@ -468,7 +537,13 @@ fn flags_frame(channel_id: Int, flags: Int) -> Frame {
 /// The client loaded its world: at its first load since it entered from character select, it is
 /// given the channels held, which a map change keeps.
 pub fn terrain_ready(state state: State) -> #(State, List(Effect)) {
-  #(state, [])
+  case state.ready {
+    True -> #(state, [])
+    False -> #(
+      State(..state, ready: True),
+      list.map(state.held, fn(channel) { Send(joined_frame(channel)) }),
+    )
+  }
 }
 
 /// Whether the character may say a line on the custom channel `channel_id` now: it holds the
@@ -478,14 +553,29 @@ pub fn may_say(
   channel_id channel_id: Int,
   now_ms now_ms: Int,
 ) -> #(State, Result(Nil, ChatChannelResult)) {
-  let _ = #(channel_id, now_ms)
-  #(state, Ok(Nil))
+  case held(state, channel_id) {
+    Error(Nil) -> #(state, Error(DoesntExist))
+    Ok(channel) ->
+      case int.bitwise_and(channel.flags, flags_muted) {
+        0 ->
+          spent(
+            state.lines,
+            burst: line_burst,
+            per_second: lines_a_second,
+            now_ms:,
+          )
+          |> result.map(fn(lines) {
+            #(State(..state, lines: Some(lines)), Ok(Nil))
+          })
+          |> result.unwrap(#(state, Error(Throttled)))
+        _ -> #(state, Error(Muted))
+      }
+  }
 }
 
 /// Whether the character's client is shown a line told on the custom channel `channel_id`.
 pub fn hears(state state: State, channel_id channel_id: Int) -> Bool {
-  let _ = #(state, channel_id)
-  False
+  result.is_ok(held(state, channel_id))
 }
 
 /// A watch ended; `Error(Nil)` when it is not the feature's.
@@ -495,8 +585,38 @@ pub fn watch_ended(
   watch watch: WatchId,
   end end: EndKind,
 ) -> Result(#(State, List(Effect)), Nil) {
-  let _ = #(state, player, watch, end)
-  Error(Nil)
+  case state.service, watch == service_watch {
+    Up(again:), True ->
+      case end {
+        step.Stopped -> Ok(#(state, []))
+        step.Crashed -> {
+          let joins =
+            dict.values(state.pending)
+            |> list.filter_map(fn(wait) {
+              case wait {
+                JoinWait(name:) -> Ok(name)
+                LeaveWait | ListWait -> Error(Nil)
+              }
+            })
+          let state =
+            State(
+              ..state,
+              pending: dict.new(),
+              undecided: list.append(state.undecided, joins),
+            )
+          case again {
+            False -> Ok(watching(state:, player:, again: True))
+            True ->
+              Ok(
+                #(State(..state, service: Down), [
+                  Shell(StartsRetry(after_ms: retry_ms)),
+                ]),
+              )
+          }
+        }
+      }
+    Up(..), False | Down, _ | Unwatched, _ -> Error(Nil)
+  }
 }
 
 /// The retry timer fired.

@@ -23,7 +23,7 @@ pub type ChatChannelFlags {
 /// written.
 pub fn encode(message: ChatChannelFlags) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("channel_type", message.channel_type, 13)
+  |> bit_stream.write_unsigned("channel_type", message.channel_type, 14)
   |> bit_stream.write_unsigned("channel_id", message.channel_id, 64)
   |> bit_stream.write_unsigned("flags", message.flags, 32)
   |> bit_stream.finish
@@ -32,7 +32,7 @@ pub fn encode(message: ChatChannelFlags) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(ChatChannelFlags, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(channel_type, reader) <- result.try(bit_stream.read_unsigned(reader, 13))
+  use #(channel_type, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(channel_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(flags, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))

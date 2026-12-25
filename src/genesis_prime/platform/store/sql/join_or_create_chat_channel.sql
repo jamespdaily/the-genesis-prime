@@ -61,7 +61,7 @@ numbered as (
   select coalesce(
     (
       select $5::bigint
-      where false and $5::bigint between 1 and 99
+      where $5::bigint between 1 and 99
         and not exists (
           select 1 from character_chat_member where character_id = $1 and slot = $5::bigint
         )

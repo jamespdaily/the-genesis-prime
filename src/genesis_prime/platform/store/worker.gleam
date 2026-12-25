@@ -2262,12 +2262,7 @@ fn fenced_chat_write(
   answer: fn(row) -> store.ChatAnswer,
 ) -> Result(store.ChatAnswer, Nil) {
   unit_of_work.attempt(fn() {
-    let _ = epoch
-    unit_of_work.in_transaction(pool, fn(connection) {
-      result.map(work(connection), fn(value) {
-        unit_of_work.one(service_writer.Ran(value))
-      })
-    })
+    service_writer.fenced(pool:, service: channels_writer, epoch:, work:)
   })
   |> one_row_answer(
     answer: fn(fenced) {
@@ -2384,7 +2379,14 @@ fn leaving_channel(
       ))
       case left.rows {
         [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
-          Ok(unit_of_work.one(#(0, None)))
+          sql.load_chat_owners(connection, [channel_id])
+          |> result.map(fn(owners) {
+            let new_owner =
+              list.first(owners.rows)
+              |> option.from_result
+              |> option.map(fn(row) { chat_owner(row).member })
+            unit_of_work.one(#(0, new_owner))
+          })
         [row] -> Ok(unit_of_work.one(#(row.result, None)))
         _ -> panic as "the leave statement returns exactly one row"
       }
