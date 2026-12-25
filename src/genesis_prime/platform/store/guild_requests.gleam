@@ -160,17 +160,8 @@ fn standing(
   ranks: List(sql.LoadGuildRanksRow),
 ) -> store.GuildStanding {
   let ranks =
-    list.filter_map(ranks, fn(rank) {
-      case rank.guild_id == row.guild_id {
-        True ->
-          Ok(store.GuildRank(
-            rank_index: rank.rank_index,
-            name: rank.name,
-            permissions: rank.permissions,
-          ))
-        False -> Error(Nil)
-      }
-    })
+    list.filter(ranks, fn(rank) { rank.guild_id == row.guild_id })
+    |> list.map(rank_of)
   store.GuildStanding(
     guild_id: store.GuildId(row.guild_id),
     name: row.guild_name,
@@ -193,7 +184,15 @@ fn standing(
   )
 }
 
-/// Writes one change of a guild's members, fenced by the service's writer epoch
+fn rank_of(row: sql.LoadGuildRanksRow) -> store.GuildRank {
+  store.GuildRank(
+    rank_index: row.rank_index,
+    name: row.name,
+    permissions: row.permissions,
+  )
+}
+
+/// Writes one change of a guild, fenced by the service's writer epoch
 /// (`service_writer.fenced`). It locks the actor's character row and then the guild's, reads
 /// the facts in statements of their own, which see what an earlier holder of either lock
 /// committed, and writes what `guild_change.decide` allows.
@@ -217,15 +216,21 @@ fn change_guild(
       _ -> changed(connection, actor, change)
     }
   }
-  use answers <- result.map(
-    unit_of_work.query(fn() {
+  let attempted =
+    unit_of_work.attempt(fn() {
       service_writer.fenced(pool:, service:, epoch:, work:)
-    }),
-  )
-  case answers {
-    [service_writer.Stale] -> store.StaleWriter
-    [service_writer.Ran(answer)] -> answer
-    _ -> panic as "a change gives one answer"
+    })
+  case attempted {
+    Ok([service_writer.Stale]) -> Ok(store.StaleWriter)
+    Ok([service_writer.Ran(answer)]) -> Ok(answer)
+    Ok(_) -> panic as "a change gives one answer"
+    Error(Unreachable) -> Error(Nil)
+    // The database folds a name's case by its own rules, which may hold two names alike that
+    // the rule did not.
+    Error(Refused(constraint:, ..)) if constraint == guild_rank_name ->
+      Ok(store.GuildChangeRefused(guild_result.DuplicateRankName))
+    Error(Refused(error:, ..)) | Error(Unexpected(error:)) ->
+      unit_of_work.exit_with(error)
   }
 }
 
@@ -238,22 +243,37 @@ fn changed(
   use _guild <- result.try(sql.lock_guild(connection, guild_id))
   use own <- result.try(membership(connection, actor))
   use counted <- result.try(sql.count_guild_members(connection, guild_id))
+  use ranks <- result.try(sql.load_guild_ranks(connection, [guild_id]))
+  use held <- result.try(sql.load_guild_held_ranks(connection, guild_id))
   use other <- result.try(case change {
     store.Join(inviter:, ..) ->
       membership(connection, store.character_id_number(inviter))
-    store.Kick(name:, ..) -> member_named(connection, guild_id, name)
-    store.Leave(..) | store.Disband(..) -> Ok(option.None)
+    store.Kick(name:, ..)
+    | store.Promote(name:, ..)
+    | store.Demote(name:, ..)
+    | store.MakeLeader(name:, ..) -> member_named(connection, guild_id, name)
+    store.Leave(..)
+    | store.Disband(..)
+    | store.AddRank(..)
+    | store.RemoveRank(..)
+    | store.ModifyRank(..)
+    | store.RenameRank(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..)
+    | store.SetNote(..) -> Ok(option.None)
   })
   let facts =
     guild_change.Facts(
       actor: own,
       member_count: member_count(counted.rows),
       other:,
+      ranks: list.map(ranks.rows, rank_of),
+      held_ranks: list.map(held.rows, fn(row) { row.rank_index }),
     )
   case guild_change.decide(facts:, change:) {
     Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
     Ok(write) ->
-      result.map(written(connection, actor, change, write), store.GuildChanged)
+      result.map(written(connection, actor, write), store.GuildChanged)
   }
 }
 
@@ -299,7 +319,6 @@ fn member_named(
 fn written(
   connection: pog.Connection,
   actor: Int,
-  change: store.GuildChange,
   write: guild_change.Write,
 ) -> Result(store.GuildChangeDone, pog.QueryError) {
   case write {
@@ -312,22 +331,135 @@ fn written(
       ))
       result.map(standing_of(connection, actor), store.MemberJoined)
     }
-    guild_change.Remove(guild: store.GuildId(guild_id), member:) -> {
+    guild_change.Remove(guild: store.GuildId(guild_id), member:, kicked:) -> {
       let member = store.character_id_number(member)
       use before <- result.try(standing_of(connection, member))
       use _ <- result.map(sql.delete_guild_member(connection, guild_id, member))
       let member_count = before.member_count - 1
-      case change {
-        store.Kick(..) -> store.MemberKicked(before.member, member_count:)
-        store.Join(..) | store.Leave(..) | store.Disband(..) ->
-          store.MemberLeft(before.member, member_count:)
+      case kicked {
+        True -> store.MemberKicked(before.member, member_count:)
+        False -> store.MemberLeft(before.member, member_count:)
       }
     }
     guild_change.Delete(guild: store.GuildId(guild_id)) -> {
       use _ <- result.map(sql.delete_guild(connection, guild_id))
       store.Disbanded
     }
+    guild_change.InsertRank(guild: store.GuildId(guild_id), rank:) -> {
+      use _ <- result.try(
+        sql.insert_guild_ranks(
+          connection,
+          guild_id,
+          [rank.rank_index],
+          [rank.name],
+          [rank.permissions],
+        ),
+      )
+      ranks_changed(connection, guild_id)
+    }
+    guild_change.SetRank(guild: store.GuildId(guild_id), rank:) -> {
+      use _ <- result.try(sql.update_guild_rank(
+        connection,
+        guild_id,
+        rank.rank_index,
+        rank.name,
+        rank.permissions,
+      ))
+      ranks_changed(connection, guild_id)
+    }
+    guild_change.DeleteRank(guild: store.GuildId(guild_id), rank_index:) -> {
+      use _ <- result.try(sql.delete_guild_rank(
+        connection,
+        guild_id,
+        rank_index,
+      ))
+      ranks_changed(connection, guild_id)
+    }
+    guild_change.MoveMember(
+      guild: store.GuildId(guild_id),
+      member:,
+      rank_index:,
+    ) -> {
+      let member = store.character_id_number(member)
+      use _ <- result.try(sql.set_guild_member_rank(
+        connection,
+        guild_id,
+        member,
+        rank_index,
+      ))
+      members_changed(connection, named: member, others: [])
+    }
+    guild_change.PassLead(guild: store.GuildId(guild_id), member:, former:) -> {
+      let member = store.character_id_number(member)
+      let former = store.character_id_number(former)
+      // The former leader steps down first, since the guild holds one rank 0 at a time. The
+      // guild's check for a leader runs at the commit, so a member who is gone undoes both.
+      use _ <- result.try(sql.set_guild_member_rank(
+        connection,
+        guild_id,
+        former,
+        guild_change.second_rank,
+      ))
+      use _ <- result.try(sql.set_guild_member_rank(
+        connection,
+        guild_id,
+        member,
+        guild_change.leader_rank,
+      ))
+      members_changed(connection, named: member, others: [former])
+    }
+    guild_change.SetMessage(guild: store.GuildId(guild_id), text:) -> {
+      use _ <- result.map(sql.update_guild_message_of_the_day(
+        connection,
+        guild_id,
+        text,
+      ))
+      store.MessageWritten(text:)
+    }
+    guild_change.SetInfoText(guild: store.GuildId(guild_id), text:) -> {
+      use _ <- result.map(sql.update_guild_info_message(
+        connection,
+        guild_id,
+        text,
+      ))
+      store.InfoWritten(text:)
+    }
+    guild_change.SetMemberNote(guild: store.GuildId(guild_id), member:, note:) -> {
+      let member = store.character_id_number(member)
+      use _ <- result.try(sql.update_guild_member_note(
+        connection,
+        guild_id,
+        member,
+        note,
+      ))
+      members_changed(connection, named: member, others: [])
+    }
   }
+}
+
+/// The guild's ranks as the change left them.
+fn ranks_changed(
+  connection: pog.Connection,
+  guild_id: Int,
+) -> Result(store.GuildChangeDone, pog.QueryError) {
+  use ranks <- result.map(sql.load_guild_ranks(connection, [guild_id]))
+  store.RanksChanged(list.map(ranks.rows, rank_of))
+}
+
+/// The records of the members as the change left them.
+fn members_changed(
+  connection: pog.Connection,
+  named named: Int,
+  others others: List(Int),
+) -> Result(store.GuildChangeDone, pog.QueryError) {
+  let record = fn(character) {
+    result.map(standing_of(connection, character), fn(standing) {
+      standing.member
+    })
+  }
+  use named <- result.try(record(named))
+  use others <- result.map(list.try_map(others, record))
+  store.MembersChanged(named:, others:)
 }
 
 /// The standing of a character that is in a guild.

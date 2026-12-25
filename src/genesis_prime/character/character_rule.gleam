@@ -1051,8 +1051,32 @@ fn taken(
               line:,
             ),
           )
+        // The guild is read now too, as the group is.
+        [chat.SaysToGuild(line:)] -> {
+          let verdict =
+            guild.may_say(
+              state: state.guild,
+              channel_type: line.line.channel_type,
+              channel_id: line.line.channel_id,
+            )
+          let effects = chat.guild_answered(chat:, line:, verdict:)
+          chat_decided(state:, chat:, effects:)
+        }
         _ -> chat_decided(state:, chat:, effects:)
       }
+    }
+    // A guild's line is shown only while the guild feature's view shows its channel.
+    character_message.Told(tell: chat_tell.GuildLine(line:, ..) as tell) -> {
+      use <- bool.guard(
+        when: !guild.hears(
+          state: state.guild,
+          channel_type: line.channel_type,
+          channel_id: line.channel_id,
+        ),
+        return: #(state, []),
+      )
+      let #(chat, effects) = chat.told(chat: state.chat, tell:)
+      chat_decided(state:, chat:, effects:)
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
@@ -3869,7 +3893,8 @@ fn chat_decided_now(
         | chat.JoinGroup(..)
         | chat.LeaveGroup(..)
         | chat.Unhandled(..)
-        | chat.SaysToParty(..) -> #(barrier, [Chatted(effect:), ..outs])
+        | chat.SaysToParty(..)
+        | chat.SaysToGuild(..) -> #(barrier, [Chatted(effect:), ..outs])
       }
     })
   let state = State(..state, barrier:)
@@ -3906,6 +3931,7 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     ]
     chat_tell.ZoneLine(..)
     | chat_tell.RealmLine(..)
+    | chat_tell.GuildLine(..)
     | chat_tell.Heard(..)
     | chat_tell.MailWaiting
     | chat_tell.NotHeard(..) -> []

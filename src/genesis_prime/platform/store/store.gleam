@@ -717,7 +717,7 @@ pub type GuildsRequest {
     held: Int,
     cost: Int,
   )
-  /// One change of a guild's members that the guilds service asks for the character under its
+  /// One change of a guild that the guilds service asks for the character under its
   /// current login, in one transaction that writes nothing once a settle raised the writer's
   /// epoch past `epoch`. Answered by `ForGuilds` with `GuildChanged`, `GuildChangeRefused` or
   /// `StaleWriter`.
@@ -740,6 +740,26 @@ pub type GuildChange {
   Kick(guild: GuildId, name: String)
   /// The character ends the guild.
   Disband(guild: GuildId)
+  /// The character adds the rank `name` in the empty slot `rank_index`.
+  AddRank(guild: GuildId, rank_index: Int, name: String)
+  /// The character removes the rank of the slot.
+  RemoveRank(guild: GuildId, rank_index: Int)
+  /// The character sets the rank's rights to the client's `word`. Its bit 0 is the client's
+  /// bValid, set for a rank it holds as valid and clear for a new one (`0x140696f30`); the
+  /// stored word never has it.
+  ModifyRank(guild: GuildId, rank_index: Int, word: Int)
+  RenameRank(guild: GuildId, rank_index: Int, name: String)
+  /// The character moves the member named `name` one rank up.
+  Promote(guild: GuildId, name: String)
+  /// The character moves the member named `name` one rank down.
+  Demote(guild: GuildId, name: String)
+  /// The character passes the leadership to the member named `name`. `data` is the request's,
+  /// which the client sends as 1.
+  MakeLeader(guild: GuildId, name: String, data: Int)
+  SetMessageOfTheDay(guild: GuildId, text: String)
+  SetInfo(guild: GuildId, text: String)
+  /// The character sets its own note.
+  SetNote(guild: GuildId, note: String)
 }
 
 /// What a change wrote. `member_count` is the guild's after it.
@@ -748,6 +768,15 @@ pub type GuildChangeDone {
   MemberLeft(member: GuildMemberRow, member_count: Int)
   MemberKicked(member: GuildMemberRow, member_count: Int)
   Disbanded
+  /// The guild's ranks after the change.
+  RanksChanged(ranks: List(GuildRank))
+  /// The records of the members a promote, a demote, a new leader or a note changed: the one
+  /// the change names, and the leader who passed the lead.
+  MembersChanged(named: GuildMemberRow, others: List(GuildMemberRow))
+  /// The guild's message of the day is now `text`.
+  MessageWritten(text: String)
+  /// The guild's information is now `text`.
+  InfoWritten(text: String)
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
