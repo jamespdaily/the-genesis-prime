@@ -24,19 +24,10 @@ const price = 500
 
 const day_ms = 86_400_000
 
-fn run(cast cast: Cast, sql sql: String, mail_id mail_id: Int) -> Nil {
-  let assert Ok(_) =
-    pog.query(sql)
-    |> pog.parameter(pog.int(mail_id))
-    |> pog.execute(cast.store.pool)
-    as "the rows were changed"
-  Nil
-}
-
 /// The mail's delivery moved into the past, as the passing of its delay would.
 fn arrived(cast cast: Cast, mail_id mail_id: Int) -> Nil {
-  run(
-    cast:,
+  db.change_mail(
+    store: cast.store,
     sql: "update \"character\".character_mail set sent_at = now() - interval '2 days', deliver_at = now() - interval '1 second' where mail_id = $1",
     mail_id:,
   )

@@ -107,16 +107,28 @@ pub fn read_at(store store: Store, mail_id mail_id: Int) -> String {
   text
 }
 
-/// The row's read moment set to a day long past, as a test seeds an earlier open.
-pub fn set_read_long_ago(store store: Store, mail_id mail_id: Int) -> Nil {
+/// Runs `sql`, a change of the mail row `mail_id` (its `$1`), as a test that moves a moment of
+/// the row does.
+pub fn change_mail(
+  store store: Store,
+  sql sql: String,
+  mail_id mail_id: Int,
+) -> Nil {
   let assert Ok(_) =
-    pog.query(
-      "update \"character\".character_mail set read_at = timestamptz '2020-01-01 00:00:00+00', sent_at = timestamptz '2019-12-31 00:00:00+00' where mail_id = $1",
-    )
+    pog.query(sql)
     |> pog.parameter(pog.int(mail_id))
     |> pog.execute(store.pool)
-    as "read_at was set"
+    as "the mail's row was changed"
   Nil
+}
+
+/// The row's read moment set to a day long past, as a test seeds an earlier open.
+pub fn set_read_long_ago(store store: Store, mail_id mail_id: Int) -> Nil {
+  change_mail(
+    store:,
+    sql: "update \"character\".character_mail set read_at = timestamptz '2020-01-01 00:00:00+00', sent_at = timestamptz '2019-12-31 00:00:00+00' where mail_id = $1",
+    mail_id:,
+  )
 }
 
 /// The credits the character holds, read from `character_currency` (0 with no row).
@@ -779,14 +791,11 @@ fn settled(
 
 /// The mail's end made a second ago, as the passing of its days would.
 pub fn run_out(store store: Store, mail_id mail_id: Int) -> Nil {
-  let assert Ok(_) =
-    pog.query(
-      "update \"character\".character_mail set expires_at = now() - interval '1 second' where mail_id = $1",
-    )
-    |> pog.parameter(pog.int(mail_id))
-    |> pog.execute(store.pool)
-    as "the mail ran out"
-  Nil
+  change_mail(
+    store:,
+    sql: "update \"character\".character_mail set expires_at = now() - interval '1 second' where mail_id = $1",
+    mail_id:,
+  )
 }
 
 /// The character's name.
