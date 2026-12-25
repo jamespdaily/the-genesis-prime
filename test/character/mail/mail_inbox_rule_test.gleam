@@ -317,16 +317,10 @@ pub fn mail_rule_gaps_list_what_is_not_built_test() -> Nil {
   let entries = mail.gaps()
   assert entries != [] as "the plain mail states what it does not carry"
   let text = string.join(list.map(entries, fn(entry) { entry.missing }), "\n")
-  list.each(
-    [
-      "cash on delivery", "return", "expir", "cap", "ignore", "faction", "sort",
-      "timed", "every attachment", "time limit",
-    ],
-    fn(words) {
-      assert string.contains(text, words)
-        as { "the gaps name " <> words <> ": " <> text }
-    },
-  )
+  list.each(["expir", "ignore", "faction", "sort", "time limit"], fn(words) {
+    assert string.contains(text, words)
+      as { "the gaps name " <> words <> ": " <> text }
+  })
   assert gaps.breaches(entries:) == []
     as "no sentence holds a change-log word and every entry is whole"
   // The coverage measure prints each entry.

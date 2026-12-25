@@ -5,7 +5,7 @@
 ////   recipient's name and realm name, its subject and body, no money and no item; the open and
 ////   the delete name the mail ids.
 //// - `opcode.0x5a3`, `opcode.0x5a7`: a mail the client's window lists is a 0x05A3 entry with its
-////   id, subject, body, flags (0x28 unread, 0x2A read) and the sender's realm and character id;
+////   id, subject, body, flags (0 unread, 0x2 read) and the sender's realm and character id;
 ////   a recipient that is in the world is told by a 0x05A3 of that one mail with the new-mail
 ////   flag set, a recipient that was away finds the mail in the 0x05A3 of its entry with the flag
 ////   clear, and a delete is told by a 0x05A7 with the mail id.
@@ -51,8 +51,9 @@ const subject = "Hello"
 
 const body = "Welcome to Thayd."
 
-/// The flags of an unread plain mail in the 0x05A3 (`mail_support.entry`).
-const unread_flags = 0x28
+/// The flags of an unread mail a player sent in the 0x05A3: it may be returned and runs out, so
+/// none is set (`mail_support.sent_entry`).
+const unread_flags = 0
 
 /// The sender plays its character, holding credits, and reads the entry's burst.
 fn sender_plays(

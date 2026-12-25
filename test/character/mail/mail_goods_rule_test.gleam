@@ -30,7 +30,6 @@ import genesis_prime/data/message/mail_attachment.{MailAttachment}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_entry.{MailEntry}
 import genesis_prime/data/message/mail_item_result
-import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/platform/step/step
@@ -284,12 +283,6 @@ pub fn a_send_the_client_would_not_make_is_refused_test() -> Nil {
       other_account,
       insufficient_funds,
     ),
-    #(
-      "cash on delivery",
-      MailSend(..with([501]), cash_on_delivery_amount: 5),
-      other_account,
-      cannot_send_attachments,
-    ),
   ]
   list.each(rows, fn(row) {
     let #(what, message, account, result) = row
@@ -452,10 +445,13 @@ pub fn a_position_names_the_item_the_client_shows_there_test() -> Nil {
       #(item.item_guid, item.location, item.bag_index)
     })
     == [#(602, 1, 0), #(601, 1, 1), #(603, 1, 2)]
-  assert done.mail
-    == mail.Listed(own_realm: support.realm(), mails: [
-      support.held(mail_id: 1, gift_credits: 0, items: []),
-    ])
+  // A mail that was taken from no longer goes back.
+  let emptied =
+    mail.Held(
+      ..support.held(mail_id: 1, gift_credits: 0, items: []),
+      returnable: False,
+    )
+  assert done.mail == mail.Listed(own_realm: support.realm(), mails: [emptied])
 }
 
 // ---- 6. takes that cannot be done ----
@@ -694,8 +690,12 @@ pub fn a_listing_tells_only_what_the_client_lacks_test() -> Nil {
     )
   }
   let answer = support.due(mails: [stored_first, stored_second])
+  // The stored row is not returnable, so the mail held is not.
   let held_second =
-    support.held(mail_id: 2, gift_credits: 7, items: [held_item])
+    mail.Held(
+      ..support.held(mail_id: 2, gift_credits: 7, items: [held_item]),
+      returnable: False,
+    )
   // A tell reads the inbox again and tells the mail the client lacks, as new.
   let #(asking, outs) = step(state, tell)
   assert outs
@@ -734,8 +734,10 @@ pub fn a_listing_tells_only_what_the_client_lacks_test() -> Nil {
   let assert [inbox] = support.inboxes_of(outs:)
   assert inbox.new_mail == 0
   assert list.map(inbox.mails, fn(entry) { entry.mail_id }) == [1, 2]
+  // Both are held as their rows are.
+  let held_first = mail.Held(..first, returnable: False)
   assert after.mail
-    == mail.Listed(own_realm: support.realm(), mails: [first, held_second])
+    == mail.Listed(own_realm: support.realm(), mails: [held_first, held_second])
 }
 
 // ---- 9. the click ----

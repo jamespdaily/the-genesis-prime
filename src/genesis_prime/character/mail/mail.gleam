@@ -1,17 +1,21 @@
 //// The player's mail, with credits and items: the client's send (0x0168), open (0x0122), delete
-//// (0x011E), take of an item (0x0126) and take of the credits (0x0127) are checked, then the store
+//// (0x011E), take of an item (0x0126), take of the credits (0x0127), payment of a cash on
+//// delivery (0x0123), return (0x0124) and take of everything (0x0125) are checked, then the store
 //// is asked, and its answers become the client's frames. A pure rule: the character's rule asks
 //// the store, ends every item change in its `items_left` and carries the effects out.
 ////
 //// ```
-//// play begins, or a tell MailWaiting ─▶ SettleMail ─▶ listed ─▶ 0x05A3 of what the client lacks;
-////                                                    the mails listed are the ones held here
+//// play begins, a tell MailWaiting or the mail timer ─▶ SettleMail (the ids held) ─▶ listed
+////    ─▶ 0x05A7 of each mail gone, 0x05A3 of each new one, the timer set for the next moment
 //// 0x0168 ─▶ plan ─▶ Settled(effects)          a refusal, no ask
 ////                └▶ Find(draft) ─ the name ─▶ found ─▶ Refused(effects)
 ////                                                   └▶ Deliver(parcel) ─ SendMail ─▶ sent
 ////                                    ─▶ 0x0919, a 0x0148 for each item, MailWaiting to the recipient
 //// 0x0126 ─▶ plan ─▶ Taking(ItemTake)    ─ TakeMailItem    ─▶ taken ─▶ 0x0111, then 0x05A8
 //// 0x0127 ─▶ plan ─▶ Taking(CreditsTake) ─ TakeMailCredits ─▶ taken ─▶ 0x0919, then 0x05A2
+//// 0x0125 ─▶ plan ─▶ Taking(Everything)  ─ TakeAllMail     ─▶ taken ─▶ the frames of each take
+//// 0x0123 ─▶ plan ─▶ Taking(CodPayment)  ─ PayMail         ─▶ taken ─▶ 0x0919, 0x05A2, MailWaiting
+//// 0x0124 ─▶ plan ─▶ Taking(Return)      ─ ReturnMail      ─▶ taken ─▶ 0x05A7, MailWaiting
 //// 0x0122 ─▶ plan ─▶ MarkRead    ─ MarkMailRead    ─▶ no frame
 //// 0x011E ─▶ plan ─▶ Remove      ─ DeleteMail      ─▶ 0x05A7; a mail that holds goods is refused here
 //// ```
@@ -26,6 +30,9 @@
 //// - **The mails held** are the ones the client was listed, with their goods in the client's order:
 ////   a position the client names is the item there after the takes before it
 ////   (`opcode.0x5a8`). They change only by an answer of the store.
+//// - **Time passes in the store**: whether a mail is due or has run out is read from the
+////   database's clock. The one mail timer only asks again, so a timer that is late, early or lost
+////   moves no goods. An expired mail is ended by the settle of either of its two characters.
 //// - **Every mail message comes through the unit**, so a delete never passes the take sent before it
 ////   and each is judged against the mailboxes the player sees.
 
@@ -39,6 +46,7 @@ import genesis_prime/character/vendor/item_price
 import genesis_prime/data/gap
 import genesis_prime/data/kind/creation_type
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/mail_attachment.{
   type MailAttachment, MailAttachment,
 }
@@ -61,9 +69,10 @@ import genesis_prime/data/table/id.{type Creature2Id, GameFormulaId, Item2Id}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
+import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/reward_property
@@ -73,11 +82,13 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
+import gleam/string
 
 /// The number of the watch a notice to an online recipient is told through: above the
 /// connection's own watches (1 and 2) and below the whispers' (100 and up), a server choice.
@@ -100,9 +111,17 @@ const take_credits_action = 2
 /// `dataint0` is the credits.
 const send_cost_formula = 860
 
+/// The action number the 0x05A2 of a payment carries: bezgelor's value, a lead, as the client
+/// treats 2 and 3 alike (`opcode.0x5a2`).
+const pay_action = 3
+
+/// The action number the 0x05A2 of a refused return carries: a marked guess, as the client shows
+/// any result that is not 0 whatever the action.
+const return_action = 4
+
 /// The GameFormula rows of the price of a send with items, by delivery speed 0, 1 and 2
-/// (`0x1403e0370`): `dataint0` for the mail, `dataint01` for each item and `datafloat01` of each
-/// item's sell price (`0x1403e0630`).
+/// (`0x1403e0370`): `dataint0` for the mail, `dataint01` for each item, `datafloat01` of each
+/// item's sell price (`0x1403e0630`) and `datafloat0` for the days it is on its way.
 const instant_cost_formula = 861
 
 const hour_cost_formula = 862
@@ -114,6 +133,24 @@ const mailbox_range_formula = 237
 
 /// The days a mail lasts: a server choice.
 const expire_after_days = 30
+
+const seconds_in_a_day = 86_400.0
+
+const ms_in_a_day = 86_400_000.0
+
+/// The soonest the mail timer fires: a server choice, so a difference between the server's and
+/// the database's clock makes no tight loop.
+const soonest_wake_ms = 1000
+
+/// The latest the mail timer fires, also when no next moment is known: a server choice, which
+/// finds a mail whose tell was lost or that the other character's settle brought home.
+const latest_wake_ms = 60_000
+
+/// The client's texts of the mail that brings a cash on delivery payment to its seller
+/// (LocalizedText 175766 the subject, 175768 the body).
+const payment_subject_text_id = 175_766
+
+const payment_body_text_id = 175_768
 
 /// The most mails a character holds, the ones not yet due among them: bezgelor's value.
 const inbox_cap = 200
@@ -133,26 +170,23 @@ const body_units = 499
 /// The constraint the store names when the recipient is gone (`store.MailRefused`).
 const recipient_gone = "character_mail_recipient_exists"
 
-/// The flags of a mail the client lists: 0x8 not returnable and 0x20 no expiry, which hold for
-/// every mail the server lists, and 0x2 once the mail was opened (`opcode.0x5a3`).
-const base_flags = 0x28
-
+/// The flags of 0x05A3 (`opcode.0x5a3.flags`).
 const read_flag = 0x2
+
+const not_returnable_flag = 0x8
+
+const no_expiry_flag = 0x20
 
 /// What the mail leaves of the client's rules.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
-      area: "Mail cash on delivery",
-      missing: "cash on delivery and its payment: the rule refuses a send that asks one (result 158), so no mail is paid for",
-    ),
-    gap.Entry(
-      area: "Mail expiry, return and timed delivery",
-      missing: "what fires the expiry of a mail, the return of a mail to its sender, the take of every attachment at once (0x0125) and a timed delivery: a mail lists with no days to expiry and as not returnable, its end date is stored and nothing deletes it, and the speeds 1 and 2 are due at once as the speed 0 is, at the client's price for each speed (a marked guess); the goods of a deleted recipient come home only at the sender's next listing (its next world entry or the next mail it gets), and an online sender is told nothing at the deletion",
+      area: "Mail expiry",
+      missing: "nothing fires the expiry of a mail while both its characters are away: it is ended at the next settle of either, so its goods reach a sender who is away at the next login; a mail that runs out as the player changes worlds stays shown until the next login",
     ),
     gap.Entry(
       area: "Mail inbox",
-      missing: "a cap on the mails a character holds and the sort of the list the client shows: the server lists every due mail in the order of its id, in frames of 20 mails (a marked guess; a frame's limit is the client's 131070 bytes, `frame.size_limit`), and the client sorts what it receives",
+      missing: "the sort of the list the client shows: the server lists every due mail in the order of its id, in frames of 20 mails (a marked guess; a frame's limit is the client's 131070 bytes, `frame.size_limit`), and the client sorts what it receives",
     ),
     gap.Entry(
       area: "Mail recipients",
@@ -366,6 +400,8 @@ pub type Effect {
   Send(frame: Frame)
   Log(level: LogLevel, text: String)
   Chat(effect: chat.Effect)
+  /// A move of the mail timer.
+  Timer(move: deadline_timer.DeadlineTimer)
 }
 
 /// What the rule does with the client's request before it asks the store anything.
@@ -468,23 +504,41 @@ pub fn cost(
   delivery_speed delivery_speed: Int,
   items items: List(store.HeldItem),
 ) -> Result(Int, item_price.PriceError) {
+  use row <- result.try(send_row(tables:, delivery_speed:, items:))
+  use prices <- result.map(
+    list.try_map(items, fn(item) { item_cost(tables:, row:, item:) }),
+  )
+  list.fold(prices, row.dataint0, int.add)
+}
+
+/// The seconds a send of `items` at the delivery speed is on its way: its row's `datafloat0`
+/// days, which row 860, of a send with no item, leaves 0.
+fn delay_seconds(
+  tables tables: table_store.Tables,
+  delivery_speed delivery_speed: Int,
+  items items: List(store.HeldItem),
+) -> Result(Int, item_price.PriceError) {
+  use row <- result.map(send_row(tables:, delivery_speed:, items:))
+  float.round(row.datafloat0 *. seconds_in_a_day)
+}
+
+/// The GameFormula row of a send of `items` at the delivery speed (`0x1403e0370`).
+fn send_row(
+  tables tables: table_store.Tables,
+  delivery_speed delivery_speed: Int,
+  items items: List(store.HeldItem),
+) -> Result(game_formula.GameFormula, item_price.PriceError) {
   let row_id = case items, delivery_speed {
     [], _ -> send_cost_formula
     _, 1 -> hour_cost_formula
     _, 2 -> day_cost_formula
     _, _ -> instant_cost_formula
   }
-  use row <- result.try(
-    game_formula.get(tables:, id: GameFormulaId(row_id))
-    |> result.replace_error(item_price.MissingRow(
-      table: "GameFormula",
-      id: row_id,
-    )),
-  )
-  use prices <- result.map(
-    list.try_map(items, fn(item) { item_cost(tables:, row:, item:) }),
-  )
-  list.fold(prices, row.dataint0, int.add)
+  game_formula.get(tables:, id: GameFormulaId(row_id))
+  |> result.replace_error(item_price.MissingRow(
+    table: "GameFormula",
+    id: row_id,
+  ))
 }
 
 /// What one item adds to the price of its mail. An item that cannot be sold has no sell price
@@ -520,7 +574,8 @@ pub fn plan(
   realm_name realm_name: String,
 ) -> Judged {
   case asked {
-    Sends(message:) -> ReadsPlayer(plan_send(message:, player: _, realm_name:))
+    Sends(message:) ->
+      ReadsPlayer(plan_send(message:, player: _, tables:, realm_name:))
     Opens(message:) ->
       case message.mail_ids {
         [] -> Planned(Settled(effects: []))
@@ -532,16 +587,20 @@ pub fn plan(
       ReadsPlayer(plan_take_item(message:, state:, player: _))
     TakesCredits(message:) ->
       ReadsPlayer(plan_take_credits(message:, state:, player: _, tables:))
-    Pays(..) | Returns(..) | TakesAll(..) -> Planned(Settled(effects: []))
+    Pays(message:) -> ReadsPlayer(plan_pay(message:, state:, player: _))
+    Returns(message:) -> Planned(plan_return(mail_id: message.mail_id, state:))
+    TakesAll(message:) ->
+      ReadsPlayer(plan_take_all(message:, state:, player: _, tables:))
   }
 }
 
 fn plan_send(
   message message: MailSend,
   player player: Player,
+  tables tables: table_store.Tables,
   realm_name realm_name: String,
 ) -> Plan {
-  case checked_draft(message:, player:, realm_name:) {
+  case checked_draft(message:, player:, tables:, realm_name:) {
     Ok(draft) -> Find(draft:)
     Error(refusal) -> Settled(effects: [send_refused(refusal:)])
   }
@@ -553,6 +612,7 @@ fn plan_send(
 fn checked_draft(
   message message: MailSend,
   player player: Player,
+  tables tables: table_store.Tables,
   realm_name realm_name: String,
 ) -> Result(Draft, Refusal) {
   use <- bool.guard(
@@ -572,15 +632,24 @@ fn checked_draft(
     when: message.delivery_speed > 2,
     return: Error(InvalidDeliverySpeed),
   )
-  use <- bool.guard(
-    when: message.cash_on_delivery_amount != 0,
-    return: Error(CannotSendAttachments),
-  )
   use items <- result.try(named_items(
     guids: item_guids(message.item_ids),
     held: player.items,
     offered: player.offered,
   ))
+  use <- bool.guard(
+    when: message.cash_on_delivery_amount > 0 && message.gift_amount > 0,
+    return: Error(CanNotHaveCoDAndGift),
+  )
+  use <- bool.guard(
+    when: message.cash_on_delivery_amount > 0 && items == [],
+    return: Error(NoAttachment),
+  )
+  // More than a character can hold, nobody could pay.
+  use <- bool.guard(
+    when: passes_cap(tables:, credits: message.cash_on_delivery_amount),
+    return: Error(FailedToCreate),
+  )
   let in_reach = case items, message.gift_amount {
     [], 0 -> True
     [], _ -> player.mailboxes != []
@@ -612,7 +681,7 @@ fn checked_draft(
     body: message.body,
     delivery_speed: message.delivery_speed,
     gift_credits: message.gift_amount,
-    cod_credits: 0,
+    cod_credits: message.cash_on_delivery_amount,
     items:,
   ))
 }
@@ -721,6 +790,10 @@ fn plan_take_item(
       mail_id:,
       mailbox_unit_id: message.mailbox_unit_id,
     ))
+    use <- bool.guard(
+      when: mail.cod_credits > 0,
+      return: Error(InsufficientFunds),
+    )
     use item <- result.try(
       list.drop(mail.items, position)
       |> list.first
@@ -776,14 +849,15 @@ fn plan_take_credits(
       mail_id:,
       mailbox_unit_id: message.mailbox_unit_id,
     ))
+    use <- bool.guard(
+      when: mail.cod_credits > 0,
+      return: Error(InsufficientFunds),
+    )
     use <- bool.guard(when: mail.gift_credits == 0, return: Error(NoAttachment))
-    let over = case
-      currency.cap(tables:, currency_type_id: currency.credits_type)
-    {
-      Some(cap) -> player.credits + mail.gift_credits > cap
-      None -> False
-    }
-    use <- bool.guard(when: over, return: Error(CannotTransferItem))
+    use <- bool.guard(
+      when: passes_cap(tables:, credits: player.credits + mail.gift_credits),
+      return: Error(CannotTransferItem),
+    )
     Ok(CreditsTake(mail_id:, gift_credits: mail.gift_credits))
   }
   case checked {
@@ -793,6 +867,192 @@ fn plan_take_credits(
         refused_frame(action: take_credits_action, mail_id:, refusal:),
       ])
   }
+}
+
+/// Whether a character cannot hold that many credits.
+fn passes_cap(tables tables: table_store.Tables, credits credits: Int) -> Bool {
+  case currency.cap(tables:, currency_type_id: currency.credits_type) {
+    Some(cap) -> credits > cap
+    None -> False
+  }
+}
+
+/// A payment of a cash on delivery: the client checks nothing of it (`opcode.0x123`).
+fn plan_pay(
+  message message: MailPayCod,
+  state state: State,
+  player player: Player,
+) -> Plan {
+  let mail_id = message.mail_id
+  let checked = {
+    use mail <- result.try(taken_from(
+      state:,
+      player:,
+      mail_id:,
+      mailbox_unit_id: message.mailbox_unit_id,
+    ))
+    use <- bool.guard(when: mail.cod_credits == 0, return: Error(NoAttachment))
+    use <- bool.guard(
+      when: player.credits < mail.cod_credits,
+      return: Error(InsufficientFunds),
+    )
+    Ok(CodPayment(mail_id:, cod_credits: mail.cod_credits))
+  }
+  case checked {
+    Ok(take) -> Taking(take:)
+    Error(refusal) ->
+      Settled(effects: [
+        refused_frame(action: pay_action, mail_id:, refusal:),
+      ])
+  }
+}
+
+/// A return, which needs no mailbox: a mail taken from, paid, returned or from nobody is not
+/// returnable (`0x1407806d0`, `opcode.0x5a2`).
+fn plan_return(mail_id mail_id: Int, state state: State) -> Plan {
+  let refused = fn(refusal) {
+    Settled(effects: [
+      refused_frame(action: return_action, mail_id:, refusal:),
+    ])
+  }
+  case held_mail(state:, mail_id:) {
+    Error(Nil) -> refused(DoesNotExist)
+    Ok(Held(returnable: False, ..)) -> refused(CannotReturn)
+    Ok(_) -> Taking(take: Return(mail_id:))
+  }
+}
+
+/// What a take of everything has gathered so far, the newest of each list first: `bags` are the
+/// items held once it is made.
+type Gathered {
+  Gathered(
+    items: List(Slotted),
+    bags: List(store.HeldItem),
+    gifts: List(store.MailGift),
+    credits: Int,
+    full: Bool,
+    refused: List(Effect),
+  )
+}
+
+/// A take of everything from the mails named: each mail held that asks for no payment gives its
+/// items while a bag slot is free and its credits while the character can hold them. Ids not held
+/// are passed over, as the client drops them (`opcode.0x125`).
+fn plan_take_all(
+  message message: MailTakeAll,
+  state state: State,
+  player player: Player,
+  tables tables: table_store.Tables,
+) -> Plan {
+  case message.mail_ids {
+    [] -> Settled(effects: [])
+    [first, ..] as mail_ids -> {
+      use <- bool.guard(
+        when: !list.contains(player.mailboxes, message.mailbox_unit_id),
+        return: Settled(effects: [
+          refused_frame(
+            action: take_credits_action,
+            mail_id: first,
+            refusal: MailBoxOutOfRange,
+          ),
+        ]),
+      )
+      let gathered =
+        list.unique(mail_ids)
+        |> list.filter_map(held_mail(state:, mail_id: _))
+        |> list.filter(fn(mail) { mail.cod_credits == 0 })
+        |> list.fold(
+          Gathered(
+            items: [],
+            bags: player.items,
+            gifts: [],
+            credits: player.credits,
+            full: False,
+            refused: [],
+          ),
+          fn(gathered, mail) {
+            list.fold(mail.items, gathered, fn(gathered, item) {
+              gather_item(gathered:, player:, mail_id: mail.mail_id, item:)
+            })
+            |> gather_gift(tables:, mail:)
+          },
+        )
+      let refused = list.reverse(gathered.refused)
+      case gathered.items, gathered.gifts {
+        [], [] -> Settled(effects: refused)
+        items, gifts ->
+          Taking(take: Everything(
+            items: list.reverse(items),
+            gifts: list.reverse(gifts),
+            refused:,
+          ))
+      }
+    }
+  }
+}
+
+/// The item into a free bag slot. The first that finds none is told at position 0, where it is
+/// once those before it are gone, and no later item is tried.
+fn gather_item(
+  gathered gathered: Gathered,
+  player player: Player,
+  mail_id mail_id: Int,
+  item item: store.MailedItem,
+) -> Gathered {
+  use <- bool.guard(when: gathered.full, return: gathered)
+  case free_slot(player: Player(..player, items: gathered.bags), item:) {
+    Ok(bag_index) ->
+      Gathered(
+        ..gathered,
+        items: [Slotted(mail_id:, item:, bag_index:), ..gathered.items],
+        bags: [bag_item(item:, bag_index:), ..gathered.bags],
+      )
+    Error(Nil) ->
+      Gathered(..gathered, full: True, refused: [
+        item_result(mail_id:, position: 0, result: Some(InventoryFull)),
+        ..gathered.refused
+      ])
+  }
+}
+
+fn gather_gift(
+  gathered gathered: Gathered,
+  tables tables: table_store.Tables,
+  mail mail: Held,
+) -> Gathered {
+  use <- bool.guard(when: mail.gift_credits == 0, return: gathered)
+  let credits = gathered.credits + mail.gift_credits
+  case passes_cap(tables:, credits:) {
+    True ->
+      Gathered(..gathered, refused: [
+        refused_frame(
+          action: take_credits_action,
+          mail_id: mail.mail_id,
+          refusal: CannotTransferItem,
+        ),
+        ..gathered.refused
+      ])
+    False ->
+      Gathered(..gathered, credits:, gifts: [
+        store.MailGift(mail_id: mail.mail_id, gift_credits: mail.gift_credits),
+        ..gathered.gifts
+      ])
+  }
+}
+
+/// An item of a mail as it is held in the bag slot it is taken into.
+fn bag_item(
+  item item: store.MailedItem,
+  bag_index bag_index: Int,
+) -> store.HeldItem {
+  store.HeldItem(
+    item_guid: item.item_guid,
+    item2_id: item.item2_id,
+    location: inventory.in_bags,
+    bag_index:,
+    stack_count: item.stack_count,
+    words: item.words,
+  )
 }
 
 /// The ask that finds the recipient: the name folded as the store folds it.
@@ -848,9 +1108,20 @@ pub fn found(
       use <- bool.lazy_guard(when: !given, return: fn() {
         refuse(CannotSendAttachments)
       })
-      case
-        cost(tables:, delivery_speed: draft.delivery_speed, items: draft.items)
-      {
+      let priced = {
+        use cost <- result.try(cost(
+          tables:,
+          delivery_speed: draft.delivery_speed,
+          items: draft.items,
+        ))
+        use delay_seconds <- result.map(delay_seconds(
+          tables:,
+          delivery_speed: draft.delivery_speed,
+          items: draft.items,
+        ))
+        Parcel(draft:, recipient: character_id, cost:, delay_seconds:)
+      }
+      case priced {
         Error(error) ->
           Ok(
             Refused(effects: [
@@ -858,18 +1129,10 @@ pub fn found(
               send_refused(refusal: FailedToCreate),
             ]),
           )
-        Ok(cost) ->
-          case player.credits < cost + draft.gift_credits {
+        Ok(parcel) ->
+          case player.credits < parcel.cost + draft.gift_credits {
             True -> refuse(InsufficientFunds)
-            False ->
-              Ok(
-                Deliver(parcel: Parcel(
-                  draft:,
-                  recipient: character_id,
-                  cost:,
-                  delay_seconds: 0,
-                )),
-              )
+            False -> Ok(Deliver(parcel:))
           }
       }
     }
@@ -883,8 +1146,7 @@ pub fn found(
   }
 }
 
-/// The ask that saves the mail, takes its price and gift and moves its items. Every speed is due
-/// at once (a marked guess, listed in `gaps`).
+/// The ask that saves the mail, takes its price and gift and moves its items.
 pub fn send_request(
   parcel parcel: Parcel,
   account_id account_id: store.AccountId,
@@ -900,7 +1162,7 @@ pub fn send_request(
     credits_held:,
     cost: parcel.cost,
     gift_credits: parcel.draft.gift_credits,
-    cod_credits: 0,
+    cod_credits: parcel.draft.cod_credits,
     items: parcel.draft.items,
     subject: parcel.draft.subject,
     body: parcel.draft.body,
@@ -936,10 +1198,6 @@ pub fn sent(
             reason: item_frame.mail,
           ))
         })
-      let target =
-        step.CharacterNamed(folded_name: character_name.fold(
-          name: parcel.draft.recipient_name,
-        ))
       Ok(Moved(
         state:,
         items: list.fold(gone, items, inventory.without),
@@ -947,7 +1205,7 @@ pub fn sent(
         effects: list.flatten([
           [credits_frame(total: credits)],
           removals,
-          arrival(target:),
+          arrival(name: parcel.draft.recipient_name),
         ]),
       ))
     }
@@ -966,9 +1224,10 @@ pub fn sent(
   }
 }
 
-/// The notice to a recipient that may be online: a watch of its name, one tell through the
-/// watch and the end of the watch, the way a whisper reaches a character.
-fn arrival(target target: step.Address) -> List(Effect) {
+/// The notice to a character that may be online that a mail waits: a watch of its name, one tell
+/// through the watch and the end of the watch, the way a whisper reaches a character.
+fn arrival(name name: String) -> List(Effect) {
+  let target = step.CharacterNamed(folded_name: character_name.fold(name:))
   [
     Chat(effect: chat.Watch(watch: arrival_watch, target:)),
     Chat(effect: chat.TellWatched(
@@ -1035,8 +1294,8 @@ pub fn take_request(
   })
 }
 
-/// What the answer to a take leaves: the item or the credits, gone from the mail, and the
-/// client told. A take the store did not make is result 66.
+/// What the answer to a take, a payment or a return leaves: what left the mail and the client
+/// told. A take or a payment the store did not make is result 66, a return 119.
 pub fn taken(
   take take: Take,
   state state: State,
@@ -1046,93 +1305,161 @@ pub fn taken(
   now_unix_ms now_unix_ms: Int,
   answer answer: store.MailAnswer,
 ) -> Result(Moved, Nil) {
-  case answer {
-    store.MailItemTaken ->
-      case take {
-        ItemTake(mail_id:, position:, item:, bag_index:) -> {
-          let held =
-            store.HeldItem(
-              item_guid: item.item_guid,
-              item2_id: item.item2_id,
-              location: inventory.in_bags,
-              bag_index:,
-              stack_count: item.stack_count,
-              words: item.words,
+  let added = fn(held) {
+    Send(frame: item_frame.held_item_frame(
+      tables:,
+      item: held,
+      now_unix_ms:,
+      reason: item_frame.mail,
+    ))
+  }
+  let totals = fn(total) {
+    currency.total_frames(
+      currency_type_id: currency.credits_type,
+      before: credits_held,
+      total:,
+    )
+    |> list.map(Send)
+  }
+  let done = fn(mail_id, action) {
+    Send(frame: result_frame(action:, mail_id:, result: 0))
+  }
+  case answer, take {
+    store.MailItemTaken, ItemTake(mail_id:, position:, item:, bag_index:) -> {
+      let held = bag_item(item:, bag_index:)
+      Ok(
+        Moved(
+          state: with_mail(state:, mail_id:, changed: fn(mail) {
+            Held(
+              ..mail,
+              items: without_position(mail.items, position),
+              returnable: False,
             )
-          Ok(
-            Moved(
-              state: with_mail(state:, mail_id:, changed: fn(mail) {
-                Held(..mail, items: without_position(mail.items, position))
-              }),
-              items: list.append(items, [held]),
-              credits: credits_held,
-              effects: [
-                Send(frame: item_frame.held_item_frame(
-                  tables:,
-                  item: held,
-                  now_unix_ms:,
-                  reason: item_frame.mail,
-                )),
-                item_result(mail_id:, position:, result: None),
-              ],
-            ),
-          )
-        }
-        CreditsTake(..) | CodPayment(..) | Return(..) | Everything(..) ->
-          Error(Nil)
-      }
-    store.MailCreditsTaken(credits:) ->
-      case take {
-        CreditsTake(mail_id:, ..) ->
-          Ok(Moved(
-            state: with_mail(state:, mail_id:, changed: fn(mail) {
-              Held(..mail, gift_credits: 0)
-            }),
-            items:,
-            credits:,
-            effects: list.append(
-              currency.total_frames(
-                currency_type_id: currency.credits_type,
-                before: credits_held,
-                total: credits,
-              )
-                |> list.map(Send),
-              [
-                Send(frame: result_frame(
-                  action: take_credits_action,
-                  mail_id:,
-                  result: 0,
-                )),
-              ],
-            ),
-          ))
-        ItemTake(..) | CodPayment(..) | Return(..) | Everything(..) ->
-          Error(Nil)
-      }
-    store.MailNotHeld -> {
+          }),
+          items: list.append(items, [held]),
+          credits: credits_held,
+          effects: [added(held), item_result(mail_id:, position:, result: None)],
+        ),
+      )
+    }
+    store.MailCreditsTaken(credits:), CreditsTake(mail_id:, ..) ->
+      Ok(Moved(
+        state: with_mail(state:, mail_id:, changed: fn(mail) {
+          Held(..mail, gift_credits: 0, returnable: False)
+        }),
+        items:,
+        credits:,
+        effects: list.append(totals(credits), [
+          done(mail_id, take_credits_action),
+        ]),
+      ))
+    store.MailAllTaken(credits:), Everything(items: slots, gifts:, refused:) -> {
+      let moved =
+        list.map(slots, fn(slot) {
+          #(slot.mail_id, bag_item(item: slot.item, bag_index: slot.bag_index))
+        })
+      // Each item is at position 0 when it goes: those before it went first (`opcode.0x5a8`).
+      let item_effects =
+        list.flat_map(moved, fn(one) {
+          let #(mail_id, held) = one
+          [added(held), item_result(mail_id:, position: 0, result: None)]
+        })
+      let credit_effects =
+        list.append(
+          totals(credits),
+          list.map(gifts, fn(gift) { done(gift.mail_id, take_credits_action) }),
+        )
+      let after =
+        with_mails(
+          state:,
+          changed: list.map(_, emptied(mail: _, slots:, gifts:)),
+        )
+      Ok(Moved(
+        state: after,
+        items: list.append(items, list.map(moved, fn(one) { one.1 })),
+        credits:,
+        effects: list.flatten([item_effects, credit_effects, refused]),
+      ))
+    }
+    store.MailPaid(credits:, seller_name:), CodPayment(mail_id:, ..) ->
+      Ok(Moved(
+        state: with_mail(state:, mail_id:, changed: fn(mail) {
+          Held(..mail, cod_credits: 0, returnable: False)
+        }),
+        items:,
+        credits:,
+        effects: list.flatten([
+          totals(credits),
+          [done(mail_id, pay_action)],
+          option.map(seller_name, arrival) |> option.unwrap([]),
+        ]),
+      ))
+    store.MailReturned(sender_name:), Return(mail_id:) ->
+      Ok(
+        Moved(
+          state: with_mails(
+            state:,
+            changed: list.filter(_, fn(mail) { mail.mail_id != mail_id }),
+          ),
+          items:,
+          credits: credits_held,
+          effects: [deleted_frame(mail_id:), ..arrival(name: sender_name)],
+        ),
+      )
+    store.MailNotHeld, _ -> {
       let refused = case take {
-        ItemTake(mail_id:, position:, ..) ->
-          item_result(mail_id:, position:, result: Some(NoAttachment))
-        CreditsTake(mail_id:, ..) ->
+        ItemTake(mail_id:, position:, ..) -> [
+          item_result(mail_id:, position:, result: Some(NoAttachment)),
+        ]
+        CreditsTake(mail_id:, ..) -> [
           refused_frame(
             action: take_credits_action,
             mail_id:,
             refusal: NoAttachment,
+          ),
+        ]
+        CodPayment(mail_id:, ..) -> [
+          refused_frame(action: pay_action, mail_id:, refusal: NoAttachment),
+        ]
+        Return(mail_id:) -> [
+          refused_frame(action: return_action, mail_id:, refusal: CannotReturn),
+        ]
+        Everything(items: slots, gifts:, ..) ->
+          list.append(
+            list.map(slots, fn(slot) { slot.mail_id }),
+            list.map(gifts, fn(gift) { gift.mail_id }),
           )
-        CodPayment(..) | Return(..) | Everything(..) ->
-          Log(level: LogWarning, text: "a mail take changed nothing")
+          |> list.take(1)
+          |> list.map(refused_frame(
+            action: take_credits_action,
+            mail_id: _,
+            refusal: NoAttachment,
+          ))
       }
-      Ok(Moved(state:, items:, credits: credits_held, effects: [refused]))
+      Ok(Moved(state:, items:, credits: credits_held, effects: refused))
     }
-    store.MailSent(..)
-    | store.MailRefused(..)
-    | store.MailPaid(..)
-    | store.MailReturned(..)
-    | store.MailAllTaken(..)
-    | store.DueMail(..)
-    | store.MailMarked(..)
-    | store.MailRemoved(..) -> Error(Nil)
+    _, _ -> Error(Nil)
   }
+}
+
+/// The mail less what a take of everything moved out of it: its first items, and its credits.
+fn emptied(
+  mail mail: Held,
+  slots slots: List(Slotted),
+  gifts gifts: List(store.MailGift),
+) -> Held {
+  let gone = list.count(slots, fn(slot) { slot.mail_id == mail.mail_id })
+  let credited = list.any(gifts, fn(gift) { gift.mail_id == mail.mail_id })
+  use <- bool.guard(when: gone == 0 && !credited, return: mail)
+  Held(
+    ..mail,
+    items: list.drop(mail.items, gone),
+    gift_credits: case credited {
+      True -> 0
+      False -> mail.gift_credits
+    },
+    returnable: False,
+  )
 }
 
 /// `items` less the one at `position`: the later ones move down, as the client's list does
@@ -1167,24 +1494,29 @@ fn with_mails(
   }
 }
 
-/// The ask that brings home the mail nobody can receive and lists the mails due.
+/// The ask that puts the character's mail in order and reads what the client lacks of its due
+/// mail: all of it as play begins, and otherwise what the held mails do not name.
 pub fn listing_request(
+  listing listing: Listing,
+  state state: State,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
 ) -> store.Request {
-  store.Mail(
-    request: store.SettleMail(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      held: [],
-    ),
-  )
+  let held = case listing, state {
+    MailCame, Listed(mails:, ..) -> list.map(mails, fn(mail) { mail.mail_id })
+    MailCame, NotListed | PlayBegins(..), _ -> []
+  }
+  store.Mail(request: store.SettleMail(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    held:,
+  ))
 }
 
-/// What the answer to a listing leaves: the mails held and the client's frames, the mails in the
-/// order the store gave them, in frames of at most `mails_to_a_frame`. No mail is no frame.
+/// What the answer to a listing leaves: the mails held, a 0x05A7 for each that is gone, the new
+/// ones in frames of at most `mails_to_a_frame`, and the mail timer set for the next moment.
 pub fn listed(
   listing listing: Listing,
   state state: State,
@@ -1192,25 +1524,41 @@ pub fn listed(
   answer answer: store.MailAnswer,
 ) -> Result(#(State, List(Effect)), Nil) {
   case answer {
-    store.DueMail(mails:, ..) ->
-      case listing, state {
-        PlayBegins(own_realm:), _ ->
+    store.DueMail(mails:, gone:, next_in_ms:, destroyed:) -> {
+      use #(own_realm, kept, new_mail) <- result.map(case listing, state {
+        PlayBegins(own_realm:), _ -> Ok(#(own_realm, [], 0))
+        MailCame, Listed(own_realm:, mails: known) ->
           Ok(#(
-            Listed(own_realm:, mails: list.map(mails, held)),
-            inbox_frames(tables:, new_mail: 0, mails:, own_realm:),
+            own_realm,
+            list.filter(known, fn(mail) { !list.contains(gone, mail.mail_id) }),
+            1,
           ))
-        MailCame, Listed(own_realm:, mails: known) -> {
-          let new =
-            list.filter(mails, fn(stored) {
-              !list.any(known, fn(mail) { mail.mail_id == stored.mail_id })
-            })
-          Ok(#(
-            Listed(own_realm:, mails: list.append(known, list.map(new, held))),
-            inbox_frames(tables:, new_mail: 1, mails: new, own_realm:),
-          ))
-        }
         MailCame, NotListed -> Error(Nil)
+      })
+      let new =
+        list.filter(mails, fn(stored) {
+          !list.any(kept, fn(mail) { mail.mail_id == stored.mail_id })
+        })
+      let lost = case destroyed {
+        [] -> []
+        guids -> [
+          Log(
+            level: LogInfo,
+            text: "mail that ran out with no sender to go home to was deleted with the items "
+              <> string.join(list.map(guids, int.to_string), ", "),
+          ),
+        ]
       }
+      #(
+        Listed(own_realm:, mails: list.append(kept, list.map(new, held))),
+        list.flatten([
+          lost,
+          list.map(gone, deleted_frame),
+          inbox_frames(tables:, new_mail:, mails: new, own_realm:),
+          wake(next_in_ms:),
+        ]),
+      )
+    }
     store.MailNotHeld ->
       Ok(
         #(state, [
@@ -1229,6 +1577,27 @@ pub fn listed(
     | store.MailRefused(..)
     | store.MailMarked(..)
     | store.MailRemoved(..) -> Error(Nil)
+  }
+}
+
+/// The mail timer set again for the next moment the store named, within `soonest_wake_ms` and
+/// `latest_wake_ms`.
+fn wake(next_in_ms next_in_ms: Option(Int)) -> List(Effect) {
+  let after_ms =
+    option.unwrap(next_in_ms, latest_wake_ms)
+    |> int.clamp(min: soonest_wake_ms, max: latest_wake_ms)
+  [
+    Timer(move: deadline_timer.CancelDeadlineTimer),
+    Timer(move: deadline_timer.StartDeadlineTimer(after_ms:)),
+  ]
+}
+
+/// The moves that start the mail timer of a player whose timers were cancelled, when its mail
+/// was listed: the listing it fires sets it for the next moment.
+pub fn timer_started(state state: State) -> List(deadline_timer.DeadlineTimer) {
+  case state {
+    NotListed -> []
+    Listed(..) -> [deadline_timer.StartDeadlineTimer(after_ms: latest_wake_ms)]
   }
 }
 
@@ -1265,31 +1634,48 @@ fn inbox_frames(
 }
 
 /// The mail of a stored row, as the client's inbox lists it: a character's mail (sender type 0,
-/// no text ids, no creature), its gift in credits, no cash on delivery, no days to expiry and its
-/// items in their order, the sender's realm the server's own. The flags are 0x8 and 0x20, and
-/// 0x2 when the mail was opened.
+/// no creature), its gift in credits, what it asks for its goods, the days left as a float and its
+/// items in their order, the sender's realm the server's own. A payment's mail names the client's
+/// two texts in place of its own. The flags are 0x8 when it cannot go back (a mail from nobody
+/// cannot), 0x20 when it never runs out and 0x2 when it was opened.
 pub fn entry_of(
   tables tables: table_store.Tables,
   stored stored: store.StoredMail,
   own_realm own_realm: Int,
 ) -> MailEntry {
+  let #(subject_text_id, body_text_id) = case stored.payment {
+    True -> #(payment_subject_text_id, payment_body_text_id)
+    False -> #(0, 0)
+  }
+  let flag = fn(set, bit) {
+    case set {
+      True -> bit
+      False -> 0
+    }
+  }
+  let days_left = case stored.expires_in_ms {
+    Some(ms) -> int.to_float(ms) /. ms_in_a_day
+    None -> 0.0
+  }
   MailEntry(
     mail_id: stored.mail_id,
     sender_type: 0,
     text_value: 0,
     subject: stored.subject,
     body: stored.body,
-    subject_text_id: 0,
-    body_text_id: 0,
+    subject_text_id:,
+    body_text_id:,
     creature_id: 0,
     gift_currency_type: currency.credits_type,
     gift_amount: stored.gift_credits,
-    cash_on_delivery_amount: 0,
-    expiry_days: 0,
-    flags: case stored.read {
-      True -> base_flags + read_flag
-      False -> base_flags
-    },
+    cash_on_delivery_amount: stored.cod_credits,
+    expiry_days: float32.to_bits(value: days_left),
+    flags: flag(stored.read, read_flag)
+      + flag(
+      !stored.returnable || stored.sender_id == None,
+      not_returnable_flag,
+    )
+      + flag(stored.expires_in_ms == None, no_expiry_flag),
     // A sender who is gone (the account's character was deleted) is no identity at all: 0 in
     // both fields, a marked guess, since the client's reader takes any value.
     sender_realm_id: case stored.sender_id {
@@ -1396,13 +1782,7 @@ pub fn deleted(
 ) -> Result(#(State, List(Effect)), Nil) {
   case answer {
     store.MailRemoved(mail_ids: removed) -> {
-      let told =
-        list.map(removed, fn(mail_id) {
-          Send(frame: Frame(
-            message_id: mail_deleted.message_id,
-            body: bit_stream.must(MailDeleted(mail_id:), mail_deleted.encode),
-          ))
-        })
+      let told = list.map(removed, deleted_frame)
       let kept =
         list.filter(mail_ids, fn(mail_id) { !list.contains(removed, mail_id) })
       let refused = list.map(kept, kept_frame(state:, mail_id: _))
@@ -1434,6 +1814,14 @@ pub fn deleted(
     | store.DueMail(..)
     | store.MailMarked(..) -> Error(Nil)
   }
+}
+
+/// The 0x05A7 that takes the mail out of the client's inbox.
+fn deleted_frame(mail_id mail_id: Int) -> Effect {
+  Send(frame: Frame(
+    message_id: mail_deleted.message_id,
+    body: bit_stream.must(MailDeleted(mail_id:), mail_deleted.encode),
+  ))
 }
 
 /// The client's total of the credits (0x0919).

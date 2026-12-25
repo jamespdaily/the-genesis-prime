@@ -115,7 +115,10 @@ import genesis_prime/data/message/item_use
 import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/mail_delete
 import genesis_prime/data/message/mail_open
+import genesis_prime/data/message/mail_pay_cod
+import genesis_prime/data/message/mail_return
 import genesis_prime/data/message/mail_send
+import genesis_prime/data/message/mail_take_all
 import genesis_prime/data/message/mail_take_credits
 import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
@@ -1134,6 +1137,30 @@ const table = [
   ),
   Row(
     mail_take_credits.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_pay_cod.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_return.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_take_all.message_id,
     InsideWorldMessage,
     Mail,
     CharacterAfterUnit,

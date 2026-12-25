@@ -86,6 +86,7 @@ import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
+import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/who_list
@@ -406,6 +407,10 @@ fn stay_timers_started(
       connection_effects.MovesDeadlineTimer(character_rule.OfQuests, _),
     ),
     item_expiry_started(character:, now:),
+    list.map(
+      mail.timer_started(state: character.mail),
+      connection_effects.MovesDeadlineTimer(character_rule.OfMail, _),
+    ),
     list.map(
       deadline_timer.moved(
         before: option.None,

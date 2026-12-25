@@ -1,8 +1,9 @@
 -- A mail sent, all or none, in one statement: the character `$1` of the account `$2` lowers the
 -- amount it holds of the currency type `$4` by `$6`, the price of the mail and the credits `$11`
 -- it carries together, and one mail row is inserted for the character `$7` with the sender `$1`,
--- the subject `$8`, the body `$9` and the credits `$11`, due `$10` seconds after it is sent and
--- running out `$12` days after it is sent. It changes only while the character is still held by the
+-- the subject `$8`, the body `$9` and the credits `$11`, asking `$13` credits for its goods, due
+-- `$10` seconds after it is sent and running out `$12` days after it is sent. A character `$7`
+-- that holds `$14` mails, due or not, takes no more. It changes only while the character is still held by the
 -- login that asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql), only while the character holds exactly `$5` of that currency (the total
 -- the login holds) and at least `$6`; otherwise it changes nothing. A character with no row for
@@ -17,8 +18,9 @@
 --
 -- The mail's items follow by move_items_to_mail.sql in the same transaction.
 --
--- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
--- a login that is raising the epoch and then reads the epoch that login stored.
+-- The statement runs after lock_character_for_save.sql and lock_mail_inbox.sql in one
+-- transaction, so it waits for a login that is raising the epoch and then reads the epoch that
+-- login stored, and counts the mail of every send before it.
 with allowed as (
   select character.character_id
   from character
@@ -34,6 +36,7 @@ with allowed as (
     and $6 >= 0
     and $5 >= $6
     and $11::bigint between 0 and $6
+    and (select count(*) from character_mail where recipient_id = $7) < $14
 ),
 spent as (
   insert into character_currency (character_id, currency_type_id, amount)
@@ -44,10 +47,10 @@ spent as (
   returning amount
 ),
 made as (
-  insert into character_mail (recipient_id, sender_id, subject, body, deliver_at, gift_credits, expires_at)
+  insert into character_mail (recipient_id, sender_id, subject, body, deliver_at, gift_credits, expires_at, cod_credits)
   select
     $7, allowed.character_id, $8, $9, now() + ($10::int * interval '1 second'), $11::bigint,
-    now() + ($12::int * interval '1 day')
+    now() + ($12::int * interval '1 day'), $13::bigint
   from allowed
   returning mail_id
 )

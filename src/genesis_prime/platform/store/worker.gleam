@@ -1535,12 +1535,22 @@ fn friendship_changed(
 /// it back (`Unchanged`) and answers `MailNotHeld`; a check or key that refuses a row rolls it back
 /// too and answers `MailRefused`. `Error(Nil)` when the database is away.
 ///
+/// One order of locks: the character's row, the rows of the other characters a write will name
+/// (lock_mail_parties.sql), the mails by ascending id, the inbox of a character a mail goes to
+/// (lock_mail_inbox.sql), then the items and the purse.
+///
 /// ```
-/// SendMail        ─▶ send_mail (its debit is cost + gift_credits) ─ not held: back
+/// SendMail        ─▶ lock_mail_inbox ─▶ send_mail (its debit is cost + gift) ─ not held: back
 ///                 ─▶ move_items_to_mail ─ fewer than named: back
-/// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ list_due_mail ─▶ list_due_mail_items
+/// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ the mail that ran out, if any:
+///                    lock_mail_parties ─▶ lock_either_mail ─▶ end_run_out_mail
+///                 ─▶ list_due_mail ─▶ list_due_mail_items ─▶ mail_changes
 /// TakeMailItem    ─▶ lock_mail ─▶ take_mail_item ─ no row: back
 /// TakeMailCredits ─▶ lock_mail ─▶ set_currency ─ no row: back ─▶ empty_mail_gift ─ no row: back
+/// TakeAllMail     ─▶ lock_mail ─▶ each take_mail_item ─▶ set_currency ─▶ each empty_mail_gift
+/// PayMail         ─▶ lock_mail_parties ─▶ lock_mail ─▶ lock_mail_inbox ─▶ pay_mail
+///                 ─▶ a seller: set_currency ─▶ send_payment_mail
+/// ReturnMail      ─▶ lock_mail_parties ─▶ lock_mail ─▶ lock_mail_inbox ─▶ return_mail
 /// MarkMailRead    ─▶ lock_mail ─▶ mark_mail_read
 /// DeleteMail      ─▶ lock_mail ─▶ delete_mail
 /// ```
@@ -1548,41 +1558,45 @@ fn mail(
   pool: Pool,
   request: store.MailRequest,
 ) -> Result(store.MailAnswer, Nil) {
+  let AccountId(account_id) = request.account_id
+  let character_id = store.character_id_number(request.character_id)
+  let epoch = store.session_epoch_number(request.session_epoch)
+  use connection <- mail_transaction(pool:, account_id:, character_id:)
+  let owner = MailOwner(connection:, account_id:, character_id:, epoch:)
   case request {
     store.SendMail(
-      account_id:,
-      character_id:,
-      session_epoch:,
       recipient_id:,
       credits_held:,
       cost:,
       gift_credits:,
-      cod_credits: _,
+      cod_credits:,
       items:,
       subject:,
       body:,
       deliver_after_seconds:,
       expire_after_days:,
-      inbox_cap: _,
+      inbox_cap:,
+      ..,
     ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      let recipient_id = store.character_id_number(recipient_id)
+      use _ <- result.try(lock_inboxes(owner:, character_ids: [recipient_id]))
       use made <- result.try(
         changed(sql.send_mail(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
+          epoch,
           currency_kind.credits_type,
           credits_held,
           cost + gift_credits,
-          store.character_id_number(recipient_id),
+          recipient_id,
           subject,
           body,
           deliver_after_seconds,
           gift_credits,
           expire_after_days,
+          cod_credits,
+          inbox_cap,
         )),
       )
       use <- bool.guard(made.held == 0, Error(Unchanged))
@@ -1608,87 +1622,103 @@ fn mail(
       )
       Ok(store.MailSent(mail_id: made.mail_id, credits: made.amount))
     }
-    store.PayMail(..) | store.ReturnMail(..) | store.TakeAllMail(..) ->
-      Ok(store.MailNotHeld)
-    store.SettleMail(account_id:, character_id:, session_epoch:, held: _) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      settled_mail(connection:, account_id:, character_id:, session_epoch:)
-    }
-    store.TakeMailItem(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      mail_id:,
-      item_guid:,
-      bag_index:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      use _ <- result.try(
-        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
-      )
-      use _ <- result.map(
-        changed(sql.take_mail_item(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          mail_id,
-          item_guid,
-          bag_index,
-        )),
-      )
+    store.SettleMail(held:, ..) -> settled_mail(owner:, held:)
+    store.TakeMailItem(mail_id:, item_guid:, bag_index:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids: [mail_id]))
+      use _ <- result.map(taken_item(
+        owner:,
+        slot: store.MailSlot(mail_id:, item_guid:, bag_index:),
+      ))
       store.MailItemTaken
     }
-    store.TakeMailCredits(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      mail_id:,
-      gift_credits:,
-      credits_held:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
+    store.TakeMailCredits(mail_id:, gift_credits:, credits_held:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids: [mail_id]))
+      use credits <- result.try(purse_set(
+        owner:,
+        from: credits_held,
+        to: credits_held + gift_credits,
+      ))
+      use _ <- result.map(emptied_gift(
+        owner:,
+        gift: store.MailGift(mail_id:, gift_credits:),
+      ))
+      store.MailCreditsTaken(credits:)
+    }
+    store.TakeAllMail(items:, gifts:, credits_held:, ..) -> {
+      let mail_ids =
+        list.append(
+          list.map(items, fn(slot) { slot.mail_id }),
+          list.map(gifts, fn(gift) { gift.mail_id }),
+        )
+      use _ <- result.try(lock_mail(owner:, mail_ids:))
       use _ <- result.try(
-        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
+        list.try_each(items, fn(slot) { taken_item(owner:, slot:) }),
       )
-      use set <- result.try(
-        changed(sql.set_currency(
+      let total =
+        list.fold(gifts, credits_held, fn(sum, gift) { sum + gift.gift_credits })
+      use credits <- result.try(case gifts {
+        [] -> Ok(credits_held)
+        _ -> purse_set(owner:, from: credits_held, to: total)
+      })
+      use _ <- result.map(
+        list.try_each(gifts, fn(gift) { emptied_gift(owner:, gift:) }),
+      )
+      store.MailAllTaken(credits:)
+    }
+    store.PayMail(mail_id:, cod_credits:, credits_held:, ..) -> {
+      use _ <- result.try(named_others_locked(owner:, mail_id:))
+      use paid <- result.try(
+        changed(sql.pay_mail(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
-          currency_kind.credits_type,
-          credits_held,
-          credits_held + gift_credits,
+          epoch,
+          mail_id,
+          cod_credits,
         )),
       )
-      use _ <- result.map(
-        changed(sql.empty_mail_gift(
+      case paid.sender_id {
+        0 -> Ok(store.MailPaid(credits: credits_held, seller_name: None))
+        seller_id -> {
+          use <- bool.guard(credits_held < cod_credits, Error(Unchanged))
+          use credits <- result.try(purse_set(
+            owner:,
+            from: credits_held,
+            to: credits_held - cod_credits,
+          ))
+          use made <- result.map(
+            changed(sql.send_payment_mail(
+              connection,
+              seller_id,
+              character_id,
+              cod_credits,
+            )),
+          )
+          store.MailPaid(credits:, seller_name: Some(made.name))
+        }
+      }
+    }
+    store.ReturnMail(mail_id:, ..) -> {
+      use _ <- result.try(named_others_locked(owner:, mail_id:))
+      use back <- result.map(
+        changed(sql.return_mail(
           connection,
           character_id,
+          account_id,
+          epoch,
           mail_id,
-          gift_credits,
         )),
       )
-      store.MailCreditsTaken(credits: set.amount)
+      store.MailReturned(sender_name: back.name)
     }
-    store.MarkMailRead(account_id:, character_id:, session_epoch:, mail_ids:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+    store.MarkMailRead(mail_ids:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids:))
       use marked <- result.try(
         changed(sql.mark_mail_read(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
+          epoch,
           mail_ids,
         )),
       )
@@ -1697,17 +1727,14 @@ fn mail(
         sql.MarkMailReadRow(mail_ids:, ..) -> Ok(store.MailMarked(mail_ids:))
       }
     }
-    store.DeleteMail(account_id:, character_id:, session_epoch:, mail_ids:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+    store.DeleteMail(mail_ids:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids:))
       use removed <- result.try(
         changed(sql.delete_mail(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
+          epoch,
           mail_ids,
         )),
       )
@@ -1717,6 +1744,101 @@ fn mail(
       }
     }
   }
+}
+
+/// The character a mail request is made for, in its transaction.
+type MailOwner {
+  MailOwner(
+    connection: pog.Connection,
+    account_id: Int,
+    character_id: Int,
+    epoch: Int,
+  )
+}
+
+/// The locks of a write that makes a mail name the other character of the character's mail
+/// `mail_id`: that character's row, then the mail, then that character's inbox.
+fn named_others_locked(
+  owner owner: MailOwner,
+  mail_id mail_id: Int,
+) -> Result(Nil, RolledBack) {
+  use others <- result.try(lock_parties(owner:, mail_ids: [mail_id]))
+  use _ <- result.try(lock_mail(owner:, mail_ids: [mail_id]))
+  lock_inboxes(owner:, character_ids: others)
+}
+
+/// The key share locks of the other characters of the mails (lock_mail_parties.sql), and their
+/// ids.
+fn lock_parties(
+  owner owner: MailOwner,
+  mail_ids mail_ids: List(Int),
+) -> Result(List(Int), RolledBack) {
+  sql.lock_mail_parties(owner.connection, owner.character_id, mail_ids)
+  |> result.map(fn(returned) {
+    list.map(returned.rows, fn(row) { row.character_id })
+  })
+  |> result.map_error(Failed)
+}
+
+fn lock_inboxes(
+  owner owner: MailOwner,
+  character_ids character_ids: List(Int),
+) -> Result(Nil, RolledBack) {
+  list.try_each(character_ids, fn(character_id) {
+    sql.lock_mail_inbox(owner.connection, character_id)
+    |> result.replace(Nil)
+    |> result.map_error(Failed)
+  })
+}
+
+/// One item moved out of its mail into the bags (take_mail_item.sql).
+fn taken_item(
+  owner owner: MailOwner,
+  slot slot: store.MailSlot,
+) -> Result(Nil, RolledBack) {
+  changed(sql.take_mail_item(
+    owner.connection,
+    owner.character_id,
+    owner.account_id,
+    owner.epoch,
+    slot.mail_id,
+    slot.item_guid,
+    slot.bag_index,
+  ))
+  |> result.replace(Nil)
+}
+
+/// The purse set from the credits the request holds to `to`, and what it then holds
+/// (set_currency.sql).
+fn purse_set(
+  owner owner: MailOwner,
+  from from: Int,
+  to to: Int,
+) -> Result(Int, RolledBack) {
+  changed(sql.set_currency(
+    owner.connection,
+    owner.character_id,
+    owner.account_id,
+    owner.epoch,
+    currency_kind.credits_type,
+    from,
+    to,
+  ))
+  |> result.map(fn(set) { set.amount })
+}
+
+/// The credits taken out of a mail (empty_mail_gift.sql).
+fn emptied_gift(
+  owner owner: MailOwner,
+  gift gift: store.MailGift,
+) -> Result(Nil, RolledBack) {
+  changed(sql.empty_mail_gift(
+    owner.connection,
+    owner.character_id,
+    gift.mail_id,
+    gift.gift_credits,
+  ))
+  |> result.replace(Nil)
 }
 
 /// One mail request as one transaction on the character's row lock: `work` runs after the lock
@@ -1761,38 +1883,38 @@ fn changed(
 
 /// The row locks of the character's mails among `mail_ids` (lock_mail.sql).
 fn lock_mail(
-  connection connection: pog.Connection,
-  character_id character_id: Int,
+  owner owner: MailOwner,
   mail_ids mail_ids: List(Int),
 ) -> Result(Nil, RolledBack) {
-  sql.lock_mail(connection, character_id, mail_ids)
+  sql.lock_mail(owner.connection, owner.character_id, mail_ids)
   |> result.replace(Nil)
   |> result.map_error(Failed)
 }
 
-/// The mail the character sent to a character that is gone made its own (bring_mail_home.sql),
-/// then every due mail for it with its items.
+/// The mail put in order, then listed: what the character sent to a character that is gone is its
+/// own again (bring_mail_home.sql), the mail to or from it that ran out goes home or is deleted,
+/// and its due mail that `held` does not name is read with its items, beside the ids of `held`
+/// that are gone and the next moment the mail changes by itself.
 fn settled_mail(
-  connection connection: pog.Connection,
-  account_id account_id: Int,
-  character_id character_id: Int,
-  session_epoch session_epoch: store.SessionEpoch,
+  owner owner: MailOwner,
+  held held: List(Int),
 ) -> Result(store.MailAnswer, RolledBack) {
+  let MailOwner(connection:, account_id:, character_id:, epoch:) = owner
   use home <- result.try(
-    changed(sql.bring_mail_home(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-    )),
+    changed(sql.bring_mail_home(connection, character_id, account_id, epoch)),
   )
   use <- bool.guard(home.held == 0, Error(Unchanged))
+  use destroyed <- result.try(ended_mail(owner:))
   use mails <- result.try(
-    sql.list_due_mail(connection, character_id) |> result.map_error(Failed),
-  )
-  use items <- result.map(
-    sql.list_due_mail_items(connection, character_id)
+    sql.list_due_mail(connection, character_id, held)
     |> result.map_error(Failed),
+  )
+  use items <- result.try(
+    sql.list_due_mail_items(connection, character_id, held)
+    |> result.map_error(Failed),
+  )
+  use changes <- result.map(
+    changed(sql.mail_changes(connection, character_id, held)),
   )
   // The rows come by the mail's id, so each mail's items are one run, in their order.
   let attached =
@@ -1811,6 +1933,10 @@ fn settled_mail(
         body:,
         read:,
         gift_credits:,
+        cod_credits:,
+        returnable:,
+        payment:,
+        expires_in_ms:,
       ) = row
       store.StoredMail(
         mail_id:,
@@ -1822,17 +1948,52 @@ fn settled_mail(
         body:,
         read:,
         gift_credits:,
-        cod_credits: 0,
-        returnable: False,
-        payment: False,
-        expires_in_ms: None,
+        cod_credits:,
+        returnable:,
+        payment:,
+        expires_in_ms: moment(expires_in_ms),
         items: result.unwrap(dict.get(attached, mail_id), []),
       )
     }),
-    gone: [],
-    next_in_ms: None,
-    destroyed: [],
+    gone: changes.gone,
+    next_in_ms: moment(changes.next_in_ms),
+    destroyed:,
   )
+}
+
+/// The statements' sign for no such moment, -1, as `None`.
+fn moment(in_ms in_ms: Int) -> Option(Int) {
+  case in_ms < 0 {
+    True -> None
+    False -> Some(in_ms)
+  }
+}
+
+/// The mail to or from the character that has run out ended (end_run_out_mail.sql), and the
+/// guids of the items deleted with it.
+fn ended_mail(owner owner: MailOwner) -> Result(List(Int), RolledBack) {
+  use run_out <- result.try(
+    sql.list_run_out_mail(owner.connection, owner.character_id)
+    |> result.map_error(Failed),
+  )
+  case list.map(run_out.rows, fn(row) { row.mail_id }) {
+    [] -> Ok([])
+    mail_ids -> {
+      use _ <- result.try(lock_parties(owner:, mail_ids:))
+      use _ <- result.try(
+        sql.lock_either_mail(owner.connection, owner.character_id, mail_ids)
+        |> result.map_error(Failed),
+      )
+      use ended <- result.map(
+        changed(sql.end_run_out_mail(
+          owner.connection,
+          owner.character_id,
+          mail_ids,
+        )),
+      )
+      ended.item_guids
+    }
+  }
 }
 
 fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {

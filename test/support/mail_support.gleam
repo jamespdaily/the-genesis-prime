@@ -19,6 +19,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/currency_gained
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/mail_deleted
 import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_inbox
@@ -32,6 +33,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{MailedItem}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/item/gear
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/message as unit_message
 import gleam/dict
@@ -589,6 +591,33 @@ pub fn entry(
   )
 }
 
+/// `entry` as the store lists a mail a player sent with no goods: it may be returned and runs
+/// out, so neither flag of a mail that stays is set.
+pub fn sent_entry(
+  mail_id mail_id: Int,
+  sender sender: Int,
+  subject subject: String,
+  body body: String,
+  read read: Bool,
+) -> MailEntry {
+  let flags = case read {
+    True -> 0x2
+    False -> 0
+  }
+  MailEntry(..entry(mail_id:, sender:, subject:, body:, read:), flags:)
+}
+
+/// These mails of a real store with their days left set to 0, so that a test can compare whole
+/// entries. Each must have the 30 days of a new mail less the test's own time.
+pub fn month_checked(mails mails: List(MailEntry)) -> List(MailEntry) {
+  list.map(mails, fn(mail) {
+    assert mail.expiry_days > float32.to_bits(value: 29.9)
+      && mail.expiry_days <= float32.to_bits(value: 30.0)
+      as "a new mail has 30 days to run"
+    MailEntry(..mail, expiry_days: 0)
+  })
+}
+
 /// A mail the client holds that asks nothing for its goods and may be returned.
 pub fn held(
   mail_id mail_id: Int,
@@ -641,10 +670,11 @@ pub fn a_receiver(
   mails mails: List(mail.Held),
 ) -> #(State, Rules) {
   let #(state, rules) = a_sender(credits:, items:)
-  #(
-    character.State(..state, mail: mail.Listed(own_realm: realm(), mails:)),
-    rules,
-  )
+  // World entry gave the unit this gear: without it, the first answer would wait for the unit.
+  let worn =
+    gear.of_items(tables: rules.tables, items:, level: state.loaded.level)
+  let listed = mail.Listed(own_realm: realm(), mails:)
+  #(character.State(..state, gear: worn, mail: listed), rules)
 }
 
 /// The rule's step on the send `message` beside a mailbox.

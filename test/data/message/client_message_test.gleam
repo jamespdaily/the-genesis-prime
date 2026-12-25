@@ -120,7 +120,10 @@ import genesis_prime/data/message/login_request.{LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_open.{MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{MailPayCod}
+import genesis_prime/data/message/mail_return.{MailReturn}
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/mail_take_all.{MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
@@ -486,6 +489,21 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x0127,
       client_message.MailTakeCredits(message: MailTakeCredits(
         mail_id: 7,
+        mailbox_unit_id: 9,
+      )),
+    ),
+    #(
+      0x0123,
+      client_message.MailPayCod(message: MailPayCod(
+        mail_id: 7,
+        mailbox_unit_id: 9,
+      )),
+    ),
+    #(0x0124, client_message.MailReturn(message: MailReturn(mail_id: 7))),
+    #(
+      0x0125,
+      client_message.MailTakeAll(message: MailTakeAll(
+        mail_ids: [7, 8],
         mailbox_unit_id: 9,
       )),
     ),

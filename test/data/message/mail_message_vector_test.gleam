@@ -19,8 +19,6 @@
 //// None of the messages has a vector in the fact file, the repository or the recordings of this
 //// server, so the bodies below are the widths of the client's code in its order
 //// (`message_support.packed`), and their bytes owe nothing to the codec under test.
-//// - CLAUDE.md, Every change: a whole frame the server does not know is logged as unhandled and the
-////   connection goes on.
 
 import genesis_prime/character/mail/mail
 import genesis_prime/connection/connection as game_connection
@@ -361,8 +359,7 @@ pub fn mail_codec_inbox_record_values_test() -> Nil {
   // The record the server builds for a plain mail (`mail.entry_of`): the fields the client
   // reads and the values the server gives them. The sender type, the 14-bit value, the text ids,
   // the creature id, the cash on delivery amount, the gift and the expiry are 0, the cash on
-  // delivery type is 1; the flags are 0x20 (no expiry) and 0x8 (not returnable, while return is
-  // unbuilt), and 0x2 when the mail was read.
+  // delivery type is 1; the flags are 0x20 (no expiry) and 0x8 (not returnable), and 0x2 when the mail was read.
   let sent =
     store.StoredMail(
       mail_id: 9,
@@ -469,9 +466,20 @@ pub fn mail_codec_result_values_test() -> Nil {
   })
 }
 
-pub fn mail_codec_unknown_mail_frame_is_unhandled_test() -> Nil {
+pub fn mail_codec_every_mail_message_the_client_sends_is_taken_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The control: a whole 0x168 is taken, not unhandled.
+  // The delete, the open, the payment on delivery, the return, the take of everything, of an
+  // item and of the credits, and the send: no mail message of the client is left unhandled. The
+  // unhandled path of an unknown frame is the connection's own and has its tests elsewhere.
+  list.each(
+    [0x011E, 0x0122, 0x0123, 0x0124, 0x0125, 0x0126, 0x0127, 0x0168],
+    fn(id) {
+      assert list.contains(sent_message.all(), id)
+        && list.contains(game_connection.taken_message_ids(), id)
+        as "a message the client sends and the server takes"
+    },
+  )
+  // A whole 0x168 is read by the connection, not logged as unhandled.
   let whole =
     message_support.packed(send_bits(
       recipient: "Zed Ash",
@@ -496,24 +504,4 @@ pub fn mail_codec_unknown_mail_frame_is_unhandled_test() -> Nil {
     && support.ask_request(taken)
     != support.save_asked(sequence: 1, place: support.entry_place())
     as "a whole 0x168 is a message the server takes: no unhandled line, and the frame is no bad read"
-  // 0x124 is the client's mail return: the client sends it and the server takes no row of it,
-  // since a mail it sends is never returnable (`mail.entry_of` sets 0x8).
-  let unknown = 0x0124
-  assert list.contains(sent_message.all(), unknown)
-    && !list.contains(game_connection.taken_message_ids(), unknown)
-    as "0x0124 is a message the client sends and the server takes no row of"
-  let #(state, ignored) =
-    support.read(
-      state: support.in_world(),
-      bytes: support.keyed_message(message_id: unknown, body: <<>>),
-    )
-  assert rule_support.unhandled_ids(ignored) == [Some(#("unhandled", unknown))]
-    as "the frame is logged as unhandled"
-  assert rule_support.asked(ignored) == None
-    && rule_support.writes(ignored) == []
-    && !rule_support.stops(ignored)
-    as "nothing is asked or written, and the connection goes on"
-  let #(_, pinged) = support.read(state:, bytes: rule_support.ping(0))
-  assert rule_support.writes(pinged) == [rule_support.pong(0)]
-    as "the connection still answers a ping"
 }

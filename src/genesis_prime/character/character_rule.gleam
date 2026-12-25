@@ -2333,6 +2333,8 @@ fn mail_listing_asked(
   asks_store(
     state:,
     request: mail.listing_request(
+      listing:,
+      state: state.mail,
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
@@ -2425,6 +2427,8 @@ fn mail_parts(
       mail.Log(level:, text:) -> AsLine(level:, text:)
       mail.Send(frame:) -> AsFrame(frame:)
       mail.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
+      mail.Timer(move:) ->
+        AsCarried(carried: MovesDeadline(timer: OfMail, move:))
     }
   })
 }
@@ -10914,7 +10918,7 @@ fn timer_fired(
   timer timer: character_message.Timer,
 ) -> #(State, List(Out)) {
   case timer {
-    character_message.MailTimer -> #(state, [])
+    character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
