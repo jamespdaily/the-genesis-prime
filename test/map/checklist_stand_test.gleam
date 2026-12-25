@@ -15,6 +15,7 @@
 ////
 //// The whole-data tests read the client's real tables and the world database's stored rows.
 
+import data/world/terrain_support
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/kind/objective_kind
@@ -24,7 +25,6 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/target_group as target_group_row
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn.{type Placed}
@@ -96,24 +96,14 @@ fn units_of(placed placed: Placed, creature creature: Int) -> List(Row) {
   })
 }
 
-fn circle_row(
-  tables tables: store.Tables,
-  id id: Int,
-) -> world_location2.WorldLocation2 {
-  collect.circle_of(tables:, circle_id: id)
-}
-
-fn flat_distance(one: Row, x: Float, z: Float) -> Float {
-  let dx = one.x -. x
-  let dz = one.z -. z
-  let assert Ok(distance) = float.square_root(dx *. dx +. dz *. dz)
-    as "a sum of squares has a root"
-  distance
-}
-
 fn nearest_pair(rows: List(Row)) -> Float {
   list.combination_pairs(rows)
-  |> list.map(fn(pair) { flat_distance(pair.0, { pair.1 }.x, { pair.1 }.z) })
+  |> list.map(fn(pair) {
+    terrain_support.distance(
+      across: { pair.0 }.x -. { pair.1 }.x,
+      down: { pair.0 }.z -. { pair.1 }.z,
+    )
+  })
   |> list.fold(1.0e9, float.min)
 }
 
@@ -124,10 +114,10 @@ pub fn a_one_creature_group_gets_count_units_in_the_circle_world_test() -> Nil {
   ])
   let units = units_of(placed:, creature:)
   assert list.length(units) == 5 as "count 5 places five units"
-  let home = circle_row(tables:, id: circle)
+  let home = collect.circle_of(tables:, circle_id: circle)
   assert list.all(units, fn(row: Row) {
     row.world_id == home.world_id
-    && flat_distance(row, home.position0, home.position2) <=. home.radius
+    && collect.from_centre(row: row, circle: home) <=. home.radius
   })
     as "each stands in the circle, in the circle's world"
 }
@@ -194,10 +184,10 @@ pub fn units_spread_over_all_circles_of_an_objective_test() -> Nil {
   ])
   let units = units_of(placed:, creature:)
   assert list.map([circle, 19_369, 29_526], fn(id) {
-      let home = circle_row(tables:, id:)
+      let home = collect.circle_of(tables:, circle_id: id)
       list.count(units, fn(row: Row) {
         row.world_id == home.world_id
-        && flat_distance(row, home.position0, home.position2)
+        && collect.from_centre(row: row, circle: home)
         <=. float.max(home.radius, 2.0)
       })
     })
@@ -214,12 +204,12 @@ pub fn a_wide_circle_caps_the_ring_at_50_m_test() -> Nil {
       marked(objective: 21_294, circles: [circle], count: 5),
       #("WorldLocation2", circle, [#("radius", Float(radius))]),
     ])
-    let home = circle_row(tables:, id: circle)
+    let home = collect.circle_of(tables:, circle_id: circle)
     let units = units_of(placed:, creature:)
     assert list.length(units) == 5
     assert list.all(units, fn(unit) {
       float.absolute_value(
-        flat_distance(unit, home.position0, home.position2) -. reach,
+        collect.from_centre(row: unit, circle: home) -. reach,
       )
       <. 0.01
     })
@@ -320,7 +310,8 @@ fn quest_checklists(tables: store.Tables) -> List(#(QuestObjective, Int)) {
 }
 
 pub fn a_count_over_32_places_nothing_and_is_a_named_gap_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use real <- whole
   list.each([2889, 2901, 7207, 7355], fn(objective_id) {
     let assert Ok(row) =
@@ -348,7 +339,8 @@ pub fn a_planted_count_of_33_places_no_unit_test() -> Nil {
 }
 
 pub fn a_type_9_or_union_group_places_nothing_and_is_counted_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use real <- whole
   let unreadable =
     quest_checklists(real.tables)
@@ -372,7 +364,8 @@ pub fn a_type_9_or_union_group_places_nothing_and_is_counted_test() -> Nil {
 }
 
 pub fn a_creature_with_no_creature_row_is_never_placed_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use real <- whole
   let rowless = [5138, 8354, 8335, 8334, 1955]
   assert list.all(rowless, fn(id) {
@@ -389,7 +382,8 @@ pub fn a_creature_with_no_creature_row_is_never_placed_test() -> Nil {
 }
 
 pub fn objective_16257_places_nothing_from_its_test_group_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use real <- whole
   assert group_of(real:, objective_id: 16_257)
     == objective_spawn.StepGroupNotRead
@@ -401,7 +395,8 @@ pub fn objective_16257_places_nothing_from_its_test_group_test() -> Nil {
 }
 
 pub fn type_14_objectives_with_no_circle_are_counted_gaps_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use real <- whole
   // A type 14 objective with a creature-list group of which no creature has a stored row, with
   // no circle of its own: those whose QuestDirection gives circles are named apart.
@@ -445,7 +440,7 @@ fn has_direction_places(
 }
 
 pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use real <- whole
   let candidates =
     list.filter_map(
@@ -519,7 +514,7 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
 }
 
 pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use real <- whole
   let placed_types =
     real.outcomes
@@ -566,7 +561,8 @@ pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
 }
 
 pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use real <- whole
   // A click needs an activate spell on the creature (the client casts it) or a quest link
   // (the client offers Interact): `QuestObjective.type.14`. Rows: types 14 and 10.
