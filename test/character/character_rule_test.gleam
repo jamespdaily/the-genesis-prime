@@ -3759,6 +3759,18 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     #("move, the unit's end then Left", moving, [ended, answered(mapped)], [
       "joins",
     ]),
+    #(
+      "move, the map not running",
+      moving,
+      [answered(character_ask.NotRunning), ended],
+      ["joins"],
+    ),
+    #(
+      "move, the map ended before it answered",
+      moving,
+      [answered(character_ask.EndedBeforeAnswer), ended],
+      ["joins"],
+    ),
   ]
   list.each(rows, fn(row) {
     let #(name, from, messages, expected) = row

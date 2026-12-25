@@ -136,6 +136,7 @@ fn settle_sets(
     now_ms: 0,
     scripts:,
     materials: [],
+    tradeskills: [],
   )
 }
 
@@ -592,6 +593,7 @@ pub fn a_timed_stand_in_completes_before_its_deadline_and_not_after_test() -> Ni
       now_ms: 200_000,
       scripts: objective.no_rows(),
       materials: [],
+      tradeskills: [],
     )
   assert told(effects: before.effects)
     == [

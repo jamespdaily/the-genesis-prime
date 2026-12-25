@@ -99,7 +99,7 @@
 ////                                                    ─▶ 0x247 type 22 P           0x247 type 22 P
 ////                                                    ─▶ 0x262 ghost (type 23)
 ////                                                    ─▶ 0x1b3 {ghost, 0, 0, 1, 3, 0, 0, 0}, the 3 the
-////                                                       choices: 2 in a dungeon
+////                                                       choices: 34 in a built dungeon, 2 in another
 ////                                                    ─▶ 0x636 ghost
 //// 0x637 while dead      ─▶  decoded and dropped (genesis_prime/connection/connection): the body, the map,
 ////                            viewers and fighters untouched
@@ -115,6 +115,7 @@
 ////                            to each creature whose ring holds P
 //// 0x15a {P, 2, 0}       ─▶  the same but TellMap, then GoToHolocrypt: the connection leaves the map and
 ////                            joins at the Holocrypt place (genesis_prime/connection/connection)
+//// 0x15a {P, 32, 0}      ─▶  the same, with GoOutside: it joins at the dungeon's return place
 //// ```
 ////
 //// - **One owner rolls.** A creature keeps no random state, so the struck player's
@@ -210,8 +211,8 @@
 //// - **The window's values** are the server's choices (`death.server_choices`):
 ////   no cost, penalty, cooldown or forced release, since any cost disables Wake
 ////   Here with no currency sent (`death.window`); the choices Wake Here and
-////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`), and in a dungeon the
-////   Holocrypt alone (genesis_prime/unit/life/resurrection `offered`).
+////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`), and others in a dungeon
+////   (genesis_prime/unit/life/resurrection `offered`).
 //// - **0x15a** names P's own unit, a choice offered and 0 (`opcode.0x15a`); any
 ////   other, or one while alive, is refused with no change. P comes back at full
 ////   health and full shield (the server's choice, `death.server_choices`) where
@@ -394,12 +395,15 @@ pub type Effect {
   /// The player chose the Holocrypt: the connection takes it out of its map and
   /// joins it at the Holocrypt place, whose entry burst follows.
   GoToHolocrypt
+  /// The player chose Exit Instance: the connection takes it out of the dungeon's
+  /// copy and joins it at the dungeon's return place.
+  GoOutside
   /// Tell the player's map it died (`alive` False) or woke where its body lies
   /// (True), so the map keeps a dead player out of every creature's ring and tells the
   /// creatures it sees (genesis_prime/map/map `LifeChanged`). A death puts it before
   /// `EndCasts`, so the map takes it before the `StealthChanged` that ends a stealthed
   /// player's casts at its death; a Wake Here puts it after the coming back's news; the
-  /// Holocrypt sends none, since its `Leave` follows at once.
+  /// Holocrypt and Exit Instance send none, since their `Leave` follows at once.
   TellMap(alive: Bool)
   /// Start a regeneration timer: its firing comes back to `timer_fired`.
   StartTimer(timer: TimerId, after_ms: Int)
@@ -501,6 +505,7 @@ pub fn life_events(effects effects: List(Effect)) -> List(LifeEvent) {
       | CombatLeft
       | EndCasts
       | GoToHolocrypt
+      | GoOutside
       | TellMap(..)
       | StartTimer(..)
       | CancelTimer(..) -> Error(Nil)

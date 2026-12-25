@@ -1644,6 +1644,7 @@ pub fn joined(
               quests:,
               items:,
               materials:,
+              tradeskills:,
               place:,
               numbers:,
               arrival_objectives:,
@@ -2120,7 +2121,8 @@ fn arrival_of(entry entry: Entry) -> Arrival {
 /// quest log. The log is the saved one with each collect
 /// objective set to what the player holds now, since the player may have lost or
 /// gained the items since the save: the client takes the whole log in this one message
-/// (`objective.settle`; no zone is known yet, so no visit counts here). Each entry's
+/// (`objective.settle`; no zone is known yet, so no visit counts here), and each learn
+/// tradeskills objective to the number the stored book holds. Each entry's
 /// client holds no button: 0x25E empties its shortcuts (`opcode.0x25e`) and so does the
 /// in-world 0xAD (`0x1403ba4a0`).
 fn quest_log_sent(
@@ -2130,6 +2132,7 @@ fn quest_log_sent(
   quests quests: QuestLog,
   items items: List(store.HeldItem),
   materials materials: List(store.HeldMaterial),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   place place: Place,
   numbers numbers: GameNumbers,
   arrival_objectives arrival_objectives: Set(Int),
@@ -2146,6 +2149,7 @@ fn quest_log_sent(
           tables:,
           items:,
           materials:,
+          tradeskills:,
           zones: [],
           place:,
           standing: fn() { [] },

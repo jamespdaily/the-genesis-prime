@@ -100,6 +100,7 @@ pub fn units_of(
     | objective_kind.FinishQuest(_)
     | objective_kind.Placeholder
     | objective_kind.Unconditional
+    | objective_kind.LearnTradeskills
     | objective_kind.Unread(_) -> NoUnitEvent
   }
 }
