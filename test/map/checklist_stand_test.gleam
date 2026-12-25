@@ -255,12 +255,13 @@ type Real {
   )
 }
 
+/// What the tests over the real tables and world database need; each sweeps for it itself, as
+/// `whole_table_rule` reads a test's own body.
+fn needs() -> List(whole_data.Need) {
+  [whole_data.client_tables(), whole_data.world_database()]
+}
+
 fn whole(body body: fn(Real) -> Nil) -> Nil {
-  use <- unitest.tag("world_data")
-  use <- whole_data.sweep(needs: [
-    whole_data.client_tables(),
-    whole_data.world_database(),
-  ])
   let tables = client_tables.with_content_tables()
   let stored = collect.stored_by_the_world_database()
   body(Real(
@@ -312,6 +313,8 @@ fn quest_checklists(tables: store.Tables) -> List(#(QuestObjective, Int)) {
 pub fn a_count_over_32_places_nothing_and_is_a_named_gap_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   list.each([2889, 2901, 7207, 7355], fn(objective_id) {
     let assert Ok(row) =
@@ -341,6 +344,8 @@ pub fn a_planted_count_of_33_places_no_unit_test() -> Nil {
 pub fn a_type_9_or_union_group_places_nothing_and_is_counted_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   let unreadable =
     quest_checklists(real.tables)
@@ -366,6 +371,8 @@ pub fn a_type_9_or_union_group_places_nothing_and_is_counted_test() -> Nil {
 pub fn a_creature_with_no_creature_row_is_never_placed_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   let rowless = [5138, 8354, 8335, 8334, 1955]
   assert list.all(rowless, fn(id) {
@@ -384,6 +391,8 @@ pub fn a_creature_with_no_creature_row_is_never_placed_test() -> Nil {
 pub fn objective_16257_places_nothing_from_its_test_group_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   assert group_of(real:, objective_id: 16_257)
     == objective_spawn.StepGroupNotRead
@@ -397,6 +406,8 @@ pub fn objective_16257_places_nothing_from_its_test_group_test() -> Nil {
 pub fn type_14_objectives_with_no_circle_are_counted_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   // A type 14 objective with a creature-list group of which no creature has a stored row, with
   // no circle of its own: those whose QuestDirection gives circles are named apart.
@@ -441,6 +452,8 @@ fn has_direction_places(
 
 pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   let candidates =
     list.filter_map(
@@ -515,6 +528,8 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
 
 pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   let placed_types =
     real.outcomes
@@ -563,6 +578,8 @@ pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
 pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
   use real <- whole
   // A click needs an activate spell on the creature (the client casts it) or a quest link
   // (the client offers Interact): `QuestObjective.type.14`. Rows: types 14 and 10.
