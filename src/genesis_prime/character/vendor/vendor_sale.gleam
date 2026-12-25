@@ -253,7 +253,6 @@ const vendor_reason = 7
 /// The worn items and bags are in this location (`inventory`).
 const worn_location = 0
 
-/// The usable slots of the inventory are in this location (`inventory`).
 /// The bank's second location (`0x1403d6a10`: the bank and this one, 2 and 3, are refused
 /// with 23). A stack in the realm bank is refused as they are.
 const bank_vault_location = 3

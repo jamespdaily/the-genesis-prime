@@ -11,6 +11,8 @@
 ////   property 31 (0x1406aa5a0).
 //// - The result codes are the client's HousingResult (opcode.0x536).
 
+import genesis_prime/character/account_currency
+import genesis_prime/character/item/currency
 import genesis_prime/character/item/wearer
 import genesis_prime/character/residence/decor.{
   type At, type Judged, At, Change, Judged, Refusal,
@@ -27,6 +29,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import shared/spell/ability_book_support
+import support/decor_entry_support
 import support/fixture_tables
 import support/item_builder
 import support/planted_table.{Integer}
@@ -89,14 +92,14 @@ fn at_with(
     realm_id: realm,
     on_plot: True,
     decor: [],
-    currencies: [
+    currencies: currency.from_held(held: [
       HeldCurrency(currency_type_id: credits, amount: purse),
       HeldCurrency(currency_type_id: renown, amount: purse),
       HeldCurrency(currency_type_id: winterfest, amount: purse),
-    ],
-    account_currencies: [
+    ]),
+    account_currencies: account_currency.from_held(held: [
       HeldAccountCurrency(account_currency_type_id: service_token, amount: 5),
-    ],
+    ]),
     owned_limit: 1000,
     wearer: wearer.of(
       tables:,
@@ -133,27 +136,12 @@ fn at(tables tables: table_store.Tables) -> At {
 /// An entry as HousingLib.PurchaseDecorIntoCrate writes it: the residence, decor id 0, the crate
 /// type, the info id and the colour, and no place.
 fn entry(info info: Int, colour colour: Int) -> DecorEntry {
-  DecorEntry(
-    residence_realm: realm,
+  decor_entry_support.crate_entry(
+    realm:,
     residence_id:,
     decor_id: 0,
-    decor_type: 0,
-    mannequin_word: 0,
-    hook_index: 0,
-    second_hook_choice: 0,
-    plot_index: 0x7fffffff,
-    scale: 0,
-    position_x: 0,
-    position_y: 0,
-    position_z: 0,
-    rotation_x: 0,
-    rotation_y: 0,
-    rotation_z: 0,
-    rotation_w: 0x3F800000,
-    housing_decor_info_id: info,
-    active_prop_unit_id: 0,
-    parent_decor_id: 0,
-    color_shift_id: colour,
+    info:,
+    colour:,
   )
 }
 
@@ -325,9 +313,12 @@ pub fn a_purchase_that_cannot_be_paid_is_refused_with_21_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let with_credits = fn(amount) {
-    At(..at(tables:), currencies: [
-      HeldCurrency(currency_type_id: credits, amount:),
-    ])
+    At(
+      ..at(tables:),
+      currencies: currency.from_held(held: [
+        HeldCurrency(currency_type_id: credits, amount:),
+      ]),
+    )
   }
   assert bought(tables:, at: with_credits(4999), infos: [27])
     == refused(cannot_afford)
@@ -343,7 +334,10 @@ pub fn a_purchase_that_cannot_be_paid_is_refused_with_21_test() {
     as "one credit short of the colour"
   assert bought_in_colour(
       tables:,
-      at: At(..at(tables:), account_currencies: []),
+      at: At(
+        ..at(tables:),
+        account_currencies: account_currency.from_held(held: []),
+      ),
       info: 27,
       colour: 2,
       tokens: 1,
@@ -392,9 +386,12 @@ pub fn entries_of_one_message_are_judged_in_order_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let poor =
-    At(..at(tables:), currencies: [
-      HeldCurrency(currency_type_id: credits, amount: 6000),
-    ])
+    At(
+      ..at(tables:),
+      currencies: currency.from_held(held: [
+        HeldCurrency(currency_type_id: credits, amount: 6000),
+      ]),
+    )
   assert bought(tables:, at: poor, infos: [27, 27, 109])
     == Judged(
       change: Some(

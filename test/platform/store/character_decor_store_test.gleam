@@ -22,6 +22,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support.{type Store}
+import platform/store/craft_store_support
 import pog
 import support/database_support
 import tools/owned_test
@@ -62,31 +63,18 @@ fn owner_in(store store: Store) -> Owner {
     )
   let owner =
     Owner(store:, account:, character_id:, residence_id: residence.residence_id)
-  run(
-    owner,
-    "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 100000) on conflict (character_id, currency_type_id) do update set amount = 100000",
-    [pog.int(mine)],
+  craft_store_support.seed(
+    pool: store.pool,
+    sql: "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 100000) on conflict (character_id, currency_type_id) do update set amount = 100000",
+    params: [mine],
   )
   let store.AccountId(account_number) = account
-  run(
-    owner,
-    "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 2)",
-    [pog.int(account_number)],
+  craft_store_support.seed(
+    pool: store.pool,
+    sql: "insert into account_currency (account_id, account_currency_type_id, amount) values ($1, 9, 2)",
+    params: [account_number],
   )
   owner
-}
-
-fn run(
-  owner owner: Owner,
-  sql sql: String,
-  with values: List(pog.Value),
-) -> Nil {
-  let query =
-    list.fold(values, pog.query(sql), fn(query, value) {
-      pog.parameter(query, value)
-    })
-  let assert Ok(_) = pog.execute(query, owner.store.pool) as sql
-  Nil
 }
 
 fn ints(owner owner: Owner, sql sql: String) -> List(Int) {
@@ -228,14 +216,14 @@ fn give_item(
   bag_index bag_index: Int,
   stack stack: Int,
 ) -> store.HeldItem {
-  run(
-    owner,
-    "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, $4, 0)",
-    [
-      pog.int(store.character_id_number(owner.character_id)),
-      pog.int(item2),
-      pog.int(bag_index),
-      pog.int(stack),
+  craft_store_support.seed(
+    pool: owner.store.pool,
+    sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, $4, 0)",
+    params: [
+      store.character_id_number(owner.character_id),
+      item2,
+      bag_index,
+      stack,
     ],
   )
   let assert Ok(item) =

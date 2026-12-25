@@ -4063,7 +4063,7 @@ fn forwarded(
     intent_character.Trade(asked:) ->
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
-      decor_asked(state:, rules:, now:, seq:, facts:, asked:)
+      decor_asked(state:, rules:, seq:, facts:, asked:)
   }
 }
 
@@ -4072,7 +4072,6 @@ fn forwarded(
 fn decor_asked(
   state state: State,
   rules rules: Rules,
-  now _now: Now,
   seq seq: Int,
   facts facts: unit_facts.Facts,
   asked asked: HousingDecorAsked,
@@ -4125,11 +4124,11 @@ fn decor_asked(
     housing_decor_asked.HousingDecorItemUse(message:) ->
       case
         state.residence,
-        list.find(state.items, fn(item) { item.item_guid == message.item_guid })
+        item_lookup.held_with_guid(items: state.items, guid: message.item_guid)
       {
         None, _ -> told([decor.result_frame(code: decor.no_home)])
-        Some(_), Error(Nil) -> told([decor.result_frame(code: decor.not_sold)])
-        Some(residence), Ok(item) -> {
+        Some(_), None -> told([decor.result_frame(code: decor.not_sold)])
+        Some(residence), Some(item) -> {
           use <- unless_offered(
             state:,
             guids: [item.item_guid],
@@ -4171,10 +4170,8 @@ fn decor_at(
     realm_id: rules.realm_id,
     on_plot: residence_map.on_a_plot(place:),
     decor: state.decor,
-    currencies: currency.to_held(currencies: state.currencies),
-    account_currencies: account_currency.to_held(
-      account_currencies: state.account_currencies,
-    ),
+    currencies: state.currencies,
+    account_currencies: state.account_currencies,
     owned_limit: decor.owned_limit(
       tables: rules.tables,
       reward_decor: reward_property.owned_decor_reward(
@@ -4225,13 +4222,12 @@ fn decor_answered(
     store.DecorRefused(constraint:) ->
       unsaved("the database refused it by " <> constraint)
     store.DecorSaved(added:) -> {
-      let removed = case save {
-        decor.SavingChange(change:, ..) -> change.removed
-        decor.SavingItem(..) -> []
-      }
       let held_before = state.items
-      let #(items, currencies, account_currencies, frames) = case save {
+      let #(removed, items, currencies, account_currencies, frames) = case
+        save
+      {
         decor.SavingChange(change:, ..) -> #(
+          change.removed,
           state.items,
           list.fold(change.currencies, state.currencies, fn(held, total) {
             currency.with_amount(
@@ -4270,6 +4266,7 @@ fn decor_answered(
           let #(items, item_frame) =
             item_charge.spent(items: state.items, item:, spend:)
           #(
+            [],
             items,
             state.currencies,
             state.account_currencies,

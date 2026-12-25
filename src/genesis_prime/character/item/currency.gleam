@@ -85,14 +85,6 @@ pub fn from_held(held held: List(store.HeldCurrency)) -> Currencies {
   )
 }
 
-/// The amounts as rows, as the rules that take the store's rows read them.
-pub fn to_held(currencies currencies: Currencies) -> List(store.HeldCurrency) {
-  dict.to_list(currencies.amounts)
-  |> list.map(fn(row) {
-    store.HeldCurrency(currency_type_id: row.0, amount: row.1)
-  })
-}
-
 /// The credits held.
 pub fn credits(currencies currencies: Currencies) -> Int {
   held(currencies:, currency_type_id: credits_type)

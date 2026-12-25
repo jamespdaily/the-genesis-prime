@@ -23,7 +23,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
+import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/housing_decor.{HousingDecor}
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
@@ -40,6 +40,7 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
+import support/decor_entry_support
 import support/facts_support
 import support/item_builder
 import support/path_unlock_support
@@ -89,27 +90,12 @@ fn entry(
   decor_id decor_id: Int,
   colour colour: Int,
 ) -> DecorEntry {
-  DecorEntry(
-    residence_realm: realm,
+  decor_entry_support.crate_entry(
+    realm:,
     residence_id:,
     decor_id:,
-    decor_type: 0,
-    mannequin_word: 0,
-    hook_index: 0,
-    second_hook_choice: 0,
-    plot_index: 0x7fffffff,
-    scale: 0,
-    position_x: 0,
-    position_y: 0,
-    position_z: 0,
-    rotation_x: 0,
-    rotation_y: 0,
-    rotation_z: 0,
-    rotation_w: 0x3F800000,
-    housing_decor_info_id: info,
-    active_prop_unit_id: 0,
-    parent_decor_id: 0,
-    color_shift_id: colour,
+    info:,
+    colour:,
   )
 }
 

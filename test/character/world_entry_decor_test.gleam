@@ -9,7 +9,7 @@
 //// - 100 decor to a message is bezgelor's size, a marked guess.
 
 import character/world_entry_support as support
-import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
+import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/housing_decor.{type HousingDecor, HousingDecor}
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -19,6 +19,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import support/character_tables
+import support/decor_entry_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -48,27 +49,12 @@ fn held(count count: Int) -> List(HeldDecor) {
 
 /// The entry of a decor in the crate, as 0x04DE carries it.
 fn crate_entry(decor decor: HeldDecor) -> DecorEntry {
-  DecorEntry(
-    residence_realm: realm,
+  decor_entry_support.crate_entry(
+    realm:,
     residence_id:,
     decor_id: decor.decor_id,
-    decor_type: 0,
-    mannequin_word: 0,
-    hook_index: 0,
-    second_hook_choice: 0,
-    plot_index: 0x7fffffff,
-    scale: 0,
-    position_x: 0,
-    position_y: 0,
-    position_z: 0,
-    rotation_x: 0,
-    rotation_y: 0,
-    rotation_z: 0,
-    rotation_w: 0x3F800000,
-    housing_decor_info_id: decor.housing_decor_info_id.value,
-    active_prop_unit_id: 0,
-    parent_decor_id: 0,
-    color_shift_id: decor.color_shift_id,
+    info: decor.housing_decor_info_id.value,
+    colour: decor.color_shift_id,
   )
 }
 

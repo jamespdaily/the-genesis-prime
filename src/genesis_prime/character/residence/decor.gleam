@@ -20,6 +20,8 @@
 //// - A decor in the crate has no place: its type is 0 and its plot index 0x7fffffff
 ////   (`opcode.0x4de.decor_entry`).
 
+import genesis_prime/character/account_currency.{type AccountCurrencies}
+import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -36,9 +38,8 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type CurrencyChange, type HeldAccountCurrency, type HeldCurrency,
-  type HeldDecor, type HeldItem, type HeldResidence, type NewDecor,
-  CurrencyChange, NewDecor,
+  type CurrencyChange, type HeldDecor, type HeldItem, type HeldResidence,
+  type NewDecor, CurrencyChange, NewDecor,
 }
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_charge
@@ -58,8 +59,8 @@ pub type At {
     realm_id: Int,
     on_plot: Bool,
     decor: List(HeldDecor),
-    currencies: List(HeldCurrency),
-    account_currencies: List(HeldAccountCurrency),
+    currencies: Currencies,
+    account_currencies: AccountCurrencies,
     owned_limit: Int,
     wearer: equip_requirement.Wearer,
   )
@@ -224,16 +225,8 @@ pub fn judge(
   entries entries: List(DecorEntry),
   pay_with_tokens pay_with_tokens: List(Int),
 ) -> Judged {
-  let held_currencies =
-    dict.from_list(
-      list.map(at.currencies, fn(held) { #(held.currency_type_id, held.amount) }),
-    )
-  let held_account_currencies =
-    dict.from_list(
-      list.map(at.account_currencies, fn(held) {
-        #(held.account_currency_type_id, held.amount)
-      }),
-    )
+  let held_currencies = at.currencies.amounts
+  let held_account_currencies = at.account_currencies.amounts
   let done =
     list.zip(entries, pay_with_tokens)
     |> list.fold(
@@ -427,16 +420,15 @@ fn sold_row(
   tables tables: table_store.Tables,
   id id: HousingDecorInfoId,
 ) -> Result(housing_decor_info.HousingDecorInfo, Int) {
-  case housing_decor_info.get(tables:, id:) {
-    Ok(row) ->
-      case
-        list.contains(sold_hook_types, row.hook_type_id)
-        && int.bitwise_and(row.flags, never_sold_flag) == 0
-      {
-        True -> Ok(row)
-        False -> Error(not_sold)
-      }
-    Error(Nil) -> Error(not_sold)
+  use row <- result.try(
+    housing_decor_info.get(tables:, id:) |> result.replace_error(not_sold),
+  )
+  case
+    list.contains(sold_hook_types, row.hook_type_id)
+    && int.bitwise_and(row.flags, never_sold_flag) == 0
+  {
+    True -> Ok(row)
+    False -> Error(not_sold)
   }
 }
 
@@ -475,10 +467,10 @@ pub fn crate_item(
     when: item.location != bank_place.inventory_location,
     return: Error(not_sold),
   )
-  let info =
-    item2.get(tables:, id: item.item2_id)
-    |> result.map(fn(row) { HousingDecorInfoId(row.housing_decor_info_id) })
-  use info <- result.try(result.replace_error(info, not_sold))
+  use row <- result.try(
+    item2.get(tables:, id: item.item2_id) |> result.replace_error(not_sold),
+  )
+  let info = HousingDecorInfoId(row.housing_decor_info_id)
   use _ <- result.try(
     housing_decor_info.get(tables:, id: info)
     |> result.replace_error(not_sold),
@@ -540,8 +532,9 @@ pub fn frames(entries entries: List(DecorEntry)) -> List(Frame) {
   })
 }
 
-/// What a saved change tells the client: each added decor's entry, and each destroyed decor's
-/// with the info id 0, which removes it (`opcode.0x4de.decor_entry`).
+/// What a saved change tells the client, and an entry onto the plot with the whole crate as
+/// `added`: each added decor's entry, and each destroyed decor's with the info id 0, which
+/// removes it (`opcode.0x4de.decor_entry`).
 pub fn changed_frames(
   realm_id realm_id: Int,
   residence residence: HeldResidence,

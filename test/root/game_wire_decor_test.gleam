@@ -26,6 +26,7 @@ import platform/store/craft_store_support
 import pog
 import support/character_support
 import support/character_tables
+import support/decor_entry_support
 import support/driven_time
 import support/game_wire_support.{await_settled, in_select, send_play}
 import support/login_support
@@ -56,36 +57,6 @@ fn residence_of(frames frames: List(Frame)) -> #(Int, Int) {
     as "the entry names the residence once"
   let assert [record] = message.residences
   #(record.realm, record.residence_id)
-}
-
-fn entry_of(
-  realm realm: Int,
-  residence_id residence_id: Int,
-  decor_id decor_id: Int,
-  info info: Int,
-) -> DecorEntry {
-  DecorEntry(
-    residence_realm: realm,
-    residence_id:,
-    decor_id:,
-    decor_type: 0,
-    mannequin_word: 0,
-    hook_index: 0,
-    second_hook_choice: 0,
-    plot_index: 0x7fffffff,
-    scale: 0,
-    position_x: 0,
-    position_y: 0,
-    position_z: 0,
-    rotation_x: 0,
-    rotation_y: 0,
-    rotation_z: 0,
-    rotation_w: 0x3F800000,
-    housing_decor_info_id: info,
-    active_prop_unit_id: 0,
-    parent_decor_id: 0,
-    color_shift_id: 0,
-  )
 }
 
 /// Sends the message and waits for the 0x04DE it answers.
@@ -212,12 +183,24 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
       message_id: housing_decor_update.message_id,
       body: update_body(
         operation: 0,
-        entry: entry_of(realm:, residence_id:, decor_id: 0, info: 27),
+        entry: decor_entry_support.crate_entry(
+          realm:,
+          residence_id:,
+          decor_id: 0,
+          info: 27,
+          colour: 0,
+        ),
       ),
     )
   let assert [first] = decor_of(frames: bought) as "one decor is told"
   assert first
-    == entry_of(realm:, residence_id:, decor_id: first.decor_id, info: 27)
+    == decor_entry_support.crate_entry(
+      realm:,
+      residence_id:,
+      decor_id: first.decor_id,
+      info: 27,
+      colour: 0,
+    )
   assert list.contains(ids(frames: bought), 0x0919) as "the money is told"
 
   // Use one of the two items.
