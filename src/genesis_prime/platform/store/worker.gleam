@@ -1557,11 +1557,13 @@ fn mail(
       credits_held:,
       cost:,
       gift_credits:,
+      cod_credits: _,
       items:,
       subject:,
       body:,
       deliver_after_seconds:,
       expire_after_days:,
+      inbox_cap: _,
     ) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
@@ -1606,7 +1608,9 @@ fn mail(
       )
       Ok(store.MailSent(mail_id: made.mail_id, credits: made.amount))
     }
-    store.SettleMail(account_id:, character_id:, session_epoch:) -> {
+    store.PayMail(..) | store.ReturnMail(..) | store.TakeAllMail(..) ->
+      Ok(store.MailNotHeld)
+    store.SettleMail(account_id:, character_id:, session_epoch:, held: _) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
       use connection <- mail_transaction(pool:, account_id:, character_id:)
@@ -1818,9 +1822,16 @@ fn settled_mail(
         body:,
         read:,
         gift_credits:,
+        cod_credits: 0,
+        returnable: False,
+        payment: False,
+        expires_in_ms: None,
         items: result.unwrap(dict.get(attached, mail_id), []),
       )
     }),
+    gone: [],
+    next_in_ms: None,
+    destroyed: [],
   )
 }
 

@@ -6,17 +6,23 @@
 //// `0108_mail_goods.sql`.
 
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type MailAnswer,
   type SessionEpoch,
 }
+import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
+import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
+import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import pog
+import support/event_wait
 import support/item_builder
+import support/table_lock_support
 
 /// A row of the mail table as the tests read it: whom it is for, who sent it, the texts, whether
 /// it was read and whether it is due now.
@@ -207,11 +213,13 @@ pub fn send_request(
     credits_held:,
     cost:,
     gift_credits: 0,
+    cod_credits: 0,
     items: [],
     subject:,
     body:,
     deliver_after_seconds: 0,
     expire_after_days: 30,
+    inbox_cap: 200,
   )
 }
 
@@ -435,11 +443,13 @@ pub fn send_goods_request(
     credits_held:,
     cost:,
     gift_credits: gift,
+    cod_credits: 0,
     items:,
     subject: "Goods",
     body: "For you",
     deliver_after_seconds: 0,
     expire_after_days: 30,
+    inbox_cap: 200,
   )
 }
 
@@ -450,13 +460,14 @@ pub fn settle(
   character_id character_id: Int,
   epoch epoch: SessionEpoch,
 ) -> List(store.StoredMail) {
-  let assert store.DueMail(mails) =
+  let assert store.DueMail(mails:, ..) =
     ask(
       store:,
       request: store.SettleMail(
         account_id: account,
         character_id: store.character_id(character_id),
         session_epoch: epoch,
+        held: [],
       ),
     )
     as "the character's due mail was listed"
@@ -500,4 +511,292 @@ pub fn take_credits_request(
     gift_credits: gift,
     credits_held:,
   )
+}
+
+/// The credits each character of `cast` holds.
+pub const cast_credits = 5000
+
+/// Two characters of one account on a store of its own, each with 5000 credits and logged in.
+pub type Cast {
+  Cast(
+    store: Store,
+    account: store.AccountId,
+    mine: Int,
+    theirs: Int,
+    epoch: store.SessionEpoch,
+    their_epoch: store.SessionEpoch,
+  )
+}
+
+pub fn cast() -> Cast {
+  cast_with(pool_size: 2)
+}
+
+pub fn cast_with(pool_size pool_size: Int) -> Cast {
+  let store = account_store_support.start_store(pool_size:)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 1)
+  set_credits(store:, character_id: mine, amount: cast_credits)
+  set_credits(store:, character_id: theirs, amount: cast_credits)
+  Cast(
+    store:,
+    account:,
+    mine:,
+    theirs:,
+    epoch: account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    ),
+    their_epoch: account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(theirs),
+    ),
+  )
+}
+
+pub fn delete_character(
+  cast cast: Cast,
+  character_id character_id: Int,
+) -> Nil {
+  assert account_store_support.ask(
+      store: cast.store,
+      request: deletion(account: cast.account, character_id:),
+    )
+    == deleted()
+    as "the store deletes the character"
+}
+
+/// The request of the account's deletion of the character.
+pub fn deletion(
+  account account: store.AccountId,
+  character_id character_id: Int,
+) -> store.Request {
+  store.Select(store.DeleteCharacter(account, store.character_id(character_id)))
+}
+
+/// The answer to a deletion that deleted its character.
+pub fn deleted() -> store.Answer {
+  store.ForSelect(store.Deleted(store.CharacterDeleted))
+}
+
+/// Asks the store and does not wait, so the test goes on while the request waits for a lock:
+/// its answer comes to `replies`. The time it is given cannot run out.
+pub fn asked(
+  store store: Store,
+  request request: store.Request,
+  replies replies: process.Subject(store.Answer),
+) -> Nil {
+  let assert Ok(ToWorker(_)) =
+    worker.ask(
+      store.name,
+      request,
+      account_store_support.ends_in(within_ms: 600_000),
+      fn(answer) { process.send(replies, answer) },
+    )
+    as "the store started a worker"
+  Nil
+}
+
+/// Holds the rows `query` takes for `id`, in a transaction of the test's own, until the lock is
+/// released.
+pub fn holding_rows(
+  store store: Store,
+  query query: String,
+  id id: Int,
+) -> table_lock_support.Lock {
+  table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
+    let assert Ok(_) =
+      pog.query(query)
+      |> pog.parameter(pog.int(id))
+      |> pog.execute(connection)
+      as "the rows were taken"
+    Nil
+  })
+}
+
+/// Waits until `count` statements of the store wait for a lock.
+pub fn waiting_for(
+  store store: Store,
+  count count: Int,
+  what what: String,
+) -> Nil {
+  event_wait.until(what, fn() {
+    load_wait_lock.waiting(pool: store.pool) >= count
+  })
+}
+
+/// The cast with its two characters the other way round.
+pub fn swapped(cast: Cast) -> Cast {
+  Cast(
+    ..cast,
+    mine: cast.theirs,
+    theirs: cast.mine,
+    epoch: cast.their_epoch,
+    their_epoch: cast.epoch,
+  )
+}
+
+/// A stack of 20 of the Item2 row 14974 put in the sender's bag slot `bag_index`.
+pub fn stack(cast cast: Cast, bag_index bag_index: Int) -> HeldItem {
+  give_item(
+    store: cast.store,
+    character_id: cast.mine,
+    item2_id: 14_974,
+    bag_index:,
+    stack_count: 20,
+  )
+}
+
+/// The request of a send from `mine` to `theirs` that carries `gift` credits and `items`, asks
+/// `cod` for them and is due `after` seconds from now, at a price of 50.
+pub fn mail_request(
+  cast cast: Cast,
+  gift gift: Int,
+  cod cod: Int,
+  items items: List(HeldItem),
+  after after: Int,
+) -> store.MailRequest {
+  store.SendMail(
+    account_id: cast.account,
+    character_id: store.character_id(cast.mine),
+    session_epoch: cast.epoch,
+    recipient_id: store.character_id(cast.theirs),
+    credits_held: credits_of(store: cast.store, character_id: cast.mine),
+    cost: 50,
+    gift_credits: gift,
+    cod_credits: cod,
+    items:,
+    subject: "Goods",
+    body: "For you",
+    deliver_after_seconds: after,
+    expire_after_days: 30,
+    inbox_cap: 200,
+  )
+}
+
+/// The id of the mail `mail_request` makes, which the store must send.
+pub fn posted(
+  cast cast: Cast,
+  gift gift: Int,
+  cod cod: Int,
+  items items: List(HeldItem),
+  after after: Int,
+) -> Int {
+  let assert store.MailSent(mail_id:, ..) =
+    ask(
+      store: cast.store,
+      request: mail_request(cast:, gift:, cod:, items:, after:),
+    )
+    as "the mail is sent"
+  mail_id
+}
+
+/// The request of the payment by `theirs` of the `cod` the mail asks.
+pub fn pay_request(
+  cast cast: Cast,
+  mail_id mail_id: Int,
+  cod cod: Int,
+) -> store.MailRequest {
+  store.PayMail(
+    account_id: cast.account,
+    character_id: store.character_id(cast.theirs),
+    session_epoch: cast.their_epoch,
+    mail_id:,
+    cod_credits: cod,
+    credits_held: credits_of(store: cast.store, character_id: cast.theirs),
+  )
+}
+
+/// The request of the return of the mail by `theirs`.
+pub fn return_request(
+  cast cast: Cast,
+  mail_id mail_id: Int,
+) -> store.MailRequest {
+  store.ReturnMail(
+    account_id: cast.account,
+    character_id: store.character_id(cast.theirs),
+    session_epoch: cast.their_epoch,
+    mail_id:,
+  )
+}
+
+/// The request of the take by `theirs` of the item of the mail into the bag slot 3.
+pub fn their_take_request(
+  cast cast: Cast,
+  mail_id mail_id: Int,
+  item item: HeldItem,
+) -> store.MailRequest {
+  take_item_request(
+    account: cast.account,
+    character_id: cast.theirs,
+    epoch: cast.their_epoch,
+    mail_id:,
+    item_guid: item.item_guid,
+    bag_index: 3,
+  )
+}
+
+/// What a settle that holds no mail answers: the mails, how long until the next moment and the
+/// guids of the items deleted.
+pub type Settled {
+  Settled(
+    mails: List(store.StoredMail),
+    next_in_ms: Option(Int),
+    destroyed: List(Int),
+  )
+}
+
+/// The settle of `mine`'s mail, with no mail held.
+pub fn mine_settles(cast cast: Cast) -> Settled {
+  settled(cast:, character_id: cast.mine, epoch: cast.epoch)
+}
+
+/// The settle of `theirs`'s mail, with no mail held.
+pub fn theirs_settles(cast cast: Cast) -> Settled {
+  settled(cast:, character_id: cast.theirs, epoch: cast.their_epoch)
+}
+
+fn settled(
+  cast cast: Cast,
+  character_id character_id: Int,
+  epoch epoch: SessionEpoch,
+) -> Settled {
+  let assert store.DueMail(mails:, gone: [], next_in_ms:, destroyed:) =
+    ask(
+      store: cast.store,
+      request: store.SettleMail(
+        account_id: cast.account,
+        character_id: store.character_id(character_id),
+        session_epoch: epoch,
+        held: [],
+      ),
+    )
+    as "the character's mail was settled"
+  Settled(mails:, next_in_ms:, destroyed:)
+}
+
+/// The mail's end made a second ago, as the passing of its days would.
+pub fn run_out(store store: Store, mail_id mail_id: Int) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update \"character\".character_mail set expires_at = now() - interval '1 second' where mail_id = $1",
+    )
+    |> pog.parameter(pog.int(mail_id))
+    |> pog.execute(store.pool)
+    as "the mail ran out"
+  Nil
+}
+
+/// The character's name.
+pub fn name_of(store store: Store, character_id character_id: Int) -> String {
+  let assert Ok(returned) =
+    pog.query("select name from character where character_id = $1")
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning(decode.at([0], decode.string))
+    |> pog.execute(store.pool)
+    as "the name was read"
+  let assert [name] = returned.rows as "the character exists"
+  name
 }

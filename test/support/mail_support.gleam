@@ -22,24 +22,26 @@ import genesis_prime/data/message/currency_gained
 import genesis_prime/data/message/mail_deleted
 import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_inbox
+import genesis_prime/data/message/mail_item_result
 import genesis_prime/data/message/mail_result
 import genesis_prime/data/message/mail_send.{type MailSend, MailSend}
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/id.{Creature2Id, GameFormulaId}
+import genesis_prime/data/table/id.{Creature2Id, GameFormulaId, Item2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store
+import genesis_prime/platform/store/store.{MailedItem}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/message as unit_message
 import gleam/dict
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
+import support/vendor_support
 
 /// The realm id the tests' server holds (`game_connection_support.settings`).
 pub fn realm() -> Int {
@@ -207,6 +209,7 @@ pub fn draft(message message: MailSend) -> mail.Draft {
     body: message.body,
     delivery_speed: message.delivery_speed,
     gift_credits: message.gift_amount,
+    cod_credits: message.cash_on_delivery_amount,
     items: [],
   )
 }
@@ -347,14 +350,16 @@ pub fn save_ask(
       credits_held: credits(state:),
       cost: cost(),
       gift_credits: message.gift_amount,
+      cod_credits: 0,
       items: [],
       subject: message.subject,
       body: message.body,
       deliver_after_seconds: 0,
       expire_after_days: 30,
+      inbox_cap: 200,
     )),
     kind: character_ask.SendingMail(
-      parcel: mail.Parcel(draft:, recipient:, cost: cost()),
+      parcel: mail.Parcel(draft:, recipient:, cost: cost(), delay_seconds: 0),
       facts: facts_support.none(),
       seq: 1,
     ),
@@ -510,6 +515,10 @@ pub fn stored(
     body:,
     read:,
     gift_credits: 0,
+    cod_credits: 0,
+    returnable: False,
+    payment: False,
+    expires_in_ms: None,
     items: [],
   )
 }
@@ -577,5 +586,147 @@ pub fn entry(
     sender_realm_id: realm(),
     sender_character_id: sender,
     attachments: [],
+  )
+}
+
+/// A mail the client holds that asks nothing for its goods and may be returned.
+pub fn held(
+  mail_id mail_id: Int,
+  gift_credits gift_credits: Int,
+  items items: List(store.MailedItem),
+) -> mail.Held {
+  mail.Held(mail_id:, gift_credits:, cod_credits: 0, returnable: True, items:)
+}
+
+/// The answer of a settle that lists `mails`, takes none from the inbox and has no next moment.
+pub fn due(mails mails: List(store.StoredMail)) -> store.MailAnswer {
+  store.DueMail(mails:, gone: [], next_in_ms: None, destroyed: [])
+}
+
+/// The faction of the tests' sender, Dominion.
+pub const own_faction = 166
+
+/// One of the Item2 row in the bag slot `bag_index`.
+pub fn item(
+  guid guid: Int,
+  item2_id item2_id: Int,
+  bag_index bag_index: Int,
+) -> store.HeldItem {
+  vendor_support.in_bag(guid:, item2_id:, index: bag_index, count: 1)
+}
+
+/// One of the Item2 row as a mail holds it.
+pub fn mailed(guid guid: Int, item2_id item2_id: Int) -> store.MailedItem {
+  MailedItem(
+    item_guid: guid,
+    item2_id: Item2Id(item2_id),
+    stack_count: 1,
+    words: store.plain_words,
+  )
+}
+
+/// A medic holding `credits` and `items`.
+pub fn a_sender(
+  credits credits: Int,
+  items items: List(store.HeldItem),
+) -> #(State, Rules) {
+  let #(state, rules) = a_player(credits:)
+  #(character.State(..state, items:), rules)
+}
+
+/// A medic holding `credits` and `items` whose client was listed the mails `mails`.
+pub fn a_receiver(
+  credits credits: Int,
+  items items: List(store.HeldItem),
+  mails mails: List(mail.Held),
+) -> #(State, Rules) {
+  let #(state, rules) = a_sender(credits:, items:)
+  #(
+    character.State(..state, mail: mail.Listed(own_realm: realm(), mails:)),
+    rules,
+  )
+}
+
+/// The rule's step on the send `message` beside a mailbox.
+pub fn sent_at_mailbox(
+  state state: State,
+  rules rules: Rules,
+  message message: mail_send.MailSend,
+) -> #(State, List(Out)) {
+  taken_seeing(state:, rules:, facts: at_mailbox(), asked: mail.Sends(message:))
+}
+
+/// Whether the step asked the store to find the recipient.
+pub fn finds(state state: State) -> Bool {
+  case state.asking {
+    Some(character_ask.FindingMailRecipient(..)) -> True
+    _ -> False
+  }
+}
+
+/// The answer of a find that found another character, of the account `account` and the faction
+/// `faction`.
+pub fn recipient_of(
+  account account: Int,
+  faction faction: Int,
+) -> store.FriendshipsAnswer {
+  store.CharacterFound(
+    character_id: store.character_id(number: recipient_number),
+    account_id: store.AccountId(account),
+    name: recipient,
+    faction_id: faction,
+  )
+}
+
+/// The send `message` at a mailbox as far as the rule carries it before the store's write: the
+/// state and outs of the step that decided it, the take itself or the answer of the find.
+pub fn decided(
+  state state: State,
+  rules rules: Rules,
+  message message: mail_send.MailSend,
+  account account: Int,
+) -> #(State, List(Out)) {
+  decided_for(state:, rules:, message:, account:, faction: own_faction)
+}
+
+/// `decided` for a recipient of the faction `faction`.
+pub fn decided_for(
+  state state: State,
+  rules rules: Rules,
+  message message: mail_send.MailSend,
+  account account: Int,
+  faction faction: Int,
+) -> #(State, List(Out)) {
+  let #(held, outs) = sent_at_mailbox(state:, rules:, message:)
+  case finds(state: held) {
+    False -> #(held, outs)
+    True ->
+      found_answered(
+        state: held,
+        rules:,
+        answer: recipient_of(account:, faction:),
+      )
+  }
+}
+
+/// Whether the outs ask the store to save a mail.
+pub fn saves(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      Ask(request: store.Mail(request: store.SendMail(..)), ..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// Each 0x05A8 the outs write, as the mail, the result and the position, in order.
+pub fn item_results(outs outs: List(Out)) -> List(#(Int, Int, Int)) {
+  list.map(
+    bot_frames.decoded(
+      written(outs:),
+      mail_item_result.message_id,
+      mail_item_result.decode,
+    ),
+    fn(sent) { #(sent.mail_id, sent.result, sent.position) },
   )
 }

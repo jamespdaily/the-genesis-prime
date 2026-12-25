@@ -28,22 +28,25 @@ import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_deleted.{MailDeleted}
 import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_inbox.{MailInbox}
-import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_item_result.{MailItemResult}
+import genesis_prime/data/message/mail_open.{MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{MailPayCod}
 import genesis_prime/data/message/mail_result.{MailResult}
+import genesis_prime/data/message/mail_return.{MailReturn}
+import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/mail_take_all.{MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
-import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import support/character_tables
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/message_support
 import tools/coverage/sent_message
-import support/character_tables
 import tools/owned_test
 
 /// The ten item ids of a send: 80 raw bytes, all 0 for a plain mail.
@@ -319,6 +322,30 @@ pub fn mail_codec_take_values_test() -> Nil {
     encode: mail_take_credits.encode,
     decode: mail_take_credits.decode,
   )
+  // The payment: the mail id and the mailbox's unit id (`0x140082d90`). The return: the mail
+  // id alone (`0x14007d840`). The take of several: a count, the ids and the mailbox's unit id
+  // (`0x140089ed0`).
+  message_support.assert_codec(
+    name: "0x123",
+    body: message_support.packed([#(64, 12), #(32, 4001)]),
+    value: MailPayCod(mail_id: 12, mailbox_unit_id: 4001),
+    encode: mail_pay_cod.encode,
+    decode: mail_pay_cod.decode,
+  )
+  message_support.assert_codec(
+    name: "0x124",
+    body: message_support.packed([#(64, 12)]),
+    value: MailReturn(mail_id: 12),
+    encode: mail_return.encode,
+    decode: mail_return.decode,
+  )
+  message_support.assert_codec(
+    name: "0x125",
+    body: message_support.packed([#(32, 2), #(64, 12), #(64, 13), #(32, 4001)]),
+    value: MailTakeAll(mail_ids: [12, 13], mailbox_unit_id: 4001),
+    encode: mail_take_all.encode,
+    decode: mail_take_all.decode,
+  )
   // The result of an item take: the id, 8 bits of result, the position (`0x14008e890`).
   message_support.assert_codec(
     name: "0x5a8",
@@ -344,6 +371,10 @@ pub fn mail_codec_inbox_record_values_test() -> Nil {
       body: "Hello",
       read: False,
       gift_credits: 0,
+      cod_credits: 0,
+      returnable: False,
+      payment: False,
+      expires_in_ms: None,
       items: [],
     )
   let tables = character_tables.shared()

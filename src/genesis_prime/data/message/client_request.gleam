@@ -137,7 +137,10 @@ import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/mail_delete.{type MailDelete}
 import genesis_prime/data/message/mail_open.{type MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{type MailPayCod}
+import genesis_prime/data/message/mail_return.{type MailReturn}
 import genesis_prime/data/message/mail_send.{type MailSend}
+import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
@@ -351,6 +354,9 @@ pub type ClientRequest {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  MailPayCod(message: MailPayCod)
+  MailReturn(message: MailReturn)
+  MailTakeAll(message: MailTakeAll)
   MailTakeItem(message: MailTakeItem)
   MailTakeCredits(message: MailTakeCredits)
   BugReport(message: BugReport)
@@ -544,6 +550,9 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.MailSend(message:) -> MailSend(message:)
     client_message.MailOpen(message:) -> MailOpen(message:)
     client_message.MailDelete(message:) -> MailDelete(message:)
+    client_message.MailPayCod(message:) -> MailPayCod(message:)
+    client_message.MailReturn(message:) -> MailReturn(message:)
+    client_message.MailTakeAll(message:) -> MailTakeAll(message:)
     client_message.MailTakeItem(message:) -> MailTakeItem(message:)
     client_message.MailTakeCredits(message:) -> MailTakeCredits(message:)
     client_message.BugReport(message:) -> BugReport(message:)

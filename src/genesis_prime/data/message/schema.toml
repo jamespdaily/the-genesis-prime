@@ -6313,6 +6313,38 @@ fields = [
 ]
 
 [[message]]
+id = 0x0123
+name = "mail_pay_cod"
+direction = "client_to_server"
+evidence = "opcode.0x123"
+summary = "the client pays the cash on delivery of a mail: the mail id and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x140082d90", named_by = "opcode.0x123" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140082d90", named_by = "opcode.0x123" },
+]
+
+[[message]]
+id = 0x0124
+name = "mail_return"
+direction = "client_to_server"
+evidence = "opcode.0x124"
+summary = "the client returns a mail to its sender: the mail id"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14007d840", named_by = "opcode.0x124" },
+]
+
+[[message]]
+id = 0x0125
+name = "mail_take_all"
+direction = "client_to_server"
+evidence = "opcode.0x125"
+summary = "the client takes everything from the mails it names: the ids of the mail and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "0x140089ed0", named_by = "opcode.0x125" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140089ed0", named_by = "opcode.0x125" },
+]
+
+[[message]]
 id = 0x0126
 name = "mail_take_item"
 direction = "client_to_server"

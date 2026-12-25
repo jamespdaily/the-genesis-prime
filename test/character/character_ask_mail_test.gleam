@@ -29,6 +29,7 @@ fn a_draft() -> mail.Draft {
     body: "Hello",
     delivery_speed: 0,
     gift_credits: 0,
+    cod_credits: 0,
     items: [],
   )
 }
@@ -40,7 +41,12 @@ fn kinds() -> List(
 ) {
   let draft = a_draft()
   let parcel =
-    mail.Parcel(draft:, recipient: store.character_id(number: 42), cost: 50)
+    mail.Parcel(
+      draft:,
+      recipient: store.character_id(number: 42),
+      cost: 50,
+      delay_seconds: 0,
+    )
   let take = mail.CreditsTake(mail_id: 7, gift_credits: 5)
   let listing = mail.MailCame
   let facts = facts_support.none()

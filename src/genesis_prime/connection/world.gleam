@@ -382,6 +382,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.LootHolderTimer)
     character_rule.OfChallenge ->
       character_message.Timer(timer: character_message.ChallengeTimer)
+    character_rule.OfMail ->
+      character_message.Timer(timer: character_message.MailTimer)
   })
 }
 

@@ -222,13 +222,16 @@ pub fn through_the_store(
         ),
       )
     }
-    store.Mail(store.SettleMail(..)) -> {
+    store.Mail(store.SettleMail(..) as settle) -> {
       let session_epoch = login_epoch(stored:)
-      store.Mail(store.SettleMail(
-        account_id: stored.account,
-        character_id: stored.character_id,
-        session_epoch:,
-      ))
+      store.Mail(
+        store.SettleMail(
+          ..settle,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
     }
     store.Mail(store.MarkMailRead(..) as read) -> {
       let session_epoch = login_epoch(stored:)
@@ -246,6 +249,39 @@ pub fn through_the_store(
       store.Mail(
         store.DeleteMail(
           ..delete,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.PayMail(..) as pay) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.PayMail(
+          ..pay,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.ReturnMail(..) as back) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.ReturnMail(
+          ..back,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.TakeAllMail(..) as all) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.TakeAllMail(
+          ..all,
           account_id: stored.account,
           character_id: stored.character_id,
           session_epoch:,

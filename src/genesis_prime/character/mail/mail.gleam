@@ -48,8 +48,11 @@ import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_inbox.{MailInbox}
 import genesis_prime/data/message/mail_item_result.{MailItemResult}
 import genesis_prime/data/message/mail_open.{type MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{type MailPayCod}
 import genesis_prime/data/message/mail_result.{MailResult}
+import genesis_prime/data/message/mail_return.{type MailReturn}
 import genesis_prime/data/message/mail_send.{type MailSend}
+import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/table/creature2
@@ -111,6 +114,9 @@ const mailbox_range_formula = 237
 
 /// The days a mail lasts: a server choice.
 const expire_after_days = 30
+
+/// The most mails a character holds, the ones not yet due among them: bezgelor's value.
+const inbox_cap = 200
 
 /// The most mails one 0x05A3 holds: a marked guess. The client's reader sets no count of its own
 /// (`0x1406b33f0.inbox_fields`); the limit is that of the whole frame, `frame.size_limit` (the
@@ -196,7 +202,13 @@ pub type State {
 
 /// A mail the client holds: its credits and its items, in the order the client shows them.
 pub type Held {
-  Held(mail_id: Int, gift_credits: Int, items: List(store.MailedItem))
+  Held(
+    mail_id: Int,
+    gift_credits: Int,
+    cod_credits: Int,
+    returnable: Bool,
+    items: List(store.MailedItem),
+  )
 }
 
 /// What the client asked of its mail.
@@ -211,6 +223,12 @@ pub type Asked {
   TakesItem(message: MailTakeItem)
   /// The client's 0x0127: take the credits of a mail.
   TakesCredits(message: MailTakeCredits)
+  /// The client's 0x0123: pay the cash on delivery of a mail.
+  Pays(message: MailPayCod)
+  /// The client's 0x0124: return a mail to its sender.
+  Returns(message: MailReturn)
+  /// The client's 0x0125: take everything from the mails named.
+  TakesAll(message: MailTakeAll)
 }
 
 /// What the rule reads of the player for one request.
@@ -241,13 +259,25 @@ pub type Draft {
     body: String,
     delivery_speed: Int,
     gift_credits: Int,
+    cod_credits: Int,
     items: List(store.HeldItem),
   )
 }
 
-/// A send the store is asked for: the draft, whom it is for and what it costs.
+/// A send the store is asked for: the draft, whom it is for, what it costs and how long it is on
+/// its way.
 pub type Parcel {
-  Parcel(draft: Draft, recipient: store.CharacterId, cost: Int)
+  Parcel(
+    draft: Draft,
+    recipient: store.CharacterId,
+    cost: Int,
+    delay_seconds: Int,
+  )
+}
+
+/// An item a take of several mails moves, into the free bag slot `bag_index`.
+pub type Slotted {
+  Slotted(mail_id: Int, item: store.MailedItem, bag_index: Int)
 }
 
 /// A take the store is asked for.
@@ -256,6 +286,16 @@ pub type Take {
   ItemTake(mail_id: Int, position: Int, item: store.MailedItem, bag_index: Int)
   /// All the credits of the mail.
   CreditsTake(mail_id: Int, gift_credits: Int)
+  /// The cash on delivery of the mail, paid.
+  CodPayment(mail_id: Int, cod_credits: Int)
+  /// The mail, back to its sender.
+  Return(mail_id: Int)
+  /// Everything that fits of several mails; `refused` is told with what was taken.
+  Everything(
+    items: List(Slotted),
+    gifts: List(store.MailGift),
+    refused: List(Effect),
+  )
 }
 
 /// Why the mail is listed: it says whether the 0x05A3 raises the client's new-mail event and which
@@ -492,6 +532,7 @@ pub fn plan(
       ReadsPlayer(plan_take_item(message:, state:, player: _))
     TakesCredits(message:) ->
       ReadsPlayer(plan_take_credits(message:, state:, player: _, tables:))
+    Pays(..) | Returns(..) | TakesAll(..) -> Planned(Settled(effects: []))
   }
 }
 
@@ -571,6 +612,7 @@ fn checked_draft(
     body: message.body,
     delivery_speed: message.delivery_speed,
     gift_credits: message.gift_amount,
+    cod_credits: 0,
     items:,
   ))
 }
@@ -821,7 +863,12 @@ pub fn found(
             True -> refuse(InsufficientFunds)
             False ->
               Ok(
-                Deliver(parcel: Parcel(draft:, recipient: character_id, cost:)),
+                Deliver(parcel: Parcel(
+                  draft:,
+                  recipient: character_id,
+                  cost:,
+                  delay_seconds: 0,
+                )),
               )
           }
       }
@@ -853,11 +900,13 @@ pub fn send_request(
     credits_held:,
     cost: parcel.cost,
     gift_credits: parcel.draft.gift_credits,
+    cod_credits: 0,
     items: parcel.draft.items,
     subject: parcel.draft.subject,
     body: parcel.draft.body,
-    deliver_after_seconds: 0,
+    deliver_after_seconds: parcel.delay_seconds,
     expire_after_days:,
+    inbox_cap:,
   ))
 }
 
@@ -908,6 +957,9 @@ pub fn sent(
     store.MailRefused(..)
     | store.MailItemTaken
     | store.MailCreditsTaken(..)
+    | store.MailPaid(..)
+    | store.MailReturned(..)
+    | store.MailAllTaken(..)
     | store.DueMail(..)
     | store.MailMarked(..)
     | store.MailRemoved(..) -> Error(Nil)
@@ -952,6 +1004,32 @@ pub fn take_request(
         session_epoch:,
         mail_id:,
         gift_credits:,
+        credits_held:,
+      )
+    CodPayment(mail_id:, cod_credits:) ->
+      store.PayMail(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        mail_id:,
+        cod_credits:,
+        credits_held:,
+      )
+    Return(mail_id:) ->
+      store.ReturnMail(account_id:, character_id:, session_epoch:, mail_id:)
+    Everything(items:, gifts:, ..) ->
+      store.TakeAllMail(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        items: list.map(items, fn(slotted) {
+          store.MailSlot(
+            mail_id: slotted.mail_id,
+            item_guid: slotted.item.item_guid,
+            bag_index: slotted.bag_index,
+          )
+        }),
+        gifts:,
         credits_held:,
       )
   })
@@ -1000,7 +1078,8 @@ pub fn taken(
             ),
           )
         }
-        CreditsTake(..) -> Error(Nil)
+        CreditsTake(..) | CodPayment(..) | Return(..) | Everything(..) ->
+          Error(Nil)
       }
     store.MailCreditsTaken(credits:) ->
       case take {
@@ -1027,7 +1106,8 @@ pub fn taken(
               ],
             ),
           ))
-        ItemTake(..) -> Error(Nil)
+        ItemTake(..) | CodPayment(..) | Return(..) | Everything(..) ->
+          Error(Nil)
       }
     store.MailNotHeld -> {
       let refused = case take {
@@ -1039,11 +1119,16 @@ pub fn taken(
             mail_id:,
             refusal: NoAttachment,
           )
+        CodPayment(..) | Return(..) | Everything(..) ->
+          Log(level: LogWarning, text: "a mail take changed nothing")
       }
       Ok(Moved(state:, items:, credits: credits_held, effects: [refused]))
     }
     store.MailSent(..)
     | store.MailRefused(..)
+    | store.MailPaid(..)
+    | store.MailReturned(..)
+    | store.MailAllTaken(..)
     | store.DueMail(..)
     | store.MailMarked(..)
     | store.MailRemoved(..) -> Error(Nil)
@@ -1088,11 +1173,14 @@ pub fn listing_request(
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
 ) -> store.Request {
-  store.Mail(request: store.SettleMail(
-    account_id:,
-    character_id:,
-    session_epoch:,
-  ))
+  store.Mail(
+    request: store.SettleMail(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      held: [],
+    ),
+  )
 }
 
 /// What the answer to a listing leaves: the mails held and the client's frames, the mails in the
@@ -1104,7 +1192,7 @@ pub fn listed(
   answer answer: store.MailAnswer,
 ) -> Result(#(State, List(Effect)), Nil) {
   case answer {
-    store.DueMail(mails:) ->
+    store.DueMail(mails:, ..) ->
       case listing, state {
         PlayBegins(own_realm:), _ ->
           Ok(#(
@@ -1135,6 +1223,9 @@ pub fn listed(
     store.MailSent(..)
     | store.MailItemTaken
     | store.MailCreditsTaken(..)
+    | store.MailPaid(..)
+    | store.MailReturned(..)
+    | store.MailAllTaken(..)
     | store.MailRefused(..)
     | store.MailMarked(..)
     | store.MailRemoved(..) -> Error(Nil)
@@ -1145,6 +1236,8 @@ fn held(stored: store.StoredMail) -> Held {
   Held(
     mail_id: stored.mail_id,
     gift_credits: stored.gift_credits,
+    cod_credits: stored.cod_credits,
+    returnable: stored.returnable,
     items: stored.items,
   )
 }
@@ -1269,6 +1362,9 @@ pub fn opened(answer answer: store.MailAnswer) -> Result(List(Effect), Nil) {
     store.MailSent(..)
     | store.MailItemTaken
     | store.MailCreditsTaken(..)
+    | store.MailPaid(..)
+    | store.MailReturned(..)
+    | store.MailAllTaken(..)
     | store.MailRefused(..)
     | store.DueMail(..)
     | store.MailRemoved(..) -> Error(Nil)
@@ -1331,6 +1427,9 @@ pub fn deleted(
     store.MailSent(..)
     | store.MailItemTaken
     | store.MailCreditsTaken(..)
+    | store.MailPaid(..)
+    | store.MailReturned(..)
+    | store.MailAllTaken(..)
     | store.MailRefused(..)
     | store.DueMail(..)
     | store.MailMarked(..) -> Error(Nil)

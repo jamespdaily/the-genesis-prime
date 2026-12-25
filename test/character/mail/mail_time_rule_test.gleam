@@ -1,0 +1,217 @@
+//// The character rule's delivery delay, mail timer, expiry of a held mail and what 0x05A3 tells
+//// of a mail's end. Expected values come from these places.
+//// - `GameFormula` rows 861 to 863 `datafloat0`: the days a mail with items is on its way at the
+////   speeds 0, 1 and 2 (0, 1/24 and 1); a mail without items has no delay at any speed
+////   (row 860).
+//// - `opcode.0x5a7`: the only message that takes a mail out of the client's inbox.
+//// - `opcode.0x5a3.flags`: 2 read, 8 not returnable, 32 no expiry; `opcode.0x5a3`: the days
+////   left are a float.
+//// - LocalizedText 175766 and 175768: the client's texts of the mail that brings a cash on
+////   delivery payment.
+//// - The server's choices: the timer fires at the next moment the store names, at least 1,000 ms
+////   and at most 60,000 ms ahead.
+
+import character/world_entry_support
+import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, MovesDeadline, OfMail,
+}
+import genesis_prime/character/mail/mail
+import genesis_prime/character/message as character_message
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/mail_send.{type MailSend, MailSend}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/deadline_timer.{
+  CancelDeadlineTimer, StartDeadlineTimer,
+}
+import gleam/list
+import gleam/option.{None, Some}
+import support/character_tables
+import support/mail_support as support
+import tools/owned_test
+
+const tonic = 14_974
+
+const day_ms = 86_400_000
+
+pub fn a_mail_arrives_after_the_delay_of_its_speed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let sent = support.item(501, tonic, 0)
+  list.each(
+    [
+      #("an item at once", 0, [501], 0),
+      #("an item in an hour", 1, [501], 3600),
+      #("an item in a day", 2, [501], 86_400),
+      #("money at once", 0, [], 0),
+      #("money at the hour speed", 1, [], 0),
+      #("money at the day speed", 2, [], 0),
+    ],
+    fn(row) {
+      let #(what, speed, guids, delay) = row
+      let #(state, rules) = support.a_sender(credits: 5000, items: [sent])
+      let message = mail_send_at(speed:, guids:)
+      let #(_, outs) = support.decided(state:, rules:, message:, account: 8)
+      let assert [
+        Ask(
+          request: store.Mail(request: store.SendMail(
+            deliver_after_seconds:,
+            ..,
+          )),
+          ..,
+        ),
+      ] = outs
+      assert deliver_after_seconds == delay as what
+    },
+  )
+}
+
+fn mail_send_at(speed speed: Int, guids guids: List(Int)) -> MailSend {
+  MailSend(
+    ..support.goods(gift: 100, guids:, mailbox: support.mailbox_unit),
+    delivery_speed: speed,
+  )
+}
+
+/// The character's step on `message`.
+fn step(
+  state state: State,
+  rules rules: Rules,
+  message message: character_message.Message,
+) -> #(State, List(Out)) {
+  character_rule.step(state:, rules:, now: world_entry_support.now(), message:)
+}
+
+/// Each move of the mail timer the outs make.
+fn timer_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      MovesDeadline(timer: OfMail, move:) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn the_mail_timer_follows_the_next_moment_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      #("earlier than the ceiling", Some(5000), 5000),
+      #("later than the ceiling", Some(day_ms), 60_000),
+      #("none", None, 60_000),
+      #("past", Some(0), 1000),
+    ],
+    fn(row) {
+      let #(what, next_in_ms, after_ms) = row
+      let #(state, rules) = support.a_receiver(credits: 0, items: [], mails: [])
+      let #(asking, _) =
+        step(
+          state:,
+          rules:,
+          message: character_message.Told(tell: chat_tell.MailWaiting),
+        )
+      let #(_, outs) =
+        support.mail_answered(
+          state: asking,
+          rules:,
+          answer: store.DueMail(mails: [], gone: [], next_in_ms:, destroyed: []),
+        )
+      assert timer_moves(outs:)
+        == [CancelDeadlineTimer, StartDeadlineTimer(after_ms:)]
+        as what
+    },
+  )
+  // The timer reads the inbox again.
+  let #(state, rules) =
+    support.a_receiver(credits: 0, items: [], mails: [
+      support.held(mail_id: 4, gift_credits: 0, items: []),
+    ])
+  let #(_, outs) =
+    step(
+      state:,
+      rules:,
+      message: character_message.Timer(timer: character_message.MailTimer),
+    )
+  assert outs
+    == [
+      Ask(
+        request: store.Mail(
+          request: store.SettleMail(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            held: [4],
+          ),
+        ),
+        kind: character_ask.ListingMail(listing: mail.MailCame),
+      ),
+    ]
+}
+
+pub fn an_expired_mail_leaves_the_open_inbox_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let first = support.held(mail_id: 1, gift_credits: 5, items: [])
+  let second = support.held(mail_id: 2, gift_credits: 0, items: [])
+  let #(state, rules) =
+    support.a_receiver(credits: 0, items: [], mails: [first, second])
+  let #(asking, outs) =
+    step(
+      state:,
+      rules:,
+      message: character_message.Timer(timer: character_message.MailTimer),
+    )
+  let assert [
+    Ask(request: store.Mail(request: store.SettleMail(held:, ..)), ..),
+  ] = outs
+  assert held == [1, 2]
+  let #(done, outs) =
+    support.mail_answered(
+      state: asking,
+      rules:,
+      answer: store.DueMail(mails: [], gone: [1], next_in_ms: None, destroyed: [
+        601,
+      ]),
+    )
+  assert support.deleted_of(outs:) == [1]
+  assert support.inboxes_of(outs:) == []
+  assert done.mail == mail.Listed(own_realm: support.realm(), mails: [second])
+  assert list.any(outs, fn(out) {
+    case out {
+      character_rule.Log(..) -> True
+      _ -> False
+    }
+  })
+    as "the items deleted with the mail are named in a log line"
+}
+
+pub fn the_days_left_and_the_no_expiry_flag_are_told_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let plain =
+    store.StoredMail(
+      ..support.stored(
+        mail_id: 1,
+        sender: 77,
+        subject: "S",
+        body: "B",
+        read: False,
+      ),
+      returnable: True,
+      expires_in_ms: Some(day_ms * 5 / 2),
+    )
+  let entry = fn(stored) {
+    mail.entry_of(tables: character_tables.shared(), stored:, own_realm: 1)
+  }
+  let told = entry(plain)
+  assert told.expiry_days == float32.to_bits(value: 2.5) && told.flags == 0
+  let kept = entry(store.StoredMail(..plain, expires_in_ms: None))
+  assert kept.expiry_days == 0 && kept.flags == 32
+  assert entry(store.StoredMail(..plain, returnable: False)).flags == 8
+  assert entry(store.StoredMail(..plain, sender_id: None)).flags == 8
+    as "a mail from nobody cannot go back"
+  let asking = entry(store.StoredMail(..plain, cod_credits: 500))
+  assert asking.cash_on_delivery_amount == 500
+  let payment =
+    entry(store.StoredMail(..plain, payment: True, subject: "", body: ""))
+  assert #(payment.subject_text_id, payment.body_text_id) == #(175_766, 175_768)
+}

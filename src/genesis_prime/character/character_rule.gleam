@@ -402,6 +402,8 @@ pub type Deadline {
   OfChallenge
   /// The loot holder's corpses.
   OfLoot
+  /// The next moment the mail changes by itself.
+  OfMail
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -10912,6 +10914,7 @@ fn timer_fired(
   timer timer: character_message.Timer,
 ) -> #(State, List(Out)) {
   case timer {
+    character_message.MailTimer -> #(state, [])
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
