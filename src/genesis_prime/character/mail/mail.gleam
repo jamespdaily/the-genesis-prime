@@ -184,7 +184,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Mail expiry",
-      missing: "nothing fires the expiry of a mail while both its characters are away: it is ended at the next settle of either, so its goods reach a sender who is away at the next login; a mail that runs out as the player changes worlds stays shown until the next login",
+      missing: "nothing fires the expiry of a mail while both its characters are away: it is ended at the next settle of either, so its goods reach a sender who is away at the next login",
     ),
     gap.Entry(
       area: "Mail inbox",
@@ -1526,8 +1526,9 @@ pub fn listing_request(
   ))
 }
 
-/// What the answer to a listing leaves: the mails held, a 0x05A7 for each that is gone, the new
-/// ones in frames of at most `mails_to_a_frame`, and the mail timer set for the next moment.
+/// What the answer to a listing leaves: the mails held, a 0x05A7 for each that is gone (as play
+/// begins, each held before that the listing does not have), the new ones in frames of at most
+/// `mails_to_a_frame`, and the mail timer set for the next moment.
 pub fn listed(
   listing listing: Listing,
   state state: State,
@@ -1536,10 +1537,18 @@ pub fn listed(
 ) -> Result(#(State, List(Effect)), Nil) {
   case answer {
     store.DueMail(mails:, gone:, next_in_ms:, destroyed:) -> {
-      use #(own_realm, kept, new_mail) <- result.map(case listing, state {
-        PlayBegins(own_realm:), _ -> Ok(#(own_realm, [], 0))
+      use #(own_realm, kept, gone, new_mail) <- result.map(case listing, state {
+        PlayBegins(own_realm:), NotListed -> Ok(#(own_realm, [], [], 0))
+        // A change of world: the client still lists what was held, and one of those may have run
+        // out on the way.
+        PlayBegins(own_realm:), Listed(mails: before, ..) -> {
+          let listed_ids = list.map(mails, fn(stored) { stored.mail_id })
+          let lapsed =
+            list.map(without_ids(before, listed_ids), fn(mail) { mail.mail_id })
+          Ok(#(own_realm, [], lapsed, 0))
+        }
         MailCame, Listed(own_realm:, mails: known) ->
-          Ok(#(own_realm, without_ids(known, gone), 1))
+          Ok(#(own_realm, without_ids(known, gone), gone, 1))
         MailCame, NotListed -> Error(Nil)
       })
       let new =

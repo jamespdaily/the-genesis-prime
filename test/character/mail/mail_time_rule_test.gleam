@@ -3,7 +3,8 @@
 //// - `GameFormula` rows 861 to 863 `datafloat0`: the days a mail with items is on its way at the
 ////   speeds 0, 1 and 2 (0, 1/24 and 1); a mail without items has no delay at any speed
 ////   (row 860).
-//// - `opcode.0x5a7`: the only message that takes a mail out of the client's inbox.
+//// - `opcode.0x5a7`: the only message that takes a mail out of the client's inbox, and an id the
+////   client does not hold changes nothing.
 //// - `opcode.0x5a3.flags`: 2 read, 8 not returnable, 32 no expiry; `opcode.0x5a3`: the days
 ////   left are a float.
 //// - LocalizedText 175766 and 175768: the client's texts of the mail that brings a cash on
@@ -260,6 +261,53 @@ pub fn an_expired_mail_leaves_the_open_inbox_test() -> Nil {
     }
   })
     as "the items deleted with the mail are named in a log line"
+}
+
+pub fn a_mail_that_ran_out_during_a_world_change_leaves_the_inbox_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let first = support.held(mail_id: 1, gift_credits: 5, items: [])
+  let second = support.held(mail_id: 2, gift_credits: 0, items: [])
+  let listed = fn(id) {
+    support.stored(
+      mail_id: id,
+      sender: 77,
+      subject: "S",
+      body: "B",
+      read: False,
+    )
+  }
+  list.each(
+    [
+      #("one ran out", [first, second], [2], [1]),
+      #("all ran out", [first, second], [], [1, 2]),
+      #("none ran out", [first, second], [1, 2], []),
+      #("none held", [], [2], []),
+    ],
+    fn(row) {
+      let #(what, mails, due, gone) = row
+      let #(state, rules) = support.a_receiver(credits: 0, items: [], mails:)
+      let #(asking, _) =
+        step(
+          state:,
+          rules:,
+          message: character_message.MailEntered(own_realm: support.realm()),
+        )
+      let #(done, outs) =
+        support.mail_answered(
+          state: asking,
+          rules:,
+          answer: store.DueMail(
+            mails: list.map(due, listed),
+            gone: [],
+            next_in_ms: None,
+            destroyed: [],
+          ),
+        )
+      assert support.deleted_of(outs:) == gone as what
+      let assert mail.Listed(mails: held, ..) = done.mail as what
+      assert list.map(held, fn(mail) { mail.mail_id }) == due as what
+    },
+  )
 }
 
 pub fn the_days_left_and_the_no_expiry_flag_are_told_test() -> Nil {
