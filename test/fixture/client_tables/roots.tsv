@@ -3212,3 +3212,19 @@ Item2	18669	additive 96, Cooking tier 2	grid_craft_test, character_grid_craft_ru
 TradeskillSchematic2	1277	a tradeskill 17 grid base, tier 1, whose variants 1278 and 1280 overlap	grid_craft_test
 TradeskillSchematic2	1278	its variant at (-5.0,2.5), radius 1.0, record 1992 of the client's file	grid_craft_test
 TradeskillSchematic2	1280	its variant at (-5.5,3.5), radius 1.0, record 1964 of the client's file	grid_craft_test
+HousingDecorInfo	27	5,000 credits, no prop	decor_rule_test
+HousingDecorInfo	50	1,500 Renown	decor_rule_test
+HousingDecorInfo	86	a light with a prop	decor_rule_test
+HousingDecorInfo	109	hookTypeId 22, sold	decor_rule_test
+HousingDecorInfo	726	hookTypeId 54, sold	decor_rule_test
+HousingDecorInfo	29	flags 1, not sold	decor_rule_test
+HousingDecorInfo	685	hookTypeId 53, warplot, not sold on a plot	decor_rule_test
+HousingDecorInfo	588	needs prerequisite 18 (base faction 166)	decor_rule_test
+HousingDecorInfo	1894	flags 12, needs prerequisite 36568	decor_rule_test
+HousingDecorInfo	1897	flags 12, costs nothing, needs prerequisite 36569	decor_rule_test
+HousingDecorInfo	2464	costs account currency 9	decor_rule_test
+HousingDecorInfo	334	the decor of item 15238	decor_rule_test
+Item2	15082	decor item of decor 27, stacks to 20	decor_rule_test
+Item2	15083	decor item of decor 29, which no vendor sells	decor_rule_test
+Item2	15238	decor item of decor 334, one to a stack	decor_rule_test
+Item2	15100	decor item of decor 50	decor_rule_test

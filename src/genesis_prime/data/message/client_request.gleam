@@ -116,6 +116,7 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -223,6 +224,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 /// A message of the client, given to its feature.
 pub type ClientRequest {
   Trade(asked: TradeAsked)
+  HousingDecor(asked: HousingDecorAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -384,6 +386,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.HousingDecorUpdate(message:) ->
+      HousingDecor(housing_decor_asked.HousingDecorUpdate(message:))
+    client_message.HousingDecorItemUse(message:) ->
+      HousingDecor(housing_decor_asked.HousingDecorItemUse(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

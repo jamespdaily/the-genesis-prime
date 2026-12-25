@@ -59,6 +59,7 @@ const table_schemas = [
   #("guild_rank", "character"),
   #("mail_item", "character"),
   #("residence", "character"),
+  #("residence_decor", "character"),
   #("service_writer", "character"),
   #("support_report", "character"),
   #("arrival_objective", "content"),

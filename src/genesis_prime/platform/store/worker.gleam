@@ -654,6 +654,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Decor(request:) ->
+      decor(pool, request)
+      |> result.map(store.ForDecor)
     store.Guilds(request:) ->
       guild_requests.run(pool, request) |> result.map(store.ForGuilds)
   }
@@ -1715,15 +1718,35 @@ fn mail(
   }
 }
 
-/// One mail request as one transaction on the character's row lock: `work` runs after the lock
-/// and its error rolls all of it back. `Unchanged` answers `MailNotHeld`, a refusing check or key
-/// `MailRefused`, and `Error(Nil)` is the database away.
+/// One mail request as one transaction on the character's row lock: `Unchanged` answers
+/// `MailNotHeld` and a refusing check or key `MailRefused` (`character_transaction`).
 fn mail_transaction(
   pool pool: Pool,
   account_id account_id: Int,
   character_id character_id: Int,
   work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
 ) -> Result(store.MailAnswer, Nil) {
+  character_transaction(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.MailNotHeld,
+    refused: store.MailRefused,
+    work:,
+  )
+}
+
+/// One transaction on the character's row lock: `work` runs after the lock and its error rolls
+/// all of it back. `Unchanged` answers `not_held`, a refusing check or key `refused` of its
+/// constraint, and `Error(Nil)` is the database away.
+fn character_transaction(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  not_held not_held: answer,
+  refused refused: fn(String) -> answer,
+  work work: fn(pog.Connection) -> Result(answer, RolledBack),
+) -> Result(answer, Nil) {
   let transaction = fn() {
     unit_of_work.in_unit(pool, fn(connection) {
       use _ <- result.try(
@@ -1735,10 +1758,10 @@ fn mail_transaction(
   }
   case attempt_transaction(transaction) {
     Ok([answer]) -> Ok(answer)
-    Ok([]) -> Ok(store.MailNotHeld)
-    Ok(_) -> panic as "a mail request gives one answer"
+    Ok([]) -> Ok(not_held)
+    Ok(_) -> panic as "a transaction gives one answer"
     Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
     Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
   }
 }
@@ -2419,6 +2442,14 @@ fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
     },
     refused: BindRefused,
   )
+}
+
+/// Runs one of the player's decor's requests: nothing is saved yet.
+fn decor(
+  _pool: Pool,
+  _request: store.DecorRequest,
+) -> Result(store.DecorAnswer, Nil) {
+  Ok(store.DecorNotSaved)
 }
 
 /// Runs the player's residence's request: one transaction, the character's row lock
@@ -5520,6 +5551,7 @@ fn load_character(
           _ ->
             panic as "a character's residence is unique, so a read returns at most one"
         },
+        decor: [],
         rest_experience: row.rest_experience,
         path_experience: store.PathExperience(
           soldier: row.soldier_experience,

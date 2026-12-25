@@ -500,6 +500,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             account_entitlements: [],
             friendships: [],
             residence: None,
+            decor: [],
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
             unlocked_paths: character_support.only_its_own_path(

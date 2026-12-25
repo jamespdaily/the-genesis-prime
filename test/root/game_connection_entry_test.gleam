@@ -117,6 +117,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             account_entitlements: [],
             friendships: [],
             residence: None,
+            decor: [],
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
             unlocked_paths: character_support.only_its_own_path(
@@ -478,6 +479,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               account_entitlements: [],
               friendships: [],
               residence: None,
+              decor: [],
               rest_experience: 0,
               path_experience: character_support.no_path_experience,
               unlocked_paths: character_support.only_its_own_path(

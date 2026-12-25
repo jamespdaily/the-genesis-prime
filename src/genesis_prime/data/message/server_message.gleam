@@ -141,6 +141,7 @@ import genesis_prime/data/message/guild_roster.{type GuildRoster}
 import genesis_prime/data/message/guild_unit_ids.{type GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
+import genesis_prime/data/message/housing_decor.{type HousingDecor}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
@@ -482,6 +483,7 @@ pub type ServerMessage {
   HousingResidences(message: HousingResidences)
   HousingPlots(message: HousingPlots)
   ActionBarShortcuts(message: ActionBarShortcuts)
+  HousingDecor(message: HousingDecor)
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
@@ -998,6 +1000,7 @@ pub fn decode(
     0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
     0x016C ->
       decoded(body, message_id, action_bar_shortcuts.decode, ActionBarShortcuts)
+    0x04DE -> decoded(body, message_id, housing_decor.decode, HousingDecor)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
@@ -1310,6 +1313,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingResidences(..) -> "housing_residences"
     HousingPlots(..) -> "housing_plots"
     ActionBarShortcuts(..) -> "action_bar_shortcuts"
+    HousingDecor(..) -> "housing_decor"
     HousingResult(..) -> "housing_result"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"

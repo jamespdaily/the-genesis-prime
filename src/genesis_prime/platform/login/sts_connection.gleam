@@ -759,6 +759,8 @@ fn found(
       )
     step.Answer(FromStore(store.ForGuilds(..))) ->
       panic as "the STS login asks nothing of guilds"
+    step.Answer(FromStore(store.ForDecor(..))) ->
+      panic as "the STS login asks nothing of decor"
     step.Answer(FromStore(ForResidence(..))) ->
       end_for(
         session,

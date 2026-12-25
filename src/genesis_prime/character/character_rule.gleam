@@ -179,6 +179,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -234,6 +235,7 @@ import genesis_prime/data/message/group_place
 import genesis_prime/data/message/group_stat
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
+import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
@@ -354,6 +356,8 @@ pub type Rules {
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.
     realm_name: String,
+    /// The realm's id, which the client's residence records and decor name.
+    realm_id: Int,
     /// The connection a whisper's replies are told to.
     connection: ConnectionId,
     /// Whether a `!` line is a development command.
@@ -1900,6 +1904,8 @@ fn read_store(
       key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
+    character_ask.ReadDecor(save:, answer:) ->
+      decor_answered(state:, rules:, now:, save:, answer:)
     character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
       settle_answered(state:, answer:)
     character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
@@ -2924,6 +2930,7 @@ fn read_map(
     | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
+    | character_ask.Decorating(..)
     | character_ask.Readying
     | character_ask.Swapping(..)
     | character_ask.Loading ->
@@ -4063,7 +4070,32 @@ fn forwarded(
       )
     intent_character.Trade(asked:) ->
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.Decor(asked:) ->
+      decor_asked(state:, rules:, now:, seq:, facts:, asked:)
   }
+}
+
+/// The store's answer to a change of decor: nothing is done yet.
+fn decor_answered(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  save _save: decor.Save,
+  answer _answer: store.DecorAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// A change of decor or the use of a decor item: nothing is done yet.
+fn decor_asked(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  seq seq: Int,
+  facts _facts: unit_facts.Facts,
+  asked _asked: HousingDecorAsked,
+) -> #(State, List(Out)) {
+  intent_settled(state:, seq:, before: [], frames: [], told: quiet, copied: [])
 }
 
 /// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and

@@ -353,6 +353,8 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
+    /// The crate decor of that residence, as the store held it.
+    decor: List(store.HeldDecor),
     /// The grid craft the store holds, as it held it: the character keeps it.
     current_craft: Option(store.CurrentCraft),
     /// The BindPoint id the store holds, as it held it: the join judges it once
@@ -447,6 +449,8 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
+    /// The crate decor of that residence, as the store held it.
+    decor: List(store.HeldDecor),
     /// The grid craft the character holds, as the store held it; a map change keeps
     /// the stay's own.
     current_craft: Option(store.CurrentCraft),
@@ -875,6 +879,7 @@ pub fn loaded(
         account_entitlements:,
         taxi_nodes:,
         residence:,
+        decor:,
         rest_experience: saved_rest_experience,
         path_experience:,
         unlocked_paths:,
@@ -952,6 +957,7 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    decor:,
                     current_craft:,
                     bind_point_id:,
                     connection:,
@@ -999,6 +1005,7 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    decor:,
                     current_craft:,
                     bind_point_id:,
                     tables:,
@@ -1038,6 +1045,7 @@ pub fn loaded(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      decor:,
       current_craft:,
       bind_point_id:,
       ..,
@@ -1079,6 +1087,7 @@ pub fn loaded(
             account_entitlements:,
             taxi_nodes:,
             residence:,
+            decor:,
             current_craft:,
             bind_point_id:,
             connection:,
@@ -1185,6 +1194,7 @@ fn charges_asked(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
@@ -1236,6 +1246,7 @@ fn charges_asked(
           account_entitlements:,
           taxi_nodes:,
           residence:,
+          decor:,
           current_craft:,
           bind_point_id:,
         ),
@@ -1327,6 +1338,7 @@ fn joining_a_play(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
@@ -1445,6 +1457,7 @@ fn joining_a_play(
               account_entitlements:,
               taxi_nodes:,
               residence:,
+              decor:,
               current_craft:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
@@ -1562,6 +1575,7 @@ pub fn joined(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      decor:,
       current_craft:,
       bind_point_id:,
       buyback:,
@@ -1780,6 +1794,7 @@ pub fn joined(
                 realm_id:,
                 place:,
                 residence:,
+                decor:,
                 tables:,
               ),
             ])
@@ -1825,6 +1840,7 @@ pub fn joined(
               taxi_nodes:,
               daily_login_told: False,
               residence:,
+              decor:,
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
@@ -2520,6 +2536,7 @@ pub fn rejoining(
     account_entitlements: character.account_entitlements,
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
+    decor: character.decor,
     current_craft: character.grid_craft.current,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
@@ -2577,6 +2594,7 @@ fn joining(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
@@ -2643,6 +2661,7 @@ fn joining(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      decor:,
       current_craft:,
       bind_point_id:,
       buyback:,
@@ -2733,6 +2752,7 @@ fn housing_sent(
   realm_id realm_id: Int,
   place place: Place,
   residence residence: Option(store.HeldResidence),
+  decor _decor: List(store.HeldDecor),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
   let on_a_plot = start_place.world_id(place) == residence_map.skyplot_world_id
