@@ -1040,6 +1040,8 @@ pub type RelationState {
 /// visibility prerequisites that fail for it, as its join or its connection last
 /// told (`Join`, `VisibilityChanged`): a static object or a spawn whose creature's
 /// visibility prerequisite is in `hidden` is in neither `objects` nor `seen`.
+/// `group_id` is the group its connection last told (`GroupChanged`), 0 for none; no rule of
+/// the map reads it: a kill's credit does not yet go to a group.
 type Player {
   Player(
     joiner: ConnectionId,
@@ -1055,6 +1057,7 @@ type Player {
     stealth: Stealth,
     life: Life,
     hidden: Set(PrerequisiteId),
+    group_id: Int,
   )
 }
 
@@ -1306,7 +1309,14 @@ fn told_by(
     StealthChanged(unit:, stealthed:) ->
       stealth_changed(state:, unit:, stealthed:)
     LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
-    map_message.GroupChanged(..) -> #(state, Effects([]))
+    map_message.GroupChanged(unit:, group_id:) ->
+      told_about_player(
+        state:,
+        unit:,
+        about: "group",
+        change: fn(player) { Player(..player, group_id:) },
+        decided: fn(player) { #(player, []) },
+      )
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -4373,6 +4383,7 @@ fn joined_new(
           stealth: NotStealthed,
           life:,
           hidden:,
+          group_id: 0,
         )
       let launch =
         UnitLaunch(

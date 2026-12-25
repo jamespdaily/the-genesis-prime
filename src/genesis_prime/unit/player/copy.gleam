@@ -21,6 +21,9 @@
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
 //// Copy(revision, GuildChanged(nameplate), before)
 ////   ─▶ `before`, 0x4ae and 0x4d4 for the player, the news `GuildChanged` to each viewer; the record holds them
+//// Copy(revision, GroupChanged(id), before)
+////   ─▶ `before`, 0x936 for the player, the news `GroupChanged` to each viewer, `GroupChanged`
+////      to the map; the unit's record holds id
 //// Copy(revision, TradeskillsChanged(tiers), before)
 ////   ─▶ `before` only: `copies` holds the tiers
 //// ```
@@ -40,6 +43,7 @@
 
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/item/gear
@@ -114,15 +118,13 @@ pub fn applied(
         // follows every input (`take.settled`, `visibility_check.checked`) reads the path the
         // same way, so a creature a path gates is shown or hidden by the input that applied
         // the copy. The tradeskill tiers are read by the next press.
-        QuestsChanged(..)
-        | PathChanged(..)
-        | TradeskillsChanged(..)
-        | GroupChanged(..) ->
+        QuestsChanged(..) | PathChanged(..) | TradeskillsChanged(..) ->
           Ok(Copied(state: held, outs: written, standing: False))
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
         GuildChanged(nameplate:) -> Ok(guilded(held:, nameplate:, written:))
+        GroupChanged(group_id:) -> Ok(grouped(held:, group_id:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
         ItemsChanged(..) ->
@@ -211,6 +213,38 @@ fn guilded(
           entered: state,
           news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
         ),
+      ],
+    ]),
+    standing: False,
+  )
+}
+
+/// A copy of the group applied: as `titled`, with 0x936, and the map told the id its player is
+/// in.
+fn grouped(
+  held held: unit_state.State,
+  group_id group_id: Int,
+  written written: List(Out),
+) -> Copied {
+  let state =
+    unit_state.State(..held, unit: UnitCreatePlayer(..held.unit, group_id:))
+  Copied(
+    state:,
+    outs: list.flatten([
+      written,
+      [
+        out.Write(connection_frames.unit_group_frame(
+          unit_id: held.unit_id,
+          group_id:,
+        )),
+        unit_tell.broadcast(
+          entered: state,
+          news: unit_news.GroupChanged(group_id:),
+        ),
+        unit_tell.to_the_map(told: map_message.GroupChanged(
+          unit: held.address,
+          group_id:,
+        )),
       ],
     ]),
     standing: False,

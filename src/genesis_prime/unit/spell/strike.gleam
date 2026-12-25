@@ -200,7 +200,9 @@ import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_area.{type Areas}
+import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type News}
@@ -213,6 +215,7 @@ import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/sight/player_address.{
   type PlayerAddress, PlayerAddress,
 }
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown.{type Picture}
 import gleam/bit_array
 import gleam/bool
@@ -770,7 +773,8 @@ fn proxy_tick_seed(asked asked: ProxyTickAsked) -> Int {
 
 /// The units of the area at go `phase`, none for a go whose phase no hit row names
 /// (`spell_area.inside`). An area that finds the caster's allies selects the players the
-/// caster has an address for, which its valid targets allow (`spell_area.finds_players`); any
+/// caster has an address for, which its valid targets allow (`spell_area.finds_players`, and
+/// only the caster's group for a party-only spell, `of_the_party`); any
 /// other area selects creatures, which they allow (`spell_area.strikes_creatures`).
 fn area_selection(
   attacker attacker: Attacker,
@@ -793,6 +797,12 @@ fn area_selection(
             shown.ally_candidates(picture:, caster_unit_id: attacker.unit_id),
             fn(candidate) {
               dict.has_key(attacker.players_in_sight, candidate.unit_id)
+              && of_the_party(
+                attacker:,
+                picture:,
+                valid_targets:,
+                unit_id: candidate.unit_id,
+              )
             },
           )
         False -> []
@@ -858,6 +868,29 @@ fn area_selection(
             seed:,
           )
       }
+  }
+}
+
+/// Whether the valid targets allow the player `unit_id` by its group: a mask with bit 16
+/// takes only a player who shares the caster's group (`UnitsShareGroup` 0x140561e60).
+fn of_the_party(
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  valid_targets valid_targets: Int,
+  unit_id unit_id: Int,
+) -> Bool {
+  use <- bool.guard(
+    when: !spell_effect.has_flag(
+      flags: valid_targets,
+      bit: target_mechanic.valid_same_group_only,
+    ),
+    return: True,
+  )
+  case dict.get(picture, unit_id) {
+    Ok(shown.ShownPlayer(state:)) ->
+      player_state.shares_group(group_id: attacker.group_id, state:)
+    Ok(shown.ShownCreature(..)) | Ok(shown.ShownObject(..)) | Error(Nil) ->
+      False
   }
 }
 

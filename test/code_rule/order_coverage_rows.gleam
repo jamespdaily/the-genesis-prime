@@ -241,6 +241,14 @@ fn news_rows() -> List(Row) {
     Row(
       module: news,
       type_name: "News",
+      variants: ["GroupChanged"],
+      cover: Owner(
+        "unit/player/group_copy_test.a_viewer_hears_the_group_of_a_unit_it_sees_and_of_no_other_test",
+      ),
+    ),
+    Row(
+      module: news,
+      type_name: "News",
       variants: ["TitleChanged"],
       cover: Owner(
         "root/game_connection_title_test.a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test",

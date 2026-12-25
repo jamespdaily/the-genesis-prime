@@ -25,7 +25,7 @@ pub type UnitGroupChanged {
 pub fn encode(message: UnitGroupChanged) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
-  |> bit_stream.write_unsigned("group_id", message.group_id, 32)
+  |> bit_stream.write_unsigned("group_id", message.group_id, 64)
   |> bit_stream.finish
 }
 
@@ -33,7 +33,7 @@ pub fn encode(message: UnitGroupChanged) -> Result(BitArray, EncodeError) {
 pub fn decode(body: BitArray) -> Result(UnitGroupChanged, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(group_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(group_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(UnitGroupChanged(unit_id:, group_id:))
 }

@@ -841,7 +841,7 @@ pub fn a_friendly_area_selects_the_allies_inside_it_by_its_order_and_count_and_a
       ),
     )
   assert around(party_only, [31, 32, 33], three) == []
-    as "valid targets 16 take the caster's party only (Defense Grid's 54475), and no player has a group, so no ally is selected"
+    as "valid targets 16 take the caster's party only (Defense Grid's 54475), and the caster is in no group, so no ally is selected"
   let kick =
     strike.select(
       asked: go(primary_target: 7, spell4_id: 58_591),

@@ -317,8 +317,9 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/copy.{
-  BarsChanged, GearChanged, GearKind, GuildChanged, ItemsChanged, LevelChanged,
-  LevelKind, PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
+  BarsChanged, GearChanged, GearKind, GroupChanged, GuildChanged, ItemsChanged,
+  LevelChanged, LevelKind, PathChanged, QuestsChanged, TitleChanged,
+  TradeskillsChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -1275,7 +1276,8 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
   // A new unit shows no guild until it is told.
   case guild.nameplate(state.guild) {
     Some(shown) -> {
-      let #(state, out) = guild_shown(state:, nameplate: Some(shown))
+      let #(state, out) =
+        unit_shown(state:, change: GuildChanged(nameplate: Some(shown)))
       #(state, list.append(released, [out]))
     }
     None -> #(state, released)
@@ -3350,18 +3352,26 @@ fn group_decided(
   decided decided: #(group.State, List(group.Effect)),
 ) -> #(State, List(Out)) {
   let #(group, effects) = decided
-  let #(logs, frames, carried) =
-    sorted(effects:, by: fn(effect) {
+  // A group's copy is counted in the state, so it is made before the effects are sorted.
+  let #(state, parts) =
+    list.map_fold(effects, State(..state, group:), fn(state, effect) {
       case effect {
-        group.Log(level:, text:) -> AsLine(level:, text:)
-        group.Send(frame:) -> AsFrame(frame:)
-        group.Shell(effect:) -> AsCarried(Grouped(effect:))
-        group.Chats(news:) ->
-          AsFrame(frame: chat.party_frame(chat: state.chat, news:))
-        group.CopiesToUnit(..) -> AsNothing
+        group.Log(level:, text:) -> #(state, AsLine(level:, text:))
+        group.Send(frame:) -> #(state, AsFrame(frame:))
+        group.Shell(effect:) -> #(state, AsCarried(Grouped(effect:)))
+        group.Chats(news:) -> #(
+          state,
+          AsFrame(frame: chat.party_frame(chat: state.chat, news:)),
+        )
+        group.CopiesToUnit(group_id:) -> {
+          let #(state, out) =
+            unit_shown(state:, change: GroupChanged(group_id:))
+          #(state, AsCarried(out))
+        }
       }
     })
-  let #(state, written) = writing(state: State(..state, group:), frames:)
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
+  let #(state, written) = writing(state:, frames:)
   #(state, list.flatten([logs, written, carried]))
 }
 
@@ -3379,13 +3389,10 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
   )
 }
 
-/// The unit is copied the guild its nameplate shows.
-fn guild_shown(
-  state state: State,
-  nameplate nameplate: Option(copy.Nameplate),
-) -> #(State, Out) {
-  let #(state, out, _) =
-    copy_sent(state:, change: GuildChanged(nameplate:), before: [])
+/// The unit is copied what others see of its player (the guild of its nameplate, its group),
+/// with no intent of the client's behind it, so nothing waits for it.
+fn unit_shown(state state: State, change change: copy.Change) -> #(State, Out) {
+  let #(state, out, _) = copy_sent(state:, change:, before: [])
   #(state, out)
 }
 
@@ -3414,7 +3421,8 @@ fn guild_parts(
         guild.Send(frame:) -> #(state, AsFrame(frame:))
         guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
         guild.Shows(guild: shown) -> {
-          let #(state, out) = guild_shown(state:, nameplate: shown)
+          let #(state, out) =
+            unit_shown(state:, change: GuildChanged(nameplate: shown))
           #(state, AsCarried(out))
         }
       }

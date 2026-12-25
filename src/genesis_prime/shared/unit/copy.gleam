@@ -20,6 +20,9 @@
 ////   viewers, and a viewer that comes later is created with it in the 0x262.
 //// - **`GuildKind` carries the guild the nameplate shows**, which the unit holds, writes and
 ////   relays as it does the title. A new unit starts with none, so the character copies it again.
+//// - **`GroupKind` carries the group the player is in**, which the unit holds in
+////   `state.unit.group_id`, writes 0x936 for its own unit and tells its viewers and the map. A new
+////   unit starts with it (`UnitStart.group_id`, and the revision of its copy).
 //// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
 ////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
 ////   press may cast for an open objective (`cast.shortcut`).

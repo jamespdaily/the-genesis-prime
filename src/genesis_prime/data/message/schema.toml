@@ -4980,7 +4980,7 @@ evidence = "opcode.0x936"
 summary = "a unit's group changed: the client sets the unit's group id and raises UnitGroupChanged; a unit it does not know is ignored (opcode.0x936)"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098280", named_by = "opcode.0x936" },
-  { name = "group_id", kind = "unsigned", bits = 32, evidence = "0x140098280", named_by = "opcode.0x936" },
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140098280", named_by = "opcode.0x936" },
 ]
 
 [[message]]

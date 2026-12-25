@@ -2750,8 +2750,8 @@ pub fn a_phase_tells_a_player_only_the_instant_heal_rows_aimed_at_the_primary_ta
 /// An area finds players by its spell's valid targets bits (`Spell4ValidTargets.targetBitmask`):
 /// bits 0, 2, 4, 128 and 256 and a mask of none find any player, bit 1 refuses a player target
 /// (the client's check answers 102, `0x1403b2240`), and bit 16 takes only a unit of the caster's
-/// group (`UnitsShareGroup` 0x140561e60), which no player of the server has (every player's
-/// group id is 0, `player_unit`), so such an area finds no other player.
+/// group (`UnitsShareGroup` 0x140561e60): such an area finds players, and its selection keeps
+/// the caster's group alone (`a_party_only_area_picks_group_players_in_range_test`).
 pub fn an_area_finds_players_by_its_valid_targets_bits_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(
@@ -2762,12 +2762,9 @@ pub fn an_area_finds_players_by_its_valid_targets_bits_test() -> Nil {
       #(128, True, "bit 128, which no client code reads"),
       #(256, True, "bit 256"),
       #(1, False, "bit 1: the client refuses a player target"),
-      #(
-        16,
-        False,
-        "bit 16: only the caster's group, which holds no other player",
-      ),
-      #(276, False, "256, 16 and 4: the group bit decides"),
+      #(16, True, "bit 16: the players of the caster's group"),
+      #(276, True, "256, 16 and 4: a player of the group passes all three"),
+      #(17, False, "16 and 1: bit 1 refuses a player of the group too"),
     ],
     fn(row) {
       let #(valid_targets, finds, reason) = row
@@ -4313,11 +4310,16 @@ pub fn a_row_at_the_held_position_beside_one_on_the_target_is_placed_apart_test(
 
 pub fn each_party_only_spell_plans_with_its_party_area_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
+  use <- unitest.guard(client_tables.present())
+  let areas = spell_area.areas(tables: client_tables.shared())
   // Defense Grid, Volatile Injection, Emergency Reserves and Empowering Probes hold
   // Spell4ValidTargets row 3, bitmask 16 (`table_rows -- Spell4ValidTargets 3`): their
   // caster's party only (`Spell4ValidTargets.targetBitmask`).
   list.each([54_475, 41_756, 32_358, 41_533], fn(spell4_id) {
-    let area = spell_tables.area_alone(spell4_id:)
+    let assert Ok(area) =
+      spell_area.of_spell(areas:, spell4_id: Spell4Id(spell4_id))
+      as { "Spell4 " <> int.to_string(spell4_id) <> " has an area" }
     let valid_targets = area.spell.targeting.valid_targets
     assert #(spell4_id, valid_targets)
       == #(spell4_id, target_mechanic.valid_same_group_only)

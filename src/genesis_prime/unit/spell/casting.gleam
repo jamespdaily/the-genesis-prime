@@ -2477,7 +2477,7 @@ fn attacker_of(
         unit_id:,
       )
     },
-    group_id: 0,
+    group_id: entered.unit.group_id,
   )
 }
 

@@ -22,7 +22,8 @@
 //// - **The disposition** is the viewer's faction's toward the player's (`GetUnitDispositionTo`
 ////   `0x14045a950`, with no duel and no threat entry between players).
 //// - **The PvP flag** is bit 0 of the 0x262's flags (`IsUnitPvpFlagged`, `0x1403b48b0`) and the
-////   group id the 0x262's; a change of either while the player is in sight reaches no viewer.
+////   group id the 0x262's, then each `GroupChanged` news. A change of the PvP flag while the
+////   player is in sight reaches no viewer.
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_property.{type UnitProperty}
@@ -73,4 +74,10 @@ pub fn base_health_of(
     }),
   )
   float32.of_column(number: property.value) |> result.map(float.round)
+}
+
+/// Whether the player is in the group `group_id`, 0 for no group: both ids are non-zero and
+/// equal (`UnitsShareGroup` `0x140561e60`).
+pub fn shares_group(group_id group_id: Int, state state: PlayerState) -> Bool {
+  group_id != 0 && group_id == state.group_id
 }

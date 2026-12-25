@@ -4191,7 +4191,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "the tag's group id is always 0: the server has no group, and nothing the client reads says what the server sends for a player in a group",
+      missing: "the tag's group id is always 0, a tagger in a group included: nothing the client reads says what the server sends for a player in a group",
     ),
     gap.Entry(
       area: "Creature fights",

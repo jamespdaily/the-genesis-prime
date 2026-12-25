@@ -165,11 +165,11 @@ pub fn a_unit_started_in_a_group_shows_it_in_its_first_frame_test() -> Nil {
     let assert [created] =
       list.filter_map(path_support.written(outs:), fn(frame) {
         case frame.message_id == unit_create_player.message_id {
-          True ->
-            case unit_create_player.decode(frame.body) {
-              Ok(message) -> Ok(message)
-              Error(_) -> panic as "0x262 decodes"
-            }
+          True -> {
+            let assert Ok(message) = unit_create_player.decode(frame.body)
+              as "0x262 decodes"
+            Ok(message)
+          }
           False -> Error(Nil)
         }
       })

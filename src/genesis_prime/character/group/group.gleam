@@ -439,6 +439,14 @@ fn refused_line(
   Chats(chat.PartyRefused(line:, result:))
 }
 
+/// The id of the group the client shows, 0 for none: what a unit is started with.
+pub fn held_id(group group: State) -> Int {
+  case group.group {
+    Some(groups_rule.GroupId(number)) -> number
+    None -> 0
+  }
+}
+
 /// The groups service sent a delivery: written for the character the service was told of, and
 /// dropped for any other.
 pub fn delivered(
@@ -551,6 +559,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
   let out = case group.group {
     Some(id) -> [
       left_frame(group: id, reason: group_remove_reason.RemovedByServer),
+      CopiesToUnit(group_id: 0),
     ]
     None -> []
   }
@@ -896,6 +905,7 @@ fn deliver(
           ),
           group_join.encode,
         ),
+        CopiesToUnit(group_id: number),
       ])
     }
     groups_rule.Added(group: id, member:, order:) -> {
@@ -930,6 +940,7 @@ fn deliver(
     }
     groups_rule.Left(group: id, reason:) -> #(State(..group, group: None), [
       left_frame(group: id, reason:),
+      CopiesToUnit(group_id: 0),
     ])
     groups_rule.Promoted(group: id, leader:) -> {
       let groups_rule.GroupId(number) = id

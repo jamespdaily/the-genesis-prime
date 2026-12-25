@@ -1066,7 +1066,20 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
       ])
     }
-    unit_news.GroupChanged(..) -> #(entered, [])
+    unit_news.GroupChanged(group_id:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let entered =
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: fn(picture) {
+            shown.with_player_group(picture:, unit_id:, group_id:)
+          },
+        )
+      #(entered, [
+        out.Write(connection_frames.unit_group_frame(unit_id:, group_id:)),
+      ])
+    }
     unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
