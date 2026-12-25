@@ -1123,9 +1123,10 @@ fn member_news(
   list.append(list.map(members, member_stats(number, _)), places)
 }
 
-/// 0x466: the bars as the half floats the client reads (`opcode.0x466`, 0x1401c9770). Bit 0
-/// of each phase word is set, or the client shows the member in another phase (0x140744860).
-/// The fields sent as 0 are in `gaps`.
+/// 0x466: the bars as the half floats the client reads (`opcode.0x466`, 0x1401c9770). Each
+/// phase word is 1, as the player's own two are until a 0x171 arrives (0x1403e2c86), which
+/// the server does not send: without bit 0 in both the client shows the member in another
+/// phase (0x140744860). The fields sent as 0 are in `gaps`.
 fn member_stats(group_id: Int, changed: groups_rule.Changed) -> Effect {
   let groups_rule.Changed(member:, values:) = changed
   let half = fn(value) { half_float.client_bits(int.to_float(value)) }

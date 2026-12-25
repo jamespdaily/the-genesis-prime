@@ -2475,6 +2475,11 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile."
 name = "StartWorldSession"
 
+["0x1403e2c86"]
+statement = "Each world session starts with both of the player's own phase words at 1 (bit 0 alone): the two that GroupLib.GetMemberVisibility tests a group member's words against (record 0x140744860). The game object is built anew for every message 0xad, so words set by an earlier 0x171 do not carry over. Until a 0x171 arrives, a member's two phase words of message 0x466 must both hold bit 0 for bCanISee and bCanSeeMe to be true."
+proof = "Values: 0x1403e29eb mov ecx, 1; 0x1403e2a06 mov esi, ecx (ecx not written between); 0x1403e2c86 mov dword ptr [rbx + 0x674c], esi; 0x1403e2c8c mov qword ptr [rbx + 0x6750], rsi, a 64-bit store: 1 at 0x6750 and 0 at 0x6754, message 0x172's first word. Path: every instruction from 0x1403e2a06 to 0x1403e2c86 read (llvm-objdump): no branch, no other write of rsi, and no direct jump in the client lands inside. Its calls 0x1403b55e0 (saves rsi 0x1403b55e5, restores 0x1403b5722) and 0x140008410 (saves 0x140008424, restores 0x14000846b) keep rsi; 0x1407e4830 is memset. Run: `emulate` 0x1403e29eb to 0x1403e2c93, those three calls answered by stand-ins, the object filled with ff, rsi 7 and then ffffffffffffffff at the start: both runs leave 01000000 01000000 00000000 from 0x674c. Later in the constructor nothing stores to either word by offset. Lifetime: 0x1400343bc in StartWorldSession 0x140034330 is the constructor's only call, on a fresh 0x8020-byte block; its only caller is HandleMessage00AD 0x140022510 (record 0x140034330). Tests of the words: 0x140744926 and 0x140744a09."
+grade = "sure"
+
 ["0x1400360f0"]
 statement = "Shows the loading screen for a world: loads the loading screen's font, shader, cursor, progress bar and tip textures, then the world's own loading picture and model (the World row's screenPath and screenModelPath), or UI_CRB_WorldID51_LoadScreen and PRP_Loading_Temp_000 when the row or the file is missing."
 proof = "Decompiled: the texts UI_CRB_LoadingProgress.tex and UI_CRB_LoadingTipBack.tex; 0x14024acc0 with the world id; the row's words 0x18 and 0x20 as text offsets (World.tbl columns screenPath and screenModelPath); defaults UI_CRB_WorldID51_LoadScreen.tex and PRP_Loading_Temp_000.m3."
