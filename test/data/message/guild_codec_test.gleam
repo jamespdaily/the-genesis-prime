@@ -25,6 +25,7 @@ import genesis_prime/data/message/guild_bank_state.{
   type GuildBankState, GuildBankState,
 }
 import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
+import genesis_prime/data/message/guild_info_message.{GuildInfoMessage}
 import genesis_prime/data/message/guild_invite.{GuildInvite}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_joined.{GuildJoined}
@@ -32,6 +33,7 @@ import genesis_prime/data/message/guild_list.{GuildList}
 import genesis_prime/data/message/guild_member.{type GuildMember, GuildMember}
 import genesis_prime/data/message/guild_member_change.{GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{GuildMemberRemoved}
+import genesis_prime/data/message/guild_message_of_the_day.{GuildMessageOfTheDay}
 import genesis_prime/data/message/guild_nameplate_change.{GuildNameplateChange}
 import genesis_prime/data/message/guild_operation.{
   AddRank, Demote, Disband, Invite, Kick, Leave, MakeLeader, ModifyRank,
@@ -500,6 +502,8 @@ pub fn guild_codec_operation_vectors_test() -> Nil {
     #("set flags", 29, 0, 1, "", SetFlags),
     #("set info", 33, 0, 0, "We raid", SetInfo),
     #("set recruitment", 39, 0, 1, "", SetRecruitment),
+    #("modify rank, marked valid", 4, 9, 0x28003ffd, "", ModifyRank),
+    #("rename the lowest rank", 15, 9, 0, "Recruit", RenameRank),
     #("an operation the schema does not name", 12, 0, 0, "", Other(12)),
   ]
   list.each(rows, fn(row) {
@@ -1097,4 +1101,32 @@ fn proof_of(key: String) -> String {
       }
     _ -> ""
   }
+}
+
+pub fn guild_codec_motd_and_info_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The emulator ran the client's readers on these bytes (the handlers 0x14057d9f0 of 0x4A5
+  // and 0x14057dae0 of 0x48F read the identity and a wide text). The second holds a line break.
+  message_support.assert_vector(
+    name: "vector.opcode.0x4a5.body",
+    body: message_support.hex(
+      "0100e29d5915d18c488484144018401a001900084018001d0008000e00",
+    ),
+    value: GuildMessageOfTheDay(realm_id: 1, guild_id:, text: "Raid at 8"),
+    encode: guild_message_of_the_day.encode,
+    decode: guild_message_of_the_day.decode,
+  )
+  message_support.assert_vector(
+    name: "vector.opcode.0x48f.body",
+    body: message_support.hex(
+      "0100e29d5915d18c4884891040190008c01a401a801b0019800b800280144018401a0019c01c800e00088011801c401a00",
+    ),
+    value: GuildInfoMessage(
+      realm_id: 1,
+      guild_id:,
+      text: "Be kind.\nRaids: Fri",
+    ),
+    encode: guild_info_message.encode,
+    decode: guild_info_message.decode,
+  )
 }

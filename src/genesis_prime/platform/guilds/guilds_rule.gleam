@@ -156,6 +156,12 @@ pub type Delivery {
     member_count: Int,
     online_count: Int,
   )
+  /// 0x4C5: the guild's ten ranks.
+  RanksChanged(guild: GuildId, ranks: List(store.GuildRank))
+  /// 0x4A5: the guild's message of the day.
+  MessageChanged(guild: GuildId, text: String)
+  /// 0x48F: the guild's info text.
+  InfoChanged(guild: GuildId, text: String)
   /// 0x4C9: a result about the player `name`.
   Notice(guild: GuildId, result: GuildResult, name: String, rank_index: Int)
   /// 0x4A0: some of the members; `done` on the last.
@@ -560,7 +566,7 @@ fn settle_answered(state: State, outcome: step.Outcome(store.Answer)) -> Done {
 fn shown(change: store.GuildChange, guild_name: String) -> String {
   case change {
     store.Kick(name:, ..) -> name
-    store.Join(..) | store.Leave(..) | store.Disband(..) -> guild_name
+    _ -> guild_name
   }
 }
 
@@ -601,8 +607,7 @@ fn change_asked(
   let late = now.monotonic_ms - sent_ms > state.settings.request_ms
   let view = case change {
     store.Join(..) -> Ok(Nil)
-    store.Leave(guild:) | store.Kick(guild:, ..) | store.Disband(guild:) ->
-      own_guild(state, actor, presence, guild)
+    _ -> own_guild(state, actor, presence, change.guild)
   }
   let allowed = case late || state.retrying != None, state.epoch, view {
     True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
@@ -676,6 +681,10 @@ fn change_answered(
         store.Disbanded ->
           disbanded(state, change.guild, guild_name)
           |> ending(actor, change.guild, name, None)
+        store.RanksChanged(..) | store.MembersChanged(..) | store.TextWritten -> #(
+          state,
+          [],
+        )
       })
     step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
       done(#(state, refused(result)))

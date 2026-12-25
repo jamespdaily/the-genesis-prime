@@ -18,6 +18,10 @@ pub type ChannelType {
   Whisper
   /// Row 7: the client holds it; no group exists to say it to.
   Party
+  /// Row 15: said to the members of the speaker's guild.
+  Guild
+  /// Row 16: said to the guild's members whose rank reads officer chat.
+  GuildOfficer
   /// Row 8: as Say, on its own channel.
   Emote
   /// Row 9: said to the players of the same map run under the same top zone.
@@ -50,6 +54,8 @@ pub fn from_id(id id: Int) -> ChannelType {
     9 -> Zone
     10 -> ZonePvP
     11 -> Trade
+    15 -> Guild
+    16 -> GuildOfficer
     33 -> Nexus
     19 -> Support
     32 -> Instance
@@ -69,6 +75,8 @@ pub fn id(channel_type channel_type: ChannelType) -> Int {
     Zone -> 9
     ZonePvP -> 10
     Trade -> 11
+    Guild -> 15
+    GuildOfficer -> 16
     Nexus -> 33
     Support -> 19
     Instance -> 32

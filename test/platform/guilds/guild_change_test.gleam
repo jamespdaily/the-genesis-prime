@@ -4,16 +4,28 @@
 //// - `lua.GuildRoster.OnRosterLeaveYesClick`: the client's leave button sends Disband for the
 ////   leader and Leave for every other rank.
 //// - `0x1400915f0`: every guild operation names its guild by realm and id.
+//// - `permission.bits` rows 2, 3, 5, 7 and 27: bRankCreate, bChangeRankPermissions,
+////   bRankRename, bChangeMemberRank and bMessageOfTheDay.
+//// - `0x140696f30`: a modify rank request's word has bit 0 set for a valid rank, the other way
+////   round from a stored word.
+//// - `lua.GuildRoster.permission_gates`: the window adds a rank in the first empty slot, promotes
+////   and demotes only a rank below its own, and leaves the default ranks to the server.
+//// - `0x1403e0b60.rule_4`, `rule_14`, `rule_15` and `rule_17`: a rank name is 1 to 16 UTF-16
+////   units, the message of the day 0 to 200, a note 0 to 32 and the info text 0 to 400; line
+////   breaks pass in the message and the info text.
 //// - The result of each refusal is the server's guess among the client's results, and so are
 ////   the cap of 500 members and the rank 9 of a new member.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/guilds/guild_change.{
-  type Facts, type Membership, type Write, Delete, Facts, Insert, Membership,
-  Remove,
+  type Facts, type Membership, type Write, Delete, DeleteRank, Facts, Insert,
+  InsertRank, Membership, MoveMember, PassLead, Remove, SetInfoText,
+  SetMemberNote, SetMessage, SetRank,
 }
 import genesis_prime/platform/store/store.{
-  type GuildChange, type GuildId, Disband, GuildId, Join, Kick, Leave,
+  type GuildChange, type GuildId, type GuildRank, AddRank, Demote, Disband,
+  GuildId, GuildRank, Join, Kick, Leave, MakeLeader, ModifyRank, Promote,
+  RemoveRank, RenameRank, SetInfo, SetMessageOfTheDay, SetNote,
 }
 import gleam/int
 import gleam/list
@@ -58,7 +70,7 @@ pub fn guild_decide_join_rechecks_inviter_and_room_test() -> Nil {
   use <- owned_test.run(5000)
   let join = Join(guild: ours, inviter: store.character_id(1))
   let facts = fn(actor, member_count, other) {
-    Facts(actor:, member_count:, other:)
+    Facts(actor:, member_count:, other:, ranks: [], held_ranks: [])
   }
   let leader = Some(of(ours, 1, 0))
   let joins = Ok(Insert(guild: ours, rank_index: 9))
@@ -115,7 +127,13 @@ pub fn guild_decide_kick_needs_the_right_and_a_lower_target_test() -> Nil {
   use <- owned_test.run(5000)
   let kick = Kick(guild: ours, name: "Abe Cd")
   let by = fn(actor, target) {
-    Facts(actor: Some(actor), member_count: 3, other: target)
+    Facts(
+      actor: Some(actor),
+      member_count: 3,
+      other: target,
+      ranks: [],
+      held_ranks: [],
+    )
   }
   let target = fn(rank) { Some(of(ours, 2, rank)) }
   let removes = Ok(Remove(guild: ours, member: store.character_id(2)))
@@ -163,7 +181,13 @@ pub fn guild_decide_kick_needs_the_right_and_a_lower_target_test() -> Nil {
 pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
   use <- owned_test.run(5000)
   let by = fn(rank) {
-    Facts(actor: Some(of(ours, 1, rank)), member_count: 2, other: None)
+    Facts(
+      actor: Some(of(ours, 1, rank)),
+      member_count: 2,
+      other: None,
+      ranks: [],
+      held_ranks: [],
+    )
   }
   let removes = Ok(Remove(guild: ours, member: store.character_id(1)))
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
@@ -195,13 +219,25 @@ pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
       [
         #(
           "a leader of another guild: " <> what,
-          Facts(actor: Some(of(ours, 1, 0)), member_count: 2, other: None),
+          Facts(
+            actor: Some(of(ours, 1, 0)),
+            member_count: 2,
+            other: None,
+            ranks: [],
+            held_ranks: [],
+          ),
           change,
           Error(guild_result.NotInThatGuild),
         ),
         #(
           "a character in no guild: " <> what,
-          Facts(actor: None, member_count: 2, other: None),
+          Facts(
+            actor: None,
+            member_count: 2,
+            other: None,
+            ranks: [],
+            held_ranks: [],
+          ),
           change,
           Error(guild_result.NotInAGuild),
         ),
@@ -247,13 +283,15 @@ fn changed(
       |> result.map(fn(row) { row.character })
       |> option.from_result
       |> option.then(membership(rows, _))
-    Leave(..) | Disband(..) -> None
+    _ -> None
   }
   let facts =
     Facts(
       actor: membership(rows, actor),
       member_count: list.count(rows, fn(row) { row.guild == guild }),
       other:,
+      ranks: [],
+      held_ranks: [],
     )
   let decided = guild_change.decide(facts:, change:)
   let rows =
@@ -269,6 +307,7 @@ fn changed(
           })
         Delete(guild: GuildId(guild)) ->
           list.filter(rows, fn(row) { row.guild != guild })
+        _ -> rows
       }
     })
     |> result.unwrap(rows)
@@ -425,6 +464,532 @@ pub fn guild_decide_membership_holds_under_any_order_test() -> Nil {
           assert holds(rows) as string.inspect(step)
           #(rows, next_guild)
         })
+      Nil
+    },
+  )
+}
+
+// ---- ranks and texts ----
+
+/// The guild's ranks: the three of a founding and those `more` adds.
+fn ranks_with(more: List(#(Int, String))) -> List(GuildRank) {
+  list.append(
+    [
+      GuildRank(rank_index: 0, name: "Leader", permissions: 0x28003ffc),
+      GuildRank(rank_index: 1, name: "Council", permissions: 0x1bc0),
+      GuildRank(rank_index: 9, name: "Member", permissions: 0x800),
+    ],
+    list.map(more, fn(rank) {
+      GuildRank(rank_index: rank.0, name: rank.1, permissions: 0x800)
+    }),
+  )
+}
+
+/// Character 1 of the guild at `rank`, holding the permission word `permissions`.
+fn holding(rank rank: Int, permissions permissions: Int) -> Option(Membership) {
+  Some(Membership(..of(ours, 1, rank), permissions:))
+}
+
+/// The facts of a change by `actor` in a guild of these ranks, `held` by members.
+fn ranked(
+  actor actor: Option(Membership),
+  other other: Option(Membership),
+  ranks ranks: List(GuildRank),
+  held held: List(Int),
+) -> Facts {
+  Facts(actor:, member_count: 3, other:, ranks:, held_ranks: held)
+}
+
+pub fn guild_decide_add_rank_takes_an_empty_slot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(actor) {
+    ranked(actor:, other: None, ranks: ranks_with([#(5, "Scout")]), held: [0])
+  }
+  let leader = by(holding(0, 0x28003ffc))
+  let add = fn(rank_index, name) { AddRank(guild: ours, rank_index:, name:) }
+  let added = fn(rank_index, name) {
+    Ok(InsertRank(ours, GuildRank(rank_index:, name:, permissions: 0)))
+  }
+  let lacks = Error(guild_result.RankLacksSufficientPermissions)
+  let no = Error(guild_result.UnableToProcess)
+  let bad = Error(guild_result.InvalidRankName)
+  let alike = Error(guild_result.DuplicateRankName)
+  check([
+    #("the first empty slot", leader, add(2, "Elder"), added(2, "Elder")),
+    #("the last slot", leader, add(8, "Elder"), added(8, "Elder")),
+    #(
+      "row 2 alone is enough",
+      by(holding(5, 0x4)),
+      add(2, "Elder"),
+      added(2, "Elder"),
+    ),
+    #("the council lacks row 2", by(holding(1, 0x1bc0)), add(2, "Elder"), lacks),
+    #("a slot in use", leader, add(5, "Elder"), no),
+    #("the leader's slot", leader, add(0, "Elder"), no),
+    #("the lowest slot", leader, add(9, "Elder"), no),
+    #("past the slots", leader, add(10, "Elder"), no),
+    #(
+      "16 units",
+      leader,
+      add(2, string.repeat("a", 16)),
+      added(2, string.repeat("a", 16)),
+    ),
+    #("17 units", leader, add(2, string.repeat("a", 17)), bad),
+    #("no name", leader, add(2, ""), bad),
+    #("a space first", leader, add(2, " Elder"), bad),
+    #("a space last", leader, add(2, "Elder "), bad),
+    #("a refused unit", leader, add(2, "El\u{0000}der"), bad),
+    #("a name in use, in other case", leader, add(2, "sCOUT"), alike),
+    #(
+      "a character of another guild",
+      by(Some(of(theirs, 1, 0))),
+      add(2, "Elder"),
+      Error(guild_result.NotInThatGuild),
+    ),
+    #(
+      "a character in no guild",
+      by(None),
+      add(2, "Elder"),
+      Error(guild_result.NotInAGuild),
+    ),
+  ])
+}
+
+pub fn guild_decide_delete_rank_refuses_default_and_held_ranks_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(actor, held) {
+    ranked(
+      actor:,
+      other: None,
+      ranks: ranks_with([#(2, "Scout"), #(3, "Elder")]),
+      held:,
+    )
+  }
+  let leader = by(holding(0, 0x28003ffc), [0, 9])
+  let delete = fn(rank_index) { RemoveRank(guild: ours, rank_index:) }
+  let deleted = Ok(DeleteRank(ours, 2))
+  let default = Error(guild_result.CannotDeleteDefaultRanks)
+  let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
+  let no = Error(guild_result.UnableToProcess)
+  check([
+    #("an empty rank", leader, delete(2), deleted),
+    #("the leader's rank", leader, delete(0), default),
+    #("the second rank", leader, delete(1), default),
+    #("the lowest rank", leader, delete(9), default),
+    #(
+      "a rank a member holds",
+      by(holding(0, 0x28003ffc), [0, 2]),
+      delete(2),
+      Error(guild_result.CanOnlyDeleteEmptyRanks),
+    ),
+    #("an empty slot", leader, delete(5), no),
+    #("past the slots", leader, delete(12), no),
+    #(
+      "a rank without row 2",
+      by(holding(1, 0x1bc0), [0]),
+      delete(2),
+      Error(guild_result.RankLacksSufficientPermissions),
+    ),
+    #("a rank above the asker's", by(holding(3, 0x4), [0]), delete(2), above),
+    #("the asker's own rank", by(holding(3, 0x4), [0]), delete(3), above),
+    #(
+      "a rank below the asker's",
+      by(holding(2, 0x4), [0]),
+      delete(3),
+      Ok(DeleteRank(ours, 3)),
+    ),
+  ])
+}
+
+pub fn guild_decide_modify_rank_needs_a_lower_rank_and_guild_bits_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(actor) {
+    ranked(actor:, other: None, ranks: ranks_with([]), held: [0])
+  }
+  let leader = by(holding(0, 0x28003ffc))
+  let modify = fn(rank_index, word) {
+    ModifyRank(guild: ours, rank_index:, word:)
+  }
+  let set = fn(rank_index, name, permissions) {
+    Ok(SetRank(ours, GuildRank(rank_index:, name:, permissions:)))
+  }
+  let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
+  let no = Error(guild_result.UnableToProcess)
+  check([
+    #(
+      "guild chat and invite",
+      leader,
+      modify(1, 0x901),
+      set(1, "Council", 0x900),
+    ),
+    #(
+      "every guild bit",
+      leader,
+      modify(9, 0x28003ffd),
+      set(9, "Member", 0x28003ffc),
+    ),
+    #("no bit but valid", leader, modify(9, 1), set(9, "Member", 0)),
+    #("a rank marked not valid", leader, modify(9, 0x800), no),
+    #("row 1, a community's", leader, modify(9, 0x3), no),
+    #("row 28, a community's", leader, modify(9, 0x10000001), no),
+    #("a bit past 32", leader, modify(9, 0x100000001), no),
+    #("the leader's rank", leader, modify(0, 0x801), above),
+    #("the asker's own rank", by(holding(1, 0x8)), modify(1, 0x801), above),
+    #(
+      "a rank below the asker's",
+      by(holding(1, 0x8)),
+      modify(9, 0x1),
+      set(9, "Member", 0),
+    ),
+    #(
+      "a rank without row 3",
+      by(holding(1, 0x1bc0)),
+      modify(9, 0x801),
+      Error(guild_result.RankLacksSufficientPermissions),
+    ),
+    #("an empty slot", leader, modify(5, 0x801), no),
+    #("past the slots", leader, modify(10, 0x801), no),
+  ])
+}
+
+pub fn guild_decide_rename_rank_refuses_leader_duplicate_and_bad_name_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(actor) {
+    ranked(actor:, other: None, ranks: ranks_with([]), held: [0])
+  }
+  let leader = by(holding(0, 0x28003ffc))
+  let rename = fn(rank_index, name) {
+    RenameRank(guild: ours, rank_index:, name:)
+  }
+  let renamed = fn(name) {
+    Ok(SetRank(ours, GuildRank(rank_index: 9, name:, permissions: 0x800)))
+  }
+  let above = Error(guild_result.CanOnlyModifyRanksBelowYours)
+  let bad = Error(guild_result.InvalidRankName)
+  let alike = Error(guild_result.DuplicateRankName)
+  check([
+    #("a new name", leader, rename(9, "Recruit"), renamed("Recruit")),
+    #(
+      "its own name in other case",
+      leader,
+      rename(9, "MEMBER"),
+      renamed("MEMBER"),
+    ),
+    #("the leader's rank", leader, rename(0, "King"), above),
+    #(
+      "the leader's rank by the second",
+      by(holding(1, 0x20)),
+      rename(0, "King"),
+      above,
+    ),
+    #("the leader's name", leader, rename(9, "leader"), alike),
+    #("no name", leader, rename(9, ""), bad),
+    #("17 units", leader, rename(9, string.repeat("a", 17)), bad),
+    #("a space last", leader, rename(9, "Recruit "), bad),
+    #(
+      "a rank without row 5",
+      by(holding(1, 0x1bc0)),
+      rename(9, "Recruit"),
+      Error(guild_result.RankLacksSufficientPermissions),
+    ),
+    #(
+      "an empty slot",
+      leader,
+      rename(5, "Recruit"),
+      Error(guild_result.UnableToProcess),
+    ),
+  ])
+}
+
+pub fn guild_decide_promote_and_demote_move_one_existing_rank_test() -> Nil {
+  use <- owned_test.run(5000)
+  let guild_ranks = ranks_with([#(2, "Scout"), #(5, "Elder")])
+  let by = fn(actor, target) {
+    ranked(actor:, other: target, ranks: guild_ranks, held: [0])
+  }
+  let leader = fn(rank) { by(holding(0, 0x28003ffc), Some(of(ours, 2, rank))) }
+  let second = fn(actor_rank, rank) {
+    by(holding(actor_rank, 0x80), Some(of(ours, 2, rank)))
+  }
+  let up = Promote(guild: ours, name: "Abe Cd")
+  let down = Demote(guild: ours, name: "Abe Cd")
+  let moved = fn(rank) { Ok(MoveMember(ours, store.character_id(2), rank)) }
+  let too_high = Error(guild_result.CannotPromoteMemberAboveYourRank)
+  let not_lower = Error(guild_result.CanOnlyDemoteLowerRankedMembers)
+  let lowest = Error(guild_result.MemberIsAlreadyLowestRank)
+  let not_ours = Error(guild_result.CharacterNotInYourGuild)
+  let lacks = Error(guild_result.RankLacksSufficientPermissions)
+  check([
+    #("promote from the lowest", leader(9), up, moved(5)),
+    #("promote over an empty slot", leader(5), up, moved(2)),
+    #("promote to the second rank", leader(2), up, moved(1)),
+    #("never to the leader's rank", leader(1), up, too_high),
+    #("to the asker's own rank", second(2, 5), up, moved(2)),
+    #("of the asker's own rank", second(2, 2), up, too_high),
+    #("demote the second rank", leader(1), down, moved(2)),
+    #("demote over empty slots", leader(5), down, moved(9)),
+    #("demote the lowest", leader(9), down, lowest),
+    #("demote the asker's own rank", second(2, 2), down, not_lower),
+    #("demote a higher rank", second(2, 1), down, not_lower),
+    #(
+      "without row 7 up",
+      by(holding(1, 0x800), Some(of(ours, 2, 9))),
+      up,
+      lacks,
+    ),
+    #(
+      "without row 7 down",
+      by(holding(1, 0x800), Some(of(ours, 2, 5))),
+      down,
+      lacks,
+    ),
+    #("target removed, up", by(holding(0, 0x28003ffc), None), up, not_ours),
+    #("target removed, down", by(holding(0, 0x28003ffc), None), down, not_ours),
+    #(
+      "a target of another guild",
+      by(holding(0, 0x28003ffc), Some(of(theirs, 2, 9))),
+      up,
+      not_ours,
+    ),
+  ])
+}
+
+pub fn guild_decide_make_leader_swaps_leader_and_council_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(actor, target) {
+    ranked(actor:, other: target, ranks: ranks_with([]), held: [0])
+  }
+  let leader = holding(0, 0x28003ffc)
+  let pass = fn(data) { MakeLeader(guild: ours, name: "Abe Cd", data:) }
+  let passed =
+    Ok(PassLead(
+      ours,
+      member: store.character_id(2),
+      former: store.character_id(1),
+    ))
+  let not_ours = Error(guild_result.CharacterNotInYourGuild)
+  check([
+    #("to a member", by(leader, Some(of(ours, 2, 9))), pass(1), passed),
+    #("to the second rank", by(leader, Some(of(ours, 2, 1))), pass(1), passed),
+    #("to itself", by(leader, Some(of(ours, 1, 0))), pass(1), not_ours),
+    #("not a member", by(leader, Some(of(theirs, 2, 9))), pass(1), not_ours),
+    #("the target is gone", by(leader, None), pass(1), not_ours),
+    #(
+      "asked by the second rank",
+      by(holding(1, 0x28003ffc), Some(of(ours, 2, 9))),
+      pass(1),
+      Error(guild_result.RankLacksSufficientPermissions),
+    ),
+    #(
+      "a data value the client never sends",
+      by(leader, Some(of(ours, 2, 9))),
+      pass(0),
+      Error(guild_result.UnableToProcess),
+    ),
+  ])
+}
+
+pub fn guild_decide_texts_need_the_right_and_the_length_test() -> Nil {
+  use <- owned_test.run(5000)
+  let by = fn(actor) {
+    ranked(actor:, other: None, ranks: ranks_with([]), held: [0])
+  }
+  let leader = by(holding(0, 0x28003ffc))
+  let allowed = by(holding(9, 0x8000000))
+  let council = by(holding(1, 0x1bc0))
+  let member = by(holding(9, 0x800))
+  let motd = fn(text) { SetMessageOfTheDay(guild: ours, text:) }
+  let info = fn(text) { SetInfo(guild: ours, text:) }
+  let note = fn(note) { SetNote(guild: ours, note:) }
+  let lacks = Error(guild_result.RankLacksSufficientPermissions)
+  let long = fn(units) { string.repeat("a", units) }
+  let noted = fn(note) { Ok(SetMemberNote(ours, store.character_id(1), note)) }
+  check([
+    #(
+      "day message",
+      leader,
+      motd("Raid\nat 8"),
+      Ok(SetMessage(ours, "Raid\nat 8")),
+    ),
+    #("day message, row 27 alone", allowed, motd(""), Ok(SetMessage(ours, ""))),
+    #(
+      "day message, 200 units",
+      leader,
+      motd(long(200)),
+      Ok(SetMessage(ours, long(200))),
+    ),
+    #(
+      "day message, 201 units",
+      leader,
+      motd(long(201)),
+      Error(guild_result.InvalidMessageOfTheDay),
+    ),
+    // A character above U+FFFF is two UTF-16 units.
+    #(
+      "day message, 101 pairs",
+      leader,
+      motd(string.repeat("\u{1F600}", 101)),
+      Error(guild_result.InvalidMessageOfTheDay),
+    ),
+    #(
+      "day message, a refused unit",
+      leader,
+      motd("a\u{0000}b"),
+      Error(guild_result.InvalidMessageOfTheDay),
+    ),
+    #("day message without row 27", council, motd("Hi"), lacks),
+    #("info", leader, info(long(400)), Ok(SetInfoText(ours, long(400)))),
+    #(
+      "info, 401 units",
+      leader,
+      info(long(401)),
+      Error(guild_result.InvalidGuildInfo),
+    ),
+    #("info without row 27", council, info("Hi"), lacks),
+    #("note of any member", member, note(long(32)), noted(long(32))),
+    #("note, empty", member, note(""), noted("")),
+    #(
+      "note, 33 units",
+      member,
+      note(long(33)),
+      Error(guild_result.InvalidMemberNote),
+    ),
+    #(
+      "note with a line break",
+      member,
+      note("a\nb"),
+      Error(guild_result.InvalidMemberNote),
+    ),
+    #(
+      "note of a character in no guild",
+      by(None),
+      note("Tank"),
+      Error(guild_result.NotInAGuild),
+    ),
+  ])
+}
+
+/// One guild as the store holds it: its ranks and its members.
+type World {
+  World(ranks: List(GuildRank), rows: List(Row))
+}
+
+/// The change of `actor` decided on the guild and written to it.
+fn applied(world: World, actor: Int, change: GuildChange) -> World {
+  let other = case change {
+    Promote(name:, ..) | Demote(name:, ..) | MakeLeader(name:, ..) ->
+      list.find(world.rows, fn(row) { named(row.character) == name })
+      |> result.map(fn(row) { row.character })
+      |> option.from_result
+      |> option.then(membership(world.rows, _))
+    _ -> None
+  }
+  let facts =
+    Facts(
+      actor: membership(world.rows, actor)
+        |> option.map(fn(found) {
+          let permissions =
+            list.find(world.ranks, fn(rank) {
+              rank.rank_index == found.rank_index
+            })
+            |> result.map(fn(rank) { rank.permissions })
+            |> result.unwrap(0)
+          Membership(..found, permissions:)
+        }),
+      member_count: list.length(world.rows),
+      other:,
+      ranks: world.ranks,
+      held_ranks: list.map(world.rows, fn(row) { row.rank }),
+    )
+  let moved = fn(rows: List(Row), member, rank) {
+    list.map(rows, fn(row) {
+      case store.character_id(row.character) == member {
+        True -> Row(..row, rank:)
+        False -> row
+      }
+    })
+  }
+  let others = fn(rank_index) {
+    list.filter(world.ranks, fn(rank) { rank.rank_index != rank_index })
+  }
+  case guild_change.decide(facts:, change:) {
+    Ok(InsertRank(rank:, ..)) -> World(..world, ranks: [rank, ..world.ranks])
+    Ok(SetRank(rank:, ..)) ->
+      World(..world, ranks: [rank, ..others(rank.rank_index)])
+    Ok(DeleteRank(rank_index:, ..)) -> World(..world, ranks: others(rank_index))
+    Ok(MoveMember(member:, rank_index:, ..)) ->
+      World(..world, rows: moved(world.rows, member, rank_index))
+    Ok(PassLead(member:, former:, ..)) ->
+      World(..world, rows: moved(world.rows, former, 1) |> moved(member, 0))
+    _ -> world
+  }
+}
+
+/// A rank or leader operation by one of four characters.
+fn rank_step() -> qcheck.Generator(#(Int, GuildChange)) {
+  let character = qcheck.bounded_int(from: 1, to: 4)
+  qcheck.map4(
+    qcheck.bounded_int(from: 0, to: 6),
+    character,
+    character,
+    qcheck.bounded_int(from: 0, to: 10),
+    fn(kind, actor, target, rank_index) {
+      let guild = ours
+      let name = named(target)
+      let change = case kind {
+        0 ->
+          AddRank(
+            guild:,
+            rank_index:,
+            name: "Rank" <> int.to_string(rank_index),
+          )
+        1 -> RemoveRank(guild:, rank_index:)
+        // Every right, so ranks below the leader come to manage ranks too.
+        2 -> ModifyRank(guild:, rank_index:, word: 0x28003ffd)
+        3 -> Promote(guild:, name:)
+        4 -> Demote(guild:, name:)
+        5 -> MakeLeader(guild:, name:, data: 1)
+        _ -> RenameRank(guild:, rank_index:, name: "New" <> name)
+      }
+      #(actor, change)
+    },
+  )
+}
+
+/// Whether every member holds a rank of the guild, one member leads it and no default rank is
+/// gone.
+fn ranked_holds(world: World) -> Bool {
+  let slots = list.map(world.ranks, fn(rank) { rank.rank_index })
+  list.all(world.rows, fn(row) { list.contains(slots, row.rank) })
+  && list.count(world.rows, fn(row) { row.rank == 0 }) == 1
+  && list.all([0, 1, 9], list.contains(slots, _))
+  && list.length(list.unique(slots)) == list.length(slots)
+}
+
+pub fn guild_decide_ranks_hold_under_any_order_test() -> Nil {
+  use <- owned_test.run(60_000)
+  qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(300),
+    qcheck.list_from(rank_step()),
+    fn(steps) {
+      let start = World(ranks: ranks_with([]), rows: guild_of(4))
+      let world =
+        list.fold(steps, start, fn(world, step) {
+          let next = applied(world, step.0, step.1)
+          assert ranked_holds(next) as string.inspect(step)
+          next
+        })
+      // Whatever came before, the leader can still pass the lead on.
+      let assert Ok(leader) = list.find(world.rows, fn(row) { row.rank == 0 })
+      let assert Ok(heir) = list.find(world.rows, fn(row) { row.rank != 0 })
+      let passed =
+        applied(
+          world,
+          leader.character,
+          MakeLeader(guild: ours, name: named(heir.character), data: 1),
+        )
+      assert list.contains(passed.rows, Row(..heir, rank: 0))
+        && list.contains(passed.rows, Row(..leader, rank: 1))
       Nil
     },
   )

@@ -6001,6 +6001,18 @@ fields = [
 ]
 
 [[message]]
+id = 0x048F
+name = "guild_info_message"
+direction = "server_to_client"
+evidence = "opcode.0x48f"
+summary = "a guild's new info text: the guild's identity and the text; the client stores it and raises GuildInfoMessage"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140091ef0", named_by = "opcode.0x48f" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140091ef0", named_by = "opcode.0x48f" },
+  { name = "text", kind = "wide_text", evidence = "0x140091ef0", named_by = "opcode.0x48f" },
+]
+
+[[message]]
 id = 0x0490
 name = "guild_invite_response"
 direction = "client_to_server"
@@ -6117,6 +6129,18 @@ summary = "the guild with this identity is gone from the player: the client remo
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "opcode.0x495" },
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "opcode.0x495" },
+]
+
+[[message]]
+id = 0x04A5
+name = "guild_message_of_the_day"
+direction = "server_to_client"
+evidence = "opcode.0x4a5"
+summary = "a guild's new message of the day: the guild's identity and the text; the client stores it and raises GuildMessageOfTheDay"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140091ef0", named_by = "opcode.0x4a5" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140091ef0", named_by = "opcode.0x4a5" },
+  { name = "text", kind = "wide_text", evidence = "0x140091ef0", named_by = "opcode.0x4a5" },
 ]
 
 [[message]]

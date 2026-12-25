@@ -46,6 +46,10 @@ pub type Facts {
     /// The other character the change turns on: a join's inviter, in whatever guild, or the
     /// member of the named guild that a kick names.
     other: Option(Membership),
+    /// The named guild's ranks.
+    ranks: List(store.GuildRank),
+    /// The rank slots some member of the named guild holds.
+    held_ranks: List(Int),
   )
 }
 
@@ -54,6 +58,16 @@ pub type Write {
   Insert(guild: GuildId, rank_index: Int)
   Remove(guild: GuildId, member: CharacterId)
   Delete(guild: GuildId)
+  InsertRank(guild: GuildId, rank: store.GuildRank)
+  /// The rank of `rank`'s slot takes its name and its rights.
+  SetRank(guild: GuildId, rank: store.GuildRank)
+  DeleteRank(guild: GuildId, rank_index: Int)
+  MoveMember(guild: GuildId, member: CharacterId, rank_index: Int)
+  /// `member` becomes the leader and `former`, the leader until now, takes the second rank.
+  PassLead(guild: GuildId, member: CharacterId, former: CharacterId)
+  SetMessage(guild: GuildId, text: String)
+  SetInfoText(guild: GuildId, text: String)
+  SetMemberNote(guild: GuildId, member: CharacterId, note: String)
 }
 
 /// Whether a rank with these permission bits may invite.
@@ -102,6 +116,16 @@ pub fn decide(
       )
       Ok(Delete(guild:))
     }
+    store.AddRank(..)
+    | store.RemoveRank(..)
+    | store.ModifyRank(..)
+    | store.RenameRank(..)
+    | store.Promote(..)
+    | store.Demote(..)
+    | store.MakeLeader(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..)
+    | store.SetNote(..) -> Error(guild_result.UnableToProcess)
   }
 }
 

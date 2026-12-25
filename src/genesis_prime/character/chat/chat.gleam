@@ -964,7 +964,9 @@ fn checked(
             Ok(chat_channel.Joined(scope: chat_channel.RealmScope)) -> Ok(Realm)
             _ -> refused(NoPermissions)
           }
-        chat_channel.Other(..) -> refused(NoPermissions)
+        chat_channel.Guild
+        | chat_channel.GuildOfficer
+        | chat_channel.Other(..) -> refused(NoPermissions)
       }
     }
   }
@@ -1249,6 +1251,7 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
       answered(chat:, whisper:, answer: fn(pending) {
         undelivered(pending:, target_is_missing: True)
       })
+    chat_tell.GuildLine(..) -> #(chat, [])
     // A mail is no chat: the character's rule reads it (`mail_waiting`) before this runs.
     chat_tell.MailWaiting -> #(chat, [])
   }

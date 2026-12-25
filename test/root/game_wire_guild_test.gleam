@@ -6,21 +6,37 @@
 ////   KickedYou and KickedMember, the lines `UI/GuildAlerts/GuildAlerts.lua` shows.
 //// - `opcode.0x497`: the guilds of the character at its entry.
 //// - GameFormula 1044 and 764: the level and the cost of a founding.
+//// - `opcode.0x4a3` and `0x140580d70`: the client takes its own rank from its member record.
+//// - `opcode.0x4a5` and `opcode.0x4a0`: the new message of the day and the roster.
+//// - `opcode.0x1c3`, `0x1c2` and `0x1c8`: a line, its answer and the line another player
+////   reads; channel types 15 and 16 are ChatChannel Guild and GuildOfficer, and the channel's
+////   id is the guild's (`0x14057b840`).
 
 import bots/bot_frames
 import bots/game_client.{type Game}
 import bots/guild_bot
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
+import genesis_prime/data/message/guild_member.{type GuildMember}
+import genesis_prime/data/message/guild_member_change
+import genesis_prime/data/message/guild_message_of_the_day
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
+import genesis_prime/data/message/guild_roster
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{AccountId}
+import gleam/dynamic/decode
+import gleam/function
 import gleam/list
+import gleam/string
 import pog
 import support/character_support
 import support/character_tables
+import support/database_support
 import support/driven_time.{type Time}
 import support/game_wire_support.{await_settled, new_player_at_level, send_play}
 import support/login_support
@@ -241,5 +257,282 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   assert listed(frames: again) == [#("Iron Oak", 1)]
   game_client.close(game: zed)
   game_client.close(game: ab)
+  login_support.stop(started)
+}
+
+/// The frames up to the first notice of `result`, and the bytes kept.
+fn until_result(
+  time time: Time,
+  game game: Game,
+  have have: BitArray,
+  result result: GuildResult,
+) -> #(List(Frame), BitArray) {
+  await_settled(
+    time:,
+    game:,
+    have:,
+    what: "a result of the guild",
+    found: fn(frames) {
+      bot_frames.decoded(
+        frames,
+        guild_result_notice.message_id,
+        guild_result_notice.decode,
+      )
+      |> list.any(fn(notice) { notice.result == result })
+    },
+  )
+}
+
+/// Each member's name and rank, by name.
+fn list_ranks(members: List(GuildMember)) -> List(#(String, Int)) {
+  list.map(members, fn(member) { #(member.name, member.rank_index) })
+  |> list.sort(fn(one, other) { string.compare(one.0, other.0) })
+}
+
+/// The account of the character.
+fn account_of(
+  started started: login_support.Started,
+  character character: Int,
+) -> Int {
+  let assert Ok(pog.Returned(rows: [account], ..)) =
+    pog.query("select account_id from character where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
+    as "the character has an account"
+  account
+}
+
+/// The one message of `message_id` among the frames, read with the client's layout.
+fn only(
+  frames frames: List(Frame),
+  message_id message_id: Int,
+  decode decode: fn(BitArray) -> Result(a, b),
+) -> a {
+  let assert [message] = bot_frames.decoded(frames, message_id, decode)
+    as "one message"
+  message
+}
+
+// Whole server: two guild members are promoted, set the message of the day and talk in guild and officer chat over real sockets, then the server restarts and the leader reads the guild and its roster again, which holds the new frames' routing, the guild's chat group, the connections, the service and the store together as no layer below does
+pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(ab, ab_id) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Ab Cd",
+      class_id: 4,
+      level: 12,
+    )
+  let #(zed, zed_id) =
+    new_player_at_level(
+      started:,
+      number: 2,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 12,
+    )
+  exile(pool:, character: ab_id)
+  exile(pool:, character: zed_id)
+  character_support.move_to(
+    pool:,
+    character_id: ab_id,
+    world_id: 51,
+    world_zone_id: 2546,
+    position: beside,
+  )
+  let #(seen, ab_have) = entered(time:, game: ab, character: ab_id)
+  let assert Ok(unit) =
+    list.find(game_client.creatures_created_in(frames: seen), fn(unit) {
+      unit.creature_id == registrar
+    })
+    as "the registrar is in sight"
+  let #(_, zed_have) = entered(time:, game: zed, character: zed_id)
+  game_client.click(game: ab, unit_id: unit.unit_id, kind: 70)
+  guild_bot.found(game: ab, unit_id: unit.unit_id, name: "Iron Oak")
+  let #(founded, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.YouCreated,
+    )
+  let created = told(frames: founded, result: guild_result.YouCreated)
+  driven_time.advance(time, ms: 1)
+  let operate = fn(operation, name) {
+    guild_bot.operate(
+      game: ab,
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      operation:,
+      name:,
+    )
+  }
+  operate(guild_operation.Invite, "zed qu")
+  let #(_, zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: guild_invite.message_id)
+  guild_bot.accept(game: zed)
+  let #(_, zed_have) =
+    until_result(
+      time:,
+      game: zed,
+      have: zed_have,
+      result: guild_result.YouJoined,
+    )
+  let #(_, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.InviteAccepted,
+    )
+
+  operate(guild_operation.Promote, "zed qu")
+  let promoted = fn(frames) {
+    let change =
+      only(
+        frames:,
+        message_id: guild_member_change.message_id,
+        decode: guild_member_change.decode,
+      )
+    assert #(change.member.name, change.member.rank_index) == #("Zed Qu", 1)
+  }
+  let #(news, zed_have) =
+    until_result(
+      time:,
+      game: zed,
+      have: zed_have,
+      result: guild_result.PromotedMember,
+    )
+  promoted(news)
+  let #(news, ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.PromotedMember,
+    )
+  promoted(news)
+
+  operate(guild_operation.SetMessageOfTheDay, "Raid at 8")
+  let #(news, zed_have) =
+    until(
+      time:,
+      game: zed,
+      have: zed_have,
+      message_id: guild_message_of_the_day.message_id,
+    )
+  assert only(
+      frames: news,
+      message_id: guild_message_of_the_day.message_id,
+      decode: guild_message_of_the_day.decode,
+    ).text
+    == "Raid at 8"
+  let #(_, ab_have) =
+    until(
+      time:,
+      game: ab,
+      have: ab_have,
+      message_id: guild_message_of_the_day.message_id,
+    )
+
+  // Guild chat from the new member, officer chat from the leader.
+  let line = fn(game, channel_type, text) {
+    game_client.send_line(
+      game:,
+      channel_type:,
+      channel_id: created.guild_id,
+      text:,
+      chat_message_id: 1,
+    )
+  }
+  let heard = fn(frames) {
+    let line =
+      only(frames:, message_id: chat_line.message_id, decode: chat_line.decode)
+    #(line.channel_type, line.channel_id, line.sender_name)
+  }
+  line(zed, 15, "Hi all")
+  let #(_, zed_have) =
+    until(
+      time:,
+      game: zed,
+      have: zed_have,
+      message_id: chat_line_accepted.message_id,
+    )
+  let #(news, ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: chat_line.message_id)
+  assert heard(news) == #(15, created.guild_id, "Zed Qu")
+  line(ab, 16, "Officers only")
+  let #(_, _ab_have) =
+    until(
+      time:,
+      game: ab,
+      have: ab_have,
+      message_id: chat_line_accepted.message_id,
+    )
+  let #(news, _zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: chat_line.message_id)
+  assert heard(news) == #(16, created.guild_id, "Ab Cd")
+
+  game_client.close(game: zed)
+  game_client.close(game: ab)
+  let database = started.settings.pool.database
+  login_support.stop(started)
+
+  // The server again, on the same database.
+  let time = driven_time.new()
+  let started =
+    login_support.start_on(
+      time:,
+      shared: database_support.shared(),
+      database:,
+      change: game_wire_support.game_adjusted(
+        tables: character_tables.shared(),
+        tutorial: False,
+        numbers: function.identity,
+        game: function.identity,
+      ),
+    )
+  let port = login_support.ports(started).game_port
+  let again =
+    game_wire_support.in_select(
+      started:,
+      port:,
+      account: AccountId(account_of(started:, character: ab_id)),
+    )
+  let #(frames, have) = entered(time:, game: again, character: ab_id)
+  let assert [list] =
+    bot_frames.decoded(frames, guild_list.message_id, guild_list.decode)
+    as "one list of guilds"
+  let assert [guild] = list.guilds as "the guild is there"
+  assert #(guild.name, guild.member_count, guild.message_of_the_day)
+    == #("Iron Oak", 2, "Raid at 8")
+  guild_bot.operate(
+    game: again,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    operation: guild_operation.RequestRoster,
+    name: "",
+  )
+  let #(roster, _) =
+    until(time:, game: again, have:, message_id: guild_roster.message_id)
+  assert only(
+      frames: roster,
+      message_id: guild_roster.message_id,
+      decode: guild_roster.decode,
+    ).members
+    |> list_ranks
+    == [#("Ab Cd", 0), #("Zed Qu", 1)]
+  game_client.close(game: again)
   login_support.stop(started)
 }

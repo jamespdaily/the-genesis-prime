@@ -788,9 +788,25 @@ pub fn chat_channel_german_and_french_rows_are_gaps_test() -> Nil {
 pub fn chat_channel_guild_society_community_warparty_rows_are_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
+  // The guild's rows are served: no gap holds them, and a channel not held refuses as before.
+  list.each([#(15, "Guild"), #(16, "GuildOfficer")], fn(row) {
+    let #(row_id, name) = row
+    assert case chat_channel.outcome(row_id) {
+      Ok(chat_channel.Gap(..)) -> False
+      _ -> True
+    }
+      as { name <> ": the row has left the gaps" }
+    let #(_, effects) =
+      support.send(
+        chat: support.in_zone(),
+        type_id: row_id,
+        channel_id: 0,
+        text: "Hi",
+        message_id: 9,
+      )
+    assert support.tells_of(effects) == []
+  })
   let owned = [
-    #(15, "Guild", "guild step"),
-    #(16, "GuildOfficer", "guild step"),
     #(17, "Society", "guild step"),
     #(47, "Community", "guild step"),
     #(29, "WarParty", "war party step"),

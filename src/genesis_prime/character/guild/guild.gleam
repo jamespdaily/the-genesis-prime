@@ -38,6 +38,7 @@ import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_channel_result.{type ChatChannelResult}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_bank_state.{
   type GuildBankState, GuildBankState,
@@ -76,6 +77,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type GuildId, type GuildMemberRow,
   type GuildStanding, type SessionEpoch, GuildId, GuildStanding,
 }
+import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/shared/unit/copy.{type Nameplate, Nameplate}
 import gleam/bool
@@ -577,6 +579,9 @@ pub fn delivered(
               guild_roster.encode,
             ),
           ])
+        guilds_rule.RanksChanged(..)
+        | guilds_rule.MessageChanged(..)
+        | guilds_rule.InfoChanged(..) -> #(state, [])
         Done(ends:, guild:, name:, result:) -> {
           let shown = case result {
             Some(code) -> [
@@ -775,6 +780,24 @@ fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {
 /// came.
 pub fn nameplate(state state: State) -> Option(Nameplate) {
   nameplate_of(state.guild)
+}
+
+/// Whether the character may say a line on this channel of the guild `channel_id`.
+pub fn may_say(
+  state _state: State,
+  channel_type _channel_type: ChannelType,
+  channel_id _channel_id: Int,
+) -> Result(Nil, ChatChannelResult) {
+  Error(chat_channel_result.DoesntExist)
+}
+
+/// Whether the character's client shows a line told on this channel of the guild.
+pub fn hears(
+  state _state: State,
+  channel_type _channel_type: ChannelType,
+  channel_id _channel_id: Int,
+) -> Bool {
+  False
 }
 
 /// A watch ended; `Error(Nil)` when it is not the feature's.

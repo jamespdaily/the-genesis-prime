@@ -242,13 +242,26 @@ fn changed(
     store.Join(inviter:, ..) ->
       membership(connection, store.character_id_number(inviter))
     store.Kick(name:, ..) -> member_named(connection, guild_id, name)
-    store.Leave(..) | store.Disband(..) -> Ok(option.None)
+    store.Leave(..)
+    | store.Disband(..)
+    | store.AddRank(..)
+    | store.RemoveRank(..)
+    | store.ModifyRank(..)
+    | store.RenameRank(..)
+    | store.Promote(..)
+    | store.Demote(..)
+    | store.MakeLeader(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..)
+    | store.SetNote(..) -> Ok(option.None)
   })
   let facts =
     guild_change.Facts(
       actor: own,
       member_count: member_count(counted.rows),
       other:,
+      ranks: [],
+      held_ranks: [],
     )
   case guild_change.decide(facts:, change:) {
     Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
@@ -319,14 +332,22 @@ fn written(
       let member_count = before.member_count - 1
       case change {
         store.Kick(..) -> store.MemberKicked(before.member, member_count:)
-        store.Join(..) | store.Leave(..) | store.Disband(..) ->
-          store.MemberLeft(before.member, member_count:)
+        _ -> store.MemberLeft(before.member, member_count:)
       }
     }
     guild_change.Delete(guild: store.GuildId(guild_id)) -> {
       use _ <- result.map(sql.delete_guild(connection, guild_id))
       store.Disbanded
     }
+    guild_change.InsertRank(..)
+    | guild_change.SetRank(..)
+    | guild_change.DeleteRank(..)
+    | guild_change.MoveMember(..)
+    | guild_change.PassLead(..)
+    | guild_change.SetMessage(..)
+    | guild_change.SetInfoText(..)
+    | guild_change.SetMemberNote(..) ->
+      panic as "the rank and text writes are not built"
   }
 }
 
