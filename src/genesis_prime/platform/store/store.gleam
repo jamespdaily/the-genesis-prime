@@ -711,7 +711,7 @@ pub type GuildsRequest {
     held: Int,
     cost: Int,
   )
-  /// One change of a guild's members that the guilds service asks for the character under its
+  /// One change of a guild that the guilds service asks for the character under its
   /// current login, in one transaction that writes nothing once a settle raised the writer's
   /// epoch past `epoch`. Answered by `ForGuilds` with `GuildChanged`, `GuildChangeRefused` or
   /// `StaleWriter`.
