@@ -181,7 +181,8 @@ fn additive(
   )
 }
 
-/// A finish of the craft: the output made at place 1 and 10 experience.
+/// A finish of the craft: the output made at `place`, 10 experience, and the hidden recipe 201
+/// found with its centre.
 fn finish(
   stored stored: Stored,
   epoch epoch: store.SessionEpoch,
@@ -205,8 +206,13 @@ fn finish(
         character_support.plain_stack(index: place, count: 4),
       ]),
     ],
-    centres: [],
-    found: None,
+    centres: [
+      store.HiddenCentre(
+        tradeskill_schematic2_id: 201,
+        centre: grid_point.new(x: 1.5, y: -0.25),
+      ),
+    ],
+    found: Some(201),
   )
 }
 
@@ -233,11 +239,14 @@ fn refused(
   answer answer: store.GridCraftAnswer,
   request request: fn(store.SessionEpoch) -> store.GridCraftRequest,
 ) -> Nil {
+  let discovered_before = discovered(stored:)
   let before = held(stored:)
   assert craft(stored:, request: request(before.epoch)) == answer
     as { what <> ": the answer" }
   assert rows(held: held(stored:)) == rows(held: before)
     as { what <> ": no row changed" }
+  assert discovered(stored:) == discovered_before
+    as { what <> ": no recipe is learned and no centre kept" }
 }
 
 pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil {

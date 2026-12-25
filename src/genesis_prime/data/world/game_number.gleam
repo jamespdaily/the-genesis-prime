@@ -266,6 +266,14 @@ fn ranges_checked(
         <> float.to_string(sight_range),
     ),
     #(
+      numbers.craft_warm_distance <=. numbers.craft_hot_distance,
+      "craft_warm_distance",
+      "a warm distance of "
+        <> float.to_string(numbers.craft_warm_distance)
+        <> " is not above the hot distance of "
+        <> float.to_string(numbers.craft_hot_distance),
+    ),
+    #(
       !whole_seconds(milliseconds: value("daily_quest_reset_ms")),
       "daily_quest_reset_ms",
       "a daily quest reset of "

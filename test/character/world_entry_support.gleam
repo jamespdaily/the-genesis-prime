@@ -290,6 +290,7 @@ pub fn loaded_unlocking(
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
+    hidden_centres: [],
   )
 }
 
@@ -609,6 +610,7 @@ fn loaded_answer(
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
+    hidden_centres: [],
   )
 }
 
@@ -646,6 +648,7 @@ fn loaded_after_rest(
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
   current_craft current_craft: Option(store.CurrentCraft),
+  hidden_centres hidden_centres: List(store.HiddenCentre),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let state = asked_to_play()
   let assert Ok(loaded) =
@@ -668,7 +671,7 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         current_craft:,
-        hidden_centres: [],
+        hidden_centres:,
         achievements:,
         path_missions: [],
         titles:,
@@ -962,6 +965,7 @@ pub fn loaded_residing(
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
+    hidden_centres: [],
   )
 }
 
@@ -988,12 +992,15 @@ pub fn entry_residing(
   #(effects, played, unit)
 }
 
-/// The play of a character the store holds this grid craft for: the entry's effects, in order,
-/// the character the entry builds and the unit it starts (a rejoin of the stay takes both).
+/// The play of a character the store holds this grid craft, these recipes and these centres of
+/// hidden variants for: the entry's effects, in order, the character the entry builds and the unit
+/// it starts (a rejoin of the stay takes both).
 pub fn entry_holding_a_craft(
   tables tables: table_store.Tables,
   character character: Character,
   current_craft current_craft: Option(store.CurrentCraft),
+  schematics schematics: List(Int),
+  hidden_centres hidden_centres: List(store.HiddenCentre),
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let #(_, loaded) =
     loaded_after_rest(
@@ -1007,7 +1014,7 @@ pub fn entry_holding_a_craft(
       saved_experience: None,
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      schematics: [],
+      schematics:,
       visibility: dict.new(),
       spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
       reward_tracks: [],
@@ -1032,6 +1039,7 @@ pub fn entry_holding_a_craft(
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
       current_craft:,
+      hidden_centres:,
     )
   let Played(character: played, unit:, effects:, ..) =
     played_in(joined_after_the_load_in_realm(
@@ -1406,6 +1414,7 @@ fn loaded_after_pools(
     saved_at_unix_ms:,
     now:,
     current_craft: None,
+    hidden_centres: [],
   )
 }
 

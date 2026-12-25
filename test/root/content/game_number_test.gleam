@@ -174,6 +174,20 @@ pub fn a_leash_range_not_above_the_aggro_range_is_refused_test() -> Nil {
     as "a creature at home with a player in its ring would leash at once"
 }
 
+pub fn a_warm_distance_not_above_the_hot_distance_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows =
+    list.map(seeded(), fn(row) {
+      case row.name {
+        "craft_warm_distance" -> Row(..row, value: 1.0)
+        _ -> row
+      }
+    })
+  let assert Error(refusals) = game_number.select(rows:, sight_range:)
+  assert names_of(refusals) == ["craft_warm_distance"]
+    as "a finish near a hidden circle would never be told warm"
+}
+
 /// The seeded rows with these two reset times, in milliseconds.
 fn with_resets(daily daily: Float, weekly weekly: Float) -> List(Row) {
   list.map(seeded(), fn(row) {
