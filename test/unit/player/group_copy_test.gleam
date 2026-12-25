@@ -8,6 +8,7 @@
 //// - `opcode.0x9d.target_checks`, `Spell4ValidTargets.targetBitmask`: valid-target bit 16
 ////   refuses a target outside the caster's group with 286.
 
+import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
@@ -82,16 +83,11 @@ fn group_news(
 }
 
 fn group_frames(outs outs: List(unit_out.Out)) -> List(UnitGroupChanged) {
-  list.filter_map(path_support.written(outs:), fn(frame) {
-    case frame.message_id == unit_group_changed.message_id {
-      True -> {
-        let assert Ok(message) = unit_group_changed.decode(frame.body)
-          as "0x936 decodes"
-        Ok(message)
-      }
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    path_support.written(outs:),
+    unit_group_changed.message_id,
+    unit_group_changed.decode,
+  )
 }
 
 pub fn a_group_copy_sets_the_unit_and_tells_its_own_client_and_viewers_once_test() -> Nil {
@@ -163,16 +159,11 @@ pub fn a_unit_started_in_a_group_shows_it_in_its_first_frame_test() -> Nil {
         now: world_entry_support.now(),
       )
     let assert [created] =
-      list.filter_map(path_support.written(outs:), fn(frame) {
-        case frame.message_id == unit_create_player.message_id {
-          True -> {
-            let assert Ok(message) = unit_create_player.decode(frame.body)
-              as "0x262 decodes"
-            Ok(message)
-          }
-          False -> Error(Nil)
-        }
-      })
+      bot_frames.decoded(
+        path_support.written(outs:),
+        unit_create_player.message_id,
+        unit_create_player.decode,
+      )
       as "one 0x262"
     assert created.group_id == group_id
     let told =

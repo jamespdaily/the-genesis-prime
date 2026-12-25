@@ -140,16 +140,12 @@ pub fn whole_server_group_bots_invite_accept_leave_test() -> Nil {
 
 /// The unit id and group id of each 0x936 among the frames.
 fn groups_told(frames: List(Frame)) -> List(#(Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == unit_group_changed.message_id {
-      True -> {
-        let assert Ok(message) = unit_group_changed.decode(frame.body)
-          as "0x936 decodes"
-        Ok(#(message.unit_id, message.group_id))
-      }
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    frames,
+    unit_group_changed.message_id,
+    unit_group_changed.decode,
+  )
+  |> list.map(fn(message) { #(message.unit_id, message.group_id) })
 }
 
 /// The group ids told of each unit, in the order read, the units in unit id order.

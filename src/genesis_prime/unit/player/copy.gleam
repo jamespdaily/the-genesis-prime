@@ -153,8 +153,7 @@ pub fn applied(
   }
 }
 
-/// A copy of the title applied: the unit's record holds it, the player's own client is told
-/// (0x189 names the unit's own id, which a body shows too), then the map relays it to each viewer.
+/// A copy of the title applied: the unit's record holds it, and 0x189 and the news tell it.
 fn titled(
   held held: unit_state.State,
   title_id title_id: Int,
@@ -162,22 +161,14 @@ fn titled(
 ) -> Copied {
   let state =
     unit_state.State(..held, unit: UnitCreatePlayer(..held.unit, title_id:))
-  Copied(
+  seen_by_others(
     state:,
-    outs: list.flatten([
-      written,
-      [
-        out.Write(connection_frames.unit_title_frame(
-          unit_id: held.unit_id,
-          title_id:,
-        )),
-        unit_tell.broadcast(
-          entered: state,
-          news: unit_news.TitleChanged(title_id:),
-        ),
-      ],
-    ]),
-    standing: False,
+    written:,
+    frames: [
+      connection_frames.unit_title_frame(unit_id: held.unit_id, title_id:),
+    ],
+    news: unit_news.TitleChanged(title_id:),
+    also: [],
   )
 }
 
@@ -196,26 +187,17 @@ fn guilded(
       ..held,
       unit: UnitCreatePlayer(..held.unit, guild_name:, guild_type:, guild_ids:),
     )
-  let frames =
-    connection_frames.unit_guild_frames(
+  seen_by_others(
+    state:,
+    written:,
+    frames: connection_frames.unit_guild_frames(
       unit_id: held.unit_id,
       guild_name:,
       guild_type:,
       guild_ids:,
-    )
-  Copied(
-    state:,
-    outs: list.flatten([
-      written,
-      list.map(frames, out.Write),
-      [
-        unit_tell.broadcast(
-          entered: state,
-          news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
-        ),
-      ],
-    ]),
-    standing: False,
+    ),
+    news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
+    also: [],
   )
 }
 
@@ -228,24 +210,39 @@ fn grouped(
 ) -> Copied {
   let state =
     unit_state.State(..held, unit: UnitCreatePlayer(..held.unit, group_id:))
+  seen_by_others(
+    state:,
+    written:,
+    frames: [
+      connection_frames.unit_group_frame(unit_id: held.unit_id, group_id:),
+    ],
+    news: unit_news.GroupChanged(group_id:),
+    also: [
+      unit_tell.to_the_map(told: map_message.GroupChanged(
+        unit: held.address,
+        group_id:,
+      )),
+    ],
+  )
+}
+
+/// A copy of what others see of the player, which the unit's record in `state` holds: after
+/// `written`, the player's own client is told by `frames` (they name the unit's own id, which a
+/// body shows too), then the map relays `news` to each viewer, then `also`.
+fn seen_by_others(
+  state state: unit_state.State,
+  written written: List(Out),
+  frames frames: List(Frame),
+  news news: unit_news.News,
+  also also: List(Out),
+) -> Copied {
   Copied(
     state:,
     outs: list.flatten([
       written,
-      [
-        out.Write(connection_frames.unit_group_frame(
-          unit_id: held.unit_id,
-          group_id:,
-        )),
-        unit_tell.broadcast(
-          entered: state,
-          news: unit_news.GroupChanged(group_id:),
-        ),
-        unit_tell.to_the_map(told: map_message.GroupChanged(
-          unit: held.address,
-          group_id:,
-        )),
-      ],
+      list.map(frames, out.Write),
+      [unit_tell.broadcast(entered: state, news:)],
+      also,
     ]),
     standing: False,
   )
