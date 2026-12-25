@@ -283,6 +283,8 @@ pub type State {
     /// loaded at a play, in ascending achievement id: the end of the first input takes them, one
     /// ask at a time, and none is owed again in that login (`character_rule` `titles_reconciled`).
     titles_owed: List(Int),
+    /// The recipes the character's completed achievements reward that it has not learned yet.
+    recipes_owed: List(Int),
     /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).

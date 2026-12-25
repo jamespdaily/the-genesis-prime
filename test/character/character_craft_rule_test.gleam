@@ -30,6 +30,7 @@ import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/achievement_earn.{ItemGained}
 import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
@@ -1084,4 +1085,161 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
     Result(pass: 1, schematic: cooking, item2: 29_521, experience: 0),
   )
     as "and 0x853 tells the experience 0"
+}
+
+/// TradeskillTier rows 34, 35 and 36 are tradeskill 16's tiers 1 to 3 (requiredXp 0, 450, 2160);
+/// row 1 is tradeskill 1's tier 1. Achievement 1470 is the client's type 37 row of tier row 34 and
+/// 1151 of tier row 1.
+fn tier_rows() -> List(achievement_support.Listed) {
+  [
+    achievement_support.object_listing(
+      id: 20_001,
+      type_id: 37,
+      object: 35,
+      value: 1,
+    ),
+    achievement_support.object_listing(
+      id: 20_002,
+      type_id: 37,
+      object: 36,
+      value: 1,
+    ),
+  ]
+}
+
+/// The achievements the end of the input after this state asks the store to save, by id.
+fn completed_tiers(state state: State, rules rules: Rules) -> List(Int) {
+  let #(_, outs) = driver.steps(state:, rules:, messages: [loot.end_of_input()])
+  path_unlock_support.asked(outs:)
+  |> list.flat_map(fn(request) {
+    case request {
+      store.Achievements(store.SaveAchievements(changes:, ..)) ->
+        list.map(changes, fn(change) { change.achievement_id })
+      _ -> []
+    }
+  })
+}
+
+pub fn a_tier_of_an_active_tradeskill_completes_its_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: tier_rows())
+  // The XP rise: the craft's 10 takes tradeskill 16 from 440 to 450, its tier 2.
+  let bench =
+    bench(
+      setup: Setup(..weapon_materials(), tradeskills: [
+        store.HeldTradeskill(tradeskill_id: 16, experience: 440, active: True),
+      ]),
+      tables:,
+    )
+  let #(asking, asked) = crafted(bench:, schematic: weapon, count: 1)
+  let #(after, _) =
+    answered(
+      state: asking,
+      rules: bench.rules,
+      answer: stacks_made(request: the_ask(outs: asked)),
+    )
+  assert completed_tiers(state: after, rules: bench.rules) == [1470, 20_001]
+    as "the XP rise completes the rows of tiers 1 and 2, and not of tier 3"
+  // A learn and a learn again, by the store's answer.
+  let learned = fn(book, changes) {
+    let asking =
+      State(
+        ..bench.state,
+        tradeskills: book,
+        achievements: [],
+        asking: Some(character_ask.Tradeskilling(
+          changes:,
+          facts: facts_support.none(),
+          seq: 1,
+        )),
+      )
+    let #(after, _) =
+      driver.steps(state: asking, rules: bench.rules, messages: [
+        character_message.Answered(
+          outcome: character_ask.Answered(store.ForTradeskills(
+            store.TradeskillsSaved,
+          )),
+        ),
+      ])
+    completed_tiers(state: after, rules: bench.rules)
+  }
+  let held = fn(id, experience, active) {
+    store.HeldTradeskill(tradeskill_id: id, experience:, active:)
+  }
+  assert learned([], [held(1, 0, True)]) == [1151]
+    as "a learned tradeskill holds its tier 1"
+  assert learned([held(16, 500, False)], [held(16, 500, True)])
+    == [1470, 20_001]
+    as "a tradeskill learned again is judged by the experience it kept"
+  assert learned([held(16, 500, True)], [
+      held(16, 500, False),
+      held(1, 0, True),
+    ])
+    == [1151]
+    as "a dropped tradeskill is not judged"
+}
+
+pub fn a_craft_saves_the_craft_then_the_achievement_then_the_recipe_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_rewards(
+    listed: [
+      achievement_support.object_listing(
+        id: 20_011,
+        type_id: 35,
+        object: weapon_output,
+        value: 1,
+      ),
+    ],
+    rewards: [#(20_011, [2954])],
+  )
+  let bench = bench(setup: weapon_materials(), tables:)
+  // Tier 1 of the tradeskill is completed already, so the craft's one row is the counted one.
+  let bench =
+    Bench(
+      ..bench,
+      state: State(..bench.state, achievements: [achievement_support.met(1470)]),
+    )
+  let end = fn(state) {
+    driver.steps(state:, rules: bench.rules, messages: [loot.end_of_input()])
+  }
+  let #(crafting, asked) = crafted(bench:, schematic: weapon, count: 1)
+  let request = the_ask(outs: asked)
+  let #(made, craft_told) =
+    answered(state: crafting, rules: bench.rules, answer: stacks_made(request:))
+  assert list.last(loot.ids(outs: craft_told)) == Ok(opcode_craft_result)
+    as "the craft is told first"
+  let #(saving, outs) = end(made)
+  let complete = achievement_support.met(20_011)
+  assert outs
+    == [
+      driver.achievement_ask_for(state: saving, rules: bench.rules, changes: [
+        complete,
+      ]),
+    ]
+    as "then the boundary asks the store to save the achievement"
+  let #(saved, achievement_told) =
+    driver.steps(state: saving, rules: bench.rules, messages: [
+      driver.an_achievements_answer(answer: store.AchievementsSaved),
+    ])
+  assert driver.written_ids(achievement_told) == [0x00AF]
+    as "the answer tells it in one 0xAF"
+  let #(learning, outs) = end(saved)
+  assert path_unlock_support.asked(outs:)
+    == [
+      store.Schematics(store.LearnSchematic(
+        account_id: bench.rules.account_id,
+        character_id: bench.state.character_id,
+        session_epoch: bench.state.saves.session_epoch,
+        tradeskill_schematic2_id: 2954,
+      )),
+    ]
+    as "then the next boundary asks to learn the reward recipe"
+  let #(_, recipe_told) =
+    driver.steps(state: learning, rules: bench.rules, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(store.ForSchematics(store.Added)),
+      ),
+    ])
+  assert driver.written_ids(recipe_told) == [opcode_schematic_learned]
+    as "and its answer tells it in one 0x85F"
 }

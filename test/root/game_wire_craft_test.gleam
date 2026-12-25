@@ -19,6 +19,8 @@
 
 import bots/bot_frames
 import bots/game_client
+import genesis_prime/data/message/achievement_update
+import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_result
@@ -205,6 +207,124 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
       HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
     ]
     as "the tradeskill holds the experience of the craft"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// Recipe 270 (tradeskill 16, flags 9) makes Item2 14838 from 4 of Item2 14781; achievement 1471
+/// is craft 3 of it, and reward row 162 gives it recipe 2954.
+const third_recipe = 270
+
+// Whole server: the third craft of an item is told by three saves in order, the craft's 0x0853, then the 0x00AF of achievement 1471, then the 0x085F of its reward recipe, over one real connection and database, which no layer below holds
+pub fn a_third_craft_completes_and_teaches_over_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 10,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 51,
+    world_zone_id: 21,
+    position: #(station_place.0 +. 3.0, station_place.1, station_place.2),
+  )
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 11, $2)",
+    params: [character, 4],
+  )
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, $2, 0, true)",
+    params: [character, tradeskill],
+  )
+  // Two crafts counted already.
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into character_achievement (character_id, achievement_id, word_a, word_b, completed_filetime) values ($1, 1471, $2, 0, 0)",
+    params: [character, 2],
+  )
+  send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+    })
+  let #(settled, have) = read_settled(time:, game:, have:)
+  let station = only_object_unit(frames: list.append(entry, settled))
+  game_client.click(game:, unit_id: station, kind: station_kind)
+  let #(_, have) = read_settled(time:, game:, have:)
+  let assert Ok(press) =
+    tradeskill_craft.encode(TradeskillCraft(
+      client_cast_id: craft_cast_id,
+      station_unit_id: station,
+      schematic_id: third_recipe,
+      count: 1,
+    ))
+    as "the 0x0852 encodes"
+  game_client.send_world(
+    game:,
+    message_id: tradeskill_craft.message_id,
+    body: press,
+  )
+  let #(_, have) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the craft cast's 0x07FD",
+      found: fn(frames) { list.contains(ids(frames:), 0x07FD) },
+    )
+  driven_time.advance(time:, ms: cast_ms)
+  let #(crafted, _) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the reward recipe's 0x085F",
+      found: fn(frames) { list.contains(ids(frames:), 0x085F) },
+    )
+  assert list.filter(ids(frames: crafted), fn(id) {
+      list.contains([0x0853, 0x00AF, 0x085F], id)
+    })
+    == [0x0853, 0x00AF, 0x085F]
+    as "the craft, then the achievement, then the recipe"
+  let assert [update] =
+    bot_frames.decoded(crafted, 0x00AF, achievement_update.decode)
+    as "one 0x00AF"
+  assert list.any(update.entries, fn(entry) {
+    entry.achievement_id == 1471
+    && entry.word_a == 3
+    && entry.completed_filetime != 0
+  })
+    as "achievement 1471 is complete at three crafts"
+  let assert [taught] =
+    bot_frames.decoded(crafted, 0x085F, schematic_learned.decode)
+    as "one 0x085F"
+  assert taught.tradeskill_schematic2_id == 2954 as "of recipe 2954"
+  assert list.any(
+    account_store_support.achievements_of(pool:, character_id: character),
+    fn(row) { row.achievement_id == 1471 && row.word_a == 3 },
+  )
+    as "the achievement is stored"
+  assert list.contains(
+    account_store_support.recipes_of(pool:, character_id: character),
+    2954,
+  )
+    as "and the recipe"
   game_client.close(game:)
   login_support.stop(started)
 }

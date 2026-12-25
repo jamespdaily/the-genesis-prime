@@ -1,0 +1,270 @@
+//// The recipes a completed achievement rewards, queued and learned one at a time
+//// (`character_rule`: `achievements_answered`, `turn_in_answered`, `recipes_reconciled`,
+//// `learn_answered`). Expected values come from these places.
+//// - TradeskillAchievementReward row 162: achievement 1471 rewards recipe 2954, a plain recipe of
+////   tradeskill 16 with flags 8. Recipe 270 has flags bit 0, which the client learns itself at its
+////   tier (`opcode.0x860`), so the character's set holds it already.
+//// - `opcode.0x85f`: the client adds the named recipe to its list and would list a second one
+////   twice, so a recipe the set holds is neither asked nor told.
+//// - `Achievement.characterTitleId`: the title an achievement names; `Achievement.type44.checklist`.
+//// - That the server teaches the recipe at the completion is a marked guess: no client code
+////   teaches a reward recipe (`TradeskillAchievementReward.tradeSkillSchematicId00`).
+
+import character/character_loot_support as loot
+import character/quest/dorian_support
+import character/world_entry_support
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask.{Answered}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/message as character_message
+import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/data/message/schematic_learned
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store
+import gleam/list
+import gleam/option
+import gleam/set
+import support/achievement_support
+import support/character_rule_driver_support as driver
+import support/fixture_tables
+import support/path_unlock_support
+import support/planted_table.{Integer}
+import tools/owned_test
+
+const frame_0x85f = 0x085F
+
+const reward = 2954
+
+const held = 3296
+
+const client_learned = 270
+
+const other = 1256
+
+/// A level 10 character of tradeskill 16, with the recipes the client learns for itself at its
+/// tier and `held`.
+fn crafter(tables tables: table_store.Tables) -> #(State, Rules) {
+  let #(player, rules) = driver.a_player_in(tables:, level: 10, quests: [])
+  let book = [
+    store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
+  ]
+  #(
+    State(
+      ..player.character,
+      tradeskills: book,
+      schematics: set.insert(tradeskill_book.auto_recipes(book:, tables:), held),
+    ),
+    rules,
+  )
+}
+
+/// The state after the store saved these entries.
+fn saved(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldAchievement),
+) -> State {
+  let asking =
+    State(
+      ..state,
+      asking: option.Some(character_ask.SavingAchievements(changes:)),
+    )
+  driver.steps(state: asking, rules:, messages: [
+    driver.an_achievements_answer(answer: store.AchievementsSaved),
+  ]).0
+}
+
+fn end(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [loot.end_of_input()])
+}
+
+/// The recipes the outs ask the store to learn.
+fn learns(outs outs: List(Out)) -> List(Int) {
+  list.filter_map(path_unlock_support.asked(outs:), fn(request) {
+    case request {
+      store.Schematics(store.LearnSchematic(tradeskill_schematic2_id:, ..)) ->
+        Ok(tradeskill_schematic2_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn learn_answer(
+  answer answer: store.SchematicsAnswer,
+) -> character_message.Message {
+  character_message.Answered(outcome: Answered(store.ForSchematics(answer)))
+}
+
+/// The recipes the frames of 0x85F name.
+fn told(outs outs: List(Out)) -> List(Int) {
+  list.filter_map(driver.link_frames(outs:), fn(frame: Frame) {
+    case frame.message_id == frame_0x85f {
+      True -> {
+        let assert Ok(message) = schematic_learned.decode(frame.body)
+          as "a 0x85F the codec reads"
+        Ok(message.tradeskill_schematic2_id)
+      }
+      False -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_completed_achievement_queues_each_reward_recipe_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_rewards(
+    listed: [
+      achievement_support.listing(id: 20_001, quests: [900_001]),
+      achievement_support.listing(id: 20_002, quests: [900_002]),
+      achievement_support.listing(id: 20_003, quests: [900_003]),
+    ],
+    rewards: [
+      #(20_001, [reward, held, client_learned]),
+      #(20_001, [reward]),
+      #(20_003, [other]),
+    ],
+  )
+  let #(state, rules) = crafter(tables:)
+  let complete = achievement_support.completed(id: 20_001, word_a: 1)
+  let once = saved(state:, rules:, changes: [complete])
+  assert once.recipes_owed == [reward]
+    as "the unknown recipe is queued once: the held and the client-learned ones are not"
+  assert saved(state: State(..state, recipes_owed: [reward]), rules:, changes: [
+      complete,
+    ]).recipes_owed
+    == [reward]
+    as "a recipe queued already is not queued again"
+  assert saved(state:, rules:, changes: [
+      achievement_support.completed(id: 20_002, word_a: 1),
+    ]).recipes_owed
+    == []
+    as "an achievement with no reward row queues nothing"
+  assert saved(state:, rules:, changes: [
+      achievement_support.ticked(id: 20_003, word_a: 1),
+    ]).recipes_owed
+    == []
+    as "an unfinished achievement queues nothing"
+}
+
+pub fn the_recipe_queue_tries_each_recipe_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [])
+  let #(state, rules) = crafter(tables:)
+  let queued = State(..state, recipes_owed: [held, reward, other])
+  let #(asking, outs) = end(state: queued, rules:)
+  assert learns(outs:) == [reward]
+    as "a recipe the set holds is skipped and the first unknown one is asked, alone"
+  assert asking.recipes_owed == [other] as "both are taken off the queue"
+  let answered = fn(answer) {
+    let #(after, told_outs) =
+      driver.steps(state: asking, rules:, messages: [learn_answer(answer:)])
+    let #(_, next) = end(state: after, rules:)
+    #(after, told(outs: told_outs), learns(outs: next))
+  }
+  let #(stored, frames, next) = answered(store.Added)
+  assert frames == [reward] && set.contains(stored.schematics, reward)
+    as "a stored recipe is told in one 0x85F and held"
+  assert next == [other] as "the next boundary asks the next one"
+  let #(_, frames, next) = answered(store.AlreadyStored)
+  assert frames == [reward] && next == [other]
+    as "a recipe already stored is told too"
+  let #(refused, frames, next) =
+    answered(store.SchematicRefused(constraint: "a_constraint"))
+  assert frames == [] && !set.contains(refused.schematics, reward)
+    as "a refused recipe is not told"
+  assert next == [other]
+    as "and the queue goes on to the next one, without trying it again"
+  let #(later, frames, next) = answered(store.NotHeld)
+  assert frames == [] && later.recipes_owed == [] && next == []
+    as "a later login holds the character: the queue is emptied"
+  // A title ask is out before any recipe is taken.
+  let #(titled, outs) = end(state: State(..queued, titles_owed: [1]), rules:)
+  assert learns(outs:) == [] && titled.recipes_owed == [held, reward, other]
+    as "the titles are asked first and the queue waits"
+  let #(_, waiting) = end(state: titled, rules:)
+  assert learns(outs: waiting) == []
+    as "while the title ask is out no recipe is asked"
+  let #(granted, _) =
+    driver.steps(state: titled, rules:, messages: [
+      character_message.Answered(
+        outcome: Answered(store.ForTitles(store.TitleSaved)),
+      ),
+    ])
+  let #(_, after_title) = end(state: granted, rules:)
+  assert learns(outs: after_title) == [reward]
+    as "and is taken once the title is saved"
+}
+
+pub fn a_turn_in_that_completes_an_achievement_queues_its_title_and_recipes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows =
+    achievement_support.listed_rows(rows: fixture_tables.rows(), listed: [
+      achievement_support.listing(id: 20_001, quests: [10_520]),
+    ])
+    |> achievement_support.rewarding(rewards: [#(20_001, [reward])])
+  let assert Ok(rows) =
+    fixture_tables.change(rows:, table: "Achievement", id: 20_001, with: [
+      #("characterTitleId", Integer(1)),
+    ])
+    as "the added achievement names title 1"
+  use tables <- fixture_tables.on_rows(rows:, reaching: [])
+  let #(entered, rules, facts) =
+    dorian_support.a_player_holding_at_dorian(tables:, held: [])
+  let #(asking, outs) = dorian_support.turn_in_asked(entered:, rules:, facts:)
+  let assert [Ask(kind: character_ask.TurningIn(turn_in:, ..), ..)] = outs
+    as "the turn-in asks the store once"
+  let #(state, _) =
+    dorian_support.after(
+      state: asking,
+      rules:,
+      message: dorian_support.saved(turn_in:),
+    )
+  assert state.titles_owed == [1] as "the saved turn-in owes the title"
+  assert state.recipes_owed == [reward] as "and the reward recipe"
+  let #(titled, outs) = end(state:, rules:)
+  let assert [store.Titles(store.SaveTitle(title_id: 1, ..))] =
+    path_unlock_support.asked(outs:)
+    as "the next boundary asks for the title"
+  let #(granted, _) =
+    driver.steps(state: titled, rules:, messages: [
+      character_message.Answered(
+        outcome: Answered(store.ForTitles(store.TitleSaved)),
+      ),
+    ])
+  let #(_, after_title) = end(state: granted, rules:)
+  assert learns(outs: after_title) == [reward]
+    as "and the one after it asks for the recipe"
+}
+
+pub fn a_taught_recipe_feeds_the_recipe_checklist_and_its_reward_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_rewards(
+    listed: [achievement_support.schematic_listing(20_001, [reward])],
+    rewards: [#(20_001, [other])],
+  )
+  let #(state, rules) = crafter(tables:)
+  let #(asking, _) = end(state: State(..state, recipes_owed: [reward]), rules:)
+  let #(learned, _) =
+    driver.steps(state: asking, rules:, messages: [
+      learn_answer(answer: store.Added),
+    ])
+  let #(saving, outs) = end(state: learned, rules:)
+  let complete =
+    store.HeldAchievement(
+      achievement_id: 20_001,
+      word_a: 1,
+      word_b: 0,
+      completed_filetime: world_entry_support.filetime,
+    )
+  assert driver.achievement_saves(outs:)
+    == [
+      driver.achievement_ask_for(state: saving, rules:, changes: [complete]),
+    ]
+    as "the taught recipe completes the checklist that lists it"
+  let #(rewarded, _) =
+    driver.steps(state: saving, rules:, messages: [
+      driver.an_achievements_answer(answer: store.AchievementsSaved),
+    ])
+  let #(_, next) = end(state: rewarded, rules:)
+  assert learns(outs: next) == [other] as "and its reward is learned in turn"
+}

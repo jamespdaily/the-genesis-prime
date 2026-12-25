@@ -226,6 +226,11 @@ pub type Subject {
   ItemGained(item2_id: Int)
   /// An item consumed, by its Item2 row: a type 80 slot that names it is ticked.
   ItemUsed(item2_id: Int)
+  /// One craft that made an item, by the Item2 of its output: one for each craft.
+  ItemCrafted(item2_id: Int)
+  /// A tier an active tradeskill holds: a type 37 row of this tradeskill at this tier or below is
+  /// met.
+  TierReached(trade_skill_id: Int, tier: Int)
 }
 
 /// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
@@ -410,7 +415,9 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     | Schematic(..)
     | Achievement(..)
     | ItemGained(..)
-    | ItemUsed(..) -> False
+    | ItemUsed(..)
+    | ItemCrafted(..)
+    | TierReached(..) -> False
   }
 }
 
@@ -583,8 +590,10 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     Schematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
     Achievement(achievement_id: number)
     | ItemGained(item2_id: number)
-    | ItemUsed(item2_id: number) -> Ok(number)
-    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) -> Error(Nil)
+    | ItemUsed(item2_id: number)
+    | ItemCrafted(item2_id: number) -> Ok(number)
+    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) | TierReached(..) ->
+      Error(Nil)
   }
 }
 
@@ -829,6 +838,36 @@ pub fn titles_of(
       }
     })
   Titled(grants: list.reverse(grants), missing: list.reverse(missing))
+}
+
+/// The achievement ids of the counted rows the index holds under the key of this subject.
+pub fn looked_up(
+  tables _tables: table_store.Tables,
+  subject _subject: Subject,
+) -> List(Int) {
+  []
+}
+
+/// The achievement types a rule counts, in ascending order.
+pub fn counted_types() -> List(Int) {
+  []
+}
+
+/// The recipes the TradeskillAchievementReward rows of an achievement name.
+pub fn reward_recipes(
+  tables _tables: table_store.Tables,
+  achievement_id _achievement_id: Int,
+) -> List(Int) {
+  []
+}
+
+/// The recipes the completed achievements among `changes` reward that `known` lacks.
+pub fn rewards_of(
+  tables _tables: table_store.Tables,
+  known _known: set.Set(Int),
+  changes _changes: List(store.HeldAchievement),
+) -> List(Int) {
+  []
 }
 
 /// A sentence that says which tick the gate held back because it could not read a prerequisite,

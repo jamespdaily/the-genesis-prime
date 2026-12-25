@@ -1904,6 +1904,7 @@ pub fn joined(
                 achievements:,
                 titles:,
               ),
+              recipes_owed: [],
               logged: set.new(),
               challenges: challenged.book,
               reported_zone: 0,

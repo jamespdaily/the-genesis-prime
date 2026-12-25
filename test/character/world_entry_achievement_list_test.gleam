@@ -16,6 +16,7 @@
 ////   3 and 7204.
 
 import character/world_entry_support as support
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/character
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
@@ -25,7 +26,9 @@ import genesis_prime/data/table/id.{AchievementId}
 import genesis_prime/platform/store/store.{HeldAchievement}
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/unit/state as unit_state
+import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import support/character_tables
 import support/fixture_tables
@@ -178,12 +181,38 @@ pub fn entries_are_sent_in_achievement_id_order_test() -> Nil {
     as "the entries are in id order, each with its words and time as saved"
 }
 
-pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
+pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let entered = achievement_book.gaps()
   let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
+  // The first line names exactly the types the rule table counts.
+  let assert Ok(types_line) =
+    list.find(entered, fn(entry) {
+      string.starts_with(
+        entry.missing,
+        "achievement progress of every type but",
+      )
+    })
+    as "a line says which types are earned"
+  let assert [named, ..] = string.split(types_line.missing, ": no rule earns")
+    as "the line names the types before it says what is missing"
+  assert list.filter_map(string.split(named, " ("), fn(piece) {
+      string.split(piece, " ") |> list.last |> result.try(int.parse)
+    })
+    == achievement_earn.counted_types()
+    as "the line names every type the rule table counts, and no other"
   let rows = [
+    #("achievement progress of every type but", "3 (a counter of the quests"),
+    #("achievement progress of every type but", "15 (a counter of the uses"),
+    #("achievement progress of every type but", "35 (a counter of crafts"),
+    #("achievement progress of every type but", "37 (a tradeskill tier"),
+    #("achievement progress of every type but", "40 (a checklist of items"),
+    #("achievement progress of every type but", "45 (a counter of the quests"),
+    #("achievement progress of every type but", "76 (a counter of crafts"),
+    #("achievement progress of every type but", "82 (a counter of the uses"),
+    #("type 37 progress of an inactive tradeskill", "is not judged"),
+    #("type 35 progress of the 25 rows", "name no item"),
     #(
       "achievement progress of every type but",
       "44 (a checklist of recipes, ticked by the character learning one)",
@@ -207,7 +236,7 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
     #("type 1, type 2 and type 5 progress of a group", "gets nothing"),
     #("type 8 and type 16 progress of a group", "gets nothing"),
     #(
-      "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash",
+      "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
       "repeats nothing",
     ),
     #("type 1 progress of Achievement 2606", "no kill of its creature ticks it"),
@@ -352,11 +381,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
         "whose answer was not seen",
       ),
       #(
-        "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
         "a save the store refuses is not tried again",
       ),
       #(
-        "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
         "a recipe is learned once, so the slot it owed stays unset",
       ),
       #("type 44 progress of the 24 rows", "exactly 1"),
