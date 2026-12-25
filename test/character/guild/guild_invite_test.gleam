@@ -29,7 +29,7 @@ import genesis_prime/platform/step/step.{ConnectionId, WatchId}
 import genesis_prime/platform/store/store.{type GuildStanding, GuildId}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import platform/store/guild_store_support
 import support/guilds_rule_support as guilds
 import tools/owned_test
@@ -117,20 +117,70 @@ fn operated(
   operation: GuildOperation,
   name: String,
 ) -> #(Feature, List(Effect)) {
+  asks(state, operation, rank: 0, data: 0, name:, now_ms: 0)
+}
+
+/// The leader's 0x4b1 about the guild 7, asked at `now_ms`.
+fn asks(
+  state: Feature,
+  operation: GuildOperation,
+  rank rank: Int,
+  data data: Int,
+  name name: String,
+  now_ms now_ms: Int,
+) -> #(Feature, List(Effect)) {
   guild.operated(
     state:,
     player: inviter(),
     request: GuildOperationRequest(
       realm_id: realm,
       guild_id: 7,
-      rank: 0,
+      rank:,
       name:,
-      data: 0,
+      data:,
       operation:,
     ),
     realm_id: realm,
-    now_ms: 0,
+    now_ms:,
   )
+}
+
+/// What the service is told of a change the leader asked at `sent_ms`.
+fn change_of(change: store.GuildChange, sent_ms sent_ms: Int) -> Command {
+  Change(
+    change:,
+    guild_name: "Guild7",
+    account_id: store.AccountId(1),
+    session_epoch: inviter().session_epoch,
+    sent_ms:,
+  )
+}
+
+/// The service ends the change told to it, with `result` to show.
+fn finished(
+  state: Feature,
+  result: Option(GuildResult),
+) -> #(Feature, List(Effect)) {
+  let done =
+    Done(
+      ends: ChangeRequest,
+      guild: GuildId(7),
+      name: "",
+      result:,
+      rank_index: 0,
+    )
+  given(state, inviter(), done)
+}
+
+/// The results written (`Ok`) and the commands told (`Error`), in the order of the effects.
+fn course(effects: List(Effect)) -> List(Result(GuildResult, Command)) {
+  list.filter_map(effects, fn(effect) {
+    case results([effect]), commands([effect]) {
+      [#(result, _)], _ -> Ok(Ok(result))
+      [], [command] -> Ok(Error(command))
+      _, _ -> Error(Nil)
+    }
+  })
 }
 
 fn invites(state: Feature) -> #(Feature, List(Effect)) {
@@ -212,20 +262,10 @@ pub fn guild_character_second_change_is_refused_while_one_is_pending_test() -> N
   use <- owned_test.run(10_000)
   let #(leaving, effects) = operated(leader(), guild_operation.Leave, "")
   assert commands(effects)
-    == [
-      Change(
-        change: store.Leave(guild: GuildId(7)),
-        guild_name: "Guild7",
-        account_id: store.AccountId(1),
-        session_epoch: inviter().session_epoch,
-        sent_ms: 0,
-      ),
-    ]
+    == [change_of(store.Leave(guild: GuildId(7)), sent_ms: 0)]
   let busy = [#(guild_result.UnableToProcess, "")]
   list.each(
     [
-      operated(leaving, guild_operation.Disband, ""),
-      operated(leaving, guild_operation.Kick, "Abe Cd"),
       invites(leaving),
       // An invite out holds the same one request.
       operated(invites(leader()).0, guild_operation.Leave, ""),
@@ -252,6 +292,126 @@ pub fn guild_character_second_change_is_refused_while_one_is_pending_test() -> N
   let #(settled, _) = given(again, inviter(), standing)
   assert list.length(commands(operated(settled, guild_operation.Disband, "").1))
     == 1
+}
+
+pub fn guild_character_changes_wait_their_turn_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let guild = GuildId(7)
+  let add = #(
+    fn(state, now_ms) {
+      asks(
+        state,
+        guild_operation.AddRank,
+        rank: 2,
+        data: 0,
+        name: "Scout",
+        now_ms:,
+      )
+    },
+    store.AddRank(guild:, rank_index: 2, name: "Scout"),
+  )
+  let modify = #(
+    fn(state, now_ms) {
+      asks(
+        state,
+        guild_operation.ModifyRank,
+        rank: 2,
+        data: 0x900,
+        name: "",
+        now_ms:,
+      )
+    },
+    store.ModifyRank(guild:, rank_index: 2, word: 0x900),
+  )
+  let rename = #(
+    fn(state, now_ms) {
+      asks(
+        state,
+        guild_operation.RenameRank,
+        rank: 9,
+        data: 0,
+        name: "Recruit",
+        now_ms:,
+      )
+    },
+    store.RenameRank(guild:, rank_index: 9, name: "Recruit"),
+  )
+  // The two one Save of the client's rank window sends (`GuildRoster.lua`
+  // `OnRankSettingsSaveBtn`). The second is told on the first's Done, after its result.
+  let alike = guild_result.DuplicateRankName
+  list.each(
+    [
+      #("add then modify", add, modify, None, []),
+      #("rename then modify", rename, modify, None, []),
+      #("the first refused", add, modify, Some(alike), [Ok(alike)]),
+    ],
+    fn(row) {
+      let #(name, first, second, result, shown) = row
+      let #(out, effects) = first.0(leader(), 10)
+      assert commands(effects) == [change_of(first.1, sent_ms: 10)] as name
+      let #(waiting, effects) = second.0(out, 20)
+      assert effects == [] as name
+      let #(next, effects) = finished(waiting, result)
+      assert course(effects)
+        == list.append(shown, [Error(change_of(second.1, sent_ms: 20))])
+        as name
+      // Nothing waits behind the second, and the next asked is told at once.
+      let #(free, effects) = finished(next, None)
+      assert effects == [] as name
+      assert commands(add.0(free, 30).1) == [change_of(add.1, sent_ms: 30)]
+        as name
+    },
+  )
+
+  // One is told and three wait, a guess the server makes; one more is refused.
+  let full =
+    list.fold(
+      [#(add, 1), #(modify, 2), #(rename, 3), #(add, 4)],
+      leader(),
+      fn(state, row) { row.0.0(state, row.1).0 },
+    )
+  let #(same, effects) = modify.0(full, 5)
+  assert same == full
+  assert course(effects) == [Ok(guild_result.UnableToProcess)]
+  let _ =
+    list.fold([#(modify, 2), #(rename, 3), #(add, 4)], full, fn(state, row) {
+      let #(state, effects) = finished(state, None)
+      assert course(effects) == [Error(change_of(row.0.1, sent_ms: row.1))]
+      state
+    })
+
+  // A change that waits keeps the guild's name of the moment it was asked.
+  let waiting = modify.0(add.0(leader(), 1).0, 2).0
+  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let #(gone, _) = given(waiting, inviter(), none)
+  assert commands(finished(gone, None).1) == [change_of(modify.1, sent_ms: 2)]
+
+  // The watch on the service ends, once or again before any delivery: no Done comes, so
+  // nothing waits any more.
+  let ended = fn(state) {
+    let assert Ok(#(state, _)) =
+      guild.watch_ended(
+        state:,
+        player: inviter(),
+        watch: guild.service_watch,
+        end: step.Crashed,
+      )
+    state
+  }
+  let once = ended(waiting)
+  let twice = guild.retry_due(state: ended(once), player: inviter()).0
+  list.each([once, twice], fn(again) {
+    let standing =
+      Standing(
+        guild: Some(standing_of_7(rank: 0, members: 2)),
+        online_count: 1,
+        enter_number: 1,
+      )
+    let #(settled, _) = given(again, inviter(), standing)
+    let #(asked, effects) = rename.0(settled, 6)
+    assert commands(effects) == [change_of(rename.1, sent_ms: 6)]
+    assert commands(finished(asked, None).1) == []
+  })
 }
 
 pub fn guild_character_kick_names_a_member_the_store_can_read_test() -> Nil {
@@ -472,6 +632,7 @@ pub fn guild_character_refused_accept_names_who_the_text_is_about_test() -> Nil 
           guild: GuildId(7),
           name: "Guild7",
           result: Some(result),
+          rank_index: 0,
         )
       assert results(given(accepted, invitee(), refused).1) == [#(result, name)]
     },
@@ -558,7 +719,7 @@ pub fn guild_character_each_done_frees_its_own_request_test() -> Nil {
     given(
       both,
       inviter(),
-      Done(ends:, guild: GuildId(7), name: "", result: None),
+      Done(ends:, guild: GuildId(7), name: "", result: None, rank_index: 0),
     ).0
   }
   // A roster's end with a change out.

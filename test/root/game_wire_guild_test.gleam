@@ -355,7 +355,7 @@ fn only(
   message
 }
 
-// Whole server: two guild members are promoted, set the message of the day and talk in guild and officer chat over real sockets, then the server restarts and the leader reads the guild and its roster again, which holds the new frames' routing, the guild's chat group, the connections, the service and the store together as no layer below does
+// Whole server: two guild members are promoted, set the message of the day, talk in guild and officer chat and add a rank with its rights over real sockets, then the server restarts and the leader reads the guild and its roster again, which holds the new frames' routing, the guild's chat group, the connections, the service and the store together as no layer below does
 pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -438,7 +438,7 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
     until(time:, game: ab, have: ab_have, message_id: chat_line.message_id)
   assert heard(news) == #(15, created.guild_id, "Zed Qu")
   says(ab, 16, created.guild_id, "Officers only")
-  let #(_, _ab_have) =
+  let #(_, ab_have) =
     until(
       time:,
       game: ab,
@@ -448,6 +448,31 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
   let #(news, _zed_have) =
     until(time:, game: zed, have: zed_have, message_id: chat_line.message_id)
   assert heard(news) == #(16, created.guild_id, "Ab Cd")
+
+  // The client's Save of a new rank sends its name and then its rights, with no answer
+  // waited for. The rights' word has bit 0 clear, since the window builds it from the empty
+  // slot's table (`GuildRoster.lua` `OnRankSettingsSaveBtn`, `0x140696f30`).
+  let of_rank_2 = fn(operation, data, name) {
+    guild_bot.operate_rank(
+      game: ab,
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      operation:,
+      rank: 2,
+      data:,
+      name:,
+    )
+  }
+  of_rank_2(guild_operation.AddRank, 0, "Scout")
+  of_rank_2(guild_operation.ModifyRank, 0x900, "")
+  let #(news, _ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.RankModified,
+    )
+  let _created = told(frames: news, result: guild_result.RankCreated)
 
   game_client.close(game: zed)
   game_client.close(game: ab)
@@ -485,6 +510,7 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
   let assert [guild] = list.guilds as "the guild is there"
   assert #(guild.name, guild.member_count, guild.message_of_the_day)
     == #("Iron Oak", 2, "Raid at 8")
+  assert #(guild.rank_3.name, guild.rank_3.permissions) == #("Scout", 0x900)
   guild_bot.operate(
     game: again,
     realm_id: created.realm_id,

@@ -668,7 +668,14 @@ pub fn guild_decide_modify_rank_needs_a_lower_rank_and_guild_bits_test() -> Nil 
       set(9, "Member", 0x28003ffc),
     ),
     #("no bit but valid", leader, modify(9, 1), set(9, "Member", 0)),
-    #("a rank marked not valid", leader, modify(9, 0x800), no),
+    // The client sends a new rank's word with bit 0 clear (`0x140696f30`, `GuildRoster.lua`
+    // `OnAddRankBtnSignal`).
+    #(
+      "a rank marked not valid",
+      leader,
+      modify(9, 0x800),
+      set(9, "Member", 0x800),
+    ),
     #("row 1, a community's", leader, modify(9, 0x3), no),
     #("row 28, a community's", leader, modify(9, 0x10000001), no),
     #("a bit past 32", leader, modify(9, 0x100000001), no),

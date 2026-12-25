@@ -653,7 +653,7 @@ pub fn delivered(
             ),
           ])
         }
-        Done(ends:, guild:, name:, result:) -> {
+        Done(ends:, guild:, name:, result:, ..) -> {
           let shown = case result {
             Some(code) -> [
               notice(

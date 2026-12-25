@@ -171,8 +171,15 @@ pub type Delivery {
   /// 0x4A0: some of the members; `done` on the last.
   RosterPart(guild: GuildId, members: List(Member), done: Bool)
   /// A request the connection had out is over, with the result to show, if any, about
-  /// `name` in the guild `guild`, which the connection's view may no longer hold.
-  Done(ends: Request, guild: GuildId, name: String, result: Option(GuildResult))
+  /// `name` in the guild `guild`, which the connection's view may no longer hold, and about
+  /// the rank slot the request names, 0 for one that names none.
+  Done(
+    ends: Request,
+    guild: GuildId,
+    name: String,
+    result: Option(GuildResult),
+    rank_index: Int,
+  )
 }
 
 /// Where a character in the world is reached, its level, the number of its last Enter,
@@ -592,7 +599,7 @@ fn change_done(
   name: String,
   result: Option(GuildResult),
 ) -> Delivery {
-  Done(ends: ChangeRequest, guild:, name:, result:)
+  Done(ends: ChangeRequest, guild:, name:, result:, rank_index: 0)
 }
 
 /// `done`, and after it the end of the actor's change.
@@ -1225,7 +1232,7 @@ fn roster_read(
 }
 
 fn roster_done(guild: GuildId, result: Option(GuildResult)) -> Delivery {
-  Done(ends: RosterRequest, guild:, name: "", result:)
+  Done(ends: RosterRequest, guild:, name: "", result:, rank_index: 0)
 }
 
 /// A connection that crashed leaves its character offline to the others; a stopping server

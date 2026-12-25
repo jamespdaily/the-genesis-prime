@@ -795,7 +795,7 @@ pub fn chat_channel_german_and_french_rows_are_gaps_test() -> Nil {
   )
 }
 
-pub fn chat_channel_guild_society_community_warparty_rows_are_gaps_test() -> Nil {
+pub fn chat_channel_guild_and_officer_lines_wait_for_the_guild_feature_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   // The guild's rows are served, so no gap holds them, and the chat rule tells nobody of a
@@ -817,6 +817,11 @@ pub fn chat_channel_guild_society_community_warparty_rows_are_gaps_test() -> Nil
       )
     assert support.tells_of(effects) == []
   })
+}
+
+pub fn chat_channel_guild_society_community_warparty_rows_are_gaps_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   let owned = [
     #(17, "Society", "guild step"),
     #(47, "Community", "guild step"),

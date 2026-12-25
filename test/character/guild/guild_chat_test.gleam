@@ -5,7 +5,8 @@
 ////   channels itself, under the guild's id.
 //// - `opcode.0x1c8`: the line another player reads; the speaker's own is shown by 0x1c2.
 //// - `permission.bits` rows 11 and 12: bMemberChat and bCouncilChat.
-//// - `lua.ChatSystemLib.ChatChannelResult`: 1 DoesntExist, 3 NoPermissions.
+//// - `lua.ChatSystemLib.ChatChannelResult`: 1 DoesntExist, 3 NoPermissions,
+////   11 NotGuildOfficer.
 
 import bots/bot_frames
 import genesis_prime/character/character.{type State, State}
@@ -14,7 +15,7 @@ import genesis_prime/character/guild/guild
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{
-  type ChatChannelResult, DoesntExist, NoPermissions,
+  type ChatChannelResult, DoesntExist, NoPermissions, NotGuildOfficer,
 }
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
@@ -148,22 +149,22 @@ pub fn guild_chat_line_reaches_the_guild_channel_test() -> Nil {
 pub fn guild_chat_refuses_a_rank_without_the_chat_right_test() -> Nil {
   use <- owned_test.run(5000)
   let rows = [
-    #(0, chat_channel.Guild, 15, False),
-    #(0x1000, chat_channel.Guild, 15, False),
-    #(0x800, chat_channel.Guild, 15, True),
-    #(0, chat_channel.GuildOfficer, 16, False),
-    #(0x800, chat_channel.GuildOfficer, 16, False),
-    #(0x1000, chat_channel.GuildOfficer, 16, True),
+    #(0, chat_channel.Guild, 15, Some(NoPermissions)),
+    #(0x1000, chat_channel.Guild, 15, Some(NoPermissions)),
+    #(0x800, chat_channel.Guild, 15, None),
+    #(0, chat_channel.GuildOfficer, 16, Some(NotGuildOfficer)),
+    #(0x800, chat_channel.GuildOfficer, 16, Some(NotGuildOfficer)),
+    #(0x1000, chat_channel.GuildOfficer, 16, None),
   ]
   list.each(rows, fn(row) {
-    let #(permissions, channel_type, id, may) = row
+    let #(permissions, channel_type, id, refusal) = row
     let outs = says(a_member(permissions:), channel_type, the_guild)
-    case may {
-      True -> {
+    case refusal {
+      None -> {
         assert accepted(outs) && list.length(told(outs)) == 1
       }
-      False -> {
-        assert refusals(outs) == [#(id, the_guild, NoPermissions)]
+      Some(result) -> {
+        assert refusals(outs) == [#(id, the_guild, result)]
         assert told(outs) == [] && !accepted(outs)
       }
     }
