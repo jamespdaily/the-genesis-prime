@@ -4,7 +4,8 @@
 ////   Holocrypt and 32 Exit Instance. `opcode.0x15a`: the choice the player sends back is
 ////   one of those values, and the client does not check that it was offered.
 //// - `opcode.0x1b3.exit_instance`: flag 32 alone shows the button, in any world.
-////   `lua.ShowResurrectDialog.bExitInstance`: it is for leaving an instance.
+////   The client's Lua documentation says the option leaves an instance
+////   (`UI/LuaDocData/data.xml`, Id 14555).
 //// - A built dungeon offers the Holocrypt, which goes to its start, and Exit Instance,
 ////   which goes to its return place; a dungeon not built has no return place. No Wake
 ////   Here in a dungeon: this project's marked guess.
