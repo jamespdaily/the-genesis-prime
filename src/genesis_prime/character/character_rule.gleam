@@ -1776,8 +1776,8 @@ fn read_store(
       save_answered(state:, rules:, now:, then:, answer:)
     character_ask.ReadLearning(message:, answer:) ->
       learn_answered(state:, rules:, message:, answer:)
-    character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
-      tradeskill_answered(state:, rules:, changes:, seq:, answer:)
+    character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
+      tradeskill_answered(state:, rules:, now:, facts:, changes:, seq:, answer:)
     character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
       taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
@@ -3997,7 +3997,7 @@ fn forwarded(
     intent_character.Sale(asked:) ->
       sold(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.TradeskillLearn(learn:, replaced:) ->
-      tradeskill_taken(state:, rules:, seq:, learn:, replaced:)
+      tradeskill_taken(state:, rules:, seq:, facts:, learn:, replaced:)
     intent_character.GridCraft(asked:) ->
       grid_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Chat(..) ->
@@ -7869,6 +7869,7 @@ fn tradeskill_taken(
   state state: State,
   rules rules: Rules,
   seq seq: Int,
+  facts facts: unit_facts.Facts,
   learn learn: TradeskillId,
   replaced replaced: Option(TradeskillId),
 ) -> #(State, List(Out)) {
@@ -7904,7 +7905,7 @@ fn tradeskill_taken(
               session_epoch: state.saves.session_epoch,
               changes:,
             )),
-            kind: character_ask.Tradeskilling(changes:, seq:),
+            kind: character_ask.Tradeskilling(changes:, facts:, seq:),
           )
         tradeskill_book.AlreadyActive ->
           intent_settled(
@@ -7954,11 +7955,14 @@ fn tradeskill_refused(
 
 /// The store answered a tradeskill save: entries stored, or already stored, are written to the
 /// book and told in one 0x0860 each, in the order of the changes, because the client holds only
-/// an entry this login told it; the frames ride in the settled intent. A character another login
+/// an entry this login told it; the frames ride in the settled intent, followed by what the new
+/// book counts for the quests (the 0x361 and 0x35C of `settled_by`). A character another login
 /// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
 fn tradeskill_answered(
   state state: State,
   rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
   changes changes: List(store.HeldTradeskill),
   seq seq: Int,
   answer answer: store.TradeskillsAnswer,
@@ -7980,12 +7984,16 @@ fn tradeskill_answered(
       True -> items_copied(state:, items: state.items, before: [])
       False -> #(state, [], [])
     }
+    let #(state, settled) = settled_by(state:, rules:, now:, facts:)
     intent_settled(
       state:,
       seq:,
       before: list.append(logs, copy),
-      frames: list.map(changes, fn(entry) { tradeskill_book.frame(entry:) }),
-      told: quiet,
+      frames: list.append(
+        list.map(changes, fn(entry) { tradeskill_book.frame(entry:) }),
+        settled.frames,
+      ),
+      told: Told(..settled, frames: []),
       copied: waits,
     )
   }

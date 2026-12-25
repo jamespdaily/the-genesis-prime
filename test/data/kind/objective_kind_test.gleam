@@ -9,7 +9,7 @@
 //// - The checklist types 10, 13, 14, 18 and, by their PathSoldierActivate row's
 ////   mode, 27 and 28: `0x1405517a0`.
 //// - The types the client's QuestObjective table uses, counted from the extracted
-////   table: 40 types, 26 of them with a variant.
+////   table: 40 types, 27 of them with a variant.
 
 import genesis_prime/data/kind/objective_kind.{
   type Kind, CastSpell, ChecklistActivate, ChecklistTalk, ChecklistUse,
@@ -196,8 +196,8 @@ pub fn objective_kind_checklist_kinds_are_10_13_14_18_and_the_path_soldier_pair_
 }
 
 /// The types of the client's QuestObjective table no rule reads (the table holds 40
-/// types; the other 26 have a variant).
-const unread_types = [9, 19, 20, 21, 25, 29, 37, 39, 40, 41, 42, 44, 47, 48]
+/// types; the other 27 have a variant).
+const unread_types = [9, 19, 20, 21, 25, 29, 39, 40, 41, 42, 44, 47, 48]
 
 pub fn objective_kind_has_a_variant_for_every_type_the_real_tables_use_that_the_code_reads_test() -> Nil {
   use <- owned_test.run(60_000)

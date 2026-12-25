@@ -4498,9 +4498,9 @@ pub fn a_collect_objective_counts_the_satchel_and_the_bags_together_test() -> Ni
 /// The settle of the log of quest 9022, whose one objective (QuestObjective 16221) is of
 /// type 37 with count 2, when the character's tradeskill book is `book`.
 fn learning_trades(
+  tables tables: table_store.Tables,
   book book: List(store.HeldTradeskill),
 ) -> objective.Advanced {
-  let tables = fixture_tables.shared()
   objective.settle(
     log: quest_support.log_of(rows: [
       quest_support.accepted(quest_id: 9022, progress: [0]),
@@ -4543,6 +4543,7 @@ pub fn a_learn_tradeskills_objective_holds_the_count_of_held_tradeskills_test() 
   // QuestObjective.type.37: the number is the server's choice, the active tradeskills a
   // trainer teaches that the character holds now; row 16221 needs 2. Tradeskill rows 1
   // and 12 are such (flags 4).
+  use tables <- quest_support.with_learning_trades_creature
   list.each(
     [
       #([], 0, 1, [], "no tradeskill: the count stays 0 and nothing is told"),
@@ -4566,7 +4567,7 @@ pub fn a_learn_tradeskills_objective_holds_the_count_of_held_tradeskills_test() 
     ],
     fn(row) {
       let #(book, count, state, effects, why) = row
-      let advanced = learning_trades(book:)
+      let advanced = learning_trades(tables:, book:)
       assert count_and_state(advanced:) == #([count], state) as why
       assert advanced.effects == effects as why
     },
@@ -4579,6 +4580,7 @@ pub fn an_untaught_or_dropped_tradeskill_is_not_counted_test() -> Nil {
   // trainer teaches, which the client's trainer window counts in none of its
   // knMaxTradeskills (0x14065efc0, TradeskillTrainer.lua): row 2 (flags 9) is a hobby and
   // row 22 (flags 16) is learned at once.
+  use tables <- quest_support.with_learning_trades_creature
   list.each(
     [
       #([known(1), known(2)], 1, "a hobby adds nothing"),
@@ -4593,7 +4595,7 @@ pub fn an_untaught_or_dropped_tradeskill_is_not_counted_test() -> Nil {
     fn(row) {
       let #(book, count, why) = row
       assert quest_support.progress_of(
-          log: learning_trades(book:).log,
+          log: learning_trades(tables:, book:).log,
           quest_id: 9022,
         )
         == [count]

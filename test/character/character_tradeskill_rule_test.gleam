@@ -42,6 +42,7 @@ import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/schematic_learned.{SchematicLearned}
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
@@ -60,8 +61,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import support/character_rule_driver_support as driver
-import support/fixture_tables
-import support/planted_table.{Integer}
+import support/facts_support
 import support/quest_request_support
 import support/quest_support
 import support/tradeskill_learn_support as learning
@@ -92,7 +92,7 @@ fn asking_for(
       session_epoch: state.saves.session_epoch,
       changes:,
     )),
-    kind: Tradeskilling(changes:, seq:),
+    kind: Tradeskilling(changes:, facts: facts_support.none(), seq:),
   )
 }
 
@@ -221,7 +221,8 @@ pub fn a_learn_asks_the_store_only_when_the_rule_allows_it_test() -> Nil {
             as { row.why <> ": the intent settles at once with no frame" }
         }
         changes -> {
-          assert after.asking == Some(Tradeskilling(changes:, seq:))
+          assert after.asking
+            == Some(Tradeskilling(changes:, facts: facts_support.none(), seq:))
             as { row.why <> ": the ask is held" }
           assert outs == [asking_for(state:, rules:, changes:, seq:)]
             as {
@@ -280,7 +281,7 @@ pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
     State(
       ..player.character,
       tradeskills: book,
-      asking: Some(Tradeskilling(changes:, seq:)),
+      asking: Some(Tradeskilling(changes:, facts: facts_support.none(), seq:)),
     )
   let ends = fn(why) {
     [
@@ -486,7 +487,8 @@ pub fn a_second_learn_is_decided_against_the_book_the_first_answer_left_test() -
 pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   let changes = [learning.held_active(1, 0)]
-  let tradeskilling = Tradeskilling(changes:, seq: 3)
+  let tradeskilling =
+    Tradeskilling(changes:, facts: facts_support.none(), seq: 3)
   let not_its_own =
     character_ask.NotAsked(
       text: "the save of the tradeskills 1: the answer is none a tradeskill save asked for",
@@ -520,10 +522,11 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
           kind: tradeskilling,
           outcome: Answered(ForTradeskills(answer)),
         )
-        // The table carries the kind's changes and seq with the answer, so the rule that reads
+        // The table carries the kind's changes, facts and seq with the answer, so the rule that reads
         // it never matches the kind again.
         == character_ask.ReadStore(reading: character_ask.ReadTradeskilling(
           changes:,
+          facts: facts_support.none(),
           seq: 3,
           answer:,
         ))
@@ -672,7 +675,11 @@ pub fn the_unit_learns_the_tradeskill_tiers_its_character_holds_test() -> Nil {
         State(
           ..player.character,
           tradeskills: row.book,
-          asking: Some(Tradeskilling(changes: [row.saved], seq:)),
+          asking: Some(Tradeskilling(
+            changes: [row.saved],
+            facts: facts_support.none(),
+            seq:,
+          )),
         )
       let #(_, outs) =
         learning.answered(
@@ -686,17 +693,13 @@ pub fn the_unit_learns_the_tradeskill_tiers_its_character_holds_test() -> Nil {
 }
 
 /// A level 10 Exile (Quest2 9022 is Exile's, `questPlayerFactionEnum` 0) whose log holds
-/// these rows, as the character holds it, and the rules.
+/// these rows, as the character holds it, and the rules over `tables`.
 fn an_exile_of_level_10(
+  tables tables: table_store.Tables,
   quests quests: List(store.QuestRow),
 ) -> #(State, Rules) {
   let #(player, rules) =
-    driver.a_player_of_faction(
-      tables: fixture_tables.shared(),
-      faction: exile,
-      level: 10,
-      quests:,
-    )
+    driver.a_player_of_faction(tables:, faction: exile, level: 10, quests:)
   #(player.character, rules)
 }
 
@@ -751,8 +754,9 @@ const saved = Answered(ForTradeskills(TradeskillsSaved))
 
 pub fn a_learn_sends_the_quest_progress_after_its_0x0860_test() -> Nil {
   use <- owned_test.run(60_000)
+  use tables <- quest_support.with_learning_trades_creature
   let #(state, rules) =
-    an_exile_of_level_10(quests: [
+    an_exile_of_level_10(tables:, quests: [
       quest_support.accepted(quest_id: 9022, progress: [0]),
     ])
   let #(state, frames) =
@@ -772,8 +776,9 @@ pub fn a_learn_sends_the_quest_progress_after_its_0x0860_test() -> Nil {
 
 pub fn a_learn_the_store_did_not_save_changes_no_quest_progress_test() -> Nil {
   use <- owned_test.run(60_000)
+  use tables <- quest_support.with_learning_trades_creature
   let #(state, rules) =
-    an_exile_of_level_10(quests: [
+    an_exile_of_level_10(tables:, quests: [
       quest_support.accepted(quest_id: 9022, progress: [0]),
     ])
   // The control: the stored answer does count, so the silence of the others means something.
@@ -805,18 +810,12 @@ pub fn a_learn_the_store_did_not_save_changes_no_quest_progress_test() -> Nil {
 
 pub fn a_quest_accepted_with_two_tradeskills_held_is_achieved_at_once_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A giver of Quest2 9022 alone: the Creature2 26263, which gives no quest, edited to give it.
   // The client's gate (Prerequisite 22591) asks that nine achievements are not held, and the
   // server earns none of them, so a character that holds two tradeskills is offered the quest.
-  use tables <- fixture_tables.changed(
-    table: "Creature2",
-    id: fixture_tables.root(table: "Creature2", id: 26_263),
-    with: [#("questIdGiven00", Integer(9022))],
-  )
-  let #(player, rules) =
-    driver.a_player_of_faction(tables:, faction: exile, level: 10, quests: [])
+  use tables <- quest_support.with_learning_trades_creature
+  let #(state, rules) = an_exile_of_level_10(tables:, quests: [])
   let state =
-    State(..player.character, tradeskills: [
+    State(..state, tradeskills: [
       learning.held_active(1, 0),
       learning.held_active(12, 0),
     ])

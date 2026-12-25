@@ -156,6 +156,7 @@ pub fn kind_of(type_number type_number: Int, data data: Int) -> Kind {
     31 -> Placeholder
     32 -> CollectVirtualItem(VirtualItemId(data))
     33 -> CraftItem(TradeskillSchematic2Id(data))
+    37 -> LearnTradeskills
     38 -> ObtainSchematic(TradeskillSchematic2Id(data))
     46 -> KillByDifficulty(Creature2DifficultyId(data))
     other -> Unread(type_number: other)
@@ -835,7 +836,7 @@ pub fn is_checklist(
 /// asked with data that names a group, as its rows with data 0 advance none; the measure's
 /// gap says so. Types 35 and 36 count a cast like type 11. Type 46 counts a kill by the unit's rank and hostility.
 /// Types 27 and 28 both count a use of the creature of their
-/// PathSoldierActivate row (`0x1405517a0`).
+/// PathSoldierActivate row (`0x1405517a0`). Type 37 takes the number of tradeskills held.
 pub fn is_counted(type_number type_number: Int) -> Bool {
   case kind_of(type_number:, data: 1) {
     KillCreature(_)
@@ -857,11 +858,8 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | ObtainSchematic(_)
     | ChecklistActivate(_)
     | Placeholder
-    | KillByDifficulty(_) -> True
-    Unconditional
-    | ServerChecklist
-    | KillByCluster(_)
-    | LearnTradeskills
-    | Unread(_) -> False
+    | KillByDifficulty(_)
+    | LearnTradeskills -> True
+    Unconditional | ServerChecklist | KillByCluster(_) | Unread(_) -> False
   }
 }

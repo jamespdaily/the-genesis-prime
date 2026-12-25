@@ -412,6 +412,24 @@ pub fn with_materials(
   Asker(..asker, checker: prerequisite.Checker(..asker.checker, materials:))
 }
 
+/// Runs the body on the fixture's tables with Creature2 26263, which holds no quest, edited to
+/// give and receive Quest2 9022, "Learning Your Trades", as Creature2 20018 does
+/// (`questIdGiven09`, `questIdReceive06`); the fixture holds no row of 20018, and a quest with no
+/// receiver is one the server completes itself.
+pub fn with_learning_trades_creature(
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  fixture_tables.changed(
+    table: "Creature2",
+    id: fixture_tables.root(table: "Creature2", id: 26_263),
+    with: [
+      #("questIdGiven00", Integer(9022)),
+      #("questIdReceive00", Integer(9022)),
+    ],
+    body:,
+  )
+}
+
 /// Runs the body on the fixture's tables with these QuestObjective cells changed (the
 /// objective's id, the column and its new value), built on the body's heap.
 pub fn with_objectives(
