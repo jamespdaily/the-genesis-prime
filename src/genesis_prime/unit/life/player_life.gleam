@@ -211,8 +211,8 @@
 //// - **The window's values** are the server's choices (`death.server_choices`):
 ////   no cost, penalty, cooldown or forced release, since any cost disables Wake
 ////   Here with no currency sent (`death.window`); the choices Wake Here and
-////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`), and in a dungeon the
-////   Holocrypt alone (genesis_prime/unit/life/resurrection `offered`).
+////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`), and others in a dungeon
+////   (genesis_prime/unit/life/resurrection `offered`).
 //// - **0x15a** names P's own unit, a choice offered and 0 (`opcode.0x15a`); any
 ////   other, or one while alive, is refused with no change. P comes back at full
 ////   health and full shield (the server's choice, `death.server_choices`) where
