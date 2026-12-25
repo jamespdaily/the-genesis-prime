@@ -154,7 +154,8 @@ fn runs_a_command(effects: List(chat.Effect)) -> Bool {
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
-      | chat.SaysToGuild(..) -> False
+      | chat.SaysToGuild(..)
+      | chat.SaysToCustom(..) -> False
     }
   })
 }
@@ -176,6 +177,7 @@ fn said_to_the_map(effects: List(chat.Effect)) -> List(chat_tell.Said) {
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
       | chat.SaysToGuild(..)
+      | chat.SaysToCustom(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -1542,6 +1544,7 @@ fn unknown_zones_of(effects: List(chat.Effect)) -> List(Int) {
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
       | chat.SaysToGuild(..)
+      | chat.SaysToCustom(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -1592,8 +1595,8 @@ pub fn the_entry_burst_names_the_channel_joins_it_and_joins_the_groups_in_order_
       channel_id: zone_channel_id,
       name: "",
       unread_4: 0,
-      custom_channel_slot: 0,
-      unread_6: 0,
+      flags: 0,
+      command_number: 0,
     ))
     as "opcode.0x1bc: type 9, the fixed id 1, an empty name and three zeros; the order lets the flag 0x400 row take the name 0x1da last gave"
   assert zone == chat_support.zone_channel(4961)
@@ -1936,6 +1939,7 @@ pub fn the_memberships_one_player_holds_after_entering_changing_zone_camping_and
         | chat.Unhandled(..)
         | chat.SaysToParty(..)
         | chat.SaysToGuild(..)
+        | chat.SaysToCustom(..)
         | chat.RunCommand(..) -> groups
       }
     })
@@ -2191,6 +2195,7 @@ fn drop_unwatch(effects: List(chat.Effect)) -> List(chat.Effect) {
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
       | chat.SaysToGuild(..)
+      | chat.SaysToCustom(..)
       | chat.RunCommand(..) -> True
     }
   })
@@ -2743,6 +2748,7 @@ pub fn every_0x1d4_gets_exactly_one_answer_except_an_empty_whisper_to_a_found_ta
         | chat.Unhandled(..)
         | chat.SaysToParty(..)
         | chat.SaysToGuild(..)
+        | chat.SaysToCustom(..)
         | chat.RunCommand(..) -> False
       }
     })

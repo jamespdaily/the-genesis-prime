@@ -47,18 +47,22 @@ fn asked(
   request request: channel_rule.Request,
 ) -> #(store.ChatRequest, Pending) {
   let assert Ask(request: asked, pending:) =
-    channel_rule.request(asker: ann(), request:)
+    channel_rule.request(asker: ann(), request:, epoch: 3)
     as "the rule asks the store"
   #(asked, pending)
 }
 
 fn join(name name: String, password password: String) -> channel_rule.Request {
-  Join(channel_type: 18, name:, password:)
+  Join(channel_type: 18, name:, password:, number: 0)
 }
 
 /// What the rule plans for a join of a custom channel with an empty password.
 fn planned(name name: String) -> channel_rule.Planned {
-  channel_rule.request(asker: ann(), request: join(name:, password: ""))
+  channel_rule.request(
+    asker: ann(),
+    request: join(name:, password: ""),
+    epoch: 3,
+  )
 }
 
 fn is_ask(planned planned: channel_rule.Planned) -> Bool {
@@ -116,21 +120,29 @@ fn letters(count count: Int) -> String {
 pub fn a_custom_join_asks_the_store_with_the_name_and_password_test() -> Nil {
   use <- owned_test.run(5000)
   let #(with_password, _) =
-    asked(request: Join(channel_type: 18, name: "Guild", password: "pw"))
+    asked(request: Join(
+      channel_type: 18,
+      name: "Guild",
+      password: "pw",
+      number: 5,
+    ))
   assert with_password
     == JoinChatChannel(
+      epoch: 3,
       character_id: store.character_id(1),
       name: "Guild",
       password: Some("pw"),
+      number: 5,
     )
-    as "a password is carried as it came"
-  let #(open, _) =
-    asked(request: Join(channel_type: 18, name: "Guild", password: ""))
+    as "a password and the wanted number are carried as they came, under the epoch"
+  let #(open, _) = asked(request: join(name: "Guild", password: ""))
   assert open
     == JoinChatChannel(
+      epoch: 3,
       character_id: store.character_id(1),
       name: "Guild",
       password: None,
+      number: 0,
     )
     as "an empty password is none: the client's default password texts are empty"
 }
@@ -179,7 +191,8 @@ pub fn a_password_of_at_most_twenty_characters_is_asked_and_a_longer_one_is_inva
   let planned = fn(password) {
     channel_rule.request(
       asker: ann(),
-      request: Join(channel_type: 18, name: "Guild", password:),
+      request: join(name: "Guild", password:),
+      epoch: 3,
     )
   }
   assert is_ask(planned: planned("")) as "no password"
@@ -228,7 +241,8 @@ pub fn what_the_rule_asks_the_table_always_accepts_test() -> Nil {
   case
     channel_rule.request(
       asker: ann(),
-      request: Join(channel_type: 18, name:, password:),
+      request: join(name:, password:),
+      epoch: 3,
     )
   {
     Ask(
@@ -253,12 +267,12 @@ pub fn a_request_for_a_type_other_than_custom_is_unhandled_and_asks_nothing_test
   // The `/join Trade` case sends type 11; the client may send a leave for any row with flag 0x80.
   list.each([11, 9, 0, 1000], fn(channel_type) {
     let requests = [
-      Join(channel_type:, name: "Guild", password: ""),
+      Join(channel_type:, name: "Guild", password: "", number: 0),
       Leave(channel_type:, channel_id: 77),
       ListMembers(channel_type:, channel_id: 77),
     ]
     list.each(requests, fn(request) {
-      assert channel_rule.request(asker: ann(), request:)
+      assert channel_rule.request(asker: ann(), request:, epoch: 3)
         == Unhandled(channel_type:)
         as { "type " <> int.to_string(channel_type) <> " is unhandled" }
     })
@@ -277,9 +291,10 @@ pub fn the_maker_of_a_channel_is_told_joined_as_owner_test() -> Nil {
       is_owner: True,
       is_moderator: False,
       is_muted: False,
+      number: 4,
     ))
   assert settled_join(typed: "Guild", answer: made)
-    == Settled(tells: [Tell(ToAsker, Joined(77, "Guild", 1))], error: None)
+    == Settled(tells: [Tell(ToAsker, Joined(77, "Guild", 1, 4))], error: None)
     as "one tell to the asker, flag word 1, and nothing to the group"
 }
 
@@ -293,9 +308,10 @@ pub fn a_joiner_of_an_existing_channel_is_told_the_stored_spelling_and_flag_word
       is_owner: False,
       is_moderator: False,
       is_muted: False,
+      number: 4,
     ))
   assert settled_join(typed: "gUILD", answer: joined)
-    == Settled(tells: [Tell(ToAsker, Joined(77, "Guild", 0))], error: None)
+    == Settled(tells: [Tell(ToAsker, Joined(77, "Guild", 0, 4))], error: None)
     as "the stored spelling, not the typed one, and flag word 0"
 }
 
@@ -446,7 +462,11 @@ pub fn a_member_who_leaves_is_told_left_and_nobody_else_is_told_test() -> Nil {
   use <- owned_test.run(5000)
   let #(asked, _) = asked(request: Leave(channel_type: 18, channel_id: 77))
   assert asked
-    == LeaveChatChannel(character_id: store.character_id(1), channel_id: 77)
+    == LeaveChatChannel(
+      epoch: 3,
+      character_id: store.character_id(1),
+      channel_id: 77,
+    )
     as "a leave asks the store"
   assert settled_leave(answer: ChatLeft(new_owner: None), online: dict.new())
     == Settled(
@@ -549,7 +569,7 @@ pub fn a_list_request_asks_the_store_for_the_members_test() -> Nil {
   use <- owned_test.run(5000)
   let #(asked, _) =
     asked(request: ListMembers(channel_type: 18, channel_id: 77))
-  assert asked == ListChatMembers(channel_id: 77)
+  assert asked == ListChatMembers(channel_id: 77, asker: store.character_id(1))
 }
 
 pub fn the_member_list_carries_names_flag_words_and_a_zero_trailing_bit_test() -> Nil {
@@ -614,7 +634,6 @@ pub fn the_channel_rules_gaps_are_in_the_coverage_gap_list_test() -> Nil {
   // A phrase each gap's sentence holds.
   let phrases = [
     "Strict word",
-    "throttle",
     "other than 18",
     "refused leave or list",
     "reverse",

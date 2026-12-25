@@ -252,13 +252,7 @@ pub fn paralytic_surge_strikes_a_unit_in_its_box_only_in_its_cone_only_or_in_bot
   // (hit radius 0), so that only the shapes' own geometry is read; a Beast's hit
   // radius of 3 would grow both shapes.
   let point_unit = fn(unit_id, at) {
-    Candidate(
-      unit_id:,
-      at:,
-      hit_radius: 0.0,
-      health: 0,
-      missing_health: 0,
-    )
+    Candidate(unit_id:, at:, hit_radius: 0.0, health: 0, missing_health: 0)
   }
   let candidates = [
     point_unit(1, at(distance: 2.0, degrees: 0.0, yaw: 0.0)),

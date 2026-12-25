@@ -88,7 +88,9 @@ pub fn mail_rule_inbox_lists_every_due_row_test() -> Nil {
   let #(state, rules) = support.a_player(credits: purse)
   let #(held, outs) = entered(state:, rules:)
   let listing =
-    character_ask.ListingMail(listing: mail.PlayBegins(own_realm: support.realm()))
+    character_ask.ListingMail(
+      listing: mail.PlayBegins(own_realm: support.realm()),
+    )
   assert outs
     == [
       Ask(

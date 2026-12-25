@@ -144,13 +144,17 @@ pub type Effect {
   SaysToParty(line: PartyLine)
   /// A guild or officer line that passed the text checks, for the guild feature to allow or
   /// refuse (genesis_prime/character/guild/guild `may_say`). It is the only effect of its line.
-  SaysToGuild(line: GuildLine)
+  SaysToGuild(line: ChannelLine)
+  /// A line on a custom channel that passed the text checks, for the custom channels feature to
+  /// allow or refuse (genesis_prime/character/chat/custom_channels `may_say`). It is the only
+  /// effect of its line.
+  SaysToCustom(line: ChannelLine)
 }
 
-/// A guild or officer line until the guild feature answers it: the client's slot, the item
-/// records the speaker's own 0x1c2 carries and the line its guild is told.
-pub type GuildLine {
-  GuildLine(chat_message_id: Int, items: List(ChatItemRecord), line: Line)
+/// A guild, officer or custom channel line until its feature answers it: the client's slot, the
+/// item records the speaker's own 0x1c2 carries and the line the channel is told.
+pub type ChannelLine {
+  ChannelLine(chat_message_id: Int, items: List(ChatItemRecord), line: Line)
 }
 
 /// A party line as the group feature holds it until it is answered: the client's slot, the
@@ -218,17 +222,44 @@ pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
 /// the line told to the guild's channel; refused, 0x1d3 with the result.
 pub fn guild_answered(
   chat chat: Chat,
-  line line: GuildLine,
+  line line: ChannelLine,
   verdict verdict: Result(Nil, ChatChannelResult),
 ) -> List(Effect) {
-  let GuildLine(chat_message_id:, items:, line:) = line
+  line_answered(chat:, line:, verdict:, told: fn(line) {
+    Tell(
+      to: step.GuildChannel(line.channel_id),
+      tell: chat_tell.GuildLine(speaker: chat.speaker, line:),
+    )
+  })
+}
+
+/// What a custom channel line does once the custom channels feature answered it: taken, the
+/// speaker's 0x1c2 and the line told to the channel's group; refused, 0x1d3 with the result.
+pub fn custom_answered(
+  chat chat: Chat,
+  line line: ChannelLine,
+  verdict verdict: Result(Nil, ChatChannelResult),
+) -> List(Effect) {
+  line_answered(chat:, line:, verdict:, told: fn(line) {
+    Tell(
+      to: step.CustomChannel(line.channel_id),
+      tell: chat_tell.RealmLine(speaker: chat.speaker, line:),
+    )
+  })
+}
+
+/// The speaker's answer to a line its feature allowed or refused, and `told` of one allowed.
+fn line_answered(
+  chat chat: Chat,
+  line line: ChannelLine,
+  verdict verdict: Result(Nil, ChatChannelResult),
+  told told: fn(Line) -> Effect,
+) -> List(Effect) {
+  let ChannelLine(chat_message_id:, items:, line:) = line
   case verdict {
     Ok(Nil) -> [
       Send(accepted_frame(chat:, chat_message_id:, items:)),
-      Tell(
-        to: step.GuildChannel(line.channel_id),
-        tell: chat_tell.GuildLine(speaker: chat.speaker, line:),
-      ),
+      told(line),
     ]
     Error(result) -> [
       Send(chat_result_frame(
@@ -433,18 +464,36 @@ fn zone_named_frame(zone: Zone) -> Frame {
   Frame(message_id: chat_zone_named.message_id, body:)
 }
 
-/// 0x1bc giving the client a joined channel: its type, id 1, an empty name and
-/// three zeros (opcode.0x1bc).
+/// 0x1bc giving the client a channel the server joins at world entry: its type, id 1, an empty
+/// name, no flag and no command number (opcode.0x1bc).
 pub fn joined_frame(channel_type channel_type: ChannelType) -> Frame {
+  held_channel_frame(
+    channel_type:,
+    channel_id: zone_channel_id,
+    name: "",
+    flags: 0,
+    command_number: 0,
+  )
+}
+
+/// 0x1bc giving the client a channel it does not make itself. `flags` and `command_number` are
+/// the player's word on a custom channel and the number asked for it (opcode.0x1bc).
+pub fn held_channel_frame(
+  channel_type channel_type: ChannelType,
+  channel_id channel_id: Int,
+  name name: String,
+  flags flags: Int,
+  command_number command_number: Int,
+) -> Frame {
   let body =
     bit_stream.must(
       ChatChannelJoined(
         channel_type: chat_channel.id(channel_type),
-        channel_id: zone_channel_id,
-        name: "",
+        channel_id:,
+        name:,
         unread_4: 0,
-        custom_channel_slot: 0,
-        unread_6: 0,
+        flags:,
+        command_number:,
       ),
       chat_channel_joined.encode,
     )
@@ -772,7 +821,15 @@ fn line_sent(
         ]
         // Its 0x1c2 waits for the guild feature (`guild_answered`).
         InGuild -> [
-          SaysToGuild(line: GuildLine(
+          SaysToGuild(line: ChannelLine(
+            chat_message_id: sent.chat_message_id,
+            items: records,
+            line:,
+          )),
+        ]
+        // Its 0x1c2 waits for the custom channels feature (`custom_answered`).
+        InCustom -> [
+          SaysToCustom(line: ChannelLine(
             chat_message_id: sent.chat_message_id,
             items: records,
             line:,
@@ -967,6 +1024,8 @@ type Reach {
   Party
   /// To the members of the speaker's guild, which the guild feature holds.
   InGuild
+  /// To the members of a custom channel, which the custom channels feature holds.
+  InCustom
 }
 
 /// Whether a line is one the client would send and the player may send on its
@@ -991,8 +1050,10 @@ fn checked(
   case channel_row(tables:, channel_type:) {
     Error(Nil) -> refused(DoesntExist)
     Ok(row) -> {
+      // The custom channels feature knows which custom channels the player holds.
       use <- bool.guard(
-        when: !is_held(chat:, row:, channel_type:, channel_id: sent.channel_id),
+        when: channel_type != chat_channel.Custom
+          && !is_held(chat:, row:, channel_type:, channel_id: sent.channel_id),
         return: refused(DoesntExist),
       )
       use <- bool.guard(
@@ -1016,6 +1077,7 @@ fn checked(
             _ -> refused(NoPermissions)
           }
         chat_channel.Guild | chat_channel.GuildOfficer -> Ok(InGuild)
+        chat_channel.Custom -> Ok(InCustom)
         chat_channel.Other(..) -> refused(NoPermissions)
       }
     }
@@ -1248,19 +1310,24 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         ])
         False -> #(chat, [])
       }
+    // The character's rule passes a custom channel's line its feature holds
+    // (`custom_channels.hears`).
     chat_tell.RealmLine(speaker:, line:) ->
       case
         speaker.character_id != chat.speaker.character_id
-        && holds_joined(
-          chat:,
-          channel_type: line.channel_type,
-          channel_id: line.channel_id,
-        )
+        && {
+          line.channel_type == chat_channel.Custom
+          || holds_joined(
+            chat:,
+            channel_type: line.channel_type,
+            channel_id: line.channel_id,
+          )
+        }
       {
         True -> #(chat, [
           Send(chat_frame.line_frame(
             own_faction_id: chat.speaker.faction_id,
-            // Nexus (flags 0x8AC) lacks 0x10, so no bubble reads the unit id.
+            // Nexus (flags 0x8AC) lacks 0x10, so no bubble reads its unit id.
             speaker: as_seen(chat:, speaker:),
             line:,
           )),

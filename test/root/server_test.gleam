@@ -78,13 +78,14 @@ fn the_first_five(settings: server.Settings) -> List(process.Pid) {
 }
 
 /// What each of the tree's thirteen children states, in start order.
-fn the_thirteen_children_settings() -> List(ChildSettings) {
+fn the_fourteen_children_settings() -> List(ChildSettings) {
   [
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
     ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
+    ChildSettings(restart: Temporary, shutdown_ms: None),
     ChildSettings(restart: Temporary, shutdown_ms: None),
     ChildSettings(restart: Temporary, shutdown_ms: None),
     ChildSettings(restart: Temporary, shutdown_ms: None),
@@ -105,14 +106,14 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
   let children = supervisor_children.in_start_order(started.tree)
   assert list.take(children, 5) == the_first_five(settings)
     as "the pool starts first, then the store, the writers, the hand-off and Sessions"
-  assert list.length(children) == 13
-    as "the groups subtree, the guilds subtree, the trades subtree, the who list's subtree, the world subtree, the login subtree, the game subtree and the closer follow Sessions"
+  assert list.length(children) == 14
+    as "the groups subtree, the guilds subtree, the channels subtree, the trades subtree, the who list's subtree, the world subtree, the login subtree, the game subtree and the closer follow Sessions"
   assert supervisor_flags.read(started.tree)
     == Flags(static_supervisor.OneForOne, 3, 10)
     as "one-for-one, 3 restarts in 10 seconds"
   assert supervisor_children.settings_in_start_order(started.tree)
-    == the_thirteen_children_settings()
-    as "each child is permanent except the groups, guilds, trades and who list subtrees, which are temporary so one that keeps failing ends alone; the pool, the store, the writers and the seven subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
+    == the_fourteen_children_settings()
+    as "each child is permanent except the groups, guilds, channels, trades and who list subtrees, which are temporary so one that keeps failing ends alone; the pool, the store, the writers and the eight subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
   let assert [
     _,
     _,
@@ -121,6 +122,7 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
     _,
     groups,
     guilds,
+    channels,
     trades,
     who,
     world,
@@ -150,6 +152,17 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
       ),
     ]
     as "it holds the guilds service alone"
+  assert supervisor_flags.read(channels)
+    == Flags(static_supervisor.OneForOne, 3, 60)
+    as "the channels subtree allows 3 restarts in 60 seconds"
+  assert supervisor_children.settings_in_start_order(channels)
+    == [
+      ChildSettings(
+        restart: Permanent,
+        shutdown_ms: Some(settings.channels_shutdown_ms),
+      ),
+    ]
+    as "it holds the channels service alone"
   assert supervisor_flags.read(trades)
     == Flags(static_supervisor.OneForOne, 3, 60)
     as "the trades subtree allows 3 restarts in 60 seconds"
@@ -241,7 +254,7 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
   assert supervisor_children.settings_in_start_order(with_health.tree)
     == [
       ChildSettings(restart: Temporary, shutdown_ms: None),
-      ..the_thirteen_children_settings()
+      ..the_fourteen_children_settings()
     ]
     as "the status supervisor is temporary and a supervisor; the thirteen state what they state without it"
   assert supervisor_flags.read(status)

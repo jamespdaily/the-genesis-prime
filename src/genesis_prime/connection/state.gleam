@@ -251,6 +251,9 @@ pub type Session {
     /// The number of the connection's next guild invite, sent or held, which counts for the
     /// connection's life (genesis_prime/character/guild/guild_invite).
     next_guild_invite: Int,
+    /// The number of the last entry the connection told the channels service, which counts for
+    /// the connection's life (genesis_prime/character/chat/custom_channels).
+    last_channel_entry: Int,
     /// What the connection's life carries from one unit to the next: the counters the unit
     /// holds while it is in the world (`Carried`).
     carried: Carried,
@@ -388,6 +391,9 @@ pub const who_resend_timer = TimerId(23)
 
 /// The timer a connection waits on before it watches the guilds service again.
 pub const guild_retry_timer = TimerId(24)
+
+/// The timer a connection waits on before it watches the channels service again.
+pub const channel_retry_timer = TimerId(25)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
@@ -1017,6 +1023,7 @@ fn carried_save(
         | character_rule.Invited(..)
         | character_rule.Grouped(..)
         | character_rule.Guilded(..)
+        | character_rule.Channelled(..)
         | character_rule.Traded(..)
         | character_rule.Listed(..)
         | character_rule.MovesDeadline(..)

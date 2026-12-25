@@ -39,6 +39,7 @@ import genesis_prime/character/character_rule.{
   ToUnit, WaitsForTheStop,
 }
 import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
@@ -54,6 +55,7 @@ import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
@@ -263,6 +265,49 @@ pub fn guild_delivered(
     message: character_message.GuildDelivered(addressed:),
     without: [],
   )
+}
+
+/// What the channels service or a custom channel's group sent this connection: the character
+/// takes it with the player in the world, and with none it is dropped.
+pub fn channels_delivered(
+  session session: Session,
+  now now: Now,
+  addressed addressed: channels_rule.Addressed,
+) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.ChannelDelivered(addressed:),
+    without: [],
+  )
+}
+
+/// As `guild_left`, for the custom channels: the service is told and the groups are left, and
+/// the session keeps the number of the last entry.
+pub fn channels_left(
+  session session: Session,
+  held held: custom_channels.State,
+  character_id character_id: store.CharacterId,
+  name name: String,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(left, effects) =
+    custom_channels.left(
+      state: held,
+      player: custom_channels.Player(
+        connection: client_connection.connection(session.link),
+        character_id:,
+        name:,
+      ),
+    )
+  let shell =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        custom_channels.Shell(effect:) -> Ok(channel_effect(effect:))
+        // `left` only asks the shell.
+        custom_channels.Send(..) | custom_channels.Log(..) -> Error(Nil)
+      }
+    })
+  #(Session(..session, last_channel_entry: left.entry), shell)
 }
 
 /// What another player's connection told this one about a guild invite
@@ -653,6 +698,14 @@ fn carried_out(
         now:,
         outs: rest,
         written: list.append(written, [group_effect(effect:)]),
+      )
+    [character_rule.Channelled(effect:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [channel_effect(effect:)]),
       )
     [character_rule.Guilded(effect:), ..rest] ->
       carried_out(
@@ -1129,6 +1182,7 @@ fn numbers_kept(session session: Session) -> Session {
         invite_numbers: friend_invite.numbers_of(invites: character.invites),
         next_group_watch: character.group.next_watch,
         next_guild_invite: guild.next_invite(state: character.guild),
+        last_channel_entry: character.channels.entry,
       )
     None -> session
   }
@@ -1268,6 +1322,32 @@ fn guild_effect(
     guild.CancelsRetry ->
       OwnEffect(CancelTimer(timer: connection_state.guild_retry_timer))
     guild.Inviting(effect:) -> guild_invite_effect(effect:)
+  }
+}
+
+/// The shell's effect for a watch, tell, group or retry timer of the custom channels feature.
+fn channel_effect(
+  effect effect: custom_channels.ShellEffect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    custom_channels.Watch(watch:, target:) -> Watch(watch:, target:)
+    custom_channels.Unwatch(watch:) -> Unwatch(watch:)
+    custom_channels.TellChannels(watch:, message:) ->
+      OwnEffect(step.TellWatched(
+        watch:,
+        request: AskGame(exchange.TellChannels(message)),
+      ))
+    custom_channels.JoinGroup(channel_id:) ->
+      OwnEffect(step.JoinGroup(address: step.CustomChannel(channel_id)))
+    custom_channels.LeaveGroup(channel_id:) ->
+      OwnEffect(step.LeaveGroup(address: step.CustomChannel(channel_id)))
+    custom_channels.StartsRetry(after_ms:) ->
+      OwnEffect(StartTimer(
+        timer: connection_state.channel_retry_timer,
+        after_ms:,
+      ))
+    custom_channels.CancelsRetry ->
+      OwnEffect(CancelTimer(timer: connection_state.channel_retry_timer))
   }
 }
 

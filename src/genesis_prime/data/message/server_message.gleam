@@ -56,7 +56,16 @@ import genesis_prime/data/message/character_info_short_answer.{
   type CharacterInfoShortAnswer,
 }
 import genesis_prime/data/message/character_list.{type CharacterList}
+import genesis_prime/data/message/chat_channel_action_taken.{
+  type ChatChannelActionTaken,
+}
+import genesis_prime/data/message/chat_channel_flags.{type ChatChannelFlags}
+import genesis_prime/data/message/chat_channel_join_failed.{
+  type ChatChannelJoinFailed,
+}
 import genesis_prime/data/message/chat_channel_joined.{type ChatChannelJoined}
+import genesis_prime/data/message/chat_channel_left.{type ChatChannelLeft}
+import genesis_prime/data/message/chat_channel_members.{type ChatChannelMembers}
 import genesis_prime/data/message/chat_line.{type ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{type ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{type ChatResult}
@@ -371,6 +380,11 @@ pub type ServerMessage {
   ChatLine(message: ChatLine)
   ChatResult(message: ChatResult)
   WhisperFailed(message: WhisperFailed)
+  ChatChannelActionTaken(message: ChatChannelActionTaken)
+  ChatChannelFlags(message: ChatChannelFlags)
+  ChatChannelJoinFailed(message: ChatChannelJoinFailed)
+  ChatChannelLeft(message: ChatChannelLeft)
+  ChatChannelMembers(message: ChatChannelMembers)
   ChatChannelJoined(message: ChatChannelJoined)
   ChatZoneNamed(message: ChatZoneNamed)
   WhoResponse(message: WhoResponse)
@@ -734,6 +748,26 @@ pub fn decode(
     0x01C8 -> decoded(body, message_id, chat_line.decode, ChatLine)
     0x01D3 -> decoded(body, message_id, chat_result.decode, ChatResult)
     0x01D9 -> decoded(body, message_id, whisper_failed.decode, WhisperFailed)
+    0x01B5 ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_action_taken.decode,
+        ChatChannelActionTaken,
+      )
+    0x01B7 ->
+      decoded(body, message_id, chat_channel_flags.decode, ChatChannelFlags)
+    0x01BB ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_join_failed.decode,
+        ChatChannelJoinFailed,
+      )
+    0x01BF ->
+      decoded(body, message_id, chat_channel_left.decode, ChatChannelLeft)
+    0x01C0 ->
+      decoded(body, message_id, chat_channel_members.decode, ChatChannelMembers)
     0x01BC ->
       decoded(body, message_id, chat_channel_joined.decode, ChatChannelJoined)
     0x01DA -> decoded(body, message_id, chat_zone_named.decode, ChatZoneNamed)
@@ -1210,6 +1244,11 @@ pub fn name(message: ServerMessage) -> String {
     ChatLine(..) -> "chat_line"
     ChatResult(..) -> "chat_result"
     WhisperFailed(..) -> "whisper_failed"
+    ChatChannelActionTaken(..) -> "chat_channel_action_taken"
+    ChatChannelFlags(..) -> "chat_channel_flags"
+    ChatChannelJoinFailed(..) -> "chat_channel_join_failed"
+    ChatChannelLeft(..) -> "chat_channel_left"
+    ChatChannelMembers(..) -> "chat_channel_members"
     ChatChannelJoined(..) -> "chat_channel_joined"
     ChatZoneNamed(..) -> "chat_zone_named"
     WhoResponse(..) -> "who_response"

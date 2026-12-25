@@ -1,6 +1,7 @@
 -- The character `$1` joins the custom chat channel named `$2`, or makes it and owns it when no
 -- channel has the name. The channel is found by the name whatever the case. `$3` is the
--- password the character gave, empty for none; `$4` is the most channels a character may be in.
+-- password the character gave, empty for none; `$4` is the most channels a character may be in;
+-- `$5` is the number the character asks to speak with, 0 for none.
 -- The checks are in this order (bezgelor's chat core is the lead; the client does not state it),
 -- and the first that fails gives the result and changes nothing:
 --   23  the character is in `$4` channels already, whether or not the channel exists;
@@ -8,8 +9,10 @@
 --   2   the channel has a password and the one given is another (the empty one is none).
 -- The result is 0 when the character joined or made the channel. A new channel stores `$2` as
 -- given and its password, null when empty; a joined one keeps its first spelling.
--- The row says the result, the channel's id (0 when the result is not 0), its stored name and
--- whether the character is its owner.
+-- The member gets the number `$5` when it is from 1 to 99 and none of the character's channels
+-- has it, and the lowest of 1 to 99 that none has otherwise. It keeps it while it is a member.
+-- The row says the result, the channel's id (0 when the result is not 0), its stored name,
+-- whether the character is its owner and the member's number (0 when the result is not 0).
 -- A character that does not exist, or a name or password the table refuses, raises its
 -- constraint, which rolls the transaction back, so no channel is left without a member.
 --
@@ -54,14 +57,35 @@ target as (
   select channel_id, name from existing
   where (select result from decided) = 0
 ),
+numbered as (
+  select coalesce(
+    (
+      select $5::bigint
+      where false and $5::bigint between 1 and 99
+        and not exists (
+          select 1 from character_chat_member where character_id = $1 and slot = $5::bigint
+        )
+    ),
+    (
+      select min(free.slot)
+      from generate_series(1, 99) as free (slot)
+      where not exists (
+        select 1 from character_chat_member as member
+        where member.character_id = $1 and member.slot = free.slot
+      )
+    )
+  )::smallint as slot
+),
 joined as (
-  insert into character_chat_member (channel_id, character_id, is_owner)
-  select target.channel_id, $1, exists (select 1 from created)
+  insert into character_chat_member (channel_id, character_id, is_owner, slot)
+  select target.channel_id, $1, exists (select 1 from created), numbered.slot
   from target
-  returning is_owner
+  cross join numbered
+  returning is_owner, slot
 )
 select
   (select result from decided)::int as result,
   coalesce((select channel_id from target), 0)::bigint as channel_id,
   coalesce((select name from target), '')::text as name,
-  coalesce((select is_owner from joined), false) as is_owner;
+  coalesce((select is_owner from joined), false) as is_owner,
+  coalesce((select slot from joined), 0)::int as slot;

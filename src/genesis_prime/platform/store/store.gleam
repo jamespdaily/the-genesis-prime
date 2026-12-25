@@ -1001,9 +1001,12 @@ pub type MailRequest {
 /// What the custom chat channels ask the store. Each write is one transaction that decides all
 /// its checks in the database, so two asks at once never both pass a check the first one's
 /// write would fail: the character, the channel and the target are named by their ids, and no
-/// request names the login's epoch, since the chat service is the one writer. A refusal of a
-/// check is `ChatRefused` with the number the client names for it (`ChatRefusal`); a refusal of
-/// a constraint is `ChatConstraintRefused` with its name.
+/// request names the login's epoch, since the channels service is the one writer. A join and a
+/// leave name the service's writer `epoch`, which each settle raises
+/// (genesis_prime/platform/store/service_writer): one that names an older epoch changes nothing
+/// and is answered `ChatStale`. A refusal of a check is `ChatRefused` with the number the client
+/// names for it (`ChatRefusal`); a refusal of a constraint is `ChatConstraintRefused` with its
+/// name.
 ///
 /// Who may do what, and the order of a join's checks, are rules the client does not state (its
 /// senders' local checks are unread). Their lead is bezgelor's chat core
@@ -1018,18 +1021,21 @@ pub type ChatRequest {
   /// (bezgelor's lead, see the type):
   /// the character is in fewer than `chat_channel_limit` channels (`TooManyChatChannels`), the
   /// character is not a member of the channel (`AlreadyChatMember`), and the channel's password
-  /// is empty or equals `password` (`WrongChatPassword`). Answered with `ChatJoined`, or
-  /// `ChatRefused`.
+  /// is empty or equals `password` (`WrongChatPassword`). The member's number is `number` when
+  /// it is from 1 to 99 and no channel of the character has it, else the lowest that is free.
+  /// Answered with `ChatJoined`, `ChatRefused` or `ChatStale`.
   JoinChatChannel(
+    epoch: Int,
     character_id: CharacterId,
     name: String,
     password: Option(String),
+    number: Int,
   )
   /// The character leaves the channel. When it was the owner, ownership passes to a moderator,
   /// else to the member who joined first (the lowest character id when they joined at one
-  /// instant); a channel left with no member is deleted. Answered with `ChatLeft`, or
-  /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`.
-  LeaveChatChannel(character_id: CharacterId, channel_id: Int)
+  /// instant); a channel left with no member is deleted. Answered with `ChatLeft`,
+  /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`, or `ChatStale`.
+  LeaveChatChannel(epoch: Int, character_id: CharacterId, channel_id: Int)
   /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the
   /// type; the client's action 6, Kicked). Nothing bans it, so it may
   /// join again at once. A moderator may kick the owner, and the owner rule above then runs.
@@ -1077,14 +1083,24 @@ pub type ChatRequest {
   /// without a channel's password: a read that takes no lock and changes nothing. Answered with
   /// `ChatMemberships`.
   LoadChatMemberships(character_ids: List(CharacterId))
-  /// The members of the channel, ordered by when they joined, then character id, with their
-  /// names and flags: a read that takes no lock and changes nothing. A channel that is not
-  /// there has none. Answered with `ChatMembers`.
-  ListChatMembers(channel_id: Int)
+  /// Raises the service's writer epoch and then reads the places of the characters and the
+  /// present owner of each of the channels, in one transaction, so what is read has every write
+  /// that named an older epoch, or that write will change nothing. Answered with `ChatSettled`.
+  SettleChatChannels(character_ids: List(CharacterId), channel_ids: List(Int))
+  /// The members of the channel as `asker` is shown them, ordered by when they joined, then
+  /// character id, with their names and flags: the first `chat_member_list_limit`, and the
+  /// asker's own row when it joined after those. A read that takes no lock and changes nothing.
+  /// A channel that is not there, or that `asker` is not in, has none. Answered with
+  /// `ChatMembers`.
+  ListChatMembers(channel_id: Int, asker: CharacterId)
 }
 
 /// The most channels one character is in: this project's own guess, as the client states none.
 pub const chat_channel_limit = 20
+
+/// The most members one list shows before the asker's own row: this project's own guess, so
+/// that a channel of any size answers in one frame.
+pub const chat_member_list_limit = 1000
 
 /// Why a chat request changed nothing. The numbers are the client's ChatChannelResult values
 /// that it prints for each.
@@ -1105,8 +1121,8 @@ pub type ChatRefusal {
   TooManyChatChannels
 }
 
-/// A character's place in a channel, as the flag word of the client's channel list shows it:
-/// owner, moderator and muted.
+/// A character's place in a channel, as the flag word of the client's channel list shows it
+/// (owner, moderator and muted), and the number the client is asked to give it.
 pub type ChatMembership {
   ChatMembership(
     character_id: CharacterId,
@@ -1115,7 +1131,13 @@ pub type ChatMembership {
     is_owner: Bool,
     is_moderator: Bool,
     is_muted: Bool,
+    number: Int,
   )
+}
+
+/// The member that owns a channel.
+pub type ChatOwner {
+  ChatOwner(channel_id: Int, member: ChatMember)
 }
 
 /// A member of a channel as its list shows them: the character, its name and its flags.
@@ -2206,6 +2228,15 @@ pub type ChatAnswer {
   ChatMemberships(memberships: List(ChatMembership))
   /// The answer to a member list.
   ChatMembers(members: List(ChatMember))
+  /// The answer to a settle: the writer epoch the next writes name, the characters' places and
+  /// the owners of those of the channels that are there.
+  ChatSettled(
+    epoch: Int,
+    memberships: List(ChatMembership),
+    owners: List(ChatOwner),
+  )
+  /// A settle came before the write, which changed nothing.
+  ChatStale
 }
 
 /// What the store answers a `SettleCharacter`.

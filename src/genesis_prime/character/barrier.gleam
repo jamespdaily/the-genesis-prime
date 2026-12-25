@@ -182,7 +182,8 @@ fn runs_a_command(effects effects: List(chat.Effect)) -> Bool {
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
-      | chat.SaysToGuild(..) -> False
+      | chat.SaysToGuild(..)
+      | chat.SaysToCustom(..) -> False
     }
   })
 }

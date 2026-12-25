@@ -138,6 +138,7 @@ pub fn membership_is_kept_across_a_store_restart_and_a_relog_test() -> Nil {
         channel:,
         name: "Guild",
         owner: True,
+        number: 1,
       ),
       store.ChatMembership(
         ..chat_store_support.membership(
@@ -145,6 +146,7 @@ pub fn membership_is_kept_across_a_store_restart_and_a_relog_test() -> Nil {
           channel:,
           name: "Guild",
           owner: False,
+          number: 1,
         ),
         is_moderator: True,
         is_muted: True,
@@ -172,12 +174,14 @@ pub fn the_batch_load_returns_only_the_asked_characters_rows_test() -> Nil {
         channel: alpha.channel_id,
         name: "aLPHA",
         owner: True,
+        number: 1,
       ),
       chat_store_support.membership(
         character: second,
         channel: beta.channel_id,
         name: "Beta",
         owner: True,
+        number: 1,
       ),
     ])
     as "the two asked characters' places, each with the channel's name as first typed and the flags, and not the third's"
@@ -250,6 +254,7 @@ pub fn a_character_with_no_channels_loads_no_rows_test() -> Nil {
         channel: made.channel_id,
         name: "Guild",
         owner: True,
+        number: 1,
       ),
     ])
     as "asked with a member, only the member's place is answered"
@@ -278,6 +283,7 @@ pub fn the_batch_load_does_not_carry_the_password_test() -> Nil {
       channel: place.channel_id,
       name: "Locked",
       owner: True,
+      number: 1,
     )
     as "the place holds the name and the flags and no password, which its type has no field for"
   account_store_support.stop(store)
@@ -304,6 +310,7 @@ pub fn a_join_to_a_new_name_creates_the_channel_with_the_joiner_as_owner_test() 
       channel: membership.channel_id,
       name: "Guild",
       owner: True,
+      number: 1,
     )
     as "the joiner is the owner of the channel named as typed"
   assert chat_store_support.channels(store:)
@@ -350,6 +357,7 @@ pub fn a_join_to_an_existing_name_adds_a_plain_member_test() -> Nil {
       channel: made.channel_id,
       name: "Guild",
       owner: False,
+      number: 1,
     )
     as "the channel is the same and the member is plain"
   assert list.length(chat_store_support.channels(store:)) == 1
@@ -380,6 +388,7 @@ pub fn a_join_reaches_the_channel_whatever_the_case_of_the_name_and_answers_the_
       channel: made.channel_id,
       name: "Guild",
       owner: False,
+      number: 1,
     )
     as "a join in another case reaches the channel and answers its stored spelling"
   let arzte = chat_store_support.joined(store:, character: owner, name: "Ärzte")
@@ -389,6 +398,7 @@ pub fn a_join_reaches_the_channel_whatever_the_case_of_the_name_and_answers_the_
       channel: arzte.channel_id,
       name: "Ärzte",
       owner: False,
+      number: 1,
     )
     as "a letter beyond A to Z folds as the unique index folds it"
   assert list.length(chat_store_support.channels(store:)) == 2
@@ -702,9 +712,11 @@ pub fn two_creates_of_one_new_name_at_once_make_one_channel_one_owner_test() -> 
   let second = chat_store_support.nth(cast:, index: 1)
   let join = fn(character) {
     store.JoinChatChannel(
+      epoch: 0,
       character_id: store.character_id(character),
       name: "Race",
       password: None,
+      number: 0,
     )
   }
   let answers =
@@ -737,9 +749,11 @@ pub fn two_joins_by_one_character_at_nineteen_channels_make_twenty_not_twentyone
   let _two = chat_store_support.joined(store:, character: other, name: "Right")
   let join = fn(name) {
     store.JoinChatChannel(
+      epoch: 0,
       character_id: store.character_id(busy),
       name:,
       password: None,
+      number: 0,
     )
   }
   let answers =
@@ -779,6 +793,7 @@ pub fn a_kicked_member_can_join_again_at_once_test() -> Nil {
       channel:,
       name: "Guild",
       owner: False,
+      number: 1,
     )
     as "the member joins again at once, as a plain member: nothing bans"
   account_store_support.stop(store)
@@ -1003,7 +1018,7 @@ fn listed_member(
   character character: Int,
 ) -> ChatMember {
   let assert ChatMembers(members) =
-    chat_store_support.list_members(store:, channel:)
+    chat_store_support.list_members(store:, channel:, asker: character)
   let assert Ok(member) =
     list.find(members, fn(member) {
       member.character_id == store.character_id(character)
@@ -1123,6 +1138,7 @@ pub fn a_leave_that_times_out_halfway_rolls_back_test() -> Nil {
   assert chat_store_support.ask_within(
       store:,
       request: store.LeaveChatChannel(
+        epoch: 0,
         character_id: store.character_id(owner),
         channel_id: channel,
       ),
@@ -1587,7 +1603,8 @@ pub fn mute_and_unmute_set_and_clear_the_stored_flag_and_the_list_shows_it_test(
     as "the owner mutes the member"
   assert chat_store_support.row_of(store:, channel:, character: member).is_muted
     as "the flag is stored"
-  assert chat_store_support.list_members(store:, channel:) == listed(True)
+  assert chat_store_support.list_members(store:, channel:, asker: owner)
+    == listed(True)
     as "and the list shows it"
   assert chat_store_support.set_mute(
       store:,
@@ -1600,7 +1617,8 @@ pub fn mute_and_unmute_set_and_clear_the_stored_flag_and_the_list_shows_it_test(
     as "the owner lets the member speak"
   assert !chat_store_support.row_of(store:, channel:, character: member).is_muted
     as "the flag is cleared"
-  assert chat_store_support.list_members(store:, channel:) == listed(False)
+  assert chat_store_support.list_members(store:, channel:, asker: owner)
+    == listed(False)
     as "and the list shows it"
   account_store_support.stop(store)
 }
@@ -2115,9 +2133,11 @@ fn held_midway(kind kind: String) -> Midway {
       Midway(
         cast:,
         request: store.JoinChatChannel(
+          epoch: 0,
           character_id: character,
           name: "Guild",
           password: None,
+          number: 0,
         ),
         lock:,
         rows: [],
@@ -2132,7 +2152,11 @@ fn held_midway(kind kind: String) -> Midway {
         ])
       let request = case kind {
         "leave" ->
-          store.LeaveChatChannel(character_id: character, channel_id: channel)
+          store.LeaveChatChannel(
+            epoch: 0,
+            character_id: character,
+            channel_id: channel,
+          )
         "pass" ->
           store.PassChatOwner(
             character_id: character,
@@ -2251,9 +2275,18 @@ pub fn every_chat_request_answers_unavailable_when_the_database_is_away_test() -
   let requests = [
     #(
       "join",
-      store.JoinChatChannel(character_id: mine, name: "Guild", password: None),
+      store.JoinChatChannel(
+        epoch: 0,
+        character_id: mine,
+        name: "Guild",
+        password: None,
+        number: 0,
+      ),
     ),
-    #("leave", store.LeaveChatChannel(character_id: mine, channel_id: 1)),
+    #(
+      "leave",
+      store.LeaveChatChannel(epoch: 0, character_id: mine, channel_id: 1),
+    ),
     #(
       "kick",
       store.KickChatMember(character_id: mine, channel_id: 1, target_id: theirs),
@@ -2285,7 +2318,11 @@ pub fn every_chat_request_answers_unavailable_when_the_database_is_away_test() -
       store.SetChatPassword(character_id: mine, channel_id: 1, password: None),
     ),
     #("load", store.LoadChatMemberships(character_ids: [mine])),
-    #("list", store.ListChatMembers(channel_id: 1)),
+    #("list", store.ListChatMembers(channel_id: 1, asker: mine)),
+    #(
+      "settle",
+      store.SettleChatChannels(character_ids: [mine], channel_ids: [1]),
+    ),
   ]
   list.each(requests, fn(row) {
     assert account_store_support.ask(
@@ -2331,7 +2368,7 @@ pub fn the_member_list_joins_members_to_character_names_with_their_flags_test() 
     )
     == ChatDone
     as "a muted member"
-  assert chat_store_support.list_members(store:, channel:)
+  assert chat_store_support.list_members(store:, channel:, asker: owner)
     == ChatMembers([
       ChatMember(
         character_id: store.character_id(owner),
@@ -2356,7 +2393,11 @@ pub fn the_member_list_joins_members_to_character_names_with_their_flags_test() 
       ),
     ])
     as "the members in the order they joined, with their names and the three flags"
-  assert chat_store_support.list_members(store:, channel: no_channel)
+  assert chat_store_support.list_members(
+      store:,
+      channel: no_channel,
+      asker: owner,
+    )
     == ChatMembers([])
     as "a channel that is not there has no members"
   account_store_support.stop(store)

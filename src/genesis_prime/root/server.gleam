@@ -17,6 +17,8 @@
 ////  │    └─ groups: service shell + groups rule, named     permanent
 ////  ├─ guilds supervisor (one-for-one, 3 restarts in 60 s)  temporary
 ////  │    └─ guilds: service shell + guilds rule, named     permanent
+////  ├─ channels supervisor (one-for-one, 3 restarts in 60 s)  temporary
+////  │    └─ channels: service shell + channels rule, named permanent
 ////  ├─ who supervisor (rest_for_one, 5 restarts in 60 s)  temporary
 ////  │    ├─ who table: the owner of the who list's ETS table, named  permanent
 ////  │    └─ who index: service shell + who index rule, named         permanent
@@ -148,6 +150,8 @@ import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/channels/channels_rule
+import genesis_prime/platform/channels/channels_service
 import genesis_prime/platform/group_registry.{type Scope}
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
@@ -197,13 +201,13 @@ import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
-  AskPresence, AskTrades, FromMap, FromPresence, FromTrades, ReadWho, SentByChat,
-  SentByFoe, SentByFriend, SentByGather, SentByGroupPeer, SentByGroups,
-  SentByGuildPeer, SentByGuilds, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentByPushOff, SentBySessions, SentByTarget, SentByTrades,
-  SentByWho, SentToCharacter, SentToLink, TellChat, TellFriend, TellGroupPeer,
-  TellGroups, TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader,
-  TellTrades, TellUnit, TellWhoIndex,
+  AskPresence, AskTrades, FromMap, FromPresence, FromTrades, ReadWho,
+  SentByChannels, SentByChat, SentByFoe, SentByFriend, SentByGather,
+  SentByGroupPeer, SentByGroups, SentByGuildPeer, SentByGuilds, SentByKill,
+  SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff, SentBySessions,
+  SentByTarget, SentByTrades, SentByWho, SentToCharacter, SentToLink,
+  TellChannels, TellChat, TellFriend, TellGroupPeer, TellGroups, TellGuildPeer,
+  TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -258,6 +262,12 @@ pub type Settings {
     guilds_shutdown_ms: Int,
     /// How long the guilds service waits (`guilds_rule.Settings`).
     guilds_limits: guilds_rule.Settings,
+    /// The custom chat channels service.
+    channels: Name(Call(channels_rule.Message, channels_rule.Addressed)),
+    /// How long the channels service has to stop.
+    channels_shutdown_ms: Int,
+    /// How long the channels service waits (`channels_rule.Settings`).
+    channels_limits: channels_rule.Settings,
     /// The trades service's name, which connections' watches find it by.
     trades: Name(Call(trades_rule.Message, trades_rule.Delivery)),
     trades_shutdown_ms: Int,
@@ -450,6 +460,7 @@ pub fn start(
   ))
   |> supervisor.add(groups(settings))
   |> supervisor.add(guilds(settings))
+  |> supervisor.add(channels(settings))
   |> supervisor.add(trades(settings))
   |> supervisor.add(who(settings))
   |> supervisor.add(world(settings))
@@ -541,6 +552,7 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellFriend(..))
       | AskGame(TellGroups(..))
       | AskGame(TellGuilds(..))
+      | AskGame(TellChannels(..))
       | AskGame(TellGroupPeer(..))
       | AskGame(TellGuildPeer(..))
       | AskGame(TellTrades(..))
@@ -568,8 +580,10 @@ pub fn locate(settings: Settings) -> Locate {
       step.Connection(connection:) -> registry.find(registry, connection)
       step.CharacterNamed(folded_name:) ->
         registry.find_named(registry, folded_name)
-      step.ZoneChannel(..) | step.RealmChannel(..) | step.GuildChannel(..) ->
-        Error(Nil)
+      step.ZoneChannel(..)
+      | step.RealmChannel(..)
+      | step.GuildChannel(..)
+      | step.CustomChannel(..) -> Error(Nil)
       step.Unit(address: unit) -> unit_registry.find(settings.world.units, unit)
       step.Creature(map:, incarnation:, unit_id:, life:) ->
         creature_registry.find(
@@ -584,6 +598,7 @@ pub fn locate(settings: Settings) -> Locate {
       step.WhoTable -> process.named(settings.who.table)
       step.Groups -> process.named(settings.groups)
       step.Guilds -> process.named(settings.guilds)
+      step.Channels -> process.named(settings.channels)
       step.Trades -> process.named(settings.trades)
       step.Map(map:, incarnation:) ->
         find_run(settings:, map:, incarnation:)
@@ -653,6 +668,15 @@ fn connection_locate(
             request: _,
           ))
         })
+      step.Channels ->
+        pids(address)
+        |> result.map(fn(pid) {
+          watch.Tellable(pid:, sender: tell_channels(
+            holder: pid,
+            name: settings.channels,
+            request: _,
+          ))
+        })
       step.Trades ->
         pids(address)
         |> result.map(fn(pid) {
@@ -669,6 +693,7 @@ fn connection_locate(
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.GuildChannel(..)
+      | step.CustomChannel(..)
       | step.WhoIndex
       | step.WhoTable
       | step.Creature(..)
@@ -694,6 +719,7 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
       registry.deliver_to(pid, SentByGuildPeer(tell:))
     tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
+    | tell_route.ChannelsTellKind(..)
     | tell_route.TradesTellKind(..)
     | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
@@ -722,6 +748,7 @@ pub fn tell_groups(
     tell_route.GroupsTellKind(message:) -> Ok(message)
     tell_route.ChatTellKind(..)
     | tell_route.GuildsTellKind(..)
+    | tell_route.ChannelsTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GuildPeerTellKind(..)
@@ -747,6 +774,7 @@ pub fn tell_trades(
     tell_route.TradesTellKind(message:) -> Ok(message)
     tell_route.ChatTellKind(..)
     | tell_route.GuildsTellKind(..)
+    | tell_route.ChannelsTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GuildPeerTellKind(..)
@@ -805,9 +833,36 @@ pub fn tell_guilds(
     | tell_route.WhoReadKind(..)
     | tell_route.TradesTellKind(..)
     | tell_route.TraderTellKind(..)
+    | tell_route.ChannelsTellKind(..)
     | tell_route.OtherKind -> Error(Nil)
   }
   tell_service(holder:, name:, told:, of: "guilds")
+}
+
+/// Tells the channels service that a watch found what a connection's `TellChannels` says, as
+/// `tell_groups` does.
+pub fn tell_channels(
+  holder holder: process.Pid,
+  name name: Name(Call(channels_rule.Message, channels_rule.Addressed)),
+  request request: Request,
+) -> Nil {
+  let told = case tell_route.kind_of(request:) {
+    tell_route.ChannelsTellKind(message:) -> Ok(message)
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GuildPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
+    | tell_route.TradesTellKind(..)
+    | tell_route.TraderTellKind(..)
+    | tell_route.GuildsTellKind(..)
+    | tell_route.OtherKind -> Error(Nil)
+  }
+  tell_service(holder:, name:, told:, of: "channels")
 }
 
 /// Tells the run of a map what the request says: that a player moved, is
@@ -856,6 +911,7 @@ fn connection_deliver(
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.GuildChannel(..)
+      | step.CustomChannel(..)
       | step.Sessions
       | step.HandOff
       | step.Store
@@ -865,6 +921,7 @@ fn connection_deliver(
       | step.CharacterNamed(..)
       | step.Groups
       | step.Guilds
+      | step.Channels
       | step.Trades ->
         tell_a_connection(registry: settings.registry, to:, request:)
     }
@@ -891,6 +948,7 @@ pub fn tell_the_who_index(
     | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
+    | tell_route.ChannelsTellKind(..)
     | tell_route.TradesTellKind(..)
     | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
@@ -929,6 +987,7 @@ pub fn read_who_table(
     | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
+    | tell_route.ChannelsTellKind(..)
     | tell_route.TradesTellKind(..)
     | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
@@ -1033,8 +1092,10 @@ fn send_to_a_connection(
   case to {
     step.Connection(connection:) ->
       registry.deliver(registry, connection, message)
-    step.ZoneChannel(..) | step.RealmChannel(..) | step.GuildChannel(..) ->
-      registry.deliver_group(registry, to, message)
+    step.ZoneChannel(..)
+    | step.RealmChannel(..)
+    | step.GuildChannel(..)
+    | step.CustomChannel(..) -> registry.deliver_group(registry, to, message)
     step.Unit(..)
     | step.Sessions
     | step.HandOff
@@ -1047,6 +1108,7 @@ fn send_to_a_connection(
     | step.WhoTable
     | step.Groups
     | step.Guilds
+    | step.Channels
     | step.Trades -> Error(Nil)
   }
 }
@@ -1189,6 +1251,31 @@ pub fn guilds(
   |> supervision.restart(supervision.Temporary)
 }
 
+/// The custom chat channels subtree, as the guilds'. A channel's group also takes what the
+/// service sends all its members.
+pub fn channels(
+  settings: Settings,
+) -> supervision.ChildSpecification(supervisor.Supervisor) {
+  let store = settings.store
+  supervisor.new(supervisor.OneForOne)
+  |> supervisor.restart_tolerance(intensity: 3, period: 60)
+  |> supervisor.add(service_shell.supervised(
+    name: settings.channels,
+    settings: channels_service.settings(
+      limits: settings.channels_limits,
+      reach: connection_reach(settings, fn(_to, addressed) {
+        Ok(SentByChannels(addressed:))
+      }),
+      directory: fn(request, due, reply) {
+        worker.ask(store, request, due, reply)
+      },
+      shutdown_ms: settings.channels_shutdown_ms,
+      time: settings.service_time,
+    ),
+  ))
+  |> supervisor.supervised
+}
+
 /// The who list's subtree: the table's actor, then the index, under a `rest_for_one` supervisor of
 /// their own, a temporary child of the server's. A restart of the index leaves the table and its
 /// rows, which the index takes back when it starts; a restart of the table, which loses its rows,
@@ -1265,9 +1352,11 @@ fn who_index_sent(
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.GuildChannel(..)
+    | step.CustomChannel(..)
     | step.WhoIndex
     | step.Groups
     | step.Guilds
+    | step.Channels
     | step.Trades -> Error(Nil)
   }
 }
@@ -1433,10 +1522,12 @@ fn reach_locate(
       | step.ZoneChannel(..), _
       | step.RealmChannel(..), _
       | step.GuildChannel(..), _
+      | step.CustomChannel(..), _
       | step.WhoIndex, _
       | step.WhoTable, _
       | step.Groups, _
       | step.Guilds, _
+      | step.Channels, _
       | step.Trades, _
       -> base(address)
     }
@@ -1475,10 +1566,12 @@ fn map_reach(
             | step.ZoneChannel(..)
             | step.RealmChannel(..)
             | step.GuildChannel(..)
+            | step.CustomChannel(..)
             | step.WhoIndex
             | step.WhoTable
             | step.Groups
             | step.Guilds
+            | step.Channels
             | step.Trades -> reach.send(to, outgoing)
           }
         },
@@ -1532,10 +1625,12 @@ fn map_reach(
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
         | step.GuildChannel(..)
+        | step.CustomChannel(..)
         | step.WhoIndex
         | step.WhoTable
         | step.Groups
         | step.Guilds
+        | step.Channels
         | step.Trades -> hooked.send(to, outgoing)
       }
     },
@@ -1827,10 +1922,12 @@ fn creature_reach(
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
         | step.GuildChannel(..)
+        | step.CustomChannel(..)
         | step.WhoIndex
         | step.WhoTable
         | step.Groups
         | step.Guilds
+        | step.Channels
         | step.Trades -> Error(Nil)
       }
     },
@@ -1893,6 +1990,7 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
     | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
+    | tell_route.ChannelsTellKind(..)
     | tell_route.TradesTellKind(..)
     | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
@@ -1913,6 +2011,7 @@ fn stamped_by_the_unit(message message: Message) -> Option(Now) {
     | SentByFriend(..)
     | SentByGroups(..)
     | SentByGuilds(..)
+    | SentByChannels(..)
     | SentByGroupPeer(..)
     | SentByGuildPeer(..)
     | SentByTrades(..)

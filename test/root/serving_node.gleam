@@ -27,6 +27,7 @@
 
 import envoy
 import genesis_prime
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/migration.{Recorded}
 import genesis_prime/platform/readiness
@@ -237,6 +238,9 @@ pub fn main() -> Nil {
       groups_shutdown_ms: 3000,
       guilds_shutdown_ms: 3000,
       guilds_limits: guilds_rule.rule().settings,
+      channels: process.new_name("channels"),
+      channels_shutdown_ms: 3000,
+      channels_limits: channels_rule.rule().settings,
       trades: process.new_name("trades"),
       trades_shutdown_ms: 3000,
       tree_restarts: case mode {

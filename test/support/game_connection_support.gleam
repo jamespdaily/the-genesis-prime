@@ -2170,6 +2170,7 @@ pub fn mapped_logging(
     | AskGame(exchange.TellFriend(..))
     | AskGame(exchange.TellGroups(..))
     | AskGame(exchange.TellGuilds(..))
+    | AskGame(exchange.TellChannels(..))
     | AskGame(exchange.TellGroupPeer(..))
     | AskGame(exchange.TellGuildPeer(..))
     | AskGame(exchange.TellTrades(..))
@@ -4698,6 +4699,7 @@ pub fn session_in(
     invite_numbers: friend_invite.first_numbers(),
     next_group_watch: group.new().next_watch,
     next_guild_invite: guild_invite.first_number(),
+    last_channel_entry: 0,
     carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,

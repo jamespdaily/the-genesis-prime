@@ -75,6 +75,9 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.GroupAsked(..)
     | message.GroupTold(..)
     | message.GroupDelivered(..)
+    | message.ChannelsEntered
+    | message.ChannelAsked(..)
+    | message.ChannelDelivered(..)
     | message.GuildEntered(..)
     | message.GuildAsked(..)
     | message.GuildDelivered(..)
@@ -159,6 +162,9 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.GroupAsked(..)
     | message.GroupTold(..)
     | message.GroupDelivered(..)
+    | message.ChannelsEntered
+    | message.ChannelAsked(..)
+    | message.ChannelDelivered(..)
     | message.GuildEntered(..)
     | message.GuildAsked(..)
     | message.GuildDelivered(..)

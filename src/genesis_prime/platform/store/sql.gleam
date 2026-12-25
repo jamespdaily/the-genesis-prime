@@ -3269,12 +3269,14 @@ pub type JoinOrCreateChatChannelRow {
     channel_id: Int,
     name: String,
     is_owner: Bool,
+    slot: Int,
   )
 }
 
 /// The character `$1` joins the custom chat channel named `$2`, or makes it and owns it when no
 /// channel has the name. The channel is found by the name whatever the case. `$3` is the
-/// password the character gave, empty for none; `$4` is the most channels a character may be in.
+/// password the character gave, empty for none; `$4` is the most channels a character may be in;
+/// `$5` is the number the character asks to speak with, 0 for none.
 /// The checks are in this order (bezgelor's chat core is the lead; the client does not state it),
 /// and the first that fails gives the result and changes nothing:
 /// 23  the character is in `$4` channels already, whether or not the channel exists;
@@ -3282,8 +3284,10 @@ pub type JoinOrCreateChatChannelRow {
 /// 2   the channel has a password and the one given is another (the empty one is none).
 /// The result is 0 when the character joined or made the channel. A new channel stores `$2` as
 /// given and its password, null when empty; a joined one keeps its first spelling.
-/// The row says the result, the channel's id (0 when the result is not 0), its stored name and
-/// whether the character is its owner.
+/// The member gets the number `$5` when it is from 1 to 99 and none of the character's channels
+/// has it, and the lowest of 1 to 99 that none has otherwise. It keeps it while it is a member.
+/// The row says the result, the channel's id (0 when the result is not 0), its stored name,
+/// whether the character is its owner and the member's number (0 when the result is not 0).
 /// A character that does not exist, or a name or password the table refuses, raises its
 /// constraint, which rolls the transaction back, so no channel is left without a member.
 ///
@@ -3299,23 +3303,27 @@ pub fn join_or_create_chat_channel(
   arg_2: String,
   arg_3: String,
   arg_4: Int,
+  arg_5: Int,
 ) -> Result(pog.Returned(JoinOrCreateChatChannelRow), pog.QueryError) {
   let decoder = {
     use result <- decode.field(0, decode.int)
     use channel_id <- decode.field(1, decode.int)
     use name <- decode.field(2, decode.string)
     use is_owner <- decode.field(3, decode.bool)
+    use slot <- decode.field(4, decode.int)
     decode.success(JoinOrCreateChatChannelRow(
       result:,
       channel_id:,
       name:,
       is_owner:,
+      slot:,
     ))
   }
 
   "-- The character `$1` joins the custom chat channel named `$2`, or makes it and owns it when no
 -- channel has the name. The channel is found by the name whatever the case. `$3` is the
--- password the character gave, empty for none; `$4` is the most channels a character may be in.
+-- password the character gave, empty for none; `$4` is the most channels a character may be in;
+-- `$5` is the number the character asks to speak with, 0 for none.
 -- The checks are in this order (bezgelor's chat core is the lead; the client does not state it),
 -- and the first that fails gives the result and changes nothing:
 --   23  the character is in `$4` channels already, whether or not the channel exists;
@@ -3323,8 +3331,10 @@ pub fn join_or_create_chat_channel(
 --   2   the channel has a password and the one given is another (the empty one is none).
 -- The result is 0 when the character joined or made the channel. A new channel stores `$2` as
 -- given and its password, null when empty; a joined one keeps its first spelling.
--- The row says the result, the channel's id (0 when the result is not 0), its stored name and
--- whether the character is its owner.
+-- The member gets the number `$5` when it is from 1 to 99 and none of the character's channels
+-- has it, and the lowest of 1 to 99 that none has otherwise. It keeps it while it is a member.
+-- The row says the result, the channel's id (0 when the result is not 0), its stored name,
+-- whether the character is its owner and the member's number (0 when the result is not 0).
 -- A character that does not exist, or a name or password the table refuses, raises its
 -- constraint, which rolls the transaction back, so no channel is left without a member.
 --
@@ -3369,23 +3379,45 @@ target as (
   select channel_id, name from existing
   where (select result from decided) = 0
 ),
+numbered as (
+  select coalesce(
+    (
+      select $5::bigint
+      where false and $5::bigint between 1 and 99
+        and not exists (
+          select 1 from character_chat_member where character_id = $1 and slot = $5::bigint
+        )
+    ),
+    (
+      select min(free.slot)
+      from generate_series(1, 99) as free (slot)
+      where not exists (
+        select 1 from character_chat_member as member
+        where member.character_id = $1 and member.slot = free.slot
+      )
+    )
+  )::smallint as slot
+),
 joined as (
-  insert into character_chat_member (channel_id, character_id, is_owner)
-  select target.channel_id, $1, exists (select 1 from created)
+  insert into character_chat_member (channel_id, character_id, is_owner, slot)
+  select target.channel_id, $1, exists (select 1 from created), numbered.slot
   from target
-  returning is_owner
+  cross join numbered
+  returning is_owner, slot
 )
 select
   (select result from decided)::int as result,
   coalesce((select channel_id from target), 0)::bigint as channel_id,
   coalesce((select name from target), '')::text as name,
-  coalesce((select is_owner from joined), false) as is_owner;
+  coalesce((select is_owner from joined), false) as is_owner,
+  coalesce((select slot from joined), 0)::int as slot;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.text(arg_2))
   |> pog.parameter(pog.text(arg_3))
   |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -3741,14 +3773,18 @@ pub type ListChatMembersRow {
 }
 
 /// The members of the channel `$1` with their character's name and their flags, in the order they
-/// joined (the character's id on a tie). A channel that does not exist has no rows.
+/// joined (the character's id on a tie), as the member `$2` asks for them: the first `$3`, and
+/// the asker's own row when it joined after those. A channel that does not exist, or that the
+/// asker is not in, has no rows.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn list_chat_members(
   db: pog.Connection,
-  member_channel_id: Int,
+  channel_id: Int,
+  asker_character_id: Int,
+  arg_3: Int,
 ) -> Result(pog.Returned(ListChatMembersRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -3766,7 +3802,16 @@ pub fn list_chat_members(
   }
 
   "-- The members of the channel `$1` with their character's name and their flags, in the order they
--- joined (the character's id on a tie). A channel that does not exist has no rows.
+-- joined (the character's id on a tie), as the member `$2` asks for them: the first `$3`, and
+-- the asker's own row when it joined after those. A channel that does not exist, or that the
+-- asker is not in, has no rows.
+with first_joined as (
+  select character_id
+  from character_chat_member
+  where channel_id = $1
+  order by joined_at, character_id
+  limit $3 * 1000
+)
 select
   member.character_id,
   character.name,
@@ -3776,10 +3821,17 @@ select
 from character_chat_member as member
 join character on character.character_id = member.character_id
 where member.channel_id = $1
+  and exists (
+    select 1 from character_chat_member as asker
+    where asker.channel_id = $1 and asker.character_id = $2
+  )
+  and (member.character_id = $2 or member.character_id in (select character_id from first_joined))
 order by member.joined_at, member.character_id;
 "
   |> pog.query
-  |> pog.parameter(pog.int(member_channel_id))
+  |> pog.parameter(pog.int(channel_id))
+  |> pog.parameter(pog.int(asker_character_id))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5331,11 +5383,12 @@ pub type LoadChatMembershipsRow {
     is_owner: Bool,
     is_moderator: Bool,
     is_muted: Bool,
+    slot: Int,
   )
 }
 
 /// The places of the characters `$1` in custom chat channels, with each channel's name as first
-/// typed, the character's flags in it and no password. The rows are in the order of the
+/// typed, the character's flags and number in it and no password. The rows are in the order of the
 /// character's id, then the moment it joined, then the channel's id, so a character's places come
 /// in the order it joined them.
 ///
@@ -5353,6 +5406,7 @@ pub fn load_chat_memberships(
     use is_owner <- decode.field(3, decode.bool)
     use is_moderator <- decode.field(4, decode.bool)
     use is_muted <- decode.field(5, decode.bool)
+    use slot <- decode.field(6, decode.int)
     decode.success(LoadChatMembershipsRow(
       character_id:,
       channel_id:,
@@ -5360,11 +5414,12 @@ pub fn load_chat_memberships(
       is_owner:,
       is_moderator:,
       is_muted:,
+      slot:,
     ))
   }
 
   "-- The places of the characters `$1` in custom chat channels, with each channel's name as first
--- typed, the character's flags in it and no password. The rows are in the order of the
+-- typed, the character's flags and number in it and no password. The rows are in the order of the
 -- character's id, then the moment it joined, then the channel's id, so a character's places come
 -- in the order it joined them.
 select
@@ -5373,11 +5428,72 @@ select
   channel.name,
   member.is_owner,
   member.is_moderator,
-  member.is_muted
+  member.is_muted,
+  (row_number() over (partition by member.character_id order by member.joined_at, member.channel_id))::int as slot
 from character_chat_member as member
 join character_chat_channel as channel on channel.channel_id = member.channel_id
 where member.character_id = any($1::bigint[])
 order by member.character_id, member.joined_at, member.channel_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_chat_owners` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_chat_owners.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadChatOwnersRow {
+  LoadChatOwnersRow(
+    channel_id: Int,
+    character_id: Int,
+    name: String,
+    is_moderator: Bool,
+    is_muted: Bool,
+  )
+}
+
+/// The owner of each of the channels `$1`, with its character's name and its flags. A channel
+/// that does not exist has no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_chat_owners(
+  db: pog.Connection,
+  arg_1: List(Int),
+) -> Result(pog.Returned(LoadChatOwnersRow), pog.QueryError) {
+  let decoder = {
+    use channel_id <- decode.field(0, decode.int)
+    use character_id <- decode.field(1, decode.int)
+    use name <- decode.field(2, decode.string)
+    use is_moderator <- decode.field(3, decode.bool)
+    use is_muted <- decode.field(4, decode.bool)
+    decode.success(LoadChatOwnersRow(
+      channel_id:,
+      character_id:,
+      name:,
+      is_moderator:,
+      is_muted:,
+    ))
+  }
+
+  "-- The owner of each of the channels `$1`, with its character's name and its flags. A channel
+-- that does not exist has no row.
+select
+  member.channel_id,
+  member.character_id,
+  character.name,
+  member.is_moderator,
+  member.is_muted
+from character_chat_member as member
+join character on character.character_id = member.character_id
+where member.channel_id = any($1::bigint[]) and member.is_owner
+order by member.channel_id;
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))

@@ -28,22 +28,22 @@ import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_deleted.{MailDeleted}
 import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_inbox.{MailInbox}
-import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_item_result.{MailItemResult}
+import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_result.{MailResult}
+import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
-import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import support/character_tables
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/message_support
 import tools/coverage/sent_message
-import support/character_tables
 import tools/owned_test
 
 /// The ten item ids of a send: 80 raw bytes, all 0 for a plain mail.

@@ -15,6 +15,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
+import gleam/string
 import platform/store/account_store_support.{type Store}
 import pog
 import support/character_support
@@ -56,6 +57,52 @@ pub fn cast(pool_size pool_size: Int, characters count: Int) -> Cast {
       )
     })
   Cast(store:, database:, account:, characters:)
+}
+
+/// The digits 0 to 9 as the letters a name may hold.
+const pad_letters = "abcdefghij"
+
+/// The number of the character whose name `insert_pads` made, in a statement that reads the
+/// character table as `character`.
+pub const pad_number_sql =
+  "translate(substring(character.name from 5), 'abcdefghij', '0123456789')::int"
+
+/// The name of the `number`th character `insert_pads` makes: "Pad " and the number's four
+/// digits as the letters a to j, since a name holds no digit.
+pub fn pad_name(number number: Int) -> String {
+  let letters = string.to_graphemes(pad_letters)
+  "Pad "
+  <> {
+    int.to_string(10_000 + number)
+    |> string.drop_start(1)
+    |> string.to_graphemes
+    |> list.map(fn(digit) {
+      let assert Ok(value) = int.parse(digit) as "a digit"
+      let assert [letter, ..] = list.drop(letters, value) as "its letter"
+      letter
+    })
+    |> string.concat
+  }
+}
+
+/// Inserts `count` characters of the account, numbered from 1 and named by `pad_name`, with
+/// one statement: for a test that needs more than a cast makes.
+pub fn insert_pads(
+  store store: Store,
+  account account: AccountId,
+  count count: Int,
+) -> Nil {
+  let store.AccountId(account) = account
+  run(
+    store:,
+    sql: "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) select "
+      <> int.to_string(account)
+      <> ", 'Pad ' || translate(lpad(n::text, 4, '0'), '0123456789', '"
+      <> pad_letters
+      <> "'), 1, 3, 1, 166, 9, 2, 1387, 1100, 1.5, 2.5, 3.5, 4 from generate_series(1, "
+      <> int.to_string(count)
+      <> ") as n",
+  )
 }
 
 /// The cast with its store stopped and a new store started on the same database, as a server
@@ -435,9 +482,11 @@ pub fn join(
   ask(
     store:,
     request: store.JoinChatChannel(
+      epoch: 0,
       character_id: store.character_id(character_id),
       name:,
       password:,
+      number: 0,
     ),
   )
 }
@@ -454,12 +503,14 @@ pub fn joined(
   membership
 }
 
-/// The membership a join answers: the character in the channel with the flags.
+/// The membership a join answers: the character in the channel with the flags, under the
+/// number `number`.
 pub fn membership(
   character character_id: Int,
   channel channel_id: Int,
   name name: String,
   owner is_owner: Bool,
+  number number: Int,
 ) -> ChatMembership {
   ChatMembership(
     character_id: store.character_id(character_id),
@@ -468,6 +519,7 @@ pub fn membership(
     is_owner:,
     is_moderator: False,
     is_muted: False,
+    number:,
   )
 }
 
@@ -479,6 +531,7 @@ pub fn leave(
   ask(
     store:,
     request: store.LeaveChatChannel(
+      epoch: 0,
       character_id: store.character_id(character_id),
       channel_id:,
     ),
@@ -583,9 +636,19 @@ pub fn load(
   )
 }
 
-/// The members the store lists for the channel.
-pub fn list_members(store store: Store, channel channel_id: Int) -> ChatAnswer {
-  ask(store:, request: store.ListChatMembers(channel_id:))
+/// The members the store lists for the channel to the character `asker`.
+pub fn list_members(
+  store store: Store,
+  channel channel_id: Int,
+  asker asker: Int,
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.ListChatMembers(
+      channel_id:,
+      asker: store.character_id(asker),
+    ),
+  )
 }
 
 /// A channel made by the first of `members` joining it by name and the others after: the

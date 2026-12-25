@@ -689,6 +689,7 @@ fn loaded_after_rest(
       invite_numbers: friend_invite.first_numbers(),
       next_group_watch: group.new().next_watch,
       next_guild_invite: guild_invite.first_number(),
+      last_channel_entry: 0,
       origin: origin(),
       now:,
     )
@@ -727,6 +728,7 @@ pub fn answered(
     invite_numbers: friend_invite.first_numbers(),
     next_group_watch: group.new().next_watch,
     next_guild_invite: guild_invite.first_number(),
+    last_channel_entry: 0,
     origin: origin(),
     now: now(),
   )
