@@ -11,9 +11,7 @@ import genesis_prime/character/vendor/vendor.{
 }
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/id
-import genesis_prime/platform/socket/encrypted_frame
 import gleam/list
-import gleam/result
 import support/character_tables
 import support/game_connection_support as connection_support
 import support/number_support
@@ -42,10 +40,9 @@ pub fn a_vendor_stock_past_what_one_vendor_message_holds_fails_the_load_test() -
     vendor.get(vendors:, creature_id: id.Creature2Id(28_739))
     as "the vendor row is the one selected"
   assert list.length(ingavak.items) == 2206
-  assert result.is_ok(encrypted_frame.wrap(
-    wrapper: encrypted_frame.GameWrapper,
-    inner: character_frame.vendor_items_frame(unit_id: 40, vendor: ingavak),
-    cipher: connection_support.keyed(),
+  assert connection_support.wraps(character_frame.vendor_items_frame(
+    unit_id: 40,
+    vendor: ingavak,
   ))
     as "the largest stock the load takes wraps"
   let assert Error([Refusal(table: "vendor_item", row: RowId(28_739), ..)]) =

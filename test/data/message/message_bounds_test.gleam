@@ -35,7 +35,6 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_effects
-import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/bank_place
@@ -53,15 +52,6 @@ import support/game_connection_support as connection_support
 import support/number_support
 import tools/owned_test
 import unitest
-
-/// Whether the frame goes in a wrapper.
-fn wraps(inner inner: Frame) -> Bool {
-  result.is_ok(encrypted_frame.wrap(
-    wrapper: encrypted_frame.GameWrapper,
-    inner:,
-    cipher: connection_support.keyed(),
-  ))
-}
 
 /// A damage description with no hits, which is what the server sends (`opcode.0x7f8`).
 fn damage() -> SpellDamageDescription {
@@ -179,7 +169,7 @@ pub fn the_widest_go_of_any_spell_in_the_client_tables_fits_one_frame_test() -> 
     as "the client's tables hold area spells with effects"
   assert #(targets, effects) == #(82, 23)
     as "Spell4 83147: area row 595's 80 targets and two, and 23 effect rows"
-  assert wraps(go_of(targets:, effects:))
+  assert connection_support.wraps(go_of(targets:, effects:))
 }
 
 pub fn the_largest_effect_tick_fits_one_frame_test() -> Nil {
@@ -192,7 +182,7 @@ pub fn the_largest_effect_tick_fits_one_frame_test() -> Nil {
       unit_id: 1,
       descriptions: list.repeat(damage(), times: 255),
     )
-  assert wraps(cast_frame.ticked_frame(tick))
+  assert connection_support.wraps(cast_frame.ticked_frame(tick))
 }
 
 /// The held item of the frame the server writes for one item at a place.
@@ -277,7 +267,10 @@ pub fn the_held_items_of_a_character_with_every_slot_filled_fit_one_frame_test()
       character_entitlements: [],
     )
   let assert Ok(body) = player_character_state.encode(state)
-  assert wraps(Frame(message_id: player_character_state.message_id, body:))
+  assert connection_support.wraps(Frame(
+    message_id: player_character_state.message_id,
+    body:,
+  ))
 }
 
 pub fn the_widest_quest_log_the_tables_allow_fits_one_frame_test() -> Nil {
@@ -313,5 +306,5 @@ pub fn the_widest_quest_log_the_tables_allow_fits_one_frame_test() -> Nil {
     )
   assert list.length(log.known) + list.length(log.active) == list.length(quests)
   let assert Ok(body) = quest_log.encode(log)
-  assert wraps(Frame(message_id: quest_log.message_id, body:))
+  assert connection_support.wraps(Frame(message_id: quest_log.message_id, body:))
 }

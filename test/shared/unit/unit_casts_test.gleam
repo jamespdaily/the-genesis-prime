@@ -25,7 +25,6 @@ import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame
 import genesis_prime/shared/spell/lasting.{LastingRow, LifeOnly, Listed, Node}
 import genesis_prime/shared/spell/lasts
@@ -776,14 +775,6 @@ fn widest_create(casts casts: List(UnitCreateCast)) -> frame.Frame {
   frame.Frame(message_id: unit_create_player.message_id, body:)
 }
 
-fn wraps(casts casts: List(UnitCreateCast)) -> Bool {
-  result.is_ok(encrypted_frame.wrap(
-    wrapper: encrypted_frame.GameWrapper,
-    inner: widest_create(casts:),
-    cipher: connection_support.keyed(),
-  ))
-}
-
 pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
   use <- owned_test.run(60_000)
   let ids = fn(entries: List(UnitCreateCast)) {
@@ -816,8 +807,9 @@ pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
       number_support.counting(from: 1, count: 155),
       [600],
     ])
-  assert wraps(kept) as "the create of the casts that fit wraps"
+  assert connection_support.wraps(widest_create(casts: kept))
+    as "the create of the casts that fit wraps"
   let every = list.filter_map(many, unit_casts.entry_of(_, now_ms: 0))
-  assert !wraps(list.take(every, 511))
+  assert !connection_support.wraps(widest_create(casts: list.take(every, 511)))
     as "a create of as many of them as the list counts does not"
 }
