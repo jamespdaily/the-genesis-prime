@@ -126,6 +126,18 @@ class CircleTest(unittest.TestCase):
         self.assertEqual(missing, [999])
         self.assertEqual(circles[0], te.Circle(101, 7, 252.5, 454.5, 50.5))
 
+    def a_circle_id_list_also_holds_the_markers_of_checklist_objectives_test(self):
+        # A checklist step (types 14, 18 and 10) stands its units at its circles too (objective_spawn's checklist
+        # units); types 13, 27 and 28 stand none.
+        objectives = plant_table(
+            OBJECTIVE_COLUMNS,
+            [(1, 14, 101, 0, 0, 0), (2, 18, 102, 0, 0, 0), (3, 10, 103, 0, 0, 0), (4, 27, 104, 0, 0, 0), (5, 28, 105, 0, 0, 0)],
+        )
+        quests = plant_table(QUEST_COLUMNS, [(1, 0, 0)])
+        locations = plant_table(LOCATION_COLUMNS, location_rows([101, 102, 103, 104, 105]))
+        circles, _ = te.quest_circles(objectives, quests, locations)
+        self.assertEqual([circle.id for circle in circles], [101, 102, 103])
+
     def a_circle_wants_its_centre_square_and_the_neighbours_its_disc_reaches_test(self):
         def reach(x: float, z: float, radius: float) -> set[tuple[int, int]]:
             squares = te.reach_squares(te.Circle(1, 5, x, z, radius))

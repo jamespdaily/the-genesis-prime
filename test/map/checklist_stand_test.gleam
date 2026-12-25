@@ -1,0 +1,600 @@
+//// The units the content load places for the checklist objectives (QuestObjective types 14 and
+//// 18, and 10 with a TargetGroup) whose group has no stored spawn
+//// (`genesis_prime/map/objective_spawn`). Expected values come from these places.
+//// - `0x140550c50` and `0x140611680`: a unit counts for a checklist objective while it is in the
+////   objective's TargetGroup and its checklist index's bit is clear, and the client counts an
+////   index of 32 or more as never counted, so a count of N needs N units with N indexes.
+//// - `QuestObjective.worldLocationsIdIndicator`: the client reads an objective's circle for
+////   display only, so the places in it are the server's marked guess.
+//// - The fixture's rows: 21294 (quest 10520) and 21307 (quest 10523) are type 14 of TargetGroup
+////   14425 (type 1: Creature2 73500), count 3; neither names a circle, so these tests give them
+////   one. WorldLocation2 51744 (World 3460, radius 27), 51740 (3460, radius 38), 52902 (3460,
+////   radius 1), 19369 (1387) and 29526 (426).
+//// - TargetGroup 1 holds Creature2 1 ("Generic Creature - Test Unit"), 1972 and 1974 ("[PH]"
+////   placeholders) and 1955, which has no row (`table_rows -- TargetGroup 1`).
+////
+//// The whole-data tests read the client's real tables and the world database's stored rows.
+
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/place_objective
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId, TargetGroupId}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective.{type QuestObjective}
+import genesis_prime/data/table/target_group as target_group_row
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/checklist_index
+import genesis_prime/data/world/target_group
+import genesis_prime/map/objective_spawn.{type Placed}
+import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
+import gleam/dict
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/set
+import gleam/string
+import support/character_tables
+import support/client_tables
+import support/collect_placement_support as collect
+import support/fixture_tables
+import support/planted_table.{type Cell, Float, Integer}
+import support/quest_support
+import support/whole_data
+import tools/coverage/step_class
+import tools/owned_test
+import unitest
+
+const circle = 51_744
+
+const other_circle = 51_740
+
+/// A circle of radius 1 in World 3460.
+const narrow_circle = 52_902
+
+const creature = 73_500
+
+const group = 14_425
+
+/// The mask's bits.
+const indexes = 32
+
+fn marked(
+  objective objective: Int,
+  circles circles: List(Int),
+  count count: Int,
+) -> #(String, Int, List(#(String, Cell))) {
+  let columns = [
+    "worldLocationsIdIndicator00", "worldLocationsIdIndicator01",
+    "worldLocationsIdIndicator02",
+  ]
+  #("QuestObjective", objective, [
+    #("count", Integer(count)),
+    ..list.map(list.zip(columns, circles), fn(pair) {
+      #(pair.0, Integer(pair.1))
+    })
+  ])
+}
+
+/// The placement over the fixture with these rows changed, a filler stored in World 3460.
+fn with_placement(
+  edits edits: List(#(String, Int, List(#(String, Cell)))),
+  body body: fn(store.Tables, Placed) -> Nil,
+) -> Nil {
+  use changed <- fixture_tables.changes(edits:)
+  let tables = character_tables.content_over(tables: changed)
+  body(tables, collect.placed_in(tables:, worlds: [3460]))
+}
+
+fn units_of(placed placed: Placed, creature creature: Int) -> List(Row) {
+  list.filter(placed.checklist_rows, fn(row: Row) {
+    row.creature_id == creature
+  })
+}
+
+fn circle_row(
+  tables tables: store.Tables,
+  id id: Int,
+) -> world_location2.WorldLocation2 {
+  collect.circle_of(tables:, circle_id: id)
+}
+
+fn flat_distance(one: Row, x: Float, z: Float) -> Float {
+  let dx = one.x -. x
+  let dz = one.z -. z
+  let assert Ok(distance) = float.square_root(dx *. dx +. dz *. dz)
+    as "a sum of squares has a root"
+  distance
+}
+
+fn nearest_pair(rows: List(Row)) -> Float {
+  list.combination_pairs(rows)
+  |> list.map(fn(pair) { flat_distance(pair.0, { pair.1 }.x, { pair.1 }.z) })
+  |> list.fold(1.0e9, float.min)
+}
+
+pub fn a_one_creature_group_gets_count_units_in_the_circle_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables, placed <- with_placement(edits: [
+    marked(objective: 21_294, circles: [circle], count: 5),
+  ])
+  let units = units_of(placed:, creature:)
+  assert list.length(units) == 5 as "count 5 places five units"
+  let home = circle_row(tables:, id: circle)
+  assert list.all(units, fn(row: Row) {
+    row.world_id == home.world_id
+    && flat_distance(row, home.position0, home.position2) <=. home.radius
+  })
+    as "each stands in the circle, in the circle's world"
+}
+
+pub fn placed_checklist_units_have_distinct_indexes_under_32_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables, placed <- with_placement(edits: [
+    marked(objective: 21_294, circles: [circle], count: 5),
+    marked(objective: 21_307, circles: [other_circle], count: 5),
+  ])
+  let units = units_of(placed:, creature:)
+  assert list.length(units) == 10 as "two circles of five units each"
+  let given =
+    checklist_index.assign(
+      tables:,
+      candidates: list.map(units, fn(row: Row) {
+        let assert Ok(of) = creature2.get(tables, Creature2Id(row.creature_id))
+          as "the placed creature has a row"
+        spawn.checklist_candidate(
+          spawn_id: row.id,
+          creature: of,
+          faction_id: row.faction_id,
+        )
+      }),
+    )
+    |> dict.values
+  assert list.length(given) == 10
+    && list.length(list.unique(given)) == 10
+    && list.all(given, fn(index) { index >= 0 && index < indexes })
+    as "every unit both objectives count has a checklist index of its own under 32"
+}
+
+pub fn a_multi_creature_group_is_dealt_round_robin_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use _, placed <- with_placement(edits: [
+    marked(objective: 21_294, circles: [circle], count: 5),
+    #("TargetGroup", group, [
+      #("data1", Integer(73_422)),
+      #("data2", Integer(73_492)),
+    ]),
+  ])
+  assert list.map([creature, 73_422, 73_492], fn(one) {
+      list.length(units_of(placed:, creature: one))
+    })
+    == [2, 2, 1]
+    as "five units go to three creatures in turn, each at least once"
+}
+
+pub fn units_of_one_creature_stand_at_least_1_m_apart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use _, placed <- with_placement(edits: [
+    marked(objective: 21_294, circles: [narrow_circle], count: 10),
+  ])
+  let units = units_of(placed:, creature:)
+  assert list.length(units) == 10
+  assert nearest_pair(units) >=. 0.999
+    as "ten units in a circle of radius 1 widen the ring until they stand 1 m apart"
+}
+
+pub fn units_spread_over_all_circles_of_an_objective_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables, placed <- with_placement(edits: [
+    marked(objective: 21_294, circles: [circle, 19_369, 29_526], count: 5),
+  ])
+  let units = units_of(placed:, creature:)
+  assert list.map([circle, 19_369, 29_526], fn(id) {
+      let home = circle_row(tables:, id:)
+      list.count(units, fn(row: Row) {
+        row.world_id == home.world_id
+        && flat_distance(row, home.position0, home.position2)
+        <=. float.max(home.radius, 2.0)
+      })
+    })
+    == [2, 2, 1]
+    as "the count is dealt to the circles one at a time, each in its own world"
+}
+
+pub fn a_wide_circle_caps_the_ring_at_50_m_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Rows: a circle of radius 300 is capped, one of radius 80 keeps half its radius.
+  list.each([#(300.0, 50.0), #(80.0, 40.0)], fn(row) {
+    let #(radius, reach) = row
+    use tables, placed <- with_placement(edits: [
+      marked(objective: 21_294, circles: [circle], count: 5),
+      #("WorldLocation2", circle, [#("radius", Float(radius))]),
+    ])
+    let home = circle_row(tables:, id: circle)
+    let units = units_of(placed:, creature:)
+    assert list.length(units) == 5
+    assert list.all(units, fn(unit) {
+      float.absolute_value(
+        flat_distance(unit, home.position0, home.position2) -. reach,
+      )
+      <. 0.01
+    })
+      as {
+        "the ring of a circle of radius "
+        <> float.to_string(radius)
+        <> " has radius "
+        <> float.to_string(reach)
+      }
+  })
+}
+
+pub fn an_objective_with_stored_spawns_is_not_placed_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use changed <- fixture_tables.changes(edits: [
+    marked(objective: 21_294, circles: [circle], count: 5),
+  ])
+  let tables = character_tables.content_over(tables: changed)
+  let stored_elsewhere = [
+    collect.stored(tables:, id: 1, creature_id: creature, world_id: 426),
+  ]
+  assert units_of(
+      placed: collect.placed_over(tables:, stored: stored_elsewhere),
+      creature:,
+    )
+    == []
+    as "a stored spawn of the group's creature in any world serves the objective"
+  assert list.length(units_of(
+      placed: collect.placed_in(tables:, worlds: [3460]),
+      creature:,
+    ))
+    == 5
+    as "with none stored the units are placed"
+}
+
+/// The client's tables and the world database's stored rows, with what the placement does.
+type Real {
+  Real(
+    tables: store.Tables,
+    placed: Placed,
+    outcomes: List(objective_spawn.StepOutcome),
+    stored: List(Row),
+  )
+}
+
+fn whole(body body: fn(Real) -> Nil) -> Nil {
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+  ])
+  let tables = client_tables.with_content_tables()
+  let stored = collect.stored_by_the_world_database()
+  body(Real(
+    tables:,
+    stored:,
+    placed: collect.placed_over(tables:, stored:),
+    outcomes: objective_spawn.step_outcomes(tables:, stored:),
+  ))
+}
+
+fn group_of(real real: Real, objective_id objective_id: Int) {
+  let assert Ok(outcome) =
+    list.find(real.outcomes, fn(one) { one.objective_id == objective_id })
+    as "the checklist objective has an outcome"
+  outcome.group
+}
+
+/// Whether one gap of the placement holds every one of the words.
+fn a_gap_names(words: List(String)) -> Bool {
+  list.any(objective_spawn.gaps(), fn(entry) {
+    list.all(words, string.contains(entry.missing, _))
+  })
+}
+
+fn numbers(of ids: List(Int)) -> List(String) {
+  list.map(ids, int.to_string)
+}
+
+/// The checklist objectives of a quest, with the TargetGroup each names.
+fn quest_checklists(tables: store.Tables) -> List(#(QuestObjective, Int)) {
+  let in_quest =
+    quest2.all(tables)
+    |> list.flat_map(fn(quest) { quest_row.objective_ids(quest:) })
+    |> set.from_list
+  quest_objective.all(tables)
+  |> list.filter_map(fn(row) {
+    let kind = objective_kind.of_row(row)
+    case
+      set.contains(in_quest, row.id),
+      objective_kind.used_checklist_group(kind),
+      objective_kind.talked_checklist_group(kind)
+    {
+      True, Ok(found), _ | True, _, Ok(found) -> Ok(#(row, found.value))
+      _, _, _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_count_over_32_places_nothing_and_is_a_named_gap_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  list.each([2889, 2901, 7207, 7355], fn(objective_id) {
+    let assert Ok(row) =
+      quest_objective.get(real.tables, id: QuestObjectiveId(objective_id))
+      as "the row is in the table"
+    assert row.count > indexes
+    assert group_of(real:, objective_id:)
+      == objective_spawn.StepCountOverIndexes
+      as { "objective " <> int.to_string(objective_id) <> " places nothing" }
+    assert a_gap_names([int.to_string(objective_id), "32"])
+      as { "a gap names objective " <> int.to_string(objective_id) }
+  })
+}
+
+pub fn a_planted_count_of_33_places_no_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use _, placed <- with_placement(edits: [
+    marked(objective: 21_294, circles: [circle], count: 33),
+  ])
+  assert units_of(placed:, creature:) == []
+  assert list.contains(
+    placed.checklist_skipped,
+    objective_spawn.Skipped(21_294, objective_spawn.CountOverIndexes(33)),
+  )
+}
+
+pub fn a_type_9_or_union_group_places_nothing_and_is_counted_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  let unreadable =
+    quest_checklists(real.tables)
+    |> list.filter_map(fn(pair) {
+      let #(row, group) = pair
+      case
+        quest_row.marker_ids(objective: row),
+        target_group_row.get(real.tables, id: TargetGroupId(group))
+      {
+        [_, ..], Ok(found) if found.type_ != 1 -> Ok(row.id)
+        _, _ -> Error(Nil)
+      }
+    })
+    |> list.sort(int.compare)
+  assert unreadable == [8222, 8895, 10_011, 10_076, 11_515, 11_516]
+    as "three union groups and three type 9 groups have a circle"
+  list.each(unreadable, fn(objective_id) {
+    assert group_of(real:, objective_id:) == objective_spawn.StepGroupNotRead
+  })
+  assert a_gap_names(numbers(of: unreadable))
+}
+
+pub fn a_creature_with_no_creature_row_is_never_placed_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  let rowless = [5138, 8354, 8335, 8334, 1955]
+  assert list.all(rowless, fn(id) {
+    creature2.get(real.tables, Creature2Id(id)) == Error(Nil)
+  })
+  assert !list.any(objective_spawn.rows_of(real.placed), fn(row: Row) {
+    list.contains(rowless, row.creature_id)
+  })
+    as "no row is placed of a creature the client has no row of"
+  list.each([1915, 3673], fn(objective_id) {
+    assert group_of(real:, objective_id:) == objective_spawn.StepNoCreatureRow
+    assert a_gap_names([int.to_string(objective_id), "no Creature2 row"])
+  })
+}
+
+pub fn objective_16257_places_nothing_from_its_test_group_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  assert group_of(real:, objective_id: 16_257)
+    == objective_spawn.StepGroupNotRead
+  assert !list.any(real.placed.checklist_rows, fn(row: Row) {
+    list.contains([1, 1972, 1974], row.creature_id)
+  })
+    as "no unit of the test group is placed"
+  assert a_gap_names(["16257", "test"])
+}
+
+pub fn type_14_objectives_with_no_circle_are_counted_gaps_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  // A type 14 objective with a creature-list group of which no creature has a stored row, with
+  // no circle of its own: those whose QuestDirection gives circles are named apart.
+  let stored_creatures =
+    list.filter(real.stored, fn(row: Row) {
+      spawn.starts_entity_type(entity_type: row.entity_type)
+    })
+    |> list.map(fn(row: Row) { row.creature_id })
+    |> set.from_list
+  let uncircled =
+    quest_checklists(real.tables)
+    |> list.filter(fn(pair) {
+      let #(row, group) = pair
+      let creatures = target_group.creatures_of(tables: real.tables, group:)
+      row.type_ == 14
+      && quest_row.marker_ids(objective: row) == []
+      && row.count <= indexes
+      && creatures != []
+      && !list.any(creatures, fn(one) {
+        set.contains(stored_creatures, one.value)
+      })
+    })
+  let #(directed, bare) =
+    list.partition(uncircled, fn(pair) {
+      has_direction_places(tables: real.tables, objective: pair.0)
+    })
+  assert list.length(bare) == 47 && list.length(directed) == 10
+  list.each(uncircled, fn(pair) {
+    assert group_of(real:, objective_id: { pair.0 }.id)
+      == objective_spawn.StepWithoutCircle
+  })
+  assert a_gap_names(["47", "no circle"])
+  assert a_gap_names(["10", "QuestDirection"])
+}
+
+fn has_direction_places(
+  tables tables: store.Tables,
+  objective objective: QuestObjective,
+) -> Bool {
+  place_objective.places(tables:, objective:) != []
+}
+
+pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  let candidates =
+    list.filter_map(
+      list.append(real.stored, objective_spawn.rows_of(real.placed)),
+      fn(row: Row) {
+        case creature2.get(real.tables, Creature2Id(row.creature_id)) {
+          Ok(of) ->
+            Ok(spawn.checklist_candidate(
+              spawn_id: row.id,
+              creature: of,
+              faction_id: row.faction_id,
+            ))
+          Error(Nil) -> Error(Nil)
+        }
+      },
+    )
+  let types = set.from_list([10, 14, 18])
+  let short =
+    checklist_index.checklists(tables: real.tables, candidates:)
+    |> quest_support.quest_checklists
+    |> list.filter(fn(found) {
+      let #(_, objective_id, checklist) = found
+      let assert Ok(row) =
+        quest_objective.get(real.tables, id: QuestObjectiveId(objective_id))
+        as "a checklist names a QuestObjective row"
+      set.contains(types, row.type_)
+      && target_group_row.get(real.tables, id: TargetGroupId(row.data))
+      != Error(Nil)
+      && list.length(checklist.targets) < checklist.count
+    })
+    |> list.map(fn(found) { found.1 })
+    |> list.unique
+    |> list.sort(int.compare)
+  assert short == list.sort(objective.short_group_objectives, int.compare)
+    as "the objectives of types 10, 14 and 18 with fewer units than their count are the ones the gap names"
+}
+
+pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  let placed_types =
+    real.outcomes
+    |> list.filter(fn(one) {
+      one.checklist && one.group == objective_spawn.StepPlaced
+    })
+    |> list.map(fn(one) {
+      let assert Ok(row) =
+        quest_objective.get(real.tables, id: QuestObjectiveId(one.objective_id))
+        as "the outcome names a row"
+      row.type_
+    })
+  let by_world =
+    list.group(real.placed.checklist_rows, fn(row: Row) { row.world_id })
+    |> dict.to_list
+    |> list.map(fn(entry) { #(entry.0, list.length(entry.1)) })
+    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+  assert #(
+      list.map([10, 14, 18], fn(type_) {
+        list.count(placed_types, fn(one) { one == type_ })
+      }),
+      list.length(real.placed.checklist_rows),
+      by_world,
+    )
+    == #([], 0, [])
+    as "placed checklist objectives by type (10, 14, 18), units, and units by world"
+}
+
+pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use real <- whole
+  // A click needs an activate spell on the creature (the client casts it) or a quest link
+  // (the client offers Interact): `QuestObjective.type.14`. Rows: types 14 and 10.
+  let unclickable =
+    real.placed.checklist_rows
+    |> list.filter_map(fn(row: Row) {
+      let assert Ok(of) =
+        creature2.get(real.tables, Creature2Id(row.creature_id))
+        as "a placed creature has a row"
+      let spells =
+        list.any(activate.creature_of(of).columns, fn(column) {
+          column.spell4_id != 0
+        })
+      case spells || objective_link.has_link(row: of) {
+        True -> Error(Nil)
+        False -> Ok(row.creature_id)
+      }
+    })
+    |> set.from_list
+  let cases =
+    quest_checklists(real.tables)
+    |> list.filter(fn(pair) {
+      let #(row, group) = pair
+      row.type_ != 18
+      && group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
+      && list.any(
+        target_group.creatures_of(tables: real.tables, group:),
+        fn(one) { set.contains(unclickable, one.value) },
+      )
+    })
+    |> list.map(fn(pair) { { pair.0 }.id })
+    |> list.sort(int.compare)
+  assert cases
+    == [
+      6540,
+      7038,
+      9730,
+      10_099,
+      14_176,
+      14_327,
+      14_328,
+      16_337,
+      16_476,
+      19_132,
+    ]
+  list.each(cases, fn(objective_id) {
+    assert a_gap_names([int.to_string(objective_id), "click"])
+      as { "a gap names objective " <> int.to_string(objective_id) }
+  })
+}
+
+pub fn the_coverage_lists_the_checklist_placement_numbers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
+  use tables, placed <- with_placement(edits: [
+    marked(objective: 21_294, circles: [circle], count: 5),
+    marked(objective: 21_307, circles: [other_circle], count: 33),
+  ])
+  let stored = collect.holding_spawns_in(tables:, worlds: [3460])
+  let measured = step_class.placement(tables:, stored:)
+  assert step_class.placement_ids(
+      measured,
+      group: objective_spawn.StepCountOverIndexes,
+    )
+    |> list.contains(21_307)
+    as "the measure lists the checklist that counts too many"
+  assert step_class.placement_ids(measured, group: objective_spawn.StepPlaced)
+    |> list.contains(21_294)
+    as "the measure lists the placed checklist"
+  assert string.contains(
+    step_class.render_placement(placement: measured),
+    "a checklist that counts more units than the 32 checklist indexes of a mask: ",
+  )
+  assert list.any(objective_spawn.report(placed:), fn(line) {
+    string.starts_with(
+      line,
+      "checklist objectives: placed "
+        <> int.to_string(list.length(placed.checklist_rows))
+        <> " ",
+    )
+  })
+    as "the start log counts the checklist units"
+}

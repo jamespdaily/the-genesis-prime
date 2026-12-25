@@ -114,12 +114,20 @@ pub type Placed {
     unread_links: List(UnreadLink),
     stand_rows: List(Row),
     stand_skipped: List(Skipped),
+    checklist_rows: List(Row),
+    checklist_skipped: List(Skipped),
   )
 }
 
-/// Every row placed, whatever its kind: the kill rows, then the click rows, then the stands.
+/// Every row placed, whatever its kind: the kill rows, then the click rows, then the stands,
+/// then the checklist units.
 pub fn rows_of(placed: Placed) -> List(Row) {
-  list.flatten([placed.rows, placed.click_rows, placed.stand_rows])
+  list.flatten([
+    placed.rows,
+    placed.click_rows,
+    placed.stand_rows,
+    placed.checklist_rows,
+  ])
 }
 
 /// What the placement does for a collect objective (QuestObjective type 4) a creature row links
@@ -292,8 +300,10 @@ pub fn receiver_outcomes(
 /// What the placement does for a quest objective whose step a creature stands for: the first
 /// group that fits, in this order.
 pub type StepGroup {
-  /// A checklist objective (type 14, 18 or 10 with a group): the placement has no rule for it.
-  StepChecklist
+  /// A checklist objective counts more units than a mask has bits (`mask_bits`).
+  StepCountOverIndexes
+  /// A checklist objective's TargetGroup is no list of creatures, or the client's test group.
+  StepGroupNotRead
   /// The objective names no circle.
   StepWithoutCircle
   /// The objective's creature has no Creature2 row.
@@ -306,19 +316,20 @@ pub type StepGroup {
   StepInEmptyWorld
   /// The creature's unit type is one the server does not start.
   StepNotStarted
-  /// A stored row of its creature is in every circle's world: no stand is made.
+  /// A stored row of its creature is in every circle's world, or, for a checklist objective,
+  /// one of a creature of its group is in any world: no stand is made.
   StepServed
   /// A creature stands at its circle, or another circle of the creature that lies within one
   /// circle's radius of it.
   StepPlaced
-  /// A choice no terminal names whose circles are all in the training world: the placement
-  /// stands nothing there.
+  /// A choice no terminal names whose circles are all in the training world, or a checklist
+  /// objective of no quest: the placement stands nothing for it.
   StepNoRule
 }
 
 /// The outcome for one talk, use, choice or checklist objective.
 pub type StepOutcome {
-  StepOutcome(objective_id: Int, group: StepGroup)
+  StepOutcome(objective_id: Int, group: StepGroup, checklist: Bool)
 }
 
 /// The outcome of each talk, use, choice and checklist objective, in objective id order, given
@@ -364,7 +375,7 @@ pub fn step_outcomes(
       result.is_ok(objective_kind.used_checklist_group(kind))
       || result.is_ok(objective_kind.talked_checklist_group(kind))
     let group = case is_checklist, stood_of(objective:) {
-      True, _ -> Ok(StepChecklist)
+      True, _ -> Ok(StepNoRule)
       False, Error(Nil) -> Error(Nil)
       False, Ok(_) ->
         Ok(case quest_row.marker_ids(objective:), objective_skips {
@@ -382,7 +393,7 @@ pub fn step_outcomes(
         })
     }
     result.map(group, fn(group) {
-      StepOutcome(objective_id: objective.id, group:)
+      StepOutcome(objective_id: objective.id, group:, checklist: is_checklist)
     })
   })
   |> list.sort(fn(a, b) { int.compare(a.objective_id, b.objective_id) })
@@ -396,6 +407,8 @@ fn step_group_of(why why: Why) -> StepGroup {
     NoMarkerRow(..) -> StepCircleWithoutRow
     NoSpawnsInWorld(..) -> StepInEmptyWorld
     NotStarted(..) -> StepNotStarted
+    CountOverIndexes(..) -> StepCountOverIndexes
+    GroupNotCreatureList(..) | TestGroup(..) -> StepGroupNotRead
     TurretHasNoKind(..) ->
       panic as "a talk, use or choice pair is never left out as a turret"
   }
@@ -467,6 +480,12 @@ pub type Why {
   /// The unit type the creature's CreationTypeEnum pairs with is one the server does
   /// not start (`spawn.select`).
   NotStarted(creature_id: Int, unit_type: Int)
+  /// A checklist objective counts more units than a mask has bits.
+  CountOverIndexes(count: Int)
+  /// A checklist objective's TargetGroup is no list of creatures.
+  GroupNotCreatureList(group_id: Int)
+  /// A checklist objective's TargetGroup is the client's test group.
+  TestGroup(group_id: Int)
 }
 
 /// A marker of an objective: its row and the place its centre is.
@@ -614,6 +633,8 @@ pub fn place(
     unread_links:,
     stand_rows: list.flatten([stand_rows, receiver_rows, beyond_rows]),
     stand_skipped: list.flatten([talk_skipped, receiver_skipped, beyond_skipped]),
+    checklist_rows: [],
+    checklist_skipped: [],
   )
 }
 
@@ -2351,6 +2372,21 @@ fn describe(noun noun: String, skipped skipped: Skipped) -> String {
       <> ", which stands as unit type "
       <> int.to_string(unit_type)
       <> ", one the server does not start"
+    CountOverIndexes(count:) ->
+      objective
+      <> " counts "
+      <> int.to_string(count)
+      <> " units, more than the 32 checklist indexes of a mask"
+    GroupNotCreatureList(group_id:) ->
+      objective
+      <> "'s TargetGroup "
+      <> int.to_string(group_id)
+      <> " is no list of creatures"
+    TestGroup(group_id:) ->
+      objective
+      <> "'s TargetGroup "
+      <> int.to_string(group_id)
+      <> " is the client's group of test and placeholder creatures"
   }
 }
 

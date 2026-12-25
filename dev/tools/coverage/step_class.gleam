@@ -50,7 +50,8 @@ const placement_order = [
   objective_spawn.StepNamesNoCreature,
   objective_spawn.StepWithoutCircle,
   objective_spawn.StepNoRule,
-  objective_spawn.StepChecklist,
+  objective_spawn.StepCountOverIndexes,
+  objective_spawn.StepGroupNotRead,
 ]
 
 /// The groups that stand a creature or need none.
@@ -64,7 +65,8 @@ pub fn placement(
 ) -> Placement {
   let outcomes = objective_spawn.step_outcomes(tables:, stored:)
   let group_of =
-    list.map(outcomes, fn(outcome) { #(outcome.objective_id, outcome.group) })
+    list.filter(outcomes, fn(outcome) { !outcome.checklist })
+    |> list.map(fn(outcome) { #(outcome.objective_id, outcome.group) })
     |> dict.from_list
   let ids_where = fn(keep: fn(StepGroup) -> Bool) {
     list.filter(outcomes, fn(outcome) { keep(outcome.group) })
@@ -77,7 +79,6 @@ pub fn placement(
         list.filter_map(quest_row.objective_ids(quest:), fn(objective_id) {
           dict.get(group_of, objective_id)
         })
-        |> list.filter(fn(group) { group != objective_spawn.StepChecklist })
       {
         [] -> Error(Nil)
         groups -> Ok(groups)
@@ -118,9 +119,11 @@ pub fn group_label(group group: StepGroup) -> String {
       "the group has no row or lists no creature"
     objective_spawn.StepWithoutCircle -> "the objective names no circle"
     objective_spawn.StepNoRule ->
-      "a choice no terminal names, in the training world: the placement has no rule"
-    objective_spawn.StepChecklist ->
-      "a checklist step (types 14, 18 and 10): the placement has no rule"
+      "a choice no terminal names, in the training world, or a checklist of no quest: the placement has no rule"
+    objective_spawn.StepCountOverIndexes ->
+      "a checklist that counts more units than the 32 checklist indexes of a mask"
+    objective_spawn.StepGroupNotRead ->
+      "a checklist whose group is no list of creatures or is the client's test group"
   }
 }
 

@@ -51,8 +51,12 @@ import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/quest_log as quest_message
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/platform/socket/exchange.{AskStore} as _
@@ -62,14 +66,21 @@ import genesis_prime/platform/store/store.{
   type QuestRow, CharacterLoaded, ForMove, ForWorld, LoadCharacter, Move,
   PlaceSaved, SavePlace, World,
 }
+import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/unit/exchange.{type Request}
+import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/set
 import platform/store/account_store_support.{type Stored}
 import shared/creature/spawn_support
+import support/character_tables
+import support/collect_placement_support as collect
+import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/message_support
+import support/planted_table.{Integer}
 import support/quest_support
 import tools/owned_test
 
@@ -497,6 +508,7 @@ pub fn the_same_spawn_in_a_new_map_run_after_a_relog_counts_nothing_test() -> Ni
     as "spawn 40 under unit 7 of the new run counts nothing again"
   account_store_support.stop(stored.store)
 }
+
 // ---- a used crate counts once and is released ----
 //
 // Expected values: `QuestObjective.type.32.sources` (a use of Creature2 12919, the Exile
@@ -519,3 +531,145 @@ pub fn the_same_spawn_in_a_new_map_run_after_a_relog_counts_nothing_test() -> Ni
 // Quest 5362 "Missing in Action": objective 8074 (index 0, type 5, count 1, "Travel to ... last
 // known position", marker WorldLocation2 17073, radius 1 m) then 8075 (index 1, type 12, flags
 // 3). The completion is the server's choice (`QuestObjective.type.5`), told by 0x361 and 0x35c.
+
+/// The first unit the placement stands of the creature for the checklist objective, once the
+/// objective names the circle 51744 (World 3460), with the checklist index the load gives it.
+fn placed_checklist_unit(
+  objective objective: Int,
+  creature creature: Int,
+) -> #(Row, Int) {
+  use changed <- fixture_tables.changes(edits: [
+    #("QuestObjective", objective, [
+      #("worldLocationsIdIndicator00", Integer(51_744)),
+      #("worldLocationsIdIndicator01", Integer(0)),
+      #("worldLocationsIdIndicator02", Integer(0)),
+    ]),
+  ])
+  let tables = character_tables.content_over(tables: changed)
+  let units =
+    list.filter(
+      collect.placed_in(tables:, worlds: [3460]).checklist_rows,
+      fn(row: Row) { row.creature_id == creature },
+    )
+  let assert [first, ..] = units as "the placement stands the units"
+  let assert Ok(of) = creature2.get(tables, Creature2Id(creature))
+    as "the creature has a row"
+  let given =
+    checklist_index.assign(
+      tables:,
+      candidates: list.map(units, fn(row: Row) {
+        spawn.checklist_candidate(
+          spawn_id: row.id,
+          creature: of,
+          faction_id: row.faction_id,
+        )
+      }),
+    )
+  let assert Ok(index) = dict.get(given, first.id)
+    as "a unit of a checklist has an index"
+  #(first, index)
+}
+
+/// The connection of a player whose log holds this row, which sees the placed unit 2.7 east
+/// of the player as unit 40, with its creature, faction, display and checklist index.
+fn seeing_the_placed_unit(
+  quest quest: QuestRow,
+  unit placed: #(Row, Int),
+) -> game_connection.State {
+  let #(row, index) = placed
+  let #(state, _) = connection_support.entered_with_quests(quests: [quest])
+  let place =
+    connection_support.standing_at(
+      x: 29.128599166870117 +. 2.7,
+      y: -853.87158203125,
+      z: -560.18798828125,
+    )
+  connection_support.feed(
+    state:,
+    event: connection_support.sent_by_the_map(
+      ObjectsSeen(units: [
+        spawn_support.seen(
+          object: StaticObject(
+            ..spawn_support.holoring(number: unit, place:),
+            creature_id: Creature2Id(row.creature_id),
+            faction_id: row.faction_id,
+            base_faction_id: row.faction_id,
+            display_info_id: row.display_info_id,
+            checklist_index: index,
+          ),
+          unit_id: unit,
+        ),
+      ]),
+    ),
+  ).0
+}
+
+pub fn a_placed_units_click_counts_for_its_objective_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Type 14: QuestObjective 4478 (quest 3490, count 6), whose Creature2 11179 has no activate
+  // spell and is offered Interact through its quest link, so the click is 0xb3 (`opcode.0xb3`).
+  let #(_, index) as used = placed_checklist_unit(4478, 11_179)
+  let assert Ok(activate_body) =
+    client_activate_unit.encode(ClientActivateUnit(unit_id: unit))
+    as "the message fits"
+  let #(_, taken) =
+    connection_support.at(
+      state: seeing_the_placed_unit(
+        quest: quest_support.accepted(quest_id: 3490, progress: [0]),
+        unit: used,
+      ),
+      ms: 0,
+      event: OwnEvent(
+        step.Read(connection_support.world_message(
+          message_id: client_activate_unit.message_id,
+          body: activate_body,
+        )),
+      ),
+    )
+  assert progress_frames(steps: [taken])
+    == [
+      progress_frame(
+        quest: 3490,
+        index: 0,
+        progress: int.bitwise_shift_left(1, index),
+      ),
+    ]
+    as "opcode.0x361: the use of the placed unit sets its own bit"
+
+  // Type 18: QuestObjective 21319 (quest 10525, objective index 1, count 2), a talk to
+  // Creature2 73422 (`opcode.0x7ea`, kind 37).
+  let #(_, index) as talked = placed_checklist_unit(21_319, 73_422)
+  let assert Ok(talk_body) =
+    interaction_request.encode(InteractionRequest(unit_id: unit, kind: 37))
+    as "the message fits"
+  let #(_, taken) =
+    connection_support.at(
+      state: seeing_the_placed_unit(
+        quest: quest_support.active(
+          quest_id: 10_525,
+          state: 1,
+          placeholder: 0,
+          tracked: False,
+          done_mask: 0b1,
+          progress: [1, 0, 0, 0, 0, 0],
+        ),
+        unit: talked,
+      ),
+      ms: 0,
+      event: OwnEvent(
+        step.Read(connection_support.world_message(
+          message_id: interaction_request.message_id,
+          body: talk_body,
+        )),
+      ),
+    )
+  assert progress_frames(steps: [taken])
+    == [
+      progress_frame(
+        quest: 10_525,
+        index: 1,
+        progress: int.bitwise_shift_left(1, index),
+      ),
+    ]
+    as "opcode.0x361: the talk to the placed unit sets its own bit"
+}

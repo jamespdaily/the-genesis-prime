@@ -578,6 +578,8 @@ pub fn a_refused_placed_row_is_labelled_as_a_placement_not_a_spawn_test() -> Nil
         unread_links: [],
         stand_rows: [],
         stand_skipped: [],
+        checklist_rows: [],
+        checklist_skipped: [],
       ),
     )
   assert list.map(labelled, fn(refusal) { refusal.row })
@@ -2250,6 +2252,9 @@ fn reason_of(why: objective_spawn.Why) -> String {
     objective_spawn.NoSpawnsInWorld(..) -> "NoSpawnsInWorld"
     objective_spawn.TurretHasNoKind(..) -> "TurretHasNoKind"
     objective_spawn.NotStarted(..) -> "NotStarted"
+    objective_spawn.CountOverIndexes(..) -> "CountOverIndexes"
+    objective_spawn.GroupNotCreatureList(..) -> "GroupNotCreatureList"
+    objective_spawn.TestGroup(..) -> "TestGroup"
   }
 }
 
@@ -2935,6 +2940,8 @@ pub fn a_refused_click_row_is_labelled_as_a_click_placement_test() -> Nil {
         unread_links: [],
         stand_rows: [],
         stand_skipped: [],
+        checklist_rows: [],
+        checklist_skipped: [],
       ),
     )
   assert list.map(labelled, fn(refusal) { refusal.table })
@@ -2977,6 +2984,8 @@ pub fn the_report_counts_click_targets_test() -> Nil {
         unread_links: [],
         stand_rows: [],
         stand_skipped: [],
+        checklist_rows: [],
+        checklist_skipped: [],
       ),
     )
   let from_click =
