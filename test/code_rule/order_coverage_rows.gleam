@@ -823,9 +823,10 @@ pub fn family_rows() -> List(Row) {
       type_name: "Message",
       variants: [
         "SentByGroups", "SentByGroupPeer", "SentByGuilds", "SentByGuildPeer",
+        "SentByChannels",
       ],
       cover: Independent(
-        "what the groups service, the guilds service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
+        "what the groups service, the guilds service, the channels service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
       ),
     ),
     Row(
@@ -954,6 +955,7 @@ pub fn family_rows() -> List(Row) {
         "daily_login_timer",
         "group_retry_timer",
         "guild_retry_timer",
+        "channel_retry_timer",
         "who_resend_timer",
         "connection_world.deadline_due",
       ],
