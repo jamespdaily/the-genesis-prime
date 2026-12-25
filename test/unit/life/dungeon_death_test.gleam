@@ -17,8 +17,6 @@ import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/resurrection_window
-import genesis_prime/data/table/id.{WorldLocation2Id}
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
@@ -34,8 +32,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import root/unit_take_support
-import support/fixture_tables
 import support/place_support
+import support/quest_plan_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -45,17 +43,6 @@ const wake_here = 1
 const holocrypt = 2
 
 const exit_instance = 32
-
-/// The place of a WorldLocation2 row.
-fn location(id id: Int) -> Place {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(id),
-    )
-  let assert Ok(place) = start_place.of_row(row:)
-  place
-}
 
 /// A place far inside the dungeon.
 fn deep_inside() -> Place {
@@ -179,7 +166,7 @@ pub fn the_holocrypt_of_a_dungeon_goes_to_its_start_test() -> Nil {
   let #(after, outs) =
     chose(unit: dead_at(place: deep_inside()), choice: holocrypt)
   assert player_life.state(after.life) == player_life.Alive
-  assert moved_to(outs) == location(40_297)
+  assert moved_to(outs) == quest_plan_support.place_of(location_id: 40_297)
 }
 
 pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
@@ -200,6 +187,6 @@ pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
     as "one change of map"
   let assert character_message.Move(place:, health: None, ..) = move
     as "the join is at full health"
-  assert place == location(24_997)
+  assert place == quest_plan_support.place_of(location_id: 24_997)
   assert !list.any(outs, tells_life) as "the leave follows at once"
 }

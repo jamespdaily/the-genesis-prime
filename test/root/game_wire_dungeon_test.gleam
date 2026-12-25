@@ -29,8 +29,7 @@ import genesis_prime/data/message/instance_settings_show
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
-import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
-import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
@@ -50,6 +49,7 @@ import support/game_wire_support.{read_settled, send_play}
 import support/login_support
 import support/path_unlock_support
 import support/place_support
+import support/quest_plan_support
 import tools/owned_test
 
 const folder = "test/fixture/world_data_dungeon"
@@ -343,12 +343,7 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
   game_client.choose_resurrection(game:, unit_id:, choice: 32)
   let #(outside, _) = changed_to(world_id: 22, time:, game:, have:)
   let own = game_client.unit_create_player_in(frames: outside)
-  let assert Ok(row) =
-    world_location2.get(
-      tables: character_tables.shared(),
-      id: WorldLocation2Id(24_997),
-    )
-  let assert Ok(return_place) = start_place.of_row(row:)
+  let return_place = quest_plan_support.place_of(location_id: 24_997)
   assert game_wire_support.is_near(
     left: game_client.placed_by_tail(tail: own.tail),
     right: #(
