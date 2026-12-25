@@ -403,7 +403,7 @@ pub fn made(
   places places: discovery.Places,
 ) -> Made {
   let holding =
-    variants(tables:, base:)
+    craft.variants(tables:, base:)
     |> list.filter(fn(variant) {
       let #(x, y) = discovery.floats(places:, schematic: variant)
       grid_point.distance(from: marker, to: grid_point.new(x:, y:))
@@ -430,17 +430,6 @@ pub fn made(
   |> list.find(fn(variant) { discovery.is_hidden(variant:) })
   |> result.map(fn(variant) { Made(schematic: variant, found: True) })
   |> result.unwrap(Made(schematic: base, found: False))
-}
-
-/// The variants of a base recipe.
-fn variants(
-  tables tables: table_store.Tables,
-  base base: TradeskillSchematic2,
-) -> List(TradeskillSchematic2) {
-  tradeskill_schematic2.all(tables)
-  |> list.filter(fn(variant) {
-    variant.tradeskill_schematic2_id_parent == base.id
-  })
 }
 
 /// What the finish of the craft gives at the station its cast began at, or why the craft stays.
@@ -471,7 +460,7 @@ pub fn finish(
   let Made(schematic: variant, found:) =
     made(tables:, base:, marker: held.marker, known:, places:)
   let hidden =
-    variants(tables:, base:)
+    craft.variants(tables:, base:)
     |> list.filter(fn(row) { discovery.is_hidden(variant: row) })
   use award <- result.try(
     craft.award_of(tables:, schematic: base) |> result.map_error(Shared),

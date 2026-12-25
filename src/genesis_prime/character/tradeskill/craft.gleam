@@ -222,10 +222,8 @@ pub fn most_at_once(
   knows knows: fn(Int) -> Bool,
 ) -> Int {
   let every_variant_known = fn() {
-    tradeskill_schematic2.all(tables)
-    |> list.all(fn(row) {
-      row.tradeskill_schematic2_id_parent != schematic.id || knows(row.id)
-    })
+    variants(tables:, base: schematic)
+    |> list.all(fn(variant) { knows(variant.id) })
   }
   case
     craft_spell.has_coordinates(tables:, schematic:) && every_variant_known()
@@ -233,6 +231,17 @@ pub fn most_at_once(
     True -> craft_spell.most_crafts(tables:)
     False -> 1
   }
+}
+
+/// The variants of a base recipe.
+pub fn variants(
+  tables tables: table_store.Tables,
+  base base: TradeskillSchematic2,
+) -> List(TradeskillSchematic2) {
+  tradeskill_schematic2.all(tables)
+  |> list.filter(fn(variant) {
+    variant.tradeskill_schematic2_id_parent == base.id
+  })
 }
 
 /// Whether the window held is the station's and the station still stands
