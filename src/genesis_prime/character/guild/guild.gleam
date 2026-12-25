@@ -744,9 +744,9 @@ fn noticed(
   guild: GuildId,
   effects: List(Effect),
 ) -> #(State, List(Effect)) {
-  case state.settled, state.guild {
-    True, Some(shown) if shown.guild_id == guild -> #(state, effects)
-    _, _ -> #(state, [])
+  case held(state, number(guild)) {
+    Ok(_) -> #(state, effects)
+    Error(Nil) -> #(state, [])
   }
 }
 

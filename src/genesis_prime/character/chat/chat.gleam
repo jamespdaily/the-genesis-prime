@@ -1044,16 +1044,14 @@ fn is_held(
 ) -> Bool {
   case
     chat_channel.joined_by_the_server(row.flags),
-    chat_channel.made_by_the_client(row.flags),
-    channel_type
+    chat_channel.made_by_the_client(row.flags)
   {
-    True, _, _ -> holds_joined(chat:, channel_type:, channel_id:)
-    False, True, _ -> channel_id == 0
+    True, _ -> holds_joined(chat:, channel_type:, channel_id:)
+    False, True -> channel_id == 0
     // The client makes these under the guild's id, which the guild feature checks.
-    False, False, chat_channel.Guild
-    | False, False, chat_channel.GuildOfficer
-    -> True
-    False, False, _ -> False
+    False, False ->
+      channel_type == chat_channel.Guild
+      || channel_type == chat_channel.GuildOfficer
   }
 }
 

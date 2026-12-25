@@ -10,7 +10,6 @@
 import bots/bot_frames
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{type Out, type Rules}
-import genesis_prime/character/chat/chat
 import genesis_prime/character/guild/guild
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
@@ -98,9 +97,10 @@ fn shown(outs: List(Out)) -> List(#(Int, Int, String)) {
 
 /// What the outs tell of lines, and to whom.
 fn told(outs: List(Out)) -> List(#(step.Address, ChannelType, Int)) {
-  list.filter_map(driver.seen(outs).chatted, fn(effect) {
-    case effect {
-      chat.Tell(to:, tell: chat_tell.GuildLine(line:, speaker:)) -> {
+  chat_support.tells_of(driver.seen(outs).chatted)
+  |> list.filter_map(fn(told) {
+    case told {
+      #(to, chat_tell.GuildLine(line:, speaker:)) -> {
         assert speaker.character_id == 42 as "the line names its speaker"
         Ok(#(to, line.channel_type, line.channel_id))
       }
@@ -123,9 +123,7 @@ fn refusals(outs: List(Out)) -> List(#(Int, Int, ChatChannelResult)) {
 
 /// Whether the outs tell the speaker its line was taken (0x1c2).
 fn accepted(outs: List(Out)) -> Bool {
-  list.any(driver.link_frames(outs:), fn(frame) {
-    frame.message_id == chat_line_accepted.message_id
-  })
+  list.contains(driver.seen(outs).frames, chat_line_accepted.message_id)
 }
 
 const everything = 0x1800

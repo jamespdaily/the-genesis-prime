@@ -111,8 +111,9 @@ pub type Command {
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
   Roster(guild: GuildId, sent_ms: Int)
-  /// A change of a guild: an invite accepted, or an operation of 0x4B1. `guild_name` is the name the result shows; `account_id` and `session_epoch` are the
-  /// login the store holds the write to.
+  /// A change of a guild: an invite accepted, or an operation of 0x4B1. `guild_name` is the
+  /// name the result shows; `account_id` and `session_epoch` are the login the store holds the
+  /// write to.
   Change(
     change: store.GuildChange,
     guild_name: String,
@@ -712,11 +713,24 @@ fn change_answered(
         store.RanksChanged(ranks:) ->
           ranks_changed(state, change, name, ranks)
           |> ending(actor, change.guild, name, None)
-        store.MembersChanged(members:) ->
-          members_changed(state, change, members, step.unix_milliseconds(now:))
+        store.MembersChanged(named:, others:) -> {
+          let now_ms = step.unix_milliseconds(now:)
+          members_changed(state, change, named, others, now_ms)
           |> ending(actor, change.guild, name, None)
-        store.TextWritten ->
-          text_written(state, change)
+        }
+        store.MessageWritten(text:) ->
+          text_written(
+            state,
+            change.guild,
+            MessageChanged(guild: change.guild, text:),
+          )
+          |> ending(actor, change.guild, name, None)
+        store.InfoWritten(text:) ->
+          text_written(
+            state,
+            change.guild,
+            InfoChanged(guild: change.guild, text:),
+          )
           |> ending(actor, change.guild, name, None)
       })
     step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
@@ -969,15 +983,17 @@ fn ranks_changed(
   #(state, to_each(state, online_members(state, guild), deliveries))
 }
 
-/// Holds the changed records, and tells the members online each of them and then what was done
-/// to the one the change names, the first.
+/// Holds the changed records, and tells the members online each of them, the one the change
+/// names first, and then what was done to that one.
 fn members_changed(
   state: State,
   change: store.GuildChange,
-  rows: List(GuildMemberRow),
+  named: GuildMemberRow,
+  others: List(GuildMemberRow),
   now_ms: Int,
 ) -> Done {
   let guild = change.guild
+  let rows = [named, ..others]
   let state =
     list.fold(rows, state, fn(state, row) {
       case known_member(state, row.character_id, guild) {
@@ -992,32 +1008,16 @@ fn members_changed(
       let member = recorded(state, row, now_ms)
       member_changed(state, guild, member, online_count:)
     })
-  let notices = case announced(change), rows {
-    Some(#(result, _)), [named, ..] -> [notice(guild, result, named)]
-    Some(_), [] | None, _ -> []
+  let notices = case announced(change) {
+    Some(#(result, _)) -> [notice(guild, result, named)]
+    None -> []
   }
   #(state, to_each(state, members, list.append(records, notices)))
 }
 
-/// The members online are sent the text the change wrote.
-fn text_written(state: State, change: store.GuildChange) -> Done {
-  let deliveries = case change {
-    store.SetMessageOfTheDay(guild:, text:) -> [MessageChanged(guild:, text:)]
-    store.SetInfo(guild:, text:) -> [InfoChanged(guild:, text:)]
-    store.Join(..)
-    | store.Leave(..)
-    | store.Kick(..)
-    | store.Disband(..)
-    | store.AddRank(..)
-    | store.RemoveRank(..)
-    | store.ModifyRank(..)
-    | store.RenameRank(..)
-    | store.Promote(..)
-    | store.Demote(..)
-    | store.MakeLeader(..)
-    | store.SetNote(..) -> []
-  }
-  #(state, to_each(state, online_members(state, change.guild), deliveries))
+/// The members online are sent the text a change wrote.
+fn text_written(state: State, guild: GuildId, delivery: Delivery) -> Done {
+  #(state, to_each(state, online_members(state, guild), [delivery]))
 }
 
 /// A result about the guild itself.

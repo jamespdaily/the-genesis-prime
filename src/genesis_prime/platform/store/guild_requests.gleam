@@ -273,7 +273,7 @@ fn changed(
   case guild_change.decide(facts:, change:) {
     Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
     Ok(write) ->
-      result.map(written(connection, actor, change, write), store.GuildChanged)
+      result.map(written(connection, actor, write), store.GuildChanged)
   }
 }
 
@@ -319,7 +319,6 @@ fn member_named(
 fn written(
   connection: pog.Connection,
   actor: Int,
-  change: store.GuildChange,
   write: guild_change.Write,
 ) -> Result(store.GuildChangeDone, pog.QueryError) {
   case write {
@@ -332,15 +331,14 @@ fn written(
       ))
       result.map(standing_of(connection, actor), store.MemberJoined)
     }
-    guild_change.Remove(guild: store.GuildId(guild_id), member:) -> {
+    guild_change.Remove(guild: store.GuildId(guild_id), member:, kicked:) -> {
       let member = store.character_id_number(member)
       use before <- result.try(standing_of(connection, member))
       use _ <- result.map(sql.delete_guild_member(connection, guild_id, member))
       let member_count = before.member_count - 1
-      // A leave and a kick are the changes that remove a member.
-      case change == store.Leave(change.guild) {
-        True -> store.MemberLeft(before.member, member_count:)
-        False -> store.MemberKicked(before.member, member_count:)
+      case kicked {
+        True -> store.MemberKicked(before.member, member_count:)
+        False -> store.MemberLeft(before.member, member_count:)
       }
     }
     guild_change.Delete(guild: store.GuildId(guild_id)) -> {
@@ -389,7 +387,7 @@ fn written(
         member,
         rank_index,
       ))
-      members_changed(connection, [member])
+      members_changed(connection, named: member, others: [])
     }
     guild_change.PassLead(guild: store.GuildId(guild_id), member:, former:) -> {
       let member = store.character_id_number(member)
@@ -400,15 +398,15 @@ fn written(
         connection,
         guild_id,
         former,
-        1,
+        guild_change.second_rank,
       ))
       use _ <- result.try(sql.set_guild_member_rank(
         connection,
         guild_id,
         member,
-        0,
+        guild_change.leader_rank,
       ))
-      members_changed(connection, [member, former])
+      members_changed(connection, named: member, others: [former])
     }
     guild_change.SetMessage(guild: store.GuildId(guild_id), text:) -> {
       use _ <- result.map(sql.update_guild_message_of_the_day(
@@ -416,7 +414,7 @@ fn written(
         guild_id,
         text,
       ))
-      store.TextWritten
+      store.MessageWritten(text:)
     }
     guild_change.SetInfoText(guild: store.GuildId(guild_id), text:) -> {
       use _ <- result.map(sql.update_guild_info_message(
@@ -424,7 +422,7 @@ fn written(
         guild_id,
         text,
       ))
-      store.TextWritten
+      store.InfoWritten(text:)
     }
     guild_change.SetMemberNote(guild: store.GuildId(guild_id), member:, note:) -> {
       let member = store.character_id_number(member)
@@ -434,7 +432,7 @@ fn written(
         member,
         note,
       ))
-      members_changed(connection, [member])
+      members_changed(connection, named: member, others: [])
     }
   }
 }
@@ -448,15 +446,20 @@ fn ranks_changed(
   store.RanksChanged(list.map(ranks.rows, rank_of))
 }
 
-/// The records of the members as the change left them, in the order given.
+/// The records of the members as the change left them.
 fn members_changed(
   connection: pog.Connection,
-  characters: List(Int),
+  named named: Int,
+  others others: List(Int),
 ) -> Result(store.GuildChangeDone, pog.QueryError) {
-  use standings <- result.map(
-    list.try_map(characters, standing_of(connection, _)),
-  )
-  store.MembersChanged(list.map(standings, fn(standing) { standing.member }))
+  let record = fn(character) {
+    result.map(standing_of(connection, character), fn(standing) {
+      standing.member
+    })
+  }
+  use named <- result.try(record(named))
+  use others <- result.map(list.try_map(others, record))
+  store.MembersChanged(named:, others:)
 }
 
 /// The standing of a character that is in a guild.

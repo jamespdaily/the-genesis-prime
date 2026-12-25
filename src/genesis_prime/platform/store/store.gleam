@@ -763,11 +763,13 @@ pub type GuildChangeDone {
   Disbanded
   /// The guild's ranks after the change.
   RanksChanged(ranks: List(GuildRank))
-  /// The records of the members a promote, a demote, a new leader or a note changed, the one
-  /// the change names first.
-  MembersChanged(members: List(GuildMemberRow))
-  /// The message of the day or the info text is the change's.
-  TextWritten
+  /// The records of the members a promote, a demote, a new leader or a note changed: the one
+  /// the change names, and the leader who passed the lead.
+  MembersChanged(named: GuildMemberRow, others: List(GuildMemberRow))
+  /// The guild's message of the day is now `text`.
+  MessageWritten(text: String)
+  /// The guild's information is now `text`.
+  InfoWritten(text: String)
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.

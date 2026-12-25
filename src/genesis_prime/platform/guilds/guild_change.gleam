@@ -25,10 +25,10 @@ pub const member_cap = 500
 pub const joining_rank = 9
 
 /// The rank of the guild's one leader.
-const leader_rank = 0
+pub const leader_rank = 0
 
 /// The rank the leader who passes the lead takes.
-const second_rank = 1
+pub const second_rank = 1
 
 /// The last of a guild's ten rank slots. The first, the second and the last are never deleted.
 const last_rank_slot = 9
@@ -54,8 +54,9 @@ const council_chat_bit = 0x1000
 
 const message_of_the_day_bit = 0x8000000
 
-/// Every bit of a guild's permission rows: the others are a community's, or no row's.
-const guild_bits = 0x28003ffc
+/// Every bit of a guild's permission rows (`permission.bits`): the others are a community's,
+/// or no row's.
+pub const guild_bits = 0x28003ffc
 
 /// The bit of a wire permission word that marks its rank valid; the store keeps the rest.
 const valid_bit = 0x1
@@ -78,7 +79,7 @@ pub type Facts {
     /// The members of the guild the change names, 0 for a guild that is gone.
     member_count: Int,
     /// The other character the change turns on: a join's inviter, in whatever guild, or the
-    /// member of the named guild that a kick names.
+    /// member of the named guild that the change names.
     other: Option(Membership),
     /// The named guild's ranks.
     ranks: List(store.GuildRank),
@@ -90,7 +91,8 @@ pub type Facts {
 /// What an allowed change writes.
 pub type Write {
   Insert(guild: GuildId, rank_index: Int)
-  Remove(guild: GuildId, member: CharacterId)
+  /// The member goes: kicked, or else leaving of its own accord.
+  Remove(guild: GuildId, member: CharacterId, kicked: Bool)
   Delete(guild: GuildId)
   InsertRank(guild: GuildId, rank: store.GuildRank)
   /// The rank of `rank`'s slot takes its name and its rights.
@@ -138,7 +140,7 @@ pub fn decide(
         actor.rank_index == leader_rank,
         Error(guild_result.GuildmasterCannotLeaveGuild),
       )
-      Ok(Remove(guild:, member: actor.character))
+      Ok(Remove(guild:, member: actor.character, kicked: False))
     }
     store.Kick(guild:, ..) -> {
       use actor <- result.try(own(facts, guild))
@@ -148,7 +150,7 @@ pub fn decide(
         target.rank_index <= actor.rank_index,
         Error(guild_result.CannotKickHigherOrEqualRankedMember),
       )
-      Ok(Remove(guild:, member: target.character))
+      Ok(Remove(guild:, member: target.character, kicked: True))
     }
     store.Disband(guild:) -> {
       use actor <- result.try(own(facts, guild))
@@ -371,8 +373,9 @@ fn rank_name(
   then()
 }
 
-/// Refuses a text past the `most` units of its rule: 14 for the message of the day, 17 for the
-/// guild's information and 15 for a member's note.
+/// Refuses a text its client text rule refuses: rule 14 for the message of the day, 17 for the
+/// guild's information and 15 for a member's note, each with its own `most` units
+/// (`0x1403e0b60`).
 fn text_of(
   text: String,
   most: Int,

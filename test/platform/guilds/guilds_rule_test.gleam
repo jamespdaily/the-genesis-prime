@@ -1305,10 +1305,11 @@ pub fn guild_rule_rank_move_sends_the_record_to_the_moved_member_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, change, members, records, notice) = row
+    let assert [named, ..others] = members
     let done =
       asks(state:, number: 1, change:, sent_ms: 10, ms: 10)
       |> store_answers(
-        answer: store.GuildChanged(store.MembersChanged(members)),
+        answer: store.GuildChanged(store.MembersChanged(named:, others:)),
       )
     let told = list.append(records, [notice])
     assert both_read(done)
@@ -1327,7 +1328,7 @@ pub fn guild_rule_rank_move_sends_the_record_to_the_moved_member_test() -> Nil {
     )
     |> store_answers(
       answer: store.GuildChanged(
-        store.MembersChanged([support.member(2, rank: 1)]),
+        store.MembersChanged(support.member(2, rank: 1), []),
       ),
     )
   let left =
@@ -1353,7 +1354,7 @@ pub fn guild_rule_rank_move_sends_the_record_to_the_moved_member_test() -> Nil {
     )
     |> store_answers(
       answer: store.GuildChanged(
-        store.MembersChanged([support.member(4, rank: 5)]),
+        store.MembersChanged(support.member(4, rank: 5), []),
       ),
     )
   let assert [MemberChanged(member:, ..), _] = support.sent_to(done, number: 2)
@@ -1374,8 +1375,10 @@ pub fn guild_rule_two_changes_reach_members_in_commit_order_test() -> Nil {
     store.SetMessageOfTheDay(guild: GuildId(guild), text:)
   }
   let told_message = fn(text) { MessageChanged(guild: GuildId(guild), text:) }
-  let #(state, first) = change(state, 1, message("first"), store.TextWritten)
-  let #(state, second) = change(state, 2, message("second"), store.TextWritten)
+  let #(state, first) =
+    change(state, 1, message("first"), store.MessageWritten("first"))
+  let #(state, second) =
+    change(state, 2, message("second"), store.MessageWritten("second"))
   // The client keeps the last one it reads (0x14057d9f0).
   assert first
     == [
@@ -1392,7 +1395,7 @@ pub fn guild_rule_two_changes_reach_members_in_commit_order_test() -> Nil {
       state,
       1,
       store.SetInfo(guild: GuildId(guild), text: "Be kind."),
-      store.TextWritten,
+      store.InfoWritten("Be kind."),
     )
   let told_info = InfoChanged(guild: GuildId(guild), text: "Be kind.")
   assert info == [[told_info, change_done("Guild7", None)], [told_info]]
