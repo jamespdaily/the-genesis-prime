@@ -12,6 +12,7 @@
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
+//// unit ─ MemberReport(from, values) ─▶ character ─ Report ─▶ groups service
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character

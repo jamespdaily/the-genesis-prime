@@ -703,13 +703,6 @@ pub fn the_group_of_a_unit_round_trips_test() -> Nil {
   )
 }
 
-/// The bits of a half float that holds `value` exactly, as the vector's records give them.
-fn half(value: Int) -> Int {
-  let assert <<bits:size(16)>> = <<int.to_float(value):float-size(16)>>
-    as "a small integer is a half float"
-  bits
-}
-
 fn position(x: Float, y: Float, z: Float) -> group_position.GroupPosition {
   GroupPosition(
     x: float32.to_bits(x),
@@ -752,18 +745,18 @@ pub fn the_member_values_and_places_round_trip_test() -> Nil {
       stat_3: GroupStat(value_16: 102, value_8: 3),
       stat_4: GroupStat(value_16: 103, value_8: 4),
       stat_5: GroupStat(value_16: 104, value_8: 5),
-      health: half(1000),
-      max_health: half(1200),
-      shield: half(300),
-      max_shield: half(400),
-      interrupt_armor: half(2),
-      max_interrupt_armor: half(3),
-      absorption: half(50),
-      max_absorption: half(60),
-      mana: half(500),
-      max_mana: half(1000),
-      healing_absorb: half(7),
-      max_healing_absorb: half(8),
+      health: message_support.half(1000),
+      max_health: message_support.half(1200),
+      shield: message_support.half(300),
+      max_shield: message_support.half(400),
+      interrupt_armor: message_support.half(2),
+      max_interrupt_armor: message_support.half(3),
+      absorption: message_support.half(50),
+      max_absorption: message_support.half(60),
+      mana: message_support.half(500),
+      max_mana: message_support.half(1000),
+      healing_absorb: message_support.half(7),
+      max_healing_absorb: message_support.half(8),
       phases_in: 3,
       phases_seen: 5,
       path: 2,
@@ -781,7 +774,7 @@ pub fn the_member_values_and_places_round_trip_test() -> Nil {
     decode: group_member_positions.decode,
   )
   // The half floats of the vector read back as their numbers.
-  assert half_float.client_value(half(1200)) == Ok(1200.0)
+  assert half_float.client_value(message_support.half(1200)) == Ok(1200.0)
 }
 
 pub fn a_place_message_names_zones_before_flags_test() -> Nil {

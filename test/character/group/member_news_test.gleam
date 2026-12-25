@@ -46,6 +46,7 @@ import gleam/option.{type Option, None, Some}
 import qcheck
 import support/connection_rule_support as support
 import support/groups_rule_support as groups
+import support/message_support
 import tools/owned_test
 
 /// The group the single connection's tests show.
@@ -151,13 +152,6 @@ fn news(numbers: List(#(Int, Int, Bool))) -> Delivery {
   )
 }
 
-/// The bits of a half float that holds the whole number `value` exactly.
-fn half(value: Int) -> Int {
-  let assert <<bits:size(16)>> = <<int.to_float(value):float-size(16)>>
-    as "a small whole number is a half float"
-  bits
-}
-
 pub fn member_news_is_one_value_message_a_member_and_one_place_message_a_world_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(_, effects) =
@@ -185,16 +179,16 @@ pub fn member_news_is_one_value_message_a_member_and_one_place_message_a_world_t
       stat_3: stat,
       stat_4: stat,
       stat_5: stat,
-      health: half(902),
-      max_health: half(1000),
-      shield: half(300),
-      max_shield: half(400),
-      interrupt_armor: half(2),
-      max_interrupt_armor: half(3),
-      absorption: half(50),
-      max_absorption: half(60),
-      mana: half(250),
-      max_mana: half(500),
+      health: message_support.half(902),
+      max_health: message_support.half(1000),
+      shield: message_support.half(300),
+      max_shield: message_support.half(400),
+      interrupt_armor: message_support.half(2),
+      max_interrupt_armor: message_support.half(3),
+      absorption: message_support.half(50),
+      max_absorption: message_support.half(60),
+      mana: message_support.half(250),
+      max_mana: message_support.half(500),
       healing_absorb: 0,
       max_healing_absorb: 0,
       phases_in: 1,
@@ -866,12 +860,8 @@ pub fn no_client_frame_names_a_character_outside_its_group_test() -> Nil {
       ),
       length_from: qcheck.bounded_int(from: 0, to: 80),
     )
-  qcheck.run(
-    qcheck.default_config() |> qcheck.with_test_count(1000),
-    events,
-    fn(drawn) {
-      let _end = drawn |> list.fold(started(), took) |> delivered_all
-      Nil
-    },
-  )
+  qcheck.given(events, fn(drawn) {
+    let _end = drawn |> list.fold(started(), took) |> delivered_all
+    Nil
+  })
 }

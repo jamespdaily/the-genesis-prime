@@ -96,8 +96,9 @@ pub fn take(
 /// What the unit does after each input it has taken and has not stopped on, in this order: the
 /// casts whose persistence stopped holding end (`casting.persisted`), the sprint rule is told of
 /// a combat cast that ended with them (`sprint_step.settled`), each creature is told what the
-/// casts now hold on it (`casting.creatures_settled`, with the cast state it compared kept), and
-/// the sight is rechecked (`visibility_check.checked`). The host's `input_settled` runs the same
+/// casts now hold on it (`casting.creatures_settled`, with the cast state it compared kept),
+/// the sight is rechecked (`visibility_check.checked`), and the values a group is due go to the
+/// character (`report.to_group`). The host's `input_settled` runs the same
 /// leaves until the unit is a process; its own function and the unit's own are one.
 pub fn settled(
   state state: unit_state.State,
@@ -115,8 +116,7 @@ pub fn settled(
       entered: unit_state.State(..sprinted, cast: compared),
       unit_settings:,
     )
-  let #(reported, grouped) =
-    connection_report.to_group(entered: checked, now:)
+  let #(reported, grouped) = connection_report.to_group(entered: checked, now:)
   #(reported, list.flatten([persisted_outs, sprint_outs, told, sight, grouped]))
 }
 

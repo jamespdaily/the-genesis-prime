@@ -347,10 +347,7 @@ fn now_ms() -> Int {
 
 /// The whole numbers from `from` to `to`, both in.
 fn count(from from: Int, to to: Int) -> List(Int) {
-  case from > to {
-    True -> []
-    False -> [from, ..count(from: from + 1, to:)]
-  }
+  int.range(from: to, to: from - 1, with: [], run: list.prepend)
 }
 
 fn values(health health: Int) -> groups_rule.MemberValues {

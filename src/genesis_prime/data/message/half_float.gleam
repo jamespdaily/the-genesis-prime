@@ -81,26 +81,19 @@ pub fn to_bits(value value: Float) -> Result(Int, Nil) {
   Ok(bits)
 }
 
-/// The 16 bits the client's converter reads as the number nearest `value`,
-/// the inverse of `client_value` (0x1401c9770). A number beyond the largest it
-/// reads, 131008.0, takes that one's bits.
+/// The 16 bits the client's converter reads as the number nearest `value`, the inverse of
+/// `client_value` (0x1401c9770). A number beyond the largest it reads, 131008.0, takes that
+/// one's bits.
 pub fn client_bits(value value: Float) -> Int {
-  use <- bool.lazy_guard(when: value <. 0.0, return: fn() {
-    int.bitwise_or(client_bits(value: float.negate(value)), 0x8000)
-  })
-  use <- bool.guard(when: value >=. 131_008.0, return: 0x7FFF)
-  let exponent = exponent_holding(value:, from: 1)
-  let steps = float.round(value /. power_of_two(exponent - 25))
-  // Below exponent 1 the steps are the subnormal fraction; above it the
-  // leading 1024 of the steps carries the last 1 of the exponent, and a round
-  // up to 2048 carries into the next.
-  int.min({ exponent - 1 } * 1024 + steps, 0x7FFF)
-}
-
-/// The smallest exponent from `from` whose numbers reach above `value`.
-fn exponent_holding(value value: Float, from exponent: Int) -> Int {
-  case value <. power_of_two(exponent - 14) {
-    True -> exponent
-    False -> exponent_holding(value:, from: exponent + 1)
+  case to_bits(value:) {
+    Ok(bits) -> bits
+    // Above `to_bits`' range the client reads exponent 31 as one more doubling: the bits of
+    // half the number, one exponent up.
+    Error(Nil) -> {
+      let held = float.clamp(value, min: -131_008.0, max: 131_008.0)
+      let assert Ok(halved) = to_bits(value: held /. 2.0)
+        as "half of the client's largest number fits a half float"
+      halved + 0x400
+    }
   }
 }
