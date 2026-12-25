@@ -104,7 +104,7 @@ const result_invalid_password_text = 18
 const result_too_many = 23
 
 /// The reason of a left message the client reads as neither kicked nor banned.
-const left_plainly = 0
+pub const left_plainly = 0
 
 /// The action of a chat action message that the client reads as a passed ownership
 /// (`lua.ChatSystemLib.ChatChannelAction`, PassOwner).
@@ -281,11 +281,7 @@ fn settle_join(answer answer: ChatAnswer, typed typed: String) -> Settled {
       told(Joined(
         channel_id: membership.channel_id,
         name: membership.name,
-        flags: flag_word(
-          owner: membership.is_owner,
-          moderator: membership.is_moderator,
-          muted: membership.is_muted,
-        ),
+        flags: membership_flags(membership),
         number: membership.number,
       ))
     store.ChatRefused(refusal:) ->
@@ -343,14 +339,7 @@ fn settle_leave(
         Ok(connection) -> [
           Tell(
             ToConnection(connection:),
-            Flag(
-              channel_id:,
-              flags: flag_word(
-                owner: owner.is_owner,
-                moderator: owner.is_moderator,
-                muted: owner.is_muted,
-              ),
-            ),
+            Flag(channel_id:, flags: member_flags(owner)),
           ),
         ]
         Error(Nil) -> []
@@ -396,14 +385,7 @@ fn settle_list(
             members: members
               |> list.reverse
               |> list.map(fn(member) {
-                Listed(
-                  name: member.name,
-                  flags: flag_word(
-                    owner: member.is_owner,
-                    moderator: member.is_moderator,
-                    muted: member.is_muted,
-                  ),
-                )
+                Listed(name: member.name, flags: member_flags(member))
               }),
             trailing_bit:,
           ))
@@ -433,6 +415,24 @@ pub fn flag_word(
 fn bit(set set: Bool, value value: Int) -> Int {
   use <- bool.guard(when: !set, return: 0)
   value
+}
+
+/// The flag word of a character's place in a channel.
+pub fn membership_flags(membership membership: store.ChatMembership) -> Int {
+  flag_word(
+    owner: membership.is_owner,
+    moderator: membership.is_moderator,
+    muted: membership.is_muted,
+  )
+}
+
+/// The flag word of a member of a channel's list.
+pub fn member_flags(member member: store.ChatMember) -> Int {
+  flag_word(
+    owner: member.is_owner,
+    moderator: member.is_moderator,
+    muted: member.is_muted,
+  )
 }
 
 pub fn gaps() -> List(gap.Entry) {

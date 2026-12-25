@@ -64,9 +64,6 @@ const lines_a_second = 1
 /// The bits of a channel's flag word that stop a send (`opcode.0x1b7`).
 const flags_muted = 12
 
-/// The reason of a left message the client reads as neither kicked nor banned.
-const left_plainly = 0
-
 /// The watch on the channels service: none before the character entered the world, open
 /// (`again` when it was opened after one ended and nothing has come through it since), or lost
 /// while the retry timer runs.
@@ -487,7 +484,10 @@ fn listed(state: State, channels: List(Channel)) -> #(State, List(Effect)) {
     list.flat_map(gone, fn(channel) {
       [
         Shell(LeaveGroup(channel.channel_id)),
-        ..written(state, left_frame(channel.channel_id, left_plainly))
+        ..written(
+          state,
+          left_frame(channel.channel_id, channel_rule.left_plainly),
+        )
       ]
     })
   let undecided = state.undecided

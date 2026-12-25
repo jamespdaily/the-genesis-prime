@@ -271,26 +271,26 @@ fn told(
 ) -> Stepped {
   case command {
     Enter(name:) -> enter(state:, entry:, name:)
-    Absent | Request(..) ->
-      case present(state, entry) {
-        Error(Nil) -> dropped(state)
-        Ok(presence) ->
-          case command {
-            Absent ->
-              done(forgotten(state, entry.character), [Unwatch(presence.watch)])
-            Request(number:, request:, sent_ms:) ->
-              requested(
-                state:,
-                entry:,
-                presence:,
-                number:,
-                request:,
-                sent_ms:,
-                now:,
-              )
-            Enter(..) -> panic as "an entry is taken on its own"
-          }
-      }
+    Absent -> {
+      use presence <- of_present(state, entry)
+      done(forgotten(state, entry.character), [Unwatch(presence.watch)])
+    }
+    Request(number:, request:, sent_ms:) -> {
+      use presence <- of_present(state, entry)
+      requested(state:, entry:, presence:, number:, request:, sent_ms:, now:)
+    }
+  }
+}
+
+/// `then` on the presence of exactly this entry; a message of any other is dropped.
+fn of_present(
+  state: State,
+  entry: Entry,
+  then: fn(Presence) -> Stepped,
+) -> Stepped {
+  case present(state, entry) {
+    Ok(presence) -> then(presence)
+    Error(Nil) -> dropped(state)
   }
 }
 
@@ -345,16 +345,17 @@ fn enter(state state: State, entry entry: Entry, name name: String) -> Stepped {
     False -> {
       let #(state, watch, effects) = case held {
         Ok(held) if held.connection == connection -> #(state, held.watch, [])
-        Ok(held) -> {
-          let #(state, watch) = watching(state)
+        Ok(_) | Error(Nil) -> {
+          let #(state, number) = numbered(state)
+          let watch = WatchId(number)
+          let earlier = case held {
+            Ok(held) -> [Unwatch(held.watch)]
+            Error(Nil) -> []
+          }
           #(state, watch, [
             Watch(watch:, target: Connection(connection)),
-            Unwatch(held.watch),
+            ..earlier
           ])
-        }
-        Error(Nil) -> {
-          let #(state, watch) = watching(state)
-          #(state, watch, [Watch(watch:, target: Connection(connection))])
         }
       }
       let presence =
@@ -380,11 +381,6 @@ fn enter(state state: State, entry entry: Entry, name name: String) -> Stepped {
       }
     }
   }
-}
-
-fn watching(state: State) -> #(State, WatchId) {
-  let #(state, number) = numbered(state)
-  #(state, WatchId(number))
 }
 
 /// A connection ended: its character is no longer online.
@@ -462,18 +458,12 @@ fn requested(
         channel_rule.Refuse(tells:) ->
           done(
             state,
-            list.flat_map(tells, fn(tell) {
-              case tell.message {
-                channel_rule.JoinFailed(name:, result:) ->
-                  ended(JoinRefused(name:, result:))
-                channel_rule.Joined(..)
-                | channel_rule.Left(..)
-                | channel_rule.Members(..)
-                | channel_rule.Action(..)
-                | channel_rule.Flag(..) ->
-                  panic as "a refused request is a refused join"
-              }
-            }),
+            list.map(tells, told_effect(
+              entry:,
+              number:,
+              owner: Error(Nil),
+              tell: _,
+            )),
           )
         channel_rule.Unhandled(channel_type:) ->
           done(state, [
@@ -545,7 +535,7 @@ fn request_answered(
   }
   case outcome {
     step.Answer(store.ForChat(store.ChatStale)) ->
-      doubt(state:, entry:, number:, pending:, now:)
+      doubt(state:, entry:, number:, pending:, effects: [], now:)
     step.Answer(store.ForChat(answer)) ->
       told_of(state:, entry:, number:, pending:, answer:, now:)
     step.NotRunning ->
@@ -555,7 +545,7 @@ fn request_answered(
     | step.NoAnswerInTime
     | step.StoppedWaiting ->
       case writes {
-        True -> doubt(state:, entry:, number:, pending:, now:)
+        True -> doubt(state:, entry:, number:, pending:, effects: [], now:)
         False -> not_run("the channels service could not read a member list")
       }
   }
@@ -574,7 +564,7 @@ fn told_of(
   let owner = case answer {
     store.ChatLeft(new_owner: Some(owner)) ->
       dict.get(state.online, owner.character_id)
-      |> result.map(fn(presence) { #(owner.character_id, presence) })
+      |> result.map(entry_of(owner.character_id, _))
     store.ChatLeft(new_owner: None)
     | store.ChatJoined(..)
     | store.ChatDone
@@ -586,8 +576,7 @@ fn told_of(
     | store.ChatStale -> Error(Nil)
   }
   let online = case owner {
-    Ok(#(character, presence)) ->
-      dict.from_list([#(character, presence.connection)])
+    Ok(owner) -> dict.from_list([#(owner.character, owner.connection)])
     Error(Nil) -> dict.new()
   }
   let settled = channel_rule.settle(answer:, pending:, online:)
@@ -599,10 +588,15 @@ fn told_of(
       ])
     Some(error), channel_rule.Joining(..)
     | Some(error), channel_rule.Leaving(..)
-    -> {
-      let #(state, step) = doubt(state:, entry:, number:, pending:, now:)
-      #(state, after_log(step, note(LogWarning, error)))
-    }
+    ->
+      doubt(
+        state:,
+        entry:,
+        number:,
+        pending:,
+        effects: [note(LogWarning, error)],
+        now:,
+      )
     None, _ -> {
       let effects =
         list.map(settled.tells, fn(tell) {
@@ -613,22 +607,11 @@ fn told_of(
   }
 }
 
-fn after_log(
-  step: ServiceStep(store.Request, Addressed),
-  log: Out,
-) -> ServiceStep(store.Request, Addressed) {
-  case step {
-    EffectsThenAsk(effects:, ask:) ->
-      EffectsThenAsk(effects: [log, ..effects], ask:)
-    Effects(effects) -> Effects([log, ..effects])
-  }
-}
-
 /// One of the channel rule's tells as an effect: the asker's ends its request.
 fn told_effect(
   entry entry: Entry,
   number number: Int,
-  owner owner: Result(#(CharacterId, Presence), Nil),
+  owner owner: Result(Entry, Nil),
   tell tell: channel_rule.Tell,
 ) -> Out {
   case tell.to, tell.message {
@@ -643,8 +626,7 @@ fn told_effect(
       ))
     channel_rule.ToConnection(..), channel_rule.Flag(channel_id:, flags:) ->
       case owner {
-        Ok(#(character, presence)) ->
-          deliver(entry_of(character, presence), Flags(channel_id:, flags:))
+        Ok(owner) -> deliver(owner, Flags(channel_id:, flags:))
         Error(Nil) -> panic as "only an owner online is told its flags"
       }
     channel_rule.ChannelGroup(..), _ | channel_rule.ToConnection(..), _ ->
@@ -667,11 +649,13 @@ fn ended_with(message: channel_rule.Message) -> Outcome {
 
 /// Nobody knows whether the store committed the write: the asker is owed its list, and the
 /// settle asked at once ends its request. A leave's channel has its owner read by that settle.
+/// `effects` are carried out first.
 fn doubt(
   state state: State,
   entry entry: Entry,
   number number: Int,
   pending pending: channel_rule.Pending,
+  effects effects: List(Out),
   now now: Now,
 ) -> Stepped {
   let #(online, owed) = case present(state, entry) {
@@ -695,14 +679,16 @@ fn doubt(
   }
   // The settle asked here answers for those the timer was to settle.
   let state = State(..state, online:, owed:, doubted:, settle_due: None)
-  let warning =
-    note(
-      LogWarning,
-      "the channels service does not know whether a write committed",
-    )
+  let effects =
+    list.append(effects, [
+      note(
+        LogWarning,
+        "the channels service does not know whether a write committed",
+      ),
+    ])
   case owed, doubted {
-    [], [] -> done(state, [warning])
-    _, _ -> settle(state:, effects: [warning], now:)
+    [], [] -> done(state, effects)
+    _, _ -> settle(state:, effects:, now:)
   }
 }
 
@@ -714,10 +700,10 @@ fn settle_answered(
     step.Answer(store.ForChat(store.ChatSettled(epoch:, memberships:, owners:))) -> {
       let held =
         list.group(memberships, fn(membership) { membership.character_id })
-      let lists =
-        list.flat_map(state.owed, fn(character) {
-          case dict.get(state.online, character) {
-            Error(Nil) -> []
+      let #(online, lists) =
+        list.map_fold(state.owed, state.online, fn(online, character) {
+          case dict.get(online, character) {
+            Error(Nil) -> #(online, [])
             Ok(presence) -> {
               let entry = entry_of(character, presence)
               // `list.group` gives each group in reverse.
@@ -726,12 +712,18 @@ fn settle_answered(
                 |> result.unwrap([])
                 |> list.reverse
                 |> list.map(channel_of)
-              [
-                deliver(entry, FullList(channels:)),
-                ..list.map(presence.uncertain, fn(number) {
+              let ended =
+                list.map(presence.uncertain, fn(number) {
                   deliver(entry, Done(number:, outcome: Uncertain))
                 })
-              ]
+              #(
+                dict.insert(
+                  online,
+                  character,
+                  Presence(..presence, uncertain: []),
+                ),
+                [deliver(entry, FullList(channels:)), ..ended],
+              )
             }
           }
         })
@@ -743,25 +735,9 @@ fn settle_answered(
             entry_of(character, presence),
             Flags(
               channel_id: owner.channel_id,
-              flags: channel_rule.flag_word(
-                owner: owner.member.is_owner,
-                moderator: owner.member.is_moderator,
-                muted: owner.member.is_muted,
-              ),
+              flags: channel_rule.member_flags(owner.member),
             ),
           )
-        })
-      let online =
-        list.fold(state.owed, state.online, fn(online, character) {
-          case dict.get(online, character) {
-            Ok(presence) ->
-              dict.insert(
-                online,
-                character,
-                Presence(..presence, uncertain: []),
-              )
-            Error(Nil) -> online
-          }
         })
       done(
         State(
@@ -772,7 +748,7 @@ fn settle_answered(
           epoch: Some(epoch),
           retrying: None,
         ),
-        list.append(lists, flags),
+        list.append(list.flatten(lists), flags),
       )
     }
     step.Answer(_)
@@ -799,10 +775,6 @@ fn channel_of(membership: store.ChatMembership) -> Channel {
     channel_id: membership.channel_id,
     name: membership.name,
     number: membership.number,
-    flags: channel_rule.flag_word(
-      owner: membership.is_owner,
-      moderator: membership.is_moderator,
-      muted: membership.is_muted,
-    ),
+    flags: channel_rule.membership_flags(membership),
   )
 }
