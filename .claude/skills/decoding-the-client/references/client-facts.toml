@@ -23489,6 +23489,16 @@ statement = "Message 0x936's body read by the client: unit id 4097 and group id 
 proof = "The client's own reader 0x140098280 run through scripts/client_oracle.py check 0x936 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 96, total_bits 96. test/data/message/group_message_vector_test.gleam asserts them."
 grade = "sure"
 
+["vector.opcode.0x466.body"]
+statement = "Message 0x466's body read by the client: group id 11259375, the identity realm 7 character 153, level 12, effective level 13, group finder mask 5, the half float field's bits 9, the five stat entries (100, 1) to (104, 5), the half floats 1000, 1200, 300, 400, 2, 3, 50, 60, 500, 1000, 7 and 8, the phase words 3 and 5 and path 2, are the 568 bits efcdab00 00000000 07402600 00000000 0000a351 00200180 0c20a00c 40c00c60 e00c8000 0da0007a 0c960c96 0bc80b00 08400848 0a700afa 0b7a0ce0 08006900 0000a000 000040 (71 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083d30 run through scripts/client_oracle.py check 0x466 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 568, total_bits 568. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x469.body"]
+statement = "Message 0x469's body read by the client: group id 11259375, World id 870, the count 2, the identities realm 7 characters 153 and 154, the positions (1.5, -2.25, 3.0) and (100.0, 200.0, -300.5), the WorldZone ids 1417 and 35 and the flags words 2 and 0, are the 587 bits efcdab00 00000000 66030100 00800320 13000000 000000e0 00d00400 00000000 00000000 fe010080 00060000 02020040 16020040 1a0200b2 1c4e2c00 00180100 00100000 00000000 0000 (74 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084030 run through scripts/client_oracle.py check 0x469 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 587, total_bits 592. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them. The reader cannot tell the two 32-bit lists apart (record 0x140426bc0)."
+grade = "sure"
+
 ["vector.opcode.0x42d.body"]
 statement = "Message 0x42d's body read by the client: group id 11259375 and the reason 3 (Left), are the 68 bits efcdab00 00000000 03 (9 bytes), which the reader takes back whole."
 proof = "The client's own reader 0x140084570 run through scripts/client_oracle.py check 1069 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 68, total_bits 72. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."

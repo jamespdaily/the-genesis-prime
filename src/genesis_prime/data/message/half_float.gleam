@@ -79,3 +79,8 @@ pub fn to_bits(value value: Float) -> Result(Int, Nil) {
     as "a number within 65504 fits a half float"
   Ok(bits)
 }
+
+/// The 16 bits the client's converter reads as the number nearest `value`.
+pub fn client_bits(value _value: Float) -> Int {
+  0
+}

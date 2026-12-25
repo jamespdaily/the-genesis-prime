@@ -81,5 +81,6 @@ pub fn fired(
       connection_life.regeneration_due(entered:, unit_settings:, now:, timer:)
     input.DeparturesTimer -> connection_departures.due(entered:)
     input.ControlTimer(timer:) -> connection_life.control_due(entered:, now:, timer:)
+    input.GroupReportTimer -> #(entered, [])
   }
 }

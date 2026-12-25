@@ -115,7 +115,9 @@ pub fn settled(
       entered: unit_state.State(..sprinted, cast: compared),
       unit_settings:,
     )
-  #(checked, list.flatten([persisted_outs, sprint_outs, told, sight]))
+  let #(reported, grouped) =
+    connection_report.to_group(entered: checked, now:)
+  #(reported, list.flatten([persisted_outs, sprint_outs, told, sight, grouped]))
 }
 
 /// What the unit does with `input`, before an `End` is turned into its last message.

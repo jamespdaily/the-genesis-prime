@@ -64,7 +64,7 @@ import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Card, type Command, type GroupId, type Identity,
-  type InviteId,
+  type InviteId, type MemberValues,
 }
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -413,6 +413,15 @@ pub fn says(
       refused_line(line:, result: NotInGroup),
     ])
   }
+}
+
+/// The unit gave the character's values.
+pub fn reported(
+  group group: State,
+  connection _connection: ConnectionId,
+  values _values: MemberValues,
+) -> #(State, List(Effect)) {
+  #(group, [])
 }
 
 fn line_allowance(group: State, now_ms: Int) -> Allowance {
@@ -812,6 +821,7 @@ fn deliver(
   delivery delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   case delivery {
+    groups_rule.ReportTaken(..) | groups_rule.MemberNews(..) -> #(group, [])
     groups_rule.SayAnswered(request:, accepted:) ->
       case dict.get(group.lines, request) {
         // A line of a stay before a camp.

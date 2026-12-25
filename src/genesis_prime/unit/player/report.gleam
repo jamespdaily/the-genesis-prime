@@ -14,6 +14,10 @@
 ////   (`unit/state.reported`).
 
 import genesis_prime/character/message as character_message
+import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
@@ -42,4 +46,39 @@ pub fn pulled(
       report:,
     )),
   ])
+}
+
+/// After an input the unit took: its values for its group.
+pub fn to_group(
+  entered entered: unit_state.State,
+  now _now: Now,
+) -> #(unit_state.State, List(Out)) {
+  case entered.stage {
+    Entered -> #(entered, [
+      out.ToCharacter(character_message.MemberReport(
+        from: entered.address,
+        values: groups_rule.MemberValues(
+          level: 0,
+          path: 0,
+          health: player_life.health(life: entered.life),
+          max_health: 0,
+          shield: 0,
+          max_shield: 0,
+          interrupt_armor: 0,
+          max_interrupt_armor: 0,
+          absorption: 0,
+          max_absorption: 0,
+          mana: 0.0,
+          max_mana: 0.0,
+          world_id: 0,
+          world_zone_id: 0,
+          x: 0.0,
+          y: 0.0,
+          z: 0.0,
+          in_combat: False,
+        ),
+      )),
+    ])
+    Entering(..) | Ended | Stopped -> #(entered, [])
+  }
 }

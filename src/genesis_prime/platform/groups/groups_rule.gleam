@@ -119,10 +119,12 @@ pub type Roster {
 }
 
 /// How long an invite or a join request waits, a guess the server makes (the client's 30 s
-/// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), and the
-/// number of this start of the service, higher than every earlier start's in the node.
+/// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), how
+/// long changed values wait to be sent together, a guess the server makes (the client gives no
+/// rate), and the number of this start of the service, higher than every earlier start's in the
+/// node.
 pub type Settings {
-  Settings(invite_ms: Int, max_size: Int, start: Int)
+  Settings(invite_ms: Int, max_size: Int, news_ms: Int, start: Int)
 }
 
 /// A party line and what it shows of its speaker, whose identity the command and the delivery
@@ -139,6 +141,36 @@ pub type Spoken {
     text: List(Int),
     formats: List(ChatFormat),
   )
+}
+
+/// What of a member changes as it plays, as its unit reports it for 0x466 and 0x469: its
+/// level and path, its bars, where it stands and whether it is in combat.
+pub type MemberValues {
+  MemberValues(
+    level: Int,
+    path: Int,
+    health: Int,
+    max_health: Int,
+    shield: Int,
+    max_shield: Int,
+    interrupt_armor: Int,
+    max_interrupt_armor: Int,
+    absorption: Int,
+    max_absorption: Int,
+    mana: Float,
+    max_mana: Float,
+    world_id: Int,
+    world_zone_id: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    in_combat: Bool,
+  )
+}
+
+/// One member whose values the service sends another, as the member last reported them.
+pub type Changed {
+  Changed(member: Identity, values: MemberValues)
 }
 
 /// What a connection tells the service. A tell carries no sender, so the teller names its
@@ -175,6 +207,9 @@ pub type Command {
   /// A party line (0x1c3, type 7) for the group `group`, numbered `request` by its connection,
   /// which `SayAnswered` names.
   Said(from: Identity, group: GroupId, request: Int, spoken: Spoken)
+  /// The character's values as its unit gives them now, numbered `request` by its
+  /// connection, which `ReportTaken` names.
+  Report(from: Identity, request: Int, values: MemberValues)
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -222,6 +257,10 @@ pub type Delivery {
   SayAnswered(request: Int, accepted: Bool)
   /// Another member's party line, said to the group `group`.
   Heard(group: GroupId, from: Identity, spoken: Spoken)
+  /// The service took the receiver's `Report` of the number `request`.
+  ReportTaken(request: Int)
+  /// The values of other members of the group that changed, in the roster's order.
+  MemberNews(group: GroupId, members: List(Changed))
 }
 
 /// Where a character in the world is reached, and the watch on that connection.
@@ -265,7 +304,7 @@ pub fn rule(
 ) -> step.QuietServiceRule(Settings, State, Message, Addressed) {
   Rule(
     name: rule_name,
-    settings: Settings(invite_ms: 30_000, max_size: 5, start:),
+    settings: Settings(invite_ms: 30_000, max_size: 5, news_ms: 1000, start:),
     new:,
     step:,
   )
@@ -375,6 +414,7 @@ fn told(state state: State, message message: Message) -> Done {
       from_present(from, fn() { promote(state:, from:, group:, member:) })
     Said(from:, group:, request:, spoken:) ->
       from_present(from, fn() { said(state:, from:, group:, request:, spoken:) })
+    Report(from:, ..) -> from_present(from, fn() { #(state, []) })
   }
 }
 
@@ -391,6 +431,7 @@ fn command_name(command command: Command) -> String {
     Kick(..) -> "Kick"
     Promote(..) -> "Promote"
     Said(..) -> "Said"
+    Report(..) -> "Report"
   }
 }
 

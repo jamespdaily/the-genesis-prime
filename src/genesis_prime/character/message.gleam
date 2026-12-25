@@ -274,6 +274,9 @@ pub type Message {
   Answered(outcome: Outcome)
   /// The unit `from` answers `ReportNow(request)` with its place and health.
   Reported(from: UnitAddress, request: Int, report: Report)
+  /// The unit `from` gives the values its group's other members are shown: the character
+  /// passes them to the groups service.
+  MemberReport(from: UnitAddress, values: groups_rule.MemberValues)
   /// The report period passed with no answer to `ReportNow(request)`.
   ReportLate(request: Int)
   /// The unit `from` camped: its last report. The character saves it and goes on with the

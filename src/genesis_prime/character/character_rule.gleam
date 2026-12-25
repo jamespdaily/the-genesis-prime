@@ -704,6 +704,7 @@ fn sent_by(
     | character_message.Camped(from:, ..)
     | character_message.MapEnded(from:, ..)
     | character_message.Faced(from:, ..)
+    | character_message.MemberReport(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
     | character_message.MapLost(..)
@@ -943,6 +944,19 @@ fn taken(
     character_message.SaveRetry -> retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       reported(state:, rules:, now:, from:, request:, report:)
+    character_message.MemberReport(from:, values:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a member report")
+        True ->
+          group_decided(
+            state:,
+            decided: group.reported(
+              group: state.group,
+              connection: rules.connection,
+              values:,
+            ),
+          )
+      }
     character_message.ReportLate(request:) ->
       report_late(state:, rules:, now:, request:)
     character_message.Camped(from:, report:) ->

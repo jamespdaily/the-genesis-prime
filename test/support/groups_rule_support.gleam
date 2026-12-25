@@ -324,3 +324,62 @@ pub fn request(
     ),
   )
 }
+
+/// The values of the player `number`, whose health is `health`: the rest are the tests' own.
+pub fn values(
+  number number: Int,
+  health health: Int,
+) -> groups_rule.MemberValues {
+  groups_rule.MemberValues(
+    level: 12,
+    path: 1,
+    health:,
+    max_health: 1000,
+    shield: 0,
+    max_shield: 0,
+    interrupt_armor: 0,
+    max_interrupt_armor: 0,
+    absorption: 0,
+    max_absorption: 0,
+    mana: 0.0,
+    max_mana: 0.0,
+    world_id: 870,
+    world_zone_id: 1417,
+    x: int.to_float(number),
+    y: 0.0,
+    z: 0.0,
+    in_combat: False,
+  )
+}
+
+/// The player `number` reports `health` on its own connection, as the request `number`.
+pub fn report(
+  state state: State,
+  number number: Int,
+  health health: Int,
+) -> #(State, Step) {
+  told(
+    state:,
+    connection: number,
+    command: groups_rule.Report(
+      from: id(number),
+      request: number,
+      values: values(number:, health:),
+    ),
+  )
+}
+
+/// The members and health of each `MemberNews` the step sends the player `number`.
+pub fn news(done done: Step, number number: Int) -> List(List(#(Int, Int))) {
+  list.filter_map(to(done:, number:), fn(delivery) {
+    case delivery {
+      groups_rule.MemberNews(members:, ..) ->
+        Ok(
+          list.map(members, fn(changed) {
+            #(changed.member.character_id, changed.values.health)
+          }),
+        )
+      _ -> Error(Nil)
+    }
+  })
+}
