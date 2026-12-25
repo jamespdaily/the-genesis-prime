@@ -254,16 +254,9 @@ pub fn start(
     craft.knows(known:, book:, tables:, schematic_id:),
     Shared(craft.NotKnown(schematic_id:)),
   )
-  let most =
-    craft.most_at_once(tables:, schematic:, knows: craft.knows(
-      known:,
-      book:,
-      tables:,
-      schematic_id: _,
-    ))
-  use <- craft.require(
-    press.count >= 1 && press.count <= most,
-    Shared(craft.CountNotAllowed(schematic_id:, count: press.count, most:)),
+  use _ <- result.try(
+    craft.count_allowed(tables:, schematic:, known:, book:, count: press.count)
+    |> result.map_error(Shared),
   )
   use entry <- result.try(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),

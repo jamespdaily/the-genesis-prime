@@ -13,6 +13,7 @@
 import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/platform/random
+import genesis_prime/platform/store/store
 import genesis_prime/shared/spell/craft_spell
 import gleam/dict.{type Dict}
 import gleam/float
@@ -34,6 +35,15 @@ pub type HintDistances {
 
 /// The TradeskillSchematic2 flags bit of a variant a player discovers.
 const hidden_flag = 2
+
+/// The centres the store holds, by TradeskillSchematic2 id, as `Places` reads them.
+pub fn stored_centres(
+  held held: List(store.HiddenCentre),
+) -> Dict(Int, GridPoint) {
+  list.fold(held, dict.new(), fn(centres, kept) {
+    dict.insert(centres, kept.tradeskill_schematic2_id, kept.centre)
+  })
+}
 
 /// Whether a variant is one a player discovers.
 pub fn is_hidden(variant variant: TradeskillSchematic2) -> Bool {

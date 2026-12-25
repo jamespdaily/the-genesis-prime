@@ -968,19 +968,23 @@ fn kept_discoveries(
   centres centres: List(store.HiddenCentre),
   found found: Option(Int),
 ) -> Result(Nil, pog.QueryError) {
-  use _ <- result.try(sql.insert_hidden_centres(
-    connection,
-    character_id,
-    list.map(centres, fn(kept) { kept.tradeskill_schematic2_id }),
-    list.map(centres, fn(kept) { grid_point.x(kept.centre) }),
-    list.map(centres, fn(kept) { grid_point.y(kept.centre) }),
-  ))
-  sql.learn_character_schematics(
-    connection,
-    character_id,
-    option.values([found]),
+  use _ <- result.try(
+    stored_unless_empty(
+      list.map(centres, fn(kept) { kept.tradeskill_schematic2_id }),
+      fn(variants) {
+        sql.insert_hidden_centres(
+          connection,
+          character_id,
+          variants,
+          list.map(centres, fn(kept) { grid_point.x(kept.centre) }),
+          list.map(centres, fn(kept) { grid_point.y(kept.centre) }),
+        )
+      },
+    ),
   )
-  |> result.replace(Nil)
+  stored_unless_empty(option.values([found]), fn(recipes) {
+    sql.learn_character_schematics(connection, character_id, recipes)
+  })
 }
 
 /// The answer to a grid craft's save from what its statements gave.

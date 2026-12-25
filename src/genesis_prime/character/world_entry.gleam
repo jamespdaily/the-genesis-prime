@@ -232,6 +232,7 @@ import genesis_prime/data/message/reward_properties
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -356,8 +357,8 @@ pub opaque type State {
     residence: Option(store.HeldResidence),
     /// The grid craft the store holds, as it held it: the character keeps it.
     current_craft: Option(store.CurrentCraft),
-    /// The centres the store holds of hidden variants, as it held them.
-    hidden_centres: List(store.HiddenCentre),
+    /// The centres the store holds of hidden variants, by TradeskillSchematic2 id.
+    hidden_centres: Dict(Int, GridPoint),
     /// The BindPoint id the store holds, as it held it: the join judges it once
     /// (genesis_prime/character/bind_point_held).
     bind_point_id: Int,
@@ -453,8 +454,8 @@ pub opaque type State {
     /// The grid craft the character holds, as the store held it; a map change keeps
     /// the stay's own.
     current_craft: Option(store.CurrentCraft),
-    /// The centres the store holds of hidden variants, as it held them.
-    hidden_centres: List(store.HiddenCentre),
+    /// The centres the store holds of hidden variants, by TradeskillSchematic2 id.
+    hidden_centres: Dict(Int, GridPoint),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
@@ -891,6 +892,7 @@ pub fn loaded(
     -> {
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
+      let hidden_centres = discovery.stored_centres(held: hidden_centres)
       // The time away is counted on the recorded clock the caller holds: a saved time after
       // it gives a negative number, which is under the grace and earns nothing.
       let rest_experience =
@@ -1196,7 +1198,7 @@ fn charges_asked(
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   current_craft current_craft: Option(store.CurrentCraft),
-  hidden_centres hidden_centres: List(store.HiddenCentre),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
@@ -1340,7 +1342,7 @@ fn joining_a_play(
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   current_craft current_craft: Option(store.CurrentCraft),
-  hidden_centres hidden_centres: List(store.HiddenCentre),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
@@ -1828,11 +1830,7 @@ pub fn joined(
                 current: current_craft,
                 finishing: None,
               ),
-              hidden_centres: dict.from_list(
-                list.map(hidden_centres, fn(held) {
-                  #(held.tradeskill_schematic2_id, held.centre)
-                }),
-              ),
+              hidden_centres:,
               friendships:,
               invites:,
               group:,
@@ -2478,7 +2476,7 @@ fn professions_sent(
   tradeskills tradeskills: List(store.HeldTradeskill),
   schematics schematics: Set(Int),
   current_craft current_craft: Option(store.CurrentCraft),
-  hidden_centres hidden_centres: List(store.HiddenCentre),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
   use <- at_a_play(entry)
@@ -2490,14 +2488,7 @@ fn professions_sent(
     book: tradeskills,
     learned: schematics,
     tables:,
-    places: discovery.Places(
-      character_id:,
-      stored: dict.from_list(
-        list.map(hidden_centres, fn(held) {
-          #(held.tradeskill_schematic2_id, held.centre)
-        }),
-      ),
-    ),
+    places: discovery.Places(character_id:, stored: hidden_centres),
   )
   |> list.append(resumed)
   |> list.map(Send)
@@ -2557,9 +2548,7 @@ pub fn rejoining(
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
     current_craft: character.grid_craft.current,
-    hidden_centres: list.map(dict.to_list(character.hidden_centres), fn(held) {
-      store.HiddenCentre(tradeskill_schematic2_id: held.0, centre: held.1)
-    }),
+    hidden_centres: character.hidden_centres,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     loot_holder: loot_holder.cleared(holder: character.loot_holder),
@@ -2617,7 +2606,7 @@ fn joining(
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   current_craft current_craft: Option(store.CurrentCraft),
-  hidden_centres hidden_centres: List(store.HiddenCentre),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   loot_holder loot_holder: Holder,

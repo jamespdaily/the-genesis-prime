@@ -12665,9 +12665,10 @@ fn grid_crafted(
   let state =
     State(
       ..state,
-      hidden_centres: list.fold(centres, state.hidden_centres, fn(held, kept) {
-        dict.insert(held, kept.tradeskill_schematic2_id, kept.centre)
-      }),
+      hidden_centres: dict.merge(
+        state.hidden_centres,
+        discovery.stored_centres(held: centres),
+      ),
     )
   let #(state, logs, learned) =
     recipes_taught(

@@ -171,17 +171,7 @@ pub fn decide(
     knows(known:, book:, tables:, schematic_id:),
     NotKnown(schematic_id:),
   )
-  let most =
-    most_at_once(tables:, schematic:, knows: knows(
-      known:,
-      book:,
-      tables:,
-      schematic_id: _,
-    ))
-  use <- require(
-    count >= 1 && count <= most,
-    CountNotAllowed(schematic_id:, count:, most:),
-  )
+  use _ <- result.try(count_allowed(tables:, schematic:, known:, book:, count:))
   use entry <- result.try(usable_entry(book:, tables:, schematic:))
   use award <- result.try(award_of(tables:, schematic:))
   use paid <- result.try(paid(tables:, schematic:, materials:, items:, count:))
@@ -211,6 +201,29 @@ pub fn decide(
     placed:,
     logged:,
   ))
+}
+
+/// Refuses a count of crafts that one request may not ask for: below 1, or above the most for
+/// what the character knows (`most_at_once`).
+pub fn count_allowed(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+  known known: Set(Int),
+  book book: List(HeldTradeskill),
+  count count: Int,
+) -> Result(Nil, Refusal) {
+  let most =
+    most_at_once(tables:, schematic:, knows: knows(
+      known:,
+      book:,
+      tables:,
+      schematic_id: _,
+    ))
+  use <- require(
+    count >= 1 && count <= most,
+    CountNotAllowed(schematic_id: schematic.id, count:, most:),
+  )
+  Ok(Nil)
 }
 
 /// The most crafts of the recipe that one request may ask for, as the client counts it
