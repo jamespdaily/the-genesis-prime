@@ -3076,7 +3076,7 @@ class PartLimitTest(unittest.TestCase):
         self.assertEqual(
             [part for part, *_ in rows],
             ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "quest-walk", "client-suite",
-             "world-data", "world-data", "spawn-counts", "real-process"],
+             "world-data", "spawn-counts", "real-process"],
         )
         for part, limit, tests, reason in rows:
             self.assertGreaterEqual(limit, 60000, part)
@@ -3156,7 +3156,7 @@ def reruns(run: Run) -> list[str]:
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class PartReportTest(unittest.TestCase):
     """A part with a limit of its own writes the runner's JSON report, and its limit covers a whole
-    part, so it must not hide a test that slowed down: a test no row names is held to 20 s."""
+    part, so it must not hide a test that slowed down: a test no row names is held to 20 s, or to 60 s in world-data."""
 
     def test_each_part_with_a_limit_of_its_own_is_given_a_report_file(self):
         for part, tag, client, settings in LIMITED_PARTS:
@@ -3199,7 +3199,7 @@ class PartReportTest(unittest.TestCase):
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class SlowAloneTest(unittest.TestCase):
     """A test over 20 s in a part's run is run again alone, and fails its part only when it is still
-    over 20 s alone."""
+    over 20 s alone: 60 s in world-data, whose whole-table sweeps no pull request waits for."""
 
     def test_a_test_over_20_s_in_the_report_is_run_again_alone_with_one_worker(self):
         cases = [
@@ -3211,6 +3211,11 @@ class SlowAloneTest(unittest.TestCase):
              [("passed", "m01_test", "a_slow_test", 25000)], ["m01_test.a_slow_test"]),
             ("93 s in a part whose limit is higher", ("world-data",), "world_data", True, WORLD_DATA,
              [("passed", "m01_test", "a_slow_test", 93000)], ["m01_test.a_slow_test"]),
+            ("61 s in world-data", ("world-data",), "world_data", True, WORLD_DATA,
+             [("passed", "m01_test", "a_slow_test", 61000), ("passed", "m02_test", "a_sweep_test", 59000)],
+             ["m01_test.a_slow_test"]),
+            ("21 s in a shard", ("gleam-test", "2/3"), "workers", False, {},
+             [("passed", "m01_test", "a_slow_test", 21000)], ["m01_test.a_slow_test"]),
             ("two slow tests of one run", ("gleam-test", "1/3"), "workers", False, {},
              [("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 30000)],
              ["m01_test.a_slow_test", "m02_test.another_test"]),
@@ -3259,6 +3264,11 @@ class SlowAloneTest(unittest.TestCase):
                 self.assertEqual(run.done.returncode, 0, run.output)
                 self.assertRegex(run.output, r"(?m)^rerun: gleam-test: m01_test a_slow_test took 25000 ms in the run and 4000 ms alone$")
                 self.assertRegex(run.output, r"(?m)^rerun: gleam-test: 1 test\(s\) run again, each alone in its own VM, in \d+ s together, VM starts and loads included$")
+        with self.subTest("59 s alone in world-data"):
+            run = limited_part_run("world-data", "at-59-alone", [("passed", "m01_test", "a_sweep_test", 61000)],
+                                   rerun=[("passed", "m01_test", "a_sweep_test", 59000)])
+            self.assertEqual(run.done.returncode, 0, run.output)
+            self.assertIn("rerun: world-data: m01_test a_sweep_test took 61000 ms in the run and 59000 ms alone", run.output)
         with self.subTest("68 s in the report and 0.2 s of its own"):
             run = planted_run("under-own", "gleam-test", "2/3", report=[("passed", "m01_test", "a_test", 68000)],
                               times=[("m01_test", "a_test", 200)])
@@ -3270,13 +3280,19 @@ class SlowAloneTest(unittest.TestCase):
                           rerun=[("passed", "m01_test", "a_slow_test", 21000)])
         self.assertNotEqual(run.done.returncode, 0, run.output)
         self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
-        self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run and 21000 ms alone", run.output)
+        self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run and 21000 ms alone, over the 20000 ms", run.output)
+        with self.subTest("61 s alone in world-data"):
+            run = limited_part_run("world-data", "at-61-alone", [("passed", "m01_test", "a_sweep_test", 62000)],
+                                   rerun=[("passed", "m01_test", "a_sweep_test", 61000)])
+            self.assertNotEqual(run.done.returncode, 0, run.output)
+            self.assertIn("too slow: m01_test a_sweep_test took 62000 ms in the run and 61000 ms alone, over the 60000 ms", run.output)
 
     def test_a_test_that_part_limits_names_is_not_run_again(self):
         self.assertEqual({part for part, *_ in part_limits()}, {part for part, *_ in LIMITED_PARTS}, "each part with a row is a case here")
         for number, (part, limit, tests, _) in enumerate(part_limits()):
             with self.subTest(part=part, limit=limit):
-                report = [("passed", "named_test", test, 25000) for test in tests]
+                # Over the time of every part, and not over the row's number.
+                report = [("passed", "named_test", test, min(limit, 60001)) for test in tests]
                 # spawn-counts counts one passed test in each of its runs.
                 if part == "spawn-counts":
                     report = report[:1]

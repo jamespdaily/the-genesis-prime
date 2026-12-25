@@ -1865,8 +1865,15 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
     == [11, 17]
     as "a deadline over the runner's limit is a breach unless its test is listed, and a listed test's is a breach over the limit of the row that names it"
   let real = real_time_rule.long_tests()
+  // The own time `check` holds a test to that no row names (`slow_milliseconds`).
+  let slow_ms = fn(part) {
+    case part {
+      "world-data" -> 60_000
+      _ -> 20_000
+    }
+  }
   assert list.map(real, fn(row) {
-      #(row.function, row.part, row.measured_ms > 20_000)
+      #(row.function, row.part, row.measured_ms > slow_ms(row.part))
     })
     == [
       #(
@@ -1924,26 +1931,6 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
       ),
       #("the_bound_contains_the_sampled_walk_test", "world-data", True),
       #(
-        "the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test",
-        "world-data",
-        True,
-      ),
-      #(
-        "every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test",
-        "world-data",
-        True,
-      ),
-      #(
-        "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
-        "world-data",
-        True,
-      ),
-      #(
-        "a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_ring_band_test",
-        "world-data",
-        True,
-      ),
-      #(
         "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
         "spawn-counts",
         True,
@@ -1965,7 +1952,7 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
         True,
       ),
     ]
-    as "the tests that may run over 20 s alone are listed, each in its part, with a measured time over it"
+    as "the tests that may run over 20 s alone (60 s in world-data) are listed, each in its part, with a measured time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
   let limits = real_time_rule.part_limits(check_text: source.read("check"))
@@ -1976,7 +1963,6 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
       "vendor-sweep",
       "quest-walk",
       "client-suite",
-      "world-data",
       "world-data",
       "spawn-counts",
       "real-process",

@@ -967,8 +967,8 @@ fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
 
 // ── The deadline limit ──────────────────────────────────────────────────────
 
-/// A test that may run over 20 s alone: a row of its part in `check`'s table of part limits
-/// names it, so it is not run again alone, and it may ask for a deadline up to that row's number.
+/// A test that may run over 20 s alone (60 s in world-data, `slow_milliseconds` in `check`): a row
+/// of its part in `check`'s table of part limits names it, so it is not run again alone, and it may ask for a deadline up to that row's number.
 pub type LongTest {
   LongTest(
     path: String,
@@ -985,9 +985,10 @@ pub type PartLimit {
   PartLimit(part: String, limit_ms: Int, tests: List(String))
 }
 
-/// The tests that may run over 20 s alone, each with its longest measured time (on CI where the
-/// reason names a run, else alone on the development Mac). The world-data tests that passed under
-/// the part's earlier limit of 150 s have no time of their own reported, so 150 s is their bound.
+/// The tests that may run over 20 s alone (60 s in world-data), each with its longest measured time
+/// (on CI where the reason names a run, else alone on the development Mac). The world-data tests
+/// that passed under the part's earlier limit of 150 s have no time of their own reported, so 150 s
+/// is their bound.
 pub fn long_tests() -> List(LongTest) {
   [
     LongTest(
@@ -1087,34 +1088,6 @@ pub fn long_tests() -> List(LongTest) {
       "world-data",
       125_000,
       "samples the walk of every stored route: 124.9 s on CI (run 51032599666)",
-    ),
-    LongTest(
-      "test/root/content/content_load_test.gleam",
-      "the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test",
-      "world-data",
-      53_200,
-      "loads the content with the real record's rows written: 53.2 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
-    ),
-    LongTest(
-      "test/character/quest/quest_advance_tables_test.gleam",
-      "every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test",
-      "world-data",
-      30_800,
-      "a whole-table sweep of the type 42 rows: 30.8 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
-    ),
-    LongTest(
-      "test/data/table/world_data_counts_test.gleam",
-      "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
-      "world-data",
-      29_000,
-      "selects the spawns of the whole world database: 29.0 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
-    ),
-    LongTest(
-      "test/root/terrain_real_test.gleam",
-      "a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_ring_band_test",
-      "world-data",
-      24_200,
-      "reads the real ground under every ring of the surface markers: 24.2 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
     ),
     LongTest(
       "test/data/table/world_data_counts_test.gleam",

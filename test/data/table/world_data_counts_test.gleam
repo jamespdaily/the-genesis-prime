@@ -197,7 +197,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   // A hang guard, not a result check: the deadline is the shards' 60 s
   // (`owned_test.runner_limit_ms`). The world-data part runs this test under its
   // own 450 s limit (`part_limits` in `check`), which ends a hung test and names
-  // it; a row of the table also holds how long the test may take of its own.
+  // it; a test of that part over 60 s of its own time is run again alone, and fails
+  // the part when it still is (`slow_milliseconds` in `check`).
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
