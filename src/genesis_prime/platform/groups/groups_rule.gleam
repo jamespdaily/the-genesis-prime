@@ -1413,15 +1413,7 @@ fn group_news(state: State, group: GroupId) -> List(Out) {
   case dict.get(state.groups, group) {
     Error(Nil) -> []
     Ok(roster) -> {
-      let changed =
-        list.filter_map(roster.members, fn(member) {
-          let identity = member.card.identity
-          use <- bool.guard(
-            !set.contains(state.marked, identity),
-            return: Error(Nil),
-          )
-          result.map(dict.get(state.values, identity), Changed(identity, _))
-        })
+      let changed = marked_values(state, roster)
       list.flat_map(roster.members, fn(member) {
         let to = member.card.identity
         case list.filter(changed, fn(one) { one.member != to }) {
@@ -1431,6 +1423,15 @@ fn group_news(state: State, group: GroupId) -> List(Out) {
       })
     }
   }
+}
+
+/// The marked members of the roster with their values, in its order.
+fn marked_values(state: State, roster: Roster) -> List(Changed) {
+  list.filter_map(roster.members, fn(member) {
+    let identity = member.card.identity
+    use <- bool.guard(!set.contains(state.marked, identity), return: Error(Nil))
+    result.map(dict.get(state.values, identity), Changed(identity, _))
+  })
 }
 
 // ---- the state ----

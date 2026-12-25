@@ -12,6 +12,7 @@
 
 import genesis_prime/platform/groups/groups_rule.{type MemberValues}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
+import gleam/bool
 import gleam/option.{type Option, None, Some}
 
 /// The unit's timer of this rule.
@@ -53,26 +54,29 @@ pub fn settled(
   values values: fn() -> MemberValues,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case group_id {
-    0 -> #(new(), cancelled(state:))
-    _ -> {
-      let values = values()
-      case state.last {
-        Some(last) if last.group_id == group_id && last.values == values -> #(
-          state,
-          [],
-        )
-        Some(last) if last.group_id == group_id -> {
-          let left = last.at_ms + report_ms - now_ms
-          case left > 0, state.waiting {
-            True, True -> #(state, [])
-            True, False -> #(State(..state, waiting: True), [StartsTimer(left)])
-            False, _ -> reported(state:, group_id:, values:, now_ms:)
-          }
-        }
-        Some(_) | None -> reported(state:, group_id:, values:, now_ms:)
-      }
-    }
+  use <- bool.lazy_guard(when: group_id == 0, return: fn() {
+    #(new(), cancelled(state:))
+  })
+  let values = values()
+  case state.last {
+    Some(last) if last.group_id == group_id && last.values == values -> #(
+      state,
+      [],
+    )
+    Some(last) if last.group_id == group_id && now_ms < last.at_ms + report_ms ->
+      waiting_for(state:, left_ms: last.at_ms + report_ms - now_ms)
+    Some(_) | None -> reported(state:, group_id:, values:, now_ms:)
+  }
+}
+
+/// The values wait `left_ms` for the second's end, with one timer.
+fn waiting_for(
+  state state: State,
+  left_ms left_ms: Int,
+) -> #(State, List(Effect)) {
+  case state.waiting {
+    True -> #(state, [])
+    False -> #(State(..state, waiting: True), [StartsTimer(left_ms)])
   }
 }
 
