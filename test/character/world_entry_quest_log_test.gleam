@@ -29,7 +29,7 @@ import genesis_prime/data/message/quest_log as quest_message
 import genesis_prime/data/table/id.{Item2Id, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{HeldItem, HeldTradeskill}
+import genesis_prime/platform/store/store.{HeldItem}
 import gleam/list
 import gleam/set
 import gleam/string
@@ -38,6 +38,7 @@ import support/character_tables
 import support/item_builder
 import support/message_support
 import support/quest_support
+import support/tradeskill_learn_support as learning
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -484,9 +485,7 @@ pub fn login_sets_the_learn_tradeskills_progress_from_the_stored_book_test() -> 
       character:,
       unset: [],
       quests: [quest_support.accepted(quest_id: 9022, progress: [0])],
-      tradeskills: [
-        HeldTradeskill(tradeskill_id: 1, experience: 0, active: True),
-      ],
+      tradeskills: [learning.held_active(1, 0)],
     )
   let assert world_entry.Join(state:, ..) = loaded as "the load joins at once"
   let played =

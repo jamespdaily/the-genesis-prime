@@ -420,8 +420,8 @@ pub fn loaded_with_schematics(
 }
 
 /// What the store's answer to a play of the character leads to when the store holds these
-/// quest rows and tradeskills for it and the items `unset` with no charges recorded (the charges path, which
-/// asks the store to fill them first).
+/// quest rows and tradeskills for it and the items `unset` with no charges recorded (the
+/// charges path, which asks the store to fill them first).
 pub fn loaded_with_tradeskills(
   tables tables: table_store.Tables,
   character character: Character,

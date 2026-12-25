@@ -522,8 +522,8 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
           kind: tradeskilling,
           outcome: Answered(ForTradeskills(answer)),
         )
-        // The table carries the kind's changes, facts and seq with the answer, so the rule that reads
-        // it never matches the kind again.
+        // The table carries the kind's changes, facts and seq with the answer, so the rule
+        // that reads it never matches the kind again.
         == character_ask.ReadStore(reading: character_ask.ReadTradeskilling(
           changes:,
           facts: facts_support.none(),

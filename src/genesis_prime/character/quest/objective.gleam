@@ -978,11 +978,11 @@ pub fn settle_on(
 /// count is 0). A type 37 objective (learn tradeskills) is set, the same way, to the number
 /// of tradeskills of `tradeskills` that a trainer teaches
 /// (`tradeskill_book.trainable_count`). A count that falls takes the done bit away, and an
-/// Achieved quest with an objective not done is Accepted again. A held count is set whether or not its objective is reachable; a visit counts
-/// only once it is open (`0x140553790`), so a visit that an earlier count opens counts
-/// in the same pass. A quest at a time in id order, its progress messages in objective
-/// order for each objective that changed, then one state message when the quest's state
-/// is not what it was.
+/// Achieved quest with an objective not done is Accepted again. A held count is set whether
+/// or not its objective is reachable; a visit counts only once it is open (`0x140553790`),
+/// so a visit that an earlier count opens counts in the same pass. A quest at a time in id
+/// order, its progress messages in objective order for each objective that changed, then one
+/// state message when the quest's state is not what it was.
 ///
 /// The client sends nothing for a type 22 objective (a place) and the position decides
 /// (`place_objective`): an open one is done once the player's place is at one of its
@@ -1035,31 +1035,10 @@ pub fn settle(
           quest.objectives,
           Settling(log: so_far.log, progress: []),
           fn(settling, objective, index) {
-            case held_item(tables:, objective:) {
-              Ok(item2_id) ->
-                set_count(
-                  settling:,
-                  quest:,
-                  index:,
-                  value: quest_rules.held_count(
-                    tables:,
-                    items:,
-                    materials:,
-                    item2_id:,
-                  ),
-                  now_ms:,
-                )
-              Error(Nil) if objective.kind == objective_kind.LearnTradeskills ->
-                set_count(
-                  settling:,
-                  quest:,
-                  index:,
-                  value: tradeskill_book.trainable_count(
-                    book: tradeskills,
-                    tables:,
-                  ),
-                  now_ms:,
-                )
+            case
+              held_value(tables:, objective:, items:, materials:, tradeskills:)
+            {
+              Ok(value) -> set_count(settling:, quest:, index:, value:, now_ms:)
               Error(Nil) -> settling
             }
           },
@@ -1650,6 +1629,25 @@ fn mark(
 /// A quest's log while it is settled and the progress messages so far, latest first.
 type Settling {
   Settling(log: QuestLog, progress: List(Effect))
+}
+
+/// The count an objective takes from what the character holds: that of its `held_item` for a
+/// type 4, 33 or 38 objective, the tradeskills a trainer teaches for a type 37 one, or
+/// `Error(Nil)` for an objective of another type.
+fn held_value(
+  tables tables: table_store.Tables,
+  objective objective: quest_row.Objective,
+  items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
+  tradeskills tradeskills: List(HeldTradeskill),
+) -> Result(Int, Nil) {
+  case held_item(tables:, objective:) {
+    Ok(item2_id) ->
+      Ok(quest_rules.held_count(tables:, items:, materials:, item2_id:))
+    Error(Nil) if objective.kind == objective_kind.LearnTradeskills ->
+      Ok(tradeskill_book.trainable_count(book: tradeskills, tables:))
+    Error(Nil) -> Error(Nil)
+  }
 }
 
 /// The Item2 whose held count a type 4, 33 or 38 objective takes as its progress, or
