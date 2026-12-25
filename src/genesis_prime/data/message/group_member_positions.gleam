@@ -24,8 +24,8 @@ pub type GroupMemberPositions {
     world_id: Int,
     members: List(GroupIdentity),
     positions: List(GroupPosition),
-    flags: List(Int),
     world_zone_ids: List(Int),
+    flags: List(Int),
   )
 }
 
@@ -48,14 +48,14 @@ pub fn encode(message: GroupMemberPositions) -> Result(BitArray, EncodeError) {
     group_position.write,
   )
   |> bit_stream.write_unsigned_array_like(
-    "flags",
-    message.flags,
+    "world_zone_ids",
+    message.world_zone_ids,
     message.members,
     32,
   )
   |> bit_stream.write_unsigned_array_like(
-    "world_zone_ids",
-    message.world_zone_ids,
+    "flags",
+    message.flags,
     message.members,
     32,
   )
@@ -77,21 +77,21 @@ pub fn decode(body: BitArray) -> Result(GroupMemberPositions, DecodeError) {
     members,
     group_position.read,
   ))
+  use #(world_zone_ids, reader) <- result.try(
+    bit_stream.read_unsigned_array_like(reader, members, 32),
+  )
   use #(flags, reader) <- result.try(bit_stream.read_unsigned_array_like(
     reader,
     members,
     32,
   ))
-  use #(world_zone_ids, reader) <- result.try(
-    bit_stream.read_unsigned_array_like(reader, members, 32),
-  )
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(GroupMemberPositions(
     group_id:,
     world_id:,
     members:,
     positions:,
-    flags:,
     world_zone_ids:,
+    flags:,
   ))
 }

@@ -38,15 +38,13 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type TimerId, type WatchId, Connection, ConnectionId,
 }
-import genesis_prime/shared/unit/copy.{LevelKind}
+import genesis_prime/shared/unit/copy.{LevelKind, Revisions}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import qcheck
-import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
-import support/friendship_support
 import support/groups_rule_support as groups
 import tools/owned_test
 
@@ -57,7 +55,8 @@ fn player(number number: Int, connection connection: Int) -> Player {
   Player(
     connection: ConnectionId(connection),
     card: groups.card(number),
-    realm_name: friendship_support.realm_name(),
+    // Read only for an invite by name, which no event here sends.
+    realm_name: "",
     ignored: [],
   )
 }
@@ -374,11 +373,23 @@ type Server {
 }
 
 fn new_client(connection: Int) -> Client {
-  let #(chatter, _, _) = driver.a_chatter()
+  let revisions =
+    Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 0,
+      gear: 0,
+      path: 0,
+      title: 0,
+      guild: 0,
+      tradeskills: 0,
+      group: 0,
+    )
   Client(
     connection:,
     feature: group.new(),
-    barrier: chatter.barrier,
+    barrier: barrier.new(revisions:),
     level: 0,
     inbox: [],
     in_world: False,
@@ -509,14 +520,16 @@ fn serviced(server: Server, done: #(groups_rule.State, groups.Step)) -> Server {
         _ -> server
       }
     })
+  // A cancelled timer is taken off, as the service's own never fires.
   let server =
-    Server(
-      ..server,
-      timers: list.append(
-        server.timers,
-        list.map(support.service_timers_started(step), fn(timer) { timer.0 }),
-      ),
-    )
+    list.fold(support.service_timers(step), server, fn(server, started) {
+      let timers = case started {
+        #(timer, Some(_)) -> list.append(server.timers, [timer])
+        #(timer, None) ->
+          list.filter(server.timers, fn(other) { other != timer })
+      }
+      Server(..server, timers:)
+    })
   list.fold(support.sends(step), server, fn(server, send) {
     let #(connection, addressed) = send
     list.fold(players, server, fn(server, number) {
@@ -832,7 +845,7 @@ fn started() -> Server {
 }
 
 pub fn no_client_frame_names_a_character_outside_its_group_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The control: in a run with no surprise, values and places do reach the clients.
   let reported =
     started()
@@ -853,8 +866,12 @@ pub fn no_client_frame_names_a_character_outside_its_group_test() -> Nil {
       ),
       length_from: qcheck.bounded_int(from: 0, to: 80),
     )
-  qcheck.given(events, fn(drawn) {
-    let _end = drawn |> list.fold(started(), took) |> delivered_all
-    Nil
-  })
+  qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(1000),
+    events,
+    fn(drawn) {
+      let _end = drawn |> list.fold(started(), took) |> delivered_all
+      Nil
+    },
+  )
 }

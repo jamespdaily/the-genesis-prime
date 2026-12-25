@@ -2,7 +2,8 @@
 //// the vectors of movement commands 8 and 11 in (PackHalfVector 0x1401c9800).
 //// The generated message modules keep each one as its bits, so every bit
 //// pattern round-trips, and a rule that needs the number reads it with
-//// `from_bits`.
+//// `from_bits`. A number the server writes for the client's own converter
+//// (a group member's values) takes its bits from `client_bits`.
 
 import gleam/bool
 import gleam/float
@@ -80,7 +81,26 @@ pub fn to_bits(value value: Float) -> Result(Int, Nil) {
   Ok(bits)
 }
 
-/// The 16 bits the client's converter reads as the number nearest `value`.
-pub fn client_bits(value _value: Float) -> Int {
-  0
+/// The 16 bits the client's converter reads as the number nearest `value`,
+/// the inverse of `client_value` (0x1401c9770). A number beyond the largest it
+/// reads, 131008.0, takes that one's bits.
+pub fn client_bits(value value: Float) -> Int {
+  use <- bool.lazy_guard(when: value <. 0.0, return: fn() {
+    int.bitwise_or(client_bits(value: float.negate(value)), 0x8000)
+  })
+  use <- bool.guard(when: value >=. 131_008.0, return: 0x7FFF)
+  let exponent = exponent_holding(value:, from: 1)
+  let steps = float.round(value /. power_of_two(exponent - 25))
+  // Below exponent 1 the steps are the subnormal fraction; above it the
+  // leading 1024 of the steps carries the last 1 of the exponent, and a round
+  // up to 2048 carries into the next.
+  int.min({ exponent - 1 } * 1024 + steps, 0x7FFF)
+}
+
+/// The smallest exponent from `from` whose numbers reach above `value`.
+fn exponent_holding(value value: Float, from exponent: Int) -> Int {
+  case value <. power_of_two(exponent - 14) {
+    True -> exponent
+    False -> exponent_holding(value:, from: exponent + 1)
+  }
 }

@@ -5021,8 +5021,8 @@ fields = [
   { name = "stat_3", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
   { name = "stat_4", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
   { name = "stat_5", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
-  { name = "max_health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
   { name = "health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
   { name = "shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
   { name = "max_shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
   { name = "interrupt_armor", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
@@ -5049,8 +5049,8 @@ fields = [
   { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x469", named_by = "0x140426bc0" },
   { name = "members", kind = "array", count_bits = 32, element = "group_identity", evidence = "opcode.0x469", named_by = "0x140426bc0" },
   { name = "positions", kind = "array", counted_by = "members", element = "group_position", evidence = "opcode.0x469", named_by = "0x140426bc0" },
-  { name = "flags", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
   { name = "world_zone_ids", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "flags", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
 ]
 
 [[message]]

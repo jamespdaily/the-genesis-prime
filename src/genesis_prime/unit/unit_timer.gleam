@@ -2,21 +2,23 @@
 //// of its core fire.
 ////
 //// ```
-//// TimerId ─ of ─▶ CastTimer | StrikeTimer | ResourceTimer | RegenerationTimer | DeparturesTimer | ControlTimer
-////                  │             │              │                  │                  │              │
-////                  ▼             ▼              ▼                  ▼                  ▼              ▼
-////               cast_due     strike_due     resource.timer_fired   regeneration_due   departures.due   control_due
+//// TimerId ─ of ─▶ CastTimer | StrikeTimer | ResourceTimer | RegenerationTimer | DeparturesTimer | ControlTimer | GroupReportTimer
+////                  │             │              │                  │                  │              │                 │
+////                  ▼             ▼              ▼                  ▼                  ▼              ▼                 ▼
+////               cast_due     strike_due     resource.timer_fired   regeneration_due   departures.due   control_due   group_report.timer_fired
 //// ```
 ////
 //// - **One owner per id**, in this order: the cast rule (`cast_state.owns`), the strike rule
 ////   (`strike.owns`), the class resource (`class_resource.owns`), the player's life
 ////   (`player_life.owns`), the departures terminal's move (`departures.owns`), a state a
-////   creature's strike holds on the player (`player_control.owns`).
+////   creature's strike holds on the player (`player_control.owns`), the values that wait for
+////   the group (`group_report.owns`).
 //// - **A timer no family owns is not the unit's**: it is the connection's (the link's claim).
 //// - **Each family's timer is taken where it is decided**: the cast rule's, the strike's and the
 ////   resource's in the core, the life's (genesis_prime/unit/life/life `regeneration_due`)
 ////   the departures' (genesis_prime/unit/movement/departures `due`) and the control's
-////   (genesis_prime/unit/life/life `control_due`).
+////   (genesis_prime/unit/life/life `control_due`). The group's ends the wait; the report
+////   itself follows every input (genesis_prime/unit/take `settled`).
 
 import genesis_prime/platform/step/step.{type Now, type TimerId}
 import genesis_prime/shared/player/departures
@@ -29,6 +31,7 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/departures as connection_departures
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/group_report
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
@@ -43,22 +46,25 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
     class_resource.owns(timer:),
     player_life.owns(timer:),
     departures.owns(timer:),
-    player_control.owns(timer:)
+    player_control.owns(timer:),
+    group_report.owns(timer:)
   {
-    True, _, _, _, _, _ -> Ok(input.CastTimer(timer:))
-    False, True, _, _, _, _ -> Ok(input.StrikeTimer)
-    False, False, True, _, _, _ -> Ok(input.ResourceTimer(timer:))
-    False, False, False, True, _, _ -> Ok(input.RegenerationTimer(timer:))
-    False, False, False, False, True, _ -> Ok(input.DeparturesTimer)
-    False, False, False, False, False, True -> Ok(input.ControlTimer(timer:))
-    False, False, False, False, False, False -> Error(Nil)
+    True, _, _, _, _, _, _ -> Ok(input.CastTimer(timer:))
+    False, True, _, _, _, _, _ -> Ok(input.StrikeTimer)
+    False, False, True, _, _, _, _ -> Ok(input.ResourceTimer(timer:))
+    False, False, False, True, _, _, _ -> Ok(input.RegenerationTimer(timer:))
+    False, False, False, False, True, _, _ -> Ok(input.DeparturesTimer)
+    False, False, False, False, False, True, _ -> Ok(input.ControlTimer(timer:))
+    False, False, False, False, False, False, True -> Ok(input.GroupReportTimer)
+    False, False, False, False, False, False, False -> Error(Nil)
   }
 }
 
 /// What the unit does when its timer `timer` fires (the taker's timer arm): a cast's go, child cast or held press, the
 /// closing of the strike rounds past their deadline, or the class resource's refill, each
 /// followed by the procs it raised; the life's next regeneration tick; the departures
-/// terminal's leave; the end of a state a creature's strike holds on the player.
+/// terminal's leave; the end of a state a creature's strike holds on the player; the end of
+/// the group report's wait.
 pub fn fired(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -80,7 +86,14 @@ pub fn fired(
     input.RegenerationTimer(timer:) ->
       connection_life.regeneration_due(entered:, unit_settings:, now:, timer:)
     input.DeparturesTimer -> connection_departures.due(entered:)
-    input.ControlTimer(timer:) -> connection_life.control_due(entered:, now:, timer:)
-    input.GroupReportTimer -> #(entered, [])
+    input.ControlTimer(timer:) ->
+      connection_life.control_due(entered:, now:, timer:)
+    input.GroupReportTimer -> #(
+      unit_state.State(
+        ..entered,
+        group_report: group_report.timer_fired(entered.group_report),
+      ),
+      [],
+    )
   }
 }

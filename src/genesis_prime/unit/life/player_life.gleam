@@ -1049,6 +1049,12 @@ fn absorption_of(absorbs absorbs: List(hit.Absorb)) -> Int {
   list.fold(absorbs, 0, fn(sum, absorb) { sum + absorb.left })
 }
 
+/// The most the pools held can take: the sum of what each started with. The client is sent it
+/// only for a group member (`opcode.0x466`); that it is this sum is a guess the server makes.
+pub fn absorption_maximum(life life: Life) -> Int {
+  list.fold(life.absorbs, 0, fn(sum, absorb) { sum + absorb.start })
+}
+
 /// A pool of `amount` that takes the damage types of `mask` starts for the cast effect
 /// `source` (genesis_prime/unit/cast/cast `CasterChangeStarts` of an `Absorb`): it joins the
 /// pools last, or, when `source` is held, takes that pool's place in the order with the
@@ -1067,7 +1073,7 @@ pub fn absorb_started(
         life:,
         absorbs: pool_placed(
           absorbs: life.absorbs,
-          pool: hit.Absorb(source:, left: amount, mask:),
+          pool: hit.Absorb(source:, left: amount, mask:, start: amount),
         ),
       )
     Alive, False -> absorb_ended(life:, source:)
@@ -1437,6 +1443,12 @@ fn health_raised(life life: Life, amount amount: Int) -> #(Life, List(Effect)) {
 /// The player's Interrupt Armor as its client was last told it: stat 21.
 pub fn interrupt_armor(life life: Life) -> Int {
   life.armor
+}
+
+/// The most Interrupt Armor the player can hold, as property 44 gives it: -1 for armor no
+/// state wears down.
+pub fn interrupt_armor_maximum(life life: Life) -> Int {
+  creature_combat.interrupt_armor_points(armor: life.armor_maximum)
 }
 
 /// The player's armor written to its own client (0x938 of stat 21) and told to its

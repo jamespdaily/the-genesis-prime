@@ -29,13 +29,27 @@
 //// - A delivery for a character the connection no longer plays is dropped. A tell for one, or
 ////   to a connection that does not watch the service, is answered NotDelivered.
 //// - A lost service also expires the join request the player waits on and the one shown.
+////
+//// ```
+//// unit ── MemberReport ──▶ Report(request) ──▶ groups ── ReportTaken(request) ──▶ the next
+//// groups ── MemberNews ──▶ one 0x466 a member, then one 0x469 a world
+//// ```
+////
+//// - One report is out at a time and only the newest one given since waits for it, so a slow
+////   service holds at most one report of each connection. A report with no group, or with the
+////   service not watched, is dropped, and a lost service drops the one that waits.
+//// - The client writes a 0x466 into the member it holds, and crashes for one it does not hold
+////   (`0x140607490`): news of another group than the one shown is dropped, and the service
+////   sends a member's removal before any later news.
 
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/chat
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{NotInGroup, Throttled}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/group_add.{GroupAdd}
+import genesis_prime/data/message/group_identity.{GroupIdentity}
 import genesis_prime/data/message/group_info.{GroupInfo}
 import genesis_prime/data/message/group_invite.{type GroupInvite}
 import genesis_prime/data/message/group_invite_response.{
@@ -52,8 +66,11 @@ import genesis_prime/data/message/group_member.{type GroupMember, GroupMember}
 import genesis_prime/data/message/group_member_flags_changed.{
   GroupMemberFlagsChanged,
 }
+import genesis_prime/data/message/group_member_positions.{GroupMemberPositions}
 import genesis_prime/data/message/group_member_promoted.{GroupMemberPromoted}
+import genesis_prime/data/message/group_member_stats.{GroupMemberStats}
 import genesis_prime/data/message/group_operation_result.{GroupOperationResult}
+import genesis_prime/data/message/group_position.{GroupPosition}
 import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_remove.{GroupRemove}
 import genesis_prime/data/message/group_remove_reason
@@ -61,6 +78,8 @@ import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
 import genesis_prime/data/message/group_request_result.{GroupRequestResult}
 import genesis_prime/data/message/group_result.{type GroupResult}
+import genesis_prime/data/message/group_stat.{GroupStat}
+import genesis_prime/data/message/half_float
 import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Card, type Command, type GroupId, type Identity,
@@ -126,11 +145,18 @@ pub type PeerTell {
   PeerTell(watch: WatchId, name: String, asking: Asking)
 }
 
+/// The character's report to the groups service: none out, or the one numbered `request` out
+/// on `connection`, with the newest values given since, which go when it is taken.
+pub type Reporting {
+  Idle
+  Awaiting(connection: ConnectionId, request: Int, newest: Option(MemberValues))
+}
+
 /// The group the client shows, the invite it shows, the watch on the service, the tells to
-/// other connections, the number of the next watch or party line, the member whose group the
+/// other connections, the number of the next watch, party line or report, the member whose group the
 /// player waits to join, the requester whose join request the client shows, the party lines
-/// not yet answered by their numbers and what is left of the limit on them, from the first
-/// line on.
+/// not yet answered by their numbers, what is left of the limit on them, from the first
+/// line on, and the report out to the service.
 pub type State {
   State(
     service: ServiceWatch,
@@ -142,6 +168,7 @@ pub type State {
     request_shown: Option(String),
     lines: Dict(Int, chat.PartyLine),
     allowance: Option(Allowance),
+    reporting: Reporting,
   )
 }
 
@@ -211,6 +238,7 @@ pub fn new() -> State {
     request_shown: None,
     lines: dict.new(),
     allowance: None,
+    reporting: Idle,
   )
 }
 
@@ -415,13 +443,45 @@ pub fn says(
   }
 }
 
-/// The unit gave the character's values.
+/// The unit gave the character's values: told to the service now, or held while a report is
+/// out.
 pub fn reported(
   group group: State,
-  connection _connection: ConnectionId,
-  values _values: MemberValues,
+  connection connection: ConnectionId,
+  values values: MemberValues,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  case group.group, group.service, group.reporting {
+    Some(_), Up(watch:, me:), Idle -> {
+      let #(WatchId(request), group) = numbered(group:)
+      let reporting = Awaiting(connection:, request:, newest: None)
+      let report = groups_rule.Report(from: me, request:, values:)
+      #(State(..group, reporting:), [
+        tell_groups(watch:, connection:, command: report),
+      ])
+    }
+    Some(_), Up(..), Awaiting(connection:, request:, ..) -> {
+      let reporting = Awaiting(connection:, request:, newest: Some(values))
+      #(State(..group, reporting:), [])
+    }
+    None, _, _ | Some(_), Down(..), _ | Some(_), Unwatched, _ -> #(group, [])
+  }
+}
+
+/// The service took the report `request`: the values held since go next.
+fn report_taken(
+  group group: State,
+  request request: Int,
+) -> #(State, List(Effect)) {
+  case group.reporting {
+    Awaiting(connection:, request: out, newest:) if out == request -> {
+      let group = State(..group, reporting: Idle)
+      case newest {
+        Some(values) -> reported(group:, connection:, values:)
+        None -> #(group, [])
+      }
+    }
+    Awaiting(..) | Idle -> #(group, [])
+  }
 }
 
 fn line_allowance(group: State, now_ms: Int) -> Allowance {
@@ -518,11 +578,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "A member's health, shield, mana, effective level and phases are never sent (0x0466), so the group frames show them as 0; ready checks, loot rules, markers, mentoring, roles, referrals (0x044F) and raids are not built.",
+      missing: "A member's values (0x0466) send 0 for the group finder mask, the half float after it and the five stat entries, whose meanings are open, and for the healing absorb and its maximum, which no effect builds; the effective level is the level, as mentoring is not built.",
     ),
     gap.Entry(
       area: "Groups",
-      missing: "A member who enters the world with a changed level or other card value is shown so to itself: the other members are not sent the change (0x0466 and the like), so they keep what they were last sent.",
+      missing: "A member's values and place reach the others once a second at most, a guess the server makes, as the client states no rate. Ready checks, loot rules, markers, mentoring, roles, referrals (0x044F) and raids are not built.",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "A member who enters the world with a changed card value other than its level and path is shown so to itself: the other members are sent the level and path again with its values (0x0466) and keep the rest as they were last sent.",
     ),
     gap.Entry(
       area: "Groups",
@@ -601,6 +665,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
       asked_to_join: None,
       request_shown: None,
       lines: dict.new(),
+      reporting: Idle,
     )
   #(
     group,
@@ -821,7 +886,12 @@ fn deliver(
   delivery delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   case delivery {
-    groups_rule.ReportTaken(..) | groups_rule.MemberNews(..) -> #(group, [])
+    groups_rule.ReportTaken(request:) -> report_taken(group:, request:)
+    groups_rule.MemberNews(group: id, members:) ->
+      case group.group == Some(id) {
+        True -> #(group, member_news(group: id, members:))
+        False -> #(group, [])
+      }
     groups_rule.SayAnswered(request:, accepted:) ->
       case dict.get(group.lines, request) {
         // A line of a stay before a camp.
@@ -1032,6 +1102,105 @@ fn waiting_after(
     False -> group.request_shown
   }
   State(..group, asked_to_join:, request_shown:)
+}
+
+/// One 0x466 for each member, then one 0x469 for each World they stand in, in the order of
+/// each World's first member: one 0x469 covers one World (`opcode.0x469`).
+fn member_news(
+  group group: GroupId,
+  members members: List(groups_rule.Changed),
+) -> List(Effect) {
+  let groups_rule.GroupId(number) = group
+  let places =
+    members
+    |> list.map(fn(changed) { changed.values.world_id })
+    |> list.unique
+    |> list.map(fn(world_id) {
+      let here =
+        list.filter(members, fn(changed) { changed.values.world_id == world_id })
+      member_places(group_id: number, world_id:, members: here)
+    })
+  list.append(list.map(members, member_stats(number, _)), places)
+}
+
+/// 0x466: the bars as the half floats the client reads (`opcode.0x466`, 0x1401c9770). Bit 0
+/// of each phase word is set, or the client shows the member in another phase (0x140744860).
+/// The fields sent as 0 are in `gaps`.
+fn member_stats(group_id: Int, changed: groups_rule.Changed) -> Effect {
+  let groups_rule.Changed(member:, values:) = changed
+  let half = fn(value) { half_float.client_bits(int.to_float(value)) }
+  let stat = GroupStat(value_16: 0, value_8: 0)
+  sent(
+    group_member_stats.message_id,
+    GroupMemberStats(
+      group_id:,
+      realm_id: member.realm_id,
+      character_id: member.character_id,
+      level: values.level,
+      effective_level: values.level,
+      group_finder_mask: 0,
+      unnamed_value: 0,
+      stat_1: stat,
+      stat_2: stat,
+      stat_3: stat,
+      stat_4: stat,
+      stat_5: stat,
+      health: half(values.health),
+      max_health: half(values.max_health),
+      shield: half(values.shield),
+      max_shield: half(values.max_shield),
+      interrupt_armor: half(values.interrupt_armor),
+      max_interrupt_armor: half(values.max_interrupt_armor),
+      absorption: half(values.absorption),
+      max_absorption: half(values.max_absorption),
+      mana: half_float.client_bits(values.mana),
+      max_mana: half_float.client_bits(values.max_mana),
+      healing_absorb: 0,
+      max_healing_absorb: 0,
+      phases_in: 1,
+      phases_seen: 1,
+      path: values.path,
+    ),
+    group_member_stats.encode,
+  )
+}
+
+/// 0x469 for the members of one World; its flags bit 1 is PvE combat (`0x140426bc0`).
+fn member_places(
+  group_id group_id: Int,
+  world_id world_id: Int,
+  members members: List(groups_rule.Changed),
+) -> Effect {
+  sent(
+    group_member_positions.message_id,
+    GroupMemberPositions(
+      group_id:,
+      world_id:,
+      members: list.map(members, fn(changed) {
+        GroupIdentity(
+          realm_id: changed.member.realm_id,
+          character_id: changed.member.character_id,
+        )
+      }),
+      positions: list.map(members, fn(changed) {
+        GroupPosition(
+          x: float32.to_bits(changed.values.x),
+          y: float32.to_bits(changed.values.y),
+          z: float32.to_bits(changed.values.z),
+        )
+      }),
+      flags: list.map(members, fn(changed) {
+        case changed.values.in_combat {
+          True -> 2
+          False -> 0
+        }
+      }),
+      world_zone_ids: list.map(members, fn(changed) {
+        changed.values.world_zone_id
+      }),
+    ),
+    group_member_positions.encode,
+  )
 }
 
 /// A member as 0x424, 0x427 and 0x405 carry it; `order` is its place in the group, which the

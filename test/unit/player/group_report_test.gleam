@@ -22,6 +22,7 @@ import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/group_report
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
@@ -262,14 +263,10 @@ pub fn each_value_a_party_frame_shows_makes_a_report_test() -> Nil {
 
   let #(before, after) =
     reported_after(fn(unit) {
-      path_support.told_path(
-        unit:,
-        unit_settings: unit_take_support.the_unit_settings(),
-        revision: 2,
-        path: 3,
-      ).0
+      let path = { unit.copies.path + 1 } % 4
+      unit_state.State(..unit, copies: copies.Copies(..unit.copies, path:))
     })
-  assert before.path != 3 && after.path == 3 as "path"
+  assert after.path == { before.path + 1 } % 4 as "path"
 
   let #(before, after) =
     reported_after(fn(unit) {

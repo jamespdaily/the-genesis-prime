@@ -45,8 +45,8 @@ pub type GroupMemberStats {
     /// Open: What are the five stat entries? The client keeps them with the
     /// member and no reader of the kept values was found (opcode.0x466).
     stat_5: GroupStat,
-    max_health: Int,
     health: Int,
+    max_health: Int,
     shield: Int,
     max_shield: Int,
     interrupt_armor: Int,
@@ -83,8 +83,8 @@ pub fn encode(message: GroupMemberStats) -> Result(BitArray, EncodeError) {
   |> group_stat.write(message.stat_3)
   |> group_stat.write(message.stat_4)
   |> group_stat.write(message.stat_5)
-  |> bit_stream.write_unsigned("max_health", message.max_health, 16)
   |> bit_stream.write_unsigned("health", message.health, 16)
+  |> bit_stream.write_unsigned("max_health", message.max_health, 16)
   |> bit_stream.write_unsigned("shield", message.shield, 16)
   |> bit_stream.write_unsigned("max_shield", message.max_shield, 16)
   |> bit_stream.write_unsigned("interrupt_armor", message.interrupt_armor, 16)
@@ -133,8 +133,8 @@ pub fn decode(body: BitArray) -> Result(GroupMemberStats, DecodeError) {
   use #(stat_3, reader) <- result.try(group_stat.read(reader))
   use #(stat_4, reader) <- result.try(group_stat.read(reader))
   use #(stat_5, reader) <- result.try(group_stat.read(reader))
-  use #(max_health, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
   use #(health, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(max_health, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
   use #(shield, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
   use #(max_shield, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
   use #(interrupt_armor, reader) <- result.try(bit_stream.read_unsigned(
@@ -177,8 +177,8 @@ pub fn decode(body: BitArray) -> Result(GroupMemberStats, DecodeError) {
     stat_3:,
     stat_4:,
     stat_5:,
-    max_health:,
     health:,
+    max_health:,
     shield:,
     max_shield:,
     interrupt_armor:,
