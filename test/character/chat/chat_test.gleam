@@ -217,7 +217,7 @@ pub fn an_accepted_say_yell_or_emote_gets_one_0x1c2_with_the_slot_the_name_the_u
         name: "Ab Cd",
         realm_name: "",
         unit_id: 5,
-        premium_tier: 0,
+        premium_tier: 1,
       )
       as "opcode.0x1c2: the same chat message id, the speaker's own name, an empty realm name and the speaker's unit id; yell and emote work like say (the server's choice)"
   })
@@ -304,7 +304,7 @@ pub fn a_viewer_writes_one_0x1c8_with_every_field_the_design_lists_test() -> Nil
       cross_faction: 0,
       field_14: 0,
       unit_id: 5,
-      premium_tier: 0,
+      premium_tier: 1,
     )
     as "opcode.0x1c8 and the design's 0x1c8 fields: the line's channel; bGM, bSelf, bAutoResponse, presence, premium tier and the unread value 0; the speaker's realm, character, name and unit; an empty realm name; the same faction"
 }
@@ -1054,7 +1054,7 @@ fn system_line_with(text: String) -> ChatLine {
     cross_faction: 0,
     field_14: 0,
     unit_id: 0,
-    premium_tier: 0,
+    premium_tier: 1,
   )
 }
 
@@ -1115,7 +1115,7 @@ pub fn with_the_setting_on_a_summon_line_is_answered_told_to_no_viewer_and_asks_
       name: "Ab Cd",
       realm_name: "",
       unit_id: 5,
-      premium_tier: 0,
+      premium_tier: 1,
     )
     as "opcode.0x1c2: the same answer as for a said line, so the client shows the line it typed"
   assert command == dev_command.Summon(Creature2Id(75_048), None)

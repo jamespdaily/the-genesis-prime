@@ -275,7 +275,7 @@ pub fn message_0x262_carries_the_characters_values_its_health_its_place_its_body
       guild_ids: [],
       bone_values: character_support.bones(48),
       pvp_flags: 0,
-      premium_tier: 0,
+      premium_tier: 1,
       title_id: 0,
       tail: UnitCreateTail(
         create_flags: 0,
