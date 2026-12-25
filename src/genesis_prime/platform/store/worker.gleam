@@ -1536,8 +1536,9 @@ fn friendship_changed(
 /// too and answers `MailRefused`. `Error(Nil)` when the database is away.
 ///
 /// One order of locks: the character's row, the rows of the other characters a write will name
-/// (lock_mail_parties.sql), the mails by ascending id, the inbox of a character a mail goes to
-/// (lock_mail_inbox.sql), then the items and the purse.
+/// (lock_mail_parties.sql), the mails by ascending id, the inbox of the recipient of a send
+/// (lock_mail_inbox.sql), then the items and the purse. Only a send takes an inbox lock, as only a
+/// send is held to the cap: a payment and a returned mail may pass it.
 ///
 /// ```
 /// SendMail        ─▶ lock_mail_inbox ─▶ send_mail (its debit is cost + gift) ─ not held: back
@@ -1548,9 +1549,9 @@ fn friendship_changed(
 /// TakeMailItem    ─▶ lock_mail ─▶ take_mail_item ─ no row: back
 /// TakeMailCredits ─▶ lock_mail ─▶ set_currency ─ no row: back ─▶ empty_mail_gift ─ no row: back
 /// TakeAllMail     ─▶ lock_mail ─▶ each take_mail_item ─▶ set_currency ─▶ each empty_mail_gift
-/// PayMail         ─▶ lock_mail_parties ─▶ lock_mail ─▶ lock_mail_inbox ─▶ pay_mail
+/// PayMail         ─▶ lock_mail_parties ─▶ lock_mail ─▶ pay_mail
 ///                 ─▶ a seller: set_currency ─▶ send_payment_mail
-/// ReturnMail      ─▶ lock_mail_parties ─▶ lock_mail ─▶ lock_mail_inbox ─▶ return_mail
+/// ReturnMail      ─▶ lock_mail_parties ─▶ lock_mail ─▶ return_mail
 /// MarkMailRead    ─▶ lock_mail ─▶ mark_mail_read
 /// DeleteMail      ─▶ lock_mail ─▶ delete_mail
 /// ```
@@ -1579,7 +1580,7 @@ fn mail(
       ..,
     ) -> {
       let recipient_id = store.character_id_number(recipient_id)
-      use _ <- result.try(lock_inboxes(owner:, character_ids: [recipient_id]))
+      use _ <- result.try(lock_inbox(owner:, character_id: recipient_id))
       use made <- result.try(
         changed(sql.send_mail(
           connection,
@@ -1757,38 +1758,33 @@ type MailOwner {
 }
 
 /// The locks of a write that makes a mail name the other character of the character's mail
-/// `mail_id`: that character's row, then the mail, then that character's inbox.
+/// `mail_id`: that character's row, then the mail.
 fn named_others_locked(
   owner owner: MailOwner,
   mail_id mail_id: Int,
 ) -> Result(Nil, RolledBack) {
-  use others <- result.try(lock_parties(owner:, mail_ids: [mail_id]))
-  use _ <- result.try(lock_mail(owner:, mail_ids: [mail_id]))
-  lock_inboxes(owner:, character_ids: others)
+  use _ <- result.try(lock_parties(owner:, mail_ids: [mail_id]))
+  lock_mail(owner:, mail_ids: [mail_id])
 }
 
-/// The key share locks of the other characters of the mails (lock_mail_parties.sql), and their
-/// ids.
+/// The key share locks of the other characters of the mails (lock_mail_parties.sql).
 fn lock_parties(
   owner owner: MailOwner,
   mail_ids mail_ids: List(Int),
-) -> Result(List(Int), RolledBack) {
+) -> Result(Nil, RolledBack) {
   sql.lock_mail_parties(owner.connection, owner.character_id, mail_ids)
-  |> result.map(fn(returned) {
-    list.map(returned.rows, fn(row) { row.character_id })
-  })
+  |> result.replace(Nil)
   |> result.map_error(Failed)
 }
 
-fn lock_inboxes(
+/// The inbox lock of the character `character_id` (lock_mail_inbox.sql).
+fn lock_inbox(
   owner owner: MailOwner,
-  character_ids character_ids: List(Int),
+  character_id character_id: Int,
 ) -> Result(Nil, RolledBack) {
-  list.try_each(character_ids, fn(character_id) {
-    sql.lock_mail_inbox(owner.connection, character_id)
-    |> result.replace(Nil)
-    |> result.map_error(Failed)
-  })
+  sql.lock_mail_inbox(owner.connection, character_id)
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
 }
 
 /// One item moved out of its mail into the bags (take_mail_item.sql).
