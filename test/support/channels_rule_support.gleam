@@ -3,10 +3,16 @@
 //// step of the service's rule and what a step sends to whom, and the frames the feature writes.
 //// Character numbers, channel ids and names are the tests' own choices.
 
+import genesis_prime/character/chat/custom_channels.{type Effect}
+import genesis_prime/data/message/chat_channel_join_failed
+import genesis_prime/data/message/chat_channel_joined
+import genesis_prime/data/message/chat_channel_left
+import genesis_prime/data/message/chat_channel_result
 import genesis_prime/platform/channels/channels_rule.{
   type Addressed, type Command, type Delivery, type Message, type State, Enter,
   FromCharacter,
 }
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type AskId, type Event, type ServiceEvent, type TimerId, ConnectionId, Input,
   Now, OwnEvent,
@@ -16,6 +22,7 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import support/message_support
 
 pub type Out =
   step.Effect(step.ServiceEffect(Addressed))
@@ -227,4 +234,82 @@ pub fn logs(effects: List(Out)) -> List(#(step.LogLevel, String)) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// The channel feature's reader of the character `character` on the connection of its own
+/// number.
+pub fn player(character: Int) -> custom_channels.Player {
+  custom_channels.Player(
+    connection: ConnectionId(character),
+    character_id: store.character_id(character),
+    name: name_of(character),
+  )
+}
+
+/// The frames the feature's effects write, in order.
+pub fn frames(effects: List(Effect)) -> List(Frame) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      custom_channels.Send(frame) -> Ok(frame)
+      custom_channels.Log(..) | custom_channels.Shell(..) -> Error(Nil)
+    }
+  })
+}
+
+/// 0x1bc for a custom channel.
+pub fn joined_frame(channel: channels_rule.Channel) -> Frame {
+  let assert Ok(body) =
+    chat_channel_joined.encode(chat_channel_joined.ChatChannelJoined(
+      channel_type: 18,
+      channel_id: channel.channel_id,
+      name: channel.name,
+      unread_4: 0,
+      flags: channel.flags,
+      command_number: channel.number,
+    ))
+    as "the message encodes"
+  Frame(message_id: 0x01BC, body:)
+}
+
+/// 0x1bf for a custom channel, a plain leave.
+pub fn left_frame(channel_id: Int) -> Frame {
+  let assert Ok(body) =
+    chat_channel_left.encode(chat_channel_left.ChatChannelLeft(
+      channel_type: 18,
+      channel_id:,
+      reason: 0,
+    ))
+    as "the message encodes"
+  Frame(message_id: 0x01BF, body:)
+}
+
+/// 0x1bb for a refused join of a custom channel, with the client's result number.
+pub fn refused_frame(name: String, result: Int) -> Frame {
+  let assert Ok(body) =
+    chat_channel_join_failed.encode(
+      chat_channel_join_failed.ChatChannelJoinFailed(
+        channel_type: 18,
+        name:,
+        result: chat_channel_result.from_value(result),
+      ),
+    )
+    as "the message encodes"
+  Frame(message_id: 0x01BB, body:)
+}
+
+/// The body of the client's 0x1ba: a custom channel's name, no password and no number.
+pub fn join_body(name: String) -> BitArray {
+  message_support.packed(
+    list.flatten([
+      [#(14, 18)],
+      message_support.basic_text_bits(name),
+      message_support.basic_text_bits(""),
+      [#(32, 0)],
+    ]),
+  )
+}
+
+/// The body of the client's 0x1be and 0x1d2 for a custom channel.
+pub fn channel_body(channel_id: Int) -> BitArray {
+  message_support.packed([#(14, 18), #(64, channel_id)])
 }

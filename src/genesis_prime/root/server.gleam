@@ -1251,15 +1251,13 @@ pub fn guilds(
   |> supervision.restart(supervision.Temporary)
 }
 
-/// The custom chat channels subtree, as the guilds'. A channel's group also takes what the
-/// service sends all its members.
+/// The custom chat channels subtree (`alone`): its service asks the store as the guilds' does.
+/// A channel's group takes what the service sends all its members.
 pub fn channels(
   settings: Settings,
 ) -> supervision.ChildSpecification(supervisor.Supervisor) {
   let store = settings.store
-  supervisor.new(supervisor.OneForOne)
-  |> supervisor.restart_tolerance(intensity: 3, period: 60)
-  |> supervisor.add(service_shell.supervised(
+  alone(service_shell.supervised(
     name: settings.channels,
     settings: channels_service.settings(
       limits: settings.channels_limits,
@@ -1273,8 +1271,6 @@ pub fn channels(
       time: settings.service_time,
     ),
   ))
-  |> supervisor.supervised
-  |> supervision.restart(supervision.Temporary)
 }
 
 /// The who list's subtree: the table's actor, then the index, under a `rest_for_one` supervisor of

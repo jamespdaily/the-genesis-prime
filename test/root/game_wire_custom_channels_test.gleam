@@ -13,10 +13,10 @@ import genesis_prime/data/message/chat_channel_members.{ChatChannelMembers}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
+import support/channels_rule_support
 import support/driven_time
 import support/game_wire_support.{type Seat, Seat}
 import support/login_support
-import support/message_support
 import tools/owned_test
 
 /// A player in the world with its world loaded, which the channels service has answered.
@@ -48,14 +48,7 @@ fn join(seat: Seat, name: String) -> #(ChatChannelJoined, Seat) {
   game_client.send_world(
     game: seat.game,
     message_id: 0x01BA,
-    body: message_support.packed(
-      list.flatten([
-        [#(14, 18)],
-        message_support.basic_text_bits(name),
-        message_support.basic_text_bits(""),
-        [#(32, 0)],
-      ]),
-    ),
+    body: channels_rule_support.join_body(name),
   )
   custom_joined(seat)
 }
@@ -84,7 +77,7 @@ fn ask_of(seat: Seat, message_id: Int, channel_id: Int) -> Nil {
   game_client.send_world(
     game: seat.game,
     message_id:,
-    body: message_support.packed([#(14, 18), #(64, channel_id)]),
+    body: channels_rule_support.channel_body(channel_id),
   )
 }
 

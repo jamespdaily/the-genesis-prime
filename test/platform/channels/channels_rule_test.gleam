@@ -15,7 +15,6 @@ import genesis_prime/platform/channels/channels_rule.{
   type State, Absent, Channel, Done, FullList, JoinRefused, NotRun, Request,
   ToEntry, ToMembers, Uncertain, Unhandled,
 }
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/channel_rule
@@ -427,7 +426,7 @@ fn feature_holding(
   character character: Int,
   channel channel_id: Int,
 ) -> custom_channels.State {
-  let player = feature_player(character)
+  let player = channels_rule_support.player(character)
   let #(state, _) =
     custom_channels.entered(state: custom_channels.new(), player:)
   let #(state, _) = custom_channels.terrain_ready(state:)
@@ -441,23 +440,6 @@ fn feature_holding(
       ]),
     ),
   ).0
-}
-
-fn feature_player(character: Int) -> custom_channels.Player {
-  custom_channels.Player(
-    connection: ConnectionId(character),
-    character_id: store.character_id(character),
-    name: channels_rule_support.name_of(character),
-  )
-}
-
-fn frames(effects: List(custom_channels.Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      custom_channels.Send(frame) -> Ok(frame)
-      custom_channels.Log(..) | custom_channels.Shell(..) -> Error(Nil)
-    }
-  })
 }
 
 pub fn a_leaver_drops_the_passed_ownership_notice_test() -> Nil {
@@ -498,7 +480,7 @@ pub fn a_leaver_drops_the_passed_ownership_notice_test() -> Nil {
     ]
   // So the leaver's connection, which takes them in that order, holds the channel no more
   // when the notice comes, and writes only that it left. One who stays writes the notice.
-  let player = feature_player(1)
+  let player = channels_rule_support.player(1)
   let #(leaver, _) =
     custom_channels.asked(
       state: feature_holding(character: 1, channel: 10),
@@ -510,16 +492,17 @@ pub fn a_leaver_drops_the_passed_ownership_notice_test() -> Nil {
     custom_channels.delivered(state: leaver, player:, addressed: left.1)
   let #(_, after) =
     custom_channels.delivered(state: leaver, player:, addressed: notice)
-  let assert [leaving] = frames(gone) as "the left message"
+  let assert [leaving] = channels_rule_support.frames(gone)
+    as "the left message"
   assert leaving.message_id == chat_channel_left.message_id
-  assert frames(after) == []
+  assert channels_rule_support.frames(after) == []
   let #(_, staying) =
     custom_channels.delivered(
       state: feature_holding(character: 2, channel: 10),
-      player: feature_player(2),
+      player: channels_rule_support.player(2),
       addressed: notice,
     )
-  let assert [action] = frames(staying) as "the notice"
+  let assert [action] = channels_rule_support.frames(staying) as "the notice"
   assert action.message_id == 0x01B5
 }
 
@@ -572,7 +555,7 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
       == #(result, [delivery])
 
     // The connection tells it in 0x1bb.
-    let player = feature_player(1)
+    let player = channels_rule_support.player(1)
     let #(feature, _) =
       custom_channels.entered(state: custom_channels.new(), player:)
     let #(feature, _) =
@@ -593,7 +576,7 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
       )
     let #(_, effects) =
       custom_channels.delivered(state: feature, player:, addressed: delivery.1)
-    let assert [sent] = frames(effects) as "one frame"
+    let assert [sent] = channels_rule_support.frames(effects) as "one frame"
     let assert Ok(body) =
       chat_channel_join_failed.encode(
         chat_channel_join_failed.ChatChannelJoinFailed(

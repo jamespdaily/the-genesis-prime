@@ -9,13 +9,10 @@
 ////   it is sent, so one sent before a member left is still taken after.
 
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/data/message/chat_channel_join_failed
 import genesis_prime/data/message/chat_channel_join_request
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_channel_leave_request
-import genesis_prime/data/message/chat_channel_left
 import genesis_prime/data/message/chat_channel_list_request
-import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/chat_line
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/channels/channels_rule.{
@@ -23,7 +20,7 @@ import genesis_prime/platform/channels/channels_rule.{
   Left, ToEntry,
 }
 import genesis_prime/platform/socket/exchange as connection_exchange
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/step.{ConnectionId, OwnEvent, WatchId, Woken}
 import genesis_prime/platform/store/store
@@ -35,6 +32,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/otp/static_supervisor as supervisor
 import root/ask_support
+import support/channels_rule_support
 import support/chat_support
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
@@ -49,27 +47,20 @@ const join_id = chat_channel_join_request.message_id
 
 const channel_frames = [0x01B5, 0x01B7, 0x01BB, 0x01BC, 0x01BF, 0x01C0]
 
-fn join_body(name: String) -> BitArray {
-  message_support.packed(
-    list.flatten([
-      [#(14, 18)],
-      message_support.basic_text_bits(name),
-      message_support.basic_text_bits(""),
-      [#(32, 0)],
-    ]),
-  )
-}
-
-fn channel_body(channel_id: Int) -> BitArray {
-  message_support.packed([#(14, 18), #(64, channel_id)])
-}
-
 pub fn a_channel_request_cut_short_ends_the_connection_test() -> Nil {
   use <- owned_test.run(60_000)
   [
-    #("join", join_id, join_body("Alpha")),
-    #("leave", chat_channel_leave_request.message_id, channel_body(10)),
-    #("list", chat_channel_list_request.message_id, channel_body(10)),
+    #("join", join_id, channels_rule_support.join_body("Alpha")),
+    #(
+      "leave",
+      chat_channel_leave_request.message_id,
+      channels_rule_support.channel_body(10),
+    ),
+    #(
+      "list",
+      chat_channel_list_request.message_id,
+      channels_rule_support.channel_body(10),
+    ),
   ]
   |> list.each(fn(row) {
     let #(name, message_id, whole) = row
@@ -132,7 +123,7 @@ fn join(state: game_connection.State, name: String) {
     state:,
     bytes: support.keyed_world_message(
       message_id: join_id,
-      body: join_body(name),
+      body: channels_rule_support.join_body(name),
     ),
   )
 }
@@ -142,7 +133,7 @@ fn leave(state: game_connection.State, channel_id: Int) {
     state:,
     bytes: support.keyed_world_message(
       message_id: chat_channel_leave_request.message_id,
-      body: channel_body(channel_id),
+      body: channels_rule_support.channel_body(channel_id),
     ),
   )
 }
@@ -177,41 +168,7 @@ fn channel(id: Int, name: String) -> channels_rule.Channel {
 }
 
 fn joined_frame(id: Int, name: String) -> Frame {
-  let assert Ok(body) =
-    chat_channel_joined.encode(chat_channel_joined.ChatChannelJoined(
-      channel_type: 18,
-      channel_id: id,
-      name:,
-      unread_4: 0,
-      flags: 0,
-      command_number: 1,
-    ))
-    as "the message encodes"
-  Frame(message_id: 0x01BC, body:)
-}
-
-fn left_frame(id: Int) -> Frame {
-  let assert Ok(body) =
-    chat_channel_left.encode(chat_channel_left.ChatChannelLeft(
-      channel_type: 18,
-      channel_id: id,
-      reason: 0,
-    ))
-    as "the message encodes"
-  Frame(message_id: 0x01BF, body:)
-}
-
-fn refused_frame(name: String, result: Int) -> Frame {
-  let assert Ok(body) =
-    chat_channel_join_failed.encode(
-      chat_channel_join_failed.ChatChannelJoinFailed(
-        channel_type: 18,
-        name:,
-        result: chat_channel_result.from_value(result),
-      ),
-    )
-    as "the message encodes"
-  Frame(message_id: 0x01BB, body:)
+  channels_rule_support.joined_frame(channel(id, name))
 }
 
 pub fn a_refused_join_reaches_the_client_test() -> Nil {
@@ -224,7 +181,7 @@ pub fn a_refused_join_reaches_the_client_test() -> Nil {
       number: 1,
       delivery: Done(1, channels_rule.JoinRefused(name: "Alpha", result: 2)),
     )
-  assert written(refused) == [refused_frame("Alpha", 2)]
+  assert written(refused) == [channels_rule_support.refused_frame("Alpha", 2)]
 }
 
 pub fn a_join_with_the_service_away_is_answered_at_once_test() -> Nil {
@@ -242,9 +199,9 @@ pub fn a_join_with_the_service_away_is_answered_at_once_test() -> Nil {
   // next frame is taken.
   let #(state, first) = join(state, "Alpha")
   assert rule_support.asked(first) == None
-  assert written(first) == [refused_frame("Alpha", 6)]
+  assert written(first) == [channels_rule_support.refused_frame("Alpha", 6)]
   let #(_, second) = join(state, "Beta")
-  assert written(second) == [refused_frame("Beta", 6)]
+  assert written(second) == [channels_rule_support.refused_frame("Beta", 6)]
 }
 
 /// A dead character chooses the Holocrypt: the character leaves its map and joins the map it
@@ -297,7 +254,7 @@ pub fn channel_news_during_a_map_change_is_applied_after_it_test() -> Nil {
       "leave result",
       leaving,
       fn(state) { deliver(state, number: 1, delivery: Done(1, Left(10, 0))) },
-      [left_frame(10)],
+      [channels_rule_support.left_frame(10)],
       [#("leave", 10)],
     ),
     #(
@@ -334,7 +291,7 @@ pub fn channel_news_during_a_map_change_is_applied_after_it_test() -> Nil {
     told(number: 2, command: Enter(name: "Ab Cd")),
   )
   let #(_, listed) = deliver(state, number: 2, delivery: FullList([]))
-  assert written(listed) == [refused_frame("Alpha", 6)]
+  assert written(listed) == [channels_rule_support.refused_frame("Alpha", 6)]
 }
 
 pub fn a_refused_transfer_leaves_the_channel_groups_test() -> Nil {
@@ -477,7 +434,7 @@ pub fn a_line_taken_after_a_leave_is_applied_is_dropped_test() -> Nil {
   send(Done(1, Left(10, 0)))
   assert say() == Ok(Nil)
   let #(state, gone) = taken_next(state)
-  assert written(gone) == [left_frame(10)]
+  assert written(gone) == [channels_rule_support.left_frame(10)]
   carry_out_groups(connections:, groups: groups(gone))
   let #(state, late) = taken_next(state)
   assert lines(late) == 0

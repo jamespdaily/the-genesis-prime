@@ -12,9 +12,7 @@
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels.{type Effect, type State}
 import genesis_prime/data/message/chat_channel_flags
-import genesis_prime/data/message/chat_channel_join_failed
 import genesis_prime/data/message/chat_channel_joined
-import genesis_prime/data/message/chat_channel_left
 import genesis_prime/data/message/chat_channel_members
 import genesis_prime/data/message/chat_channel_result.{
   DoesntExist, Muted, Throttled,
@@ -25,8 +23,8 @@ import genesis_prime/platform/channels/channels_rule.{
   NotRun, ToEntry,
 }
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{ConnectionId}
-import genesis_prime/platform/store/store
+import genesis_prime/platform/step/step
+
 import genesis_prime/shared/chat/channel_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
@@ -37,11 +35,7 @@ import support/number_support
 import tools/owned_test
 
 fn player() -> custom_channels.Player {
-  custom_channels.Player(
-    connection: ConnectionId(1),
-    character_id: store.character_id(1),
-    name: "Zed Qu",
-  )
+  channels_rule_support.player(1)
 }
 
 /// The service's delivery to the player's entry `number`.
@@ -108,15 +102,6 @@ fn told_numbers(effects: List(Effect)) -> List(Int) {
   })
 }
 
-fn frames(effects: List(Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      custom_channels.Send(frame) -> Ok(frame)
-      custom_channels.Log(..) | custom_channels.Shell(..) -> Error(Nil)
-    }
-  })
-}
-
 fn logged(effects: List(Effect)) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
@@ -139,31 +124,6 @@ fn groups(effects: List(Effect)) -> List(#(String, Int)) {
   })
 }
 
-fn joined_frame(channel: Channel) -> Frame {
-  let assert Ok(body) =
-    chat_channel_joined.encode(chat_channel_joined.ChatChannelJoined(
-      channel_type: 18,
-      channel_id: channel.channel_id,
-      name: channel.name,
-      unread_4: 0,
-      flags: channel.flags,
-      command_number: channel.number,
-    ))
-    as "the message encodes"
-  Frame(message_id: 0x01BC, body:)
-}
-
-fn left_frame(channel_id: Int) -> Frame {
-  let assert Ok(body) =
-    chat_channel_left.encode(chat_channel_left.ChatChannelLeft(
-      channel_type: 18,
-      channel_id:,
-      reason: 0,
-    ))
-    as "the message encodes"
-  Frame(message_id: 0x01BF, body:)
-}
-
 fn flags_frame(channel_id: Int, flags: Int) -> Frame {
   let assert Ok(body) =
     chat_channel_flags.encode(chat_channel_flags.ChatChannelFlags(
@@ -173,19 +133,6 @@ fn flags_frame(channel_id: Int, flags: Int) -> Frame {
     ))
     as "the message encodes"
   Frame(message_id: 0x01B7, body:)
-}
-
-fn throttled_frame(name: String) -> Frame {
-  let assert Ok(body) =
-    chat_channel_join_failed.encode(
-      chat_channel_join_failed.ChatChannelJoinFailed(
-        channel_type: 18,
-        name:,
-        result: Throttled,
-      ),
-    )
-    as "the message encodes"
-  Frame(message_id: 0x01BB, body:)
 }
 
 pub fn a_reply_of_an_older_entry_is_dropped_test() -> Nil {
@@ -318,7 +265,7 @@ pub fn replies_out_of_step_each_end_their_own_request_test() -> Nil {
         ),
       ),
     )
-  let assert [members] = frames(listed) as "one frame"
+  let assert [members] = channels_rule_support.frames(listed) as "one frame"
   assert chat_channel_members.decode(members.body)
     == Ok(chat_channel_members.ChatChannelMembers(
       channel_type: 18,
@@ -331,8 +278,8 @@ pub fn replies_out_of_step_each_end_their_own_request_test() -> Nil {
   let alpha = channel(12, "Alpha", flags: 1)
   let #(state, joined) =
     delivered(state:, number: 1, delivery: Done(1, Joined(alpha)))
-  assert #(groups(joined), frames(joined))
-    == #([#("join", 12)], [joined_frame(alpha)])
+  assert #(groups(joined), channels_rule_support.frames(joined))
+    == #([#("join", 12)], [channels_rule_support.joined_frame(alpha)])
 
   let #(state, gone) =
     delivered(
@@ -340,7 +287,8 @@ pub fn replies_out_of_step_each_end_their_own_request_test() -> Nil {
       number: 1,
       delivery: Done(2, Left(channel_id: 10, reason: 0)),
     )
-  assert #(groups(gone), frames(gone)) == #([#("leave", 10)], [left_frame(10)])
+  assert #(groups(gone), channels_rule_support.frames(gone))
+    == #([#("leave", 10)], [channels_rule_support.left_frame(10)])
 
   // A number that waits for nothing, never given or already ended, writes nothing.
   [
@@ -349,7 +297,7 @@ pub fn replies_out_of_step_each_end_their_own_request_test() -> Nil {
   ]
   |> list.each(fn(delivery) {
     let #(after, effects) = delivered(state:, number: 1, delivery:)
-    assert frames(effects) == []
+    assert channels_rule_support.frames(effects) == []
     assert groups(effects) == []
     assert list.length(logged(effects)) == 1
     assert after == state
@@ -363,8 +311,12 @@ pub fn a_full_list_brings_the_client_up_to_it_test() -> Nil {
   let twelve = channel(12, "Twelve", flags: 0)
   // What the list the service read holds, the groups joined and left and what is written.
   [
-    #("missing", [eleven], [#("leave", 10)], [left_frame(10)]),
-    #("new", [ten, eleven, twelve], [#("join", 12)], [joined_frame(twelve)]),
+    #("missing", [eleven], [#("leave", 10)], [
+      channels_rule_support.left_frame(10),
+    ]),
+    #("new", [ten, eleven, twelve], [#("join", 12)], [
+      channels_rule_support.joined_frame(twelve),
+    ]),
     #("changed flags", [channel(10, "Ten", flags: 1), eleven], [], [
       flags_frame(10, 1),
     ]),
@@ -378,7 +330,7 @@ pub fn a_full_list_brings_the_client_up_to_it_test() -> Nil {
         number: 1,
         delivery: FullList(channels:),
       )
-    assert #(case_name, groups(effects), frames(effects))
+    assert #(case_name, groups(effects), channels_rule_support.frames(effects))
       == #(case_name, expected_groups, expected_frames)
   })
 }
@@ -391,10 +343,12 @@ pub fn saved_channels_are_written_once_a_play_test() -> Nil {
   // Before the client has loaded its world, the group is joined and nothing is written.
   let #(state, listed) =
     delivered(state:, number: 1, delivery: FullList(channels: [ten]))
-  assert #(groups(listed), frames(listed)) == #([#("join", 10)], [])
+  assert #(groups(listed), channels_rule_support.frames(listed))
+    == #([#("join", 10)], [])
   // After the first 0x00F2.
   let #(state, first) = custom_channels.terrain_ready(state:)
-  assert frames(first) == [joined_frame(ten)]
+  assert channels_rule_support.frames(first)
+    == [channels_rule_support.joined_frame(ten)]
   // Not after a map change.
   let #(state, second) = custom_channels.terrain_ready(state:)
   assert second == []
@@ -404,7 +358,8 @@ pub fn saved_channels_are_written_once_a_play_test() -> Nil {
   let #(state, _) =
     delivered(state:, number: 2, delivery: FullList(channels: [ten]))
   let #(_, third) = custom_channels.terrain_ready(state:)
-  assert frames(third) == [joined_frame(ten)]
+  assert channels_rule_support.frames(third)
+    == [channels_rule_support.joined_frame(ten)]
 }
 
 pub fn a_joined_channel_carries_its_flags_and_number_test() -> Nil {
@@ -414,7 +369,7 @@ pub fn a_joined_channel_carries_its_flags_and_number_test() -> Nil {
     asked(state: holding(channels: []), request: join("Prime"), now_ms: 0)
   let #(_, effects) =
     delivered(state:, number: 1, delivery: Done(1, Joined(prime)))
-  let assert [custom] = frames(effects) as "one frame"
+  let assert [custom] = channels_rule_support.frames(effects) as "one frame"
   assert chat_channel_joined.decode(custom.body)
     == Ok(chat_channel_joined.ChatChannelJoined(
       channel_type: 18,
@@ -535,7 +490,12 @@ pub fn too_many_channel_requests_are_held_back_test() -> Nil {
     )
   // What is asked, what is written and whether only a log is left.
   [
-    #("join", join("Alpha"), [throttled_frame("Alpha")], 0),
+    #(
+      "join",
+      join("Alpha"),
+      [channels_rule_support.refused_frame("Alpha", 6)],
+      0,
+    ),
     #("leave", leave(10), [], 1),
     #("list", list_members(10), [], 1),
   ]
@@ -543,7 +503,8 @@ pub fn too_many_channel_requests_are_held_back_test() -> Nil {
     let #(case_name, request, written, logs) = row
     let #(_, effects) = asked(state: spent, request:, now_ms: 0)
     assert #(case_name, told_numbers(effects)) == #(case_name, [])
-    assert #(case_name, frames(effects)) == #(case_name, written)
+    assert #(case_name, channels_rule_support.frames(effects))
+      == #(case_name, written)
     assert #(case_name, list.length(logged(effects))) == #(case_name, logs)
   })
   // A second later one more is sent.

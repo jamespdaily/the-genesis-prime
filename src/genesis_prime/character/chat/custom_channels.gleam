@@ -293,7 +293,15 @@ fn sent(
   message: a,
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
-  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
+  Send(framed(message_id, message, encode))
+}
+
+fn framed(
+  message_id: Int,
+  message: a,
+  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
+) -> Frame {
+  Frame(message_id:, body: bit_stream.must(message, encode))
 }
 
 /// The service or a channel's group sent something. What names another entry, or comes while the
@@ -507,30 +515,26 @@ fn joined_frame(channel: Channel) -> Frame {
 }
 
 fn left_frame(channel_id: Int, reason: Int) -> Frame {
-  Frame(
-    message_id: chat_channel_left.message_id,
-    body: bit_stream.must(
-      ChatChannelLeft(
-        channel_type: channel_rule.custom_channel_type,
-        channel_id:,
-        reason:,
-      ),
-      chat_channel_left.encode,
+  framed(
+    chat_channel_left.message_id,
+    ChatChannelLeft(
+      channel_type: channel_rule.custom_channel_type,
+      channel_id:,
+      reason:,
     ),
+    chat_channel_left.encode,
   )
 }
 
 fn flags_frame(channel_id: Int, flags: Int) -> Frame {
-  Frame(
-    message_id: chat_channel_flags.message_id,
-    body: bit_stream.must(
-      ChatChannelFlags(
-        channel_type: channel_rule.custom_channel_type,
-        channel_id:,
-        flags:,
-      ),
-      chat_channel_flags.encode,
+  framed(
+    chat_channel_flags.message_id,
+    ChatChannelFlags(
+      channel_type: channel_rule.custom_channel_type,
+      channel_id:,
+      flags:,
     ),
+    chat_channel_flags.encode,
   )
 }
 
