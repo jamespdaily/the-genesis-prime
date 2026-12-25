@@ -10,6 +10,8 @@
 ////   delivery payment.
 //// - The server's choices: the timer fires at the next moment the store names, at least 1,000 ms
 ////   and at most 60,000 ms ahead.
+//// - A listing that the timer or a tell asked may be asked again, as a settle can be repeated and
+////   nothing of the bags or the purse waits on it; a take may have been stored, so it is not.
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
@@ -21,6 +23,8 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/mail_send.{type MailSend, MailSend}
+import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
+import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/deadline_timer.{
@@ -147,6 +151,79 @@ pub fn the_mail_timer_follows_the_next_moment_test() -> Nil {
         kind: character_ask.ListingMail(listing: mail.MailCame),
       ),
     ]
+}
+
+/// Every way the store gives the character's ask no answer.
+fn no_answers() -> List(#(String, character_ask.Outcome)) {
+  [
+    #(
+      "the store unavailable",
+      character_ask.Answered(answer: store.Unavailable),
+    ),
+    #("the store not running", character_ask.NotRunning),
+    #("the store ended before it answered", character_ask.EndedBeforeAnswer),
+    #("no answer in time", character_ask.NoAnswerInTime),
+  ]
+}
+
+pub fn a_listing_with_no_answer_lets_the_player_play_on_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let triggers = [
+    #("the timer", character_message.Timer(timer: character_message.MailTimer)),
+    #("a tell", character_message.Told(tell: chat_tell.MailWaiting)),
+  ]
+  list.each(triggers, fn(trigger) {
+    let #(which, message) = trigger
+    list.each(no_answers(), fn(row) {
+      let #(how, outcome) = row
+      let what = which <> ", " <> how
+      let #(state, rules) = support.a_receiver(credits: 0, items: [], mails: [])
+      let #(asking, asked) = step(state:, rules:, message:)
+      let #(freed, outs) =
+        step(
+          state: asking,
+          rules:,
+          message: character_message.Answered(outcome:),
+        )
+      let assert [character_rule.Log(level: LogWarning, ..), ..] = outs as what
+      assert timer_moves(outs:)
+        == [CancelDeadlineTimer, StartDeadlineTimer(after_ms: 60_000)]
+        as what
+      assert list.length(outs) == 3 as { what <> ": and nothing else" }
+      // The ask is free, so the next firing asks the same again.
+      let #(_, again) =
+        step(
+          state: freed,
+          rules:,
+          message: character_message.Timer(timer: character_message.MailTimer),
+        )
+      assert again == asked as what
+    })
+  })
+}
+
+pub fn a_take_with_no_answer_still_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(no_answers(), fn(row) {
+    let #(how, outcome) = row
+    let #(state, rules) =
+      support.a_receiver(credits: 0, items: [], mails: [
+        support.held(mail_id: 1, gift_credits: 5, items: []),
+      ])
+    let #(asking, _) =
+      support.taken_seeing(
+        state:,
+        rules:,
+        facts: support.at_mailbox(),
+        asked: mail.TakesCredits(message: MailTakeCredits(
+          mail_id: 1,
+          mailbox_unit_id: support.mailbox_unit,
+        )),
+      )
+    let #(_, outs) =
+      step(state: asking, rules:, message: character_message.Answered(outcome:))
+    let assert [character_rule.Ends(level: LogError, ..)] = outs as how
+  })
 }
 
 pub fn an_expired_mail_leaves_the_open_inbox_test() -> Nil {
