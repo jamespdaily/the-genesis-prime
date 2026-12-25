@@ -31,6 +31,7 @@ import support/driven_time
 import support/login_support
 import support/mailbox_support
 import support/number_support
+import support/stand_in_support
 import support/supervisor_children
 import tools/open_wait
 import tools/owned_test
@@ -41,37 +42,19 @@ fn connect(
   number number: Int,
   deliveries deliveries: Subject(#(Int, Addressed)),
 ) -> Nil {
-  let ready = process.new_subject()
-  let registry = settings.registry
   let _connection =
-    process.spawn_unlinked(fn() {
-      registry.join(registry:, connection: ConnectionId(number))
-      process.send(ready, Nil)
-      pass_on(registry:, number:, deliveries:)
-    })
-  open_wait.received(
-    from: ready,
-    what: "the stand-in connection to join the registry",
-  )
-}
-
-fn pass_on(
-  registry registry: registry.Registry(exchange.Message),
-  number number: Int,
-  deliveries deliveries: Subject(#(Int, Addressed)),
-) -> Nil {
-  let selector =
-    registry.select_delivered(
-      registry:,
-      selector: process.new_selector(),
-      mapping: fn(message) { message },
+    stand_in_support.connect(
+      registry: settings.registry,
+      number:,
+      deliveries:,
+      kept: fn(message) {
+        case message {
+          exchange.SentByChannels(addressed:) -> Ok(addressed)
+          _ -> Error(Nil)
+        }
+      },
     )
-  case process.selector_receive_forever(selector) {
-    exchange.SentByChannels(addressed:) ->
-      process.send(deliveries, #(number, addressed))
-    _ -> Nil
-  }
-  pass_on(registry:, number:, deliveries:)
+  Nil
 }
 
 fn next(deliveries: Subject(#(Int, Addressed))) -> #(Int, Addressed) {
