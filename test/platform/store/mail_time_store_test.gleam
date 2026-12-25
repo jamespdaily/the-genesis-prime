@@ -7,7 +7,6 @@
 ////   guess); a character holds 200 mails (bezgelor's value), which returns and payments pass.
 
 import genesis_prime/platform/store/store
-import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
@@ -236,16 +235,9 @@ fn fill(
 }
 
 fn inbox_count(cast cast: Cast, recipient recipient: Int) -> Int {
-  let assert Ok(returned) =
-    pog.query(
-      "select count(*) from \"character\".character_mail where recipient_id = $1",
-    )
-    |> pog.parameter(pog.int(recipient))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(cast.store.pool)
-    as "the mails were counted"
-  let assert [count] = returned.rows
-  count
+  list.count(db.rows(store: cast.store), fn(row) {
+    row.recipient_id == recipient
+  })
 }
 
 pub fn a_full_inbox_refuses_a_send_and_takes_a_return_or_a_payment_test() -> Nil {

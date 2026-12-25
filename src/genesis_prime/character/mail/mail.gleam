@@ -860,12 +860,19 @@ fn plan_take_credits(
     )
     Ok(CreditsTake(mail_id:, gift_credits: mail.gift_credits))
   }
+  take_or_refusal(checked:, action: take_credits_action, mail_id:)
+}
+
+/// The take the checks leave, or the 0x05A2 of the action `action` that refuses it.
+fn take_or_refusal(
+  checked checked: Result(Take, Refusal),
+  action action: Int,
+  mail_id mail_id: Int,
+) -> Plan {
   case checked {
     Ok(take) -> Taking(take:)
     Error(refusal) ->
-      Settled(effects: [
-        refused_frame(action: take_credits_action, mail_id:, refusal:),
-      ])
+      Settled(effects: [refused_frame(action:, mail_id:, refusal:)])
   }
 }
 
@@ -898,28 +905,18 @@ fn plan_pay(
     )
     Ok(CodPayment(mail_id:, cod_credits: mail.cod_credits))
   }
-  case checked {
-    Ok(take) -> Taking(take:)
-    Error(refusal) ->
-      Settled(effects: [
-        refused_frame(action: pay_action, mail_id:, refusal:),
-      ])
-  }
+  take_or_refusal(checked:, action: pay_action, mail_id:)
 }
 
 /// A return, which needs no mailbox: a mail taken from, paid, returned or from nobody is not
 /// returnable (`0x1407806d0`, `opcode.0x5a2`).
 fn plan_return(mail_id mail_id: Int, state state: State) -> Plan {
-  let refused = fn(refusal) {
-    Settled(effects: [
-      refused_frame(action: return_action, mail_id:, refusal:),
-    ])
+  let checked = case held_mail(state:, mail_id:) {
+    Error(Nil) -> Error(DoesNotExist)
+    Ok(Held(returnable: False, ..)) -> Error(CannotReturn)
+    Ok(_) -> Ok(Return(mail_id:))
   }
-  case held_mail(state:, mail_id:) {
-    Error(Nil) -> refused(DoesNotExist)
-    Ok(Held(returnable: False, ..)) -> refused(CannotReturn)
-    Ok(_) -> Taking(take: Return(mail_id:))
-  }
+  take_or_refusal(checked:, action: return_action, mail_id:)
 }
 
 /// What a take of everything has gathered so far, the newest of each list first: `bags` are the
@@ -1397,10 +1394,7 @@ pub fn taken(
     store.MailReturned(sender_name:), Return(mail_id:) ->
       Ok(
         Moved(
-          state: with_mails(
-            state:,
-            changed: list.filter(_, fn(mail) { mail.mail_id != mail_id }),
-          ),
+          state: with_mails(state:, changed: without_ids(_, [mail_id])),
           items:,
           credits: credits_held,
           effects: [deleted_frame(mail_id:), ..arrival(name: sender_name)],
@@ -1479,6 +1473,11 @@ fn without_position(items: List(a), position: Int) -> List(a) {
   list.append(before, list.drop(after, 1))
 }
 
+/// The mails but the ones of `ids`.
+fn without_ids(mails: List(Held), ids: List(Int)) -> List(Held) {
+  list.filter(mails, fn(mail) { !list.contains(ids, mail.mail_id) })
+}
+
 /// The state with the mail `mail_id` it holds changed.
 fn with_mail(
   state state: State,
@@ -1538,11 +1537,7 @@ pub fn listed(
       use #(own_realm, kept, new_mail) <- result.map(case listing, state {
         PlayBegins(own_realm:), _ -> Ok(#(own_realm, [], 0))
         MailCame, Listed(own_realm:, mails: known) ->
-          Ok(#(
-            own_realm,
-            list.filter(known, fn(mail) { !list.contains(gone, mail.mail_id) }),
-            1,
-          ))
+          Ok(#(own_realm, without_ids(known, gone), 1))
         MailCame, NotListed -> Error(Nil)
       })
       let new =
@@ -1796,13 +1791,7 @@ pub fn deleted(
       let kept =
         list.filter(mail_ids, fn(mail_id) { !list.contains(removed, mail_id) })
       let refused = list.map(kept, kept_frame(state:, mail_id: _))
-      let after =
-        with_mails(
-          state:,
-          changed: list.filter(_, fn(mail) {
-            !list.contains(removed, mail.mail_id)
-          }),
-        )
+      let after = with_mails(state:, changed: without_ids(_, removed))
       Ok(#(after, list.append(told, refused)))
     }
     store.MailNotHeld ->

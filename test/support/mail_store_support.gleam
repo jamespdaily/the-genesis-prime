@@ -473,17 +473,27 @@ pub fn settle(
   epoch epoch: SessionEpoch,
 ) -> List(store.StoredMail) {
   let assert store.DueMail(mails:, ..) =
-    ask(
-      store:,
-      request: store.SettleMail(
-        account_id: account,
-        character_id: store.character_id(character_id),
-        session_epoch: epoch,
-        held: [],
-      ),
-    )
+    settle_answer(store:, account:, character_id:, epoch:)
     as "the character's due mail was listed"
   mails
+}
+
+/// The store's answer to a settle of the character's mail that holds no mail.
+fn settle_answer(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: SessionEpoch,
+) -> MailAnswer {
+  ask(
+    store:,
+    request: store.SettleMail(
+      account_id: account,
+      character_id: store.character_id(character_id),
+      session_epoch: epoch,
+      held: [],
+    ),
+  )
 }
 
 /// The request of the take of the item `item_guid` of the mail into the bag slot `bag_index`.
@@ -776,14 +786,11 @@ fn settled(
   epoch epoch: SessionEpoch,
 ) -> Settled {
   let assert store.DueMail(mails:, gone: [], next_in_ms:, destroyed:) =
-    ask(
+    settle_answer(
       store: cast.store,
-      request: store.SettleMail(
-        account_id: cast.account,
-        character_id: store.character_id(character_id),
-        session_epoch: epoch,
-        held: [],
-      ),
+      account: cast.account,
+      character_id:,
+      epoch:,
     )
     as "the character's mail was settled"
   Settled(mails:, next_in_ms:, destroyed:)

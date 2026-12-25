@@ -314,25 +314,20 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
   let sender = db.Cast(..cast, epoch: epoch())
   let mail_id =
     db.posted(cast: sender, gift: 0, cod: 0, items: [sent], after: 0)
-  let assert store.ForMail(store.DueMail(mails: [mail], ..)) =
-    account_store_support.ask(
+  let assert [mail] =
+    db.settle(
       store: cast.store,
-      request: store.Mail(
-        store.SettleMail(
-          account_id:,
-          character_id: store.character_id(cast.theirs),
-          session_epoch: cast.their_epoch,
-          held: [],
-        ),
-      ),
+      account: account_id,
+      character_id: cast.theirs,
+      epoch: cast.their_epoch,
     )
   let assert [carried] = mail.items
   assert carried.words == mailable as "mail send"
 
-  let assert store.ForMail(store.MailItemTaken) =
-    account_store_support.ask(
+  let assert store.MailItemTaken =
+    db.ask(
       store: cast.store,
-      request: store.Mail(db.their_take_request(cast:, mail_id:, item: sent)),
+      request: db.their_take_request(cast:, mail_id:, item: sent),
     )
   assert loaded_at(
       cast:,

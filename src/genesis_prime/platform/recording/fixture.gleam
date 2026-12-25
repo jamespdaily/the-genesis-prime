@@ -149,18 +149,10 @@ pub fn write(
   use mail_sequence <- result.try(
     sql.mail_sequence(database) |> result.map_error(database_failed),
   )
-  let assert #(
-    [account_sequence],
-    [character_sequence],
-    [item_sequence],
-    [mail_sequence],
-  ) = #(
-    account_sequence.rows,
-    character_sequence.rows,
-    item_sequence.rows,
-    mail_sequence.rows,
-  )
-    as "a sequence holds one row"
+  let account_sequence = sole_row(account_sequence)
+  let character_sequence = sole_row(character_sequence)
+  let item_sequence = sole_row(item_sequence)
+  let mail_sequence = sole_row(mail_sequence)
   use Nil <- result.try(
     simplifile.create_file(path) |> result.map_error(file_failed(path)),
   )
@@ -192,6 +184,12 @@ pub fn write(
     ),
   )
   |> result.map_error(file_failed(path))
+}
+
+/// The row of a query that reads where one sequence stands.
+fn sole_row(returned: pog.Returned(row)) -> row {
+  let assert [row] = returned.rows as "a sequence holds one row"
+  row
 }
 
 /// The rows one of the fixture's queries reads for the characters of the accounts

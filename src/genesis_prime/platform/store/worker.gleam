@@ -1909,16 +1909,20 @@ fn settled_mail(
     sql.list_due_mail(connection, character_id, held)
     |> result.map_error(Failed),
   )
-  use items <- result.try(
-    sql.list_due_mail_items(connection, character_id, held)
-    |> result.map_error(Failed),
-  )
+  // With no mail to list there are no items to read, the usual answer to the mail timer.
+  use items <- result.try(case mails.rows {
+    [] -> Ok([])
+    _ ->
+      sql.list_due_mail_items(connection, character_id, held)
+      |> result.map(fn(returned) { returned.rows })
+      |> result.map_error(Failed)
+  })
   use changes <- result.map(
     changed(sql.mail_changes(connection, character_id, held)),
   )
   // The rows come by the mail's id, so each mail's items are one run, in their order.
   let attached =
-    list.chunk(items.rows, fn(item) { item.mail_id })
+    list.chunk(items, fn(item) { item.mail_id })
     |> list.filter_map(fn(run) {
       use first <- result.map(list.first(run))
       #(first.mail_id, list.map(run, mailed_item))
