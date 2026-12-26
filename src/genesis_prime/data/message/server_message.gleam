@@ -174,6 +174,7 @@ import genesis_prime/data/message/housing_decor_unit.{type HousingDecorUnit}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
+import genesis_prime/data/message/housing_vendor_list.{type HousingVendorList}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/instance_reset_failed.{
@@ -546,6 +547,7 @@ pub type ServerMessage {
   HousingResidences(message: HousingResidences)
   HousingPlots(message: HousingPlots)
   ActionBarShortcuts(message: ActionBarShortcuts)
+  HousingVendorList(message: HousingVendorList)
   HousingDecor(message: HousingDecor)
   HousingDecorUnit(message: HousingDecorUnit)
   HousingResult(message: HousingResult)
@@ -1132,6 +1134,8 @@ pub fn decode(
     0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
     0x016C ->
       decoded(body, message_id, action_bar_shortcuts.decode, ActionBarShortcuts)
+    0x0508 ->
+      decoded(body, message_id, housing_vendor_list.decode, HousingVendorList)
     0x04DE -> decoded(body, message_id, housing_decor.decode, HousingDecor)
     0x053A ->
       decoded(body, message_id, housing_decor_unit.decode, HousingDecorUnit)
@@ -1510,6 +1514,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingResidences(..) -> "housing_residences"
     HousingPlots(..) -> "housing_plots"
     ActionBarShortcuts(..) -> "action_bar_shortcuts"
+    HousingVendorList(..) -> "housing_vendor_list"
     HousingDecor(..) -> "housing_decor"
     HousingDecorUnit(..) -> "housing_decor_unit"
     HousingResult(..) -> "housing_result"

@@ -34,11 +34,13 @@ GenericUnlockEntry
 GenericUnlockSet
 GuildStandardPart
 HousingBuild
+HousingContributionInfo
 HousingDecorLimitCategory
 HousingMapInfo
 HousingNeighborhoodInfo
 HousingPlotInfo
 HousingPropertyInfo
+HousingResidenceInfo
 InputAction
 InstancePortal
 Item2Category

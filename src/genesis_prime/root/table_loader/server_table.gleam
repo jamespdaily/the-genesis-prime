@@ -53,6 +53,7 @@ import genesis_prime/data/table/generic_unlock_set
 import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/hook_asset
 import genesis_prime/data/table/housing_build
+import genesis_prime/data/table/housing_contribution_info
 import genesis_prime/data/table/housing_decor_info
 import genesis_prime/data/table/housing_decor_limit_category
 import genesis_prime/data/table/housing_map_info
@@ -60,6 +61,7 @@ import genesis_prime/data/table/housing_neighborhood_info
 import genesis_prime/data/table/housing_plot_info
 import genesis_prime/data/table/housing_plug_item
 import genesis_prime/data/table/housing_property_info
+import genesis_prime/data/table/housing_residence_info
 import genesis_prime/data/table/input_action
 import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/item2
@@ -289,6 +291,8 @@ import genesis_prime/root/table_loader/requirement
 ///   property a character's residence stands on (genesis_prime/character/residence/skyplot_property).
 /// - HousingPlotInfo, HousingPlugItem and HousingBuild: the plots of that property and the build
 ///   its house plot's plug gives (genesis_prime/character/residence/skyplot_plots).
+/// - HousingResidenceInfo and HousingContributionInfo, with WorldLocation2: the parts and the
+///   price of each house design (genesis_prime/character/residence/house_design).
 /// - HousingDecorInfo, ColorShift and HousingDecorLimitCategory: the decor the client's catalogue
 ///   lists, its price, the colours a decor may be given and how many of a kind may be placed
 ///   (genesis_prime/character/residence/decor).
@@ -353,6 +357,7 @@ pub fn entries() -> List(store.Entry) {
     color_shift.entry(),
     hook_asset.entry(),
     housing_build.entry(),
+    housing_contribution_info.entry(),
     housing_decor_info.entry(),
     housing_decor_limit_category.entry(),
     housing_map_info.entry(),
@@ -360,6 +365,7 @@ pub fn entries() -> List(store.Entry) {
     housing_plot_info.entry(),
     housing_plug_item.entry(),
     housing_property_info.entry(),
+    housing_residence_info.entry(),
     input_action.entry(),
     instance_portal.entry(),
     item2.entry(),

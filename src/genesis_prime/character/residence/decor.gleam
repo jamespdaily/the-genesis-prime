@@ -75,7 +75,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// What a change of decor is judged against: the character as it is now.
 pub type At {
@@ -148,6 +148,22 @@ pub type Save {
     facts: unit_facts.Facts,
     seq: Int,
   )
+  /// A change of the house plot's plug (0x0510): the plug stored after it, none for the
+  /// Construction Yard, and the money and crated decor saved with it.
+  SavingPlug(
+    plug: Option(Int),
+    change: Change,
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
+}
+
+/// What a save is called in a log line.
+pub fn save_named(save save: Save) -> String {
+  case save {
+    SavingChange(..) | SavingItem(..) -> "a change of decor"
+    SavingPlug(..) -> "a change of the house plot's plug"
+  }
 }
 
 /// The client's HousingResult codes of the refusals (`opcode.0x536`; HousingAlerts.lua's texts
@@ -244,6 +260,10 @@ const colour_formula = 2369
 
 const credits = 1
 
+/// The height of the plot's ground in the world, which a stored place is measured from
+/// (`0x1404c27a0`).
+pub const plot_height = -715.0
+
 const service_token = 9
 
 /// The rotation w of no turn as its 32 bits (`opcode.0x4de.decor_entry`).
@@ -335,19 +355,19 @@ pub fn own_residence(
 }
 
 /// `own_residence` for a change, which the client sends from the plot.
-fn on_own_plot(
+pub fn on_own_plot(
   at at: At,
   residence_realm residence_realm: Int,
   residence_id residence_id: Int,
-) -> Result(Nil, Int) {
-  use _ <- result.try(own_residence(
+) -> Result(HeldResidence, Int) {
+  use residence <- result.try(own_residence(
     held: at.residence,
     realm_id: at.realm_id,
     residence_realm:,
     residence_id:,
   ))
   case at.on_plot {
-    True -> Ok(Nil)
+    True -> Ok(residence)
     False -> Error(off_the_plot)
   }
 }
@@ -392,14 +412,7 @@ pub fn judge(
         }
       },
     )
-  // One row for each decor, whatever number of entries named it.
-  let changed =
-    list.filter_map(at.decor, fn(held) {
-      case dict.get(done.decor, held.decor_id) {
-        Ok(after) if after != held -> Ok(after)
-        Ok(_) | Error(Nil) -> Error(Nil)
-      }
-    })
+  let changed = differing(held: at.decor, after: done.decor)
   let removed =
     list.filter(at.decor, fn(held) { !dict.has_key(done.decor, held.decor_id) })
   let change = case done.added, changed, removed {
@@ -425,8 +438,21 @@ fn by_id(decor: List(HeldDecor)) -> Dict(Int, HeldDecor) {
   })
 }
 
+/// The decor of `held` that `after` holds otherwise, one row for each, in `held`'s order.
+fn differing(
+  held held: List(HeldDecor),
+  after after: Dict(Int, HeldDecor),
+) -> List(HeldDecor) {
+  list.filter_map(held, fn(held) {
+    case dict.get(after, held.decor_id) {
+      Ok(after) if after != held -> Ok(after)
+      Ok(_) | Error(Nil) -> Error(Nil)
+    }
+  })
+}
+
 /// The totals that differ, by currency id.
-fn changes(
+pub fn changes(
   before before: Dict(Int, Int),
   after after: Dict(Int, Int),
 ) -> List(CurrencyChange) {
@@ -499,21 +525,30 @@ fn destroyed(
     return: Error(cannot_delete),
   )
   let decor = dict.delete(running.decor, held.decor_id)
-  Ok(Running(..running, decor: unlinked(decor:, parent: held.decor_id)))
+  Ok(
+    Running(
+      ..running,
+      decor: unlinked(decor:, parents: set.from_list([held.decor_id])),
+    ),
+  )
 }
 
-/// The decor with every link to `parent` cleared.
+/// The decor with every link to one of `parents` cleared.
 fn unlinked(
   decor decor: Dict(Int, HeldDecor),
-  parent parent: Int,
+  parents parents: Set(Int),
 ) -> Dict(Int, HeldDecor) {
   dict.map_values(decor, fn(_, held) {
     case held.placed {
-      Some(placement) if placement.parent_decor_id == Some(parent) ->
-        HeldDecor(
-          ..held,
-          placed: Some(Placement(..placement, parent_decor_id: None)),
-        )
+      Some(Placement(parent_decor_id: Some(parent), ..) as placement) ->
+        case set.contains(parents, parent) {
+          True ->
+            HeldDecor(
+              ..held,
+              placed: Some(Placement(..placement, parent_decor_id: None)),
+            )
+          False -> held
+        }
       Some(_) | None -> held
     }
   })
@@ -570,7 +605,7 @@ fn restated(
       HeldDecor(..held, color_shift_id: colour, placed:),
     )
   let decor = case placed {
-    None -> unlinked(decor:, parent: held.decor_id)
+    None -> unlinked(decor:, parents: set.from_list([held.decor_id]))
     Some(_) -> decor
   }
   Running(..running, decor:)
@@ -825,10 +860,16 @@ type Side {
 }
 
 fn side_of(tables tables: table_store.Tables, height height: Float) -> Side {
-  case height <. side_line(tables:) {
+  case inside(tables:, height:) {
     True -> Inside
     False -> Outside
   }
+}
+
+/// Whether a height above the plot's (`plot_height`) is inside the house, for a decor and for
+/// the player.
+pub fn inside(tables tables: table_store.Tables, height height: Float) -> Bool {
+  height <. side_line(tables:)
 }
 
 /// The height below which a decor is inside the house.
@@ -987,7 +1028,7 @@ fn charged(
 }
 
 /// The totals after each cost of the price is taken, or 21 when one of them does not have it.
-fn paid(
+pub fn paid(
   amounts amounts: Dict(Int, Int),
   price price: List(#(Int, Int)),
 ) -> Result(Dict(Int, Int), Int) {
@@ -1001,6 +1042,27 @@ fn paid(
   })
 }
 
+/// Every placed decor `which` takes, put in the crate, with each link to one of them cleared:
+/// the rows that change.
+pub fn crated(
+  held: List(HeldDecor),
+  which which: fn(Placement) -> Bool,
+) -> List(HeldDecor) {
+  let taken =
+    list.filter(held, fn(one) { option.map(one.placed, which) == Some(True) })
+    |> list.map(fn(one) { one.decor_id })
+    |> set.from_list
+  let after =
+    unlinked(decor: by_id(held), parents: taken)
+    |> dict.map_values(fn(decor_id, one) {
+      case set.contains(taken, decor_id) {
+        True -> HeldDecor(..one, placed: None)
+        False -> one
+      }
+    })
+  differing(held:, after:)
+}
+
 /// What Crate All stores: every placed decor in the crate, none when nothing is placed.
 pub fn crate_all(
   at at: At,
@@ -1008,14 +1070,7 @@ pub fn crate_all(
   residence_id residence_id: Int,
 ) -> Result(Option(Change), Int) {
   use _ <- result.map(on_own_plot(at:, residence_realm:, residence_id:))
-  let crated =
-    list.filter_map(at.decor, fn(held) {
-      case held.placed {
-        Some(_) -> Ok(HeldDecor(..held, placed: None))
-        None -> Error(Nil)
-      }
-    })
-  case crated {
+  case crated(at.decor, which: fn(_) { True }) {
     [] -> None
     changed -> Some(Change(..no_change, changed:))
   }
