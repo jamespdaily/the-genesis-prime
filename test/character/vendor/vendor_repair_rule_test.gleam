@@ -21,8 +21,7 @@ import genesis_prime/data/message/trade_asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/message/vendor_repair.{VendorRepair}
-import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/platform/store/store.{type HeldItem, ItemWords}
+import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/unit/copy
@@ -33,9 +32,9 @@ import gleam/list
 import gleam/option.{Some}
 import map/map_support
 import support/character_rule_driver_support as driver
+import support/durability_support
 import support/facts_support
 import support/fixture_tables
-import support/item_builder
 import support/place_support
 import support/vendor_support
 import tools/owned_test
@@ -87,16 +86,7 @@ fn weapon(
   bag_index bag_index: Int,
   lost lost: Int,
 ) -> HeldItem {
-  item_builder.made(
-    item_guid: 60,
-    item2_id: Item2Id(item2_id),
-    stack: store.NewStack(
-      location:,
-      bag_index:,
-      stack_count: 1,
-      words: ItemWords(..store.plain_words, durability_lost: lost),
-    ),
-  )
+  durability_support.item(guid: 60, item2_id:, location:, bag_index:, lost:)
 }
 
 /// A character entered holding `items` and 100,000 credits, at Dorian Walker's open window.

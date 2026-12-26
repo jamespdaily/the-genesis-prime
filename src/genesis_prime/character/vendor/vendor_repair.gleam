@@ -30,6 +30,7 @@ import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, type Refusal, NoItemRow, Refuse, Send,
 }
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/vendor_repair.{type VendorRepair} as vendor_repair_message
 import genesis_prime/data/message/vendor_repair_done
 import genesis_prime/data/table/loader/store as table_store
@@ -282,5 +283,10 @@ pub fn not_repaired(repair repair: Repair) -> String {
 
 /// The frame that says a repair is done.
 pub fn done_frame() -> Frame {
-  Frame(message_id: vendor_repair_done.message_id, body: <<>>)
+  let body =
+    bit_stream.must(
+      vendor_repair_done.VendorRepairDone,
+      vendor_repair_done.encode,
+    )
+  Frame(message_id: vendor_repair_done.message_id, body:)
 }

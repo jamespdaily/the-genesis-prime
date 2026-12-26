@@ -90,14 +90,7 @@ pub fn of_items(
       int.compare(first.bag_index, second.bag_index)
     })
   let working =
-    list.filter(worn, fn(item) {
-      !durability.is_broken(
-        tables:,
-        item2_id: item.item2_id.value,
-        crafted: item.words.crafted,
-        lost: item.words.durability_lost,
-      )
-    })
+    list.filter(worn, fn(item) { !durability.is_broken(tables:, item:) })
   let read =
     list.map(working, fn(item) {
       #(

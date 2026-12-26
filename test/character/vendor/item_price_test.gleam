@@ -452,7 +452,8 @@ pub fn a_repair_costs_what_the_clients_window_shows_test() -> Nil {
     let #(item2_id, rows) = item
     list.each(rows, fn(row) {
       let #(lost, cost) = row
-      assert item_price.repair_cost(tables:, item2_id:, crafted: None, lost:) == Ok(cost)
+      assert item_price.repair_cost(tables:, item2_id:, crafted: None, lost:)
+        == Ok(cost)
         as {
           "Item2 "
           <> int.to_string(item2_id)

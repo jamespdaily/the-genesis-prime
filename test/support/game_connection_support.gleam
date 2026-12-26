@@ -4086,11 +4086,9 @@ pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
 pub fn killed(
   state: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  feed(state: threatened(state), event: a_killing_strike())
-}
-
-fn threatened(state: game_connection.State) -> game_connection.State {
-  feed(state:, event: foe(strike_tell.Threatened(unit_id: 7, life: 3))).0
+  let #(state, _) =
+    feed(state:, event: foe(strike_tell.Threatened(unit_id: 7, life: 3)))
+  feed(state:, event: a_killing_strike())
 }
 
 /// The frames that are not of a death's wear (0x1a7, and 0x247 of type 29), in their order.

@@ -89,7 +89,7 @@ pub fn held_item_frame(
     ),
     refund: item_refund.offer(words: item.words, now_unix_ms:),
     durability: durability.fraction(
-      most: durability.most(tables:, item2_id: item.item2_id.value, crafted: item.words.crafted),
+      most: durability.most_of(tables:, item:),
       lost: item.words.durability_lost,
     ),
     reason:,

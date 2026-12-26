@@ -9,10 +9,10 @@ import genesis_prime/platform/store/store.{
   ItemsNotSaved, ItemsSaved, NothingSaved, PlaceSaved,
 }
 import gleam/dynamic/decode
-import gleam/int
 import gleam/list
 import gleam/option.{None}
 import platform/store/account_store_support
+import platform/store/stack_store_support
 import pog
 import support/character_support
 import support/mail_store_support.{type Cast} as db
@@ -31,15 +31,6 @@ const equipped = 0
 
 fn character(cast cast: Cast) -> store.CharacterId {
   store.character_id(cast.mine)
-}
-
-/// A new login of the character, whose epoch is the one the store takes a request at.
-fn epoch(cast cast: Cast) -> store.SessionEpoch {
-  account_store_support.login_epoch(
-    store: cast.store,
-    account: cast.account,
-    character_id: character(cast:),
-  )
 }
 
 fn run(cast cast: Cast, sql sql: String, values values: List(Int)) -> Nil {
@@ -171,8 +162,8 @@ pub fn a_place_save_writes_the_wear_of_worn_and_carried_items_of_the_current_log
   let save = fn(session_epoch, sequence, wear) {
     place_saved(cast:, session_epoch:, sequence:, wear:)
   }
-  let stale = epoch(cast:)
-  let current = epoch(cast:)
+  let stale = stack_store_support.epoch(cast:, character_id: cast.mine)
+  let current = stack_store_support.epoch(cast:, character_id: cast.mine)
   assert save(stale, 1, [change(item: worn, lost: 3)]) == NothingSaved
     as "an older login saves nothing"
   assert lost(cast:, item: worn) == 1
@@ -204,7 +195,7 @@ pub fn a_repair_save_takes_the_money_and_restores_the_items_or_does_neither_test
   let bagged = holding(cast:, location: bags, bag_index: 0, lost: 2)
   let banked = holding(cast:, location: bank, bag_index: 0, lost: 2)
   db.set_credits(store: cast.store, character_id: cast.mine, amount: 500)
-  let session_epoch = epoch(cast:)
+  let session_epoch = stack_store_support.epoch(cast:, character_id: cast.mine)
   let repair = fn(held, cost, repaired) {
     asked(
       cast:,
@@ -246,79 +237,32 @@ pub fn a_repair_save_takes_the_money_and_restores_the_items_or_does_neither_test
     && lost(cast:, item: banked) == 2
 }
 
-/// The stack of the character at a place, as a login loads it.
-fn loaded_at(
+/// The side of a trade of `character_id`, who gives `gives` and no credits.
+fn side(
   cast cast: Cast,
   character_id character_id: Int,
-  location location: Int,
-  bag_index bag_index: Int,
-) -> HeldItem {
-  let held =
-    account_store_support.held_by(
-      store: cast.store,
-      account: cast.account,
-      character_id: store.character_id(character_id),
-    )
-  let assert Ok(item) =
-    list.find(held, fn(item) {
-      item.location == location && item.bag_index == bag_index
-    })
-    as { "an item is loaded at bag index " <> int.to_string(bag_index) }
-  item
-}
-
-fn moved(
-  cast cast: Cast,
-  item item: HeldItem,
-  location location: Int,
-  bag_index bag_index: Int,
-) -> Nil {
-  // The loss is the one the character holds, which the row may be behind.
-  assert asked(
-      cast:,
-      request: store.MoveItems(
-        account_id: cast.account,
-        character_id: character(cast:),
-        session_epoch: epoch(cast:),
-        moves: [
-          store.ItemMove(
-            item_guid: item.item_guid,
-            from: store.ItemPlace(
-              location: item.location,
-              bag_index: item.bag_index,
-            ),
-            to: store.ItemPlace(location:, bag_index:),
-            flags_set: 0,
-            durability_lost: item.words.durability_lost,
-          ),
-        ],
-      ),
-    )
-    == ItemsSaved
+  gives gives: List(store.GivenStack),
+) -> store.TradeSide {
+  store.TradeSide(
+    account_id: cast.account,
+    character_id: store.character_id(character_id),
+    session_epoch: stack_store_support.epoch(cast:, character_id:),
+    credits_held: db.credits_of(store: cast.store, character_id:),
+    credits_given: 0,
+    most_credits: 500_000,
+    gives:,
+  )
 }
 
 /// The swap of `item`, given by the character for nothing.
 fn traded_away(cast cast: Cast, item item: HeldItem) -> Nil {
-  let side = fn(character_id: Int, gives) {
-    store.TradeSide(
-      account_id: cast.account,
-      character_id: store.character_id(character_id),
-      session_epoch: account_store_support.login_epoch(
-        store: cast.store,
-        account: cast.account,
-        character_id: store.character_id(character_id),
-      ),
-      credits_held: db.credits_of(store: cast.store, character_id:),
-      credits_given: 0,
-      most_credits: 500_000,
-      gives:,
-    )
-  }
   assert asked(
       cast:,
       request: store.SwapTrade(store.TradeSwap(
-        inviter: side(cast.mine, [store.GivenStack(item:, to_index: 5)]),
-        invited: side(cast.theirs, []),
+        inviter: side(cast:, character_id: cast.mine, gives: [
+          store.GivenStack(item:, to_index: 5),
+        ]),
+        invited: side(cast:, character_id: cast.theirs, gives: []),
       )),
     )
     == ItemsSaved
@@ -330,20 +274,28 @@ fn traded_away(cast cast: Cast, item item: HeldItem) -> Nil {
 pub fn an_item_worn_since_the_last_save_keeps_its_wear_however_it_leaves_test() -> Nil {
   use <- owned_test.run(60_000)
   let bagged = fn(cast, item) {
-    moved(cast:, item:, location: bags, bag_index: 0)
+    stack_store_support.moved(cast:, item:, location: bags, bag_index: 0)
     HeldItem(..item, location: bags, bag_index: 0)
   }
   [
     #("the character's own bank", "character_item", fn(cast, item) {
-      moved(cast:, item:, location: bank, bag_index: 0)
+      stack_store_support.moved(cast:, item:, location: bank, bag_index: 0)
     }),
     #("the realm bank", "account.realm_bank_item", fn(cast, item) {
-      moved(cast:, item: bagged(cast, item), location: realm, bag_index: 0)
+      stack_store_support.moved(
+        cast:,
+        item: bagged(cast, item),
+        location: realm,
+        bag_index: 0,
+      )
     }),
     #("a mail", "\"character\".mail_item", fn(cast, item) {
       let item = bagged(cast, item)
       assert db.posted(
-          cast: db.Cast(..cast, epoch: epoch(cast:)),
+          cast: db.Cast(
+            ..cast,
+            epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
+          ),
           gift: 0,
           cod: 0,
           items: [item],
@@ -364,9 +316,14 @@ pub fn an_item_worn_since_the_last_save_keeps_its_wear_however_it_leaves_test() 
       HeldItem(..item, words: ItemWords(..item.words, durability_lost: 4))
     leave(cast, item)
     assert lost_in(cast:, table:, guid: item.item_guid) == 4 as why
-    assert place_saved(cast:, session_epoch: epoch(cast:), sequence: 1, wear: [
-        change(item:, lost: 9),
-      ])
+    assert place_saved(
+        cast:,
+        session_epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
+        sequence: 1,
+        wear: [
+          change(item:, lost: 9),
+        ],
+      )
       == PlaceSaved
     assert lost_in(cast:, table:, guid: item.item_guid) == 4
       as { why <> ": a later place save" }
@@ -378,27 +335,35 @@ pub fn wear_stays_on_an_item_through_the_bank_the_mail_and_a_trade_test() -> Nil
   let cast = emptied()
   let item = holding(cast:, location: bags, bag_index: 0, lost: 3)
   let mine_at = fn(location, bag_index) {
-    loaded_at(cast:, character_id: cast.mine, location:, bag_index:)
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.mine,
+      location:,
+      bag_index:,
+    )
   }
   let lost_of = fn(item: HeldItem) { item.words.durability_lost }
   assert lost_of(mine_at(bags, 0)) == 3 as "a login loads it"
-  moved(cast:, item:, location: bank, bag_index: 0)
+  stack_store_support.moved(cast:, item:, location: bank, bag_index: 0)
   let item = mine_at(bank, 0)
   assert lost_of(item) == 3 as "the bank"
-  moved(cast:, item:, location: realm, bag_index: 0)
+  stack_store_support.moved(cast:, item:, location: realm, bag_index: 0)
   assert lost_in(cast:, table: "account.realm_bank_item", guid: item.item_guid)
     == 3
     as "into the realm bank"
   let item = mine_at(realm, 0)
   assert lost_of(item) == 3 as "loaded from the realm bank"
-  moved(cast:, item:, location: bags, bag_index: 1)
+  stack_store_support.moved(cast:, item:, location: bags, bag_index: 1)
   let item = mine_at(bags, 1)
   assert lost_of(item) == 3 as "out of the realm bank"
 
   // Mailed to the other character: the take compares the held item with the row.
   let mail_id =
     db.posted(
-      cast: db.Cast(..cast, epoch: epoch(cast:)),
+      cast: db.Cast(
+        ..cast,
+        epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
+      ),
       gift: 0,
       cod: 0,
       items: [item],
@@ -421,38 +386,22 @@ pub fn wear_stays_on_an_item_through_the_bank_the_mail_and_a_trade_test() -> Nil
       request: db.their_take_request(cast:, mail_id:, item:),
     )
   let theirs =
-    loaded_at(cast:, character_id: cast.theirs, location: bags, bag_index: 3)
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.theirs,
+      location: bags,
+      bag_index: 3,
+    )
   assert lost_of(theirs) == 3 as "taken"
 
   // Traded back.
-  let side = fn(character_id: Int, credits: Int, gives) {
-    store.TradeSide(
-      account_id: cast.account,
-      character_id: store.character_id(character_id),
-      session_epoch: account_store_support.login_epoch(
-        store: cast.store,
-        account: cast.account,
-        character_id: store.character_id(character_id),
-      ),
-      credits_held: credits,
-      credits_given: 0,
-      most_credits: 500_000,
-      gives:,
-    )
-  }
   assert asked(
       cast:,
       request: store.SwapTrade(store.TradeSwap(
-        inviter: side(
-          cast.theirs,
-          db.credits_of(store: cast.store, character_id: cast.theirs),
-          [store.GivenStack(item: theirs, to_index: 2)],
-        ),
-        invited: side(
-          cast.mine,
-          db.credits_of(store: cast.store, character_id: cast.mine),
-          [],
-        ),
+        inviter: side(cast:, character_id: cast.theirs, gives: [
+          store.GivenStack(item: theirs, to_index: 2),
+        ]),
+        invited: side(cast:, character_id: cast.mine, gives: []),
       )),
     )
     == ItemsSaved
@@ -467,7 +416,7 @@ pub fn wear_stays_on_an_item_through_the_bank_the_mail_and_a_trade_test() -> Nil
       request: store.SellToVendor(
         account_id: cast.account,
         character_id: character(cast:),
-        session_epoch: epoch(cast:),
+        session_epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
         currency_type_id: 1,
         held: credits,
         after: credits,
@@ -488,7 +437,7 @@ pub fn wear_stays_on_an_item_through_the_bank_the_mail_and_a_trade_test() -> Nil
       request: store.BuyFromVendor(
         account_id: cast.account,
         character_id: character(cast:),
-        session_epoch: epoch(cast:),
+        session_epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
         currency_type_id: 1,
         held: credits,
         cost: 0,

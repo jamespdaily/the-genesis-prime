@@ -58,6 +58,14 @@ pub fn most(
   }
 }
 
+/// `most` of a held item's Item2, with the values it keeps when someone crafted it.
+pub fn most_of(
+  tables tables: table_store.Tables,
+  item item: store.HeldItem,
+) -> Int {
+  most(tables:, item2_id: item.item2_id.value, crafted: item.words.crafted)
+}
+
 /// The GameFormula row of durability, which `requirements` names.
 pub fn required(tables tables: table_store.Tables) -> game_formula.GameFormula {
   formula_requirement.required_row(tables:, id: formula)
@@ -96,14 +104,12 @@ pub fn after_death(
   int.min(most, lost + loss)
 }
 
-/// Whether an item of the Item2 `item2_id` that has lost `lost` points is broken: it holds
-/// durability and has none left.
+/// Whether a held item is broken: it holds durability and has none left.
 pub fn is_broken(
   tables tables: table_store.Tables,
-  item2_id item2_id: Int,
-  crafted crafted: Option(store.Crafted),
-  lost lost: Int,
+  item item: store.HeldItem,
 ) -> Bool {
   // An item that lost nothing is whole, so most items need no row read.
-  lost > 0 && lost >= most(tables:, item2_id:, crafted:)
+  let lost = item.words.durability_lost
+  lost > 0 && lost >= most_of(tables:, item:)
 }

@@ -59,27 +59,28 @@ pub fn moved(
   location location: Int,
   bag_index bag_index: Int,
 ) -> Nil {
-  items(
-    cast:,
-    request: store.MoveItems(
-      account_id: cast.account,
-      character_id: store.character_id(cast.mine),
-      session_epoch: epoch(cast:, character_id: cast.mine),
-      moves: [
-        store.ItemMove(
-          item_guid: item.item_guid,
-          from: store.ItemPlace(
-            location: item.location,
-            bag_index: item.bag_index,
+  let answer =
+    items(
+      cast:,
+      request: store.MoveItems(
+        account_id: cast.account,
+        character_id: store.character_id(cast.mine),
+        session_epoch: epoch(cast:, character_id: cast.mine),
+        moves: [
+          store.ItemMove(
+            item_guid: item.item_guid,
+            from: store.ItemPlace(
+              location: item.location,
+              bag_index: item.bag_index,
+            ),
+            to: store.ItemPlace(location:, bag_index:),
+            flags_set: 0,
+            durability_lost: item.words.durability_lost,
           ),
-          to: store.ItemPlace(location:, bag_index:),
-          flags_set: 0,
-          durability_lost: item.words.durability_lost,
-        ),
-      ],
-    ),
-  )
-  Nil
+        ],
+      ),
+    )
+  assert answer == store.ItemsSaved as "the move is saved"
 }
 
 /// Gives `mine` the tradeskill its crafts earn experience of.

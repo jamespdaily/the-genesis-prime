@@ -371,7 +371,7 @@ pub fn take_back(
           Ok(Refused(effects:, logged:))
         }
         Ok(entry) -> {
-          use unique <- result.try(passes_unique_limit(
+          use unique <- result.try(exceeds_unique_limit(
             item2_id: entry.item2_id,
             bought: entry.quantity,
             items:,
@@ -407,7 +407,7 @@ pub fn take_back(
 /// Whether `bought` more of the Item2 would take what the player holds of it, worn, in the
 /// bags and in the bank, past the client's unique limit (`item_property.unique_limit`); an
 /// item that is not unique has none.
-fn passes_unique_limit(
+fn exceeds_unique_limit(
   item2_id item2_id: Item2Id,
   bought bought: Int,
   items items: List(HeldItem),
@@ -476,7 +476,7 @@ fn buy_from(
     |> result.replace_error(NoItemRow(item2_id:)),
   )
   let items_bought = buy.quantity * lot
-  use unique <- result.try(passes_unique_limit(
+  use unique <- result.try(exceeds_unique_limit(
     item2_id:,
     bought: items_bought,
     items:,

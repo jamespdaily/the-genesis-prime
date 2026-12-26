@@ -114,25 +114,20 @@ pub fn opened(
         logged:,
       ))
     Some(window) -> {
-      let controlled = fn(check: fn() -> Result(Nil, _)) {
+      let controlled = fn(check) {
         case trade.control {
           SkipControl -> Ok(Nil)
           CheckControl ->
-            check()
-            |> result.map_error(fn(refusal) {
-              window_refused(trade:, label:, refusal:, logged:)
-            })
+            check(window.unit_id, facts, tables)
+            |> result.map_error(window_refused(
+              trade:,
+              label:,
+              refusal: _,
+              logged:,
+            ))
         }
       }
-      use _ <- result.try(
-        controlled(fn() {
-          interaction.player_has_actions(
-            unit_id: window.unit_id,
-            facts:,
-            tables:,
-          )
-        }),
-      )
+      use _ <- result.try(controlled(interaction.player_has_actions))
       case
         refused_when_dead(
           key: trade.key <> " dead",
@@ -161,15 +156,7 @@ pub fn opened(
             Error(refusal) ->
               Error(window_refused(trade:, label:, refusal:, logged:))
             Ok(stock) -> {
-              use _ <- result.map(
-                controlled(fn() {
-                  interaction.vendor_has_actions(
-                    unit_id: window.unit_id,
-                    facts:,
-                    tables:,
-                  )
-                }),
-              )
+              use _ <- result.map(controlled(interaction.vendor_has_actions))
               vendor.Opened(..window, vendor: stock)
             }
           }

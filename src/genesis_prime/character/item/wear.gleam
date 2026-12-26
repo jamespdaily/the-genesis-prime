@@ -28,7 +28,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_frame
-import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/result
@@ -42,11 +41,7 @@ pub fn taken(
 ) -> List(DurabilityChange) {
   list.filter_map(items, fn(item) {
     let held = item.words.durability_lost
-    let most = durability.most(
-      tables:,
-      item2_id: item.item2_id.value,
-      crafted: item.words.crafted,
-    )
+    let most = durability.most_of(tables:, item:)
     case item.location == bank_place.worn_location && held < most {
       True ->
         Ok(DurabilityChange(
@@ -71,20 +66,15 @@ pub fn to_save(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
 ) -> List(DurabilityChange) {
-  list.filter_map(items, fn(item) {
-    use <- bool.guard(
-      when: !carried(item:)
-        || durability.most(
-      tables:,
-      item2_id: item.item2_id.value,
-      crafted: item.words.crafted,
-    ) == 0,
-      return: Error(Nil),
-    )
-    Ok(DurabilityChange(
+  items
+  |> list.filter(fn(item) {
+    carried(item:) && durability.most_of(tables:, item:) > 0
+  })
+  |> list.map(fn(item) {
+    DurabilityChange(
       item_guid: item.item_guid,
       lost: item.words.durability_lost,
-    ))
+    )
   })
 }
 
@@ -118,11 +108,7 @@ pub fn durability_frames(
       item_frame.durability_changed_frame(
         guid: item.item_guid,
         fraction: durability.fraction(
-          most: durability.most(
-      tables:,
-      item2_id: item.item2_id.value,
-      crafted: item.words.crafted,
-    ),
+          most: durability.most_of(tables:, item:),
           lost: change.lost,
         ),
       )

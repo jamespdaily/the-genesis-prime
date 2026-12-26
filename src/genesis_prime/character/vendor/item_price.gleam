@@ -158,7 +158,11 @@ pub fn repair_cost(
     item_property.level_row(tables:, item:, crafted:)
     |> result.map_error(MissingRow(table: "Item2", id: _)),
   )
-  use value <- result.map(computed_buy(tables:, item:, level: source.power_level))
+  use value <- result.map(computed_buy(
+    tables:,
+    item:,
+    level: source.power_level,
+  ))
   let share =
     float32.product(
       left: durability.required(tables:).datafloat03,
