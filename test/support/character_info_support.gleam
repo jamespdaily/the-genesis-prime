@@ -104,6 +104,7 @@ pub fn row(
     class_id: ClassId(class_id),
     path:,
     level:,
+    last_saved_ms: 0,
   )
 }
 

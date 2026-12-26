@@ -3141,6 +3141,7 @@ fn info(
               class_id: ClassId(row.class_id),
               path: row.path,
               level: row.level,
+              last_saved_ms: 0,
             ))
           _ -> panic as "a primary key names at most one row"
         }
@@ -6173,6 +6174,7 @@ fn load_character(
             note: row.note,
           )
         }),
+        friend_cards: [],
         residence: case residence_rows {
           [] -> None
           [row] ->

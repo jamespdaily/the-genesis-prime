@@ -107,9 +107,16 @@ import genesis_prime/data/message/friendship_invite_removed.{
 import genesis_prime/data/message/friendship_invites_received.{
   type FriendshipInvitesReceived,
 }
+import genesis_prime/data/message/friendship_level_changed.{
+  type FriendshipLevelChanged,
+}
 import genesis_prime/data/message/friendship_list.{type FriendshipList}
+import genesis_prime/data/message/friendship_locations.{type FriendshipLocations}
 import genesis_prime/data/message/friendship_note_changed.{
   type FriendshipNoteChanged,
+}
+import genesis_prime/data/message/friendship_online_changed.{
+  type FriendshipOnlineChanged,
 }
 import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
@@ -528,6 +535,9 @@ pub type ServerMessage {
   FriendshipNoteChanged(message: FriendshipNoteChanged)
   FriendshipInvitesReceived(message: FriendshipInvitesReceived)
   FriendshipInviteRemoved(message: FriendshipInviteRemoved)
+  FriendshipLocations(message: FriendshipLocations)
+  FriendshipLevelChanged(message: FriendshipLevelChanged)
+  FriendshipOnlineChanged(message: FriendshipOnlineChanged)
   OwnedTitles(message: OwnedTitles)
   OwnedTitleUpdate(message: OwnedTitleUpdate)
   SupplySatchelUpdate(message: SupplySatchelUpdate)
@@ -1077,6 +1087,27 @@ pub fn decode(
         friendship_invite_removed.decode,
         FriendshipInviteRemoved,
       )
+    0x03C0 ->
+      decoded(
+        body,
+        message_id,
+        friendship_locations.decode,
+        FriendshipLocations,
+      )
+    0x03C6 ->
+      decoded(
+        body,
+        message_id,
+        friendship_level_changed.decode,
+        FriendshipLevelChanged,
+      )
+    0x03CA ->
+      decoded(
+        body,
+        message_id,
+        friendship_online_changed.decode,
+        FriendshipOnlineChanged,
+      )
     0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
     0x018A ->
       decoded(body, message_id, owned_title_update.decode, OwnedTitleUpdate)
@@ -1492,6 +1523,9 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipNoteChanged(..) -> "friendship_note_changed"
     FriendshipInvitesReceived(..) -> "friendship_invites_received"
     FriendshipInviteRemoved(..) -> "friendship_invite_removed"
+    FriendshipLocations(..) -> "friendship_locations"
+    FriendshipLevelChanged(..) -> "friendship_level_changed"
+    FriendshipOnlineChanged(..) -> "friendship_online_changed"
     OwnedTitles(..) -> "owned_titles"
     OwnedTitleUpdate(..) -> "owned_title_update"
     SupplySatchelUpdate(..) -> "supply_satchel_update"

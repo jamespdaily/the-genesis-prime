@@ -363,6 +363,10 @@ pub type Feature {
   /// The commodity exchange's messages, which the message schema names
   /// (genesis_prime/character/market/commodity).
   Market
+  /// The messages of the friends window that read the unit's facts first, which the message
+  /// schema names: the zones of friends and a note set by name
+  /// (genesis_prime/character/friendship).
+  FriendWindow
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1538,6 +1542,7 @@ fn after_unit_row(route: client_route.Route) -> Row {
     client_route.HousingDecor -> HousingDecor
     client_route.Instance -> Instance
     client_route.Market -> Market
+    client_route.FriendWindow -> FriendWindow
   }
   Row(
     message_id: route.message_id,

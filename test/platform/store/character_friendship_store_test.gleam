@@ -13,6 +13,7 @@
 ////   character's own only, and the load is one transaction, so a failed read ends the worker and
 ////   keeps no epoch raise.
 
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, CharacterDeleted, CharacterLoaded, DeleteCharacter, Deleted,
@@ -506,5 +507,68 @@ pub fn a_failed_friendship_read_fails_the_load_test() -> Nil {
   assert store.session_epoch_number(epoch_after)
     == store.session_epoch_number(epoch_before) + 1
     as "the failed load's transaction ended, so the epoch it raised was not kept"
+  account_store_support.stop(store)
+}
+
+pub fn the_friendship_load_brings_each_friends_card_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 1)
+  let third =
+    character_support.insert_at_level(
+      pool: store.pool,
+      account:,
+      name: "Cy Dee",
+      class_id: 4,
+      path: 1,
+      level: 17,
+    )
+  account_store_support.set_saved_back(
+    pool: store.pool,
+    character_id: third,
+    seconds: 172_800,
+  )
+  let assert Ok(_) =
+    plant(
+      store:,
+      character_id: mine,
+      other_character_id: third,
+      friendship_type: 0,
+      note: "",
+    )
+    as "a friend"
+  let assert Ok(_) =
+    plant(
+      store:,
+      character_id: mine,
+      other_character_id: theirs,
+      friendship_type: 4,
+      note: "",
+    )
+    as "a friend and rival"
+  let card = fn(character_id, name, class_id, path, level) {
+    store.CharacterInfo(
+      character_id: store.character_id(character_id),
+      name:,
+      faction_id: 166,
+      class_id: ClassId(class_id),
+      path:,
+      level:,
+      last_saved_ms: account_store_support.character_int(
+        store:,
+        column: "(extract(epoch from last_saved_at) * 1000)::bigint",
+        character_id:,
+      ),
+    )
+  }
+  let assert CharacterLoaded(friend_cards:, ..) =
+    account_store_support.load_character(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
+  assert friend_cards
+    == [card(third, "Cy Dee", 4, 1, 17), card(theirs, "Abe Cd", 1, 2, 9)]
   account_store_support.stop(store)
 }

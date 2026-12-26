@@ -48,6 +48,9 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 import genesis_prime/data/message/friendship_removed.{FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
+import genesis_prime/data/message/friendship_set_note_by_name.{
+  type FriendshipSetNoteByName,
+}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
 import genesis_prime/data/text_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -119,6 +122,9 @@ pub type Asked {
   SeesInvites(message: FriendshipInvitesSeen)
   /// The client's 0x03C7: set the note of the entry of the character with this realm and id.
   SetsNote(message: FriendshipSetNote)
+  /// The client's 0x03C8: set the note of the entry of the character with this name and realm
+  /// name.
+  SetsNoteByName(message: FriendshipSetNoteByName)
   /// The client's 0x03B3: add the character with this realm and id.
   AddsByIdentity(message: FriendshipAddByIdentity)
 }
@@ -144,6 +150,8 @@ pub type Then {
   AddAs(request: Request)
   /// The entry held for the character found is removed, when it is of the kind `request` names.
   RemoveAs(request: Request)
+  /// The entry held for the character found takes the note of `request`, whatever its kind.
+  NoteAs(request: Request)
 }
 
 /// The write the store is asked to make for the character found.
@@ -384,6 +392,8 @@ pub fn plan(
 ) -> Plan {
   case asked {
     SetsNote(message:) -> set_note(message:, own_realm:, held:)
+    SetsNoteByName(message:) ->
+      set_note_by_name(message:, own_realm:, realm_name:)
     AnswersInvite(message:) -> Answers(message:)
     SeesInvites(message:) -> invites_seen(message:)
     AddByName(message:) ->
@@ -537,6 +547,7 @@ fn what_of(asked asked: Asked) -> String {
     AnswersInvite(..) -> "answer to an invite"
     SeesInvites(..) -> "list of invites seen"
     SetsNote(..) -> "set of a note"
+    SetsNoteByName(..) -> "set of a note by name"
     AddsByIdentity(..) -> "add by identity"
   }
 }
@@ -592,6 +603,16 @@ fn set_note(
         friendship_id: entry.friendship_id,
       ))
   }
+}
+
+/// The plan of the client's set of a note by name: the note, then the realm and the name, then a
+/// find. The mark of the request is not read: the note goes on the entry held, of any kind.
+fn set_note_by_name(
+  message message: FriendshipSetNoteByName,
+  own_realm own_realm: Int,
+  realm_name realm_name: String,
+) -> Plan {
+  Settled(effects: [])
 }
 
 /// The checks of a request by name that need no store: the realm the client sent, then the length
@@ -660,7 +681,7 @@ fn not_held(request request: Request) -> List(Effect) {
 /// The request the find is for.
 pub fn requested(then then: Then) -> Request {
   case then {
-    AddAs(request:) | RemoveAs(request:) -> request
+    AddAs(request:) | RemoveAs(request:) | NoteAs(request:) -> request
   }
 }
 
@@ -754,6 +775,19 @@ pub fn found(
           {
             Ok(change) -> Write(change:)
             Error(effects) -> Refused(effects:)
+          }
+        NoteAs(request:) ->
+          case
+            held_of(held:, other_number: store.character_id_number(id: other))
+          {
+            Ok(entry) ->
+              Write(change: SetNote(
+                note: request.note,
+                friendship_id: entry.friendship_id,
+              ))
+            // A character the player does not list: the same marked guess as a set by identity.
+            Error(Nil) ->
+              Refused(effects: refuse(request:, refusal: FriendshipNotFound))
           }
       })
     store.FriendshipSaved(..)

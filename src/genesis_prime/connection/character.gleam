@@ -43,6 +43,7 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
@@ -69,6 +70,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
+import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
@@ -546,6 +548,7 @@ pub fn ask_outcome(
     step.Answer(connection_exchange.FromGame(exchange.FromTrades(delivery:))) ->
       character_ask.Readied(delivery:)
     step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
+    | step.Answer(connection_exchange.FromGame(exchange.FromFriends(..)))
     | step.Answer(connection_exchange.FromHandOff(..))
     | step.Answer(connection_exchange.FromSessions(..)) ->
       character_ask.Misdirected
@@ -585,6 +588,22 @@ pub fn presence_step(
     original: session,
     now:,
     message: character_message.Presence(row:, realm:, online:),
+  )
+}
+
+/// The who table's rows of the friends, taken by the character that asked for them
+/// (`FriendsRead`).
+pub fn friends_step(
+  session session: Session,
+  now now: Now,
+  reading reading: friend_status.Reading,
+  found found: Result(LookedUp(WhoPlayer), Nil),
+) -> connection_chat.Taken {
+  stepped(
+    session: in_world(session:),
+    original: session,
+    now:,
+    message: character_message.FriendsRead(reading:, found:),
   )
 }
 
@@ -916,13 +935,46 @@ fn carried_out(
             holder:,
             character:,
             entered:,
-            row:,
-            realm:,
+            what: connection_state.Presence(row:, realm:),
             before: written,
             within_ms: connection_state.ask_deadline_ms(session:, now:),
           ))
         }
       }
+    [character_rule.ReadFriends(character_ids:, reading:), ..rest] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its read"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character reads its friends while the player is in the world",
+            )
+          connection_chat.Taken(connection_state.looking(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            what: connection_state.FriendRows(character_ids:, reading:),
+            before: written,
+            within_ms: connection_state.ask_deadline_ms(session:, now:),
+          ))
+        }
+      }
+    [character_rule.StartsFriendRound(after_ms:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(StartTimer(
+            timer: connection_state.friend_round_timer,
+            after_ms:,
+          )),
+        ]),
+      )
     [Ask(request:, ..), ..rest] ->
       asked_store(
         session:,
@@ -1201,6 +1253,27 @@ pub fn groups_left(
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)
+}
+
+/// As `groups_left`, for the friend invites: each sender is told and each watch released, as at a
+/// camp, and the session keeps the invites' numbers.
+pub fn invites_left(
+  session session: Session,
+  held held: friend_invite.Invites,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(left, effects) = friend_invite.left(invites: held)
+  let shell =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        friend_invite.Shell(effect:) -> Ok(invite_effect(effect:))
+        // The client goes to character select, which clears its invites.
+        friend_invite.Send(..) | friend_invite.Log(..) -> Error(Nil)
+      }
+    })
+  #(
+    Session(..session, invite_numbers: friend_invite.numbers_of(invites: left)),
+    shell,
+  )
 }
 
 /// The session with the chat's next whisper number, the friend invites' numbers and the group's

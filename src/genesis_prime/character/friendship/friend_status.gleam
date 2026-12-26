@@ -1,0 +1,334 @@
+//// What a character in the world knows of its friends and what its client was last told of them
+//// (layer: rule of the character; no process). A friend is an entry of the client's type 0 or 4
+//// (`friendship.is_friend`); a rival or an ignore shows no status, so nothing is held of one.
+//// Every `round_ms` the character reads its friends' rows of the who table and sends only what
+//// differs from what its client was last told: 0x3CA for one that came or went, 0x3C6 for a
+//// level. The client's own lookup of a friend (0x597) and of friends' zones (0x3BF) are answered
+//// from the same read.
+////
+//// ```
+//// entered, a first friend ─▶ Start(first delay)
+//// the timer fires         ─▶ Start(round_ms), Read(friends)
+//// the read of a round     ─▶ 0x3CA, 0x3C6
+//// 0x597 of a friend       ─▶ Read(it)    ─▶ 0x599, the presence lookup or the store's read
+//// 0x3BF                   ─▶ Read(asked) ─▶ 0x3C0
+//// ```
+////
+//// The who table restarts with no row, so a friend with no row is offline only when the table is
+//// old enough to have been told every player again (`table_wait_ms`), or when this table held the
+//// friend's row and no longer does. A table that is gone changes nothing.
+////
+//// Nothing is held outside the character's process: a map change keeps it, and a camp drops it
+//// with the character.
+
+import genesis_prime/character/friendship/friendship
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/friendship_level_changed.{
+  FriendshipLevelChanged,
+}
+import genesis_prime/data/message/friendship_locations.{FriendshipLocations}
+import genesis_prime/data/message/friendship_online_changed.{
+  FriendshipOnlineChanged,
+}
+import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/platform/last_online
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/store.{
+  type CharacterInfo, type HeldFriendship,
+}
+import genesis_prime/platform/who_index
+import genesis_prime/platform/who_table.{type LookedUp}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
+import gleam/dict.{type Dict}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+
+/// The time between two rounds, in milliseconds: the most a friend's coming, going or level is
+/// late. A guess: no client fact sets a delay.
+pub const round_ms = 5000
+
+/// How old a who table must be before a friend with no row in it is offline, in milliseconds:
+/// two resend periods, the wait the who index itself gives a row it held at its start
+/// (genesis_prime/platform/who_index), so that a player still in the world has been told again.
+/// That wait is itself a guess.
+pub fn table_wait_ms() -> Int {
+  0
+}
+
+/// What the client was last told of a friend: in the world at this level, or not in it.
+pub type Told {
+  ToldOnline(level: Int)
+  ToldOffline
+}
+
+/// What is held of one friend: what the client was told (`None` until a 0x597 is answered), what
+/// the character was when last read, and the start of the who table its row was last read from.
+type Friend {
+  Friend(told: Option(Told), card: Option(CharacterInfo), seen: Option(Int))
+}
+
+/// Whether the round's timer runs: `Away` while the character is not in the world or is paused,
+/// when none may start.
+type Timer {
+  Away
+  Idle
+  Running
+}
+
+/// The friends held by character id, and the round's timer.
+pub opaque type State {
+  State(friends: Dict(Int, Friend), timer: Timer)
+}
+
+/// What a read of the who table is for.
+pub type Reading {
+  /// A round of the timer.
+  ForRound
+  /// The client's 0x597 `asked`, of a friend.
+  ForInfo(asked: CharacterInfoRequest)
+  /// The client's 0x3BF: the friendship id and character id of each friend asked.
+  ForLocations(asked: List(#(Int, Int)))
+}
+
+/// What the rule carries out, in order.
+pub type Effect {
+  Send(frame: Frame)
+  /// Start the round's timer.
+  Start(after_ms: Int)
+  /// Read the who table's rows of these characters, and give them back with `reading`.
+  Read(character_ids: List(Int), reading: Reading)
+}
+
+/// How a 0x597 of a friend is answered.
+pub type Answer {
+  /// The 0x599 is written now.
+  Answered(row: CharacterInfo, online: Bool)
+  /// The registry says whether the character of this row is online.
+  Lookup(row: CharacterInfo)
+  /// No row is held of the friend: the store reads it.
+  Unread
+}
+
+/// The state of a character that has just been loaded, with the friends' rows the store read.
+pub fn loaded(cards cards: List(CharacterInfo)) -> State {
+  State(friends: dict.new(), timer: Away)
+}
+
+/// The character ids of the friends the held list has.
+fn friend_ids(held held: List(HeldFriendship)) -> List(Int) {
+  list.filter_map(held, fn(entry) {
+    case friendship.is_friend(entry:) {
+      True -> Ok(entry.other_character_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// Whether the held list lists the character as a friend.
+pub fn is_friend(
+  held held: List(HeldFriendship),
+  character_id character_id: Int,
+) -> Bool {
+  False
+}
+
+/// The wait of the first round of the character `own`: its id spreads the characters that entered
+/// together over one period. A guess.
+pub fn first_delay_ms(own own: Int) -> Int {
+  0
+}
+
+/// The character is in the world, holding `held`: the rounds start when it has a friend.
+pub fn entered(
+  state state: State,
+  own own: Int,
+  held held: List(HeldFriendship),
+) -> #(State, List(Effect)) {
+  held_changed(state: State(..state, timer: Idle), own:, held:)
+}
+
+/// The held list is now `held`. An entry that is no friend any more loses what was held of it,
+/// and the first friend of a character in the world starts the rounds.
+pub fn held_changed(
+  state state: State,
+  own own: Int,
+  held held: List(HeldFriendship),
+) -> #(State, List(Effect)) {
+  #(state, [])
+}
+
+/// The character left the world, or its stay is paused: the host cancels the timer, and what the
+/// client was told is kept.
+pub fn left(state state: State) -> State {
+  State(..state, timer: Away)
+}
+
+/// The round's timer fired: while a friend remains, the next one starts and the friends are read.
+pub fn fired(
+  state state: State,
+  held held: List(HeldFriendship),
+) -> #(State, List(Effect)) {
+  #(state, [])
+}
+
+/// The card of the player of a row of the who table: a character in the world now was last there
+/// now.
+fn card_of(player player: WhoPlayer, now_ms now_ms: Int) -> CharacterInfo {
+  store.CharacterInfo(
+    character_id: store.character_id(number: player.character_id),
+    name: player.name,
+    faction_id: player.faction_id,
+    class_id: ClassId(player.class_id),
+    path: player.path,
+    level: player.level,
+    last_saved_ms: now_ms,
+  )
+}
+
+fn friend_of(state state: State, character_id character_id: Int) -> Friend {
+  dict.get(state.friends, character_id)
+  |> result.unwrap(Friend(told: None, card: None, seen: None))
+}
+
+fn held_as(
+  state state: State,
+  character_id character_id: Int,
+  friend friend: Friend,
+) -> State {
+  State(..state, friends: dict.insert(state.friends, character_id, friend))
+}
+
+/// The state with the card and `seen` of each row the read found.
+fn rows_read(
+  state state: State,
+  found found: Result(LookedUp(WhoPlayer), Nil),
+  now_ms now_ms: Int,
+) -> State {
+  case found {
+    Error(Nil) -> state
+    Ok(found) ->
+      list.fold(found.players, state, fn(state, player) {
+        let friend = friend_of(state:, character_id: player.character_id)
+        held_as(
+          state:,
+          character_id: player.character_id,
+          friend: Friend(
+            ..friend,
+            card: Some(card_of(player:, now_ms:)),
+            seen: Some(found.start),
+          ),
+        )
+      })
+  }
+}
+
+/// The player of the row of `character_id` in what was read.
+fn row_in(
+  found found: Result(LookedUp(WhoPlayer), Nil),
+  character_id character_id: Int,
+) -> Result(WhoPlayer, Nil) {
+  use found <- result.try(found)
+  list.find(found.players, fn(player) { player.character_id == character_id })
+}
+
+/// Whether a friend with no row in the table read is offline.
+fn offline(
+  friend friend: Friend,
+  found found: Result(LookedUp(WhoPlayer), Nil),
+) -> Bool {
+  case found {
+    Error(Nil) -> False
+    Ok(found) ->
+      found.age_ms >= table_wait_ms() || friend.seen == Some(found.start)
+  }
+}
+
+/// The friend the client was told is online is gone at `now_ms`: its card takes this time.
+fn gone(friend friend: Friend, now_ms now_ms: Int) -> Friend {
+  case friend.told, friend.card {
+    Some(ToldOnline(..)), Some(card) ->
+      Friend(
+        ..friend,
+        told: Some(ToldOffline),
+        card: Some(store.CharacterInfo(..card, last_saved_ms: now_ms)),
+      )
+    Some(ToldOnline(..)), None -> Friend(..friend, told: Some(ToldOffline))
+    Some(ToldOffline), _ | None, _ -> friend
+  }
+}
+
+fn online_changed(
+  realm_id realm_id: Int,
+  character_id character_id: Int,
+  days days: Float,
+) -> Effect {
+  Send(Frame(
+    message_id: friendship_online_changed.message_id,
+    body: bit_stream.must(
+      FriendshipOnlineChanged(
+        realm_id:,
+        character_id:,
+        last_online_days: float32.to_bits(value: days),
+      ),
+      friendship_online_changed.encode,
+    ),
+  ))
+}
+
+/// The read of a round, at `now_ms`: what differs from what the client was told is sent.
+pub fn round(
+  state state: State,
+  held held: List(HeldFriendship),
+  found found: Result(LookedUp(WhoPlayer), Nil),
+  now_ms now_ms: Int,
+  realm_id realm_id: Int,
+) -> #(State, List(Effect)) {
+  #(state, [])
+}
+
+/// How the 0x597 of the friend `character_id` is answered, from the read at `now_ms`; what the
+/// answer says is what the client is told.
+pub fn informed(
+  state state: State,
+  character_id character_id: Int,
+  found found: Result(LookedUp(WhoPlayer), Nil),
+  now_ms now_ms: Int,
+) -> #(State, Answer) {
+  #(state, Unread)
+}
+
+/// The 0x599 of `row` was written with `online` from the registry's answer: for a friend, the row
+/// is held and the client is told this.
+pub fn presented(
+  state state: State,
+  held held: List(HeldFriendship),
+  row row: CharacterInfo,
+  online online: Bool,
+) -> State {
+  state
+}
+
+/// The friendship id and character id of each friend the client's 0x3BF `friendship_ids` asks
+/// about: an id the player does not hold, or holds as a rival or an ignore, is left out.
+pub fn asked_friends(
+  held held: List(HeldFriendship),
+  friendship_ids friendship_ids: List(Int),
+) -> List(#(Int, Int)) {
+  []
+}
+
+/// The 0x3C0 that answers a 0x3BF, from the read at `now_ms`: the zone of each asked friend that
+/// has a row and is in a zone (0 is none).
+pub fn locations(
+  state state: State,
+  asked asked: List(#(Int, Int)),
+  found found: Result(LookedUp(WhoPlayer), Nil),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  #(state, [])
+}

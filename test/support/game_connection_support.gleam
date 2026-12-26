@@ -997,6 +997,7 @@ pub fn joining_holding_rested(
           account_items: [],
           account_entitlements: [],
           friendships:,
+          friend_cards: [],
           residence:,
           decor:,
           rest_experience:,
@@ -1666,6 +1667,7 @@ pub fn entered_stocking_with_quests(
             account_items: [],
             account_entitlements: [],
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -2314,6 +2316,7 @@ pub fn mapped_logging(
     | AskGame(exchange.TellWhoIndex(..))
     | AskGame(exchange.ReadWho(..))
     | connection_exchange.AskGame(exchange.AskPresence(..))
+    | connection_exchange.AskGame(exchange.AskFriends(..))
     | connection_exchange.AskGame(exchange.AskTrades(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
@@ -3097,6 +3100,7 @@ pub fn entered_with_dev_commands(
             account_items: [],
             account_entitlements: [],
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,

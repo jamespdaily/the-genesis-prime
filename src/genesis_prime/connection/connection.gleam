@@ -69,6 +69,7 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/client_connection.{
   Broken, Bytes, Connect, Inside, Otherwise, Settled,
 }
+import genesis_prime/platform/socket/exchange.{Continue} as _
 import genesis_prime/platform/socket/frame.{type Frame, type FrameError}
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionInput, type ConnectionRule,
@@ -752,6 +753,7 @@ fn character_intent(
     | intent_character.Mail(..)
     | intent_character.Trade(..)
     | intent_character.Market(..)
+    | intent_character.FriendWindow(..)
     | intent_character.Decor(..)
     | intent_character.Instance(..)
     | intent_character.GridCraft(..) ->
@@ -969,8 +971,8 @@ fn answered(
         from:,
         outcome:,
       )
-    Waiting(holder:, on: Looking(row:, realm:, ..)) ->
-      connection_world.looked(session:, now:, holder:, row:, realm:, outcome:)
+    Waiting(holder:, on: Looking(what:, ..)) ->
+      connection_world.looked(session:, now:, holder:, what:, outcome:)
     Waiting(holder:, on: Asked(character:, ..)) ->
       case option.then(character.asking, character_ask.saved_then) {
         Some(_) ->
@@ -1090,6 +1092,17 @@ fn timer_due(
         now:,
         message: character_message.Timer(character_message.ChannelRetryTimer),
       )
+    // A round of a connection that is ending reads nothing.
+    _ if timer == connection_state.friend_round_timer ->
+      case connection_state.ending_by_ms(session:) {
+        Some(_) -> Continue(session, [])
+        None ->
+          connection_character.taken(
+            session:,
+            now:,
+            message: character_message.Timer(character_message.FriendRoundTimer),
+          )
+      }
     _ if timer == connection_state.who_resend_timer ->
       connection_character.taken(
         session:,

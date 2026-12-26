@@ -31,7 +31,8 @@ import genesis_prime/data/message/friendship_entry.{type FriendshipEntry}
 import genesis_prime/data/message/friendship_invite_removed
 import genesis_prime/data/message/friendship_invites_received
 import genesis_prime/data/message/friendship_result
-import genesis_prime/platform/socket/exchange.{FromStore} as connection_exchange
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
 import genesis_prime/platform/step/step.{
   type ConnectionStep, OwnEffect, OwnEvent, TimerFired, Unwatch, Watch,
   WatchEnded, WatchId, Woken,
@@ -868,4 +869,74 @@ pub fn game_connection_friend_invite_accept_relog_lists_the_rows_the_0x3b5_gave_
   assert listed_after_a_relog(rows: accepter_rows)
     == [#(accepter_row_id, 42, "", 0)]
     as "the invitee's 0x03BE carries a friend entry about the sender"
+}
+
+pub fn a_refused_rejoin_ends_the_friend_invites_and_keeps_their_numbers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The player, dead, has one invite out and holds one from "Cd Ef".
+  let #(player, sending) = invites(sender: support.dead_in_world().0)
+  let assert [Watch(watch: WatchId(watch), ..), ..] =
+    rule_support.effects_of(sending)
+    as "the invite watches the invitee's connection"
+  let #(_, other_sending) =
+    invites_to(sender: invitee_in_world(), name: "Ab Cd", target: 42)
+  let other = the_tell(taken: other_sending)
+  let assert friend_tell.Invite(watch: others_watch, ..) = other
+  let #(player, holding) = delivered(state: player, tell: other)
+  assert shown_ids(taken: holding) == [invites_support.first_invite_id]
+
+  // The Holocrypt's move is refused by the map: the client goes to character select.
+  let #(state, taken) = support.read(state: player, bytes: support.holocrypt())
+  let #(state, taken) =
+    support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(FromGame(exchange.FromMap(map_message.Left))),
+    )
+  let #(state, refused) =
+    support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(
+        FromGame(
+          exchange.FromMap(
+            map_message.NotJoined(reason: map_message.NoLoadout(
+              class_id: 1,
+              faction_id: 166,
+            )),
+          ),
+        ),
+      ),
+    )
+  assert unwatched(taken: refused)
+    |> list.contains(watch)
+    as "the watch of the invite sent is released"
+  assert tells_of(taken: refused)
+    == [
+      friend_tell.Refused(
+        watch: others_watch,
+        inviter: 43,
+        invitee: 42,
+        result: invites_support.player_offline,
+      ),
+    ]
+    as "the sender of the invite held is told the player is offline"
+  assert rule_support.timers_cancelled(refused)
+    |> list.contains(connection_state.invite_timer(
+      invite: invites_support.first_invite_id,
+    ))
+
+  // The next play of the connection never reuses a watch or an invite id.
+  let #(state, _) =
+    support.entered_again_from(
+      in_character_select: state,
+      character: support.world_character(),
+    )
+  let #(state, sending) = invites(sender: state)
+  let assert [Watch(watch: WatchId(again), ..), ..] =
+    rule_support.effects_of(sending)
+  assert again > watch
+  let #(_, holding) = delivered(state:, tell: other)
+  let assert [shown] = shown_ids(taken: holding)
+  assert shown > invites_support.first_invite_id
 }

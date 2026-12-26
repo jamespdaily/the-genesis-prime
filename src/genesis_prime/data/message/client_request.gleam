@@ -100,6 +100,7 @@ import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_add_by_identity.{
   type FriendshipAddByIdentity,
 }
@@ -254,6 +255,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 pub type ClientRequest {
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
+  FriendWindow(asked: FriendWindowAsked)
   HousingDecor(asked: HousingDecorAsked)
   Instance(asked: InstanceAsked)
   Ping(message: Ping)
@@ -436,6 +438,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.FriendshipLocationsRequest(message:) ->
+      FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
+    client_message.FriendshipSetNoteByName(message:) ->
+      FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
     client_message.HousingDecorUpdate(message:) ->
       HousingDecor(housing_decor_asked.HousingDecorUpdate(message:))
     client_message.HousingDecorItemUse(message:) ->

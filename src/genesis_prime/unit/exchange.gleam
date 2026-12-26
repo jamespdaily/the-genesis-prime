@@ -20,6 +20,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
+import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_tell.{
   type Said as ChatSaid, type Tell as ChatTell,
 }
@@ -67,6 +68,10 @@ pub type GameAsk {
   /// (genesis_prime/platform/socket/registry `find_named`): the character's lookup of another
   /// character's online state. The directory answers it at once, with no process asked.
   AskPresence(folded_name: String)
+  /// Ask for the who table's rows of the friends `character_ids`
+  /// (genesis_prime/platform/who_table `look_up`): the character's read of its friends' status.
+  /// The directory answers it at once, in the asker's own process.
+  AskFriends(character_ids: List(Int))
   /// What a `Tell` effect sends the run of a map: one of the map's tells (genesis_prime/map/message
   /// `Told`), which holds no join, leave, summon or look, so no ask can be built from it. The map
   /// admits it by its own checks and relays it in the order the unit told it. Never asked: the
@@ -164,6 +169,8 @@ pub type GameAnswer {
   FromMap(answer: map_message.Outgoing)
   /// The registry's answer to an `AskPresence`: whether a connection holds the name now.
   FromPresence(online: Bool)
+  /// The who table's answer to an `AskFriends`, or `Error(Nil)` when there was no table.
+  FromFriends(found: Result(LookedUp(who.WhoPlayer), Nil))
   /// The trades service's answer to an `AskTrades`.
   ///
   /// Not a re-wrap: it ends the connection's ask, while what the service tells on its own

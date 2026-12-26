@@ -28,6 +28,7 @@ import genesis_prime/character/character_ask.{type Outcome}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
@@ -65,6 +66,7 @@ import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/chat/chat_tell.{type Tell}
+import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/harvest_node
@@ -418,6 +420,14 @@ pub type Message {
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
+  /// The player is in the world: the rounds of its friends' status start.
+  FriendsEntered
+  /// The who table's rows the host read for `reading` (`character_rule.ReadFriends`), or
+  /// `Error(Nil)` when there was no table.
+  FriendsRead(
+    reading: friend_status.Reading,
+    found: Result(LookedUp(WhoPlayer), Nil),
+  )
   /// The client's /who (0x959).
   /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
   /// read, and this is the request the connection gives it without the unit.
@@ -493,6 +503,8 @@ pub type Timer {
   GuildInviteTimer(invite: Int)
   /// The timer that tells the who index the row again fired.
   WhoResendTimer
+  /// The round of the friends' status is due (genesis_prime/character/friendship/friend_status).
+  FriendRoundTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
   /// The countdown numbered `number` to the player's removal from a dungeon copy ran out.

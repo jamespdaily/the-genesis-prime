@@ -59,6 +59,7 @@
 ////   so nobody is told that a member came online.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/platform/last_online
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type ServiceInput, type ServiceStep, type TimerId,
   type WatchId, Ask, AskId, Connection, ConnectionId, Effects, EffectsThenAsk,
@@ -70,7 +71,6 @@ import genesis_prime/platform/store/store.{
   GuildMemberRow, GuildStanding,
 }
 import gleam/dict.{type Dict}
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -78,7 +78,6 @@ import gleam/result
 /// The service's name in its rule and its log lines.
 const rule_name = "guilds"
 
-const ms_a_day = 86_400_000
 
 /// How long the service waits, in milliseconds: for the store's answer, before it settles
 /// again, and at most between a connection sending a request and the service taking it.
@@ -295,20 +294,6 @@ pub fn step(
     | step.OwnEvent(step.UnitStarted(..)) ->
       panic as "the guilds service starts no creature and no unit"
   }
-}
-
-/// The days since a member left the world, as the client reads them: below 0.0 for one not in
-/// the world, never 0.0 (`0x140580d70`). One that left this moment counts as a second ago.
-pub fn offline_days(
-  last_saved_ms last_saved_ms: Int,
-  now_ms now_ms: Int,
-) -> Float {
-  days_ago(int.max(now_ms - last_saved_ms, 1000))
-}
-
-/// A time `age_ms` in the past as the client reads it: in days, below 0.0.
-pub fn days_ago(age_ms: Int) -> Float {
-  0.0 -. int.to_float(age_ms) /. int.to_float(ms_a_day)
 }
 
 fn done(done: Done) -> #(State, ServiceStep(store.Request, Addressed)) {
@@ -1220,7 +1205,7 @@ fn recorded(state: State, row: GuildMemberRow, now_ms: Int) -> Member {
     False ->
       Member(
         row:,
-        last_online_days: offline_days(
+        last_online_days: last_online.offline_days(
           last_saved_ms: row.last_saved_ms,
           now_ms:,
         ),
@@ -1295,7 +1280,7 @@ fn offline(
       let record =
         Member(
           row: GuildMemberRow(..row, level:),
-          last_online_days: offline_days(last_saved_ms: now_ms, now_ms:),
+          last_online_days: last_online.offline_days(last_saved_ms: now_ms, now_ms:),
         )
       let members = online_members(state, guild)
       #(

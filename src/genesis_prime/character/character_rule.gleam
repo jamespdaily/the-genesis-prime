@@ -149,6 +149,7 @@ import genesis_prime/character/experience.{
 }
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
@@ -248,6 +249,7 @@ import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
@@ -282,6 +284,7 @@ import genesis_prime/platform/step/step.{
   LogWarning,
 }
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
+import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
@@ -500,6 +503,11 @@ pub type Out {
   /// asked in, is online (`AskPresence`: the registry's group of the row's folded name) and takes
   /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
   Online(row: store.CharacterInfo, realm: Int)
+  /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
+  /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
+  ReadFriends(character_ids: List(Int), reading: friend_status.Reading)
+  /// Start the timer of the next round of the friends' status, to fire in `after_ms`.
+  StartsFriendRound(after_ms: Int)
   /// A watch, unwatch, tell or timer of the friend invites that the host carries out as it does
   /// for the chat's.
   Invited(effect: friend_invite.ShellEffect)
@@ -569,6 +577,10 @@ pub fn step(
         connection: rules.connection,
       ),
     )
+  // A changed held list drops what was held of an entry that is no friend any more and starts
+  // the rounds of a first friend.
+  let #(after, befriended) =
+    friends_changed(before: state.friendships, state: after)
   // The guilds service is told a changed level or path, ahead of the step's outs for the same
   // reason.
   let #(after, levelled) =
@@ -608,6 +620,7 @@ pub fn step(
     list.flatten([
       copied,
       told,
+      befriended,
       levelled,
       lapsed,
       locked,
@@ -633,6 +646,56 @@ fn tiers_copied(
   let #(state, out, _) =
     copy_sent(state:, change: TradeskillsChanged(tiers:), before: [])
   #(state, [out])
+}
+
+/// The friends' state after a step that changed the held list.
+fn friends_changed(
+  before before: List(store.HeldFriendship),
+  state state: State,
+) -> #(State, List(Out)) {
+  use <- bool.guard(when: state.friendships == before, return: #(state, []))
+  friends_decided(
+    state:,
+    decided: friend_status.held_changed(
+      state: state.friends,
+      own: store.character_id_number(id: state.character_id),
+      held: state.friendships,
+    ),
+  )
+}
+
+/// The friends' state after a step of it, and what the step decided, as the host carries it
+/// out.
+fn friends_decided(
+  state state: State,
+  decided decided: #(friend_status.State, List(friend_status.Effect)),
+) -> #(State, List(Out)) {
+  let #(friends, effects) = decided
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        friend_status.Send(frame:) -> AsFrame(frame:)
+        friend_status.Start(after_ms:) ->
+          AsCarried(StartsFriendRound(after_ms:))
+        friend_status.Read(character_ids:, reading:) ->
+          AsCarried(ReadFriends(character_ids:, reading:))
+      }
+    })
+  let #(state, written) = writing(state: State(..state, friends:), frames:)
+  #(state, list.flatten([logs, written, carried]))
+}
+
+/// The character is in the world, or its stay goes on after a pause: the rounds of its friends'
+/// status start.
+fn friends_entered(state state: State) -> #(State, List(Out)) {
+  friends_decided(
+    state:,
+    decided: friend_status.entered(
+      state: state.friends,
+      own: store.character_id_number(id: state.character_id),
+      held: state.friendships,
+    ),
+  )
 }
 
 /// What the who list shows of the player now.
@@ -796,6 +859,8 @@ fn sent_by(
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)
+    | character_message.FriendsEntered
+    | character_message.FriendsRead(..)
     | character_message.WhoEntered
     | character_message.WhoAsked(..)
     | character_message.WhoFound(..) -> None
@@ -1308,7 +1373,10 @@ fn taken(
     character_message.MailEntered(own_realm:) ->
       mail_listing_asked(state:, rules:, listing: mail.PlayBegins(own_realm:))
     character_message.Presence(row:, realm:, online:) ->
-      presence_read(state:, row:, realm:, online:)
+      presence_read(state:, now:, row:, realm:, online:)
+    character_message.FriendsEntered -> friends_entered(state)
+    character_message.FriendsRead(reading:, found:) ->
+      friends_read(state:, rules:, now:, reading:, found:)
     character_message.WhoEntered ->
       who_decided(
         state:,
@@ -1372,7 +1440,9 @@ fn taken(
             warning: Some("the unit stopped with no last message"),
           )
       }
-    character_message.Pause ->
+    character_message.Pause -> {
+      // The pause cancelled the round's timer.
+      let state = State(..state, friends: friend_status.left(state.friends))
       case state.retry, state.asking {
         // A periodic save waiting to be asked again is dropped with the stay: its claim begins
         // a new one. An end's is kept, for its notice waits for it.
@@ -1385,11 +1455,16 @@ fn taken(
           }
         Some(_), Some(_) | None, _ -> #(State(..state, paused: True), [])
       }
-    character_message.Resume ->
-      who_decided(
-        state: State(..state, paused: False),
-        decided: who_list.resumed(state: state.who),
-      )
+    }
+    character_message.Resume -> {
+      let #(state, listed) =
+        who_decided(
+          state: State(..state, paused: False),
+          decided: who_list.resumed(state: state.who),
+        )
+      let #(state, friends) = friends_entered(state)
+      #(state, list.append(listed, friends))
+    }
     character_message.Start(..) | character_message.Stop(..) ->
       panic as "link_host.to_character takes Start and Stop; the character takes neither"
   }
@@ -1655,6 +1730,7 @@ fn left_behind(
       retry:,
       loot_holder: loot_holder.cleared(holder: state.loot_holder),
       props: decor_prop.Away,
+      friends: friend_status.left(state.friends),
     ),
     list.flatten([
       chat_outs,
@@ -2118,27 +2194,137 @@ fn read_store(
 }
 
 /// The client asked who the character `asked.character_id` of `asked.realm` is. A realm that is
-/// not this server's holds no such character here: it is answered not found with no ask. Any
-/// other request asks the store for the row, and `info_read` writes the answer. Every kind is
-/// answered alike (`opcode.0x599`).
+/// not this server's holds no such character here: it is answered not found with no ask. A
+/// friend's is answered from the who table's row or what is held of the friend
+/// (`friends_read`); any other request asks the store for the row, and `info_read` writes the
+/// answer. Every kind is answered alike (`opcode.0x599`).
 fn info_asked(
   state state: State,
   asked asked: character_info_request.CharacterInfoRequest,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  case asked.realm == own_realm {
-    False -> writing(state:, frames: [info.not_found(asked:)])
-    True ->
-      asks_store(
+  case
+    asked.realm == own_realm,
+    friend_status.is_friend(
+      held: state.friendships,
+      character_id: asked.character_id,
+    )
+  {
+    False, _ -> writing(state:, frames: [info.not_found(asked:)])
+    True, True -> #(state, [
+      ReadFriends(
+        character_ids: [asked.character_id],
+        reading: friend_status.ForInfo(asked:),
+      ),
+    ])
+    True, False -> info_stored(state:, asked:)
+  }
+}
+
+/// The store is asked for the row of the character the client's 0x597 `asked` names.
+fn info_stored(
+  state state: State,
+  asked asked: character_info_request.CharacterInfoRequest,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Info(
+      request: store.ReadInfo(character_id: store.character_id(
+        number: asked.character_id,
+      )),
+    ),
+    kind: character_ask.Informing(asked:),
+  )
+}
+
+/// The shell read the who table's rows for `reading`: a round's news, the answer to a friend's
+/// 0x597 or the zones of a 0x3BF.
+fn friends_read(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: friend_status.Reading,
+  found found: Result(LookedUp(who.WhoPlayer), Nil),
+) -> #(State, List(Out)) {
+  let now_ms = step.unix_milliseconds(now:)
+  case reading {
+    friend_status.ForRound ->
+      friends_decided(
         state:,
-        request: store.Info(
-          request: store.ReadInfo(character_id: store.character_id(
-            number: asked.character_id,
-          )),
+        decided: friend_status.round(
+          state: state.friends,
+          held: state.friendships,
+          found:,
+          now_ms:,
+          realm_id: rules.realm_id,
         ),
-        kind: character_ask.Informing(asked:),
+      )
+    friend_status.ForInfo(asked:) -> {
+      let #(friends, answer) =
+        friend_status.informed(
+          state: state.friends,
+          character_id: asked.character_id,
+          found:,
+          now_ms:,
+        )
+      let state = State(..state, friends:)
+      case answer {
+        friend_status.Answered(row:, online:) ->
+          writing(state:, frames: [
+            info.answer(row:, realm: asked.realm, online:, now_ms:),
+          ])
+        friend_status.Lookup(row:) -> #(state, [
+          Online(row:, realm: asked.realm),
+        ])
+        friend_status.Unread -> info_stored(state:, asked:)
+      }
+    }
+    friend_status.ForLocations(asked:) ->
+      friends_decided(
+        state:,
+        decided: friend_status.locations(
+          state: state.friends,
+          asked:,
+          found:,
+          now_ms:,
+        ),
       )
   }
+}
+
+/// What the client asks of the friends window beyond the entries' adds and removals: the zones
+/// of friends (0x3BF), read from the who table, and a note set by name (0x3C8). The unit
+/// forwards both, and each is settled first, for an ask ends the step.
+fn friend_window_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  asked asked: FriendWindowAsked,
+) -> #(State, List(Out)) {
+  let #(state, outs) = case asked {
+    friend_window_asked.FriendshipLocationsRequest(message:) -> {
+      // The identities are account friends' characters, which the server does not hold.
+      let asked =
+        friend_status.asked_friends(
+          held: state.friendships,
+          friendship_ids: message.friendship_ids,
+        )
+      #(state, [
+        ReadFriends(
+          character_ids: list.map(asked, fn(friend) { friend.1 }),
+          reading: friend_status.ForLocations(asked:),
+        ),
+      ])
+    }
+    friend_window_asked.FriendshipSetNoteByName(message:) ->
+      friendship_asked(
+        state:,
+        rules:,
+        asked: friendship.SetsNoteByName(message:),
+        own_realm: rules.realm_id,
+      )
+  }
+  #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
 }
 
 /// The client's request for the rotation of `content_type`: the frame of the rotation it is
@@ -3223,14 +3409,30 @@ fn friendship_told(
   #(state, list.append(logs, written))
 }
 
-/// The shell read whether the character of `row` is online: the 0x0599 is written.
+/// The shell read whether the character of `row` is online: the 0x0599 is written, and for a
+/// friend the client is held to have been told it.
 fn presence_read(
   state state: State,
+  now now: Now,
   row row: store.CharacterInfo,
   realm realm: Int,
   online online: Bool,
 ) -> #(State, List(Out)) {
-  writing(state:, frames: [info.answer(row:, realm:, online:)])
+  let friends =
+    friend_status.presented(
+      state: state.friends,
+      held: state.friendships,
+      row:,
+      online:,
+    )
+  writing(state: State(..state, friends:), frames: [
+    info.answer(
+      row:,
+      realm:,
+      online:,
+      now_ms: step.unix_milliseconds(now:),
+    ),
+  ])
 }
 
 /// A `!summon` that started no creature: one system line "not summoned: " and the reason, the
@@ -4717,6 +4919,8 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
+    intent_character.FriendWindow(asked:) ->
+      friend_window_asked(state:, rules:, seq:, asked:)
     intent_character.Group(..) ->
       panic as "the group request is the character's own and is not forwarded by the unit"
     intent_character.GuildOperation(..) ->
@@ -7200,6 +7404,8 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | MovesDeadline(..)
     | Chatted(..)
     | Online(..)
+    | ReadFriends(..)
+    | StartsFriendRound(..)
     | Invited(..)
     | Grouped(..)
     | Guilded(..)
@@ -12237,6 +12443,14 @@ fn timer_fired(
         friend_invite.due(invites: state.invites, invite:)
       invite_decided(state:, invites:, effects:)
     }
+    character_message.FriendRoundTimer ->
+      friends_decided(
+        state:,
+        decided: friend_status.fired(
+          state: state.friends,
+          held: state.friendships,
+        ),
+      )
     character_message.WhoResendTimer ->
       who_decided(
         state:,

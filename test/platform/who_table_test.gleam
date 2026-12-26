@@ -427,3 +427,69 @@ pub fn a_killed_who_caller_leaves_no_helper_test() -> Nil {
     mailbox_support.queued(caller) == 0
   })
 }
+
+pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let table = process.new_name("who_table_test")
+  let tree = ask_support.start_tree(who_table.supervised(table))
+  let wanted = player(1, level: 10)
+  let ids =
+    int.range(from: 1, to: 5001, with: [], run: fn(ids, id) { [id, ..ids] })
+  list.each(ids, fn(id) {
+    let row =
+      WhoRow(
+        character_id: id,
+        connection: ConnectionId(id),
+        player: player(id, level: 10),
+      )
+    let assert Ok(Nil) =
+      who_table.apply(name: table, from: process.self(), change: Put(row))
+      as "the table is running"
+    Nil
+  })
+  event_wait.until("the table to hold every row", fn() {
+    case who_table.read_all(table) {
+      Ok(rows) -> list.length(rows) == 5000
+      Error(TableGone) -> False
+    }
+  })
+
+  // The rows of the asked characters alone, in the order asked; 6000 has no row.
+  let assert Ok(found) = who_table.look_up(table, [7, 6000, 3])
+  assert found.players == [player(7, level: 10), player(3, level: 10)]
+  let asked = list.take(ids, 100)
+  let assert Ok(hundred) = who_table.look_up(table, asked)
+  assert list.map(hundred.players, fn(player) { player.character_id }) == asked
+  let assert Ok(none) = who_table.look_up(table, [])
+  assert none.players == []
+
+  // The table's start and age.
+  assert none.start == found.start
+  assert found.age_ms >= 0
+  assert none.age_ms >= found.age_ms
+  let #(other, _) = started()
+  let assert Ok(second) = who_table.look_up(other, [7])
+  assert second.players == []
+  assert second.start != found.start
+
+  // Neither of the reads of every row gives the start's record as a row.
+  let assert Ok(rows) = who_table.read_all(table)
+  assert list.length(rows) == 5000
+  let conditions =
+    who.conditions(
+      tables: game_connection_support.settings().tables,
+      asker: wanted,
+      request: WhoRequest(terms: [], group_values: []),
+    )
+  let assert Ok(selected) = who_table.select(table, conditions)
+  assert list.length(selected) == 5000
+
+  // A table that is gone.
+  assert who_table.look_up(process.new_name("who_table_never_started"), [7])
+    == Error(TableGone)
+  process.kill(tree)
+  event_wait.until("the table's process to end with its supervisor", fn() {
+    process.named(table) == Error(Nil)
+  })
+  assert who_table.look_up(table, [7]) == Error(TableGone)
+}

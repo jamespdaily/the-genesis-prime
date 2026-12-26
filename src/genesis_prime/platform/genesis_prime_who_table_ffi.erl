@@ -1,14 +1,30 @@
 %% The who list's ETS table (genesis_prime/platform/who_table). The table is protected and
 %% named: the process that made it writes it, any process reads it by the name, and it ends
 %% with the process. A row is stored as `{CharacterId, Row}` with the Gleam record as it is.
+%% One more object, `{started, SinceMs, Start}`, records when the table was made; it has three
+%% elements, so the match of `all` and `select`, which is of two, never meets it.
 -module(genesis_prime_who_table_ffi).
 
--export([create/1, put/3, remove/2, all/1, select/2]).
+-export([create/1, put/3, remove/2, all/1, select/2, look_up/2]).
 
 %% Makes the table, named `Name`, owned by the calling process.
 create(Name) ->
     Name = ets:new(Name, [named_table, protected, set, {read_concurrency, true}]),
+    true = ets:insert(Name, {started, erlang:monotonic_time(millisecond),
+                             erlang:unique_integer([positive])}),
     nil.
+
+%% `{ok, {looked_up, Players, Start, AgeMs}}`: the players of the rows of `CharacterIds`, one
+%% `ets:lookup` each, or `{error, table_gone}`.
+look_up(Name, CharacterIds) ->
+    try
+        [{started, SinceMs, Start}] = ets:lookup(Name, started),
+        Players = [element(4, Row) || CharacterId <- CharacterIds,
+                                      {_, Row} <- ets:lookup(Name, CharacterId)],
+        {ok, {looked_up, Players, Start, erlang:monotonic_time(millisecond) - SinceMs}}
+    catch
+        error:badarg -> {error, table_gone}
+    end.
 
 %% Keeps `Row` as the character's row, replacing the one it had.
 put(Name, CharacterId, Row) ->

@@ -20,6 +20,7 @@ import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
@@ -103,6 +104,9 @@ pub type Intent {
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
+  /// What the client asks of the friends window beyond the entries, forwarded by the unit: the
+  /// zones of friends, or a note set by name.
+  FriendWindow(asked: FriendWindowAsked)
   /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
   /// 0x0453).
   Group(asked: group.Asked)

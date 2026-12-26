@@ -20,6 +20,15 @@ import tools/owned_test
 
 const medic = 4
 
+/// The time the character's row holds as its last save, in milliseconds.
+fn saved_ms(store store: Store, character_id character_id: Int) -> Int {
+  account_store_support.character_int(
+    store:,
+    column: "(extract(epoch from last_saved_at) * 1000)::bigint",
+    character_id:,
+  )
+}
+
 fn read(
   store store: Store,
   character_id character_id: Int,
@@ -41,24 +50,34 @@ pub fn read_character_info_returns_the_row_fields_test() -> Nil {
   let #(_, mine, theirs) =
     account_store_support.two_characters(store:, class_id: medic)
   assert read(store:, character_id: mine)
-    == InfoFound(info_support.row(
-      character_id: mine,
-      name: "Zed Qu",
-      faction_id: 166,
-      class_id: medic,
-      path: 2,
-      level: 9,
-    ))
+    == InfoFound(
+      store.CharacterInfo(
+        ..info_support.row(
+          character_id: mine,
+          name: "Zed Qu",
+          faction_id: 166,
+          class_id: medic,
+          path: 2,
+          level: 9,
+        ),
+        last_saved_ms: saved_ms(store:, character_id: mine),
+      ),
+    )
     as "the row holds the name, the faction 166, the class, the path 2 and the level 9 character_support.insert stores"
   assert read(store:, character_id: theirs)
-    == InfoFound(info_support.row(
-      character_id: theirs,
-      name: "Abe Cd",
-      faction_id: 166,
-      class_id: medic,
-      path: 2,
-      level: 9,
-    ))
+    == InfoFound(
+      store.CharacterInfo(
+        ..info_support.row(
+          character_id: theirs,
+          name: "Abe Cd",
+          faction_id: 166,
+          class_id: medic,
+          path: 2,
+          level: 9,
+        ),
+        last_saved_ms: saved_ms(store:, character_id: theirs),
+      ),
+    )
     as "the id picks the row: the other character of the account answers with its own name"
   assert read(store:, character_id: 9_999_999) == InfoNotFound
     as "an id no row holds is not found"
@@ -141,5 +160,27 @@ pub fn deleted_character_is_answered_not_found_without_a_registry_lookup_test() 
   assert answer.result == 1 as "opcode.0x598: result 1 is not found"
   assert answer.character_id == theirs
     as "the answer names the character that was asked about"
+  account_store_support.stop(store)
+}
+
+pub fn the_info_read_answers_the_last_saved_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(_, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: medic)
+  account_store_support.set_saved_back(
+    pool: store.pool,
+    character_id: theirs,
+    seconds: 172_800,
+  )
+  let assert InfoFound(away) = read(store:, character_id: theirs)
+    as "the character is found"
+  let assert InfoFound(here) = read(store:, character_id: mine)
+    as "the character is found"
+  assert away.last_saved_ms == saved_ms(store:, character_id: theirs)
+  assert here.last_saved_ms == saved_ms(store:, character_id: mine)
+  // Two days apart, less the moment between the inserts and the update.
+  let apart = here.last_saved_ms - away.last_saved_ms
+  assert apart > 172_700_000 && apart <= 172_800_000
   account_store_support.stop(store)
 }
