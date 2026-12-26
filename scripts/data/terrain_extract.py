@@ -2,21 +2,23 @@
 8 neighbours) and of every area file a quest step's circle reaches, read from the client's archive into a
 folder outside every git tree.
 
-    python3.13 -I scripts/data/terrain_extract.py
+    python3.13 -I scripts/data/terrain_extract.py [--also FILE]
 
 Run with ~/.genesis-prime/env.sh read (WILDSTAR_CLIENT_EXE names the client, whose Patch folder holds
 ClientData.index and ClientData.archive; PGHOST, PGPORT and PGUSER name the Postgres that holds the spawn
 table) and with the client's game tables extracted (scripts/setup/extract_tables.py), for World.tbl,
 WorldLocation2.tbl, QuestObjective.tbl and Quest2.tbl.
 Reads: Patch/ClientData.index and .archive (a ClientData.index of any build but 16042 is refused), those four
-tables in $GENESIS_TABLE_DIR, and the `spawn` table of the database named by $GENESIS_TERRAIN_DATABASE (default
-genesis_play). Writes: the terrain folder, $GENESIS_TERRAIN_DIR, else $GENESIS_HOME/terrain, else
+tables in $GENESIS_TABLE_DIR, and the `spawn` table of the database named by $GENESIS_TERRAIN_DATABASE (no
+default: a database with an older seed would leave out the squares of every row stored since, so it is refused
+unset), and with --also the places of FILE, one `world,x,z` line each (`tools/import_retail_giver
+--missing-ground` writes it for the stands that wait for ground). Writes: the terrain folder, $GENESIS_TERRAIN_DIR, else $GENESIS_HOME/terrain, else
 ~/.genesis-prime/terrain; one folder inside this repository or any git working tree is refused, as the
 client's data never goes into one. The folder is replaced as a whole, so one that holds files and no
 state.json was not made by this tool and is refused. Two runs at once are not guarded.
 
 Which files: for each distinct (world, area square) a spawn row stands in (area_file.cell: row 64 + floor(z / 512),
-column 64 + floor(x / 512)) and each of its 8 neighbouring squares, the world's area file
+column 64 + floor(x / 512)), and of each place of --also, and each of its 8 neighbouring squares, the world's area file
 `Map/<asset>/<last part of asset>.<rr><cc>.area` when the index lists it (asset is World.tbl's assetPath).
 A square with no file in the index is left out and counted in the report; so is a world whose asset holds no
 area file.
@@ -59,6 +61,7 @@ import struct
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -98,7 +101,6 @@ CIRCLE_PAD = 32.0  # a marked guess, reach_squares
 CIRCLE_OBJECTIVE_TYPES = (3, 10, 12, 14, 18, 23)  # QuestObjective types whose markers a creature stands at, quest_circles
 INDICATORS = ["worldLocationsIdIndicator0%d" % number for number in range(4)]
 TABLES = ("World", "WorldLocation2", "QuestObjective", "Quest2")  # the client tables the extractor reads
-DEFAULT_DATABASE = "genesis_play"
 
 
 def terrain_folder(env) -> Path:
@@ -344,13 +346,30 @@ def spawn_squares(database: str) -> set[tuple[int, int, int]]:
 
 
 def listed_places(path: Path) -> list[tuple[int, float, float]]:
-    """The places of a ground list."""
-    return []
+    """The (world id, x, z) places of a ground list, one `world,x,z` line each; raises Refused for a file that
+    cannot be read or a line that is not one."""
+    try:
+        lines = path.read_text().splitlines()
+    except (OSError, UnicodeError) as bad:
+        raise Refused("%s cannot be read (%s)" % (path, bad)) from None
+    places = []
+    for number, line in enumerate(lines, 1):
+        try:
+            world, x, z = line.split(",")
+            places.append((int(world), float(x), float(z)))
+            if not (math.isfinite(places[-1][1]) and math.isfinite(places[-1][2])):
+                raise ValueError("not a finite place")
+        except ValueError:
+            raise Refused("%s line %d is not `world,x,z`: %r" % (path, number, line)) from None
+    return places
 
 
 def spawn_database(env) -> str:
-    """The database whose spawn rows say which ground to take."""
-    return env.get("GENESIS_TERRAIN_DATABASE", DEFAULT_DATABASE)
+    """The database whose spawn rows say which ground to take; raises Refused when none is named."""
+    database = env.get("GENESIS_TERRAIN_DATABASE")
+    if not database:
+        raise Refused("GENESIS_TERRAIN_DATABASE is not set: it names the database whose spawn rows say which ground to take")
+    return database
 
 
 def wanted_files(
@@ -358,7 +377,7 @@ def wanted_files(
     circles: list[Circle],
     assets: dict[int, str],
     listed: dict[str, extract_tables.IndexedFile],
-    places: list[tuple[int, float, float]] = [],
+    places: Sequence[tuple[int, float, float]] = (),
 ) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int], list[tuple[int, int, int]]]:
     """The area files to read, keyed by their .heights path (`<name>/<rrcc>.heights`) with the area file's
     index entry: those of each spawn square and its 8 neighbours, and of the squares each circle's disc
@@ -368,16 +387,19 @@ def wanted_files(
     centre square with no area file in the index that is no spawn square, sorted: the same squares the count
     holds, which state.json keeps so a test can tell a stand with no file from a square the extractor missed."""
     by_lower = {path.lower(): file for path, file in listed.items()}
+    listed_squares = [(world_id, *cell(x, z)) for world_id, x, z in places]
     near: set[tuple[int, int, int]] = set()
-    for world_id, row, column in squares:
+    for world_id, row, column in squares | set(listed_squares):
         near |= squares_in(world_id, (row - 1, column - 1), (row + 1, column + 1))
     reached = near.union(*(reach_squares(circle) for circle in circles))
     centres = {(circle.world_id, *cell(circle.x, circle.z)) for circle in circles}
     wanted: dict[str, extract_tables.IndexedFile] = {}
     spawn_squares_without_file = 0
+    places_without_file = len(listed_squares)
     circles_without_file: list[tuple[int, int, int]] = []
     worlds_without_file = 0
-    for world_id, in_world in itertools.groupby(sorted(reached | squares | centres), key=lambda square: square[0]):
+    every = reached | squares | centres | set(listed_squares)
+    for world_id, in_world in itertools.groupby(sorted(every), key=lambda square: square[0]):
         asset = assets.get(world_id)
         if asset is None:
             worlds_without_file += 1
@@ -388,6 +410,8 @@ def wanted_files(
         for square in in_world:
             _, row, column = square
             area = by_lower.get("%s/%s.%02x%02x.area" % (folder.lower(), name.lower(), row, column))
+            if area is not None:
+                places_without_file -= listed_squares.count(square)
             if area is not None and square in reached:
                 wanted["%s/%02x%02x.heights" % (name, row, column)] = area
                 found = True
@@ -400,6 +424,7 @@ def wanted_files(
         "spawn squares with no area file": spawn_squares_without_file,
         "circle squares with no area file": len(circles_without_file),
         "worlds with no area file": worlds_without_file,
+        "listed places with no area file": places_without_file,
     }, circles_without_file
 
 
@@ -486,12 +511,16 @@ def extract(
     return total
 
 
-def main() -> int:
+def main(arguments: Sequence[str]) -> int:
     if "WILDSTAR_CLIENT_EXE" not in os.environ:
         print("WILDSTAR_CLIENT_EXE is not set: add it to env.sh (GENESIS_HOME/env.sh), as ./setup-check says")
         return 1
+    if arguments and (len(arguments) != 2 or arguments[0] != "--also"):
+        print("usage: terrain_extract.py [--also FILE]")
+        return 1
     started = time.monotonic()
     try:
+        places = listed_places(Path(arguments[1])) if arguments else []
         folder = terrain_folder(os.environ)
         patch = extract_tables.patch_folder(os.environ)
         index = (patch / extract_tables.INDEX_NAME).read_bytes()
@@ -506,7 +535,7 @@ def main() -> int:
         circles, circles_without_row = quest_circles(tables["QuestObjective"], tables["Quest2"], tables["WorldLocation2"])
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
         squares = spawn_squares(spawn_database(os.environ))
-        wanted, counts, no_file = wanted_files(squares, circles, assets, listed)
+        wanted, counts, no_file = wanted_files(squares, circles, assets, listed, places)
         if not wanted:
             raise Refused("the spawn table and the quest circles name no area file the index lists")
         build = extract_tables.TARGET_BUILD
@@ -524,4 +553,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

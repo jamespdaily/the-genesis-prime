@@ -152,6 +152,7 @@ class CircleTest(unittest.TestCase):
                 "spawn squares with no area file": 1,
                 "circle squares with no area file": 1,
                 "worlds with no area file": 0,
+                "listed places with no area file": 0,
             },
         )
         self.assertEqual(no_file, [(5, 111, 111)], "the circle squares with no area file, by world, row and column")
