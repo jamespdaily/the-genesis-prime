@@ -406,7 +406,14 @@ fn build(tables tables: table_store.Tables) -> Index {
     groups: list.filter(counted, fn(row) {
       case row.need {
         InGroup(..) -> True
-        _ -> False
+        KillOf(..)
+        | LevelAtLeast(..)
+        | StandingAtLeast(..)
+        | CraftOf(..)
+        | UseOf(..)
+        | TierAtLeast(..)
+        | QuestsAmong(..)
+        | LastingQuests -> False
       }
     }),
     every_quest: list.filter(counted, fn(row) { row.need == LastingQuests }),
@@ -463,7 +470,16 @@ fn key_of(subject: Subject) -> Subject {
     LevelReached(..) -> LevelReached(level: 0)
     ReputationLevel(faction2_id:, ..) -> ReputationLevel(faction2_id:, level: 0)
     TierReached(trade_skill_id:, ..) -> TierReached(trade_skill_id:, tier: 0)
-    _ -> subject
+    Quest(..)
+    | Creature(..)
+    | Zone(..)
+    | UsedCreature(..)
+    | Schematic(..)
+    | KilledUnit(..)
+    | Achievement(..)
+    | ItemGained(..)
+    | ItemUsed(..)
+    | ItemCrafted(..) -> subject
   }
 }
 
@@ -593,7 +609,20 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
       set.contains(quest_ids, quest_id)
     // Whether the quest is one that cannot be taken again, `measured` reads.
     Quest(..), LastingQuests -> True
-    _, _ -> False
+    Quest(..), _
+    | Creature(..), _
+    | Zone(..), _
+    | UsedCreature(..), _
+    | Schematic(..), _
+    | KilledUnit(..), _
+    | LevelReached(..), _
+    | ReputationLevel(..), _
+    | Achievement(..), _
+    | ItemGained(..), _
+    | ItemUsed(..), _
+    | ItemCrafted(..), _
+    | TierReached(..), _
+    -> False
   }
 }
 
@@ -609,7 +638,17 @@ fn looked_up_counted(
   case subject {
     KilledUnit(..) -> groups
     Quest(..) -> list.append(under, every_quest)
-    _ -> under
+    Creature(..)
+    | Zone(..)
+    | UsedCreature(..)
+    | Schematic(..)
+    | LevelReached(..)
+    | ReputationLevel(..)
+    | Achievement(..)
+    | ItemGained(..)
+    | ItemUsed(..)
+    | ItemCrafted(..)
+    | TierReached(..) -> under
   }
 }
 
