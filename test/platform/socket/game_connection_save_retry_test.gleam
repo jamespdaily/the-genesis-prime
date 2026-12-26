@@ -49,7 +49,6 @@ import genesis_prime/unit/exchange.{
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
-import gleam/string
 import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
 import support/facts_support
@@ -100,20 +99,24 @@ fn answered_at(
   at(state: from.0, ms:, event: OwnEvent(step.Answered(ask: ask.ask, outcome:)))
 }
 
+fn fired_at(
+  state state: game_connection.State,
+  timer timer: TimerId,
+  ms ms: Int,
+) -> Taken {
+  at(state:, ms:, event: OwnEvent(TimerFired(timer)))
+}
+
 fn retry_timer_at(from from: Taken, ms ms: Int) -> Taken {
-  at(
-    state: from.0,
-    ms:,
-    event: OwnEvent(TimerFired(connection_state.save_retry_timer)),
-  )
+  fired_at(state: from.0, timer: connection_state.save_retry_timer, ms:)
 }
 
 fn after_a_tick() -> Taken {
-  at(state: game.in_world(), ms: 1000, event: OwnEvent(TimerFired(TimerId(2))))
+  fired_at(state: game.in_world(), timer: TimerId(2), ms: 1000)
 }
 
 fn tick_at(from from: Taken, ms ms: Int) -> Taken {
-  at(state: from.0, ms:, event: OwnEvent(TimerFired(TimerId(2))))
+  fired_at(state: from.0, timer: TimerId(2), ms:)
 }
 
 fn first_save() -> Request {
@@ -819,17 +822,13 @@ fn with_an_item_run_out() -> game_connection.State {
   ])
 }
 
-fn item_timer_at(state state: game_connection.State, ms ms: Int) -> Taken {
-  at(
-    state:,
-    ms:,
-    event: OwnEvent(TimerFired(connection_state.item_expiry_timer)),
-  )
-}
-
 /// The step the item timer's firing ends in: the delete of the item that ran out is asked.
 fn an_item_runs_out() -> Taken {
-  item_timer_at(state: with_an_item_run_out(), ms: 1000)
+  fired_at(
+    state: with_an_item_run_out(),
+    timer: connection_state.item_expiry_timer,
+    ms: 1000,
+  )
 }
 
 fn items_answered(answer: store.ItemsAnswer) -> step.Outcome(Answer) {
@@ -854,9 +853,19 @@ pub fn an_item_that_runs_out_in_an_outage_is_asked_again_and_the_player_stays_te
   // stays, and the item's timer asks the same delete a save period later. That ask's answer is
   // the item gone, "not saved" too: the first ask deleted the row and its answer was lost.
   let later_ms = 1000 + place_save.save_period_ms
-  list.each(game.no_answers(), fn(outcome) {
-    list.each([store.ItemsSaved, store.ItemsNotSaved], fn(answer) {
-      let name = string.inspect(#(outcome, answer))
+  let ways = [
+    "the store unavailable", "no store running", "no answer in time",
+    "the store ended",
+  ]
+  let later = [
+    #("then saved", store.ItemsSaved),
+    #("then no row", store.ItemsNotSaved),
+  ]
+  list.each(list.zip(ways, game.no_answers()), fn(unsaved) {
+    let #(way, outcome) = unsaved
+    list.each(later, fn(row) {
+      let #(said, answer) = row
+      let name = way <> ", " <> said
       let first = an_item_runs_out()
       let request = game.ask_request(first.1)
       let unanswered = answered_at(from: first, ms: 1000, outcome:)
@@ -871,7 +880,12 @@ pub fn an_item_that_runs_out_in_an_outage_is_asked_again_and_the_player_stays_te
         game.read(state: unanswered.0, bytes: support.ping(4))
       assert support.writes(heard) != []
         as { name <> ": a frame of the client is taken" }
-      let again = item_timer_at(state:, ms: later_ms)
+      let again =
+        fired_at(
+          state:,
+          timer: connection_state.item_expiry_timer,
+          ms: later_ms,
+        )
       assert game.ask_request(again.1) == request
         as { name <> ": the delete of the same item is asked again" }
       let done =
@@ -982,8 +996,7 @@ pub fn a_camp_after_a_resume_leaves_no_stay_timer_running_at_character_select_te
   // Sessions ends in the camp's wait and is claimed again: the stay's timers start again.
   let paused =
     at(state: waiting.0, ms: 1100, event: WatchEnded(WatchId(1), step.Crashed))
-  let claiming =
-    at(state: paused.0, ms: 1200, event: OwnEvent(TimerFired(TimerId(1))))
+  let claiming = fired_at(state: paused.0, timer: TimerId(1), ms: 1200)
   let resumed = game.claimed(state: claiming.0, taken: claiming.1)
   assert list.contains(
     support.timers_started(resumed.1),
