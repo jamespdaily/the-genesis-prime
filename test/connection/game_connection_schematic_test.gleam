@@ -56,7 +56,7 @@ pub fn a_learn_writes_one_0x85f_and_saves_and_a_second_writes_nothing_test() -> 
   assert support.written_ids(taken) == []
     as "nothing is written until the store has answered"
   let outcome = store_support.stored_answer(stored:, taken:)
-  assert outcome == step.Answer(FromStore(ForSchematics(store.Added)))
+  assert outcome == step.Answer(FromStore(ForSchematics(store.Learned(added: [recipe]))))
     as "the store stores the recipe"
   let #(state, answered) = support.answer(state:, taken:, outcome:)
   let assert [frame] = support.heard(taken: answered, cipher: support.keyed())
@@ -85,7 +85,7 @@ pub fn a_learn_whose_answer_is_not_seen_tells_the_client_nothing_and_the_next_lo
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let #(state, taken) = learn(state: support.in_world(), recipe:)
   assert store_support.stored_answer(stored:, taken:)
-    == step.Answer(FromStore(ForSchematics(store.Added)))
+    == step.Answer(FromStore(ForSchematics(store.Learned(added: [recipe]))))
     as "the store ran the request and committed it"
   let #(state, answered) =
     support.answer(state:, taken:, outcome: step.NoAnswerInTime)

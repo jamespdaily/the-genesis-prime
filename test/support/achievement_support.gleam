@@ -98,6 +98,9 @@ pub const item_gain_checklist_type = 9
 /// The Achievement type of a checklist of items consumed: each slot names an Item2 row.
 pub const item_use_checklist_type = 80
 
+/// The Achievement type of a checklist of emotes used at creatures.
+pub const emote_checklist_type = 104
+
 /// The prerequisite of a tradeskill tier of exactly 1 in the Weaponsmith's tradeskill (type 19,
 /// comparison 1, TradeskillTier 65: tradeskill 2, tier 1), the client's `Prerequisite` 1048,
 /// which 24 of the 56 type 44 achievements that can earn name.
@@ -109,10 +112,10 @@ pub const dominion_only = 18
 /// The prerequisite of the Exile (a faction 167 check, `Prerequisite` 19).
 pub const exile_only = 19
 
-/// One slot of an added achievement: the quest or creature it names and the slot's own
-/// prerequisite.
+/// One slot of an added achievement: the quest or creature it names, the slot's objectIdAlt
+/// column (the emote of a type 104 slot) and its own prerequisite.
 pub type Slot {
-  Slot(object_id: Int, prerequisite_id: Int)
+  Slot(object_id: Int, object_id_alt: Int, prerequisite_id: Int)
 }
 
 /// An achievement to add: its id, its type, its flags, its value column, its objectId column, its
@@ -144,7 +147,7 @@ pub fn listing(id id: Int, quests quests: List(Int)) -> Listed {
     prerequisite_id: 0,
     prerequisite_id_server: 0,
     slots: list.map(quests, fn(object_id) {
-      Slot(object_id:, prerequisite_id: 0)
+      Slot(object_id:, object_id_alt: 0, prerequisite_id: 0)
     }),
   )
 }
@@ -267,6 +270,22 @@ pub fn valued_listing(
   value value: Int,
 ) -> Listed {
   Listed(..typed_listing(id:, type_id:, objects:), value:)
+}
+
+/// The same, a type 104 achievement whose slots each name one of these creatures (Creature2
+/// rows) and the emote to use at it (`AchievementChecklist.type104.objectIdAlt`).
+pub fn emote_listing(
+  id id: Int,
+  emote emote: Int,
+  creatures creatures: List(Int),
+) -> Listed {
+  Listed(
+    ..listing(id:, quests: []),
+    achievement_type_id: emote_checklist_type,
+    slots: list.map(creatures, fn(object_id) {
+      Slot(object_id:, object_id_alt: emote, prerequisite_id: 0)
+    }),
+  )
 }
 
 /// The TradeskillAchievementReward row of the fixture each added one copies.
@@ -466,6 +485,7 @@ pub fn listed_rows(
                   #("achievementId", Integer(one.id)),
                   #("bit", Integer(bit)),
                   #("objectId", Integer(slot.object_id)),
+                  #("objectIdAlt", Integer(slot.object_id_alt)),
                   #("prerequisiteId", Integer(slot.prerequisite_id)),
                 ],
               ),

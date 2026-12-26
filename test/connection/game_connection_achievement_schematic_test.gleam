@@ -89,7 +89,7 @@ pub fn a_learned_schematic_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays
   let #(state, pressed) =
     support_items.pressed(state:, client_cast_id: 9, place: the_place, at: 0)
   let assert store.Schematics(store.LearnSchematic(
-    tradeskill_schematic2_id:,
+    tradeskill_schematic2_ids: [tradeskill_schematic2_id],
     ..,
   )) =
     store_support.store_request(request: connection_support.ask_request(pressed))

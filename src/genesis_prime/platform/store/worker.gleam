@@ -137,7 +137,7 @@ import genesis_prime/platform/store/store.{
   type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
   AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
-  ActionSlotRow, ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind,
+  ActionSlotRow, ActiveQuest, AddFriendship, AmpRow, Bind,
   BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
   Character, CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild,
   CharacterFound, CharacterLoaded, CharacterNotFound, CharacterRenamed,
@@ -149,7 +149,7 @@ import genesis_prime/platform/store/store.{
   FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
   FriendshipRefused, FriendshipSaved, Friendships, GuildLeaderRefused,
   HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound, ItemMade,
-  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
+  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, Learned, ListCharacters,
   Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move,
   MoveFromSatchel, MoveItems, MoveToSatchel, NameBreaksRule, NameStands,
   NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
@@ -690,8 +690,9 @@ fn schematics(
     account_id:,
     character_id:,
     session_epoch:,
-    tradeskill_schematic2_id:,
+    tradeskill_schematic2_ids:,
   ) = request
+  let assert [tradeskill_schematic2_id] = tradeskill_schematic2_ids
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -709,8 +710,9 @@ fn schematics(
     answer: fn(row) {
       case row {
         sql.LearnCharacterSchematicRow(held: 0, ..) -> NotHeld
-        sql.LearnCharacterSchematicRow(held: _, added: 0) -> AlreadyStored
-        sql.LearnCharacterSchematicRow(held: _, added: _) -> Added
+        sql.LearnCharacterSchematicRow(held: _, added: 0) -> Learned(added: [])
+        sql.LearnCharacterSchematicRow(held: _, added: _) ->
+          Learned(added: [tradeskill_schematic2_id])
       }
     },
     refused: SchematicRefused,

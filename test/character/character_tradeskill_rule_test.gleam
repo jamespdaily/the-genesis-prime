@@ -47,7 +47,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type HeldTradeskill, Added, BindSaved, ForBind, ForItems, ForMove,
+  type HeldTradeskill, BindSaved, ForBind, ForItems, ForMove,
   ForSchematics, ForTradeskills, ItemsNotSaved, ItemsSaved, PlaceSaved,
   TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
   TradeskillsSaved,
@@ -498,7 +498,7 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
     [
       #("an items answer", ForItems(ItemsSaved)),
       #("an items answer the store did not save", ForItems(ItemsNotSaved)),
-      #("a schematics answer", ForSchematics(Added)),
+      #("a schematics answer", ForSchematics(store.Learned(added: []))),
       #("a bind answer", ForBind(BindSaved)),
       #("a move answer", ForMove(PlaceSaved)),
     ],

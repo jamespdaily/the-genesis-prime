@@ -265,6 +265,31 @@ pub type Subject {
   /// A tier an active tradeskill holds: a type 37 row of this tradeskill at this tier or below is
   /// met.
   TierReached(trade_skill_id: Int, tier: Int)
+  /// A contract turned in, by its PeriodicQuestGroup's contractQualityEnum and contractTypeEnum:
+  /// types 133, 130 and 131.
+  ContractCompleted(quality: Int, contract_type: Int)
+  /// A challenge completed: type 72.
+  ChallengeCompleted
+  /// A public event won: a type 57 row of this PublicEvent.
+  EventWon(public_event_id: Int)
+  /// A decor bought: type 113.
+  DecorBought
+  /// The character came to be in a guild: type 106.
+  GuildJoined
+  /// The character came to be in a group: type 107.
+  GroupJoined
+  /// The character came to hold a friend: type 108.
+  FriendAdded
+  /// The completed path missions of the character's path, all of them: a type 62 row's word A is
+  /// this number.
+  PathMissionsCompleted(completed: Int)
+  /// The completed path missions of one pathMissionTypeEnum: a type 63 row's word A is this
+  /// number.
+  MissionKindCompleted(mission_type: Int, completed: Int)
+  /// A TaxiNode the client shows as open: a type 101 slot.
+  TaxiNodeOpen(taxi_node_id: Int)
+  /// An emote used at a creature: a type 104 slot.
+  EmotedAt(emote_id: Int, creature_id: Int)
 }
 
 /// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
@@ -494,7 +519,18 @@ fn key_of(subject: Subject) -> Key {
     | Achievement(..)
     | ItemGained(..)
     | ItemUsed(..)
-    | ItemCrafted(..) -> Named(subject)
+    | ItemCrafted(..)
+    | ContractCompleted(..)
+    | ChallengeCompleted
+    | EventWon(..)
+    | DecorBought
+    | GuildJoined
+    | GroupJoined
+    | FriendAdded
+    | PathMissionsCompleted(..)
+    | MissionKindCompleted(..)
+    | TaxiNodeOpen(..)
+    | EmotedAt(..) -> Named(subject)
   }
 }
 
@@ -637,6 +673,17 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     | ItemUsed(..), _
     | ItemCrafted(..), _
     | TierReached(..), _
+    | ContractCompleted(..), _
+    | ChallengeCompleted, _
+    | EventWon(..), _
+    | DecorBought, _
+    | GuildJoined, _
+    | GroupJoined, _
+    | FriendAdded, _
+    | PathMissionsCompleted(..), _
+    | MissionKindCompleted(..), _
+    | TaxiNodeOpen(..), _
+    | EmotedAt(..), _
     -> False
   }
 }
@@ -663,7 +710,18 @@ fn looked_up_counted(
     | ItemGained(..)
     | ItemUsed(..)
     | ItemCrafted(..)
-    | TierReached(..) -> under()
+    | TierReached(..)
+    | ContractCompleted(..)
+    | ChallengeCompleted
+    | EventWon(..)
+    | DecorBought
+    | GuildJoined
+    | GroupJoined
+    | FriendAdded
+    | PathMissionsCompleted(..)
+    | MissionKindCompleted(..)
+    | TaxiNodeOpen(..)
+    | EmotedAt(..) -> under()
   }
 }
 
@@ -833,8 +891,21 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     | ItemGained(item2_id: number)
     | ItemUsed(item2_id: number)
     | ItemCrafted(item2_id: number) -> Ok(number)
-    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) | TierReached(..) ->
-      Error(Nil)
+    KilledUnit(..)
+    | LevelReached(..)
+    | ReputationLevel(..)
+    | TierReached(..)
+    | ContractCompleted(..)
+    | ChallengeCompleted
+    | EventWon(..)
+    | DecorBought
+    | GuildJoined
+    | GroupJoined
+    | FriendAdded
+    | PathMissionsCompleted(..)
+    | MissionKindCompleted(..)
+    | TaxiNodeOpen(..)
+    | EmotedAt(..) -> Error(Nil)
   }
 }
 

@@ -924,7 +924,7 @@ pub fn an_answer_of_another_kind_is_not_read_test() -> Nil {
         "an items answer the store did not save",
         store.ForItems(store.ItemsNotSaved),
       ),
-      #("a schematics answer", store.ForSchematics(store.Added)),
+      #("a schematics answer", store.ForSchematics(store.Learned(added: []))),
       #("a tradeskills answer", store.ForTradeskills(store.TradeskillsSaved)),
       #("a bind answer", store.ForBind(store.BindSaved)),
       #("a move answer", store.ForMove(store.PlaceSaved)),

@@ -41,7 +41,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type HeldAchievement, Added, AlreadyStored, ForItems, ForSchematics,
+  type HeldAchievement, ForItems, ForSchematics, Learned,
   ItemsNotSaved, ItemsSaved, NotHeld, SaveRefused, SchematicRefused,
 }
 import genesis_prime/shared/unit/copy
@@ -99,14 +99,14 @@ pub fn a_learning_ask_resolves_by_outcome_test() -> Nil {
   list.each(
     [
       Row(
-        Answered(ForSchematics(Added)),
+        Answered(ForSchematics(Learned(added: [recipe]))),
         True,
         [frame_0x85f],
         [],
         "Added: the set and one 0x85F",
       ),
       Row(
-        Answered(ForSchematics(AlreadyStored)),
+        Answered(ForSchematics(Learned(added: []))),
         True,
         [frame_0x85f],
         [
@@ -461,7 +461,7 @@ pub fn an_already_stored_recipe_is_told_and_an_already_known_one_is_not_test() -
     )
   }
   let #(asking, _) = learn(state, 982)
-  let #(after, outs) = answered(asking, AlreadyStored)
+  let #(after, outs) = answered(asking, Learned(added: []))
   assert told(outs) == [982]
     as "the store holds the recipe and the set lacks it: the client lacks it too, so it is told"
   assert after.schematics == set.from_list([982])
@@ -594,9 +594,15 @@ pub fn a_learn_owes_the_schematic_when_the_store_added_it_or_already_held_it_and
   let ticked = [achievement_support.ticked(id: 20_001, word_a: 1)]
   list.each(
     [
-      Owing(Added, False, owed, ticked, "Added: the recipe is owed"),
       Owing(
-        AlreadyStored,
+        Learned(added: [base_recipe]),
+        False,
+        owed,
+        ticked,
+        "Added: the recipe is owed",
+      ),
+      Owing(
+        Learned(added: []),
         False,
         owed,
         ticked,
@@ -617,7 +623,7 @@ pub fn a_learn_owes_the_schematic_when_the_store_added_it_or_already_held_it_and
         "SchematicRefused: nothing was learned",
       ),
       Owing(
-        Added,
+        Learned(added: [base_recipe]),
         True,
         [],
         [],
@@ -781,7 +787,7 @@ pub fn a_schematic_no_slot_names_owes_nothing_and_asks_nothing_test() -> Nil {
               ),
             ])
           driver.steps(state: asking, rules:, messages: [
-            learned_answer(answer: Added),
+            learned_answer(answer: Learned(added: [recipe])),
           ]).0
         })
       _ -> {
@@ -840,7 +846,7 @@ fn learned_in_an_input(
   let #(waiting, outs) =
     driver.steps(state:, rules:, messages: [
       character_message.Learn(from: address, tradeskill_schematic2_id: recipe),
-      learned_answer(answer: Added),
+      learned_answer(answer: Learned(added: [recipe])),
       end_of_input(),
     ])
   let assert [

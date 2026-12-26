@@ -15,6 +15,7 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_mission
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/table/id.{Item2Id}
@@ -49,7 +50,7 @@ const item = 14_892
 /// The achievements the test reads: the fixture's tier row and the added ones.
 const read = [
   1470, 20_001, 20_002, 20_004, 20_005, 20_006, 20_007, 20_008, 20_009, 20_010,
-  20_011, 20_012,
+  20_011, 20_012, 20_013, 20_014, 20_015, 20_016,
 ]
 
 /// The use of the held item, which ticks 20_012: an event no saved state proves.
@@ -79,6 +80,30 @@ fn with_rows(body: fn(table_store.Tables) -> Nil) -> Nil {
         value: 1,
       ),
       achievement_support.item_use_listing(id: 20_012, items: [item]),
+      // The path total (type 62), of the path and of mission type 4 (type 63).
+      achievement_support.object_listing(
+        id: 20_013,
+        type_id: 62,
+        object: 0,
+        value: 2,
+      ),
+      achievement_support.object_listing(
+        id: 20_014,
+        type_id: 63,
+        object: 4,
+        value: 2,
+      ),
+      // A friend (type 108), and TaxiNode 80 (level 3) and 7 (level 11) (type 101).
+      achievement_support.object_listing(
+        id: 20_015,
+        type_id: 108,
+        object: 0,
+        value: 1,
+      ),
+      achievement_support.Listed(
+        ..achievement_support.listing(id: 20_016, quests: [80, 7]),
+        achievement_type_id: 101,
+      ),
     ],
     body:,
   )
@@ -128,6 +153,29 @@ fn played(tables tables: table_store.Tables) {
       items: [
         store.HeldItem(..item_builder.held_item(), item2_id: Item2Id(item)),
       ],
+      loaded: store.Character(..played.loaded, path: 0),
+      // PathMission 1790 (Soldier, type 4) and 1792 (Soldier, type 7), both completed.
+      path_book: path_mission.Book(
+        rows: list.map([1790, 1792], fn(mission) {
+          store.HeldPathMission(
+            path_mission_id: mission,
+            completed: True,
+            objective_word: 1,
+            state_word: 0,
+          )
+        }),
+        held: set.from_list([253]),
+        current: option.None,
+        owed: [],
+      ),
+      friendships: [
+        store.HeldFriendship(
+          friendship_id: 1,
+          other_character_id: 42,
+          friendship_type: 0,
+          note: "",
+        ),
+      ],
     )
   #(
     state,
@@ -152,16 +200,29 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
     driver.steps_at(state:, rules:, ms: 5000, messages: [loot.end_of_input()])
   assert saves(outs:)
     == [
-      list.map(
+      list.append(
+        list.map(
+          [
+            first_tier_row, 20_001, 20_002, 20_004, 20_005, 20_006, 20_008,
+            20_009, 20_011,
+          ]
+            |> list.sort(int.compare),
+          achievement_support.met,
+        ),
         [
-          first_tier_row, 20_001, 20_002, 20_004, 20_005, 20_006, 20_008, 20_009,
-          20_011,
-        ]
-          |> list.sort(int.compare),
-        achievement_support.met,
+          store.HeldAchievement(
+            achievement_id: 20_013,
+            word_a: 2,
+            word_b: 0,
+            completed_filetime: world_entry_support.filetime,
+          ),
+          achievement_support.ticked(id: 20_014, word_a: 1),
+          achievement_support.met(id: 20_015),
+          achievement_support.ticked(id: 20_016, word_a: 1),
+        ],
       ),
     ]
-    as "one save holds the level, standing, tier, recipe, quest, meta, held item and quest count rows, and not the rows already complete"
+    as "one save holds the level, standing, tier, recipe, quest, meta, held item, quest count, path total, friend and open taxi rows, and not the rows already complete"
   let #(_, again) = end(state: State(..judged, asking: state.asking), rules:)
   assert saves(outs: again) == [] as "a later boundary judges nothing"
 

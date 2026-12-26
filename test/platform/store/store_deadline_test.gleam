@@ -307,7 +307,7 @@ fn learn_a_recipe(scene scene: Scene) -> store.Request {
     account_id: scene.account,
     character_id: scene.character_id,
     session_epoch: scene.epoch,
-    tradeskill_schematic2_id: 1,
+    tradeskill_schematic2_ids: [1],
   ))
 }
 

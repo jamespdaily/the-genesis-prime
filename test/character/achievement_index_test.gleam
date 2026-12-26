@@ -11,13 +11,16 @@ import genesis_prime/character/achievement_earn
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/emotes
 import genesis_prime/data/table/id.{
-  Creature2Id, Item2Id, Quest2Id, TradeskillSchematic2Id, TradeskillTierId,
-  WorldZoneId,
+  Creature2Id, EmotesId, Item2Id, PublicEventId, Quest2Id, TaxiNodeId,
+  TradeskillSchematic2Id, TradeskillTierId, WorldZoneId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_zone
@@ -285,8 +288,44 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   assert achievement_earn.counted_types()
-    == [1, 2, 3, 5, 6, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 45, 54, 76, 80, 82]
-    as "the twelve types counted before, and 3, 15, 35, 37, 40, 45, 76 and 82"
+    == [
+      1, 2, 3, 5, 6, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 45, 54, 57, 62, 63, 72,
+      76, 80, 82, 101, 104, 106, 107, 108, 113, 130, 131, 133,
+    ]
+    as "the 20 types counted before, and 57, 62, 63, 72, 101, 104, 106, 107, 108, 113, 130, 131 and 133"
+  let earnable = fn(type_id) {
+    listed(tables:, type_id:)
+    |> list.filter(fn(row) {
+      achievement_earn.is_counted(tables:, achievement_id: row.id)
+      || achievement_earn.needed(tables:, achievement_id: row.id) > 0
+    })
+    |> list.length
+  }
+  assert list.map(
+      [57, 62, 63, 72, 101, 104, 106, 107, 108, 113, 130, 131, 133],
+      earnable,
+    )
+    == [59, 12, 47, 4, 2, 12, 1, 1, 1, 4, 2, 2, 7]
+    as "the rows of each new type that can be earned: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out"
+  assert list.all(listed(tables:, type_id: 57), fn(row) {
+    !achievement_earn.is_counted(tables:, achievement_id: row.id)
+    || result.is_ok(public_event.get(tables:, id: PublicEventId(row.object_id)))
+  })
+    as "each counted type 57 row names a PublicEvent"
+  let new_slots = fn(type_id) {
+    let lists = checklists(tables:)
+    listed(tables:, type_id:)
+    |> list.flat_map(fn(row) { result.unwrap(dict.get(lists, row.id), []) })
+  }
+  assert list.all(new_slots(101), fn(slot) {
+    result.is_ok(taxi_node.get(tables:, id: TaxiNodeId(slot.object_id)))
+  })
+    as "each type 101 slot names a TaxiNode"
+  assert list.all(new_slots(104), fn(slot) {
+    result.is_ok(creature2.get(tables:, id: Creature2Id(slot.object_id)))
+    && result.is_ok(emotes.get(tables:, id: EmotesId(slot.object_id_alt)))
+  })
+    as "each type 104 slot names a Creature2 and an Emotes row"
   assert list.all(listed(tables:, type_id: 37), fn(row) {
     achievement_earn.is_counted(tables:, achievement_id: row.id)
     && result.is_ok(tradeskill_tier.get(

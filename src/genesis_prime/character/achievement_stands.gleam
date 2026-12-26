@@ -61,7 +61,18 @@ pub fn subjects(
         | achievement_earn.ReputationLevel(..)
         | achievement_earn.ItemUsed(..)
         | achievement_earn.ItemCrafted(..)
-        | achievement_earn.TierReached(..) -> False
+        | achievement_earn.TierReached(..)
+        | achievement_earn.ContractCompleted(..)
+        | achievement_earn.ChallengeCompleted
+        | achievement_earn.EventWon(..)
+        | achievement_earn.DecorBought
+        | achievement_earn.GuildJoined
+        | achievement_earn.GroupJoined
+        | achievement_earn.FriendAdded
+        | achievement_earn.PathMissionsCompleted(..)
+        | achievement_earn.MissionKindCompleted(..)
+        | achievement_earn.TaxiNodeOpen(..)
+        | achievement_earn.EmotedAt(..) -> False
       }
     })
   let standings =

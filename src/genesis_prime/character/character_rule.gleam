@@ -9261,7 +9261,7 @@ fn learn_taken(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          tradeskill_schematic2_id:,
+          tradeskill_schematic2_ids: [tradeskill_schematic2_id],
         )),
         kind: kind(message),
       )
@@ -9348,8 +9348,8 @@ fn learn_answered(
     #(state, list.flatten([logs, written, copied]))
   }
   case answer {
-    store.Added -> told(added, [])
-    store.AlreadyStored ->
+    store.Learned(added: [_, ..]) -> told(added, [])
+    store.Learned(added: []) ->
       told(added, [
         already_stored_log(
           named:,

@@ -1892,8 +1892,8 @@ pub type BindRequest {
 
 /// What the player's learned crafting recipes ask the store.
 pub type SchematicsRequest {
-  /// Stores that the character has learned the recipe `tradeskill_schematic2_id` (a
-  /// TradeskillSchematic2 id): one statement, in the transaction that holds the character's
+  /// Stores that the character has learned the recipes `tradeskill_schematic2_ids`
+  /// (TradeskillSchematic2 ids): one statement, in the transaction that holds the character's
   /// row lock, that changes the rows only while the character's `session_epoch` is still
   /// `session_epoch`, the one the login was told. Storing a recipe the character holds
   /// changes nothing, so a retry is safe. Answered by `ForSchematics`.
@@ -1901,7 +1901,7 @@ pub type SchematicsRequest {
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
-    tradeskill_schematic2_id: Int,
+    tradeskill_schematic2_ids: List(Int),
   )
 }
 
@@ -2870,12 +2870,10 @@ pub type BindAnswer {
 
 /// What the store answers a `LearnSchematic`.
 pub type SchematicsAnswer {
-  /// The recipe is stored: the character's `session_epoch` was the request's and it held
-  /// none of that recipe.
-  Added
-  /// The character's `session_epoch` was the request's and the recipe was already stored,
-  /// by an earlier learn whose answer was not seen.
-  AlreadyStored
+  /// The character's `session_epoch` was the request's and every recipe of the request is
+  /// stored. `added` holds the ids this request stored: one the character already held, by an
+  /// earlier learn whose answer was not seen, is not among them.
+  Learned(added: List(Int))
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
   NotHeld
