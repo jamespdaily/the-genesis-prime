@@ -109,8 +109,8 @@
 ////   the go selects the allies it ticks on. The healed player's connection applies them
 ////   (genesis_prime/unit/life/landing) and answers, and the player's place fills with
 ////   what it applied, listed in the go with the description of each heal (`cast_heal.healed_on`).
-////   When a heal row of the phase is aimed at the area alone and none names the caster, the
-////   caster is one more candidate of the area, ranked by the health its vitals miss: at
+////   When the spell's area counts its caster (`spell_area.counts_caster`), the caster is one
+////   more candidate of the area, ranked by the health its vitals miss: at
 ////   distance 0 with no shape test when the area is centred on it (`area.select_ordered_with_caster`),
 ////   and tested with the area's own shape from where it stands when the area is centred on
 ////   an ally a child cast was started on (`area.Centre.on_the_caster`); it is told nothing, its
@@ -181,7 +181,7 @@
 ////   no order holds; the live sitting checks it.
 
 import genesis_prime/data/gap
-import genesis_prime/data/table/id.{type Spell4EffectsId}
+import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/random
@@ -724,10 +724,9 @@ fn centre_of_cast(
 }
 
 /// The units inside the area of a periodic Proxy's tick as the picture shows them now, in
-/// the area row's order: the spell's area around the pose the cast started at, or the pose
-/// the target stood in at the go for an area fixed at its target, in the area of the phase
-/// that armed the row. Nobody for a spell with no area row, a phase no hit row names or a
-/// primary target the picture lost. It strikes no blow and rolls nothing.
+/// the area row's order, as many as the row holds (`around_a_held_cast`). Nobody for a spell
+/// with no area row, a phase no hit row names or a primary target the picture lost. It strikes
+/// no blow and rolls nothing.
 pub fn select_proxy_tick(
   asked asked: ProxyTickAsked,
   attacker attacker: Attacker,
@@ -735,42 +734,25 @@ pub fn select_proxy_tick(
   areas areas: Areas,
   now_ms now_ms: Int,
 ) -> List(Int) {
-  case spell_area.of_spell(areas:, spell4_id: asked.spell4_id) {
-    Error(Nil) -> []
-    Ok(found) ->
-      case
-        found.row,
-        centre_of_cast(
-          anchor: found.anchor,
-          attacker:,
-          picture:,
-          primary_target: asked.primary_target,
-          started_at: asked.started_at,
-          primary_pose: asked.primary_pose,
-          now_ms:,
-        )
-      {
-        Some(row), Ok(centre) ->
-          area_selection(
-            attacker:,
-            picture:,
-            area: found,
-            phase: asked.phase,
-            row:,
-            centre:,
-            seed: proxy_tick_seed(asked:),
-            caster_candidate: caster_candidate_of(attacker:, area: found),
-            left_out: None,
-            now_ms:,
-          )
-        _, _ -> []
-      }
-  }
+  around_a_held_cast(
+    spell4_id: asked.spell4_id,
+    phase: asked.phase,
+    primary_target: asked.primary_target,
+    started_at: asked.started_at,
+    primary_pose: asked.primary_pose,
+    seed: proxy_tick_seed(asked:),
+    attacker:,
+    picture:,
+    areas:,
+    now_ms:,
+  )
+  |> result.map(fn(found) { list.take(found.0, found.1) })
+  |> result.unwrap([])
 }
 
 /// Every unit inside the area of a field's look, in the area row's order, and how many places
-/// the area row holds: the field gives each free place to the next of them
-/// (`cast.field_looked`). Nobody for a spell that finds no ally or names no area row, or a
+/// the area row holds (`around_a_held_cast`): the field gives each free place to the next of
+/// them (`cast.field_looked`). Nobody for a spell that finds no ally or names no area row, or a
 /// primary target the picture lost.
 pub fn select_field(
   asked asked: FieldAsked,
@@ -779,41 +761,67 @@ pub fn select_field(
   areas areas: Areas,
   now_ms now_ms: Int,
 ) -> #(List(Int), Int) {
-  case spell_area.of_spell(areas:, spell4_id: asked.spell4_id) {
-    Error(Nil) -> #([], 0)
-    Ok(found) ->
-      case
-        found.finds_allies,
-        found.row,
-        centre_of_cast(
-          anchor: found.anchor,
-          attacker:,
-          picture:,
-          primary_target: asked.primary_target,
-          started_at: asked.started_at,
-          primary_pose: None,
-          now_ms:,
-        )
-      {
-        True, Some(row), Ok(centre) -> #(
-          area_selection(
-            attacker:,
-            picture:,
-            area: found,
-            phase: asked.phase,
-            // Room for every unit the picture shows and the caster, so none is cut.
-            row: area.Row(..row, target_count: dict.size(picture) + 1),
-            centre:,
-            seed: asked.cast_id,
-            caster_candidate: caster_candidate_of(attacker:, area: found),
-            left_out: None,
-            now_ms:,
-          ),
-          row.target_count,
-        )
-        _, _, _ -> #([], 0)
-      }
-  }
+  let finds_allies =
+    spell_area.of_spell(areas:, spell4_id: asked.spell4_id)
+    |> result.map(fn(found) { found.finds_allies })
+  use <- bool.guard(when: finds_allies != Ok(True), return: #([], 0))
+  around_a_held_cast(
+    spell4_id: asked.spell4_id,
+    phase: asked.phase,
+    primary_target: asked.primary_target,
+    started_at: asked.started_at,
+    primary_pose: asked.primary_pose,
+    seed: asked.cast_id,
+    attacker:,
+    picture:,
+    areas:,
+    now_ms:,
+  )
+  |> result.unwrap(#([], 0))
+}
+
+/// The units inside the area of a cast that is held after its go, in the area row's order, and
+/// how many the row takes: the spell's area around the pose the cast started at, or the pose
+/// the target stood in at the go for an area fixed at its target, in the area of the go's phase.
+fn around_a_held_cast(
+  spell4_id spell4_id: Spell4Id,
+  phase phase: Int,
+  primary_target primary_target: Int,
+  started_at started_at: Pose,
+  primary_pose primary_pose: Option(Pose),
+  seed seed: Int,
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  areas areas: Areas,
+  now_ms now_ms: Int,
+) -> Result(#(List(Int), Int), Nil) {
+  use found <- result.try(spell_area.of_spell(areas:, spell4_id:))
+  use row <- result.try(option.to_result(found.row, Nil))
+  use centre <- result.map(centre_of_cast(
+    anchor: found.anchor,
+    attacker:,
+    picture:,
+    primary_target:,
+    started_at:,
+    primary_pose:,
+    now_ms:,
+  ))
+  #(
+    area_selection(
+      attacker:,
+      picture:,
+      area: found,
+      phase:,
+      // Room for every unit the picture shows and the caster, so none is cut.
+      row: area.Row(..row, target_count: dict.size(picture) + 1),
+      centre:,
+      seed:,
+      caster_candidate: caster_candidate_of(attacker:, area: found),
+      left_out: None,
+      now_ms:,
+    ),
+    row.target_count,
+  )
 }
 
 /// The seed of a tick's random order: the cast and the tick mixed, not added, so one cast's

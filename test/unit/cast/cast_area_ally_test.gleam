@@ -144,9 +144,9 @@ fn bag_of(spell: Spell) -> Int {
 }
 
 /// The press of the spell and its go, answered with `struck`: the state, the cast id and
-/// the effects. A spell of a method no press casts (a field, method 10) is the child a
-/// pressed spell's Proxy starts on the caster, as Defense Grid's aura is, and the cast id is
-/// the child's.
+/// the effects. A field is started here as the child of a pressed spell's Proxy on the caster,
+/// as Mind Over Body's 71011 is, and the cast id is the child's; the press of a field itself,
+/// as Defense Grid's, is `a_warriors_field_and_a_medics_shield_reach_an_ally_on_the_wire_test`.
 fn cast_at(
   state state: State,
   spell spell: Spell,
@@ -273,7 +273,7 @@ fn look(
   let #(state, answered) =
     cast.field_looked(
       cast: state,
-      caster:,
+      caster: fn() { caster },
       asked:,
       inside:,
       places:,
@@ -724,6 +724,7 @@ pub fn a_field_leaves_out_the_dead_the_unseen_and_the_other_faction_test() -> Ni
           phase: 0,
           primary_target: me,
           started_at: strike_support.start_pose(),
+          primary_pose: None,
         ),
         attacker: attacker(sight:, group_id: 1),
         picture: dict.from_list([#(40, unit)]),
@@ -931,6 +932,60 @@ pub fn the_caster_holds_its_own_fields_change_test() -> Nil {
   assert dict.has_key(state.lingering, cast_id) as "the field still lives"
   let #(_, back) = at(state, [me], 2000)
   assert own(effects: back) == #(1, 0) as "and gives the buff again"
+}
+
+/// Mind Over Body at tier 9: its field 54912 (stackPriority 900) also names the caster for
+/// 1000 ms (row 181739), and its field 71011 (100, the same group) surrounds the caster. A
+/// caster that has walked out of the first keeps it only as long as that row lasts.
+pub fn a_caster_that_left_its_stronger_field_gets_the_weaker_one_test() -> Nil {
+  use <- owned_test.run(5000)
+  let brief =
+    spell_plan.LastingEffect(spell_plan.Lasting(
+      effect_id: Spell4EffectsId(181_739),
+      phase_flags: -1,
+      aim: spell_plan.AimsAtCaster,
+      row: lasting.LastingRow(delay_ms: 0, lasts: lasts.For(duration_ms: 1000)),
+      condition: Always,
+      tag: spend.always,
+    ))
+  let strong =
+    field(spell4_id: 54_912, base: 3, group: 1549, priority: 900, kinds: [
+      brief,
+      area_buff(),
+    ])
+  let weak =
+    field(spell4_id: 71_011, base: 4, group: 1549, priority: 100, kinds: [
+      area_buff(),
+    ])
+  let #(state, first, _) =
+    cast_at(
+      state: cast_state.new(),
+      spell: strong,
+      struck: found([me]),
+      at: 1000,
+    )
+  let #(state, second, _) = cast_at(state:, spell: weak, struck: [], at: 1000)
+  let look_at = fn(state, cast_id, inside, ms) {
+    look(state:, cast_id:, caster: caster(), inside:, places: 20, at: ms)
+  }
+  let #(state, out) = look_at(state, first, [], 1500)
+  assert own(effects: out) == #(0, 1) as "the stronger field's buff ends"
+  assert taken_off(effects: out) == []
+    as "with no 0x811 yet, since its row 181739 still holds the caster"
+  let #(state, still) = look_at(state, second, [me], 1500)
+  assert own(effects: still) == #(0, 0)
+    as "the weaker field passes over the caster while that row lasts"
+  let assert Ok(timer) =
+    list.find(dict.keys(state.timers), fn(timer) {
+      dict.get(state.timers, timer) == Ok(cast_state.NodesEnd(cast_id: first))
+    })
+    as "the stronger field's hold on the caster is to end"
+  let #(state, over) =
+    support.fired_raw_as(caster: caster(), state:, timer:, at: 2000)
+  assert taken_off(effects: over) == [me]
+    as "the row is over 1000 ms after the go, so a 0x811 takes the icon off"
+  let #(_, given) = look_at(state, second, [me], 2000)
+  assert own(effects: given) == #(1, 0) as "and the weaker field gives its buff"
 }
 
 pub fn a_field_proxy_starts_its_child_on_each_ally_inside_at_each_tick_test() -> Nil {

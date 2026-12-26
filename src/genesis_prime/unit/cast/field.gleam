@@ -117,9 +117,9 @@ pub fn outranked(
   )
 }
 
-/// The unit `unit_id` holds the field no more: its followed rows end, told once. Its node goes
-/// with them, and a 0x811 takes the cast off it, unless another row of the cast still holds
-/// the node, whose buff a 0x811 would end too.
+/// The unit `unit_id` holds the field no more: its followed rows end, told once. What other
+/// rows of the cast hold on it keeps its node for as long as they last. With none, the node
+/// goes and a 0x811 takes the cast off the unit, which would end those rows' buff too.
 pub fn left(
   cast cast: State,
   cast_id cast_id: Int,
@@ -129,28 +129,67 @@ pub fn left(
   case dict.get(cast.fields, cast_id), cast_state.holder_of(cast:, cast_id:) {
     Ok(field), Ok(holder) -> {
       let #(cast, ended) = followed_ended(cast:, cast_id:, field:, unit_id:)
-      use <- bool.guard(
-        when: holds_another_row(holder:, cast_id:, unit_id:, now_ms:),
-        return: #(cast, ended),
-      )
-      let #(cast, ticks) = cast_tick.ticks_dropped(cast:, cast_id:, unit_id:)
-      let cast =
-        cast_tick.with_nodes(
-          cast:,
-          cast_id:,
-          nodes: dict.delete(holder.nodes, unit_id),
-        )
-      let #(cast, armed) = cast_tick.rearmed(cast:, cast_id:, now_ms:)
-      let removed =
-        cast_tick.targets_removed_effects(
-          cast_id:,
-          unit_ids: [unit_id],
-          destroyed: False,
-        )
-      #(cast, list.flatten([ended, ticks, removed, armed]))
+      case node_left(holder:, unit_id:, now_ms:) {
+        Ok(node) -> {
+          let cast =
+            cast_tick.with_nodes(
+              cast:,
+              cast_id:,
+              nodes: dict.insert(holder.nodes, unit_id, node),
+            )
+          let #(cast, armed) = cast_tick.rearmed(cast:, cast_id:, now_ms:)
+          #(cast, list.append(ended, armed))
+        }
+        Error(Nil) -> {
+          let #(cast, ticks) =
+            cast_tick.ticks_dropped(cast:, cast_id:, unit_id:)
+          let cast =
+            cast_tick.with_nodes(
+              cast:,
+              cast_id:,
+              nodes: dict.delete(holder.nodes, unit_id),
+            )
+          let #(cast, armed) = cast_tick.rearmed(cast:, cast_id:, now_ms:)
+          let removed =
+            cast_tick.targets_removed_effects(
+              cast_id:,
+              unit_ids: [unit_id],
+              destroyed: False,
+            )
+          #(cast, list.flatten([ended, ticks, removed, armed]))
+        }
+      }
     }
     _, _ -> #(cast, [])
   }
+}
+
+/// The unit's node with the followed rows taken out (`lasting.without`), or `Error(Nil)` when
+/// nothing of the cast holds the unit any more.
+fn node_left(
+  holder holder: cast_state.Holder,
+  unit_id unit_id: Int,
+  now_ms now_ms: Int,
+) -> Result(lasting.Node, Nil) {
+  let spell = holder.spell
+  use node <- result.try(dict.get(holder.nodes, unit_id))
+  let node =
+    lasting.without(
+      node:,
+      effect_ids: spell_plan.followed_rows(spell:),
+      longer_of_delay_and_duration: spell.longer_of_delay_and_duration,
+      aura_ends_ms: spell_plan.aura_ends_ms(
+        spell:,
+        started_ms: holder.started_ms,
+      ),
+    )
+  let #(_, kept) =
+    cast_tick.ended_and_kept(
+      nodes: dict.from_list([#(unit_id, node)]),
+      ticking: holder.ticking,
+      now_ms:,
+    )
+  list.key_find(kept, unit_id)
 }
 
 /// The followed rows of the field on one unit ended: an ally's changes are told ended to it,
@@ -191,66 +230,6 @@ fn followed_ended(
   let fields =
     dict.insert(cast.fields, cast_id, Field(..field, holds_caster: False))
   #(State(..cast, procs:, fields:), changes)
-}
-
-/// Whether a row of the cast other than the followed ones holds the unit's node now: a tick
-/// on it, or a row with a life after now whose aim names it.
-fn holds_another_row(
-  holder holder: cast_state.Holder,
-  cast_id cast_id: Int,
-  unit_id unit_id: Int,
-  now_ms now_ms: Int,
-) -> Bool {
-  let spell = holder.spell
-  let followed = spell_plan.followed_rows(spell:)
-  let caster = cast_state.caster_of(cast_id)
-  let names_the_unit = fn(aim) {
-    list.contains(
-      spell_plan.units_aimed_at(
-        aim:,
-        caster:,
-        primary_target: holder.primary_target,
-        area: [unit_id],
-      ),
-      unit_id,
-    )
-  }
-  let lives = fn(row: lasting.LastingRow) {
-    !cast_tick.life_over(
-      life: lasting.row_life(
-        row:,
-        longer_of_delay_and_duration: spell.longer_of_delay_and_duration,
-        aura_ends_ms: spell_plan.aura_ends_ms(
-          spell:,
-          started_ms: holder.started_ms,
-        ),
-        go_ms: holder.started_ms,
-      ),
-      now_ms:,
-    )
-  }
-  let lasting_rows =
-    spell_plan.payloads(spell:, as_kind: spell_plan.as_lasting)
-    |> list.filter(fn(row) { names_the_unit(row.aim) })
-    |> list.map(fn(row) { row.row })
-  let modifier_rows =
-    spell_plan.payloads(spell:, as_kind: spell_plan.as_modifier)
-    |> list.filter(fn(row) {
-      !list.contains(followed, row.effect_id)
-      && names_the_unit(spell_plan.modifier_aim(modifier: row))
-    })
-    |> list.map(fn(row) { row.row })
-  let proc_rows =
-    spell_plan.payloads(spell:, as_kind: spell_plan.as_proc)
-    |> list.filter(fn(row) {
-      !list.contains(followed, row.effect_id)
-      && names_the_unit(spell_plan.proc_aim(proc: row))
-    })
-    |> list.map(fn(row) { row.row })
-  list.any(dict.keys(holder.ticking), fn(key) {
-    cast_state.key_unit(key:) == unit_id
-  })
-  || list.any(list.flatten([lasting_rows, modifier_rows, proc_rows]), lives)
 }
 
 /// Every unit the cast holds something on, a node or a change, in unit id order: what an end

@@ -91,6 +91,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/pair
+import gleam/result
 
 /// How long a node stays on its unit.
 pub type Life {
@@ -347,6 +348,34 @@ fn life_under_aura(
       EndsAt(ms: aura_end_ms)
     UntilRemoved, _ | NoLife, _ | EndsAt(..), _ -> life
   }
+}
+
+/// The node with the rows `effect_ids` taken out: it lives as long as what is left of it, from
+/// the go that armed it, and has no life when nothing left has one.
+pub fn without(
+  node node: Node,
+  effect_ids effect_ids: List(Spell4EffectsId),
+  longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
+  aura_ends_ms aura_ends_ms: Option(Int),
+) -> Node {
+  let effects =
+    list.filter(node.effects, fn(effect) {
+      case effect {
+        Listed(effect_id:, ..) -> !list.contains(effect_ids, effect_id)
+        LifeOnly(..) -> True
+      }
+    })
+  given(
+    held: Some(Node(..node, effects:)),
+    unit_id: node.unit_id,
+    count: node.count,
+    effects: [],
+    held_until_ms: [],
+    longer_of_delay_and_duration:,
+    aura_ends_ms:,
+    go_ms: node.armed_ms,
+  )
+  |> result.unwrap(Node(..node, effects:, life: NoLife))
 }
 
 /// What a cast holds on a unit as a prerequisite reads it: the Spell4 it casts,

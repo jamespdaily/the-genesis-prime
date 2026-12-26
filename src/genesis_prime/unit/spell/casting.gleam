@@ -2479,7 +2479,7 @@ fn field_units_found(
   let #(updated, effects) =
     cast.field_looked(
       cast: entered.cast,
-      caster: caster_of(tables:, entered:),
+      caster: fn() { caster_of(tables:, entered:) },
       asked:,
       inside:,
       places:,

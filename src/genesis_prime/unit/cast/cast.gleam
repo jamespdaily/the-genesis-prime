@@ -6545,6 +6545,10 @@ fn go(
           node_left_out:,
           now_ms:,
         )
+      let primary_pose = case live.primary_target == caster.unit_id {
+        True -> None
+        False -> option.from_result(dict.get(poses, live.primary_target))
+      }
       // A periodic Proxy ticks from this go, on the caster, on the player the press named or,
       // aimed at the area, on the units inside the area at each tick; it gives its unit's node
       // its life but is listed in no 0x7f4 (`cast_tick.proxies_ticking`).
@@ -6561,11 +6565,7 @@ fn go(
               named_creature: live.named_creature,
               phase:,
               started_at: live.started_at,
-              primary_pose: case live.primary_target == caster.unit_id {
-                True -> None
-                False ->
-                  option.from_result(dict.get(poses, live.primary_target))
-              },
+              primary_pose:,
             ),
             cast_tick.gains_ticking(
               gains: cast_gate.ticking_gains(spell:, phase:, spent: live.spent),
@@ -6740,6 +6740,7 @@ fn go(
             field: Field(
               live:,
               phase:,
+              primary_pose:,
               ends_ms:,
               holds_caster: cast_gate.caster_counted(struck),
             ),
@@ -8591,6 +8592,7 @@ fn field_look_due(
         phase: field.phase,
         primary_target: field.live.primary_target,
         started_at: field.live.started_at,
+        primary_pose: field.primary_pose,
       )),
     ])
   }
@@ -8610,10 +8612,11 @@ fn field_over(
 
 /// The units inside the area of the field `asked` names, in the area's order, and the places
 /// it holds. A unit that holds the field and is inside keeps its place, one that is not found
-/// loses its change, and each free place goes to the next unit inside.
+/// loses its change, and each free place goes to the next unit inside. The caster's record is
+/// made only when somebody newly holds the field, since most looks find nobody new.
 pub fn field_looked(
   cast cast: State,
-  caster caster: Caster,
+  caster caster: fn() -> Caster,
   asked asked: FieldAsked,
   inside inside: List(Int),
   places places: Int,
@@ -8673,7 +8676,7 @@ pub fn field_looked(
 /// child.
 fn field_given(
   cast cast: State,
-  caster caster: Caster,
+  caster caster: fn() -> Caster,
   cast_id cast_id: Int,
   newcomers newcomers: List(Int),
   now_ms now_ms: Int,
@@ -8681,6 +8684,7 @@ fn field_given(
   case dict.get(cast.fields, cast_id), newcomers {
     Error(Nil), _ | _, [] -> #(cast, [])
     Ok(field), [_, ..] -> {
+      let caster = caster()
       let live = field.live
       let spell = live.spell
       let followed = spell_plan.followed_rows(spell:)

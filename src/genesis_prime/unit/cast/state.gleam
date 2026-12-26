@@ -473,7 +473,8 @@ pub type TickAsk {
 }
 
 /// A look of a field that waits for the units inside its area: which cast and spell, the
-/// phase of its go, its primary target and the pose it started at.
+/// phase of its go, its primary target, the pose it started at and the pose the target stood
+/// in at the go, as a `ProxyTickAsked` has them.
 pub type FieldAsked {
   FieldAsked(
     cast_id: Int,
@@ -481,6 +482,7 @@ pub type FieldAsked {
     phase: Int,
     primary_target: Int,
     started_at: area.Pose,
+    primary_pose: Option(area.Pose),
   )
 }
 
@@ -1301,6 +1303,9 @@ pub type Field {
     live: Live,
     /// The phase of its go.
     phase: Int,
+    /// The pose the primary target stood in at the go, none for the caster or for a unit the
+    /// picture did not show: an area fixed at its target stays there.
+    primary_pose: Option(area.Pose),
     /// The monotonic time the aura ends.
     ends_ms: Int,
     /// Whether the caster holds the followed rows now.
