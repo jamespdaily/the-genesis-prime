@@ -171,6 +171,8 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
+import genesis_prime/character/item_store/item_store
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
@@ -250,6 +252,7 @@ import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
@@ -364,6 +367,8 @@ pub type Rules {
     drops: DropLists,
     /// What each loot bag with a retail record gives (genesis_prime/shared/item/loot_bag_content).
     bag_contents: BagContents,
+    /// What the item store sells (genesis_prime/character/item_store/store_catalog).
+    store_catalog: store_catalog.Catalog,
     /// What the harvest nodes give and the tools the quests hand out
     /// (genesis_prime/shared/tradeskill/harvest_yield).
     harvest: Harvest,
@@ -4782,11 +4787,48 @@ fn forwarded(
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Market(asked:) ->
       market_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.ItemStore(asked:) ->
+      item_store_asked(state:, rules:, now:, seq:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
   }
+}
+
+/// The client's store request: it is answered at once from the catalog the server started
+/// with.
+fn item_store_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  asked asked: ItemStoreAsked,
+) -> #(State, List(Out)) {
+  let #(logs, frames, carried) =
+    sorted(
+      effects: item_store.asked(
+        asked:,
+        catalog: rules.store_catalog,
+        now_filetime: now.filetime,
+      ),
+      by: fn(effect) {
+        case effect {
+          item_store.Log(level:, text:) -> AsLine(level:, text:)
+          item_store.Send(frame:) -> AsFrame(frame:)
+        }
+      },
+    )
+  let #(state, outs) =
+    intent_settled(
+      state:,
+      seq:,
+      before: logs,
+      frames:,
+      told: quiet,
+      copied: [],
+    )
+  #(state, list.append(outs, carried))
 }
 
 /// What the client asks of the house plot's plug: its plug list, or a change judged against the

@@ -366,6 +366,9 @@ pub type Feature {
   /// The commodity exchange's messages, which the message schema names
   /// (genesis_prime/character/market/commodity).
   Market
+  /// The item store's messages, which the message schema names
+  /// (genesis_prime/character/item_store/item_store).
+  ItemStore
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1542,6 +1545,7 @@ fn after_unit_row(route: client_route.Route) -> Row {
     client_route.HousingPlug -> HousingPlug
     client_route.Instance -> Instance
     client_route.Market -> Market
+    client_route.ItemStore -> ItemStore
   }
   Row(
     message_id: route.message_id,

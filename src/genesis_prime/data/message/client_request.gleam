@@ -162,6 +162,7 @@ import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{type ItemSplit}
+import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
@@ -258,6 +259,7 @@ pub type ClientRequest {
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
   Instance(asked: InstanceAsked)
+  ItemStore(asked: ItemStoreAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -460,6 +462,12 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Instance(instance_asked.SavedInstancesRequest(message:))
     client_message.SavedInstancesResetRequest(message:) ->
       Instance(instance_asked.SavedInstancesResetRequest(message:))
+    client_message.StoreCatalogRequest(message:) ->
+      ItemStore(item_store_asked.StoreCatalogRequest(message:))
+    client_message.StorePurchase(message:) ->
+      ItemStore(item_store_asked.StorePurchase(message:))
+    client_message.StorePurchaseForCharacter(message:) ->
+      ItemStore(item_store_asked.StorePurchaseForCharacter(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

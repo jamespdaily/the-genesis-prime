@@ -3,6 +3,7 @@
 //// decided and the player it keeps.
 
 import character/quest/tutorial_support
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character
 import genesis_prime/character/character_rule.{
@@ -129,6 +130,7 @@ pub fn character_rules(
     numbers: spawn_support.numbers,
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    store_catalog: store_catalog.none(),
     harvest: harvest_yield.none(),
     loadout: character.loadout,
     account_id: AccountId(7),

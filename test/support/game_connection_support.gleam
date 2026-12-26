@@ -6,6 +6,7 @@
 import bots/game_client
 import character/quest/tutorial_support
 import character/world_entry_support
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite
@@ -197,6 +198,7 @@ pub fn settings() -> game_connection.Settings {
     vendors: vendor.none(),
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    store_catalog: store_catalog.none(),
     harvest: harvest_yield.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,

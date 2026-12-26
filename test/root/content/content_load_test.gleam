@@ -17,6 +17,9 @@
 
 import character/quest/tutorial_support
 import data/world/terrain_support
+import genesis_prime/character/item_store/store_catalog.{
+  CategoryRow, CostRow, GroupRow, OfferRow, Rows,
+}
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
@@ -47,6 +50,7 @@ import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -2324,4 +2328,126 @@ pub fn the_attack_load_reads_a_by_name_row_and_the_look_share_reader_does_not_te
   assert loaded == Ok(Nil) as "a database with a by-name row loads"
   assert spells_of_load(key:, creature: 11_710) == [2605]
     as "the creature the by-name row names strikes with it, as with a stored row"
+}
+
+pub fn the_store_tables_refuse_a_broken_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: "insert into store_category values (27, 26, 1, true, 'n', 'd', 'server_choice'); insert into store_group values (1, 'n', 'd', 0, 0, '{27}', '{1}', 'server_choice')",
+  )
+  let category = "insert into store_category values (28, 26, 1, true, 'n', 'd', "
+  let group = "insert into store_group values (2, 'n', 'd', 0, 0, "
+  let offer = "insert into store_offer values (1, 1, 'n', 'd', 0, "
+  let priced = offer <> "1, 1, null, null, null, null, "
+  [
+    #(
+      "an offer with no price",
+      offer
+        <> "null, null, null, null, null, null, '{28}', '{1}', 'server_choice')",
+      "store_offer_has_a_price",
+    ),
+    #(
+      "more places than categories",
+      group <> "'{27}', '{1,2}', 'server_choice')",
+      "store_group_place_per_category",
+    ),
+    #(
+      "a tile in no category",
+      group <> "'{}', '{}', 'server_choice')",
+      "store_group_place_per_category",
+    ),
+    #(
+      "an offer with no thing",
+      priced <> "'{}', '{}', 'server_choice')",
+      "store_offer_count_per_item",
+    ),
+    #(
+      "more counts than things",
+      priced <> "'{28}', '{1,1}', 'server_choice')",
+      "store_offer_count_per_item",
+    ),
+    #(
+      "a category of no known source",
+      category <> "'nobody')",
+      "store_category_source_is_a_content_source",
+    ),
+    #(
+      "a tile of no known source",
+      group <> "'{27}', '{1}', 'nobody')",
+      "store_group_source_is_a_content_source",
+    ),
+    #(
+      "an offer of no known source",
+      priced <> "'{28}', '{1}', 'nobody')",
+      "store_offer_source_is_a_content_source",
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, sql, constraint) = row
+    let assert Error(database_support.CommandFailed(output:)) =
+      database_support.psql(
+        with: database_support.settings(),
+        database:,
+        arguments: ["-c", sql],
+      )
+      as { name <> " is refused" }
+    assert string.contains(output, constraint)
+      as { name <> ": the refusal names the constraint " <> constraint }
+  })
+}
+
+pub fn the_store_catalog_loads_as_it_was_written_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+  assert content_store_catalog.catalog(key:) == store_catalog.none()
+    as "a database no list was imported into gives a store with nothing"
+  content_support.change(
+    database:,
+    sql: "insert into store_category values (28, 27, 5, false, 'Under', 'Second', 'server_choice'), (27, 26, 3, true, 'Top', 'First', 'server_choice'); "
+      <> "insert into store_group values (1, 'Tile', 'Words', 8, 159, '{27,28}', '{4,6}', 'server_choice'); "
+      <> "insert into store_offer values (11, 1, 'Second offer', 'Two', 1, null, null, null, 1590, 2560, 37.5, '{32,85}', '{2,3}', 'server_choice'), (10, 1, 'First offer', 'One', 4, 5, 8, 12.5, null, null, null, '{28}', '{1}', 'server_choice')",
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+  let written =
+    Rows(
+      categories: [
+        CategoryRow(27, 26, 3, True, "Top", "First"),
+        CategoryRow(28, 27, 5, False, "Under", "Second"),
+      ],
+      groups: [GroupRow(1, "Tile", "Words", 8, 159, [27, 28], [4, 6])],
+      offers: [
+        OfferRow(
+          10,
+          1,
+          "First offer",
+          "One",
+          4,
+          CostRow(Some(5), Some(8), Some(12.5)),
+          CostRow(None, None, None),
+          [28],
+          [1],
+        ),
+        OfferRow(
+          11,
+          1,
+          "Second offer",
+          "Two",
+          1,
+          CostRow(None, None, None),
+          CostRow(Some(1590), Some(2560), Some(37.5)),
+          [32, 85],
+          [2, 3],
+        ),
+      ],
+    )
+  let assert Ok(expected) =
+    store_catalog.select(rows: written, tables: character_tables.content_tables())
+    as "the written rows pass the check"
+  assert expected.listed == 2
+  assert content_store_catalog.catalog(key:) == expected
 }
