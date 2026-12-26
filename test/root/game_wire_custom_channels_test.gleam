@@ -4,6 +4,7 @@
 //// The tree, the logins and the players come from `game_wire_support`. Expected values come
 //// from `client-facts.toml` ("opcode.0x1bc", "opcode.0x1bf", "opcode.0x1c0", "opcode.0x1c8").
 
+import bots/channel_bot
 import bots/game_client
 import genesis_prime/data/message/chat_channel_joined.{
   type ChatChannelJoined, ChatChannelJoined,
@@ -11,9 +12,7 @@ import genesis_prime/data/message/chat_channel_joined.{
 import genesis_prime/data/message/chat_channel_left.{ChatChannelLeft}
 import genesis_prime/data/message/chat_channel_members.{ChatChannelMembers}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
-import support/channels_rule_support
 import support/driven_time
 import support/game_wire_support.{type Seat, Seat}
 import support/login_support
@@ -45,44 +44,22 @@ fn loaded(seat: Seat) -> Seat {
 }
 
 fn join(seat: Seat, name: String) -> #(ChatChannelJoined, Seat) {
-  game_client.send_world(
-    game: seat.game,
-    message_id: 0x01BA,
-    body: channels_rule_support.join_body(name),
-  )
+  channel_bot.join(game: seat.game, name:, password: "", command_number: 0)
   custom_joined(seat)
-}
-
-fn custom_of(frames: List(Frame)) -> List(ChatChannelJoined) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == 0x01BC, chat_channel_joined.decode(frame.body) {
-      True, Ok(joined) if joined.channel_type == 18 -> Ok(joined)
-      _, _ -> Error(Nil)
-    }
-  })
 }
 
 /// Reads until the server joins the player to a custom channel.
 fn custom_joined(seat: Seat) -> #(ChatChannelJoined, Seat) {
   let #(frames, have) =
     game_client.read_until(game: seat.game, have: seat.have, found: fn(frames) {
-      custom_of(frames) != []
+      channel_bot.joined_in(frames:) != []
     })
-  let assert [joined] = custom_of(frames) as "one custom channel"
+  let assert [joined] = channel_bot.joined_in(frames:) as "one custom channel"
   #(joined, Seat(..seat, have:))
 }
 
-/// Sends a leave (0x1be) or a list request (0x1d2) of the custom channel.
-fn ask_of(seat: Seat, message_id: Int, channel_id: Int) -> Nil {
-  game_client.send_world(
-    game: seat.game,
-    message_id:,
-    body: channels_rule_support.channel_body(channel_id),
-  )
-}
-
 fn members_of(seat: Seat, channel_id: Int) -> #(List(#(String, Int)), Seat) {
-  ask_of(seat, 0x01D2, channel_id)
+  channel_bot.list_members(game: seat.game, channel_id:)
   let #(frame, seat) =
     game_wire_support.wait_for_frame(seat:, message_id: 0x01C0)
   let assert Ok(ChatChannelMembers(names:, member_flags:, ..)) =
@@ -92,7 +69,7 @@ fn members_of(seat: Seat, channel_id: Int) -> #(List(#(String, Int)), Seat) {
 }
 
 fn left(seat: Seat, channel_id: Int) -> Seat {
-  ask_of(seat, 0x01BE, channel_id)
+  channel_bot.leave(game: seat.game, channel_id:)
   let #(frame, seat) =
     game_wire_support.wait_for_frame(seat:, message_id: 0x01BF)
   assert chat_channel_left.decode(frame.body)
