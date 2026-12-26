@@ -49,10 +49,13 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_fields
+import gleam/dict
+import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/otp/system
 import gleam/set
 import pog
 import root/ask_support
@@ -60,6 +63,7 @@ import shared/creature/spawn_support
 import support/character_support
 import support/character_tables
 import support/driven_time
+import support/event_wait
 import support/game_wire_support.{read_settled, send_play}
 import support/join_support
 
@@ -176,6 +180,34 @@ fn at_the_entrance(
   )
   let #(_, have) = entered(time:, game:, character:)
   #(game, character, have)
+}
+
+/// Waits until the map of the character's own copy holds no player, from which it counts the
+/// copy's empty time. The listener's list of connections is no sign of it: the map takes the
+/// connection's end by its own watch, which can come after the list is empty. The service
+/// shell's `Running` holds the map's state as its third field, whose second is `players`.
+fn await_no_player_in_the_copy(
+  started started: login_support.Started,
+  character character: Int,
+) -> Nil {
+  let assert Ok(copy) =
+    open_wait.named("Maps to answer the find", fn() {
+      world_map_registry.find_or_start(
+        started.settings.world.maps,
+        MapId(world_id: 1336, instance: character),
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+      )
+    })
+    as "the copy's map runs"
+  event_wait.until("the copy's map holds no player", fn() {
+    let assert Ok(players) =
+      decode.run(
+        system.get_state(copy.pid),
+        decode.at([3, 2], decode.dict(decode.dynamic, decode.dynamic)),
+      )
+      as "the map's state holds its players"
+    dict.is_empty(players)
+  })
 }
 
 /// Saves the character in its own copy of the dungeon and leaves that copy in use: a player
@@ -435,6 +467,7 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
 
   game_client.close(game:)
   login_support.await_no_game_connection(started)
+  await_no_player_in_the_copy(started:, character:)
   driven_time.advance(time:, ms: 600_000)
   let again =
     game_wire_support.in_select(
@@ -643,9 +676,10 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
       decode: group_invited.decode,
     )
   group_bot.accept(game: second, invite_id: invite.invite_id)
+  // The second player sent the accept, so its settled read comes first (`read_settled`).
+  let #(_, second_have) = read_settled(time:, game: second, have: second_have)
   let #(grouped, first_have) =
     read_settled(time:, game: first, have: first_have)
-  let #(_, second_have) = read_settled(time:, game: second, have: second_have)
   let assert [joined] =
     bot_frames.decoded(grouped, group_join.message_id, group_join.decode)
     as "the two are a party"
