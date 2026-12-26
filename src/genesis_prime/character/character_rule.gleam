@@ -1395,11 +1395,16 @@ fn taken(
           }
         Some(_), Some(_) | None, _ -> #(State(..state, paused: True), [])
       }
-    character_message.Resume ->
-      who_decided(
-        state: State(..state, paused: False),
-        decided: who_list.resumed(state: state.who),
-      )
+    character_message.Resume -> {
+      let #(state, told) =
+        who_decided(
+          state: State(..state, paused: False),
+          decided: who_list.resumed(state: state.who),
+        )
+      let #(state, moved) =
+        group_decided(state:, decided: group.resumed(group: state.group))
+      #(state, list.append(told, moved))
+    }
     character_message.Start(..) | character_message.Stop(..) ->
       panic as "link_host.to_character takes Start and Stop; the character takes neither"
   }
@@ -4096,7 +4101,7 @@ fn group_decided(
     })
   let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   let #(state, written) = writing(state:, frames:)
-  // A move into a match's copy asks a map or the unit, so it is decided after the rest.
+  // A move into a match's copy asks the unit, so it is decided after the rest.
   list.fold(
     effects,
     #(state, list.flatten([logs, written, carried])),
@@ -4122,49 +4127,57 @@ fn between_maps(state: State) -> Bool {
   state.paused || option.is_some(state.leaving) || state.unit_ended
 }
 
-/// The move into the copy `copy` of the player's match is to be made. The copy of a player
-/// alone is asked to reset first when `reset`; one with the player inside is left as it is by
-/// the finder, which then asks no move. A player between two maps is owed the move.
+/// The move into the copy `copy` of the player's match is to be made, after a reset of the copy
+/// when `reset`. The player is owed it until the unit's facts decide it (`match_moved`): the
+/// answer of a unit that is leaving its map is dropped, and the next arrival or the end of a
+/// pause makes the move then. The reset is not asked here, since an ask ends the step and an
+/// arrival and a resume have more to do.
 fn entering_match(
   state state: State,
   copy copy: MapId,
   reset reset: Bool,
 ) -> #(State, List(Out)) {
-  case between_maps(state), reset {
-    True, _ -> #(
-      State(..state, group: group.owes_move(state.group, copy:, reset:)),
-      [],
-    )
-    False, True ->
-      reset_next(
-        state:,
-        asker: character_ask.ByMatch(copy:),
-        worlds: [copy.world_id],
-        kept: False,
-      )
-    False, False -> fired(state:, trigger: character_message.MatchMove(copy:))
+  let state = match_move_owed(state:, copy:, owed: Some(reset))
+  case between_maps(state) {
+    True -> #(state, [])
+    False -> fired(state:, trigger: character_message.MatchMove(copy:))
   }
 }
 
-/// The unit's facts for a move into a match's copy came: a living player whose match it still
-/// is goes there as Sync to Group takes one to its group's copy.
+fn match_move_owed(
+  state state: State,
+  copy copy: MapId,
+  owed owed: Option(Bool),
+) -> State {
+  State(..state, group: group.owes_move(state.group, copy:, owed:))
+}
+
+/// The unit's facts for a move into a match's copy came. When the move is still owed, the copy
+/// is asked to reset first if it is to be, and the move is decided once it answered; then a
+/// living player goes there as Sync to Group takes one to its group's copy, and the move is
+/// owed no longer.
 fn match_moved(
   state state: State,
   rules rules: Rules,
   facts facts: unit_facts.Facts,
   copy copy: MapId,
 ) -> #(State, List(Out)) {
-  let wanted =
-    !facts.life.dead
-    && group.matched_in(state.group, copy:)
-    && state.group.stands != Some(copy)
-  case wanted, between_maps(state) {
-    False, _ -> #(state, [])
-    True, True -> #(
-      State(..state, group: group.owes_move(state.group, copy:, reset: False)),
-      [],
-    )
-    True, False -> synced_to(state:, rules:, facts:, copy:)
+  case between_maps(state), group.owed_move(state.group, copy:) {
+    True, _ | False, None -> #(state, [])
+    False, Some(True) ->
+      reset_next(
+        state: match_move_owed(state:, copy:, owed: Some(False)),
+        asker: character_ask.ByMatch(copy:),
+        worlds: [copy.world_id],
+        kept: False,
+      )
+    False, Some(False) -> {
+      let state = match_move_owed(state:, copy:, owed: None)
+      case facts.life.dead || state.group.stands == Some(copy) {
+        True -> #(state, [])
+        False -> synced_to(state:, rules:, facts:, copy:)
+      }
+    }
   }
 }
 

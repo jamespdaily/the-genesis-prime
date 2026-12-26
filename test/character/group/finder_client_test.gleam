@@ -3,10 +3,12 @@
 //// Expected values come from these places.
 //// - `0x1405c48e0`: the client's check of a queue request: 1 when the player is in a match or
 ////   has one ready, 14 when its match type is queued. `0x1405c42c0`: the results' texts.
+//// - `opcode.0x5b4`, `0x5b5`: the leave of every queue and of one match type's.
 //// - `opcode.0x5df`, `0x5e1`, `0x5e3`, `0x5c6`, `0x5bf`: the frames.
 //// - `ui.matchmaker_panel`: the match panel shows only while the client holds the match's map,
 ////   which 0x5c6 and 0x5bf set.
 
+import genesis_prime/data/message/match_type
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule
 import gleam/list
@@ -56,6 +58,30 @@ pub fn a_queue_is_refused_by_the_state_the_player_is_in_test() -> Nil {
   refused("in a ready check", checked, queues, 1, 5)
   refused("in a match", matched, queues, 1, 6)
   refused("the service away", away, queues, 14, 0)
+}
+
+pub fn a_queue_is_left_by_either_of_the_clients_buttons_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let queued = scenes.new(1) |> scenes.queue(1) |> scenes.cleared
+  let presses = fn(why, asked, frames, held) {
+    let after = scenes.press(queued, 1, asked)
+    assert #(why, scenes.finds(after, 1), scenes.held(after, 1))
+      == #(why, frames, held)
+  }
+  let left = [scenes.result_frame(result: 11, status: 0), scenes.idle_state()]
+  presses("all queues", scenes.leave_queues(), left, finder_rule.Nowhere)
+  presses(
+    "the dungeons' queue",
+    scenes.leave_queue(match_type.Dungeon),
+    left,
+    finder_rule.Nowhere,
+  )
+  presses(
+    "another match type's queue",
+    scenes.leave_queue(match_type.Arena),
+    [],
+    finder_rule.InQueue,
+  )
 }
 
 pub fn a_login_into_a_running_match_is_shown_it_test() -> Nil {

@@ -68,24 +68,22 @@ fn probes(outs: List(Out)) -> List(Int) {
   })
 }
 
-/// The unit answers every probe among `outs`: what was decided before and after.
+/// The unit answers every probe among `outs`: what is decided then.
 fn answered(
   scene: Scene,
   outs: List(Out),
   dead dead: Bool,
 ) -> #(Scene, List(Out)) {
-  let #(scene, after) =
-    dungeon_scene_support.steps(
-      scene,
-      list.map(probes(outs), fn(probe) {
-        character_message.Faced(
-          from: scene.state.unit,
-          probe:,
-          facts: dungeon_scene_support.facts(dead:),
-        )
-      }),
-    )
-  #(scene, list.append(outs, after))
+  dungeon_scene_support.steps(
+    scene,
+    list.map(probes(outs), fn(probe) {
+      character_message.Faced(
+        from: scene.state.unit,
+        probe:,
+        facts: dungeon_scene_support.facts(dead:),
+      )
+    }),
+  )
 }
 
 /// A copy of the player's is asked to reset, and answers that it did.
@@ -99,18 +97,14 @@ fn resets(outs: List(Out)) -> List(MapId) {
 }
 
 fn reset_done(scene: Scene, outs: List(Out)) -> #(Scene, List(Out)) {
-  let #(scene, after) =
-    dungeon_scene_support.steps(
-      scene,
-      list.map(resets(outs), fn(_) {
-        character_message.Answered(
-          outcome: character_ask.Mapped(answer: map_message.CopyReset(
-            reset: True,
-          )),
-        )
-      }),
-    )
-  #(scene, list.append(outs, after))
+  dungeon_scene_support.steps(
+    scene,
+    list.map(resets(outs), fn(_) {
+      character_message.Answered(
+        outcome: character_ask.Mapped(answer: map_message.CopyReset(reset: True)),
+      )
+    }),
+  )
 }
 
 /// The probe, the leave and the join of a move into a match's copy: the maps the move leads to.
@@ -130,14 +124,26 @@ fn frames(outs: List(Out), id: Int) -> Int {
   list.count(driver.all_frames(outs), fn(frame) { frame.message_id == id })
 }
 
-/// The match starts, the copy answers a reset asked of it and the unit answers the probe.
+/// The match starts, the unit answers each probe and the copy a reset asked of it: all that
+/// was decided.
 fn started(scene: Scene, dead dead: Bool) -> #(Scene, List(Out)) {
-  let #(scene, outs) =
+  let #(scene, start) =
     dungeon_scene_support.steps(scene, [
       finder(scene, finder_rule.MatchStarted(11)),
     ])
-  let #(scene, outs) = reset_done(scene, outs)
-  answered(scene, outs, dead:)
+  let #(scene, faced) = answered(scene, start, dead:)
+  let #(scene, reset) = reset_done(scene, faced)
+  let #(scene, last) = answered(scene, reset, dead:)
+  #(scene, list.flatten([start, faced, reset, last]))
+}
+
+/// The leave that is out ends and the player arrives in `map`: what the arrival decides.
+fn lands(scene: Scene, map: MapId) -> #(Scene, List(Out)) {
+  let #(joining, _) = dungeon_scene_support.ended(scene)
+  let #(state, _) = character_rule.attached(state: joining.state)
+  dungeon_scene_support.steps(Scene(..joining, state:), [
+    character_message.GroupEntered(own_realm: joining.me.realm_id, map:),
+  ])
 }
 
 pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
@@ -266,28 +272,97 @@ pub fn only_the_start_of_a_match_alone_resets_the_copy_test() -> Nil {
   use <- owned_test.run(60_000)
   let fresh = dungeon_scene_support.new_scene()
   let outside = dungeon_scene_support.arrives(fresh, open_world)
-  let #(_, outs) =
-    dungeon_scene_support.steps(outside, [
-      finder(outside, finder_rule.MatchStarted(11)),
-    ])
-  assert resets(outs) == [dungeon_scene_support.own_copy(fresh)]
-    as "a match alone starts"
+  list.each([False, True], fn(dead) {
+    let #(_, outs) = started(outside, dead:)
+    assert #(dead, resets(outs))
+      == #(dead, [dungeon_scene_support.own_copy(fresh)])
+      as "a match alone starts"
+  })
 
   let #(shown, outs) =
     dungeon_scene_support.steps(outside, [
       finder(outside, finder_rule.MatchShown(11)),
     ])
   assert resets(outs) == [] && probes(outs) == [] as "a login"
-  let #(_, outs) =
+  let #(pressed, outs) =
     dungeon_scene_support.steps(shown, [presses(scenes.teleport(), dead: False)])
-  assert resets(outs) == [] && probes(outs) != [] as "Teleport to Instance"
+  let #(_, outs) = answered(pressed, outs, dead: False)
+  assert resets(outs) == [] && dungeon_scene_support.leaves(outs) == 1
+    as "Teleport to Instance"
 
   let pair = dungeon_scene_support.in_group(outside, 9, fresh.me)
-  let #(_, outs) =
-    dungeon_scene_support.steps(pair, [
-      finder(pair, finder_rule.MatchStarted(11)),
+  let #(_, outs) = started(pair, dead: False)
+  assert resets(outs) == [] && dungeon_scene_support.leaves(outs) == 1
+    as "a match of two"
+
+  // Teleport to Instance pressed before the unit answered the start.
+  let #(starting, start) =
+    dungeon_scene_support.steps(outside, [
+      finder(outside, finder_rule.MatchStarted(11)),
     ])
-  assert resets(outs) == [] && probes(outs) != [] as "a match of two"
+  let #(starting, outs) =
+    dungeon_scene_support.steps(starting, [
+      presses(scenes.teleport(), dead: False),
+    ])
+  assert probes(outs) == [] as "the probe that is out answers"
+  let #(_, outs) = answered(starting, start, dead: False)
+  assert resets(outs) == [dungeon_scene_support.own_copy(fresh)]
+    as "the start still resets"
+}
+
+pub fn a_move_the_unit_is_asked_about_is_kept_until_it_is_made_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fresh = dungeon_scene_support.new_scene()
+  let field = MapId(world_id: 870, instance: 0)
+  let alone = dungeon_scene_support.arrives(fresh, field)
+  let pair = dungeon_scene_support.in_group(alone, 9, fresh.me)
+  let start = fn(scene) { finder(scene, finder_rule.MatchStarted(11)) }
+
+  list.each([#("alone", alone), #("with others", pair)], fn(row) {
+    let #(why, scene) = row
+    // The unit's own map change comes before its answer, which is then the leaving unit's.
+    let #(asked, outs) = dungeon_scene_support.steps(scene, [start(scene)])
+    assert #(why, list.length(probes(outs))) == #(why, 1)
+    let #(leaving, _) =
+      dungeon_scene_support.steps(asked, [
+        dungeon_scene_support.map_change(
+          asked,
+          dungeon_scene_support.return_place(),
+        ),
+      ])
+    let #(leaving, _) = answered(leaving, outs, dead: False)
+    let #(_, outs) = lands(leaving, open_world)
+    assert #(why, list.length(probes(outs)), resets(outs)) == #(why, 1, [])
+      as "the move is made at the arrival, whose step asks no map"
+
+    // The link claims the account again while the match starts.
+    let #(paused, outs) =
+      dungeon_scene_support.steps(scene, [
+        character_message.Pause,
+        start(scene),
+      ])
+    assert #(why, probes(outs)) == #(why, [])
+    let #(resumed, outs) =
+      dungeon_scene_support.steps(paused, [character_message.Resume])
+    assert #(why, list.length(probes(outs)), resets(outs)) == #(why, 1, [])
+      as "the move is made at the resume, whose step asks no map"
+    let #(_, outs) =
+      dungeon_scene_support.steps(resumed, [
+        character_message.Pause,
+        character_message.Resume,
+      ])
+    assert #(why, probes(outs)) == #(why, []) as "the probe that is out answers"
+  })
+
+  // Leave Group pressed before the unit answered.
+  let #(asked, outs) = dungeon_scene_support.steps(pair, [start(pair)])
+  let #(left, _) =
+    dungeon_scene_support.steps(asked, [
+      presses(scenes.leave_match(), dead: False),
+    ])
+  let #(_, outs) = answered(left, outs, dead: False)
+  assert dungeon_scene_support.leaves(outs) == 0
+    as "a player who left the match is not taken into its copy"
 }
 
 pub fn teleport_to_instance_takes_a_living_member_in_test() -> Nil {
@@ -398,4 +473,22 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
   assert frames(outs, pending_removal_start.message_id) == 1
     && !dungeon_scene_support.orders_move_out(scene, outs)
     as "by the party's own menu: the 30 seconds"
+
+  // Pressed on the way in: the player arrives in the copy of a party it has left.
+  let #(scene, outs) =
+    dungeon_scene_support.steps(outside, [
+      presses(scenes.teleport(), dead: False),
+    ])
+  let #(scene, _) = answered(scene, outs, dead: False)
+  let #(scene, outs) =
+    dungeon_scene_support.steps(scene, [
+      presses(scenes.leave_match(), dead: False),
+    ])
+  assert tells_leave(outs)
+    && !dungeon_scene_support.orders_move_out(scene, outs)
+    as "on the way in: there is no one inside to move out"
+  let #(scene, _) = ended_party(scene)
+  let #(_, outs) = lands(scene, dungeon_scene_support.group_copy(9))
+  assert frames(outs, pending_removal_start.message_id) == 1
+    as "on the way in: the 30 seconds run from the arrival"
 }

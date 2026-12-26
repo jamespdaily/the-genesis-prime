@@ -15,6 +15,7 @@ import genesis_prime/character/group/group
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
 import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
+import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
@@ -30,7 +31,7 @@ import genesis_prime/data/message/finder_result.{FinderResult}
 import genesis_prime/data/message/finder_state.{FinderState}
 import genesis_prime/data/message/finder_teleport.{FinderTeleport}
 import genesis_prime/data/message/match_queue_result
-import genesis_prime/data/message/match_type
+import genesis_prime/data/message/match_type.{type MatchType}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{type Addressed}
@@ -74,13 +75,13 @@ pub type Seat {
 }
 
 /// The service, the seats, the service's timers that run as `#(due, number)`, the timers it
-/// cancelled, the time and the next connection number.
+/// cancelled or took, the time and the next connection number.
 pub type Scene {
   Scene(
     service: groups_rule.State,
     seats: Dict(Int, Seat),
     timers: List(#(Int, Int)),
-    cancelled: List(Int),
+    over: List(Int),
     now_ms: Int,
     next_connection: Int,
   )
@@ -94,7 +95,7 @@ pub fn new(count: Int) -> Scene {
       service: groups.empty(),
       seats: dict.new(),
       timers: [],
-      cancelled: [],
+      over: [],
       now_ms: 0,
       next_connection: 1,
     ),
@@ -278,6 +279,11 @@ pub fn leave_queues() -> FinderAsked {
   finder_asked.FinderLeaveAllQueues(message: FinderLeaveAllQueues)
 }
 
+/// The leave of the queue of one match type, the button of the queue's small window.
+pub fn leave_queue(match_type: MatchType) -> FinderAsked {
+  finder_asked.FinderLeaveQueue(message: FinderLeaveQueue(match_type:))
+}
+
 pub fn answer(accepted: Int) -> FinderAsked {
   finder_asked.FinderReadyAnswer(message: FinderReadyAnswer(accepted:))
 }
@@ -372,6 +378,7 @@ fn fire_until(scene: Scene, until: Int) -> Scene {
           ..scene,
           now_ms: due,
           timers: list.filter(scene.timers, fn(timer) { timer.1 != number }),
+          over: [number, ..scene.over],
         )
       served(scene, groups.fired(state: scene.service, timer: TimerId(number)))
       |> fire_until(until)
@@ -382,7 +389,7 @@ fn fire_until(scene: Scene, until: Int) -> Scene {
 
 /// The service crashes and a new one starts: every connection's watch ends.
 pub fn lose_service(scene: Scene) -> Scene {
-  let scene = Scene(..scene, service: groups.empty(), timers: [], cancelled: [])
+  let scene = Scene(..scene, service: groups.empty(), timers: [], over: [])
   dict.keys(scene.seats)
   |> list.sort(int.compare)
   |> list.fold(scene, fn(scene, number) {
@@ -456,7 +463,7 @@ fn served(scene: Scene, done: #(groups_rule.State, groups.Step)) -> Scene {
         Scene(
           ..scene,
           timers: list.filter(scene.timers, fn(timer) { timer.1 != number }),
-          cancelled: [number, ..scene.cancelled],
+          over: [number, ..scene.over],
         )
       OwnEffect(step.Send(to: step.Connection(ConnectionId(to)), message:)) ->
         delivered(scene, to, message)

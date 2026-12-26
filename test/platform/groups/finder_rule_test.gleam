@@ -11,6 +11,7 @@
 
 import genesis_prime/character/group/group
 import genesis_prime/data/message/group_join
+import genesis_prime/data/message/match_type
 import genesis_prime/platform/groups/finder_rule.{
   InCheck, InQueue, Matched, Nowhere,
 }
@@ -177,6 +178,12 @@ pub fn whoever_leaves_a_ready_check_is_freed_and_the_rest_wait_again_test() -> N
     check |> scenes.accept(2) |> scenes.press(2, scenes.leave_queues()),
     [scenes.accepted_frame(), ..scenes.dropped_frames(11)],
     [scenes.accepted_frame(), ..one_cancelled],
+  )
+  out(
+    "left the queue of the match type",
+    scenes.press(check, 2, scenes.leave_queue(match_type.Dungeon)),
+    scenes.dropped_frames(11),
+    one_cancelled,
   )
   out(
     "joined a party",

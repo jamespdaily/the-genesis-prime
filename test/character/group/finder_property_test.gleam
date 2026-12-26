@@ -4,11 +4,16 @@
 //// from these places.
 //// - `opcode.0x5df`, `0x5e3`: the queue entry and the joined match type. `0x5e1`, `0x5e3`: the
 ////   statuses 0 and 10 to 15 end the match the client holds; result 23 closes the ready window.
-//// - `opcode.0x5ca`, `0x5bc`, `0x5c6`, `0x5dc`: the ready window and the match.
+//// - `opcode.0x5ca`, `0x5cc`, `0x5bc`, `0x5c6`, `0x5dc`: the ready window, its count of those
+////   still to accept, and the match. `ui.matchmaker_panel`: the match panel shows while the
+////   client holds the match's map.
 //// - `0x1405c48e0`: the client queues again only with no entry, no match and none ready.
 //// - `opcode.0x5b4`, `0x5da`: the client leaves a queue only with an entry, and a match only
 ////   while it holds a joined match type.
 
+import genesis_prime/data/message/finder_match_entered
+import genesis_prime/data/message/finder_match_joined
+import genesis_prime/data/message/finder_match_ready
 import genesis_prime/data/message/finder_result
 import genesis_prime/data/message/finder_state
 import genesis_prime/data/message/match_queue_result
@@ -23,22 +28,23 @@ import gleam/list
 import gleam/option.{None, Some}
 import qcheck
 import support/connection_rule_support as support
+import support/dungeon_scene_support
 import support/finder_scene_support.{type Scene} as scenes
 import support/groups_rule_support as groups
 import tools/owned_test
 
 const players = [1, 2, 3, 4, 5]
 
-/// The client's flags: a Dungeon queue entry, the joined match type (16 is none) and whether a
-/// match is ready.
+/// The client's flags: a Dungeon queue entry, the joined match type (16 is none), whether a
+/// match is ready with the players still to accept it, and the match's map (0 is none).
 type Model {
-  Model(entry: Bool, joined: Int, window: Bool)
+  Model(entry: Bool, joined: Int, window: Bool, waiting: Int, map: Int)
 }
 
 fn model(scene: Scene, number: Int) -> Model {
   list.fold(
     scenes.frames(scene, number),
-    Model(entry: False, joined: 16, window: False),
+    Model(entry: False, joined: 16, window: False, waiting: 0, map: 0),
     read,
   )
 }
@@ -48,31 +54,50 @@ fn ends(status: Int) -> Bool {
   status == 0 || status >= 10
 }
 
+/// The client forgets the match it holds.
+fn ended(model: Model) -> Model {
+  Model(..model, joined: 16, map: 0)
+}
+
 fn read(model: Model, frame: Frame) -> Model {
   case frame.message_id {
     0x5df -> Model(..model, entry: True)
     0x5e3 -> {
       let assert Ok(state) = finder_state.decode(frame.body)
-      let joined = case ends(state.status) {
-        True -> 16
-        False -> match_type.to_value(state.joined_match_type)
+      let model = Model(..model, entry: state.queued_dungeon == 1)
+      let joined = match_type.to_value(state.joined_match_type)
+      case ends(state.status) {
+        True if model.joined != 16 -> ended(model)
+        True -> model
+        False -> Model(..model, joined:)
       }
-      Model(..model, entry: state.queued_dungeon == 1, joined:)
     }
     0x5e1 -> {
       let assert Ok(result) = finder_result.decode(frame.body)
       let model = case result.result == match_queue_result.NotWaitingToAccept {
-        True -> Model(..model, window: False)
+        True -> Model(..model, window: False, waiting: 0)
         False -> model
       }
-      case ends(result.status) {
-        True -> Model(..model, joined: 16)
+      case ends(result.status) && model.joined != 16 {
+        True -> ended(model)
         False -> model
       }
     }
-    0x5ca -> Model(..model, window: True)
-    0x5bc | 0x5c6 -> Model(..model, window: False)
-    0x5dc -> Model(..model, joined: 16)
+    0x5ca -> {
+      let assert Ok(ready) = finder_match_ready.decode(frame.body)
+      Model(..model, window: True, waiting: ready.allies_waiting)
+    }
+    0x5cc -> Model(..model, waiting: model.waiting - 1)
+    0x5bc -> Model(..model, window: False, waiting: 0)
+    0x5c6 -> {
+      let assert Ok(match) = finder_match_joined.decode(frame.body)
+      Model(..model, window: False, waiting: 0, map: match.matching_game_map_id)
+    }
+    0x5bf -> {
+      let assert Ok(match) = finder_match_entered.decode(frame.body)
+      Model(..model, map: match.matching_game_map_id)
+    }
+    0x5dc -> ended(model)
     _ -> model
   }
 }
@@ -104,7 +129,8 @@ fn happens(scene: Scene, event: #(Int, Int, Int)) -> Scene {
   let grouped = connected && scenes.group_id(scene, a) != 0
   case kind {
     0 | 1 -> scenes.queue_as(scene, a, role(a, b))
-    2 -> scenes.press(scene, a, scenes.leave_queues())
+    2 if b > 2 -> scenes.press(scene, a, scenes.leave_queues())
+    2 -> scenes.press(scene, a, scenes.leave_queue(match_type.Dungeon))
     3 | 4 -> scenes.accept(scene, a)
     5 -> scenes.refuse(scene, a)
     6 -> {
@@ -138,6 +164,17 @@ fn happens(scene: Scene, event: #(Int, Int, Int)) -> Scene {
       scenes.tell(scene, a, groups_rule.Disband(from: groups.id(a), group:))
     14 -> scenes.press(scene, a, scenes.leave_match())
     15 if b == 1 -> scenes.lose_service(scene)
+    16 if connected -> scenes.camp(scene, a)
+    17 if connected -> {
+      let map = case b {
+        1 | 2 -> dungeon_scene_support.group_copy(scenes.group_id(scene, a))
+        3 -> scenes.own_copy(a)
+        _ -> scenes.open_world
+      }
+      scenes.arrive(scene, a, map)
+    }
+    18 -> scenes.press(scene, a, scenes.teleport())
+    19 -> scenes.press(scene, a, scenes.queue_as_group_asked())
     _ -> scene
   }
 }
@@ -171,7 +208,7 @@ fn runs() -> qcheck.Generator(#(Int, List(#(Int, Int, Int)))) {
   qcheck.tuple2(
     qcheck.bounded_int(from: 0, to: 4),
     qcheck.list_from(qcheck.tuple3(
-      qcheck.bounded_int(from: 0, to: 15),
+      qcheck.bounded_int(from: 0, to: 19),
       qcheck.bounded_int(from: 1, to: 5),
       qcheck.bounded_int(from: 1, to: 5),
     )),
@@ -215,12 +252,19 @@ pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
         let client = model(scene, number)
         assert #(number, may_queue(client)) == #(number, held == Nowhere)
         case held {
-          Nowhere -> Nil
-          InQueue | InCheck -> {
+          Nowhere -> {
+            assert client.map == 0 as "a player in no match has no match panel"
+          }
+          InQueue -> {
             assert client.entry as "a queued player has an entry"
           }
+          InCheck -> {
+            assert client.entry && client.window && client.waiting > 0
+              as "a player in a ready check waits for somebody"
+          }
           Matched(..) -> {
-            assert client.joined != 16 as "a matched player has a joined type"
+            assert client.joined != 16 && client.map == scenes.kel_voreth_map
+              as "a matched player has a joined type and the match panel"
           }
         }
         case held {
@@ -309,12 +353,12 @@ pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
           }
         }
       })
-      list.each(scene.cancelled, fn(timer) {
+      list.each(scene.over, fn(timer) {
         assert changes_nothing(
           scene,
           groups.fired(state: scene.service, timer: TimerId(timer)),
         )
-          as "a cancelled timer changes nothing"
+          as "a timer that was cancelled or taken changes nothing"
       })
     })
   })

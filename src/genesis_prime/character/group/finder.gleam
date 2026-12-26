@@ -5,6 +5,7 @@
 //// the client's button ─▶ asked ─▶ refused here, or an ask ─▶ finder_rule
 //// finder_rule's notice ─▶ delivered ─▶ frames, and the move into the match's copy
 //// a map entered ─▶ arrived ─▶ inside or outside, and a move still owed
+//// the link's claim is back ─▶ resumed ─▶ a move still owed
 //// ```
 ////
 //// - **Who checks what.** Here: what the client's tables say of the maps, the level, the
@@ -14,6 +15,8 @@
 //// - **Statuses** (`opcode.0x5e3.status`): the client ends the match it holds at 0 and at 10
 ////   and above, so a player in a match is sent 6. The names of 2 to 5 are this project's
 ////   guess, from bezgelor.
+//// - **The count of 0x05CA** holds the player itself: this project's guess, from bezgelor. The
+////   client works with either count (`opcode.0x5ca`).
 //// - **Results** are the client's `MatchMakingLib.MatchQueueResult`. That a veteran queue, a
 ////   prime level and a match type other than a dungeon are refused as an invalid game is this
 ////   project's guess.
@@ -65,8 +68,9 @@ pub type State {
 }
 
 /// The match the player is in: its MatchingGameMap row and dungeon copy, whether the player
-/// stands in it, whether it is leaving it by the match panel and, when a move into it is owed,
-/// whether the copy is to be reset first.
+/// arrived in it, whether it is leaving it by the match panel and, while a move into it is
+/// owed, whether the copy is to be reset first. A move is owed from its start until it is made
+/// or refused, so a map change or a leave of the match in between cannot lose or repeat it.
 pub type Match {
   Match(
     matching_game_map_id: Int,
@@ -224,16 +228,18 @@ pub fn arrived(state state: State, map map: MapId) -> #(State, List(Effect)) {
         ]
         False -> []
       }
-      let owed = case match.owed {
-        Some(reset) -> [Enters(copy: match.copy, reset:)]
-        None -> []
-      }
-      #(
-        Matched(Match(..match, inside: False, leaving: False, owed: None)),
-        list.append(exited, owed),
-      )
+      let state = Matched(Match(..match, inside: False, leaving: False))
+      #(state, list.append(exited, resumed(state)))
     }
     Nowhere | Queued | Checking -> #(state, [])
+  }
+}
+
+/// The player can be moved again: the move into the match's copy that is still owed.
+pub fn resumed(state state: State) -> List(Effect) {
+  case state {
+    Matched(Match(copy:, owed: Some(reset), ..)) -> [Enters(copy:, reset:)]
+    Matched(Match(owed: None, ..)) | Nowhere | Queued | Checking -> []
   }
 }
 
@@ -255,20 +261,24 @@ pub fn lost(state state: State) -> #(State, List(Effect)) {
   #(Nowhere, effects)
 }
 
-/// A move into the match's copy `copy` could not be made now: it is made at the next arrival.
-pub fn owes(state state: State, copy copy: MapId, reset reset: Bool) -> State {
+/// The player is owed the move into the match's copy `copy`, after a reset of it when `owed`
+/// holds `True`, or is owed none.
+pub fn owes(
+  state state: State,
+  copy copy: MapId,
+  owed owed: Option(Bool),
+) -> State {
   case state {
-    Matched(match) if match.copy == copy ->
-      Matched(Match(..match, owed: Some(reset)))
+    Matched(match) if match.copy == copy -> Matched(Match(..match, owed:))
     Matched(..) | Nowhere | Queued | Checking -> state
   }
 }
 
-/// Whether `copy` is still the copy of the player's match.
-pub fn matched_in(state state: State, copy copy: MapId) -> Bool {
+/// The move owed into `copy`: whether the copy is to be reset first, `None` for no move.
+pub fn owed(state state: State, copy copy: MapId) -> Option(Bool) {
   case state {
-    Matched(match) -> match.copy == copy
-    Nowhere | Queued | Checking -> False
+    Matched(match) if match.copy == copy -> match.owed
+    Matched(..) | Nowhere | Queued | Checking -> None
   }
 }
 
@@ -288,6 +298,7 @@ pub fn gaps() -> List(gap.Entry) {
     "The group finder's random queue (0x05F8, 0x05F9) is not answered.",
     "A match is left by one player at a time: no vote to disband or to kick and no replacement is built, so a matched party's leader can kick without a vote.",
     "A match never finishes: 0x05BE is not sent.",
+    "A refusal of a ready check has no penalty: a player who queues and refuses again and again restarts the 45 s wait of all the others each time.",
     "The answer to a ready check (0x05C8) names no check: an accept that crosses a cancelled check counts for the next one.",
     "The average wait of 0x05DF is the 45 s after which a team that is not full starts, not a measured wait, and leaving a match applies no deserter effect (Spell4.pve_deserter).",
   ]
@@ -456,14 +467,15 @@ fn refused(state: State, result: MatchQueueResult) -> #(State, List(Effect)) {
   #(state, [result_frame(result, state)])
 }
 
-/// The match panel's Leave Group. A player inside the match's copy is moved out of it at once.
+/// The match panel's Leave Group. A player inside the match's copy is moved out of it at once;
+/// one still on its way in is not inside, and the party's end is judged at its arrival.
 fn leave_match(
   state: State,
   player: Player,
 ) -> #(State, Option(finder_rule.Ask), List(Effect)) {
   case state {
     Matched(match) -> {
-      let inside = player.stands == Some(match.copy)
+      let inside = match.inside && player.stands == Some(match.copy)
       let out = case inside {
         True -> [MovesOut]
         False -> []
@@ -491,7 +503,10 @@ fn teleport(state: State, player: Player) -> #(State, List(Effect)) {
         False, True -> #(state, [
           Log(LogInfo, "a teleport into the copy the player is in was refused"),
         ])
-        False, False -> #(state, [Enters(copy: match.copy, reset: False)])
+        // Pressed while the start's own move is owed, it keeps that move's reset.
+        False, False -> #(state, [
+          Enters(copy: match.copy, reset: match.owed == Some(True)),
+        ])
       }
     Nowhere | Queued | Checking -> refused(state, match_queue_result.NotQueued)
   }

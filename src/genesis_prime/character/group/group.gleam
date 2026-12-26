@@ -435,18 +435,23 @@ pub fn finder_asked(
   #(State(..group, finder: state), list.append(told, finder_said(effects)))
 }
 
-/// A move into the match's copy could not be made now: it is made at the next arrival.
+/// The player is owed the move into its match's copy, or none (`finder.owes`).
 pub fn owes_move(
   group group: State,
   copy copy: MapId,
-  reset reset: Bool,
+  owed owed: Option(Bool),
 ) -> State {
-  State(..group, finder: finder.owes(group.finder, copy:, reset:))
+  State(..group, finder: finder.owes(group.finder, copy:, owed:))
 }
 
-/// Whether `copy` is the copy of the match the player is in.
-pub fn matched_in(group group: State, copy copy: MapId) -> Bool {
-  finder.matched_in(group.finder, copy:)
+/// The move owed into its match's copy (`finder.owed`).
+pub fn owed_move(group group: State, copy copy: MapId) -> Option(Bool) {
+  finder.owed(group.finder, copy:)
+}
+
+/// The player can be moved again after a pause: a move still owed is made.
+pub fn resumed(group group: State) -> #(State, List(Effect)) {
+  #(group, finder_said(finder.resumed(group.finder)))
 }
 
 /// The character the service was told of, `None` before the character entered the world.

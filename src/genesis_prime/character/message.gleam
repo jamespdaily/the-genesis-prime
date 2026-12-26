@@ -244,7 +244,7 @@ pub type Message {
   /// items now give when that changed.
   HeldChanged(facts: unit_facts.Facts)
   /// The player is moved into the copy `copy` of its group finder's match, with the unit's
-  /// `facts`: a dead player is not moved, and one between two maps is owed the move.
+  /// `facts`: a dead player is not moved, and one between two maps stays owed the move.
   MatchMoved(copy: MapId, facts: unit_facts.Facts)
   /// A development command's `!quest N done`: unless the log holds quest `quest_id` finished
   /// (a Completed entry of the current period) the entry is made Completed at now, the client is
