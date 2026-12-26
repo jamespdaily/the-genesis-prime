@@ -1409,11 +1409,8 @@ fn character_told(
     ClaimChair(unit:, chair_unit_id:) ->
       chair_claimed(state:, unit:, chair_unit_id:)
     StandProp(unit:, prop:) -> prop_stood(state:, unit:, prop:, now_ms:)
-    RemoveProp(unit:, decor_id:) -> {
-      let #(state, effects) =
-        props_removed(state:, now_ms:, gone: prop_of(unit, decor_id))
-      #(state, Effects(effects))
-    }
+    RemoveProp(unit:, decor_id:) ->
+      prop_removed(state:, unit:, decor_id:, now_ms:)
     ReleaseChair(unit:, chair_unit_id:) ->
       chair_released(state:, unit:, chair_unit_id:)
     Say(from:, said:) -> line_said(state:, from:, said:)
@@ -3971,6 +3968,19 @@ fn prop_stood(
       #(state, Effects(list.flatten([replaced, seen, [stood]])))
     }
   }
+}
+
+/// The prop of the decor `decor_id` of the unit's player is taken down (`props_removed`); one
+/// the map does not hold changes nothing.
+fn prop_removed(
+  state state: State,
+  unit unit: UnitAddress,
+  decor_id decor_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let #(state, effects) =
+    props_removed(state:, now_ms:, gone: prop_of(unit, decor_id))
+  #(state, Effects(effects))
 }
 
 /// Whether a standing prop is the one of the decor `decor_id` of the unit `owner`.
