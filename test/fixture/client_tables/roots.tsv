@@ -3408,6 +3408,19 @@ WorldZone	4128	the zone of event 549	content_load_test (the content load checks 
 WorldZone	4100	the zone of event 551	content_load_test (the content load checks every event record)
 WorldZone	4116	the zone of event 553	content_load_test (the content load checks every event record)
 WorldZone	4062	the zone of event 569	content_load_test (the content load checks every event record)
+Creature2	33049	Darkwitch Gurka, which migration 0115 stands in the Ruins of Kel Voreth	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	37281	Grond's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	37282	Grond's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	40118	Grond's Buck (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39183	Drokk's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39184	Drokk's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39201	Drokk's Tether (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39342	Drokk's Homing Barrage (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	38793	Trogun's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	38794	Trogun's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	44304	Gurka's Deadly Defilement (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	51965	Gurka's Arcane Bolt (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	51563	a state row behind a Veteran target gate (Spell4Effects 121550)	creature_attack_test
 HousingDecorInfo	27	5,000 credits, no prop	decor_rule_test
 HousingDecorInfo	50	1,500 Renown	decor_rule_test
 HousingDecorInfo	86	a light with a prop	decor_rule_test
@@ -3511,3 +3524,7 @@ WorldLocation2	49090	the row at the place of event 255	records_test (the event's
 WorldLocation2	44823	the row at the place of event 256	records_test (the event's place lies in its zone)
 WorldLocation2	18766	the row at the place of event 401	records_test (the event's place lies in its zone)
 WorldLocation2	48946	the row at the place of event 701	records_test (the event's place lies in its zone)
+Prerequisite	26482	a Normal world beside another nested gate: the target gate of Spell4Effects 75446	creature_attack_test
+Prerequisite	26483	a Veteran world beside another nested gate: the target gate of Spell4Effects 158937	creature_attack_test
+Prerequisite	29501	a Normal world and no player: the target gate of Spell4Effects 75203	creature_attack_test
+Prerequisite	29502	a Veteran world and no player: the target gate of Spell4Effects 178565	creature_attack_test

@@ -64,6 +64,7 @@ const table_schemas = [
   #("service_writer", "character"),
   #("support_report", "character"),
   #("arrival_objective", "content"),
+  #("boss_ability", "content"),
   #("class_resource", "content"),
   #("class_resource_name", "content"),
   #("click_objective", "content"),

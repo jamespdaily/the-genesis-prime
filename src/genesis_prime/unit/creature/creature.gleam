@@ -2556,6 +2556,8 @@ fn fighter_of(state state: State) -> Fighter {
     guard_casts: creature_guard.live_casts(state: state.guard),
     hit_radius: state.body.combat.hit_radius,
     specials: state.body.combat.specials,
+    health: creature_life.health(life: state.life),
+    max_health: state.body.max_health,
     turn_held: turn_held(state:),
     fights: state.body.combat.fights,
     patrols: option.is_some(state.settings.route),

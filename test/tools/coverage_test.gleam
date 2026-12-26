@@ -1543,6 +1543,7 @@ pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as
         ),
       ],
       retail_rows: [],
+      boss_rows: [],
       spawn_rows: [row(1, 18_917), row(2, 27_669)],
       kills: set.new(),
       clicks: set.new(),
@@ -1942,6 +1943,7 @@ pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the
       special_rows: [],
       auto_attack_rows: [],
       retail_rows: [],
+      boss_rows: [],
       spawn_rows: [
         row(1, 51_597),
         row(2, 24_066),
@@ -1990,6 +1992,7 @@ pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the
       special_rows: [],
       auto_attack_rows: [],
       retail_rows: [],
+      boss_rows: [],
       spawn_rows: [row(1, 24_051)],
       kills: set.new(),
       clicks: set.new(),

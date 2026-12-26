@@ -71,8 +71,8 @@
 //// spell's phases, each with the strike its damage rows name or none:
 ////
 //// ```
-//// the attack tick, the target in reach of the attack `chosen` (the first ready special that
-//// reaches it, else the attack), no round open:
+//// the attack tick, the target in reach of the attack `chosen` (the first due special whose
+//// health window holds the creature's health, else the attack), no round open:
 ////                                                         a creature that can move turns to face the target:
 ////                                                         ─0x638 (a kind 14 turn in place)─────────────────▶
 ////                                                         round = Charging(CastEnds generation, go 0, no entries);
@@ -241,11 +241,12 @@
 ////   finds the attack refused, leave the turn where it was, and a new fight opens with the first.
 ////   Each waits the kind's attack interval. The turn's attack is the one a tick closes in on and
 ////   strikes with; the leash keeps the first's reach (`chosen`, `ticked`).
-//// - **A special** is chosen at the attack tick: the first of `Fighter.specials` that is not refused by
-////   the states the creature holds, whose cooldown is over and whose reach covers the target, else the
-////   next auto-attack; none while the creature holds a state (`chosen`). The cooldown starts at the cast's start
-////   (`ready_at`, a server choice) and is cleared by a new fight (`start_fight`), so a fight opens with
-////   its specials ready. A special's gos are armed from the cast's start, each for `max(0, due - now)`
+//// - **A special** is chosen at the attack tick: the first of `Fighter.specials` that is due and whose
+////   health window holds the creature's health, whatever the target's distance, else the next
+////   auto-attack; none while the creature holds a state (`chosen`). The cooldown starts at the cast's start
+////   (`ready_at`, a server choice). A new fight (`start_fight`) makes each special due its `first_ms`
+////   after it: 0 for an ordinary creature, so its fight opens with its specials ready, and a boss's
+////   own time (genesis_prime/shared/creature/boss_ability). A special's gos are armed from the cast's start, each for `max(0, due - now)`
 ////   (`due_in`), so a timer handled late does not push the gos after it.
 //// - **A creature that can move keeps facing its target** (`State.turn`, `wanted`, `faced`): the client
 ////   never turns a creature by itself (`creature.facing`), so the creature sends kind 18 naming its
@@ -512,6 +513,8 @@ import gleam/set.{type Set}
 /// - `specials`: the spells it casts besides its auto-attacks, in the order its kind lists them
 ///   (`creature_combat.Combat.specials`). A creature that holds any state casts none of them
 ///   (`holds_a_state`), which covers every state a special's caster conditions name.
+/// - `health` and `max_health`: its health as this message finds it and its maximum, which a
+///   special's health window is read against (`chosen`).
 /// - `turn_held`: it holds a Stun, Knockdown or Knockback, or is opened: it stands facing as
 ///   it did and does not turn to its target until that ends (a server's choice, a guess: the
 ///   client holds no rule for turning under a state; a Root and the other run-stopping states
@@ -541,6 +544,8 @@ pub type Fighter {
     guard_casts: List(Int),
     hit_radius: Float,
     specials: List(Special),
+    health: Int,
+    max_health: Int,
     turn_held: Bool,
     fights: Bool,
     patrols: Bool,
@@ -689,7 +694,7 @@ pub type Sighting {
 /// ring (from `Approached` and `Withdrew`), the newest place of each player it
 /// heard of, the number of its next cast, the next timer generation, a throw it is in,
 /// and when each special may be cast again (`ready_at`: a Spell4 id to the monotonic time;
-/// absent means ready; emptied by `start_fight`, so every fight opens with its specials ready),
+/// absent means ready; `start_fight` sets each special's to its first time),
 /// and how many auto-attacks it has struck with this fight (`autos_struck`: the next auto-attack
 /// is `attack` and `alternates` at that count's remainder; zero from `start_fight`, so every
 /// fight opens with the lead), `turn`, what its viewers' clients hold its rotation to
@@ -1911,7 +1916,10 @@ fn start_fight(
       let state =
         State(
           ..state,
-          ready_at: dict.new(),
+          ready_at: list.map(fighter.specials, fn(special) {
+              #(special.attack.spell4_id.value, now_ms + special.first_ms)
+            })
+            |> dict.from_list,
           autos_struck: 0,
           status: Fighting(
             threat: dict.from_list(entries),
@@ -2401,7 +2409,8 @@ fn strikes(
   let assert Fighting(..) as fighting = state.status
     as "a creature strikes only while Fighting"
   let spell4_id = attack.spell4_id
-  // An attack with no cast time has no telegraph: the importer writes no telegraphed instant.
+  // The strike is of the target alone, also for the spells with no cast time that draw a
+  // telegraph (Spell4 37281), whose entries this start does not tell.
   let start =
     Start(
       aim: area.pose_of(place: here),
@@ -3308,7 +3317,8 @@ fn special_named(
 }
 
 /// The attack the creature goes for at `now_ms`: the first of `fighter.specials` whose `ready_at`
-/// has passed (absent is ready); else the next auto-attack (`next_auto`). It is the next
+/// has passed (absent is ready) and whose health window holds the creature's health
+/// (`in_window`); else the next auto-attack (`next_auto`). It is the next
 /// auto-attack whenever the creature `holds_a_state` (a charge starts only while none is held).
 /// The target's distance does not choose: a ready special whose reach the target is beyond is
 /// gone for, so `ticked` and `chase` close to the special's reach even where the attack already
@@ -3324,15 +3334,24 @@ fn chosen(
   )
   let ready =
     list.find(fighter.specials, fn(special) {
-      case dict.get(state.ready_at, special.attack.spell4_id.value) {
+      let due = case dict.get(state.ready_at, special.attack.spell4_id.value) {
         Ok(ready_at) -> now_ms >= ready_at
         Error(Nil) -> True
       }
+      due && in_window(fighter:, special:)
     })
   case ready {
     Ok(special) -> special.attack
     Error(Nil) -> next_auto(state:, fighter:)
   }
+}
+
+/// Whether the creature's health, in percent of its maximum, is above the special's
+/// `health_above` and at most its `health_at_most`. Health above the maximum counts as full.
+fn in_window(fighter fighter: Fighter, special special: Special) -> Bool {
+  let percent_of_maximum = int.min(fighter.health, fighter.max_health) * 100
+  percent_of_maximum > special.health_above * fighter.max_health
+  && percent_of_maximum <= special.health_at_most * fighter.max_health
 }
 
 /// The auto-attack whose turn it is: `fighter.attack` and `fighter.alternates` in order, at

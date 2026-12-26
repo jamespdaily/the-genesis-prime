@@ -221,6 +221,7 @@ pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> 
   })
   let assert Ok(kinds) =
     creature_kind.select(
+      boss_rows: [],
       rows: [
         creature_kind.Row(
           creature_id: 0,

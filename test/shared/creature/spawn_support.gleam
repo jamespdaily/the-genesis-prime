@@ -664,7 +664,7 @@ pub fn kinds_with_specials(
         Kind(
           ..kinds.default,
           specials: list.map(spell4_ids, fn(spell4_id) {
-            creature_special.Ref(spell4_id:, cooldown_ms: 10_000)
+            creature_special.ordinary(spell4_id:, cooldown_ms: 10_000)
           }),
         ),
       ),
@@ -1291,6 +1291,9 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
       run_stopped_by: 0,
     ),
     cooldown_ms: 10_000,
+    first_ms: 0,
+    health_above: 0,
+    health_at_most: 100,
   )
 }
 
@@ -1403,6 +1406,9 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
       run_stopped_by: 0,
     ),
     cooldown_ms: 10_000,
+    first_ms: 0,
+    health_above: 0,
+    health_at_most: 100,
   )
 }
 
@@ -1434,3 +1440,13 @@ pub fn left_out_in_all(
   |> list.filter(fn(entry) { entry.0 == reason })
   |> list.fold(0, fn(total, entry) { total + entry.1 })
 }
+
+/// The default creature_kind row as migration 0010 leaves it.
+pub const default_kind_row =
+  creature_kind.Row(
+    creature_id: 0,
+    respawn_ms: 60_000,
+    attack_spell4_id: 5649,
+    attack_interval_ms: 1500,
+    guard: option.None,
+  )
