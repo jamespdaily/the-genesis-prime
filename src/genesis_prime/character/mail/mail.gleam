@@ -1666,9 +1666,9 @@ pub fn entry_of(
   stored stored: store.StoredMail,
   own_realm own_realm: Int,
 ) -> MailEntry {
-  let #(subject_text_id, body_text_id) = case stored.payment {
-    True -> #(payment_subject_text_id, payment_body_text_id)
-    False -> #(0, 0)
+  let #(subject_text_id, body_text_id) = case stored.kind {
+    store.Payment -> #(payment_subject_text_id, payment_body_text_id)
+    store.Written | store.Exchange(..) -> #(0, 0)
   }
   let flag = fn(set, bit) {
     case set {

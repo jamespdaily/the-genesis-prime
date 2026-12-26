@@ -3212,3 +3212,25 @@ Item2	18669	additive 96, Cooking tier 2	grid_craft_test, character_grid_craft_ru
 TradeskillSchematic2	1277	a tradeskill 17 grid base, tier 1, whose variants 1278 and 1280 overlap	grid_craft_test
 TradeskillSchematic2	1278	its variant at (-5.0,2.5), radius 1.0, record 1992 of the client's file	grid_craft_test
 TradeskillSchematic2	1280	its variant at (-5.5,3.5), radius 1.0, record 1964 of the client's file	grid_craft_test
+Item2	3908	a commodity that stacks to 250	commodity_table_test
+Item2	4685	a commodity that stacks to 100 and holds one charge	commodity_rule_test
+Item2	23309	a commodity that does not stack	commodity_table_test
+Item2	50536	a commodity of five charges	commodity_rule_test
+Item2	78089	a commodity the supply satchel holds	commodity_rule_test
+Item2	11539	bound on pickup, so no commodity	commodity_table_test
+Item2	1175	its joined flags lack 0x8000, so no commodity	commodity_table_test
+Item2	6964	a proxy whose type, category and family would make a commodity	commodity_table_test
+Creature2	25209	Commodities Broker Rastius	commodity_rule_test
+Creature2	45060	the commodity broker of world 51	commodity_rule_test
+Creature2	35104	a commodity broker	commodity_table_test
+Creature2	35219	a commodity broker	commodity_table_test
+Creature2	35220	a commodity broker	commodity_table_test
+Creature2	45062	a commodity broker	commodity_table_test
+Creature2	45338	a commodity broker	commodity_table_test
+Creature2	58576	a commodity broker	commodity_table_test
+Creature2	58577	a commodity broker	commodity_table_test
+Creature2	58578	a commodity broker	commodity_table_test
+Creature2	59285	a commodity broker	commodity_table_test
+Creature2	59287	a commodity broker	commodity_table_test
+Creature2	59451	a commodity broker	commodity_table_test
+Creature2	71193	a commodity broker	commodity_table_test

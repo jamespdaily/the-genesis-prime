@@ -1318,6 +1318,11 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
       }
     // A mail is no chat: the character's rule reads it (`mail_waiting`) before this runs.
     chat_tell.MailWaiting -> #(chat, [])
+    // Nor are the market's: the character's rule reads them (`market_told`).
+    chat_tell.OrderPartlyFilled(..) | chat_tell.OrderFilledWhole(..) -> #(
+      chat,
+      [],
+    )
   }
 }
 

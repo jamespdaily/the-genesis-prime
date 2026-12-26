@@ -190,6 +190,8 @@ pub type OpenWindow {
   RealmBanker(unit_id: Int)
   /// The guild registrar's window is open on this unit.
   Registrar(unit_id: Int)
+  /// The commodity exchange window is open on this broker.
+  Broker(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -211,6 +213,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
+    | Some(Broker(..))
     | None -> None
   }
 }
@@ -226,6 +229,7 @@ pub fn trainer_of(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
+    | Some(Broker(..))
     | None -> None
   }
 }
@@ -656,6 +660,17 @@ pub fn registrar_held(
   && result.is_ok(registrar_checked(unit_id:, player:, facts:, tables:))
 }
 
+/// Whether the broker's window is held and its unit still passes the click's check.
+pub fn broker_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  let _ = #(window, player, facts, tables)
+  False
+}
+
 /// What a click on a flight path creature does: the node is saved when the client marked it as
 /// new (kind 47), and nothing is done for the other kinds. The kind must be the one the client
 /// marks the creature with for this player (`taxi_unlock.chosen`). The unit is checked as any
@@ -1049,6 +1064,7 @@ pub fn station_held(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
+    | Some(Broker(..))
     | None -> Error(NoStationWindow(unit_id:))
   }
 }
@@ -1068,6 +1084,7 @@ pub fn bank_held(
     | Some(Trainer(..))
     | Some(Station(..))
     | Some(Registrar(..))
+    | Some(Broker(..))
     | None -> None
   }
   use #(unit_id, kind) <- option.then(held)

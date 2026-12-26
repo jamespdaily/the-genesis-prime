@@ -157,11 +157,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.Scanbot(request:)))
     client_request.OwnAuctionsRequest(message: request) ->
       ByLink(link.Dropped(dropped.OwnAuctions(request:)))
-    client_request.OwnCommodityOrdersRequest(message: request) ->
-      ByLink(link.Dropped(dropped.OwnCommodityOrders(request:)))
     client_request.CreddExchangeRequest(message: request) ->
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
+    client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->

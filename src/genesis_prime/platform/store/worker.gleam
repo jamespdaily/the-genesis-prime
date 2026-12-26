@@ -111,6 +111,7 @@ import genesis_prime/platform/migration.{
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
+import genesis_prime/platform/store/market_requests
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest, type Answer,
@@ -656,6 +657,8 @@ fn run_request(request: Request, pool: Pool) -> Answer {
       |> result.map(store.ForResidence)
     store.Guilds(request:) ->
       guild_requests.run(pool, request) |> result.map(store.ForGuilds)
+    store.Market(request:) ->
+      market_requests.run(pool, request) |> result.map(store.ForMarket)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -1950,7 +1953,10 @@ fn settled_mail(
         gift_credits:,
         cod_credits:,
         returnable:,
-        payment:,
+        kind: case payment {
+          True -> store.Payment
+          False -> store.Written
+        },
         expires_in_ms: moment(expires_in_ms),
         items: result.unwrap(dict.get(attached, mail_id), []),
       )

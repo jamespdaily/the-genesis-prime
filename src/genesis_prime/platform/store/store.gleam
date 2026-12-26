@@ -10,6 +10,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
+import genesis_prime/platform/market/order_book
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -683,6 +684,118 @@ pub type Request {
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
   Guilds(request: GuildsRequest)
+  Market(request: MarketRequest)
+}
+
+/// A commodity order as the store holds it.
+pub type MarketOrder {
+  MarketOrder(
+    order_id: Int,
+    item2_id: Item2Id,
+    side: order_book.Side,
+    count_left: Int,
+    price_per_unit: Int,
+    listed_at_unix_ms: Int,
+    expires_at_unix_ms: Int,
+  )
+}
+
+/// What the commodity exchange asks the store. Each write is one transaction on the asking
+/// character's row lock (genesis_prime/platform/store/market_requests).
+pub type MarketRequest {
+  /// A new order or an at-once trade. The purse goes down from exactly `credits_held` by what
+  /// the order costs and `tax`, the stacks `taken` and the satchel's `satchel` leave the
+  /// character, what trades at once is paid by letter, and what waits is stored for
+  /// `lifetime_seconds`. `order_limit` is the most orders of one side the character holds.
+  /// Answered by `ForMarket` with `Posted`, `PostRefused`, `MarketNotHeld` or `MarketRefused`.
+  PostOrder(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    taker: order_book.Taker,
+    credits_held: Int,
+    tax: Int,
+    order_limit: Int,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    limits: order_book.Limits,
+    lifetime_seconds: Int,
+  )
+  /// The character's order cancelled, its goods or credits sent back by letter. Answered by
+  /// `ForMarket` with `Cancelled`, `NoSuchOrder` or `MarketNotHeld`.
+  CancelOrder(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    order_id: Int,
+    item2_id: Item2Id,
+    side: order_book.Side,
+  )
+  /// The character's orders that ran out ended, each by letter, and the rest listed. Answered
+  /// by `ForMarket` with `OrdersSettled` or `MarketNotHeld`.
+  SettleOrders(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+  )
+  /// The counts and prices of one commodity's orders. Answered by `ForMarket` with
+  /// `PricesRead`.
+  ReadPrices(item2_id: Item2Id)
+}
+
+/// Why a post trades and stores nothing.
+pub type PostRefusal {
+  NoOrderToFill
+  OnlyPartToFill
+  OrderLimitReached
+  /// The purse holds less than the trade and its tax cost.
+  NotEnoughCredits
+}
+
+/// A waiting order a post traded with, as it stands after: its count is 0 when the post took it
+/// whole. `filled` is how many items traded.
+pub type OrderFill {
+  OrderFill(
+    order: MarketOrder,
+    filled: Int,
+    owner: CharacterId,
+    owner_name: String,
+  )
+}
+
+/// The counts and the average prices of the best 1, 10 and 50 units of one side of a
+/// commodity.
+pub type MarketSide {
+  MarketSide(orders: Int, prices: #(Int, Int, Int))
+}
+
+/// What the store answers a `MarketRequest`.
+pub type MarketAnswer {
+  /// The post stood: the purse after it, the order that waits (`None` when all traded) and the
+  /// waiting orders it traded with. `next_expiry_in_ms` is how long until the character's next
+  /// order runs out, `None` when none will.
+  Posted(
+    credits: Int,
+    order: Option(MarketOrder),
+    fills: List(OrderFill),
+    next_expiry_in_ms: Option(Int),
+  )
+  PostRefused(refusal: PostRefusal)
+  /// The order is cancelled and its letter made.
+  Cancelled(order: MarketOrder, next_expiry_in_ms: Option(Int))
+  /// The cancel named no order of the character: its own orders.
+  NoSuchOrder(orders: List(MarketOrder), next_expiry_in_ms: Option(Int))
+  /// `expired` ran out and were ended by letter; `orders` are the rest.
+  OrdersSettled(
+    expired: List(MarketOrder),
+    orders: List(MarketOrder),
+    next_expiry_in_ms: Option(Int),
+  )
+  PricesRead(buys: MarketSide, sells: MarketSide)
+  /// A later login holds the character, or the purse, a stack or the satchel is not as held.
+  MarketNotHeld
+  /// A check or a key refused a row, so nothing was stored.
+  MarketRefused(constraint: String)
 }
 
 /// What the guilds service and a founder's connection ask the store.
@@ -1175,8 +1288,16 @@ pub type ChatMember {
   )
 }
 
+/// What a mail row is: one a character wrote, the price of a cash on delivery, or a letter of
+/// the commodity exchange.
+pub type MailKind {
+  Written
+  Payment
+  Exchange(letter: order_book.LetterKind)
+}
+
 /// A mail row as the recipient's inbox lists it, with its items in the order of their positions.
-/// `cod_credits` is what it asks for its goods, 0 once its sender is gone. `payment` is the mail
+/// `cod_credits` is what it asks for its goods, 0 once its sender is gone. `kind` `Payment` is the mail
 /// that brings a cash on delivery to its seller, which has no texts of its own.
 /// `expires_in_ms` is how long the database's clock gives it, `None` for one that never runs out.
 pub type StoredMail {
@@ -1189,7 +1310,7 @@ pub type StoredMail {
     gift_credits: Int,
     cod_credits: Int,
     returnable: Bool,
-    payment: Bool,
+    kind: MailKind,
     expires_in_ms: Option(Int),
     items: List(MailedItem),
   )
@@ -2203,6 +2324,7 @@ pub type Answer {
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
   ForGuilds(answer: GuildsAnswer)
+  ForMarket(answer: MarketAnswer)
 }
 
 /// What the store answers a `MailRequest`.

@@ -457,6 +457,8 @@ pub type Timer {
   LootHolderTimer
   /// The next moment a mail of the player is due or one to or from them runs out.
   MailTimer
+  /// The next moment one of the player's commodity orders runs out.
+  MarketTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
   /// The invite numbered `invite` has waited out its time

@@ -87,6 +87,7 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/who_list
@@ -192,6 +193,7 @@ fn outside_the_world(
         | option.Some(character_ask.OpeningMail(..))
         | option.Some(character_ask.TakingMail(..))
         | option.Some(character_ask.DeletingMail(..))
+        | option.Some(character_ask.Marketing(..))
         | option.Some(character_ask.SavingReport)
         | option.Some(character_ask.FindingReportedPlayer(..))
         | option.Some(character_ask.SavingPlayerReport(..))
@@ -387,6 +389,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.ChallengeTimer)
     character_rule.OfMail ->
       character_message.Timer(timer: character_message.MailTimer)
+    character_rule.OfMarket ->
+      character_message.Timer(timer: character_message.MarketTimer)
   })
 }
 
@@ -412,6 +416,10 @@ fn stay_timers_started(
     list.map(
       mail.timer_started(state: character.mail),
       connection_effects.MovesDeadlineTimer(character_rule.OfMail, _),
+    ),
+    list.map(
+      commodity.timer_started(state: character.market, now_ms: now.monotonic_ms),
+      connection_effects.MovesDeadlineTimer(character_rule.OfMarket, _),
     ),
     list.map(
       deadline_timer.moved(
@@ -1101,6 +1109,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
     | step.Answer(FromStore(store.ForMail(..)))
+    | step.Answer(FromStore(store.ForMarket(..)))
     | step.Answer(FromStore(store.ForSupport(..)))
     | step.Answer(FromStore(store.ForKeySets(..)))
     | step.Answer(FromStore(store.ForChat(..)))
@@ -1179,6 +1188,7 @@ fn entry_not_answered(
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
+    | character_ask.MarketUnanswered(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"

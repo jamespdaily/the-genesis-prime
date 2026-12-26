@@ -165,6 +165,7 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
@@ -237,6 +238,7 @@ import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
@@ -404,6 +406,8 @@ pub type Deadline {
   OfLoot
   /// The next moment the mail changes by itself.
   OfMail
+  /// The next moment one of the player's commodity orders runs out.
+  OfMarket
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -1081,6 +1085,9 @@ fn taken(
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
+    character_message.Told(tell: chat_tell.OrderPartlyFilled(..) as tell)
+    | character_message.Told(tell: chat_tell.OrderFilledWhole(..) as tell) ->
+      market_done(state:, effects: commodity.told(tell:))
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
@@ -1661,6 +1668,8 @@ fn answered(
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
           mail_told(state:, effects: mail.unlisted(text:))
+        character_ask.MarketUnanswered(asking:, intent:, text:) ->
+          market_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -1904,6 +1913,8 @@ fn read_store(
       mail_opened(state:, seq:, answer:)
     character_ask.ReadMailDeleted(mail_ids:, seq:, answer:) ->
       mail_deleted(state:, mail_ids:, seq:, answer:)
+    character_ask.ReadMarket(asking:, intent:, answer:) ->
+      market_answered(state:, rules:, now:, asking:, intent:, answer:)
     character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
       swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
     character_ask.ReadReportSaved(answer:) ->
@@ -2444,6 +2455,240 @@ fn mail_settled(
   #(state, list.append(outs, chats))
 }
 
+// ---- the commodity exchange ----
+
+/// What the commodity rule reads of the player now: the broker's window is held only for a
+/// request that came with the unit's facts.
+fn market_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: Option(unit_facts.Facts),
+) -> commodity.Player {
+  commodity.Player(
+    character_id: state.character_id,
+    account_id: rules.account_id,
+    session_epoch: state.saves.session_epoch,
+    credits: currency.credits(currencies: state.currencies),
+    items: state.items,
+    materials: state.materials,
+    offered: trade.offered(trade: state.trade, items: state.items),
+    allowed: allowances_of(state:, rules:),
+    order_limit: reward_property.commodity_order_limit(
+      tables: rules.tables,
+      system: reward_property.hybrid_system,
+      tier: reward_property.signature_tier,
+    ),
+    broker: case facts {
+      None -> False
+      Some(facts) ->
+        interaction.broker_held(
+          window: state.window,
+          player: standing_of(state:, place: facts.place),
+          facts:,
+          tables: rules.tables,
+        )
+    },
+  )
+}
+
+/// The client's commodity request: a refusal is answered at once, any other asks the store, and
+/// the intent stays unsettled until the answer.
+fn market_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: MarketAsked,
+) -> #(State, List(Out)) {
+  let player = market_player(state:, rules:, facts: Some(facts))
+  case commodity.asked(asked:, player:, tables: rules.tables) {
+    commodity.Settled(effects:) -> {
+      let #(logs, frames, carried, _) = market_parts(effects:)
+      let #(state, outs) =
+        intent_settled(
+          state:,
+          seq:,
+          before: logs,
+          frames:,
+          told: quiet,
+          copied: [],
+        )
+      #(state, list.append(outs, carried))
+    }
+    commodity.Ask(request:, asking:) ->
+      asks_store(
+        state:,
+        request: store.Market(request:),
+        kind: character_ask.Marketing(asking:, intent: Some(#(seq, facts))),
+      )
+  }
+}
+
+/// The expiry timer: the orders that ran out are settled.
+fn market_due(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  let player = market_player(state:, rules:, facts: None)
+  let state = State(..state, market: commodity.fired(state.market))
+  case commodity.due(player:, tables: rules.tables) {
+    commodity.Settled(effects:) -> market_done(state:, effects:)
+    commodity.Ask(request:, asking:) ->
+      asks_store(
+        state:,
+        request: store.Market(request:),
+        kind: character_ask.Marketing(asking:, intent: None),
+      )
+  }
+}
+
+/// The store's answer to a commodity ask (`commodity.answered`): what it leaves of the items,
+/// the satchel and the credits is taken as any item change is, and the letters made for the
+/// player have its mail listed again.
+fn market_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  asking asking: commodity.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  answer answer: store.MarketAnswer,
+) -> #(State, List(Out)) {
+  let held =
+    commodity.Held(
+      items: state.items,
+      materials: state.materials,
+      credits: currency.credits(currencies: state.currencies),
+    )
+  case
+    commodity.answered(
+      asking:,
+      state: state.market,
+      held:,
+      tables: rules.tables,
+      now_ms: now.monotonic_ms,
+      answer:,
+    )
+  {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "a commodity ask was answered with none it asks for",
+      ),
+    ])
+    Ok(left) -> {
+      let #(logs, frames, carried, lists_mail) =
+        market_parts(effects: left.effects)
+      let state =
+        State(..state, market: left.state, materials: left.held.materials)
+      let #(state, outs) = case intent {
+        Some(#(seq, facts)) if left.held != held -> {
+          let held_before = state.items
+          items_left(
+            state:,
+            rules:,
+            now:,
+            facts:,
+            seq: Some(seq),
+            left: ItemsLeft(
+              logs:,
+              frames:,
+              items: left.held.items,
+              currencies: currency.with_amount(
+                currencies: state.currencies,
+                currency_type_id: currency.credits_type,
+                total: left.held.credits,
+              ),
+              buyback: state.buyback,
+              spend_answered: None,
+              timer: fn(after) {
+                items_timer(before: held_before, after:, now:)
+              },
+            ),
+          )
+        }
+        Some(#(seq, _)) ->
+          intent_settled(
+            state:,
+            seq:,
+            before: logs,
+            frames:,
+            told: quiet,
+            copied: [],
+          )
+        None -> {
+          let #(state, written) = writing(state:, frames:)
+          #(state, list.append(logs, written))
+        }
+      }
+      let #(state, listed) = case lists_mail {
+        True -> mail_waiting(state:, rules:)
+        False -> #(state, [])
+      }
+      #(state, list.flatten([outs, carried, listed]))
+    }
+  }
+}
+
+/// A read or a settlement that got no answer: the intent is settled with nothing.
+fn market_unanswered(
+  state state: State,
+  now now: Now,
+  asking asking: commodity.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(market, effects) =
+    commodity.unanswered(
+      asking:,
+      state: state.market,
+      text:,
+      now_ms: now.monotonic_ms,
+    )
+  let state = State(..state, market:)
+  case intent {
+    None -> market_done(state:, effects:)
+    Some(#(seq, _)) -> {
+      let #(logs, frames, carried, _) = market_parts(effects:)
+      let #(state, outs) =
+        intent_settled(
+          state:,
+          seq:,
+          before: logs,
+          frames:,
+          told: quiet,
+          copied: [],
+        )
+      #(state, list.append(outs, carried))
+    }
+  }
+}
+
+/// The commodity rule's effects with no intent to settle.
+fn market_done(
+  state state: State,
+  effects effects: List(commodity.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, carried, _) = market_parts(effects:)
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.flatten([logs, written, carried]))
+}
+
+/// The log lines, the frames and what the connection carries out of the commodity rule's
+/// effects, and whether the player's mail is to be listed again.
+fn market_parts(
+  effects effects: List(commodity.Effect),
+) -> #(List(Out), List(Frame), List(Out), Bool) {
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        commodity.Log(level:, text:) -> AsLine(level:, text:)
+        commodity.Send(frame:) -> AsFrame(frame:)
+        commodity.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
+        commodity.Timer(move:) ->
+          AsCarried(carried: MovesDeadline(timer: OfMarket, move:))
+        commodity.ListMail -> AsNothing
+      }
+    })
+  #(logs, frames, carried, list.contains(effects, commodity.ListMail))
+}
+
 /// The log lines, the frames and the chat effects of the mail rule's effects, each in order.
 fn mail_parts(
   effects effects: List(mail.Effect),
@@ -2948,6 +3193,7 @@ fn read_map(
     | character_ask.OpeningMail(..)
     | character_ask.TakingMail(..)
     | character_ask.DeletingMail(..)
+    | character_ask.Marketing(..)
     | character_ask.SavingReport
     | character_ask.FindingReportedPlayer(..)
     | character_ask.SavingPlayerReport(..)
@@ -3234,7 +3480,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.MarketUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3269,7 +3516,8 @@ fn ended_without_a_save(
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.MarketUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3943,6 +4191,8 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     | chat_tell.GuildLine(..)
     | chat_tell.Heard(..)
     | chat_tell.MailWaiting
+    | chat_tell.OrderPartlyFilled(..)
+    | chat_tell.OrderFilledWhole(..)
     | chat_tell.NotHeard(..) -> []
   }
 }
@@ -4099,6 +4349,8 @@ fn forwarded(
       )
     intent_character.Trade(asked:) ->
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.Market(asked:) ->
+      market_asked(state:, rules:, seq:, facts:, asked:)
   }
 }
 
@@ -10958,6 +11210,7 @@ fn timer_fired(
 ) -> #(State, List(Out)) {
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
+    character_message.MarketTimer -> market_due(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])

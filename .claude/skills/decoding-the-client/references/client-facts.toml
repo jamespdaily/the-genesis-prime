@@ -24087,23 +24087,25 @@ grade = "fairly sure"
 gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked (decompiled.py check needs env.sh)."
 
 ["0x140099bb0.fields"]
-statement = "The meaning of the commodity order record's words, by the Lua CommodityOrder methods that read them: 0 the order id (u64; 0 means not posted); 8 the item id; 0xc the count; 0x10 the price per unit (u64); 0x18 the tax (u64; GetTax returns it only for a buy order); 0x20 the buy flag (IsBuy); 0x24 the force-immediate flag (IsForceImmediate); 0x28 the list time (u64); 0x30 the expiration time (u64). The wire order of the message body is the same."
-proof = "The Lua object holds the record 8 bytes in. GetCount 0x1406a0ad0: 0x1406a0af8 lea rdx, [rcx + 0x8]; 0x1406a0b01 movd xmm0, dword ptr [rdx + 0xc]. GetPricePerUnit 0x1406a0b50: 0x1406a0b84 lea rbx, [rax + 0x8]; 0x1406a0b91 mov rbx, qword ptr [rbx + 0x10]. IsBuy 0x1406a0c50: 0x1406a0c78 lea r8, [rcx + 0x8]; 0x1406a0c8c cmp dword ptr [r8 + 0x20], edx. IsForceImmediate 0x1406a0cd0: 0x1406a0d0c cmp dword ptr [r8 + 0x24], edx. GetListTime 0x1406a0d50: 0x1406a0d7f mov rdx, qword ptr [rdx + 0x30]. GetExpirationTime 0x1406a0dc0: 0x1406a0def mov rdx, qword ptr [rdx + 0x38]. GetTax 0x1406a0e30: 0x1406a0e5f cmp dword ptr [rcx + 0x28], 0x0; 0x1406a0e95 mov rcx, qword ptr [rcx + 0x20]. Method names: the Lua pair table ending at CommodityOrder Cancel 0x140c5d468."
-grade = "fairly sure"
-gap = "Word 0 as the order id rests on GetListTime and GetExpirationTime testing it for 0 and on CommodityOrder:Cancel refusing an id of 0; GetItem 0x1406a0a50 was not traced to word 8. The units of the list and expiration times are not read."
+statement = "The meaning of the commodity order record's words, by the Lua CommodityOrder methods that read and write them: 0 the order id (u64; 0 means not posted); 8 the item id; 0xc the count left; 0x10 the price per unit (u64); 0x18 a second price per unit (u64), which the client always sets equal to the first and from which it works out the tax of a buy order it has not posted; 0x20 the buy flag (IsBuy); 0x24 the force-immediate flag (IsForceImmediate); 0x28 the list time and 0x30 the expiration time (u64 each, absolute Windows FILETIMEs). The wire order of the message body is the same."
+proof = "The Lua object holds the record 8 bytes in. GetCount 0x1406a0ad0: 0x1406a0af8 lea rdx, [rcx + 0x8]; 0x1406a0b01 movd xmm0, dword ptr [rdx + 0xc]. GetPricePerUnit 0x1406a0b50: 0x1406a0b84 lea rbx, [rax + 0x8]; 0x1406a0b91 mov rbx, qword ptr [rbx + 0x10]. The second price: SetPrices 0x1406a1095 mov qword ptr [rdi + 0x18], rcx; 0x1406a109c mov qword ptr [rdi + 0x20], rax (record 0x1406a0fe0); GetTax 0x1406a0e95 mov rcx, qword ptr [rcx + 0x20] (record 0x1406a0e30). IsBuy 0x1406a0c50: 0x1406a0c78 lea r8, [rcx + 0x8]; 0x1406a0c8c cmp dword ptr [r8 + 0x20], edx. IsForceImmediate 0x1406a0cd0: 0x1406a0d0c cmp dword ptr [r8 + 0x24], edx. GetListTime 0x1406a0d50: 0x1406a0d78 cmp qword ptr [rdx + 0x8], 0x0; 0x1406a0d7f mov rdx, qword ptr [rdx + 0x30]. GetExpirationTime 0x1406a0dc0: 0x1406a0def mov rdx, qword ptr [rdx + 0x38]. The item id: 0x1406a09f0 mov dword ptr [rsp + 0x28], eax (record 0x1406a0940). The unit of the times: record 0x140184980."
+grade = "sure"
+
 
 ["0x140099940"]
 name = "WriteCommodityOrder"
-statement = "Writes one commodity order, the mirror of the reader 0x140099bb0: u64 order id, 18-bit item id, u32 count, u64 price per unit, u64 tax, 1 bit buy flag, 1 bit force-immediate flag, u64 list time, u64 expiration time. It is the body writer of message 0x6da."
+statement = "Writes one commodity order, the mirror of the reader 0x140099bb0: u64 order id, 18-bit item id, u32 count, u64 price per unit, u64 the second price per unit (equal to the first), 1 bit buy flag, 1 bit force-immediate flag, u64 list time, u64 expiration time. It is the body writer of message 0x6da."
 proof = "Saved C 0x140099940: WriteBitsSlow 0x40, then 0x12 bits of word 8, 0x20 bits of word 0xc, WriteUint64 words 0x10 and 0x18, FUN_1400a7250 1 bit of word 0x20 and of word 0x24, WriteUint64 words 0x28 and 0x30. The 0x6da registration's writer 0x140099e70 is 0x140099e70 nop; 0x140099e72 jmp 0x140099940. Field meanings: record 0x140099bb0.fields."
 grade = "fairly sure"
-gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh)."
+gap = "Read from the saved C only."
+
 
 ["opcode.0x6da"]
-statement = "Message 0x6da, client to world server: post a commodity buy or sell order (CommoditySellOrderSubmit in the coverage list, though it carries both kinds). Body: one whole commodity order record (order id 0, item id, count, price per unit, tax, buy flag, force-immediate flag, list time, expiration time), written by WriteCommodityOrder. The client sends it only when the order may post: not yet posted, a count from 1 to kMaxCommodityOrder (GameFormula 1081 dataint02, 200) and a price per unit above 0. The answer is message 0x6db."
-proof = "Registration in 0x14006c290: 0x38-byte record, sizer 0x140099e60 (0x140099e60 add qword ptr [rdx], 0x174, 372 bits), writer 0x140099e70 jmp 0x140099940. Sender 0x1406a0570 copies the order's seven u64 words after the check 0x1406a04f0 and is called by 0x14051a740, which raises MarketplaceCommoditiesSubmitted. The check: record 0x1406a04f0."
+statement = "Message 0x6da, client to world server: post a commodity buy or sell order (CommoditySellOrderSubmit in the coverage list, though it carries both kinds). Body: one whole commodity order record (order id 0, item id, count, price per unit, the same price again, buy flag, force-immediate flag, list time 0, expiration time 0), written by WriteCommodityOrder. The client sends it only when the order may post: not yet posted, a count from 1 to kMaxCommodityOrder (GameFormula 1081 dataint02, 200) and a price per unit above 0. The answer is message 0x6db."
+proof = "Registration in 0x14006c290: 0x38-byte record, sizer 0x140099e60 (0x140099e60 add qword ptr [rdx], 0x174, 372 bits), writer 0x140099e70 jmp 0x140099940. Sender 0x1406a0570 copies the order's seven u64 words after the check 0x1406a04f0 and is called by 0x14051a740, which raises MarketplaceCommoditiesSubmitted. The check: record 0x1406a04f0. The two prices: record 0x1406a0fe0. The times: record 0x1406a0940."
 grade = "fairly sure"
-gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked. Which Lua call or window control reaches 0x14051a740 was not traced. Whether the client fills tax, list time and expiration before posting is not read."
+gap = "The sender is read from the saved C. That 0x14051a740 is what the window's confirm button (MarketplaceCommoditiesSubmit) runs was not traced."
+
 
 ["0x1406a04f0"]
 name = "CanPostCommodityOrder"
@@ -24144,10 +24146,88 @@ proof = "Registration in 0x14006c290: reader FUN_14009aee0, 0x40-byte record (th
 grade = "sure"
 
 ["opcode.0x24a"]
-statement = "Message 0x24a, world server to client, a push: one of the player's commodity orders was partly filled (CommodityAuctionFilledPartial). Body: one commodity order (with its new count), then a u32. The client raises CommodityAuctionFilledPartial(order, u32); the stock UI uses only the order."
-proof = "Registration in 0x14006c290: reader FUN_14009aee0, 0x40-byte record. HandleWorldMessage case 0x1403f0c74 mov eax, dword ptr [rdi + 0x38]; 0x1403f0c77 mov r9, rdi; 0x1403f0c7a lea r8 (format 'di' at 0x1409ec74c); 0x1403f0c81 lea rdx (\"CommodityAuctionFilledPartial\" at 0x140afc6c8); 0x1403f0c88 jmp 0x1403f09b5; 0x1403f09bc mov dword ptr [rsp + 0x20], eax; 0x1403f09c7 call 0x1400ea3e0. Stock UI MarketplaceListings.lua line 76 registers it to OnCommodityAuctionUpdated(oUpdated) (line 623)."
+statement = "Message 0x24a, world server to client, a push: one of the player's commodity orders was partly filled (CommodityAuctionFilledPartial). Body: one commodity order with the count left, then a u32, how many of its items were bought or sold. The stock UI uses only the order."
+proof = "Registration in 0x14006c290: reader FUN_14009aee0, 0x40-byte record. HandleWorldMessage case 0x1403f0c74 mov eax, dword ptr [rdi + 0x38]; 0x1403f0c77 mov r9, rdi; 0x1403f0c7a lea r8 (format 'di' at 0x1409ec74c); 0x1403f0c81 lea rdx (\"CommodityAuctionFilledPartial\" at 0x140afc6c8); 0x1403f0c88 jmp 0x1403f09b5; 0x1403f09bc mov dword ptr [rsp + 0x20], eax; 0x1403f09c7 call 0x1400ea3e0. The number's meaning: UI/LuaDocData/data.xml lines 2134 to 2137 (nFilledCount). Stock UI MarketplaceListings.lua line 76 registers it to OnCommodityAuctionUpdated(oUpdated) (line 623)."
 grade = "fairly sure"
-gap = "The meaning of the trailing u32 is not read: no stock handler takes it (a lead: the filled quantity)."
+gap = "The number's meaning rests on the client's documentation file, not on code: no stock handler takes it."
+
+
+["0x1406197b0"]
+name = "IsCommodityItem"
+statement = "Whether an item may be traded on the commodity exchange. All of these must hold: the joined flags of the item's type, category and family have bit 0x8000 and bit 0x80; Item2.bindFlags has bit 3 (8) clear; Item2.flags has bits 6 and 7 (0xC0) clear; Item2.expirationTimeMinutes is 0. The maximum stack is not asked, so an item that does not stack may be a commodity."
+proof = "Instructions: 0x1406197b0 mov eax, dword ptr [rdx + 0x154]; 0x1406197b6 bt eax, 0xf; 0x1406197ba jnc 0x1406197e4; 0x1406197bc test byte ptr [rdx + 0x150], 0x8; 0x1406197c3 jnz 0x1406197e4; 0x1406197c5 test byte ptr [rdx + 0x14c], 0xc0; 0x1406197cc jnz 0x1406197e4; 0x1406197ce cmp dword ptr [rdx + 0x1a8], 0x0; 0x1406197d5 jnz 0x1406197e4; 0x1406197d7 and eax, 0x80; 0x1406197dc jz 0x1406197e4; 0x1406197de mov eax, 0x1; 0x1406197e4 xor eax, eax. The words are the item info's that 0x1404445d0 fills: +0x154 the joined flags, +0x150 bindFlags, +0x14c Item2.flags, +0x1a8 expirationTimeMinutes. It is slot 1 of the class table at 0x140b6fac0; the Lua method Item:IsCommodity 0x14041cbf0 (name pair at 0x140c58f00) calls that slot."
+grade = "sure"
+
+
+["0x1403e0290"]
+name = "CommodityBuyOrderTax"
+statement = "The tax of a commodity buy order, in credits: the count times the price per unit, made a 32-bit float, times GameFormula 1130 datafloat0 (0.02 as a 32-bit float), cut to a whole number, and at least GameFormula 1130 dataint0 (500). The product count times price is a 64-bit whole number."
+proof = "Instructions: 0x1403e02ac mov ecx, 0x46a; 0x1403e02b7 call 0x140200220 (FindGameFormulaRow); 0x1403e02c1 mov eax, dword ptr [rax + 0x4], 500 without the row (0x1403e02c6 mov eax, 0x1f4); 0x1403e0300 movss xmm1, dword ptr [rax + 0x18]; 0x1403e0342 imul rax, rdi; 0x1403e0346 cvtsi2ss xmm0, rax; 0x1403e034b mulss xmm0, xmm1; 0x1403e034f cvttss2si rax, xmm0; 0x1403e0354 cmp rax, rcx; 0x1403e0357 cmovl rax, rcx. Row 1130: dataint0 500, datafloat0 0x3ca3d70a (`gleam run -m tools/table_rows -- GameFormula 1130`)."
+grade = "sure"
+
+
+["0x1406a0e30"]
+name = "LuaCommodityOrderGetTax"
+statement = "The Lua method CommodityOrder:GetTax. It answers only for an order that is not posted (order id 0): 0 credits for a sell order, and for a buy order the tax CommodityBuyOrderTax (0x1403e0290) gives for the order's count and its second price word. It does not ask whether the order is force-immediate."
+proof = "Instructions: 0x1406a0e58 cmp qword ptr [rcx + 0x8], 0x0; 0x1406a0e5d jnz 0x1406a0ea7 (no value); 0x1406a0e5f cmp dword ptr [rcx + 0x28], 0x0; 0x1406a0e63 jnz 0x1406a0e92; 0x1406a0e92 mov edx, dword ptr [rcx + 0x14]; 0x1406a0e95 mov rcx, qword ptr [rcx + 0x20]; 0x1406a0e99 call 0x1403e0290. The Lua object holds the order record 8 bytes in (0x140099bb0.fields). Name pair at 0x140c5d400."
+grade = "sure"
+
+
+["0x1406a0fe0"]
+name = "LuaCommodityOrderSetPrices"
+statement = "The Lua method CommodityOrder:SetPrices(monPrice). On an order that is not posted, and for an amount of credits of at least 1, it writes the same amount to the order's price per unit and to the second price word after it. So the second word of a posted order equals the price per unit."
+proof = "Instructions: 0x1406a1014 cmp qword ptr [rdi + 0x8], 0x0 (order id); 0x1406a104a cmp dword ptr [rax + 0x8], 0x1 (credits, else 'price must be in credits'); 0x1406a1071 cmp rcx, 0x1 (else 'price must be greater than zero'); 0x1406a1095 mov qword ptr [rdi + 0x18], rcx; 0x1406a1099 mov rax, qword ptr [rax]; 0x1406a109c mov qword ptr [rdi + 0x20], rax. The Lua object holds the order record 8 bytes in. Name pair at 0x140c5d420."
+grade = "sure"
+
+
+["0x1406a0940"]
+name = "NewCommodityOrder"
+statement = "Makes the order CommodityOrder.newBuyOrder and newSellOrder return: order id 0, the item, count 1, both prices 1, the buy flag as asked, not force-immediate, list time 0 and expiration time 0. No setter of the order writes a time, so a posted order's message carries 0 for both times."
+proof = "Instructions: 0x1406a09c3 xor ecx, ecx; 0x1406a09de mov qword ptr [rsp + 0x20], rcx (order id 0); 0x1406a09e3 mov qword ptr [rsp + 0x48], rcx; 0x1406a09e8 mov qword ptr [rsp + 0x50], rcx (the times); 0x1406a09f0 mov dword ptr [rsp + 0x28], eax (the item id); 0x1406a09f4 mov dword ptr [rsp + 0x40], edi (the buy flag); 0x1406a09f8 mov dword ptr [rsp + 0x2c], 0x1; 0x1406a0a00 mov qword ptr [rsp + 0x30], 0x1; 0x1406a0a09 mov qword ptr [rsp + 0x38], 0x1; 0x1406a0a12 call 0x140433640. Its callers are newBuyOrder 0x1406a0a30 and newSellOrder 0x1406a0a40."
+grade = "sure"
+
+
+["0x140184980"]
+name = "LuaTimeSecondsElapsed"
+statement = "The Lua Time object's SecondsElapsed: the client computer's current UTC time as a Windows FILETIME (100 nanosecond units since 1601) minus the object's value, in seconds. So a u64 the client wraps as a Time, such as a commodity order's list time and expiration time, is an absolute FILETIME."
+proof = "Instructions: 0x1401849a6 call qword ptr [0x140959670] (GetSystemTimeAsFileTime); 0x1401849b3 mov rdx, qword ptr [rsp + 0x30]; 0x1401849bd sub rdx, qword ptr [rbx]; 0x1401849cd cvtsi2ss xmm0, rdx; 0x1401849d2 mulss xmm0, dword ptr [0x140b79cb0], 1.0e-7 (bytes at 0x140b79cb0: 95bfd633). The order's words: GetListTime 0x1406a0d7f mov rdx, qword ptr [rdx + 0x30]; 0x1406a0d86 call 0x140184510, which makes the Time object; GetExpirationTime 0x1406a0def mov rdx, qword ptr [rdx + 0x38]."
+grade = "sure"
+
+
+["0x14042f200"]
+name = "LuaCancelCommodities"
+statement = "The Lua function Event_CancelCommodities, called as the commodity window closes: while the current interaction is of kind 75 it sends the end of the interaction, message 0x7ea with unit 0 and kind 101; else it does nothing."
+proof = "Instructions: 0x14042f204 mov rcx, qword ptr [0x140c65898]; 0x14042f20b cmp dword ptr [rcx + 0x6644], 0x4b; 0x14042f212 jnz 0x14042f223; 0x14042f214 xor edx, edx; 0x14042f216 lea r9d, [rdx + 0x1]; 0x14042f21a lea r8d, [rdx + 0x65]; 0x14042f21e call 0x1403a71f0 (SetInteraction). Name pair at 0x140c59290."
+grade = "sure"
+
+
+["0x1406b1300"]
+name = "ComposeMailBody"
+statement = "Writes the body of a mail whose body text id is not 0: the record's own body text is a list of arguments divided by ':' (a double quote quotes, a backslash escapes), and the record's 14-bit value says what they are; the amounts are decimal copper. Values 1, 2, 3, 28 and 29 (commodity orders), at least 5 arguments: a number that is not used (the order id), item id, count, price, reserve price; the text's variables are item (with the count), price, reservePrice and total (count times price). Value 27 (a commodity sale), at least 5: number not used, item id, count, price, rake; variables item, price, rake and total (count times price, less the rake). Value 4 (an auction sold), at least 4: number not used, item id, bid, rake; variables item, bid, rake, total. Value 5 (an auction won), at least 3: number not used, item id, bid. Value 6 (outbid), at least 4: number not used, item id and two amounts. Values 7 and 8, at least 4: number not used, item id, minimum bid, buyout. With fewer arguments the variables stay unset. Values 61, 69, 70, 71, 95 and 96 are other mails, and any other value sets no variable."
+proof = "Instructions: 0x1406b13ce lea r12, [0x1409f69e4] (bytes at 0x1409f69e4: 3a000000, ':'); 0x1406b14c4 mov eax, 0x5c and 0x1406b14d2 lea r9d, [rax - 0x3a] (0x22) for 0x1406b14e0 call 0x14018f570; the dispatch 0x1406b1503 lea eax, [r13 - 0x1]; 0x1406b1517 movzx eax, byte ptr [rdx + rax + 0x6b338c]; 0x1406b151f mov ecx, dword ptr [rdx + rax*4 + 0x6b3364] (bytes at 0x1406b338c, index by value: 1 to 3, 28 and 29 to 0x1406b152b; 4 to 0x1406b1d91; 5 to 0x1406b2191; 6 to 0x1406b23b1; 7 and 8 to 0x1406b26c4; 27 to 0x1406b1951). Case 0x1406b152b: 0x1406b153c cmp rax, 0x5; arguments at +0x8, +0x28, +0x48, +0x68, +0x88 (0x1406b1546 to 0x1406b157d) through 0x14018e8f0 (64 bits) and 0x14018e820 (32 bits); 0x1406b1874 imul rdx, r13. Case 0x1406b1951: 0x1406b1962 cmp rax, 0x5; 0x1406b1cba imul rdx, r12; 0x1406b1cbe sub rdx, r13. Names, UTF-16: item at 0x140b36d18 and 0x140b36cd8, price 0x140b36ce8 and 0x140b36ca8, reservePrice 0x140b36cf8, total 0x140b36cc8 and 0x140b36c88, rake 0x140b36cb8. The caller 0x1406b33f0 passes the record's 14-bit value, body text id and body (0x1406b33f0.inbox_fields)."
+grade = "sure"
+
+
+["MailSystemLib.EmailType"]
+statement = "The Lua values of a mail's sender type, the 32-bit word after the mail id in message 0x5a3: EmailType_Character 0, EmailType_Creature 1, EmailType_GMMail 2, EmailType_CommodityAuction 4, EmailType_ItemAuction 5. The stock mail window gives types 1 and 2 their own icon, and offers the spam report only for type 0."
+proof = "Saved C 0x1406b5f60, the MailSystemLib registration, lines 57 to 97: each name push follows its double: 0; 0x3ff0000000000000; 0x4000000000000000; 0x4010000000000000 (EmailType_CommodityAuction, line 84); 0x4014000000000000 (EmailType_ItemAuction, line 94). Stock UI Mail.lua lines 624 to 630 and 1568 to 1580."
+grade = "fairly sure"
+gap = "Read from the saved C. No name was found for the value 3."
+
+
+["LuaDocData.CommodityEvents"]
+statement = "The client's own Lua documentation of the commodity events. CommodityAuctionFilledPartial(nFilledCount, orderFilled): nFilledCount is how many items of the order were bought or sold. PostCommodityOrderResult(eResult, orderPosted, monCost): monCost is the cost to post the order. CommodityInfoResults(idItem, tStats, arOrders): arOrders lists the buy and sell orders open for the item, and nBuyOrderCount and nSellOrderCount are called the number of orders. CommodityOrder:GetCount is the number of items left in the order. CommodityOrder:IsForceImmediate says the order completes immediately against the best order of the opposite type."
+proof = "UI/LuaDocData/data.xml lines 1246 to 1262, 1265 to 1269, 2134 to 2137, 13120 to 13122 and 13136."
+grade = "fairly sure"
+gap = "It is documentation, not code, and does not fit the shipped window everywhere: it calls the prices those of single orders, where the window uses them as averages by amount (lua.MarketplaceCommodity.UpdateDisplayedAverage)."
+
+
+["lua.MarketplaceCommodity.UpdateDisplayedAverage"]
+statement = "How the stock commodity window uses the three prices of message 0x24c on its Buy Now and Sell Now tabs. By the number of items the player types it takes the first price for 1, the second for 2 to 10 and the third for more, from the sell orders when buying and from the buy orders when selling, shows it as the average price, and puts it in the price field, which becomes the price per unit of the order it posts. So the three prices are averages over the best 1, 10 and 50 items, and an at-once order's price per unit is such an average, not the price of its dearest item."
+proof = "UI/MarketplaceCommodity/MarketplaceCommodity.lua: OnListInputNumberHelper lines 506 to 519 calls UpdateDisplayedAverage (line 1262) with the amount typed; its tests nCount <= 1 and nCount <= 10; it sets ListSubtitlePriceLeft and ListInputPrice to the price taken. The post reads ListInputPrice (HelperValidateListInputForSubmit, SetPrices and SetForceImmediate). Lines 16 to 21: Top1 1, Top10 2, Top50 3."
+grade = "fairly sure"
+gap = "How the server rounds an average, and what it gives when fewer than 10 or 50 items are on offer, is not in the client."
+
 
 ["opcode.0x94"]
 statement = "Message 0x94, client to world server: cancel one of the player's item auctions (AuctionCancel). Body: the 18-bit item id, then the auction id (u64). Sent by the Lua method ItemAuction:Cancel, which refuses with 'cannot cancel an order you do not own' when the auction's owner is not the player. The answer is message 0x565."
