@@ -355,6 +355,14 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
+      variants: ["PlugsStood"],
+      cover: Owner(
+        "root/game_wire_decor_test.a_home_owner_buys_a_house_and_sees_it_stand_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
       variants: ["ForCharacter"],
       cover: Owner(
         "unit/sight/map_answer_test.the_unit_adds_the_facts_and_passes_the_maps_chair_answer_to_the_character_test",
