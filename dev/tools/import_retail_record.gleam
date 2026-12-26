@@ -98,6 +98,7 @@ import tools/read_size
 import tools/retail_creature_spell.{
   type Auto, type Outcome, type Special, Matched, Unmatched,
 }
+import tools/retail_zone_match
 import tools/table_folder
 
 /// How a table's rows of one source stood against the import's rows.
@@ -393,7 +394,7 @@ fn names_of(
       id: Creature2Id(creature_id),
     ))
     use text <- result.map(dict.get(texts, creature.localized_text_id_name))
-    #(creature_id, retail_creature_spell.without_plural_marks(text))
+    #(creature_id, retail_zone_match.without_plural_marks(text))
   })
   |> dict.from_list
 }

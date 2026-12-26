@@ -27,6 +27,7 @@ import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/chat/chat_tell.{type Said as ChatSaid}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
@@ -50,7 +51,7 @@ import gleam/set.{type Set}
 pub type Payload {
   /// The answer to the player's strike on the creature.
   Struck(answered: Answered)
-  /// The credit for the kill the player's blow made.
+  /// The credit for a kill the player is owed (`KillShared`).
   KillCredit(credit: Credit)
   /// The player's blow broke a harvest node: its items and experience are owed.
   /// Not a re-wrap: a creature can tell only a payload of its map, and the character hears it
@@ -194,6 +195,11 @@ pub type Told {
     generation: Generation,
     burst: List(PeerNews),
   )
+  /// The creature of `credit.unit_id` and life `life` was killed: the players that hit it, in
+  /// the order of each one's first blow, whether it fights, and its credit. A tell, from a
+  /// creature. The map picks the players the kill is owed to
+  /// (genesis_prime/shared/combat/kill_share) and sends each its `KillCredit`.
+  KillShared(life: Int, credit: Credit, hits: List(Hit), fights: Bool)
   /// News of the creature `unit_id` of life `life` for every player that holds a
   /// relation with it in the state of relaying. A tell, from a creature. The map relays
   /// it to each such player, in the order of their addresses, and to no player awaiting its snapshot
@@ -210,13 +216,14 @@ pub type Told {
   /// `Respawning`; when the creature has ended the map starts its next life
   /// (`expired`).
   Expired(unit_id: Int, life: Int)
-  /// A player's blow killed the creature `unit_id` of life `life`: a despawn is no kill. A
-  /// tell, from a creature, sent as the first effect of the kill, so it is queued before
-  /// the creature's end is seen. A dungeon copy keeps the spawn killed
-  /// (genesis_prime/map/dungeon_copy), the public event that uses the unit is told it
-  /// was slain (genesis_prime/map/public_event), and a stored creature an event's record
-  /// names is noted as down.
-  Slain(unit_id: Int, life: Int)
+  /// A blow killed the creature `unit_id` of life `life`: a despawn is no kill. A tell, from
+  /// a creature, sent as the first effect of the kill, so it is queued before the creature's
+  /// end is seen. A dungeon copy keeps the spawn killed (genesis_prime/map/dungeon_copy) and a
+  /// stored creature an event's record names is noted as down. `shared` says that a player
+  /// hit the creature, so a `KillShared` of the same kill follows and the events take the
+  /// kill from it; otherwise the public event that uses the unit is told it was slain
+  /// (genesis_prime/map/public_event).
+  Slain(unit_id: Int, life: Int, shared: Bool)
   /// A tell of the player of the unit `from` to the creature `unit_id` of life `life`: a
   /// strike, a move, an answer or an effect of its casts (`map_message.Inbound`). A tell,
   /// from a connection. The map admits it by the creature's state, the payload's kind and

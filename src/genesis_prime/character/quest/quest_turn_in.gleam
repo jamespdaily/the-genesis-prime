@@ -145,7 +145,8 @@ import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  GameFormulaId, Item2Id, LevelDifferentialAttributeId, Quest2Id, XpPerLevelId,
+  type PublicEventId, type Quest2DifficultyId, GameFormulaId, Item2Id,
+  LevelDifferentialAttributeId, Quest2Id, XpPerLevelId,
 }
 import genesis_prime/data/table/level_differential_attribute.{
   type LevelDifferentialAttribute,
@@ -267,14 +268,21 @@ const cant_do_while_dead = 57
 /// The reason the turn-in's items are shown for (Item.CodeEnumItemUpdateReason 8, Quest).
 const quest_reason = 8
 
-/// A turn-in the store is asked to save: the quest, the log with it Completed, the
-/// experience and level after the gain, the credits held and the credits after the reward
-/// (capped), where each item goes and the achievement entries the completion changes, with
-/// their whole new words. The rule leaves the entries empty: they are made when the store is
+/// What a turn-in's rewards are of: a quest, or a public event won
+/// (genesis_prime/character/public_event_pay).
+pub type Source {
+  OfQuest(quest_id: Int)
+  OfEvent(event_id: PublicEventId)
+}
+
+/// A turn-in the store is asked to save: what it rewards, the log after it (a quest's with it
+/// Completed, an event's unchanged), the experience and level after the gain, the credits
+/// held and the credits after the reward (capped), where each item goes and the achievement
+/// entries the completion changes, with their whole new words. The rule leaves the entries empty: they are made when the store is
 /// asked, once the entropy that rolls the items is drawn.
 pub type TurnIn {
   TurnIn(
-    quest_id: Int,
+    source: Source,
     log: QuestLog,
     credited: experience.Credited,
     credits_held: Int,
@@ -708,7 +716,7 @@ fn rewarded(
     quest_tradeskill_reward.rewarded(tables:, given:, book: tradeskills)
   Ok(#(
     TurnIn(
-      quest_id:,
+      source: OfQuest(quest_id:),
       log:,
       credited:,
       credits_held:,
@@ -939,32 +947,49 @@ fn chosen_reward(
   }
 }
 
-/// The experience the quest gives (`0x1405534b0`): 0 when the XpPerLevel row of the quest's
-/// level, the LevelDifferentialAttribute row of the difference to the player's level
-/// (`level_differential`) or the Quest2Difficulty row is missing; else the quest's override
-/// when it has one, else the base per level times the difficulty's multiplier times the
-/// difference's, truncated.
+/// The experience the quest gives (`0x1405534b0`): the quest's override when it has one,
+/// else what its level and difficulty give (`experience_of`); 0 when a row of that is missing.
 fn experience_paid(
   row row: Quest2,
   level level: Int,
   tables tables: table_store.Tables,
 ) -> Int {
+  let by_level =
+    experience_of(
+      con_level: row.con_level,
+      difficulty_id: quest2.quest2_difficulty_id(row),
+      level:,
+      tables:,
+    )
+  case by_level, row.reward_xp_override {
+    Ok(paid), 0 -> paid
+    Ok(_), override -> override
+    Error(Nil), _ -> 0
+  }
+}
+
+/// The experience of a quest of `con_level` and `difficulty_id` for a player of `level`: the
+/// XpPerLevel base of the quest's level times the difficulty's multiplier times the
+/// LevelDifferentialAttribute's of the difference (`level_differential`), truncated.
+/// `Error(Nil)` when one of those rows is missing.
+pub fn experience_of(
+  con_level con_level: Int,
+  difficulty_id difficulty_id: Quest2DifficultyId,
+  level level: Int,
+  tables tables: table_store.Tables,
+) -> Result(Int, Nil) {
   case
-    xp_per_level.get(tables:, id: XpPerLevelId(row.con_level)),
-    level_differential(tables:, difference: row.con_level - level),
-    quest2_difficulty.get(tables:, id: quest2.quest2_difficulty_id(row))
+    xp_per_level.get(tables:, id: XpPerLevelId(con_level)),
+    level_differential(tables:, difference: con_level - level),
+    quest2_difficulty.get(tables:, id: difficulty_id)
   {
     Ok(per_level), Ok(differential), Ok(difficulty) ->
-      case row.reward_xp_override {
-        0 ->
-          float.truncate(
-            int.to_float(per_level.base_quest_xp_per_level)
-            *. difficulty.xp_multiplier
-            *. differential.quest_xp_multiplier,
-          )
-        override -> override
-      }
-    _, _, _ -> 0
+      Ok(float.truncate(
+        int.to_float(per_level.base_quest_xp_per_level)
+        *. difficulty.xp_multiplier
+        *. differential.quest_xp_multiplier,
+      ))
+    _, _, _ -> Error(Nil)
   }
 }
 
@@ -995,9 +1020,8 @@ fn level_differential(
 }
 
 /// The credits the quest pays (`0x1405535d0`, `0x1405542b0`): the quest's override when above
-/// 0, else its level raised to GameFormula 530's first float times the difficulty's cash
-/// multiplier, plus a half, truncated (0 with no difficulty row); plus the amount of each
-/// reward row of money in currency 1.
+/// 0, else what its level and difficulty give (`credits_of`); plus the amount of each reward
+/// row of money in currency 1.
 fn credits_paid(
   row row: Quest2,
   given given: List(Quest2Reward),
@@ -1006,20 +1030,11 @@ fn credits_paid(
   let quest_paid = case row.reward_cash_override > 0 {
     True -> row.reward_cash_override
     False ->
-      case
-        quest2_difficulty.get(tables:, id: quest2.quest2_difficulty_id(row))
-      {
-        Ok(difficulty) -> {
-          let assert Ok(formula) =
-            game_formula.get(tables:, id: GameFormulaId(credits_formula))
-            as "the load requires GameFormula row 530"
-          let assert Ok(raised) =
-            float.power(int.to_float(row.con_level), formula.datafloat0)
-            as "no Quest2 row holds a conLevel with bit 31 set (the generator's column-sign check), so the base is not negative and its power is a number"
-          float.truncate(raised *. difficulty.cash_reward_multiplier +. 0.5)
-        }
-        Error(Nil) -> 0
-      }
+      credits_of(
+        con_level: row.con_level,
+        difficulty_id: quest2.quest2_difficulty_id(row),
+        tables:,
+      )
   }
   list.fold(given, quest_paid, fn(total, reward) {
     case is_credits(reward) {
@@ -1027,6 +1042,28 @@ fn credits_paid(
       False -> total
     }
   })
+}
+
+/// The credits of a quest of `con_level` and `difficulty_id`: the level raised to GameFormula
+/// 530's first float times the difficulty's cash multiplier, plus a half, truncated (0 with no
+/// difficulty row).
+pub fn credits_of(
+  con_level con_level: Int,
+  difficulty_id difficulty_id: Quest2DifficultyId,
+  tables tables: table_store.Tables,
+) -> Int {
+  case quest2_difficulty.get(tables:, id: difficulty_id) {
+    Ok(difficulty) -> {
+      let assert Ok(formula) =
+        game_formula.get(tables:, id: GameFormulaId(credits_formula))
+        as "the load requires GameFormula row 530"
+      let assert Ok(raised) =
+        float.power(int.to_float(con_level), formula.datafloat0)
+        as "no Quest2 row and no player's level has bit 31 set, so the base is not negative and its power is a number"
+      float.truncate(raised *. difficulty.cash_reward_multiplier +. 0.5)
+    }
+    Error(Nil) -> 0
+  }
 }
 
 /// Whether the reward row is money of currency 1, the credits.
@@ -1346,13 +1383,16 @@ pub fn answered(
             )
             |> list.append(reputation_standing.frames(gains: turn_in.gains))
             |> list.append(list.map(turn_in.tradeskills, tradeskill_book.frame))
-            |> list.append([
-              quest_log.quest_state_frame(
-                quest_id: turn_in.quest_id,
-                state: 3,
-                objective_id: 0,
-              ),
-            ])
+            |> list.append(case turn_in.source {
+              OfQuest(quest_id:) -> [
+                quest_log.quest_state_frame(
+                  quest_id:,
+                  state: 3,
+                  objective_id: 0,
+                ),
+              ]
+              OfEvent(..) -> []
+            })
             |> list.append(case turn_in.track_points {
               Some(store.RewardTrackPoints(held:, after:)) -> [
                 contract_track.progress_frame(
@@ -1402,7 +1442,11 @@ pub fn answered(
 
 /// Which turn-in a log line is about.
 pub fn not_turned_in(turn_in turn_in: TurnIn) -> String {
-  "the turn-in of quest " <> int.to_string(turn_in.quest_id)
+  case turn_in.source {
+    OfQuest(quest_id:) -> "the turn-in of quest " <> int.to_string(quest_id)
+    OfEvent(event_id:) ->
+      "the pay of public event " <> int.to_string(event_id.value)
+  }
 }
 
 /// What the turn-in does not do that the client does, apart from the reward kinds

@@ -4,6 +4,7 @@
 //// inputs' times, so no test waits.
 
 import genesis_prime/data/table/id.{type PrerequisiteId, Spell4Id}
+import genesis_prime/data/world/public_event.{type Record}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -19,6 +20,8 @@ import genesis_prime/platform/step/step.{
   Told,
 }
 import genesis_prime/platform/store/store.{type Character, Character}
+import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
@@ -33,8 +36,10 @@ import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
+import support/fixture_tables
 import support/join_support
 import support/place_support
+import support/planted_table
 
 /// The time the map starts at on the monotonic clock.
 pub const started_at_ms = 5000
@@ -595,6 +600,49 @@ pub fn timers(
       | step.Unwatch(..)
       | step.Log(..)
       | step.Stop -> Error(Nil)
+    }
+  })
+}
+
+/// A creature of life `life` tells the map at `at_ms` that it was killed (`KillShared`), with
+/// the credit, which names its unit, and the players that hit it.
+pub fn share_kill(
+  state state: State,
+  at_ms at_ms: Int,
+  life life: Int,
+  credit credit: Credit,
+  hits hits: List(Hit),
+  fights fights: Bool,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(
+        message: map_message.Tells(map_message.KillShared(
+          life:,
+          credit:,
+          hits:,
+          fights:,
+        )),
+      ),
+    ),
+  )
+}
+
+/// The kill credits the step sends, each with the unit it goes to, in order.
+pub fn credits_sent(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(#(step.Address, Credit)) {
+  list.filter_map(sends(taken), fn(sent) {
+    case sent {
+      #(
+        to,
+        map_message.Relayed(delivered: map_message.Tell(payload: map_message.KillCredit(
+          credit:,
+        ))),
+      ) -> Ok(#(to, credit))
+      _ -> Error(Nil)
     }
   })
 }
@@ -1196,7 +1244,30 @@ pub fn with_a_spawn_in_each_state() -> SpawnStates {
   )
 }
 
-/// A creature's tell that a player's blow killed it, at time `at_ms`.
+/// Runs the body on a started map of World 3460 that runs the event of this record and
+/// stores these spawns.
+pub fn on_event(
+  record record: Record,
+  stored stored: List(Spawn),
+  body body: fn(State) -> a,
+) -> a {
+  use tables <- fixture_tables.changes(edits: [
+    #("PublicEvent", record.event_id.value, [
+      #("worldId", planted_table.Integer(3460)),
+    ]),
+  ])
+  let state =
+    map_support.on_tables(
+      tables:,
+      spawns: stored,
+      kinds: default_kinds(),
+      events: [record],
+    )
+  let #(state, _) = feed(state:, at_ms: started_at_ms, event: OwnEvent(Started))
+  body(state)
+}
+
+/// A creature's tell that it was killed with no player's hit, at time `at_ms`.
 pub fn slain(
   state state: State,
   at_ms at_ms: Int,
@@ -1207,7 +1278,13 @@ pub fn slain(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Tells(map_message.Slain(unit_id:, life:))),
+      Told(
+        message: map_message.Tells(map_message.Slain(
+          unit_id:,
+          life:,
+          shared: False,
+        )),
+      ),
     ),
   )
 }

@@ -175,7 +175,7 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
     ),
     Row(
       "public_event_run",
-      "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source) values (1, 'zone', 1, 1, 'server_choice')",
+      "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source, reward_type, reward_source) values (1, 'zone', 1, 1, 'server_choice', 0, 'server_choice')",
     ),
     Row(
       "public_event_goal",
