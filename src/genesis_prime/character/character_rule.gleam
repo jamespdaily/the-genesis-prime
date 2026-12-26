@@ -1649,7 +1649,9 @@ fn map_change_taken(
         False -> visit.NotVisiting
       }
   }
-  // The move's own saves name the home it goes to, not the one it leaves.
+  // An end before the next join saves with this map: a visit names the home it goes to, and the
+  // way home forgets a visited one. A dungeon's copy stays, since such a save still holds the
+  // place in the dungeon.
   let copy = case visiting {
     visit.Entering(home:) | visit.Shown(home:, ..) ->
       Some(MapId(
@@ -1658,7 +1660,13 @@ fn map_change_taken(
       ))
     visit.NotVisiting ->
       case kind {
-        character_message.ToHome -> None
+        character_message.ToHome ->
+          option.then(state.saves.copy, fn(map) {
+            case map.world_id == residence_map.skyplot_world_id {
+              True -> None
+              False -> Some(map)
+            }
+          })
         character_message.ToVisit(..)
         | character_message.Ordered
         | character_message.Landing -> state.saves.copy

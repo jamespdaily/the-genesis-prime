@@ -183,7 +183,11 @@ fn target(
       let folded = character_name.fold(name:)
       case folded == character_name.fold(name: visitor.name) {
         True -> own_home(visitor)
-        False -> Searches(by: store.ByName(folded:), name:)
+        False ->
+          case character_name.follows_rule_0(name:) {
+            True -> Searches(by: store.ByName(folded:), name:)
+            False -> Refused(code: no_such_player, name:)
+          }
       }
     }
     id, "", 0, "" ->

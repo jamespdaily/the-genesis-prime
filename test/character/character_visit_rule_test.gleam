@@ -251,7 +251,7 @@ pub fn a_visit_ends_with_the_exit_pad_and_lasts_through_the_holocrypt_test() -> 
 
 pub fn a_place_is_saved_with_the_map_it_lies_in_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, unit, _) = visit_support.a_resident()
+  let #(state, unit, rules) = visit_support.a_resident()
   let dungeon_copy = MapId(world_id: 1336, instance: 5)
   let dungeon =
     place_support.at(world_id: 1336, world_zone_id: 6, x: 1.0, y: 2.0, z: 3.0)
@@ -293,6 +293,27 @@ pub fn a_place_is_saved_with_the_map_it_lies_in_test() -> Nil {
   assert saved(in_dungeon, dungeon) == Some(5)
     as "a dungeon place is saved with its copy"
   assert saved(in_dungeon, visit_support.arrival()) == None
+  // A connection lost between two maps saves the old place: a way home out of a dungeon still
+  // names its copy, and one off a visited plot names no home.
+  let going_home = fn(saves) {
+    let #(leaving, _) =
+      driver.steps(state: State(..state, saves:), rules:, messages: [
+        character_message.MapChange(
+          from: state.unit,
+          move: character_message.Move(
+            place: visit_support.arrival(),
+            health: Some(health_now),
+            told: None,
+            kind: character_message.ToHome,
+          ),
+        ),
+      ])
+    leaving.saves
+  }
+  assert saved(going_home(in_dungeon), dungeon) == Some(5)
+    as "on the way home from a dungeon its copy is still saved"
+  assert saved(going_home(visiting), visit_support.arrival()) == None
+    as "on the way home from a visit the home left is not saved"
   let outside = joined(state, world_entry_support.landing_place())
   assert saved(outside, world_entry_support.landing_place()) == None
     as "the open world has no copy"

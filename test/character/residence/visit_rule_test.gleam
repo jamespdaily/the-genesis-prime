@@ -100,6 +100,12 @@ fn presses() -> Nil {
         visit.Searches(by: ByName(folded: "bea owner"), name: "Bea Owner"),
       ),
       #(
+        "a name no character can have is nobody's, and the store is not asked",
+        visit_support.by_name("Bea\u{0000} Owner"),
+        player,
+        visit.Refused(code: 6, name: "Bea\u{0000} Owner"),
+      ),
+      #(
         "an identity is searched for",
         by_identity(realm:, id: 42),
         player,
