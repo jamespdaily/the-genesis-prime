@@ -20,6 +20,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/table/world_socket
+import gleam/float
 import gleam/int
 import gleam/list
 import support/client_tables
@@ -62,15 +63,11 @@ fn on_the_plot(
     world_location2.get(tables:, id: WorldLocation2Id(location))
   let assert Ok(plug_world) = world.get(tables:, id: WorldId(row.world_id))
   #(
-    row.position0
-      +. corner(socket.bounds0)
-      -. corner(plug_world.chunk_bounds00),
+    row.position0 +. corner(socket.bounds0) -. corner(plug_world.chunk_bounds00),
     row.position1
       +. int.to_float(socket.average_height - plug_world.plug_average_height)
       *. 0.125004,
-    row.position2
-      +. corner(socket.bounds1)
-      -. corner(plug_world.chunk_bounds01),
+    row.position2 +. corner(socket.bounds1) -. corner(plug_world.chunk_bounds01),
   )
 }
 
@@ -102,10 +99,7 @@ pub fn each_listed_house_design_has_a_build_a_residence_info_a_door_and_two_plac
   list.each(listed, fn(design) {
     let reason = "plug " <> int.to_string(design.plug_item_id)
     let assert Ok(plug) =
-      housing_plug_item.get(
-        tables:,
-        id: HousingPlugItemId(design.plug_item_id),
-      )
+      housing_plug_item.get(tables:, id: HousingPlugItemId(design.plug_item_id))
     assert plug.prerequisite_id_unlock == 0 as reason
     let assert Ok(_) =
       housing_build.get(tables:, id: HousingBuildId(plug.housing_build_id))
@@ -120,20 +114,19 @@ pub fn each_listed_house_design_has_a_build_a_residence_info_a_door_and_two_plac
     assert design.parts.door_decor_info_id
       == residence.housing_decor_info_id_default_door
       as reason
-    let #(x, y, z) =
-      on_the_plot(
-        tables:,
-        socket:,
-        location: residence.world_location2_id_outside02,
+    let place = fn(location) { on_the_plot(tables:, socket:, location:) }
+    // One of the row's two places is at the plot's ground and the other far below it. Which
+    // column holds which differs: the rows of plugs 296, 298 and 530 have them the other way.
+    let assert [#(_, low, _), #(x, high, z)] =
+      list.sort(
+        [
+          place(residence.world_location2_id_outside02),
+          place(residence.world_location2_id_inside02),
+        ],
+        fn(one, other) { float.compare(one.1, other.1) },
       )
-    assert y -. ground >. -1.0 && y -. ground <. 7.0 as reason
+    assert high -. ground >. -1.0 && high -. ground <. 7.0 as reason
     assert x >. 1440.0 && x <. 1504.0 && z >. 1408.0 && z <. 1472.0 as reason
-    let #(_, inside_y, _) =
-      on_the_plot(
-        tables:,
-        socket:,
-        location: residence.world_location2_id_inside02,
-      )
-    assert inside_y -. ground <. -60.0 as reason
+    assert low -. ground <. -60.0 as reason
   })
 }

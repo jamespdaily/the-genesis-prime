@@ -31,7 +31,7 @@ pub fn encode(message: HousingVendorList) -> Result(BitArray, EncodeError) {
     32,
     housing_vendor_entry.write,
   )
-  |> bit_stream.write_unsigned("kind", message.kind, 8)
+  |> bit_stream.write_unsigned("kind", message.kind, 2)
   |> bit_stream.finish
 }
 
@@ -43,7 +43,7 @@ pub fn decode(body: BitArray) -> Result(HousingVendorList, DecodeError) {
     32,
     housing_vendor_entry.read,
   ))
-  use #(kind, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
+  use #(kind, reader) <- result.try(bit_stream.read_unsigned(reader, 2))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(HousingVendorList(entries:, kind:))
 }

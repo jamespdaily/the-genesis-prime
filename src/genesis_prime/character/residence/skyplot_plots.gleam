@@ -45,9 +45,10 @@ pub type Plot {
   )
 }
 
-/// The plug of the house plot: HousingPlugItem 531, whose HousingBuild is 3 ("Private 2x2
-/// Generic"). It is bezgelor's choice for a new house plot, a marked source.
-const house_plug_item_id = 531
+/// The plug of a house plot with no house, the Construction Yard: HousingPlugItem 531, whose
+/// HousingBuild is 3 ("Private 2x2 Generic"). It is bezgelor's choice for a new house plot, a
+/// marked source.
+pub const house_plug_item_id = 531
 
 /// The build state the house plot is sent in: the client's SetPlotBuildState makes a message
 /// state of 4 the plot's state 4 and refreshes it to 5 (`0x1405a9a00`).
@@ -211,13 +212,31 @@ pub fn building_of(
   )
 }
 
-/// The World of a plug at a facing: the client's four columns, the last for any other value.
-fn plug_world(plug plug: HousingPlugItem, facing facing: Int) -> Int {
+/// The World of a plug at a facing.
+pub fn plug_world(plug plug: HousingPlugItem, facing facing: Int) -> Int {
+  at_facing(
+    facing:,
+    first: plug.world_id_plug00,
+    second: plug.world_id_plug01,
+    third: plug.world_id_plug02,
+    last: plug.world_id_plug03,
+  )
+}
+
+/// The one of a row's four facing columns for the facing: the client takes the last for any
+/// other value.
+pub fn at_facing(
+  facing facing: Int,
+  first first: Int,
+  second second: Int,
+  third third: Int,
+  last last: Int,
+) -> Int {
   case facing {
-    0 -> plug.world_id_plug00
-    1 -> plug.world_id_plug01
-    2 -> plug.world_id_plug02
-    _ -> plug.world_id_plug03
+    0 -> first
+    1 -> second
+    2 -> third
+    _ -> last
   }
 }
 

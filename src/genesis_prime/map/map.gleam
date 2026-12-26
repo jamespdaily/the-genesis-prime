@@ -584,6 +584,9 @@
 ////   0x262 is made with it, and a step of the events that changes it sends
 ////   `DoorStands` to each player shown the door. A map that starts again has a fresh run,
 ////   so its doors are closed, but those that stand open from the start.
+//// - **A plot's buildings** are units of the player alone, made for its join's plugs and made
+////   again for the plugs its character tells (`StandPlugs`): `ObjectsUnseen` of the units it
+////   had, then `PlugsStood` of the new ones.
 ////
 //// A decor's prop, told by the unit of the residence's owner; the static object has no
 //// process and is kept under that unit's address:
@@ -857,12 +860,13 @@ import genesis_prime/map/message.{
   FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged, Look, Looked,
   MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
   ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerLook,
-  PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, ReleaseChair, Released,
-  RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive, StandPlugs,
-  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart, StandProp, StartsUnit, StealthChanged, Summon,
-  Summoned, TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart,
-  UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew, WorldLink,
+  PlayerSnapshot, PlayerUnseen, PlugsStood, Ready, Relay, Relayed, ReleaseChair,
+  Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed,
+  SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
+  SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit, StealthChanged,
+  Summon, Summoned, TellCreature, TellLanding, Tells, ToldCreature,
+  UnitFailedToStart, UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
+  WorldLink,
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
@@ -1095,6 +1099,8 @@ pub type RelationState {
 /// visibility prerequisite is in `hidden` is in neither `objects` nor `seen`.
 /// `group_id` is the group its unit last told (`GroupChanged`), 0 for none; no rule of
 /// the map reads it: a kill's credit goes to no group.
+/// `buildings` are the unit ids of its plot's buildings, the player's alone to see: its
+/// join's plugs, or those it last told (`StandPlugs`).
 type Player {
   Player(
     joiner: ConnectionId,
@@ -1111,6 +1117,7 @@ type Player {
     life: Life,
     hidden: Set(PrerequisiteId),
     group_id: Int,
+    buildings: List(Int),
   )
 }
 
@@ -1446,7 +1453,7 @@ fn character_told(
     StandProp(unit:, prop:) -> prop_stood(state:, unit:, prop:, now_ms:)
     RemoveProp(unit:, decor_id:) ->
       prop_removed(state:, unit:, decor_id:, now_ms:)
-    StandPlugs(..) -> #(state, Effects([]))
+    StandPlugs(unit:, plugs:) -> plugs_stood(state:, unit:, plugs:, now_ms:)
     ReleaseChair(unit:, chair_unit_id:) ->
       chair_released(state:, unit:, chair_unit_id:)
     Say(from:, said:) -> line_said(state:, from:, said:)
@@ -3926,6 +3933,43 @@ fn object_at(
   }
 }
 
+/// The plot of the unit's player holds these plugs now: the units of the buildings it had go,
+/// then a unit of each plug stands under a new id. The client loads nothing for a plug unit
+/// while its socket holds one (`opcode.0x262.plug`), so the removal is sent first. A tell of a
+/// unit that is not in the map changes nothing.
+fn plugs_stood(
+  state state: State,
+  unit unit: UnitAddress,
+  plugs plugs: List(static_object.Plug),
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case dict.get(state.players, unit) {
+    Error(Nil) -> #(state, Effects([]))
+    Ok(player) -> {
+      let #(state, buildings) = buildings_made(state:, plugs:, now_ms:)
+      let gone = case player.buildings {
+        [] -> []
+        unit_ids -> [
+          notify(to: #(unit, player), notice: ObjectsUnseen(unit_ids:)),
+        ]
+      }
+      let player =
+        Player(
+          ..player,
+          buildings: list.map(buildings, fn(building) { building.unit_id }),
+        )
+      #(
+        State(..state, players: dict.insert(state.players, unit, player)),
+        Effects(
+          list.append(gone, [
+            notify(to: #(unit, player), notice: PlugsStood(buildings:)),
+          ]),
+        ),
+      )
+    }
+  }
+}
+
 /// A decor's prop stands for its owner: its object is made (`spawn.prop_object`) under the
 /// next run-only id, linked to the decor's model when the character names one, in place of
 /// any unit the decor already has. Each player who sees it is sent `ObjectsSeen`, and then
@@ -4175,13 +4219,15 @@ fn objects_decided(
   #(
     state,
     list.flatten([
-      case entered {
-        [] -> []
-        units -> [notify(to: player, notice: ObjectsSeen(units:)), ..held]
-      },
+      // The units that left go first: a client holds no second unit of what one still stands
+      // for.
       case left {
         [] -> []
         unit_ids -> [notify(to: player, notice: ObjectsUnseen(unit_ids:))]
+      },
+      case entered {
+        [] -> []
+        units -> [notify(to: player, notice: ObjectsSeen(units:)), ..held]
       },
     ]),
   )
@@ -5213,6 +5259,7 @@ fn joined_new(
           life:,
           hidden:,
           group_id: 0,
+          buildings: list.map(buildings, fn(building) { building.unit_id }),
         )
       let launch =
         UnitLaunch(
@@ -5248,8 +5295,8 @@ fn joined_new(
   }
 }
 
-/// The unit of each plot building the join names, each under the next unit id: it is the
-/// joiner's alone, so the map keeps nothing of it.
+/// The unit of each plot building, each under the next unit id: it is one player's alone,
+/// whose `buildings` keeps its id.
 fn buildings_made(
   state state: State,
   plugs plugs: List(static_object.Plug),

@@ -5529,7 +5529,7 @@ evidence = "opcode.0x508"
 summary = "a vendor list of a residence: a 32-bit count, the entries, then the 2-bit list kind; the client keeps only kind 0, the plug list (opcode.0x508)"
 fields = [
   { name = "entries", kind = "array", count_bits = 32, element = "housing_vendor_entry", evidence = "opcode.0x508", named_by = "opcode.0x508" },
-  { name = "kind", kind = "unsigned", bits = 8, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "kind", kind = "unsigned", bits = 2, evidence = "opcode.0x508", named_by = "opcode.0x508" },
 ]
 
 [[record]]
@@ -5554,7 +5554,7 @@ summary = "asks for a vendor list of a residence; kind 0 is the plug list the La
 fields = [
   { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x525", named_by = "opcode.0x525" },
   { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x525", named_by = "opcode.0x525" },
-  { name = "kind", kind = "unsigned", bits = 8, evidence = "opcode.0x525", named_by = "opcode.0x525" },
+  { name = "kind", kind = "unsigned", bits = 2, evidence = "opcode.0x525", named_by = "opcode.0x525" },
 ]
 
 [[message]]
@@ -5573,7 +5573,7 @@ fields = [
   { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
   { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
   { name = "unused", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
-  { name = "operation", kind = "unsigned", bits = 8, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "operation", kind = "unsigned", bits = 3, evidence = "opcode.0x510", named_by = "opcode.0x510" },
   { name = "contribution_0", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
   { name = "contribution_1", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
   { name = "contribution_2", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },

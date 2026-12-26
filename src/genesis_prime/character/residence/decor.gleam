@@ -250,7 +250,11 @@ const per_side_category = 2
 /// GameFormula 2369: dataint0 credits or dataint01 service tokens pay for a colour.
 const colour_formula = 2369
 
-const credits = 1
+pub const credits = 1
+
+/// The height of the plot's ground in the world, which a stored place is measured from
+/// (`0x1404c27a0`).
+pub const plot_height = -715.0
 
 const service_token = 9
 
@@ -343,19 +347,19 @@ pub fn own_residence(
 }
 
 /// `own_residence` for a change, which the client sends from the plot.
-fn on_own_plot(
+pub fn on_own_plot(
   at at: At,
   residence_realm residence_realm: Int,
   residence_id residence_id: Int,
-) -> Result(Nil, Int) {
-  use _ <- result.try(own_residence(
+) -> Result(HeldResidence, Int) {
+  use residence <- result.try(own_residence(
     held: at.residence,
     realm_id: at.realm_id,
     residence_realm:,
     residence_id:,
   ))
   case at.on_plot {
-    True -> Ok(Nil)
+    True -> Ok(residence)
     False -> Error(off_the_plot)
   }
 }
@@ -400,14 +404,7 @@ pub fn judge(
         }
       },
     )
-  // One row for each decor, whatever number of entries named it.
-  let changed =
-    list.filter_map(at.decor, fn(held) {
-      case dict.get(done.decor, held.decor_id) {
-        Ok(after) if after != held -> Ok(after)
-        Ok(_) | Error(Nil) -> Error(Nil)
-      }
-    })
+  let changed = differing(held: at.decor, after: done.decor)
   let removed =
     list.filter(at.decor, fn(held) { !dict.has_key(done.decor, held.decor_id) })
   let change = case done.added, changed, removed {
@@ -433,8 +430,21 @@ fn by_id(decor: List(HeldDecor)) -> Dict(Int, HeldDecor) {
   })
 }
 
+/// The decor of `held` that `after` holds otherwise, one row for each, in `held`'s order.
+fn differing(
+  held held: List(HeldDecor),
+  after after: Dict(Int, HeldDecor),
+) -> List(HeldDecor) {
+  list.filter_map(held, fn(held) {
+    case dict.get(after, held.decor_id) {
+      Ok(after) if after != held -> Ok(after)
+      Ok(_) | Error(Nil) -> Error(Nil)
+    }
+  })
+}
+
 /// The totals that differ, by currency id.
-fn changes(
+pub fn changes(
   before before: Dict(Int, Int),
   after after: Dict(Int, Int),
 ) -> List(CurrencyChange) {
@@ -833,10 +843,16 @@ type Side {
 }
 
 fn side_of(tables tables: table_store.Tables, height height: Float) -> Side {
-  case height <. side_line(tables:) {
+  case inside(tables:, height:) {
     True -> Inside
     False -> Outside
   }
+}
+
+/// Whether a height above the plot's (`plot_height`) is inside the house, for a decor and for
+/// the player.
+pub fn inside(tables tables: table_store.Tables, height height: Float) -> Bool {
+  height <. side_line(tables:)
 }
 
 /// The height below which a decor is inside the house.
@@ -995,7 +1011,7 @@ fn charged(
 }
 
 /// The totals after each cost of the price is taken, or 21 when one of them does not have it.
-fn paid(
+pub fn paid(
   amounts amounts: Dict(Int, Int),
   price price: List(#(Int, Int)),
 ) -> Result(Dict(Int, Int), Int) {
@@ -1009,6 +1025,28 @@ fn paid(
   })
 }
 
+/// Every placed decor `which` takes, put in the crate, with each link to one of them cleared:
+/// the rows that change.
+pub fn crated(
+  held: List(HeldDecor),
+  which which: fn(Placement) -> Bool,
+) -> List(HeldDecor) {
+  let after =
+    list.fold(held, by_id(held), fn(decor, one) {
+      case one.placed {
+        Some(placement) ->
+          case which(placement) {
+            True ->
+              unlinked(decor:, parent: one.decor_id)
+              |> dict.insert(one.decor_id, HeldDecor(..one, placed: None))
+            False -> decor
+          }
+        None -> decor
+      }
+    })
+  differing(held:, after:)
+}
+
 /// What Crate All stores: every placed decor in the crate, none when nothing is placed.
 pub fn crate_all(
   at at: At,
@@ -1016,14 +1054,7 @@ pub fn crate_all(
   residence_id residence_id: Int,
 ) -> Result(Option(Change), Int) {
   use _ <- result.map(on_own_plot(at:, residence_realm:, residence_id:))
-  let crated =
-    list.filter_map(at.decor, fn(held) {
-      case held.placed {
-        Some(_) -> Ok(HeldDecor(..held, placed: None))
-        None -> Error(Nil)
-      }
-    })
-  case crated {
+  case crated(at.decor, which: fn(_) { True }) {
     [] -> None
     changed -> Some(Change(..no_change, changed:))
   }

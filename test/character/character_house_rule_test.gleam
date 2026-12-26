@@ -152,11 +152,7 @@ fn order(plug plug: Int, price price: Int) -> HousingPlugUpdate {
 }
 
 fn removal() -> HousingPlugUpdate {
-  HousingPlugUpdate(
-    ..order(plug: 0, price: 0),
-    plug_facing: 0,
-    operation: 2,
-  )
+  HousingPlugUpdate(..order(plug: 0, price: 0), plug_facing: 0, operation: 2)
 }
 
 fn result_frame(code: Int) -> Frame {
@@ -340,7 +336,10 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
       == [[static_object.Plug(world_socket_id: socket, world_id:)]]
       as "the map is told the new building"
     assert after.residence == Some(housed(plug)) && after.asking == None
-    assert currency.held(currencies: after.currencies, currency_type_id: credits)
+    assert currency.held(
+        currencies: after.currencies,
+        currency_type_id: credits,
+      )
       == purse - price
   })
   // A save the store did not make changes nothing and answers 35.
@@ -370,11 +369,10 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
       z: start_place.z(at_plot),
     )
   let price_elsewhere =
-    HousingPlugUpdate(
-      ..good,
-      contribution_0: no_contribution,
-      contribution_1: <<1:size(32)-little, 0:size(128)>>,
-    )
+    HousingPlugUpdate(..good, contribution_0: no_contribution, contribution_1: <<
+      1:size(32)-little,
+      0:size(128),
+    >>)
   [
     #("a plug with no build", order(plug: 125, price: 0), yard(), at_plot, 33),
     #("the yard itself", order(plug: 531, price: 0), housed(295), at_plot, 33),
@@ -385,7 +383,13 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
       at_plot,
       33,
     ),
-    #("too little money", order(plug: 291, price: 3_000_000), yard(), at_plot, 34),
+    #(
+      "too little money",
+      order(plug: 291, price: 3_000_000),
+      yard(),
+      at_plot,
+      34,
+    ),
     #("another price", order(plug: 295, price: 2), yard(), at_plot, 35),
     #("a price in another contribution", price_elsewhere, yard(), at_plot, 35),
     #("the plug already there", good, housed(295), at_plot, 35),
@@ -475,7 +479,10 @@ fn crated(decor: HeldDecor) -> HeldDecor {
 
 fn unlinked(decor: HeldDecor) -> HeldDecor {
   let assert Some(placement) = decor.placed
-  HeldDecor(..decor, placed: Some(Placement(..placement, parent_decor_id: None)))
+  HeldDecor(
+    ..decor,
+    placed: Some(Placement(..placement, parent_decor_id: None)),
+  )
 }
 
 pub fn replacing_a_house_crates_the_decor_of_the_house_plot_test() {
@@ -484,7 +491,8 @@ pub fn replacing_a_house_crates_the_decor_of_the_house_plot_test() {
   let inside =
     placed(decor_id: 1002, plot: 0x7fffffff, height: -100.0, parent: None)
   let elsewhere = placed(decor_id: 1003, plot: 1, height: 0.5, parent: None)
-  let in_the_crate = crated(placed(decor_id: 1004, plot: 0, height: 0.5, parent: None))
+  let in_the_crate =
+    crated(placed(decor_id: 1004, plot: 0, height: 0.5, parent: None))
   // On another plot, linked to a decor of the house plot: it stays, unlinked.
   let child = placed(decor_id: 1005, plot: 2, height: 0.5, parent: Some(1001))
   let #(state, rules) =
@@ -521,7 +529,13 @@ pub fn replacing_a_house_crates_the_decor_of_the_house_plot_test() {
     == [#(1001, 0), #(1002, 0), #(1005, 4)]
     as "the two are in the crate and the third stands where it did"
   assert after.decor
-    == [crated(outside), crated(inside), elsewhere, in_the_crate, unlinked(child)]
+    == [
+      crated(outside),
+      crated(inside),
+      elsewhere,
+      in_the_crate,
+      unlinked(child),
+    ]
 }
 
 pub fn removing_the_house_puts_the_construction_yard_back_test() {

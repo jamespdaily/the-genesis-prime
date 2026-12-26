@@ -92,8 +92,7 @@ pub fn the_house_plot_is_sent_with_the_propertys_facing_test() {
   [#(yard(), 531), #(housed(295), 295)]
   |> list.each(fn(row) {
     let #(residence, plug) = row
-    let assert [message] =
-      support.housing_plots_of(frames: entry(residence:))
+    let assert [message] = support.housing_plots_of(frames: entry(residence:))
       as "one 0x04E1"
     let assert [house, ..others] = message.plots
     assert #(

@@ -45,7 +45,7 @@ pub fn encode(message: HousingPlugUpdate) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned("plug_item_id", message.plug_item_id, 32)
   |> bit_stream.write_unsigned("plug_facing", message.plug_facing, 32)
   |> bit_stream.write_unsigned("unused", message.unused, 32)
-  |> bit_stream.write_unsigned("operation", message.operation, 8)
+  |> bit_stream.write_unsigned("operation", message.operation, 3)
   |> bit_stream.write_raw_bytes("contribution_0", message.contribution_0, 20)
   |> bit_stream.write_raw_bytes("contribution_1", message.contribution_1, 20)
   |> bit_stream.write_raw_bytes("contribution_2", message.contribution_2, 20)
@@ -66,7 +66,7 @@ pub fn decode(body: BitArray) -> Result(HousingPlugUpdate, DecodeError) {
   use #(plug_item_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(plug_facing, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(unused, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(operation, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
+  use #(operation, reader) <- result.try(bit_stream.read_unsigned(reader, 3))
   use #(contribution_0, reader) <- result.try(bit_stream.read_raw_bytes(
     reader,
     20,

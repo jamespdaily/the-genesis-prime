@@ -73,10 +73,12 @@ pub fn an_objects_removal_reaches_the_player_before_the_unit_that_replaces_it_te
       event: OwnEvent(
         Told(
           message: map_message.Tells(
-            map_message.FromCharacter(map_message.StandPlugs(
-              unit: map_support.unit(state:, connection: 1),
-              plugs: [static_object.Plug(house_socket, 1829)],
-            )),
+            map_message.FromCharacter(
+              map_message.StandPlugs(
+                unit: map_support.unit(state:, connection: 1),
+                plugs: [static_object.Plug(house_socket, 1829)],
+              ),
+            ),
           ),
         ),
       ),

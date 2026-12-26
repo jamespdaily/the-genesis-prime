@@ -69,11 +69,7 @@ fn on_house(plug plug: Int, x x: Float, z z: Float) -> #(State, Rules) {
       color_shift_id: 0,
       placed: Some(
         Placement(
-          ..decor_rule_support.placement(
-            placed_type: FreeDecor,
-            x: 0.0,
-            y: 0.0,
-          ),
+          ..decor_rule_support.placement(placed_type: FreeDecor, x: 0.0, y: 0.0),
           position: DecorPosition(x:, y: 0.5, z:),
         ),
       ),

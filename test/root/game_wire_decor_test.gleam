@@ -523,9 +523,13 @@ fn built(
     message_id: housing_plug_update.message_id,
     body:,
   )
-  await_settled(time:, game:, have:, what: "the new building", found: fn(frames) {
-    buildings_of(frames:) != []
-  })
+  await_settled(
+    time:,
+    game:,
+    have:,
+    what: "the new building",
+    found: fn(frames) { buildings_of(frames:) != [] },
+  )
 }
 
 // Whole server: the new messages 0x0525, 0x0508 and 0x0510 across the connection, the character, the store and the map, and the relog of what they stored
