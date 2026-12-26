@@ -22,14 +22,13 @@
 //// this server's (1), the limit of 100 entries of a type, and that a removal changes only the
 //// player's own entry.
 
+import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_name
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Log}
+import genesis_prime/character/character_rule.{type Out, type Rules, Log}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
-import genesis_prime/character/message as character_message
 import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
 import genesis_prime/data/message/friendship_set_note_by_name.{
@@ -840,8 +839,7 @@ fn noted_by_name(
     state:,
     rules:,
     now: world_entry_support.now(),
-    message: character_message.Forwarded(
-      seq: 1,
+    message: character_take_support.forwarded(
       intent: intent_character.FriendWindow(
         asked: friend_window_asked.FriendshipSetNoteByName(
           message: FriendshipSetNoteByName(name:, realm_name:, note:),
@@ -862,15 +860,7 @@ pub fn a_note_by_name_is_set_test() -> Nil {
       note: "Hello",
       own_realm: rules.realm_id,
     )
-  let find =
-    Ask(
-      request: store.Friendships(
-        request: store.FindCharacterByName(folded_name: character_name.fold(
-          name: sent_name,
-        )),
-      ),
-      kind: character_ask.Finding(then: friendship.NoteAs(request:)),
-    )
+  let find = support.the_note_find(request:)
   let by_name = fn(state, rules) {
     noted_by_name(
       state:,

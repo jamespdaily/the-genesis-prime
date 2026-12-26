@@ -31,8 +31,7 @@ import genesis_prime/data/message/friendship_entry.{type FriendshipEntry}
 import genesis_prime/data/message/friendship_invite_removed
 import genesis_prime/data/message/friendship_invites_received
 import genesis_prime/data/message/friendship_result
-import genesis_prime/map/message as map_message
-import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
+import genesis_prime/platform/socket/exchange.{FromStore} as connection_exchange
 import genesis_prime/platform/step/step.{
   type ConnectionStep, OwnEffect, OwnEvent, TimerFired, Unwatch, Watch,
   WatchEnded, WatchId, Woken,
@@ -886,28 +885,7 @@ pub fn a_refused_rejoin_ends_the_friend_invites_and_keeps_their_numbers_test() -
   assert shown_ids(taken: holding) == [invites_support.first_invite_id]
 
   // The Holocrypt's move is refused by the map: the client goes to character select.
-  let #(state, taken) = support.read(state: player, bytes: support.holocrypt())
-  let #(state, taken) =
-    support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(FromGame(exchange.FromMap(map_message.Left))),
-    )
-  let #(state, refused) =
-    support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        FromGame(
-          exchange.FromMap(
-            map_message.NotJoined(reason: map_message.NoLoadout(
-              class_id: 1,
-              faction_id: 166,
-            )),
-          ),
-        ),
-      ),
-    )
+  let #(state, refused) = support.holocrypt_refused(dead: player)
   assert unwatched(taken: refused)
     |> list.contains(watch)
     as "the watch of the invite sent is released"

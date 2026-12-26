@@ -8,7 +8,6 @@ import bots/bot_frames
 import bots/friend_bot
 import bots/game_client
 import genesis_prime/data/message/character_info_request
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_level_changed
 import genesis_prime/data/message/friendship_locations
 import genesis_prime/data/message/friendship_locations_request.{
@@ -21,6 +20,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/who_table
 import gleam/list
 import gleam/result
+import platform/store/account_store_support
 import pog
 import support/character_info_support as info_support
 import support/driven_time
@@ -72,12 +72,6 @@ fn status_in(frames: List(Frame)) -> List(FriendshipOnlineChanged) {
   )
 }
 
-fn days(sent: FriendshipOnlineChanged) -> Float {
-  let assert Ok(days) =
-    float32.bits(number: sent.last_online_days) |> result.try(float32.value)
-  days
-}
-
 // Whole server: the friend's arrival, zone, level and leaving reach the other player's client, which only the running tree with its index, table, timers and two connections shows
 pub fn game_wire_friend_status_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -100,15 +94,14 @@ pub fn game_wire_friend_status_test() -> Nil {
       class_id: 4,
       level: 3,
     )
-  let assert Ok(planted) =
-    pog.query(
-      "insert into character_friendship (character_id, other_character_id, friendship_type) values ($1, $2, 0) returning friendship_id::text",
+  let assert Ok(_) =
+    account_store_support.plant_friendship(
+      pool: pog.named_connection(started.settings.pool.pool_name),
+      character_id: asker_id,
+      other_character_id: friend_id,
+      friendship_type: 0,
+      note: "",
     )
-    |> pog.parameter(pog.int(asker_id))
-    |> pog.parameter(pog.int(friend_id))
-    |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
-  assert planted.count == 1
-
   // The asker plays and looks the friend up, as the client does for each friend it lists.
   game_wire_support.send_play(game: asker, character_id: asker_id)
   let #(burst, have) = game_client.read_entry_kept(game: asker, have: <<>>)
@@ -135,8 +128,8 @@ pub fn game_wire_friend_status_test() -> Nil {
   assert answer.offline_flag == 1 && info_support.days_of(answer:) <. 0.0
 
   // It comes.
-  game_wire_support.send_play(game: friend, character_id: friend_id)
-  let #(_, friend_have) = game_client.read_entry_kept(game: friend, have: <<>>)
+  let friend_have =
+    game_wire_support.plays(game: friend, character_id: friend_id)
   await_row(
     started:,
     what: "the friend's row",
@@ -146,7 +139,7 @@ pub fn game_wire_friend_status_test() -> Nil {
   let #(frames, have) = after_a_round(time:, game: asker, have:)
   let assert [came] = status_in(frames)
   assert came.character_id == friend_id
-  assert days(came) == 0.0
+  assert info_support.days(word: came.last_online_days) == 0.0
 
   // It moves to another zone, which the client asks about.
   game_client.say(
@@ -211,7 +204,7 @@ pub fn game_wire_friend_status_test() -> Nil {
   let #(frames, _) = after_a_round(time:, game: asker, have:)
   let assert [went] = status_in(frames)
   assert went.character_id == friend_id
-  assert days(went) <. 0.0
+  assert info_support.days(word: went.last_online_days) <. 0.0
 
   game_client.close(game: asker)
   login_support.stop(started)

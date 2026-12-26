@@ -309,6 +309,12 @@ pub fn asked_to_find(
   held
 }
 
+/// The ask for the find of `request`'s name when the request sets a note by name, held as the
+/// kind `Finding`.
+pub fn the_note_find(request request: friendship.Request) -> Out {
+  find_ask(request:, then: friendship.NoteAs(request:))
+}
+
 fn find_ask(
   request request: friendship.Request,
   then then: friendship.Then,

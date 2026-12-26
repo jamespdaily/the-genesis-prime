@@ -4125,6 +4125,30 @@ pub fn holocrypt_joining() -> #(game_connection.State, ConnectionStep(Request)) 
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
 }
 
+/// The Holocrypt chosen by the dead player `dead`, its leave answered `Left` and its join
+/// refused for want of a loadout: the client goes to character select.
+pub fn holocrypt_refused(
+  dead dead: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) = read(state: dead, bytes: holocrypt())
+  let #(state, taken) =
+    answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(
+      FromGame(
+        FromMap(
+          map_message.NotJoined(reason: map_message.NoLoadout(
+            class_id: 1,
+            faction_id: 166,
+          )),
+        ),
+      ),
+    ),
+  )
+}
+
 /// The Holocrypt's join answered by a map that gave the player's first unit
 /// before: the player is in the world as unit 6.
 pub fn at_the_holocrypt() -> #(game_connection.State, ConnectionStep(Request)) {

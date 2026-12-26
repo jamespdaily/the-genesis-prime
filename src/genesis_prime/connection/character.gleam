@@ -564,17 +564,16 @@ pub fn answered_step(
   now now: Now,
   outcome outcome: step.Outcome(exchange.Answer),
 ) -> connection_chat.Taken {
-  stepped(
-    session: in_world(session:),
-    original: session,
+  in_world_step(
+    session:,
     now:,
     message: character_message.Answered(outcome: ask_outcome(outcome:)),
   )
 }
 
-/// The answer of a read the directory answers at once, taken by the character that asked for it
-/// as `message`: `Presence` or `FriendsRead`.
-pub fn looked_step(
+/// A message that answers what the character asked (an ask's outcome, or a read the directory
+/// answers at once: `Presence`, `FriendsRead`), stepped with the player in the world.
+pub fn in_world_step(
   session session: Session,
   now now: Now,
   message message: character_message.Message,
@@ -644,6 +643,36 @@ fn asked_store(
         request:,
         before: written,
         within_ms:,
+      ))
+    }
+  }
+}
+
+/// The read the directory answers at once, asked for the character: the last of its outs.
+fn looked_up(
+  session session: Session,
+  now now: Now,
+  what what: connection_state.Lookup,
+  rest rest: List(character_rule.Out),
+  written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+) -> connection_chat.Taken {
+  case rest {
+    [_, ..] -> panic as "the character decided outputs after its lookup"
+    [] -> {
+      let #(holder, character, entered) =
+        held_player(
+          session:,
+          else_panic: "the character looks other characters up while the player is in the world",
+        )
+      connection_chat.Taken(connection_state.looking(
+        session:,
+        now:,
+        holder:,
+        character:,
+        entered:,
+        what:,
+        before: written,
+        within_ms: connection_state.ask_deadline_ms(session:, now:),
       ))
     }
   }
@@ -896,47 +925,21 @@ fn carried_out(
         }
       }
     [character_rule.Online(row:, realm:), ..rest] ->
-      case rest {
-        [_, ..] -> panic as "the character decided outputs after its lookup"
-        [] -> {
-          let #(holder, character, entered) =
-            held_player(
-              session:,
-              else_panic: "the character looks a character up while the player is in the world",
-            )
-          connection_chat.Taken(connection_state.looking(
-            session:,
-            now:,
-            holder:,
-            character:,
-            entered:,
-            what: connection_state.Presence(row:, realm:),
-            before: written,
-            within_ms: connection_state.ask_deadline_ms(session:, now:),
-          ))
-        }
-      }
+      looked_up(
+        session:,
+        now:,
+        what: connection_state.Presence(row:, realm:),
+        rest:,
+        written:,
+      )
     [character_rule.ReadFriends(character_ids:, reading:), ..rest] ->
-      case rest {
-        [_, ..] -> panic as "the character decided outputs after its read"
-        [] -> {
-          let #(holder, character, entered) =
-            held_player(
-              session:,
-              else_panic: "the character reads its friends while the player is in the world",
-            )
-          connection_chat.Taken(connection_state.looking(
-            session:,
-            now:,
-            holder:,
-            character:,
-            entered:,
-            what: connection_state.FriendRows(character_ids:, reading:),
-            before: written,
-            within_ms: connection_state.ask_deadline_ms(session:, now:),
-          ))
-        }
-      }
+      looked_up(
+        session:,
+        now:,
+        what: connection_state.FriendRows(character_ids:, reading:),
+        rest:,
+        written:,
+      )
     [character_rule.StartsFriendRound(after_ms:), ..rest] ->
       carried_out(
         session:,

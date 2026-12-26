@@ -12595,14 +12595,19 @@ fn timer_fired(
         friend_invite.due(invites: state.invites, invite:)
       invite_decided(state:, invites:, effects:)
     }
+    // A round of a connection that is ending reads nothing and starts no other.
     character_message.FriendRoundTimer ->
-      friends_decided(
-        state:,
-        decided: friend_status.fired(
-          state: state.friends,
-          held: state.friendships,
-        ),
-      )
+      case rules.ending_by_ms {
+        Some(_) -> #(state, [])
+        None ->
+          friends_decided(
+            state:,
+            decided: friend_status.fired(
+              state: state.friends,
+              held: state.friendships,
+            ),
+          )
+      }
     character_message.WhoResendTimer ->
       who_decided(
         state:,

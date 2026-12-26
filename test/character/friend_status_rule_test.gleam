@@ -4,6 +4,7 @@
 //// friend types are the client's 0 and 4 (`lua.FriendshipLib.CharacterFriendshipType`). The 5 s
 //// round, the first delay and the two resend periods a who table waits are the server's guesses.
 
+import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
@@ -12,7 +13,6 @@ import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/friendship_level_changed
 import genesis_prime/data/message/friendship_locations
@@ -91,21 +91,19 @@ fn table(
 /// The friend 7, told online at level 10 by the answer to its 0x0597 from a row of no start the
 /// later reads use.
 fn told_online() -> friend_status.State {
-  let cards = [card(7, level: 10)]
-  friend_status.presented(
-    state: friend_status.loaded(cards:),
-    held: [friend(7)],
-    row: card(7, level: 10),
-    online: True,
-  )
+  told(online: True)
 }
 
 fn told_offline() -> friend_status.State {
+  told(online: False)
+}
+
+fn told(online online: Bool) -> friend_status.State {
   friend_status.presented(
     state: friend_status.loaded(cards: [card(7, level: 10)]),
     held: [friend(7)],
     row: card(7, level: 10),
-    online: False,
+    online:,
   )
 }
 
@@ -122,9 +120,7 @@ fn news_of(frame: Frame) -> News {
     0x03CA -> {
       let assert Ok(sent) = friendship_online_changed.decode(frame.body)
       assert sent.realm_id == realm
-      let assert Ok(days) =
-        float32.bits(number: sent.last_online_days)
-        |> result.try(float32.value)
+      let days = character_info_support.days(word: sent.last_online_days)
       case days == 0.0 {
         True -> Came(sent.character_id)
         False -> {
@@ -444,6 +440,13 @@ pub fn the_friend_round_runs_only_while_there_are_friends_test() -> Nil {
         reading: friend_status.ForRound,
       ),
     ]
+  let ending =
+    character_rule.Rules(
+      ..rules,
+      ending_by_ms: Some(world_entry_support.now().monotonic_ms),
+    )
+  assert friend_outs(stepped(state, ending, fired).1) == []
+    as "a round of a connection that is ending reads nothing"
   let #(paused, _) = stepped(state, rules, character_message.Pause)
   assert friend_outs(stepped(paused, rules, fired).1) == []
   let #(_, outs) = stepped(paused, rules, character_message.Resume)
@@ -535,8 +538,7 @@ pub fn friend_locations_test() -> Nil {
     stepped(
       state,
       rules,
-      character_message.Forwarded(
-        seq: 1,
+      character_take_support.forwarded(
         intent: intent_character.FriendWindow(
           asked: friend_window_asked.FriendshipLocationsRequest(
             message: FriendshipLocationsRequest(

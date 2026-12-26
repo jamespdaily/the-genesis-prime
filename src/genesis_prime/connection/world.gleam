@@ -862,7 +862,7 @@ pub fn looked(
     Presence(row:, realm:), step.Answer(FromGame(FromPresence(online:))) ->
       in_world_again(
         holder:,
-        taken: connection_character.looked_step(
+        taken: connection_character.in_world_step(
           session:,
           now:,
           message: character_message.Presence(row:, realm:, online:),
@@ -871,7 +871,7 @@ pub fn looked(
     FriendRows(reading:, ..), step.Answer(FromGame(FromFriends(found:))) ->
       in_world_again(
         holder:,
-        taken: connection_character.looked_step(
+        taken: connection_character.in_world_step(
           session:,
           now:,
           message: character_message.FriendsRead(reading:, found:),

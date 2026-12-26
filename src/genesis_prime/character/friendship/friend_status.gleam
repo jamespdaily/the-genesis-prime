@@ -244,13 +244,17 @@ fn rows_read(
   }
 }
 
-/// The player of the row of `character_id` in what was read.
-fn row_in(
+/// The rows read, by character id.
+fn rows_by_id(
   found found: Result(LookedUp(WhoPlayer), Nil),
-  character_id character_id: Int,
-) -> Result(WhoPlayer, Nil) {
-  use found <- result.try(found)
-  list.find(found.players, fn(player) { player.character_id == character_id })
+) -> Dict(Int, WhoPlayer) {
+  case found {
+    Error(Nil) -> dict.new()
+    Ok(found) ->
+      list.fold(found.players, dict.new(), fn(rows, player) {
+        dict.insert(rows, player.character_id, player)
+      })
+  }
 }
 
 /// Whether a friend with no row in the table read is offline.
@@ -265,18 +269,9 @@ fn offline(
   }
 }
 
-/// The friend the client was told is online is gone at `now_ms`: its card takes this time.
-fn gone(friend friend: Friend, now_ms now_ms: Int) -> Friend {
-  case friend.told, friend.card {
-    Some(ToldOnline(..)), Some(card) ->
-      Friend(
-        ..friend,
-        told: Some(ToldOffline),
-        card: Some(store.CharacterInfo(..card, last_saved_ms: now_ms)),
-      )
-    Some(ToldOnline(..)), None -> Friend(..friend, told: Some(ToldOffline))
-    Some(ToldOffline), _ | None, _ -> friend
-  }
+/// The card of a character that was last in the world at `now_ms`.
+fn last_there(card card: CharacterInfo, now_ms now_ms: Int) -> CharacterInfo {
+  store.CharacterInfo(..card, last_saved_ms: now_ms)
 }
 
 fn online_changed(
@@ -306,18 +301,22 @@ pub fn round(
   realm_id realm_id: Int,
 ) -> #(State, List(Effect)) {
   let state = rows_read(state:, found:, now_ms:)
-  let #(state, effects) =
-    list.fold(friend_ids(held:), #(state, []), fn(done, character_id) {
-      let #(state, effects) = done
+  let rows = rows_by_id(found:)
+  let #(state, sent) =
+    list.map_fold(friend_ids(held:), state, fn(state, character_id) {
       let friend = friend_of(state:, character_id:)
-      let #(friend, sent) = case row_in(found:, character_id:), friend.told {
-        Ok(player), Some(ToldOffline) -> #(
-          Friend(..friend, told: Some(ToldOnline(level: player.level))),
-          [online_changed(realm_id:, character_id:, days: 0.0)],
-        )
-        Ok(player), Some(ToldOnline(level:)) if level != player.level -> #(
-          Friend(..friend, told: Some(ToldOnline(level: player.level))),
-          [
+      case dict.get(rows, character_id), friend.told {
+        Ok(player), Some(ToldOffline) -> {
+          let friend =
+            Friend(..friend, told: Some(ToldOnline(level: player.level)))
+          #(held_as(state:, character_id:, friend:), [
+            online_changed(realm_id:, character_id:, days: 0.0),
+          ])
+        }
+        Ok(player), Some(ToldOnline(level:)) if level != player.level -> {
+          let friend =
+            Friend(..friend, told: Some(ToldOnline(level: player.level)))
+          #(held_as(state:, character_id:, friend:), [
             Send(Frame(
               message_id: friendship_level_changed.message_id,
               body: bit_stream.must(
@@ -329,25 +328,35 @@ pub fn round(
                 friendship_level_changed.encode,
               ),
             )),
-          ],
-        )
+          ])
+        }
         Error(Nil), Some(ToldOnline(..)) ->
           case offline(friend:, found:) {
-            True -> #(gone(friend:, now_ms:), [
-              online_changed(
-                realm_id:,
-                character_id:,
-                days: last_online.offline_days(last_saved_ms: now_ms, now_ms:),
-              ),
-            ])
-            False -> #(friend, [])
+            True -> {
+              let friend =
+                Friend(
+                  ..friend,
+                  told: Some(ToldOffline),
+                  card: option.map(friend.card, last_there(_, now_ms:)),
+                )
+              #(held_as(state:, character_id:, friend:), [
+                online_changed(
+                  realm_id:,
+                  character_id:,
+                  days: last_online.offline_days(last_saved_ms: now_ms, now_ms:),
+                ),
+              ])
+            }
+            False -> #(state, [])
           }
-        Ok(..), Some(ToldOnline(..)) | Ok(..), None -> #(friend, [])
-        Error(Nil), Some(ToldOffline) | Error(Nil), None -> #(friend, [])
+        Ok(..), Some(ToldOnline(..))
+        | Ok(..), None
+        | Error(Nil), Some(ToldOffline)
+        | Error(Nil), None
+        -> #(state, [])
       }
-      #(held_as(state:, character_id:, friend:), list.append(effects, sent))
     })
-  #(state, effects)
+  #(state, list.flatten(sent))
 }
 
 /// How the 0x597 of the friend `character_id` is answered, from the read at `now_ms`; what the
@@ -360,7 +369,7 @@ pub fn informed(
 ) -> #(State, Answer) {
   let state = rows_read(state:, found:, now_ms:)
   let friend = friend_of(state:, character_id:)
-  case row_in(found:, character_id:), friend.card {
+  case dict.get(rows_by_id(found:), character_id), friend.card {
     Ok(player), _ -> {
       let friend = Friend(..friend, told: Some(ToldOnline(level: player.level)))
       #(
@@ -373,9 +382,13 @@ pub fn informed(
       case offline(friend:, found:) {
         False -> #(state, Lookup(row: card))
         True -> {
-          let friend = gone(friend:, now_ms:)
-          let row = option.unwrap(friend.card, card)
-          let friend = Friend(..friend, told: Some(ToldOffline))
+          // A friend the client was told is online was last there now.
+          let row = case friend.told {
+            Some(ToldOnline(..)) -> last_there(card:, now_ms:)
+            Some(ToldOffline) | None -> card
+          }
+          let friend =
+            Friend(..friend, told: Some(ToldOffline), card: Some(row))
           #(
             held_as(state:, character_id:, friend:),
             Answered(row:, online: False),
@@ -438,10 +451,11 @@ pub fn locations(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let state = rows_read(state:, found:, now_ms:)
+  let rows = rows_by_id(found:)
   let #(friendship_ids, world_zone_ids) =
     list.filter_map(asked, fn(friend) {
       let #(friendship_id, character_id) = friend
-      case row_in(found:, character_id:) {
+      case dict.get(rows, character_id) {
         Ok(player) if player.world_zone_id != 0 ->
           Ok(#(friendship_id, player.world_zone_id))
         Ok(..) | Error(Nil) -> Error(Nil)

@@ -31,8 +31,6 @@ import tools/owned_test
 
 const id = 0x0102030405060708
 
-const largest_64_bit_value = 18_446_744_073_709_551_615
-
 pub fn friend_status_message_vectors_test() -> Nil {
   use <- owned_test.run(10_000)
   message_support.assert_vector(
@@ -62,17 +60,10 @@ pub fn friend_status_message_vectors_test() -> Nil {
   )
 }
 
-fn an_id() -> qcheck.Generator(Int) {
-  qcheck.from_weighted_generators(
-    #(6, qcheck.bounded_int(from: 0, to: largest_64_bit_value)),
-    [#(1, qcheck.return(0)), #(1, qcheck.return(largest_64_bit_value))],
-  )
-}
-
 fn an_identity() -> qcheck.Generator(group_identity.GroupIdentity) {
   qcheck.map2(
-    qcheck.bounded_int(from: 0, to: 16_383),
-    an_id(),
+    message_support.unsigned_of(14),
+    message_support.unsigned_of(64),
     fn(realm_id, character_id) { GroupIdentity(realm_id:, character_id:) },
   )
 }
@@ -90,7 +81,7 @@ pub fn friend_status_messages_round_trip_test() -> Nil {
     qcheck.default_config() |> qcheck.with_test_count(200),
     qcheck.tuple2(
       message_support.few(an_identity()),
-      message_support.few(an_id()),
+      message_support.few(message_support.unsigned_of(64)),
     ),
     fn(drawn) {
       let #(account_identities, friendship_ids) = drawn
@@ -137,9 +128,9 @@ pub fn friend_status_messages_round_trip_test() -> Nil {
   qcheck.run(
     qcheck.default_config() |> qcheck.with_test_count(200),
     qcheck.tuple3(
-      qcheck.bounded_int(from: 0, to: 16_383),
-      an_id(),
-      qcheck.bounded_int(from: 0, to: 4_294_967_295),
+      message_support.unsigned_of(14),
+      message_support.unsigned_of(64),
+      message_support.unsigned_of(32),
     ),
     fn(drawn) {
       let #(realm_id, character_id, word) = drawn

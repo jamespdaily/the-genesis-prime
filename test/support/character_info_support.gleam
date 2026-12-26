@@ -79,11 +79,15 @@ pub fn the_answer_in(frames frames: List(Frame)) -> CharacterInfoFullAnswer {
   answer
 }
 
-/// The last-online field of an answer as the number the client reads: the 32 bits are an IEEE
-/// 754 single (`opcode.0x599.last_online`).
+/// The last-online field of an answer as the number the client reads.
 pub fn days_of(answer answer: CharacterInfoFullAnswer) -> Float {
-  let assert Ok(days) =
-    float32.bits(number: answer.last_online_days) |> result.try(float32.value)
+  days(word: answer.last_online_days)
+}
+
+/// A last-online word as the number the client reads: the 32 bits are an IEEE 754 single
+/// (`opcode.0x599.last_online`).
+pub fn days(word word: Int) -> Float {
+  let assert Ok(days) = float32.bits(number: word) |> result.try(float32.value)
     as "the field holds a finite single"
   days
 }

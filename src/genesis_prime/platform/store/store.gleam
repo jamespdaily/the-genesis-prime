@@ -2932,7 +2932,7 @@ pub type WorldAnswer {
   /// titles it owns (`titles`,
   /// by CharacterTitle id, a character's own only; none for a character with no row) and the
   /// crafting materials its supply satchel holds (`materials`, by TradeskillMaterial id; none
-  /// for a satchel that holds none) and its ignore and rival entries
+  /// for a satchel that holds none) and its entries about other characters
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and, for each of those entries, what the character it names is in the character table
   /// (`friend_cards`, in the same order)

@@ -20,15 +20,6 @@ import tools/owned_test
 
 const medic = 4
 
-/// The time the character's row holds as its last save, in milliseconds.
-fn saved_ms(store store: Store, character_id character_id: Int) -> Int {
-  account_store_support.character_int(
-    store:,
-    column: "(extract(epoch from last_saved_at) * 1000)::bigint",
-    character_id:,
-  )
-}
-
 fn read(
   store store: Store,
   character_id character_id: Int,
@@ -49,35 +40,24 @@ pub fn read_character_info_returns_the_row_fields_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(_, mine, theirs) =
     account_store_support.two_characters(store:, class_id: medic)
-  assert read(store:, character_id: mine)
-    == InfoFound(
+  let found = fn(character_id, name) {
+    InfoFound(
       store.CharacterInfo(
         ..info_support.row(
-          character_id: mine,
-          name: "Zed Qu",
+          character_id:,
+          name:,
           faction_id: 166,
           class_id: medic,
           path: 2,
           level: 9,
         ),
-        last_saved_ms: saved_ms(store:, character_id: mine),
+        last_saved_ms: account_store_support.saved_ms(store:, character_id:),
       ),
     )
+  }
+  assert read(store:, character_id: mine) == found(mine, "Zed Qu")
     as "the row holds the name, the faction 166, the class, the path 2 and the level 9 character_support.insert stores"
-  assert read(store:, character_id: theirs)
-    == InfoFound(
-      store.CharacterInfo(
-        ..info_support.row(
-          character_id: theirs,
-          name: "Abe Cd",
-          faction_id: 166,
-          class_id: medic,
-          path: 2,
-          level: 9,
-        ),
-        last_saved_ms: saved_ms(store:, character_id: theirs),
-      ),
-    )
+  assert read(store:, character_id: theirs) == found(theirs, "Abe Cd")
     as "the id picks the row: the other character of the account answers with its own name"
   assert read(store:, character_id: 9_999_999) == InfoNotFound
     as "an id no row holds is not found"
@@ -177,8 +157,10 @@ pub fn the_info_read_answers_the_last_saved_time_test() -> Nil {
     as "the character is found"
   let assert InfoFound(here) = read(store:, character_id: mine)
     as "the character is found"
-  assert away.last_saved_ms == saved_ms(store:, character_id: theirs)
-  assert here.last_saved_ms == saved_ms(store:, character_id: mine)
+  assert away.last_saved_ms
+    == account_store_support.saved_ms(store:, character_id: theirs)
+  assert here.last_saved_ms
+    == account_store_support.saved_ms(store:, character_id: mine)
   // Two days apart, less the moment between the inserts and the update.
   let apart = here.last_saved_ms - away.last_saved_ms
   assert apart > 172_700_000 && apart <= 172_800_000

@@ -13,7 +13,6 @@
 ////   character's own only, and the load is one transaction, so a failed read ends the worker and
 ////   keeps no epoch raise.
 
-import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, CharacterDeleted, CharacterLoaded, DeleteCharacter, Deleted,
@@ -29,6 +28,7 @@ import platform/store/account_store_support.{type Store}
 import pog
 import root/ask_support
 import support/already_there
+import support/character_info_support as info_support
 import support/character_support
 import tools/owned_test
 
@@ -44,20 +44,13 @@ fn plant(
   friendship_type friendship_type: Int,
   note note: String,
 ) -> Result(Int, pog.QueryError) {
-  pog.query(
-    "insert into character_friendship (character_id, other_character_id, friendship_type, note) values ($1, $2, $3, $4) returning friendship_id",
+  account_store_support.plant_friendship(
+    pool: store.pool,
+    character_id:,
+    other_character_id:,
+    friendship_type:,
+    note:,
   )
-  |> pog.parameter(pog.int(character_id))
-  |> pog.parameter(pog.int(other_character_id))
-  |> pog.parameter(pog.int(friendship_type))
-  |> pog.parameter(pog.text(note))
-  |> pog.returning(decode.at([0], decode.int))
-  |> pog.execute(store.pool)
-  |> result.map(fn(returned) {
-    let assert [friendship_id] = returned.rows
-      as "an insert returns its row's id"
-    friendship_id
-  })
 }
 
 /// A row planted with the id given, which the identity column refuses unless the insert says it
@@ -549,17 +542,15 @@ pub fn the_friendship_load_brings_each_friends_card_test() -> Nil {
     as "a friend and rival"
   let card = fn(character_id, name, class_id, path, level) {
     store.CharacterInfo(
-      character_id: store.character_id(character_id),
-      name:,
-      faction_id: 166,
-      class_id: ClassId(class_id),
-      path:,
-      level:,
-      last_saved_ms: account_store_support.character_int(
-        store:,
-        column: "(extract(epoch from last_saved_at) * 1000)::bigint",
+      ..info_support.row(
         character_id:,
+        name:,
+        faction_id: 166,
+        class_id:,
+        path:,
+        level:,
       ),
+      last_saved_ms: account_store_support.saved_ms(store:, character_id:),
     )
   }
   let assert CharacterLoaded(friend_cards:, ..) =
