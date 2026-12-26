@@ -3,6 +3,7 @@
 //// (genesis_prime/platform/store/worker) run every request through it.
 
 import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/sql
 import gleam/int
 import gleam/result
 import pog
@@ -182,3 +183,70 @@ fn unless_pool_not_running(run: fn() -> a) -> Result(a, Nil)
 /// the asker gets `EndedBeforeAnswer`.
 @external(erlang, "erlang", "exit")
 pub fn exit_with(reason: pog.QueryError) -> a
+
+/// Why a transaction of more than one write rolled back: the database failed a statement, or a
+/// statement changed nothing.
+pub type RolledBack {
+  Failed(pog.QueryError)
+  Unchanged
+}
+
+/// The one row a statement of a transaction returns; no row is a statement that changed nothing.
+pub fn changed(
+  returned: Result(pog.Returned(row), pog.QueryError),
+) -> Result(row, RolledBack) {
+  case returned {
+    Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+    Ok(pog.Returned(rows: [row], ..)) -> Ok(row)
+    Ok(_) -> panic as "the statement returns one row at most"
+    Error(error) -> Error(Failed(error))
+  }
+}
+
+/// `attempt` of a transaction that a statement may roll back for changing nothing: it gives no
+/// row, as a statement of its own that matched none does.
+pub fn attempt_transaction(
+  transaction: fn() ->
+    Result(pog.Returned(row), pog.TransactionError(RolledBack)),
+) -> Result(List(row), Failure) {
+  attempt(fn() {
+    case transaction() {
+      Ok(returned) -> Ok(returned)
+      Error(pog.TransactionQueryError(error))
+      | Error(pog.TransactionRolledBack(Failed(error))) -> Error(error)
+      Error(pog.TransactionRolledBack(Unchanged)) ->
+        Ok(pog.Returned(count: 0, rows: []))
+    }
+  })
+}
+
+/// One request as one transaction on the character's row lock (lock_character_for_save.sql):
+/// `work` runs after the lock and its error rolls all of it back. `Unchanged` answers `not_held`,
+/// a refusing check or key `refused` of its constraint, and `Error(Nil)` is the database away.
+pub fn on_character_lock(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  not_held not_held: answer,
+  refused refused: fn(String) -> answer,
+  work work: fn(pog.Connection) -> Result(answer, RolledBack),
+) -> Result(answer, Nil) {
+  let attempted =
+    attempt_transaction(fn() {
+      in_unit(pool, fn(connection) {
+        use _ <- result.try(
+          sql.lock_character_for_save(connection, character_id, account_id)
+          |> result.map_error(Failed),
+        )
+        result.map(work(connection), one)
+      })
+    })
+  case attempted {
+    Ok([answer]) -> Ok(answer)
+    Ok([]) -> Ok(not_held)
+    Ok(_) -> panic as "a transaction gives one answer"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
+}

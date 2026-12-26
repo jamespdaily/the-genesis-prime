@@ -66,6 +66,13 @@ import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
 import genesis_prime/data/message/close_notice.{type CloseNotice}
 import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
+import genesis_prime/data/message/commodity_info_request.{
+  type CommodityInfoRequest,
+}
+import genesis_prime/data/message/commodity_order_cancel.{
+  type CommodityOrderCancel,
+}
+import genesis_prime/data/message/commodity_order_post.{type CommodityOrderPost}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -340,6 +347,9 @@ pub type ClientMessage {
   OwnAuctionsRequest(message: OwnAuctionsRequest)
   OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
+  CommodityOrderCancel(message: CommodityOrderCancel)
+  CommodityInfoRequest(message: CommodityInfoRequest)
+  CommodityOrderPost(message: CommodityOrderPost)
   TradeItemAdd(message: TradeItemAdd)
   TradeCommit(message: TradeCommit)
   TradeItemRemove(message: TradeItemRemove)
@@ -624,6 +634,22 @@ pub fn decode(
         credd_exchange_request.decode,
         CreddExchangeRequest,
       )
+    0x0093 ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_cancel.decode,
+        CommodityOrderCancel,
+      )
+    0x03E6 ->
+      decoded(
+        body,
+        message_id,
+        commodity_info_request.decode,
+        CommodityInfoRequest,
+      )
+    0x06DA ->
+      decoded(body, message_id, commodity_order_post.decode, CommodityOrderPost)
     0x018D -> decoded(body, message_id, trade_item_add.decode, TradeItemAdd)
     0x0190 -> decoded(body, message_id, trade_commit.decode, TradeCommit)
     0x0194 ->
@@ -986,6 +1012,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     OwnCommodityOrdersRequest(message:) ->
       own_commodity_orders_request.encode(message)
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
+    CommodityOrderCancel(message:) -> commodity_order_cancel.encode(message)
+    CommodityInfoRequest(message:) -> commodity_info_request.encode(message)
+    CommodityOrderPost(message:) -> commodity_order_post.encode(message)
     TradeItemAdd(message:) -> trade_item_add.encode(message)
     TradeCommit(message:) -> trade_commit.encode(message)
     TradeItemRemove(message:) -> trade_item_remove.encode(message)
@@ -1160,6 +1189,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     OwnAuctionsRequest(..) -> own_auctions_request.message_id
     OwnCommodityOrdersRequest(..) -> own_commodity_orders_request.message_id
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
+    CommodityOrderCancel(..) -> commodity_order_cancel.message_id
+    CommodityInfoRequest(..) -> commodity_info_request.message_id
+    CommodityOrderPost(..) -> commodity_order_post.message_id
     TradeItemAdd(..) -> trade_item_add.message_id
     TradeCommit(..) -> trade_commit.message_id
     TradeItemRemove(..) -> trade_item_remove.message_id
@@ -1325,6 +1357,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | OwnAuctionsRequest(..)
     | OwnCommodityOrdersRequest(..)
     | CreddExchangeRequest(..)
+    | CommodityOrderCancel(..)
+    | CommodityInfoRequest(..)
+    | CommodityOrderPost(..)
     | TradeItemAdd(..)
     | TradeCommit(..)
     | TradeItemRemove(..)
@@ -1490,6 +1525,9 @@ pub fn name(message: ClientMessage) -> String {
     OwnAuctionsRequest(..) -> "own_auctions_request"
     OwnCommodityOrdersRequest(..) -> "own_commodity_orders_request"
     CreddExchangeRequest(..) -> "credd_exchange_request"
+    CommodityOrderCancel(..) -> "commodity_order_cancel"
+    CommodityInfoRequest(..) -> "commodity_info_request"
+    CommodityOrderPost(..) -> "commodity_order_post"
     TradeItemAdd(..) -> "trade_item_add"
     TradeCommit(..) -> "trade_commit"
     TradeItemRemove(..) -> "trade_item_remove"
