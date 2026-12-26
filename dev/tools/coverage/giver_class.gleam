@@ -37,6 +37,11 @@ fn mark_suffix(mark mark: Option(Int)) -> String {
   }
 }
 
+/// The label of the quests whose giver gets no retail row because a client circle places its
+/// creature in the page's world.
+pub const at_its_circle_label =
+  "the giver stands at a client circle, with no retail row"
+
 /// The plain name of a reason, as the coverage prints it.
 pub fn reason_label(why why: Why) -> String {
   case why {
@@ -56,6 +61,7 @@ pub fn reason_label(why why: Why) -> String {
 /// counted by part, not by quest.
 pub fn render(plan plan: Plan) -> String {
   let giver_stands = list.filter(plan.stands, fn(stand) { stand.quests != [] })
+  let circled = retail_giver_spawn.counts(outcomes: plan.outcomes).at_its_circle
   let needs = list.map(plan.needs, fn(need) { need.outcome })
   string.join(
     list.flatten([
@@ -67,6 +73,13 @@ pub fn render(plan plan: Plan) -> String {
         unit: " quests",
         under_standing: mark_lines(stands: giver_stands),
       ),
+      [
+        "- "
+        <> at_its_circle_label
+        <> ": "
+        <> int.to_string(circled)
+        <> " quests",
+      ],
       counted_lines(
         outcomes: needs,
         heading: "Receivers and targets: ",

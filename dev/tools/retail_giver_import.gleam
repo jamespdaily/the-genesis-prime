@@ -319,6 +319,8 @@ pub fn inputs(
       grounds: dict.new(),
       looks: context.looks,
       factions: context.factions,
+      standing: set.new(),
+      openable: set.new(),
     )
   Inputs(
     ..bare,
@@ -638,6 +640,13 @@ fn outcome_line(
       }
       #(quest_id, label <> " (creature " <> int.to_string(creature_id) <> ")")
     }
+    retail_giver_spawn.AtItsCircle(quest_id:, creature_id:) -> #(
+      quest_id,
+      giver_class.at_its_circle_label
+        <> " (creature "
+        <> int.to_string(creature_id)
+        <> ")",
+    )
     retail_giver_spawn.LeftOut(quest_id:, why:) -> #(
       quest_id,
       "left out, " <> giver_class.reason_label(why:),

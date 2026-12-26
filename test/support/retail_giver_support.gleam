@@ -248,6 +248,8 @@ pub fn inputs() -> Inputs {
     grounds: dict.from_list([#(world, ground())]),
     looks: spawn.looks(tables:),
     factions: creature_faction.none(),
+    standing: set.new(),
+    openable: set.new(),
   )
 }
 
@@ -470,6 +472,7 @@ pub fn planted() -> String {
 pub const first_position_counts =
   retail_giver_spawn.Counts(
     standing: 608,
+    at_its_circle: 0,
     no_zone_name: 362,
     no_page_on_the_map: 513,
     two_giver_creatures: 40,
@@ -528,10 +531,10 @@ pub const first_position_stands_in_read_squares = 260
 
 pub const first_position_stands_in_added_squares = 106
 
-/// The stands (`objective_spawn.place`) placed before the import and not after it, counted
-/// over the pinned spawn file: a written row serves each, so the row stands in its place. Most
-/// are receivers a written giver row of the same creature serves.
-pub const first_position_served_stands = 145
+/// The units `objective_spawn.place` stands before the import and not after it, as (world,
+/// creature), over the pinned spawn file: the turn-in units of Creature2 29951 and 29953 in World
+/// 1421, a world only the written rows open, so no circle there places them before the import.
+pub const first_position_displaced_units = [#(1421, 29_951), #(1421, 29_953)]
 
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
 /// placement stands kill, click, collect and receiver units only in a world that holds a stored

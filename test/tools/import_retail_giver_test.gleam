@@ -41,6 +41,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
@@ -55,9 +56,9 @@ import tools/jabbithole_location.{Location, Page}
 import tools/owned_test
 import tools/retail_giver_import.{Counts, DryRun, Write}
 import tools/retail_giver_spawn.{
-  type Inputs, type Why, Crowd, Inputs, LeftOut, MapNotTiedToOneWorld, Need,
-  NoGroundRead, Plan, Quest, Receiver, Stacked, Standing, Stands, Stored,
-  TwoGiverCreatures, TwoPositions,
+  type Inputs, type Why, AtItsCircle, Crowd, Inputs, LeftOut,
+  MapNotTiedToOneWorld, Need, NoGroundRead, Plan, Quest, Receiver, Stacked,
+  Standing, Stands, Stored, TwoGiverCreatures, TwoPositions,
 }
 import unitest
 
@@ -873,7 +874,7 @@ pub fn real_givers_of_farside_and_whitevale_stand_test() -> Nil {
     assert list.any(outcomes, fn(outcome) {
       case outcome {
         Stands(quest_id: stands, ..) -> stands == quest_id
-        LeftOut(..) -> False
+        AtItsCircle(..) | LeftOut(..) -> False
       }
     })
       as { "the giver of quest " <> int.to_string(quest_id) <> " stands" }
@@ -1247,7 +1248,7 @@ pub fn the_join_stands_the_counted_quests_of_the_counted_giver_creatures_test() 
     list.filter_map(real.plan.outcomes, fn(outcome) {
       case outcome {
         Stands(creature_id:, ..) -> Ok(creature_id)
-        LeftOut(..) -> Error(Nil)
+        AtItsCircle(..) | LeftOut(..) -> Error(Nil)
       }
     })
     |> set.from_list
@@ -1310,7 +1311,7 @@ pub fn the_quests_the_join_ties_to_worlds_no_stand_was_in_are_counted_by_world_t
           })
           |> result.map(fn(stand) { stand.row.world_id })
         LeftOut(why: NoGroundRead(world_id:, ..), ..) -> Ok(world_id)
-        LeftOut(..) -> Error(Nil)
+        AtItsCircle(..) | LeftOut(..) -> Error(Nil)
       }
     })
   let by_world =
@@ -1486,7 +1487,7 @@ pub fn the_real_record_marks_the_counted_quests_and_leaves_the_rest_unmarked_tes
             creature_id,
             retail_giver_spawn.quest_mark(stands: real.plan.stands, quest_id:),
           ))
-        LeftOut(..) -> Error(Nil)
+        AtItsCircle(..) | LeftOut(..) -> Error(Nil)
       }
     })
   let #(marked, unmarked) =
@@ -1529,7 +1530,7 @@ pub fn the_real_record_marks_the_counted_quests_and_leaves_the_rest_unmarked_tes
     as "and the median of the marks is the counted one"
 }
 
-pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open_test() -> Nil {
+pub fn the_written_rows_displace_only_two_turn_in_units_and_fill_the_worlds_they_open_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1552,17 +1553,23 @@ pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open
       grounds: dict.new(),
     )
     |> objective_spawn.rows_of
-    |> list.map(fn(row) { #(row.id, row.world_id) })
+    |> list.map(fn(row) { #(row.id, #(row.world_id, row.creature_id)) })
     |> dict.from_list
   }
   let placed_before = placed(before)
   let placed_after = placed(after)
-  // What leaves and what comes are counted apart: a written row takes the place of a stand it
-  // serves, and it opens a world no stored spawn was in to the units the placement stands only
-  // beside a stored one.
-  let served = dict.drop(placed_before, dict.keys(placed_after))
-  assert dict.size(served) == support.first_position_served_stands
-    as "the written rows serve the counted stands, which are no longer placed"
+  // What leaves and what comes are counted apart: a creature a client circle places gets no row,
+  // so no written row takes a circle's unit, and a written row opens a world no stored spawn was
+  // in to the units the placement stands only beside a stored one.
+  let displaced =
+    dict.drop(placed_before, dict.keys(placed_after))
+    |> dict.values
+    |> list.sort(fn(one, other) {
+      int.compare(one.0, other.0)
+      |> order.break_tie(int.compare(one.1, other.1))
+    })
+  assert displaced == support.first_position_displaced_units
+    as "the written rows take no unit a circle places but the two of World 1421"
   let worlds_of = fn(rows: List(spawn.Row)) {
     set.from_list(list.map(rows, fn(row) { row.world_id }))
   }
@@ -1573,7 +1580,10 @@ pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open
   let opened = dict.drop(placed_after, dict.keys(placed_before))
   assert dict.size(opened) == support.first_position_opened_units
     as "the counted units are placed that were not before the import"
-  assert set.is_subset(set.from_list(dict.values(opened)), of: opened_worlds)
+  assert set.is_subset(
+    set.from_list(list.map(dict.values(opened), fn(unit) { unit.0 })),
+    of: opened_worlds,
+  )
     as "each of them in one of those worlds, so no other world gains a unit"
 }
 

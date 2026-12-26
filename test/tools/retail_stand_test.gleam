@@ -13,13 +13,15 @@
 
 import genesis_prime/data/table/loader/store
 import gleam/dict
+import gleam/int
 import gleam/list
+import gleam/set
 import support/retail_giver_support as support
 import tools/owned_test
 import tools/retail_giver_spawn.{
-  type Inputs, type Need, type Role, Inputs, Kill, LeftOut, Need, NeedOutcome,
-  NoGroundRead, Plan, Quest, Receiver, Stands, Stored, Talk, TwoGiverCreatures,
-  TwoPositions, Use,
+  type Inputs, type Need, type Role, AtItsCircle, Inputs, Kill, LeftOut, Need,
+  NeedOutcome, NoGroundRead, Plan, Quest, Receiver, Stands, Stored, Talk,
+  TwoGiverCreatures, TwoPositions, Use,
 }
 
 fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
@@ -119,6 +121,118 @@ pub fn a_parent_map_with_two_creatures_or_two_places_leaves_the_quest_out_test()
     )
     == support.left_out(why: TwoPositions)
     as "two places on the parent's map"
+}
+
+// ---------------------------------------------------------------- givers a circle places
+
+/// A quest of the second world's zone that `creature` gives.
+fn thornmere_quest(
+  id id: Int,
+  creature creature: Int,
+) -> retail_giver_spawn.Quest {
+  Quest(
+    id:,
+    zone_id: support.second_zone,
+    zone_name: support.second_zone_name,
+    parent_names: [],
+    creatures: [creature],
+  )
+}
+
+pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // the giver's page is in world 7, which holds a stored row
+  let one = support.inputs()
+  // the giver also gives a quest on the map of world 8, which holds none, and "Second Man"
+  // gives a third quest there
+  let two = support.two_maps(first: 1, second: 1)
+  let three =
+    Inputs(
+      ..two,
+      quests: list.append(two.quests, [
+        thornmere_quest(
+          id: support.third_quest_id,
+          creature: support.second_anchor,
+        ),
+      ]),
+      pages: [
+        support.page(
+          name: "Second Man",
+          map: support.second_zone_name,
+          x: support.second_page_x,
+          z: support.second_page_z,
+        ),
+        ..two.pages
+      ],
+    )
+  let in_seven = set.from_list([#(support.world, support.giver)])
+  let in_eight = set.from_list([#(support.second_world, support.giver)])
+  let both_in_eight =
+    set.insert(in_eight, #(support.second_world, support.second_anchor))
+  let stands = fn(quest_id, creature_id) { Stands(quest_id:, creature_id:) }
+  let yields = fn(quest_id, creature_id) {
+    AtItsCircle(quest_id:, creature_id:)
+  }
+  let first = stands(support.quest_id, support.giver)
+  // #(what, the inputs, the outcome of each quest)
+  let rows = [
+    #(
+      "a circle places the giver in its page's world",
+      Inputs(..one, standing: in_seven),
+      [yields(support.quest_id, support.giver)],
+    ),
+    #(
+      "a circle places it in another world only",
+      Inputs(..one, standing: in_eight),
+      [first],
+    ),
+    #(
+      "a circle would place it in a world that holds a stored row",
+      Inputs(..one, openable: in_seven),
+      [yields(support.quest_id, support.giver)],
+    ),
+    #(
+      "every candidate row of a world with no stored row would yield: they stay",
+      Inputs(..three, openable: both_in_eight),
+      [
+        first,
+        stands(support.second_quest_id, support.giver),
+        stands(support.third_quest_id, support.second_anchor),
+      ],
+    ),
+    #(
+      "one candidate of that world does not yield: the others do",
+      Inputs(..three, openable: in_eight),
+      [
+        first,
+        yields(support.second_quest_id, support.giver),
+        stands(support.third_quest_id, support.second_anchor),
+      ],
+    ),
+    #(
+      "a circle places the giver where no ground is read",
+      Inputs(..one, standing: in_seven, grounds: dict.new()),
+      [yields(support.quest_id, support.giver)],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, inputs, outcomes) = row
+    let plan = plan_of(inputs:)
+    assert plan.outcomes == outcomes as what
+    let standing_quests =
+      list.filter_map(outcomes, fn(outcome) {
+        case outcome {
+          Stands(quest_id:, ..) -> Ok(quest_id)
+          AtItsCircle(..) | LeftOut(..) -> Error(Nil)
+        }
+      })
+    assert list.flat_map(plan.stands, fn(stand) { stand.quests })
+      |> list.sort(int.compare)
+      == standing_quests
+      as { what <> ": a row is written for the standing quests alone" }
+    assert retail_giver_spawn.ground_list(plan:) == ""
+      as { what <> ": a giver at its circle waits for no ground" }
+  })
 }
 
 // ---------------------------------------------------------------- receivers and targets

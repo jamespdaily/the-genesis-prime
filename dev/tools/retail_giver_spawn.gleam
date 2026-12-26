@@ -121,7 +121,8 @@ pub type Stored {
 /// What the rule reads: the quests with a creature giver, every Creature2 row with the name
 /// text of its creature, the needs of each quest, the stored rows the importer did not write, the
 /// plain pages with locations, the ground of each world a stand may be in and the tables' looks
-/// and factions.
+/// and factions, and the (world, creature) pairs the client's circles place: `standing` beside
+/// the stored rows, `openable` when each world of `worlds` also holds a stored row.
 pub type Inputs {
   Inputs(
     quests: List(Quest),
@@ -134,6 +135,8 @@ pub type Inputs {
     grounds: Dict(Int, Ground),
     looks: Looks,
     factions: Factions,
+    standing: Set(#(Int, Int)),
+    openable: Set(#(Int, Int)),
   )
 }
 
@@ -151,6 +154,9 @@ pub type Why {
 pub type Outcome {
   /// The entry's creature stands, as the `Stand` of the creature, world and place says.
   Stands(quest_id: Int, creature_id: Int)
+  /// The giver's creature is one a client circle places in the world of its page, so no retail
+  /// row is written for it.
+  AtItsCircle(quest_id: Int, creature_id: Int)
   LeftOut(quest_id: Int, why: Why)
 }
 
@@ -714,7 +720,7 @@ pub fn ground_list(plan plan: Plan) -> String {
     case outcome {
       LeftOut(why: NoGroundRead(world_id:, x:, z:), ..) ->
         Ok(#(0, world_id, x, z))
-      LeftOut(..) | Stands(..) -> Error(Nil)
+      LeftOut(..) | Stands(..) | AtItsCircle(..) -> Error(Nil)
     }
   })
   |> list.unique
@@ -734,6 +740,7 @@ pub fn ground_list(plan plan: Plan) -> String {
 pub type Counts {
   Counts(
     standing: Int,
+    at_its_circle: Int,
     no_zone_name: Int,
     no_page_on_the_map: Int,
     two_giver_creatures: Int,
@@ -745,9 +752,11 @@ pub type Counts {
 
 /// The counts of these outcomes.
 pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
-  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
+  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
     case outcome {
       Stands(..) -> Counts(..counts, standing: counts.standing + 1)
+      AtItsCircle(..) ->
+        Counts(..counts, at_its_circle: counts.at_its_circle + 1)
       LeftOut(why: NoZoneName, ..) ->
         Counts(..counts, no_zone_name: counts.no_zone_name + 1)
       LeftOut(why: NoPageOnTheMap, ..) ->

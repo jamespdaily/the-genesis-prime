@@ -2,8 +2,8 @@
 //// (`tools/coverage/giver_class`) prints the counts of what the retail giver import's rule did
 //// for each (`tools/retail_giver_spawn`). The test reads the print and the counting, not the
 //// join: the join's own cases are tested with the import. Expected values come from these places.
-//// - The rule's header: a quest is left out for the first of six reasons that holds, or its giver
-////   stands; the measure counts one quest once.
+//// - The rule's header: a quest's giver yields to a client circle, is left out for the first of
+////   six reasons that holds, or stands; the measure counts one quest once.
 //// - The counts below are planted, one distinct number for each outcome, to tell each line from
 ////   the others; the counts of the real record are asserted by the import's tests.
 //// - The mark (`retail_giver_spawn.location_mark`, written to the spawn table's
@@ -19,9 +19,9 @@ import tools/coverage/giver_class
 import tools/owned_test
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
-  Counts, Crowd, LeftOut, MapNotTiedToOneWorld, Namesakes, NoGroundRead,
-  NoPageOnTheMap, NoZoneName, Stacked, Standing, Stands, TwoGiverCreatures,
-  TwoPositions,
+  AtItsCircle, Counts, Crowd, LeftOut, MapNotTiedToOneWorld, Namesakes,
+  NoGroundRead, NoPageOnTheMap, NoZoneName, Stacked, Standing, Stands,
+  TwoGiverCreatures, TwoPositions,
 }
 
 fn outcomes() -> List(retail_giver_spawn.Outcome) {
@@ -29,6 +29,12 @@ fn outcomes() -> List(retail_giver_spawn.Outcome) {
     [
       Stands(quest_id: 1, creature_id: 9611),
       Stands(quest_id: 2, creature_id: 9611),
+    ],
+    [
+      AtItsCircle(quest_id: 14, creature_id: 9611),
+      AtItsCircle(quest_id: 15, creature_id: 9611),
+      AtItsCircle(quest_id: 16, creature_id: 9611),
+      AtItsCircle(quest_id: 17, creature_id: 9611),
     ],
     [LeftOut(quest_id: 3, why: NoZoneName)],
     [
@@ -56,6 +62,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
   assert counts
     == Counts(
       standing: 2,
+      at_its_circle: 4,
       no_zone_name: 1,
       no_page_on_the_map: 2,
       two_giver_creatures: 1,
@@ -70,6 +77,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     )
   let expected = [
     #(giver_class.standing_label(mark: None), 2),
+    #(giver_class.at_its_circle_label, 4),
     #(giver_class.reason_label(why: NoZoneName), 1),
     #(giver_class.reason_label(why: NoPageOnTheMap), 2),
     #(giver_class.reason_label(why: TwoGiverCreatures), 1),
@@ -84,11 +92,11 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     )
       as { "the print names " <> entry.0 <> " with its count" }
   })
-  assert string.contains(rendered, "13 quests a creature gives")
+  assert string.contains(rendered, "17 quests a creature gives")
     as "and the total of the quests it counts"
   assert list.unique(list.map(expected, fn(entry) { entry.0 }))
     |> list.length
-    == 7
+    == 8
     as "each reason has a label of its own"
 }
 
