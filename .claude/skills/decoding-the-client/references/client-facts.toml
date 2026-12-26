@@ -3435,6 +3435,21 @@ statement = "Message 0x162's body read by the client: the 3-bit value 5 is the b
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadBits3Body 0x14007fdc0 with a zeroed 4-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
 grade = "sure"
 
+["vector.opcode.0x14d.body"]
+statement = "Message 0x14d's body read by the client: no bytes; the reader succeeds and reads nothing."
+proof = "client_oracle.py check 0x14d with no bytes: ACCEPTED whole, 0 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader is ReadEmptyBody: 0x14007d8e0 xor eax, eax and 0x14007d8ed ret, with no read call."
+grade = "sure"
+
+["vector.opcode.0x1a7.body"]
+statement = "Message 0x1a7's body read by the client: the item guid 0x1122334455667788 and the float 0.96 (0x3F75C28F) are the 96 bits 88776655443322118fc2753f (12 bytes)."
+proof = "client_oracle.py check 0x1a7 88776655443322118fc2753f: ACCEPTED whole, 96 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader reads a 64-bit value and then a float: 0x14008efa8 call ReadUint64."
+grade = "sure"
+
+["vector.opcode.0x247.durability_loss"]
+statement = "Message 0x247's body for a durability loss read by the client: the log type 29, the unit 77 and the float 0.05 are the 70 bits 5d130000403333530f (9 bytes)."
+proof = "client_oracle.py check 0x247 5d130000403333530f: ACCEPTED whole, 70 bits read, 2 padding bits. test/data/message/durability_message_vector_test.gleam reads the same bytes. The type 29 reader reads the unit in 32 bits: 0x14009c9b5 mov r8d, 0x20."
+grade = "sure"
+
 ["vector.opcode.0x19b.body"]
 statement = "Message 0x19b's body read by the client: unit id 0x1001 and 0x2002 are the 64 bits 0110000002200000."
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadTwoUint32Body 0x14007a040 with a zeroed 8-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
@@ -12077,10 +12092,10 @@ grade = "fairly sure"
 gap = "Read from the saved C and the Vendor addon; not seen live."
 
 ["opcode.0x14d"]
-statement = "Message 0x14d (333), game server to client: repair done. Empty body; it raises an event. Repair (client message 0x14c, three 64-bit values) is outside this system's scope."
-proof = "Registration in 0x14006c290 (saved C): 0x14d with record size 0; 0x14c 24 bytes."
-grade = "guess"
-gap = "The raised event's name and 0x14c's three values are not read."
+statement = "Message 0x14d (333), game server to client: repair done. Empty body; the client raises one UI event."
+proof = "Registration 0x14006c290.c line 500: reader ReadEmptyBody 0x14007d8e0. HandleWorldMessage 0x1403ec6a0 case at 0x1403ed28c calls RaiseUiEvent (client_trace.py 0x14d)."
+grade = "fairly sure"
+gap = "The event's name is not read. The Vendor addon's repair banner comes from ItemDurabilityUpdate, not from this."
 
 ["opcode.0x919"]
 statement = "Message 0x919 (2329), game server to client: a currency or player value change. Body: a 5-bit kind, a 64-bit value, two 32-bit values. Kinds 0 to 21 set currency type kind+1 to the value (credits are kind 0) and raise PlayerCurrencyChanged; the client keeps only types 1 to 14, so kinds 14 to 21 are logged and dropped. Kind 22 sets the player's item proficiencies (the same word the player state message sets). Kinds 23 to 28 are combat momentum (Impulse 23, KillingPerformance 24, KillChain 25, Evade 26, Interrupt 27, CCBreak 28): the first 32-bit value is looked up and CombatMomentum and a combat log line are raised. Kind 29 sets a timer: the value and an end time of now plus value milliseconds. Kind 30 sets the money trade limit and raises MoneyTradeLimitChanged. Kind 31 is an error. The value is a new total, not a change."
@@ -14633,9 +14648,9 @@ gap = "Read from the saved C. The count assumes the proxy rule of item_property 
 
 ["0x14041bcc0.formula"]
 statement = "The sell price Item GetSellPrice shows, per price slot of the item (two slots): an amount of 0 shows nothing; for a credits slot (currency type 1) on an item whose first flag word is 0, max(0, trunc(f32(amount) * vendor sell multiplier) - repair cost), where the repair cost is 0 at full durability; any other slot shows its amount unchanged. The amount is the Item2 record's sell price (two slots, each an amount and a currency type)."
-proof = "Saved C 0x14041bcc0.c (e9b6b6af37d00314): fVar11 = vendor unit +0x36e0 (the sell multiplier of 0x90b) when game+0x6644 == 0x31, else 1.0; plVar9 = record+0x58; slot 1: lVar8 = plVar9[0] > 0, plVar9[1] == 1 and item+0x10 == 0 -> FUN_1403b54a0(1, ..., durability item+0x84) subtracted from (i64)(f32 amount * mult), floored at 0; slot 2 the same on plVar9[3], plVar9[4]. FUN_1403b54a0 (8eb22adb6de47956) returns 0 unless the item's current durability differs from its maximum (FUN_1403b5400 vs FUN_1403b5360)."
+proof = "Saved C 0x14041bcc0.c (e9b6b6af37d00314): fVar11 = vendor unit +0x36e0 (the sell multiplier of 0x90b) when game+0x6644 == 0x31, else 1.0; plVar9 = record+0x58; slot 1: lVar8 = plVar9[0] > 0, plVar9[1] == 1 and item+0x10 == 0 -> FUN_1403b54a0 subtracted from (i64)(f32 amount * mult), floored at 0; slot 2 the same on plVar9[3], plVar9[4]. The repair cost is record 0x1403b54a0."
 grade = "fairly sure"
-gap = "What the item's first flag word is, and FUN_1403b5400 and FUN_1403b5360 (max and current durability) are not read; the server sends durability 1.0 and no item has lost any."
+gap = "What the item's first flag word is. The client's sale check 0x1403d6a10 does not subtract the repair cost."
 
 ["lua.Item.CodeEnumItem2Category.Junk"]
 statement = "Item.CodeEnumItem2Category.Junk is 94: the Item2Category the Vendor addon counts for its Sell Junk button. 1,616 Item2 rows are in category 94, and 1,613 of them pass the sellable rule (0x14040d160.sell_cleared)."
@@ -17867,7 +17882,7 @@ grade = "fairly sure"
 gap = "Not run."
 
 ["opcode.0x247.durability_loss"]
-statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: LATER: durability loss is not built."
+statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: sends one for each death that took durability, with the share of its most durability that a death takes from an item (0.05) as the float."
 proof = "Reader table 0x140c1e870 entry 29 = 0x14009c990 (saved C 8eb22adb6de47956). HandleCombatLog 0x1403c3190.c (df371531eea3daad) case 29: filter 0x1403c2ee0, then raiser 0x140610850 ('CombatLogDurabilityLoss' with the named fields). Line keys from UI/CombatLog/CombatLog.lua's handler."
 grade = "fairly sure"
 gap = "Not run."
@@ -27775,3 +27790,90 @@ proof = "Its two callers (client_trace.py): the game teardown 0x1403e3350, at 0x
 grade = "fairly sure"
 gap = "The callers were searched in the saved C only. A live map change with a custom channel held, then a line typed with /1, settles it."
 name = "FreeChatObject"
+
+["opcode.0x14c"]
+statement = "Message 0x14c (332), client to game server: repair at the open vendor. Body: the item's 64-bit guid (0 = every damaged item), a 64-bit guild id (0 = the player pays), and a 64-bit limit on the spend: the money the player holds for a repair of all from own money, the guild's repair allowance left for a guild repair of all, 0 for one item. The client sends it only with a vendor window open on a unit that is a repair vendor. One item: the held item at the place is damaged and, with no guild, its cost is strictly below the money held. All: with no guild, the summed cost is strictly below the money held."
+proof = "Registration in 0x14006c290.c line 344: id 0x14c, record 0x18, writer 0x140088e60 (saved C 8eb22adb6de47956): three 64-bit writes. Senders (8eb22adb6de47956 and b94a1e3e5c2b3902): 0x1403c2a20 (all; called by Lua 0x14050d070 with no guild and by 0x14069c760 with a guild), 0x1403c28f0 (one item with a guild, from 0x14069c6d0), 0x14050cf00 (Lua RepairItemVendor)."
+grade = "fairly sure"
+gap = "The third value is read from the decompile, not the instructions, and no live client's frame has been recorded."
+
+["opcode.0x1a7"]
+statement = "Message 0x1a7 (423), game server to client: a held item's durability. Body: the item's 64-bit guid, then a float, the fraction of the item's most durability. It does nothing for a guid the player does not hold; else it keeps the fraction and raises ItemDurabilityUpdate with the item and its durability before."
+proof = "Registration 0x14006c290.c line 540: record 16 bytes, reader 0x14008ef80 (8eb22adb6de47956: ReadUint64, ReadFloat). HandleWorldMessage case 0x1403ef77a calls 0x1403b9690 (2580df99bb1ce2aa): FindHeldItemByGuid, store at the item's durability, RaiseUiEvent 'ItemDurabilityUpdate' with the old current durability from 0x1403b5360."
+grade = "fairly sure"
+gap = "Read from the saved C; not run through the client's reader yet."
+
+["0x1403b9690"]
+name = "HandleItemDurability"
+statement = "Applies message 0x1a7: finds the held item by guid, keeps the new durability fraction and raises ItemDurabilityUpdate with the item and its current durability before the change."
+proof = "Saved C 0x1403b9690.c (2580df99bb1ce2aa)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+
+["0x1403b5400"]
+name = "ItemMaxDurability"
+statement = "An item's most durability: for Item2Family 1 (armor) or 2 (weapon) the item's power level plus GameFormula 559 dataint01 (20); 0 for any other item."
+proof = "0x1403b5416 movl 0x140(%rdx); 0x1403b541c decl; 0x1403b541e cmpl $0x1; 0x1403b544a movl $0x22f (row 559); 0x1403b5463 movl 0x8(%rax) (dataint01); 0x1403b546c movl 0x4(%rbx); 0x1403b546f addl. Row: `gleam run -m tools/table_rows -- GameFormula 559` (dataint01 = 20). Saved C 73a2c399c3faf4ef."
+grade = "fairly sure"
+gap = "That the added word is the item's power level rests on BuildItemPrices 0x14040d160 passing the same word to the price curve as the level. A power level override (Item2.flags bit 20 with a sent override) is not followed; the server sends none."
+
+["0x1403b54a0"]
+name = "ItemRepairCost"
+statement = "An item's repair cost in credits: 0 when its current durability equals its most; else trunc(f x ((most - current) / most) x value + 0.5) in single precision, where f is GameFormula 559 datafloat03 (0.25) and value is the item's computed vendor buy price (power level curve x quality x category, type and family multipliers), with no vendor multiplier and whatever currency the row names."
+proof = "0x1403b551a cvtsi2ss (most - current); 0x1403b551f cvtsi2ss most; 0x1403b5524 divss; 0x1403b552a movl $0x22f; 0x1403b5543 movss 0x24(%rax) (datafloat03); 0x1403b556a mulss; 0x1403b5570 cvtsi2ssq 0x88 (the value); 0x1403b5579 mulss; 0x1403b5585 addss 0x140b79e48 (bytes 0000003f = 0.5); 0x1403b55a8 cvttss2si. The value word is written by BuildItemPrices 0x14040d160 (cc54e920d5411539) from ItemVendorBuyPrice before any currency choice."
+grade = "fairly sure"
+gap = "Not run against the client. A repair cost for a known item has not been compared on screen."
+
+["0x140569f10"]
+name = "IsItemRepairable"
+statement = "Whether a held item can be repaired: its most durability is not 0 and its current durability is below it. A fraction of 1.0 is never repairable."
+proof = "Saved C 0x140569f10.c (8eb22adb6de47956): compares the item's fraction with 1.0, then returns current < most (0x1403b5400, rounded as 0x1403b5360)."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x1406f8e80"]
+name = "LuaGetRepairAllCost"
+statement = "GameLib.GetRepairAllCost: the sum of the repair cost of every repairable item in the player's equipped slots, inventory and two further item containers (locations 8 and 9). The bank and the shared realm bank are not counted."
+proof = "Saved C 0x1406f8e80.c (8eb22adb6de47956): gathers the containers at game 0xa0, 0xb8, 0x118, 0x130 (locations 0, 1, 8, 9 by the offsets 0x1403ac780 reads), keeps those 0x140569f10 accepts, adds 0x1403b54a0."
+grade = "fairly sure"
+gap = "What locations 8 and 9 hold is not read; the server stores no item there."
+
+["0x1403c2a20"]
+name = "SendRepairAll"
+statement = "Sends a repair of all (message 0x14c, guid 0) over the containers GetRepairAllCost counts, with a guild or without; without one it sends only when the summed cost is strictly below the money held, and sends that money as the limit."
+proof = "Saved C 0x1403c2a20.c (8eb22adb6de47956): interaction kind 0x31, the unit's repair-vendor word, containers as 0x1406f8e80, SendWorldMessage 0x14c."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x1403c28f0"]
+name = "SendGuildRepairItem"
+statement = "Sends a repair of one item paid by a guild (message 0x14c with the item's guid and the guild id, limit 0) when the held item at the place is repairable and a vendor window is open."
+proof = "Saved C 0x1403c28f0.c (8eb22adb6de47956), called by 0x14069c6d0."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x14050cf00"]
+name = "LuaRepairItemVendor"
+statement = "Lua RepairItemVendor(location): with a repair vendor's window open, sends message 0x14c {the item's guid, 0, 0} when the item is repairable and its cost is strictly below the money held."
+proof = "Saved C 0x14050cf00.c (b94a1e3e5c2b3902)."
+grade = "fairly sure"
+gap = "Read from the decompile."
+
+["0x14050ce90"]
+name = "LuaIsRepairVendor"
+statement = "Lua IsRepairVendor(unit): true for every unit the client built from message 0x262; the server sends nothing that decides it."
+proof = "Saved C 0x14050ce90.c (8eb22adb6de47956) returns the unit's repair-vendor word; InitUnitFromCreate 0x140456960 (b94a1e3e5c2b3902) sets it to 1 for every unit, and only the constructor 0x140454380 sets 0."
+grade = "fairly sure"
+gap = "Writers were found by the offset as the decompiler prints it (0x6db); a write through another form would not show."
+
+["0x140672150.unique"]
+statement = "The tooltip's unique count: for an item whose bindFlags hold bit 0 (unique), the count allowed is 1 for a bag and else the item's maxStackCount."
+proof = "Saved C 0x140672150.c (8eb22adb6de47956) lines 69-87: bit 0 of the bindFlags word; 1 when the joined flags hold 0x100, else the record word at 0x1a0, pushed as nCount. ToolTips.lua lines 1095-1101."
+grade = "fairly sure"
+gap = "That the record word is maxStackCount is not read from FillItemInfo. No client check refuses a buy; the refusal is the server's."
+
+["0x14040d160.buy_slots"]
+statement = "An item's buy price: with both Item2 currency type columns 0, one slot of the computed price in credits; else the row's two slots, each its amount and currency type. A row whose flags hold 0x200 has its first slot's type replaced by 15, with the row's currency kept beside it."
+proof = "Saved C 0x14040d160.c (cc54e920d5411539): the branch on the two currency type words, the copies of the amounts and types, and the flags & 0x200 test."
+grade = "fairly sure"
+gap = "What type 15 pays with is not read."

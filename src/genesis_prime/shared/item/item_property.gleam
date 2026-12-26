@@ -173,10 +173,6 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Item properties",
       missing: "the property a crafting entry (an ItemStat of kind 4) picks: the entry gives nothing",
     ),
-    gap.Entry(
-      area: "Item properties",
-      missing: "the stack limit and the deletable flag of a proxy item: the client reads them from the item GameFormula 1214 names, and the server reads the proxy's own row",
-    ),
   ])
 }
 
@@ -347,6 +343,9 @@ const bind_on_pickup_flag = 8
 const never_bindable_flags = 0xC0
 
 const bindable_flag = 0x80
+
+/// Item2.bindFlags bit 0: the item is unique (`0x140672150.unique`).
+const unique_flag = 1
 
 /// Item2.bindFlags bit 1: only one of the item may be equipped (0x1403ad100,
 /// `Item2.bindFlags`).
@@ -969,18 +968,42 @@ fn missing_prerequisites(
 /// The most the item's stack holds, for an item that stacks: Item2.maxStackCount
 /// when the flags of its type, category and family, joined, hold 0x4 (the drop
 /// handler 0x1406d50f0 merges a drop only onto such an item), `None` for an item
-/// that does not stack. Only a missing row is an error. The client takes the
-/// fields of an item whose Item2.flags hold 0x4000 from GameFormula 1214's item
-/// (FillItemInfo 0x1404445d0), which this does not read: such an item is judged
-/// by its own row.
+/// that does not stack. Only a missing row is an error. A proxy item (Item2.flags 0x4000)
+/// has the joined flags 0x10004, which hold 0x4, and keeps its own maxStackCount
+/// (`0x1404445d0.proxy`).
 pub fn stack_limit(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Result(Option(Int), ItemPropertyError) {
   use rows <- result.map(rows(tables:, item2_id:))
-  case int.bitwise_and(rows.joined_flags, stackable_flag) {
-    0 -> None
-    _ -> Some(rows.item.max_stack_count)
+  case
+    is_proxy(rows.item)
+    || int.bitwise_and(rows.joined_flags, stackable_flag) != 0
+  {
+    True -> Some(rows.item.max_stack_count)
+    False -> None
+  }
+}
+
+/// The most of a unique item a player may hold, `None` for an item that is not unique: a row
+/// (for a proxy item its source row) whose bindFlags hold bit 0 allows 1 of a bag and else
+/// the item's own maxStackCount (`0x140672150.unique`, `Item2.bindFlags`). Only a missing row
+/// is an error.
+pub fn unique_limit(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(Option(Int), ItemPropertyError) {
+  use source <- result.try(source_row(tables:, item2_id:))
+  use <- bool.guard(
+    int.bitwise_and(source.bind_flags, unique_flag) == 0,
+    Ok(None),
+  )
+  use bag <- result.try(bag_size(tables:, item2_id:))
+  case bag {
+    Some(_) -> Ok(Some(1))
+    None ->
+      item_row(tables:, item2_id:)
+      |> result.map(fn(item) { Some(item.max_stack_count) })
   }
 }
 
@@ -1097,12 +1120,12 @@ pub fn sellable(
 
 /// Whether the player may destroy the item: Item2.flags lacks 0x10000
 /// (SendItemDelete 0x1403c1360 refuses with Item_CannotBeDeleted when it holds
-/// it). Like `stack_limit`, a proxy item is judged by its own row.
+/// it). A proxy item's flags are its proxy row's (`0x1404445d0.proxy`).
 pub fn deletable(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Result(Bool, ItemPropertyError) {
-  use item <- result.map(item_row(tables:, item2_id:))
+  use item <- result.map(source_row(tables:, item2_id:))
   int.bitwise_and(item.flags, undeletable_flag) == 0
 }
 

@@ -709,3 +709,27 @@ pub fn the_fixture_keeps_the_saved_time_so_a_replay_counts_the_same_time_away_te
     as "and answers the recorded time, which a replay counts its time away from"
   account_store_support.stop(store)
 }
+
+pub fn a_recorded_session_keeps_the_wear_of_its_items_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let source = pool()
+  insert_account_by_sequence(source)
+  insert_character(source, "One Ab")
+  insert_item(source, 0)
+  insert_item(source, 1)
+  run(
+    source,
+    "update character_item set durability_lost = 7 where bag_index = 1",
+  )
+  let path = path_in(folder)
+  assert fixture.write(source, path, ["genesis"]) == Ok(Nil)
+  let target = pool()
+  assert fixture.apply(target, path) == Ok(Nil)
+  assert query_texts(
+      target,
+      "select durability_lost::text from character_item order by item_guid",
+    )
+    == ["0", "7"]
+    as "a replay starts with each item worn as far as the recorded session found it"
+}

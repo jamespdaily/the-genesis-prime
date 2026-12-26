@@ -108,29 +108,32 @@ fn save(
   let assert ForMove(answer) =
     account_store_support.ask(
       store:,
-      request: Move(SavePlace(
-        account_id: account,
-        character_id: store.character_id(character_id),
-        session_epoch: epoch,
-        save_sequence: sequence,
-        saved_at_unix_ms: 0,
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: 6009,
-          x: 10.0,
-          y: 20.0,
-          z: 30.0,
+      request: Move(
+        SavePlace(
+          account_id: account,
+          character_id: store.character_id(character_id),
+          session_epoch: epoch,
+          save_sequence: sequence,
+          saved_at_unix_ms: 0,
+          place: place_support.at(
+            world_id: 3460,
+            world_zone_id: 6009,
+            x: 10.0,
+            y: 20.0,
+            z: 30.0,
+          ),
+          health: None,
+          experience: 0,
+          rest_experience: 0,
+          path_experience: store.PathExperience(0, 0, 0, 0),
+          level: 1,
+          quests: [],
+          action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+          daily_login:,
+          return_place: None,
+          wear: [],
         ),
-        health: None,
-        experience: 0,
-        rest_experience: 0,
-        path_experience: store.PathExperience(0, 0, 0, 0),
-        level: 1,
-        quests: [],
-        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-        daily_login:,
-        return_place: None,
-      )),
+      ),
     )
     as "a save is answered with the answer of the move"
   answer

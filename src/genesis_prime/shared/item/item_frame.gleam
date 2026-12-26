@@ -3,7 +3,7 @@
 //// inventory and the unit's item spend build them.
 ////
 //// ```
-//// a held item or a guid and a count ─▶ the 0x111, 0x17F, 0xCA or 0x148 frame
+//// a held item or a guid and a count ─▶ the 0x111, 0x17F, 0xCA, 0x1A7 or 0x148 frame
 //// ```
 
 import genesis_prime/data/message/bit_stream
@@ -12,11 +12,13 @@ import genesis_prime/data/message/held_item
 import genesis_prime/data/message/item_added.{ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
+import genesis_prime/data/message/item_durability_changed.{ItemDurabilityChanged}
 import genesis_prime/data/message/item_removed.{ItemRemoved}
 import genesis_prime/data/message/shared_item.{SharedItem}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/sent_words
@@ -87,11 +89,16 @@ pub fn held_item_frame(
       now_unix_ms:,
     ),
     refund: item_refund.offer(words: item.words, now_unix_ms:),
+    durability: durability.fraction(
+      most: durability.most(tables:, item2_id: item.item2_id.value),
+      lost: item.words.durability_lost,
+    ),
     reason:,
   )
 }
 
-/// 0x111 for an item the character holds, with full durability, added for `reason`,
+/// 0x111 for an item the character holds, with the fraction `durability` of its most
+/// durability left (`opcode.0x111.durability`; 1.0 for an ability), added for `reason`,
 /// carrying the item's random-stat word (`opcode.0x111.shared_item_random_stats`) and rune
 /// slot word (`opcode.0x111.rune_words`; both 0 for an ability),
 /// the charges it has left (`opcode.0x111.charges`; 0 for an ability, which has none) and
@@ -111,6 +118,7 @@ pub fn item_added_frame(
   item_flags item_flags: Int,
   time_left_ms time_left_ms: Int,
   refund refund: Option(item_refund.Offer),
+  durability durability: Float,
   reason reason: Int,
 ) -> Frame {
   let #(window_ms, kind, amount, currency_type_id) = case refund {
@@ -136,7 +144,7 @@ pub fn item_added_frame(
           random_stats:,
           rune_slots:,
           field_10: 0,
-          durability: float32.to_bits(1.0),
+          durability: float32.to_bits(durability),
           dye_channels: 0,
           item_flags:,
           refund_window_ms: window_ms,
@@ -230,6 +238,22 @@ pub fn charges_changed_frame(guid guid: Int, charges charges: Int) -> Frame {
       item_charges_changed.encode,
     )
   Frame(message_id: item_charges_changed.message_id, body:)
+}
+
+/// The 0x1A7 that gives a held item the fraction of its most durability it has left.
+pub fn durability_changed_frame(
+  guid guid: Int,
+  fraction fraction: Float,
+) -> Frame {
+  let body =
+    bit_stream.must(
+      ItemDurabilityChanged(
+        item_guid: guid,
+        fraction: float32.to_bits(fraction),
+      ),
+      item_durability_changed.encode,
+    )
+  Frame(message_id: item_durability_changed.message_id, body:)
 }
 
 /// The 0x148 that takes a held item away.

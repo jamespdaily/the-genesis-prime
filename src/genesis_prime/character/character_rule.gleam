@@ -25,7 +25,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Wearing | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -160,6 +160,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
+import genesis_prime/character/item/wear
 import genesis_prime/character/item/wearer
 import genesis_prime/character/keys/keys
 import genesis_prime/character/loot_bag
@@ -206,6 +207,7 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/character/who_list
@@ -246,11 +248,13 @@ import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/repair_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
@@ -1845,6 +1849,10 @@ fn read_store(
       buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
     character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
+    character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
+      repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
+    character_ask.ReadWearing(worn:, amount:, facts:, answer:) ->
+      wear_answered(state:, rules:, now:, worn:, amount:, facts:, answer:)
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -3221,6 +3229,8 @@ fn read_map(
     | character_ask.MovingSatchel(..)
     | character_ask.Buying(..)
     | character_ask.Selling(..)
+    | character_ask.Repairing(..)
+    | character_ask.Wearing(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
     | character_ask.PayingFare(..)
@@ -4466,6 +4476,8 @@ fn forwarded(
       market_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
+      repair_taken(state:, rules:, seq:, facts:, repair: message)
   }
 }
 
@@ -5579,11 +5591,14 @@ fn event_taken(
     // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
     // server stands the player up on death.
     // A claim the map has not answered is dropped with it: its answer gives the chair back.
-    character_message.Died ->
-      case seat.stood_by_death(seated: state.seat) {
+    character_message.Died -> {
+      let #(state, stands) = case seat.stood_by_death(seated: state.seat) {
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
       }
+      let #(state, worn) = worn_by_death(state:, rules:, facts:)
+      #(state, list.append(stands, worn))
+    }
     character_message.MapAnswered(answer:) ->
       case answer {
         map_answer.ChairClaimed(chair_unit_id:) ->
@@ -8472,6 +8487,84 @@ fn sold(
         kind: character_ask.Selling(sale:, facts:, seq:),
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// The client's 0x14C: a refusal is answered at once, an accepted repair asks the store. An
+/// item offered in a trade is repaired as any other, and its offer is then taken back
+/// (`items_left`).
+fn repair_taken(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  repair repair: VendorRepair,
+) -> #(State, List(Out)) {
+  case
+    vendor_repair.take(
+      repair:,
+      items: state.items,
+      currencies: state.currencies,
+      opened: interaction.vendor_of(window: state.window),
+      life: facts.life,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+      vendors: rules.quests.vendors,
+      logged: state.logged,
+    )
+  {
+    Ok(vendor_repair.Refused(effects:, logged:)) -> {
+      let #(logs, frames) = trade_effects(effects:)
+      intent_settled(
+        state: State(..state, logged:),
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    Ok(vendor_repair.Asks(repair:, logged:)) ->
+      asks_store(
+        state: State(..state, logged:),
+        request: vendor_repair.request(
+          repair:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.Repairing(repair:, facts:, seq:),
+      )
+    Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// The player died: each worn item that holds durability loses a share of it, which the
+/// store is asked to save; nothing worn with durability left asks nothing.
+fn worn_by_death(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let percent = rules.numbers.gear_death_loss_percent
+  case wear.taken(tables: rules.tables, items: state.items, percent:) {
+    [] -> #(state, [])
+    worn ->
+      asks_store(
+        state:,
+        request: store.Items(store.WearItems(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          worn:,
+        )),
+        kind: character_ask.Wearing(
+          worn:,
+          amount: int.to_float(percent) /. 100.0,
+          facts:,
+        ),
+      )
   }
 }
 
@@ -11471,6 +11564,84 @@ fn sale_answered(
       items:,
       currencies:,
       buyback:,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
+/// The store answered a repair.
+fn repair_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  repair repair: vendor_repair.Repair,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, currencies, effects) =
+    vendor_repair.answered(
+      tables: rules.tables,
+      repair:,
+      items: state.items,
+      currencies: state.currencies,
+      answer:,
+    )
+  let #(logs, frames) = trade_effects(effects:)
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies:,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
+/// The store answered the wear of a death: the items as they are now, the 0x1A7 of each and
+/// the combat log's line of the loss; or one log line and nothing changed.
+fn wear_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  worn worn: List(store.DurabilityChange),
+  amount amount: Float,
+  facts facts: unit_facts.Facts,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, effects) =
+    wear.answered(
+      tables: rules.tables,
+      items: state.items,
+      worn:,
+      amount:,
+      unit_id: facts.own_unit_id,
+      answer:,
+    )
+  let #(logs, frames) = trade_effects(effects:)
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: None,
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies: state.currencies,
+      buyback: state.buyback,
       spend_answered: None,
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },
     ),

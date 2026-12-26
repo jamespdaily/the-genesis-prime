@@ -1401,16 +1401,24 @@ pub fn binds_on_equip_of_each_kind_of_row_test() -> Nil {
     as "a missing row is an error, not an answer of no"
 }
 
-/// A proxy item's stack limit and deletable flag are read from its own row, not from the
-/// item GameFormula 1214 names (FillItemInfo 0x1404445d0), so they are an entry.
-pub fn the_proxy_items_stack_and_delete_decisions_have_an_entry_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("gaps")
-  assert list.any(item_property.gaps(), fn(entry) {
-    string.contains(
-      entry.missing,
-      "stack limit and the deletable flag of a proxy item",
+/// A proxy item (Item2.flags 0x4000) stacks as the client's joined flags 0x10004 say, up to
+/// its own maxStackCount, and takes its flags, so whether it may be destroyed (0x10000), from
+/// Item2 74201, which GameFormula 1214 names (`0x1404445d0.proxy`). Item2 6141 is a proxy
+/// that stacks to 20; 13176, a weapon whose type, category and family do not stack, is made a
+/// proxy here with a maxStackCount of 5 and its own undeletable bit.
+pub fn a_proxy_item_stacks_to_its_own_limit_and_takes_deletion_from_item_74201_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert item_property.stack_limit(
+      tables: fixture_tables.shared(),
+      item2_id: 6141,
     )
-  })
-    as "the proxy's own row decides both, which the client reads from its source row"
+    == Ok(Some(20))
+  use tables <- fixture_tables.changed(table: "Item2", id: 13_176, with: [
+    #("flags", Integer(0x14000)),
+    #("maxStackCount", Integer(5)),
+  ])
+  assert item_property.stack_limit(tables:, item2_id: 13_176) == Ok(Some(5))
+    as "its own limit, stacking by the proxy's joined flags"
+  assert item_property.deletable(tables:, item2_id: 13_176) == Ok(True)
+    as "Item2 74201 holds no 0x10000"
 }

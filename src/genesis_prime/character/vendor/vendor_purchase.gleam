@@ -44,6 +44,12 @@
 ////      (`interaction.vendor_opened`)
 ////   4. the unique id is not in the open vendor's stock: 14 Vendor_UnknownItem
 ////   5. the quantity is 0: 24 Vendor_NoQuantity
+////   The player under a crowd control state that takes its actions away is 60, before the
+////   dead player, and the vendor under one 61, after the window's checks
+////   (`vendor_trade`; the client's buy senders test the player's states and not the
+////   vendor's, so 61 here is a marked guess). A unique item (`item_property.unique_limit`)
+////   whose limit the held and the bought items together would pass is 30 Item_Unique
+////   (`0x140672150`), counted over what is worn, in the bags and in the bank.
 ////   6. the price times the item's stack count times the quantity is over what is held of
 ////      the price's currency (credits for a stocked item, the entry's currency for a buy
 ////      back): 20 Vendor_NotEnoughCash
@@ -56,7 +62,7 @@
 ////   one news message stale, so the connection goes on.
 //// - **The quantity counts lots.** Each lot is the Item2's buyFromVendorStackCount items
 ////   (Vendor.lua l.437 to 452): the player gets quantity times that many items and pays the
-////   price the client's window shows for it (`item_price`)
+////   price the client's window shows for it (`item_price`), in that price's currency,
 ////   times that count times the quantity. The vendor load refuses a stocked item whose lot is 0
 ////   (`vendor`), so a stocked item's lot is at least 1.
 //// - **Where the items go** is a server choice, as no client code decides it: stacks of the
@@ -100,10 +106,8 @@
 //// - **The roll.** A bought item with random stat entries is made with a word rolled when
 ////   the store is asked (`entropy_needed`, `rolled`, `genesis_prime/character/item/random_stat`), one
 ////   roll for each made stack. A buy back makes no roll: the entry's word returns with the item.
-//// - **Not checked**: the control states (60, 61), the prerequisites (15), Item_Unique (30)
-////   and sold out (13). No stock row has a prerequisite or a stock limit (0x90B sends 0 for
-////   both), and the held-unique rule is not read. A stocked item priced in another currency
-////   has no buy price (`genesis_prime/character/vendor/item_price`).
+//// - **Not checked**: the prerequisites (15) and sold out (13): no stock row has a
+////   prerequisite or a stock limit (0x90B sends 0 for both).
 ////
 //// | Point | What happens |
 //// |---|---|
@@ -134,6 +138,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, ItemsNotSaved, SaveRefused,
 }
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
@@ -220,6 +225,7 @@ const trade =
     dead_player_code: 57,
     dead_vendor_code: 16,
     reach: interaction.CheckReach,
+    control: vendor_trade.CheckControl,
   )
 
 /// How the buy back words and codes the refusals of its window and player: the client sends
@@ -232,6 +238,7 @@ const buy_back_trade =
     dead_player_code: 57,
     dead_vendor_code: 16,
     reach: interaction.CheckReach,
+    control: vendor_trade.CheckControl,
   )
 
 /// The client's code for a buy of an id the vendor does not sell, or a buy back of an id the
@@ -243,6 +250,9 @@ const no_quantity = 24
 
 /// The client's code for a buy over the credits held (Vendor_NotEnoughCash).
 const not_enough_cash = 20
+
+/// Item_Unique.
+const item_unique = 30
 
 /// The reason a vendor purchase's items are shown for (Item.CodeEnumItemUpdateReason 7,
 /// Vendor): the client shows "Bought <item>".
@@ -360,7 +370,17 @@ pub fn take_back(
             )
           Ok(Refused(effects:, logged:))
         }
-        Ok(entry) ->
+        Ok(entry) -> {
+          use unique <- result.try(passes_unique_limit(
+            item2_id: entry.item2_id,
+            bought: entry.quantity,
+            items:,
+            tables:,
+          ))
+          use <- bool.guard(
+            when: unique,
+            return: Ok(refused(code: item_unique, logged:)),
+          )
           asked(
             kind: BoughtBack(
               buyback_id: entry.buyback_id,
@@ -379,7 +399,46 @@ pub fn take_back(
             now_unix_ms:,
             logged:,
           )
+        }
       }
+  }
+}
+
+/// Whether `bought` more of the Item2 would take what the player holds of it, worn, in the
+/// bags and in the bank, past the client's unique limit (`item_property.unique_limit`); an
+/// item that is not unique has none.
+fn passes_unique_limit(
+  item2_id item2_id: Item2Id,
+  bought bought: Int,
+  items items: List(HeldItem),
+  tables tables: table_store.Tables,
+) -> Result(Bool, Refusal) {
+  use limit <- result.map(
+    item_property.unique_limit(tables:, item2_id: item2_id.value)
+    |> result.replace_error(NoItemRow(item2_id:)),
+  )
+  case limit {
+    None -> False
+    Some(limit) -> {
+      let held =
+        list.fold(items, 0, fn(total, item) {
+          case
+            item.item2_id == item2_id
+            && list.contains(
+              [
+                bank_place.worn_location,
+                bank_place.inventory_location,
+                bank_place.bank_location,
+              ],
+              item.location,
+            )
+          {
+            True -> total + item.stack_count
+            False -> total
+          }
+        })
+      held + bought > limit
+    }
   }
 }
 
@@ -417,6 +476,16 @@ fn buy_from(
     |> result.replace_error(NoItemRow(item2_id:)),
   )
   let items_bought = buy.quantity * lot
+  use unique <- result.try(passes_unique_limit(
+    item2_id:,
+    bought: items_bought,
+    items:,
+    tables:,
+  ))
+  use <- bool.guard(
+    when: unique,
+    return: Ok(refused(code: item_unique, logged:)),
+  )
   use charges <- result.try(
     item_property.max_charges(tables:, item2_id: item2_id.value)
     |> result.replace_error(NoItemRow(item2_id:)),
@@ -426,16 +495,16 @@ fn buy_from(
     unit_id: window.unit_id,
     item2_id:,
     items_bought:,
-    cost: stocked.price * items_bought,
-    currency_type_id: currency.credits_type,
+    cost: stocked.price.amount * items_bought,
+    currency_type_id: stocked.price.currency_type_id,
     words: store.ItemWords(
       ..store.plain_words,
       charges:,
       refund: item_refund.stamped(
         now_unix_ms:,
         window_ms: refund_window_ms,
-        unit_price: stocked.price,
-        currency_type_id: currency.credits_type,
+        unit_price: stocked.price.amount,
+        currency_type_id: stocked.price.currency_type_id,
       ),
     ),
     materials:,
@@ -1034,7 +1103,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Vendor purchases",
-      missing: "the refusals for the vendor's control states (60, 61), a stock row's prerequisite (15), Item_Unique (30) and sold out (13)",
+      missing: "the refusals of a stock row's prerequisite (15) and of sold out (13): no source gives any vendor item a prerequisite or a stock limit, so no row has one to check",
     ),
     gap.Entry(
       area: "Vendor purchases",

@@ -414,7 +414,7 @@ fn item_statement(row: sql.ItemsOfCharactersOfAccountsNamedRow) -> String {
       "item_guid", "character_id", "item2_id", "location", "bag_index",
       "stack_count", "random_stats", "charges", "item_flags",
       "expires_at_unix_ms", "refund_until_unix_ms", "refund_unit_price",
-      "refund_currency_type_id",
+      "refund_currency_type_id", "durability_lost",
     ],
     values: [
       int.to_string(row.item_guid),
@@ -430,6 +430,7 @@ fn item_statement(row: sql.ItemsOfCharactersOfAccountsNamedRow) -> String {
       nullable(row.refund_until_unix_ms, int.to_string),
       nullable(row.refund_unit_price, int.to_string),
       nullable(row.refund_currency_type_id, int.to_string),
+      int.to_string(row.durability_lost),
     ],
   )
 }

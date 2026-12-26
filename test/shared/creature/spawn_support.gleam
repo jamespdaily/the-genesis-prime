@@ -101,6 +101,7 @@ pub const numbers: GameNumbers =
     refund_window_ms: 7_200_000,
     craft_hot_distance: 1.0,
     craft_warm_distance: 2.5,
+    gear_death_loss_percent: 5,
   )
 
 /// The spawn numbered `number` of a Virtual Battle Beast, `x` units along the

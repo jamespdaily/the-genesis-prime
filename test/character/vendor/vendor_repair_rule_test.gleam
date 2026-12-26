@@ -1,0 +1,210 @@
+//// The character's rule over a repair at the open vendor: what the unit is given of a
+//// repaired item, and an item offered in an open trade. Expected values come from these
+//// places.
+//// - `0x1403b5400`, GameFormula 559: Item2 13176 (a weapon of power level 5) holds 25
+////   points; with none left it is broken. Item2 12585 is a weapon that does not bind when it is
+////   picked up (bindFlags 0), so it may be offered.
+//// - A broken item gives no stats until it is repaired, which the server chooses.
+//// - A repair of an offered item changes it, so the offer is taken back (`trade.changed`,
+////   as for any other flow that changes an offered stack).
+
+import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_ask.{Answered}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Rules}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/interaction
+import genesis_prime/character/message as character_message
+import genesis_prime/character/trade/trade
+import genesis_prime/data/message/repair_asked
+import genesis_prime/data/message/trade_asked
+import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
+import genesis_prime/data/message/vendor_repair.{VendorRepair}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/store/store.{type HeldItem, ItemWords}
+import genesis_prime/platform/trades/trades_rule
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/unit/message as unit_message
+import gleam/dict
+import gleam/list
+import gleam/option.{Some}
+import map/map_support
+import support/character_rule_driver_support as driver
+import support/facts_support
+import support/fixture_tables
+import support/item_builder
+import support/place_support
+import support/vendor_support
+import tools/owned_test
+
+/// The facts of a player beside Dorian Walker and another player, unit 102.
+fn facts() -> unit_facts.Facts {
+  let facts =
+    facts_support.at(
+      picture: vendor_support.picture_with_walker(gap: 1.0),
+      now_ms: 0,
+    )
+  let partner =
+    unit_facts.AnotherPlayer(
+      address: Some(map_support.address(number: 2)),
+      place: Some(facts.place),
+      hit_radius: place_support.player_hit_radius,
+      faction_id: 167,
+    )
+  unit_facts.Facts(..facts, units: dict.insert(facts.units, 102, partner))
+}
+
+fn sends(intent: intent_character.Intent) -> character_message.Message {
+  character_message.Forwarded(seq: 1, intent:, facts: facts())
+}
+
+/// The repair of the item `guid` with no guild.
+fn repairs(guid guid: Int) -> character_message.Message {
+  sends(
+    intent_character.Repair(
+      repair_asked.VendorRepair(VendorRepair(
+        item_guid: guid,
+        guild_id: 0,
+        limit: 0,
+      )),
+    ),
+  )
+}
+
+fn saved() -> character_message.Message {
+  character_message.Answered(
+    outcome: Answered(answer: store.ForItems(answer: store.ItemsSaved)),
+  )
+}
+
+/// A weapon of Item2 `item2_id` with `lost` points lost, at a place.
+fn weapon(
+  item2_id item2_id: Int,
+  location location: Int,
+  bag_index bag_index: Int,
+  lost lost: Int,
+) -> HeldItem {
+  item_builder.made(
+    item_guid: 60,
+    item2_id: Item2Id(item2_id),
+    stack: store.NewStack(
+      location:,
+      bag_index:,
+      stack_count: 1,
+      words: ItemWords(..store.plain_words, durability_lost: lost),
+    ),
+  )
+}
+
+/// A character entered holding `items` and 100,000 credits, at Dorian Walker's open window.
+fn at_the_window(items items: List(HeldItem)) -> #(character.State, Rules) {
+  let tables = fixture_tables.shared()
+  let held = world_entry_support.character(class: 1, faction: 167, level: 3)
+  let #(_, played, _) =
+    world_entry_support.entry_holding_played(tables:, character: held, items:)
+  let rules = world_entry_support.character_rules(character: played, tables:)
+  let rules =
+    Rules(
+      ..rules,
+      quests: character_rule.QuestRules(
+        ..rules.quests,
+        vendors: vendor_support.stocking(creature_ids: [74_812]),
+      ),
+    )
+  let assert Some(opened) = vendor_support.walkers_window()
+    as "the window of the test is open"
+  #(
+    character.State(
+      ..played,
+      items:,
+      currencies: vendor_support.credits(total: 100_000),
+      window: Some(interaction.Vendor(opened:)),
+    ),
+    rules,
+  )
+}
+
+/// Whether the outs give the unit new gear.
+fn gear_given(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(unit_message.Copy(change: copy.GearChanged(..), ..)) ->
+        True
+      _ -> False
+    }
+  })
+}
+
+pub fn a_repaired_broken_item_gives_its_stats_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let broken = [weapon(item2_id: 13_176, location: 0, bag_index: 16, lost: 25)]
+  let #(state, rules) = at_the_window(items: broken)
+  let worn = fn(items) {
+    gear.of_items(tables: rules.tables, items:, level: state.loaded.level)
+  }
+  let bare = worn([])
+  let whole =
+    worn([weapon(item2_id: 13_176, location: 0, bag_index: 16, lost: 0)])
+  assert state.gear.properties == bare.properties
+    && whole.properties != bare.properties
+    as "broken, the weapon gives nothing"
+  let #(asked, outs) =
+    driver.steps(state:, rules:, messages: [repairs(guid: 60)])
+  let assert Ok(Ask(..)) =
+    list.find(outs, fn(out) {
+      case out {
+        Ask(..) -> True
+        _ -> False
+      }
+    })
+    as "the store is asked"
+  let #(repaired, outs) =
+    driver.steps(state: asked, rules:, messages: [saved()])
+  assert repaired.gear.properties == whole.properties
+    as "it gives its stats again"
+  assert gear_given(outs:) as "the unit is given the gear"
+}
+
+/// An item offered in an open trade is repaired all the same, and the offer is taken back.
+pub fn a_repair_of_an_offered_item_takes_the_offer_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) =
+    at_the_window(items: [
+      weapon(item2_id: 12_585, location: 1, bag_index: 0, lost: 10),
+    ])
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [
+      sends(intent_character.Trade(trade_asked.TradeInvite(TradeInvite(102)))),
+    ])
+  let assert [trades_rule.Inviting(invite:)] = traded(outs)
+    as "the service is told of the invite"
+  let deliver = fn(delivery) { character_message.TradeDelivered(delivery) }
+  let #(state, _) =
+    driver.steps(state:, rules:, messages: [
+      deliver(trades_rule.Registered(invite:)),
+      deliver(trades_rule.Resulted(invite, trades_rule.PlayerAcceptedInvite)),
+    ])
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [
+      sends(intent_character.Trade(trade_asked.TradeItemAdd(TradeItemAdd(60)))),
+    ])
+  let assert [trades_rule.OfferItem(..)] = traded(outs) as "the offer is told"
+  let #(state, _) = driver.steps(state:, rules:, messages: [repairs(guid: 60)])
+  let #(_, outs) = driver.steps(state:, rules:, messages: [saved()])
+  let assert [trades_rule.WithdrawItem(item_guid: 60, ..)] = traded(outs)
+    as "the repaired item is no longer the one offered"
+  Nil
+}
+
+fn traded(outs: List(Out)) -> List(trades_rule.Command) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
+        Ok(message.command)
+      _ -> Error(Nil)
+    }
+  })
+}

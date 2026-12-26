@@ -161,6 +161,7 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.CreddExchangeRequest(message: request) ->
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
+    client_request.Repair(asked:) -> ByCharacter(character.Repair(asked:))
     client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
     client_request.GroupInvite(message: invite) ->

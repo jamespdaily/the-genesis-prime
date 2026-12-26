@@ -628,6 +628,7 @@ pub const unit_fact_features = [
   #("character/item/satchel_move", [0x012A, 0x0184]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
+  #("character/vendor/vendor_repair", [0x014C]),
   #("character/loot_take", [0x014F, 0x01AD]),
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
   #("character/tradeskill/grid_craft", [0x0851, 0x084A, 0x084D]),

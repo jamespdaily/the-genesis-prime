@@ -8,7 +8,8 @@ select
   item.stack_count,
   item.random_stats,
   item.charges,
-  item.item_flags
+  item.item_flags,
+  item.durability_lost::int as durability_lost
 from mail_item as item
 join character_mail as mail on mail.mail_id = item.mail_id
 where mail.recipient_id = $1

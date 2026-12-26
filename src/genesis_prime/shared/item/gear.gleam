@@ -12,6 +12,9 @@
 ////
 //// - **Only location 0 counts**: an item in a bag or the bank gives nothing
 ////   (`opcode.0x262.worn_visuals`).
+//// - **A broken item**, one with no durability left, stays worn: it keeps its look and stays
+////   the weapon, and gives no properties and no equip spell until it is repaired
+////   (`durability.is_broken`).
 //// - **An item the reader refuses is worn and shown and gives no properties**; it is
 ////   listed in `unread` with its reason, which the connection logs once.
 //// - **The equip spells** are those the worn items' specials name, each with its item, in the
@@ -48,6 +51,8 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/combat/shield as shared_shield
 import genesis_prime/shared/creature/creature_columns
+import genesis_prime/shared/item/bank_place
+import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_property.{
   type ItemProperties, type ItemPropertyError, Shield,
 }
@@ -61,9 +66,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-
-/// The location of the items a player wears.
-const worn_location = 0
 
 /// The bag index of the primary weapon slot, WeaponPrimary, bit 16: an item is moved
 /// there only when its equipped slot flags hold the weapon bit
@@ -83,12 +85,20 @@ pub fn of_items(
   level level: Int,
 ) -> Gear {
   let worn =
-    list.filter(items, fn(item) { item.location == worn_location })
+    list.filter(items, fn(item) { item.location == bank_place.worn_location })
     |> list.sort(fn(first, second) {
       int.compare(first.bag_index, second.bag_index)
     })
+  let working =
+    list.filter(worn, fn(item) {
+      !durability.is_broken(
+        tables:,
+        item2_id: item.item2_id.value,
+        lost: item.words.durability_lost,
+      )
+    })
   let read =
-    list.map(worn, fn(item) {
+    list.map(working, fn(item) {
       #(
         item,
         item_property.of_item(
@@ -115,7 +125,7 @@ pub fn of_items(
     |> result.map(fn(item) { item.item2_id })
     |> option.from_result
   let equip_spells =
-    list.filter_map(worn, fn(item) {
+    list.filter_map(working, fn(item) {
       equip_spell.of_item(tables:, item2_id: item.item2_id.value)
       |> option.map(fn(spell4_id) {
         EquipSpell(spell4_id:, item2_id: item.item2_id)

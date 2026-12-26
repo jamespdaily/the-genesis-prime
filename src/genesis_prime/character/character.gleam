@@ -545,6 +545,7 @@ pub fn save(
       quests:,
       action_sets:,
       daily_login:,
+      wear: [],
     ),
   )
 }

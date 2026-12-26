@@ -679,11 +679,12 @@ with borrowed as (
     and realm.account_id = $2
   returning
     realm.item_guid, realm.item2_id, realm.bag_index, realm.stack_count, realm.random_stats,
-    realm.charges, realm.item_flags, realm.expires_at_unix_ms
+    realm.charges, realm.item_flags, realm.expires_at_unix_ms,
+    realm.durability_lost
 )
-insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, durability_lost)
 overriding system value
-select item_guid, $1, item2_id, 10, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms
+select item_guid, $1, item2_id, 10, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, durability_lost
 from borrowed
 returning item_guid;
 "
@@ -789,6 +790,7 @@ pub type BuyFromVendorRow {
     refund_until_unix_ms: Option(Int),
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
+    durability_lost: Option(Int),
   )
 }
 
@@ -796,7 +798,7 @@ pub type BuyFromVendorRow {
 /// the account `$2` holds of the currency type `$4` is lowered by `$6`, each stack of the
 /// lists `$8` to `$10` at the same position (an item's guid, the count it is held with, the
 /// count it holds after) is raised, and a stack of the Item2 `$7` is inserted at each place
-/// of the lists `$11` to `$20` (a location, a bag index, a count, the item's random-stat word, its charges, its flags byte, the Unix milliseconds it runs out, -1 for never, and the moment its refund window ends, the price of one item and that price's currency type, each -1 for a stack with no refund). It changes only while
+/// of the lists `$11` to `$20` and `$25` (a location, a bag index, a count, the item's random-stat word, its charges, its flags byte, the Unix milliseconds it runs out, -1 for never, and the moment its refund window ends, the price of one item and that price's currency type, each -1 for a stack with no refund, and the points of durability it has lost). It changes only while
 /// the character is still held by the login that asks, that is while its `session_epoch`
 /// ($3) is still the one that login was told (load_character.sql), only while the character
 /// holds exactly `$5` of that currency (the total the login holds) and at least `$6`, and
@@ -818,7 +820,7 @@ pub type BuyFromVendorRow {
 /// `character_item_pkey`, and the statement changes nothing.
 ///
 /// The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
-/// runs out and refund it was made with; one row with
+/// runs out, refund and lost durability it was made with; one row with
 /// no stack when none is made. A place that holds an item breaks the table's
 /// `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 /// the currency and the raised stacks included. Whether a stack may hold its new count is the
@@ -855,6 +857,7 @@ pub fn buy_from_vendor(
   arg_22: List(Int),
   arg_23: List(Int),
   arg_24: Int,
+  arg_25: List(Int),
 ) -> Result(pog.Returned(BuyFromVendorRow), pog.QueryError) {
   let decoder = {
     use amount <- decode.field(0, decode.int)
@@ -869,6 +872,7 @@ pub fn buy_from_vendor(
     use refund_until_unix_ms <- decode.field(9, decode.optional(decode.int))
     use refund_unit_price <- decode.field(10, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(11, decode.optional(decode.int))
+    use durability_lost <- decode.field(12, decode.optional(decode.int))
     decode.success(BuyFromVendorRow(
       amount:,
       item_guid:,
@@ -882,6 +886,7 @@ pub fn buy_from_vendor(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      durability_lost:,
     ))
   }
 
@@ -889,7 +894,7 @@ pub fn buy_from_vendor(
 -- the account `$2` holds of the currency type `$4` is lowered by `$6`, each stack of the
 -- lists `$8` to `$10` at the same position (an item's guid, the count it is held with, the
 -- count it holds after) is raised, and a stack of the Item2 `$7` is inserted at each place
--- of the lists `$11` to `$20` (a location, a bag index, a count, the item's random-stat word, its charges, its flags byte, the Unix milliseconds it runs out, -1 for never, and the moment its refund window ends, the price of one item and that price's currency type, each -1 for a stack with no refund). It changes only while
+-- of the lists `$11` to `$20` and `$25` (a location, a bag index, a count, the item's random-stat word, its charges, its flags byte, the Unix milliseconds it runs out, -1 for never, and the moment its refund window ends, the price of one item and that price's currency type, each -1 for a stack with no refund, and the points of durability it has lost). It changes only while
 -- the character is still held by the login that asks, that is while its `session_epoch`
 -- ($3) is still the one that login was told (load_character.sql), only while the character
 -- holds exactly `$5` of that currency (the total the login holds) and at least `$6`, and
@@ -911,7 +916,7 @@ pub fn buy_from_vendor(
 -- `character_item_pkey`, and the statement changes nothing.
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
--- runs out and refund it was made with; one row with
+-- runs out, refund and lost durability it was made with; one row with
 -- no stack when none is made. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 -- the currency and the raised stacks included. Whether a stack may hold its new count is the
@@ -988,13 +993,13 @@ satchel as (
   returning material_id
 ),
 made as (
-  insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
+  insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost)
   overriding system value
-  select case when $24::bigint > 0 then $24 else nextval(pg_get_serial_sequence('character_item', 'item_guid')) end, $1, $7, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1), nullif(new_stack.refund_until_unix_ms, -1), nullif(new_stack.refund_unit_price, -1), nullif(new_stack.refund_currency_type_id, -1)
-  from unnest($11::int[], $12::int[], $13::int[], $14::bigint[], $15::int[], $16::int[], $17::bigint[], $18::bigint[], $19::int[], $20::int[])
-    as new_stack (location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
+  select case when $24::bigint > 0 then $24 else nextval(pg_get_serial_sequence('character_item', 'item_guid')) end, $1, $7, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1), nullif(new_stack.refund_until_unix_ms, -1), nullif(new_stack.refund_unit_price, -1), nullif(new_stack.refund_currency_type_id, -1), new_stack.durability_lost::smallint
+  from unnest($11::int[], $12::int[], $13::int[], $14::bigint[], $15::int[], $16::int[], $17::bigint[], $18::bigint[], $19::int[], $20::int[], $25::int[])
+    as new_stack (location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost)
   where exists (select 1 from allowed)
-  returning item_guid, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id
+  returning item_guid, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost::int as durability_lost
 )
 select
   spent.amount as amount,
@@ -1008,7 +1013,8 @@ select
   made.expires_at_unix_ms,
   made.refund_until_unix_ms,
   made.refund_unit_price,
-  made.refund_currency_type_id
+  made.refund_currency_type_id,
+  made.durability_lost
 from spent
 left join made on true
 order by made.item_guid;
@@ -1038,6 +1044,7 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_22))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_23))
   |> pog.parameter(pog.int(arg_24))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_25))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -4536,6 +4543,7 @@ pub type ListDueMailItemsRow {
     random_stats: Int,
     charges: Int,
     item_flags: Int,
+    durability_lost: Int,
   )
 }
 
@@ -4559,6 +4567,7 @@ pub fn list_due_mail_items(
     use random_stats <- decode.field(4, decode.int)
     use charges <- decode.field(5, decode.int)
     use item_flags <- decode.field(6, decode.int)
+    use durability_lost <- decode.field(7, decode.int)
     decode.success(ListDueMailItemsRow(
       mail_id:,
       item_guid:,
@@ -4567,6 +4576,7 @@ pub fn list_due_mail_items(
       random_stats:,
       charges:,
       item_flags:,
+      durability_lost:,
     ))
   }
 
@@ -4580,7 +4590,8 @@ select
   item.stack_count,
   item.random_stats,
   item.charges,
-  item.item_flags
+  item.item_flags,
+  item.durability_lost::int as durability_lost
 from mail_item as item
 join character_mail as mail on mail.mail_id = item.mail_id
 where mail.recipient_id = $1
@@ -5850,6 +5861,7 @@ pub type LoadCharacterItemsRow {
     refund_until_unix_ms: Option(Int),
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
+    durability_lost: Int,
   )
 }
 
@@ -5860,6 +5872,7 @@ pub type LoadCharacterItemsRow {
 /// item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out
 /// (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 /// `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
+/// `durability_lost` is the points of durability the item has lost.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -5881,6 +5894,7 @@ pub fn load_character_items(
     use refund_until_unix_ms <- decode.field(9, decode.optional(decode.int))
     use refund_unit_price <- decode.field(10, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(11, decode.optional(decode.int))
+    use durability_lost <- decode.field(12, decode.int)
     decode.success(LoadCharacterItemsRow(
       item_guid:,
       item2_id:,
@@ -5894,6 +5908,7 @@ pub fn load_character_items(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      durability_lost:,
     ))
   }
 
@@ -5904,6 +5919,7 @@ pub fn load_character_items(
 -- item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out
 -- (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 -- `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
+-- `durability_lost` is the points of durability the item has lost.
 select
   item_guid,
   item2_id,
@@ -5916,7 +5932,8 @@ select
   expires_at_unix_ms,
   refund_until_unix_ms,
   refund_unit_price,
-  refund_currency_type_id
+  refund_currency_type_id,
+  durability_lost::int as durability_lost
 from character_item
 where character_id = $1
 order by location, bag_index;
@@ -8638,10 +8655,10 @@ left_bags as (
     and (held.item_flags | 8) = (named.item_flags | 8)
     and held.expires_at_unix_ms is null
   returning held.item_guid, held.item2_id, held.stack_count, held.random_stats, held.charges,
-    held.item_flags, named.position
+    held.item_flags, held.durability_lost, named.position
 )
-insert into mail_item (item_guid, mail_id, position, item2_id, stack_count, random_stats, charges, item_flags)
-select item_guid, $2, position, item2_id, stack_count, random_stats, charges, item_flags
+insert into mail_item (item_guid, mail_id, position, item2_id, stack_count, random_stats, charges, item_flags, durability_lost)
+select item_guid, $2, position, item2_id, stack_count, random_stats, charges, item_flags, durability_lost
 from left_bags
 returning item_guid;
 "
@@ -9447,6 +9464,123 @@ returning name;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `repair_character_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/repair_character_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RepairCharacterItemsRow {
+  RepairCharacterItemsRow(amount: Int)
+}
+
+/// A repair at a vendor, all or none, in one statement: the amount the character `$1` of the
+/// account `$2` holds of the currency type `$4` is lowered by `$6`, and each item of the lists
+/// `$7` to `$9` at the same position (its guid, the points it had lost, the points it has lost
+/// after) is given its new loss. It changes only while the character is still held by the login
+/// that asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql), only while the character holds exactly `$5` of that currency (the
+/// total the login holds, a missing row being 0) and at least `$6`, and only when every item
+/// named is the character's, worn (location 0) or in its bags (location 1), with the loss
+/// named; otherwise it changes nothing and returns no row. It returns the amount left.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn repair_character_items(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  held_currency_type_id: Int,
+  arg_5: Int,
+  arg_6: Int,
+  arg_7: List(Int),
+  arg_8: List(Int),
+  arg_9: List(Int),
+) -> Result(pog.Returned(RepairCharacterItemsRow), pog.QueryError) {
+  let decoder = {
+    use amount <- decode.field(0, decode.int)
+    decode.success(RepairCharacterItemsRow(amount:))
+  }
+
+  "-- A repair at a vendor, all or none, in one statement: the amount the character `$1` of the
+-- account `$2` holds of the currency type `$4` is lowered by `$6`, and each item of the lists
+-- `$7` to `$9` at the same position (its guid, the points it had lost, the points it has lost
+-- after) is given its new loss. It changes only while the character is still held by the login
+-- that asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql), only while the character holds exactly `$5` of that currency (the
+-- total the login holds, a missing row being 0) and at least `$6`, and only when every item
+-- named is the character's, worn (location 0) or in its bags (location 1), with the loss
+-- named; otherwise it changes nothing and returns no row. It returns the amount left.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with repaired as (
+  select change.item_guid, change.held_lost, change.lost
+  from unnest($7::bigint[], $8::int[], $9::int[])
+    as change (item_guid, held_lost, lost)
+),
+allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and coalesce((
+      select held.amount
+      from character_currency as held
+      where held.character_id = character.character_id
+        and held.currency_type_id = $4
+    ), 0) = $5
+    and $6 >= 0
+    and $5 >= $6
+    and (
+      select count(*)
+      from repaired
+      join character_item as held on held.item_guid = repaired.item_guid
+      where held.character_id = $1
+        and held.location in (0, 1)
+        and held.durability_lost = repaired.held_lost
+    ) = (select count(*) from repaired)
+),
+spent as (
+  insert into character_currency (character_id, currency_type_id, amount)
+  select allowed.character_id, $4, 0
+  from allowed
+  on conflict (character_id, currency_type_id) do update
+    set amount = character_currency.amount - $6
+  returning amount
+),
+restored as (
+  update character_item as held
+  set durability_lost = repaired.lost
+  from repaired
+  where held.item_guid = repaired.item_guid
+    and held.character_id = $1
+    and exists (select 1 from allowed)
+  returning held.item_guid
+)
+select amount
+from spent;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(held_currency_type_id))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `return_mail` query
 /// defined in `./src/genesis_prime/platform/store/sql/return_mail.sql`.
 ///
@@ -9561,13 +9695,13 @@ with returned as (
   delete from character_item
   where character_id = $1
     and location = 10
-  returning item_guid, item2_id, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms
+  returning item_guid, item2_id, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, durability_lost
 )
-insert into realm_bank_item (item_guid, account_id, item2_id, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+insert into realm_bank_item (item_guid, account_id, item2_id, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, durability_lost)
 select
   returned.item_guid, character.account_id, returned.item2_id, returned.bag_index,
   returned.stack_count, returned.random_stats, returned.charges, returned.item_flags,
-  returned.expires_at_unix_ms
+  returned.expires_at_unix_ms, returned.durability_lost
 from returned
 join character on character.character_id = $1
 returning item_guid;
@@ -11372,6 +11506,7 @@ pub type SellToVendorRow {
     refund_until_unix_ms: Int,
     refund_unit_price: Int,
     refund_currency_type_id: Int,
+    durability_lost: Int,
   )
 }
 
@@ -11389,7 +11524,7 @@ pub type SellToVendorRow {
 /// count stops the whole sale, and it changes nothing and returns no row. The account's id
 /// is in the statement, as for a load. The rows it returns are one for each stack sold,
 /// each with the amount after the sale and the stack's random-stat word, charges, flags byte, moment it runs
-/// out and refund as the database held them (-1 for an item that does not run out, which the union's
+/// out, lost durability and refund as the database held them (-1 for an item that does not run out, which the union's
 /// column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
@@ -11421,6 +11556,7 @@ pub fn sell_to_vendor(
     use refund_until_unix_ms <- decode.field(6, decode.int)
     use refund_unit_price <- decode.field(7, decode.int)
     use refund_currency_type_id <- decode.field(8, decode.int)
+    use durability_lost <- decode.field(9, decode.int)
     decode.success(SellToVendorRow(
       amount:,
       item_guid:,
@@ -11431,6 +11567,7 @@ pub fn sell_to_vendor(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      durability_lost:,
     ))
   }
 
@@ -11448,7 +11585,7 @@ pub fn sell_to_vendor(
 -- count stops the whole sale, and it changes nothing and returns no row. The account's id
 -- is in the statement, as for a load. The rows it returns are one for each stack sold,
 -- each with the amount after the sale and the stack's random-stat word, charges, flags byte, moment it runs
--- out and refund as the database held them (-1 for an item that does not run out, which the union's
+-- out, lost durability and refund as the database held them (-1 for an item that does not run out, which the union's
 -- column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
@@ -11497,7 +11634,7 @@ removed as (
     and held.character_id = $1
     and sold.sold_count = sold.held_count
     and exists (select 1 from allowed)
-  returning held.item_guid, held.random_stats, held.charges, held.item_flags, held.expires_at_unix_ms, held.refund_until_unix_ms, held.refund_unit_price, held.refund_currency_type_id
+  returning held.item_guid, held.random_stats, held.charges, held.item_flags, held.expires_at_unix_ms, held.refund_until_unix_ms, held.refund_unit_price, held.refund_currency_type_id, held.durability_lost
 ),
 lowered as (
   update character_item as held
@@ -11507,7 +11644,7 @@ lowered as (
     and held.character_id = $1
     and sold.sold_count < sold.held_count
     and exists (select 1 from allowed)
-  returning held.item_guid, held.random_stats, held.charges, held.item_flags, held.expires_at_unix_ms, held.refund_until_unix_ms, held.refund_unit_price, held.refund_currency_type_id
+  returning held.item_guid, held.random_stats, held.charges, held.item_flags, held.expires_at_unix_ms, held.refund_until_unix_ms, held.refund_unit_price, held.refund_currency_type_id, held.durability_lost
 )
 select
   paid.amount as amount,
@@ -11518,12 +11655,13 @@ select
   coalesce(gone.expires_at_unix_ms, -1) as expires_at_unix_ms,
   coalesce(gone.refund_until_unix_ms, -1) as refund_until_unix_ms,
   coalesce(gone.refund_unit_price, -1) as refund_unit_price,
-  coalesce(gone.refund_currency_type_id, -1) as refund_currency_type_id
+  coalesce(gone.refund_currency_type_id, -1) as refund_currency_type_id,
+  gone.durability_lost::int as durability_lost
 from paid
 join (
-  select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id from removed
+  select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost from removed
   union all
-  select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id from lowered
+  select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost from lowered
 ) as gone on true
 order by gone.item_guid;
 "
@@ -12281,8 +12419,8 @@ pub type SplitCharacterItemRow {
 /// Otherwise it changes nothing and returns no row. The account's id is in the
 /// statement, as for a load. The row it returns is the new stack's, whose guid
 /// the database makes (opcode.0x111.guid). The new stack keeps the source's random-stat word,
-/// charges, flags byte, moment it runs out and refund, so a split never loses a roll, a charge, a
-/// binding, countdown or refund.
+/// charges, flags byte, moment it runs out, refund and lost durability, so a split never loses a
+/// roll, a charge, a binding, countdown, refund or wear.
 ///
 /// A place that holds an item breaks the table's `character_item_one_per_slot` at
 /// the statement's end and the statement changes nothing, the source included. The
@@ -12321,8 +12459,8 @@ pub fn split_character_item(
 -- Otherwise it changes nothing and returns no row. The account's id is in the
 -- statement, as for a load. The row it returns is the new stack's, whose guid
 -- the database makes (opcode.0x111.guid). The new stack keeps the source's random-stat word,
--- charges, flags byte, moment it runs out and refund, so a split never loses a roll, a charge, a
--- binding, countdown or refund.
+-- charges, flags byte, moment it runs out, refund and lost durability, so a split never loses a
+-- roll, a charge, a binding, countdown, refund or wear.
 --
 -- A place that holds an item breaks the table's `character_item_one_per_slot` at
 -- the statement's end and the statement changes nothing, the source included. The
@@ -12343,10 +12481,10 @@ with lowered as (
     and source.stack_count = $7
     and $8 >= 1
     and $8 < $7
-  returning source.item2_id, source.random_stats, source.charges, source.item_flags, source.expires_at_unix_ms, source.refund_until_unix_ms, source.refund_unit_price, source.refund_currency_type_id
+  returning source.item2_id, source.random_stats, source.charges, source.item_flags, source.expires_at_unix_ms, source.refund_until_unix_ms, source.refund_unit_price, source.refund_currency_type_id, source.durability_lost
 )
-insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
-select $1, lowered.item2_id, $9, $10, $8, lowered.random_stats, lowered.charges, lowered.item_flags, lowered.expires_at_unix_ms, lowered.refund_until_unix_ms, lowered.refund_unit_price, lowered.refund_currency_type_id
+insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost)
+select $1, lowered.item2_id, $9, $10, $8, lowered.random_stats, lowered.charges, lowered.item_flags, lowered.expires_at_unix_ms, lowered.refund_until_unix_ms, lowered.refund_unit_price, lowered.refund_currency_type_id, lowered.durability_lost
 from lowered
 returning item_guid;
 "
@@ -12856,7 +12994,7 @@ taken as (
   where item.mail_id = mail.mail_id
     and item.item_guid = $5
   returning mail.mail_id, mail.character_id, item.item_guid, item.item2_id, item.stack_count,
-    item.random_stats, item.charges, item.item_flags
+    item.random_stats, item.charges, item.item_flags, item.durability_lost
 ),
 marked as (
   update character_mail
@@ -12866,9 +13004,9 @@ marked as (
   where character_mail.mail_id = taken.mail_id
   returning character_mail.mail_id
 )
-insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags)
+insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, durability_lost)
 overriding system value
-select item_guid, character_id, item2_id, 1, $6, stack_count, random_stats, charges, item_flags
+select item_guid, character_id, item2_id, 1, $6, stack_count, random_stats, charges, item_flags, durability_lost
 from taken
 returning item_guid;
 "
@@ -13637,6 +13775,93 @@ returning d.decor_id;
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_16))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `wear_character_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/wear_character_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type WearCharacterItemsRow {
+  WearCharacterItemsRow(item_guid: Int)
+}
+
+/// The durability a death takes, all or none, in one statement: each item of the lists `$4` to
+/// `$6` at the same position (its guid, the points it had lost, the points it has lost after)
+/// is given its new loss. It changes only while the character `$1` of the account `$2` is still
+/// held by the login that asks, that is while its `session_epoch` ($3) is still the one that
+/// login was told (load_character.sql), and only when every item named is the character's, worn
+/// (location 0), with the loss named; otherwise it changes nothing and returns no row. It
+/// returns the guid of each item changed.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn wear_character_items(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: List(Int),
+  arg_5: List(Int),
+  arg_6: List(Int),
+) -> Result(pog.Returned(WearCharacterItemsRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(WearCharacterItemsRow(item_guid:))
+  }
+
+  "-- The durability a death takes, all or none, in one statement: each item of the lists `$4` to
+-- `$6` at the same position (its guid, the points it had lost, the points it has lost after)
+-- is given its new loss. It changes only while the character `$1` of the account `$2` is still
+-- held by the login that asks, that is while its `session_epoch` ($3) is still the one that
+-- login was told (load_character.sql), and only when every item named is the character's, worn
+-- (location 0), with the loss named; otherwise it changes nothing and returns no row. It
+-- returns the guid of each item changed.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with worn as (
+  select change.item_guid, change.held_lost, change.lost
+  from unnest($4::bigint[], $5::int[], $6::int[])
+    as change (item_guid, held_lost, lost)
+),
+allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and (
+      select count(*)
+      from worn
+      join character_item as held on held.item_guid = worn.item_guid
+      where held.character_id = $1
+        and held.location = 0
+        and held.durability_lost = worn.held_lost
+    ) = (select count(*) from worn)
+)
+update character_item as held
+set durability_lost = worn.lost
+from worn
+where held.item_guid = worn.item_guid
+  and held.character_id = $1
+  and exists (select 1 from allowed)
+returning held.item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

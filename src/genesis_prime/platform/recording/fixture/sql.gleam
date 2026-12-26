@@ -596,6 +596,7 @@ pub type ItemsOfCharactersOfAccountsNamedRow {
     refund_until_unix_ms: Option(Int),
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
+    durability_lost: Int,
   )
 }
 
@@ -605,7 +606,7 @@ pub type ItemsOfCharactersOfAccountsNamedRow {
 /// holds it, the item's id, its place, its stack count, its random-stat word and its
 /// charges (null for a row saved before the column existed), its flags byte and the Unix
 /// milliseconds it runs out (null for an item that does not), and the three columns of its
-/// refund (all null for a stack with no refund).
+/// refund (all null for a stack with no refund), and the points of durability it has lost.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -628,6 +629,7 @@ pub fn items_of_characters_of_accounts_named(
     use refund_until_unix_ms <- decode.field(10, decode.optional(decode.int))
     use refund_unit_price <- decode.field(11, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(12, decode.optional(decode.int))
+    use durability_lost <- decode.field(13, decode.int)
     decode.success(ItemsOfCharactersOfAccountsNamedRow(
       item_guid:,
       character_id:,
@@ -642,6 +644,7 @@ pub fn items_of_characters_of_accounts_named(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      durability_lost:,
     ))
   }
 
@@ -651,7 +654,7 @@ pub fn items_of_characters_of_accounts_named(
 -- holds it, the item's id, its place, its stack count, its random-stat word and its
 -- charges (null for a row saved before the column existed), its flags byte and the Unix
 -- milliseconds it runs out (null for an item that does not), and the three columns of its
--- refund (all null for a stack with no refund).
+-- refund (all null for a stack with no refund), and the points of durability it has lost.
 select
   item_guid,
   character_id,
@@ -665,7 +668,8 @@ select
   expires_at_unix_ms,
   refund_until_unix_ms,
   refund_unit_price,
-  refund_currency_type_id
+  refund_currency_type_id,
+  durability_lost::int as durability_lost
 from character_item
 where character_id in (
   select character_id

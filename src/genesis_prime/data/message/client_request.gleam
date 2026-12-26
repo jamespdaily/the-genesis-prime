@@ -181,6 +181,7 @@ import genesis_prime/data/message/rapid_transport_request.{
 }
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{
   type RewardRotationRequest,
@@ -235,6 +236,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 pub type ClientRequest {
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
+  Repair(asked: RepairAsked)
   HousingDecor(asked: HousingDecorAsked)
   Ping(message: Ping)
   Pong(message: Pong)
@@ -410,6 +412,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.VendorRepair(message:) ->
+      Repair(repair_asked.VendorRepair(message:))
     client_message.HousingDecorUpdate(message:) ->
       HousingDecor(housing_decor_asked.HousingDecorUpdate(message:))
     client_message.HousingDecorItemUse(message:) ->

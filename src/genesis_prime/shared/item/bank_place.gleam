@@ -6,7 +6,7 @@ import genesis_prime/platform/store/store
 import gleam/int
 
 /// The location of the worn items and the bags.
-const worn_location = 0
+pub const worn_location = 0
 
 /// The location of the bags' items.
 pub const inventory_location = 1

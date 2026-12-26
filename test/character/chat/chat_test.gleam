@@ -1255,7 +1255,7 @@ pub fn a_refused_or_unknown_command_is_one_system_line_and_nothing_to_run_test()
       ),
       #(
         "!item 29213",
-        "!item does not give a proxy item (29213): the client reads its stack limit and its deletable flag from another item, and the server reads the item's own row",
+        "!item does not give a proxy item (29213): its row is deprecated, and the client builds it from another item",
         "Item2 29213 has the proxy flag 0x4000",
       ),
     ],

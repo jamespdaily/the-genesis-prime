@@ -129,6 +129,7 @@ pub fn unset(
     item_flags: 0,
     expires_at_unix_ms: None,
     refund: None,
+    durability_lost: 0,
   )
 }
 
@@ -553,6 +554,8 @@ pub fn applied(
     | store.OpenBag(..)
     | store.CraftItem(..)
     | store.ResetAmps(..)
+    | store.WearItems(..)
+    | store.RepairItems(..)
     | store.SwapTrade(..) -> panic as "only a spend or a delete is applied"
   }
 }

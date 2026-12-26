@@ -5,10 +5,10 @@
 //// in 6 bits picks the entry's layout, and the client's reader fails a type
 //// above 35; the schema holds types 1 (crowd-control state), 2 (state break),
 //// 14 (Interrupt Armor change), 18 (immunity), 19 (interrupted), 22 (death),
-//// 23 (resurrect) and 24 (stealth), and a spell hit's line is made by the
-//// client from its damage description. Its fields are listed in `schema.toml`
-//// with the client's evidence, and the fact file's `opcode.0x247` names the
-//// message.
+//// 23 (resurrect), 24 (stealth) and 29 (durability loss), and a spell hit's
+//// line is made by the client from its damage description. Its fields are
+//// listed in `schema.toml` with the client's evidence, and the fact file's
+//// `opcode.0x247` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/combat_log_entry.{type CombatLogEntry}

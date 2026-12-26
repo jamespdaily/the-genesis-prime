@@ -1,0 +1,425 @@
+//// The points of durability an item has lost, in the database (`durability_lost` of
+//// `character_item`, `account.realm_bank_item` and `mail_item`): the wear a place save writes, the
+//// repair that takes the money, and the wear that stays on an item through every move. The
+//// expected values are the ones the test itself saves.
+
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/store/store.{
+  type HeldItem, DurabilityChange, ForItems, ForMove, HeldItem, ItemWords,
+  ItemsNotSaved, ItemsSaved, NothingSaved, PlaceSaved,
+}
+import gleam/dynamic/decode
+import gleam/int
+import gleam/list
+import gleam/option.{None}
+import platform/store/account_store_support
+import pog
+import support/character_support
+import support/mail_store_support.{type Cast} as db
+import tools/owned_test
+
+/// An armor: the store reads no item table.
+const item2 = 13_154
+
+const bags = 1
+
+const bank = 2
+
+const realm = 10
+
+const equipped = 0
+
+fn character(cast cast: Cast) -> store.CharacterId {
+  store.character_id(cast.mine)
+}
+
+/// A new login of the character, whose epoch is the one the store takes a request at.
+fn epoch(cast cast: Cast) -> store.SessionEpoch {
+  account_store_support.login_epoch(
+    store: cast.store,
+    account: cast.account,
+    character_id: character(cast:),
+  )
+}
+
+fn run(cast cast: Cast, sql sql: String, values values: List(Int)) -> Nil {
+  let assert Ok(_) =
+    list.fold(values, pog.query(sql), fn(query, value) {
+      pog.parameter(query, pog.int(value))
+    })
+    |> pog.execute(cast.store.pool)
+    as { "the statement runs: " <> sql }
+  Nil
+}
+
+/// The points lost the row `guid` of the table holds.
+fn lost_in(cast cast: Cast, table table: String, guid guid: Int) -> Int {
+  let assert Ok(returned) =
+    pog.query(
+      "select durability_lost::int from " <> table <> " where item_guid = $1",
+    )
+    |> pog.parameter(pog.int(guid))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(cast.store.pool)
+    as "the row is read"
+  let assert [lost] = returned.rows as { "one row in " <> table }
+  lost
+}
+
+fn lost(cast cast: Cast, item item: HeldItem) -> Int {
+  lost_in(cast:, table: "character_item", guid: item.item_guid)
+}
+
+/// The store's two characters, the first holding nothing: its starting gear would take the
+/// slots the tests put their items in.
+fn emptied() -> Cast {
+  let cast = db.cast()
+  run(cast:, sql: "delete from character_item where character_id = $1", values: [
+    cast.mine,
+  ])
+  cast
+}
+
+/// An armor of the character at a place that has lost `lost` points.
+fn holding(
+  cast cast: Cast,
+  location location: Int,
+  bag_index bag_index: Int,
+  lost lost: Int,
+) -> HeldItem {
+  let item =
+    db.give_item(
+      store: cast.store,
+      character_id: cast.mine,
+      item2_id: item2,
+      bag_index: 20 + bag_index,
+      stack_count: 1,
+    )
+  run(
+    cast:,
+    sql: "update character_item set location = $2, bag_index = $3, durability_lost = $4 where item_guid = $1",
+    values: [item.item_guid, location, bag_index, lost],
+  )
+  HeldItem(
+    ..item,
+    location:,
+    bag_index:,
+    words: ItemWords(..item.words, durability_lost: lost),
+  )
+}
+
+fn asked(cast cast: Cast, request request: store.ItemsRequest) {
+  let assert ForItems(answer) =
+    account_store_support.ask(store: cast.store, request: store.Items(request:))
+  answer
+}
+
+/// A change of an item from the points it had lost to `lost`.
+fn change(item item: HeldItem, lost lost: Int) -> store.DurabilityChange {
+  DurabilityChange(
+    item_guid: item.item_guid,
+    held_lost: item.words.durability_lost,
+    lost:,
+  )
+}
+
+/// The database's version of the item's row, which a write of the row changes even when it
+/// writes the values held.
+fn version(cast cast: Cast, item item: HeldItem) -> Int {
+  let assert Ok(returned) =
+    pog.query(
+      "select xmin::text::bigint from character_item where item_guid = $1",
+    )
+    |> pog.parameter(pog.int(item.item_guid))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(cast.store.pool)
+    as "the row is read"
+  let assert [version] = returned.rows as "one row"
+  version
+}
+
+pub fn a_place_save_writes_the_wear_of_worn_and_carried_items_of_the_current_login_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = emptied()
+  let worn = holding(cast:, location: equipped, bag_index: 0, lost: 1)
+  let whole = holding(cast:, location: equipped, bag_index: 16, lost: 2)
+  let bagged = holding(cast:, location: bags, bag_index: 0, lost: 0)
+  let banked = holding(cast:, location: bank, bag_index: 0, lost: 0)
+  let save = fn(session_epoch, sequence, wear) {
+    let assert store.Move(store.SavePlace(..) as asked) =
+      account_store_support.save_at_a_spot(
+        account: cast.account,
+        character_id: cast.mine,
+        epoch: session_epoch,
+        sequence:,
+        saved_at_unix_ms: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+      )
+      as "a save is a move"
+    let assert ForMove(answer) =
+      account_store_support.ask(
+        store: cast.store,
+        request: store.Move(store.SavePlace(..asked, wear:)),
+      )
+      as "a move is answered as a move"
+    answer
+  }
+  let stale = epoch(cast:)
+  let current = epoch(cast:)
+  assert save(stale, 1, [change(item: worn, lost: 3)]) == NothingSaved
+    as "an older login saves nothing"
+  assert lost(cast:, item: worn) == 1
+  let unwritten = [version(cast:, item: whole), version(cast:, item: banked)]
+  let before = version(cast:, item: worn)
+  assert save(current, 5, [
+      change(item: worn, lost: 3),
+      change(item: whole, lost: 2),
+      change(item: bagged, lost: 4),
+      change(item: banked, lost: 7),
+    ])
+    == PlaceSaved
+  assert lost(cast:, item: worn) == 3 as "an item worn"
+  assert lost(cast:, item: bagged) == 4 as "an item in the bags"
+  assert lost(cast:, item: whole) == 2 && lost(cast:, item: banked) == 0
+  assert [version(cast:, item: whole), version(cast:, item: banked)]
+    == unwritten
+    as "a row that does not differ is not written, nor an item in the bank"
+  assert version(cast:, item: worn) != before as "a written row is told apart"
+  assert save(current, 4, [change(item: worn, lost: 9)]) == NothingSaved
+    as "an older save writes nothing"
+  assert lost(cast:, item: worn) == 3
+}
+
+pub fn a_repair_save_takes_the_money_and_restores_the_items_or_does_neither_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = emptied()
+  let worn = holding(cast:, location: equipped, bag_index: 0, lost: 4)
+  let bagged = holding(cast:, location: bags, bag_index: 0, lost: 2)
+  let banked = holding(cast:, location: bank, bag_index: 0, lost: 2)
+  db.set_credits(store: cast.store, character_id: cast.mine, amount: 500)
+  let session_epoch = epoch(cast:)
+  let repair = fn(held, cost, repaired) {
+    asked(
+      cast:,
+      request: store.RepairItems(
+        account_id: cast.account,
+        character_id: character(cast:),
+        session_epoch:,
+        currency_type_id: 1,
+        held:,
+        cost:,
+        repaired:,
+      ),
+    )
+  }
+  let both = [change(item: worn, lost: 0), change(item: bagged, lost: 0)]
+  [
+    #("the purse holds another amount", 400, 100, both),
+    #("the cost is above the purse", 500, 501, both),
+    #("an item of the bank", 500, 100, [change(item: banked, lost: 0), ..both]),
+    #("an item that lost more since", 500, 100, [
+      DurabilityChange(item_guid: worn.item_guid, held_lost: 3, lost: 0),
+      change(item: bagged, lost: 0),
+    ]),
+  ]
+  |> list.each(fn(row) {
+    let #(why, held, cost, repaired) = row
+    assert repair(held, cost, repaired) == ItemsNotSaved as why
+    assert db.credits_of(store: cast.store, character_id: cast.mine) == 500
+      as { why <> ": no money taken" }
+    assert lost(cast:, item: worn) == 4 && lost(cast:, item: bagged) == 2
+      as { why <> ": no item restored" }
+  })
+  assert repair(500, 100, both) == ItemsSaved
+  assert db.credits_of(store: cast.store, character_id: cast.mine) == 400
+  assert lost(cast:, item: worn) == 0
+    && lost(cast:, item: bagged) == 0
+    && lost(cast:, item: banked) == 2
+}
+
+/// The stack of the character at a place, as a login loads it.
+fn loaded_at(
+  cast cast: Cast,
+  character_id character_id: Int,
+  location location: Int,
+  bag_index bag_index: Int,
+) -> HeldItem {
+  let held =
+    account_store_support.held_by(
+      store: cast.store,
+      account: cast.account,
+      character_id: store.character_id(character_id),
+    )
+  let assert Ok(item) =
+    list.find(held, fn(item) {
+      item.location == location && item.bag_index == bag_index
+    })
+    as { "an item is loaded at bag index " <> int.to_string(bag_index) }
+  item
+}
+
+fn moved(
+  cast cast: Cast,
+  item item: HeldItem,
+  location location: Int,
+  bag_index bag_index: Int,
+) -> Nil {
+  assert asked(
+      cast:,
+      request: store.MoveItems(
+        account_id: cast.account,
+        character_id: character(cast:),
+        session_epoch: epoch(cast:),
+        moves: [
+          store.ItemMove(
+            item_guid: item.item_guid,
+            from: store.ItemPlace(
+              location: item.location,
+              bag_index: item.bag_index,
+            ),
+            to: store.ItemPlace(location:, bag_index:),
+            flags_set: 0,
+          ),
+        ],
+      ),
+    )
+    == ItemsSaved
+}
+
+pub fn wear_stays_on_an_item_through_the_bank_the_mail_and_a_trade_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = emptied()
+  let item = holding(cast:, location: bags, bag_index: 0, lost: 3)
+  let mine_at = fn(location, bag_index) {
+    loaded_at(cast:, character_id: cast.mine, location:, bag_index:)
+  }
+  let lost_of = fn(item: HeldItem) { item.words.durability_lost }
+  assert lost_of(mine_at(bags, 0)) == 3 as "a login loads it"
+  moved(cast:, item:, location: bank, bag_index: 0)
+  let item = mine_at(bank, 0)
+  assert lost_of(item) == 3 as "the bank"
+  moved(cast:, item:, location: realm, bag_index: 0)
+  assert lost_in(cast:, table: "account.realm_bank_item", guid: item.item_guid)
+    == 3
+    as "into the realm bank"
+  let item = mine_at(realm, 0)
+  assert lost_of(item) == 3 as "loaded from the realm bank"
+  moved(cast:, item:, location: bags, bag_index: 1)
+  let item = mine_at(bags, 1)
+  assert lost_of(item) == 3 as "out of the realm bank"
+
+  // Mailed to the other character: the take compares the held item with the row.
+  let mail_id =
+    db.posted(
+      cast: db.Cast(..cast, epoch: epoch(cast:)),
+      gift: 0,
+      cod: 0,
+      items: [item],
+      after: 0,
+    )
+  assert lost_in(cast:, table: "\"character\".mail_item", guid: item.item_guid)
+    == 3
+  let assert [mail] =
+    db.settle(
+      store: cast.store,
+      account: cast.account,
+      character_id: cast.theirs,
+      epoch: cast.their_epoch,
+    )
+  let assert [carried] = mail.items
+  assert carried.words.durability_lost == 3 as "listed"
+  let assert store.MailItemTaken =
+    db.ask(
+      store: cast.store,
+      request: db.their_take_request(cast:, mail_id:, item:),
+    )
+  let theirs =
+    loaded_at(cast:, character_id: cast.theirs, location: bags, bag_index: 3)
+  assert lost_of(theirs) == 3 as "taken"
+
+  // Traded back.
+  let side = fn(character_id: Int, credits: Int, gives) {
+    store.TradeSide(
+      account_id: cast.account,
+      character_id: store.character_id(character_id),
+      session_epoch: account_store_support.login_epoch(
+        store: cast.store,
+        account: cast.account,
+        character_id: store.character_id(character_id),
+      ),
+      credits_held: credits,
+      credits_given: 0,
+      most_credits: 500_000,
+      gives:,
+    )
+  }
+  assert asked(
+      cast:,
+      request: store.SwapTrade(store.TradeSwap(
+        inviter: side(
+          cast.theirs,
+          db.credits_of(store: cast.store, character_id: cast.theirs),
+          [store.GivenStack(item: theirs, to_index: 2)],
+        ),
+        invited: side(
+          cast.mine,
+          db.credits_of(store: cast.store, character_id: cast.mine),
+          [],
+        ),
+      )),
+    )
+    == ItemsSaved
+  let item = mine_at(bags, 2)
+  assert lost_of(item) == 3 as "traded"
+
+  // Sold, bought back, and loaded again.
+  let credits = db.credits_of(store: cast.store, character_id: cast.mine)
+  let assert store.Sold(words: [sold], ..) =
+    asked(
+      cast:,
+      request: store.SellToVendor(
+        account_id: cast.account,
+        character_id: character(cast:),
+        session_epoch: epoch(cast:),
+        currency_type_id: 1,
+        held: credits,
+        after: credits,
+        sold: [
+          store.SoldStack(
+            item_guid: item.item_guid,
+            location: bags,
+            held_count: 1,
+            sold_count: 1,
+          ),
+        ],
+      ),
+    )
+  assert sold.words.durability_lost == 3 as "the sale returns the wear"
+  let assert store.Bought(made: [bought], ..) =
+    asked(
+      cast:,
+      request: store.BuyFromVendor(
+        account_id: cast.account,
+        character_id: character(cast:),
+        session_epoch: epoch(cast:),
+        currency_type_id: 1,
+        held: credits,
+        cost: 0,
+        grow: [],
+        make: [
+          store.NewStack(
+            location: bags,
+            bag_index: 4,
+            stack_count: 1,
+            words: sold.words,
+          ),
+        ],
+        satchel: [],
+        item2_id: Item2Id(item2),
+        reuse_item_guid: None,
+      ),
+    )
+  assert lost_of(bought) == 3 as "bought back"
+  assert lost_of(mine_at(bags, 4)) == 3 as "and after a reload"
+}

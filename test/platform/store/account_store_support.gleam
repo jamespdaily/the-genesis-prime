@@ -333,29 +333,32 @@ pub fn save_at_a_spot(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
 ) -> store.Request {
-  Move(SavePlace(
-    account_id: account,
-    character_id: store.character_id(character_id),
-    session_epoch: epoch,
-    save_sequence: sequence,
-    saved_at_unix_ms:,
-    place: place_support.at(
-      world_id: 3460,
-      world_zone_id: 6009,
-      x: 10.0,
-      y: 20.0,
-      z: 30.0,
+  Move(
+    SavePlace(
+      account_id: account,
+      character_id: store.character_id(character_id),
+      session_epoch: epoch,
+      save_sequence: sequence,
+      saved_at_unix_ms:,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: 10.0,
+        y: 20.0,
+        z: 30.0,
+      ),
+      health: None,
+      experience: 0,
+      rest_experience:,
+      path_experience:,
+      level: 1,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      daily_login: store.no_daily_login,
+      return_place: None,
+      wear: [],
     ),
-    health: None,
-    experience: 0,
-    rest_experience:,
-    path_experience:,
-    level: 1,
-    quests: [],
-    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-    daily_login: store.no_daily_login,
-    return_place: None,
-  ))
+  )
 }
 
 /// The session epoch of a login of the character, as a value a request takes.
@@ -577,6 +580,10 @@ pub fn own_request(
       )
     store.OpenBag(..) ->
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
+    store.WearItems(..) ->
+      store.WearItems(..request, account_id:, character_id:, session_epoch:)
+    store.RepairItems(..) ->
+      store.RepairItems(..request, account_id:, character_id:, session_epoch:)
     store.CraftItem(..) ->
       store.CraftItem(..request, account_id:, character_id:, session_epoch:)
     store.ResetAmps(place_save:, ..) ->

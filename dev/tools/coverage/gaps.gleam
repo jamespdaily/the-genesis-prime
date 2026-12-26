@@ -64,7 +64,6 @@ import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
-import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/world_entry
@@ -168,7 +167,6 @@ pub fn registry() -> List(Entry) {
     objective.gaps(),
     prerequisite.gaps(),
     item_property.gaps(),
-    item_price.gaps(),
     reward_property.gaps(),
     item_use.gaps(),
     account_inventory.gaps(),

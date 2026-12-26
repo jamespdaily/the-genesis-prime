@@ -928,15 +928,18 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
 
 /// What a click reads of the creature `shown_creature_support.a_creature` shows standing at `place`.
 fn standing_at(place: start_place.Place) -> unit_facts.Fact {
-  unit_facts.Creature(talkable: unit_facts.Talkable(
-    creature_id: Creature2Id(73_464),
-    faction_id: 0,
-    checklist_index: 0,
-    place:,
-    hit_radius: 3.0,
-    alive: True,
-    hostile_to: Hostile(exile: False, dominion: False),
-  ))
+  unit_facts.Creature(
+    talkable: unit_facts.Talkable(
+      creature_id: Creature2Id(73_464),
+      faction_id: 0,
+      checklist_index: 0,
+      place:,
+      hit_radius: 3.0,
+      alive: True,
+      hostile_to: Hostile(exile: False, dominion: False),
+      held: [],
+    ),
+  )
 }
 
 /// The unit answers a pull of its place and health with its next report number, the place it

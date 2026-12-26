@@ -14,6 +14,9 @@ import genesis_prime/data/message/combat_log_cc_state_break.{
   type CombatLogCcStateBreak,
 }
 import genesis_prime/data/message/combat_log_death.{type CombatLogDeath}
+import genesis_prime/data/message/combat_log_durability_loss.{
+  type CombatLogDurabilityLoss,
+}
 import genesis_prime/data/message/combat_log_immunity.{type CombatLogImmunity}
 import genesis_prime/data/message/combat_log_interrupted.{
   type CombatLogInterrupted,
@@ -72,18 +75,16 @@ import gleam/result
 /// the order of its four amounts is taken from the Lua handler) (layout so far
 /// in the fact file's `opcode.0x247.experience`); 28 (modifying: what builds
 /// it: item modification (runes), which is not built) (layout so far in the
-/// fact file's `opcode.0x247.modifying`); 29 (durability_loss: what builds it:
-/// durability loss, which is not built) (layout so far in the fact file's
-/// `opcode.0x247.durability_loss`); 30 (item_destroy: what builds it: deleting
-/// an item, the only way the client prints the destroy line; that retail sent
-/// it after the item delete message is inferred, not recorded) (layout so far
-/// in the fact file's `opcode.0x247.item_destroy`); 31 (las: what builds it:
-/// Limited Action Set edits, which the server does not take) (layout so far in
-/// the fact file's `opcode.0x247.las`); 32 (build_switch: what builds it:
-/// action set switching, which is not built) (layout so far in the fact file's
-/// `opcode.0x247.build_switch`); 33 (datacube: what builds it: datacubes
-/// (lore), which are not built; which addon handles its event is not searched)
-/// (layout so far in the fact file's `opcode.0x247.datacube`); 34
+/// fact file's `opcode.0x247.modifying`); 30 (item_destroy: what builds it:
+/// deleting an item, the only way the client prints the destroy line; that
+/// retail sent it after the item delete message is inferred, not recorded)
+/// (layout so far in the fact file's `opcode.0x247.item_destroy`); 31 (las:
+/// what builds it: Limited Action Set edits, which the server does not take)
+/// (layout so far in the fact file's `opcode.0x247.las`); 32 (build_switch:
+/// what builds it: action set switching, which is not built) (layout so far in
+/// the fact file's `opcode.0x247.build_switch`); 33 (datacube: what builds it:
+/// datacubes (lore), which are not built; which addon handles its event is not
+/// searched) (layout so far in the fact file's `opcode.0x247.datacube`); 34
 /// (unhandled_34: does the real dispatch handle it: the saved decompile shows
 /// no case 34 in HandleCombatLog, but it may omit one, so a run of the client
 /// with a type 34 settles it) (layout so far in the fact file's
@@ -115,6 +116,9 @@ pub type CombatLogEntry {
   /// Kind 24, read by `combat_log_stealth`. The fact file's
   /// `opcode.0x247.type24` names the kind.
   Stealth(CombatLogStealth)
+  /// Kind 29, read by `combat_log_durability_loss`. The fact file's
+  /// `opcode.0x247.durability_loss` names the kind.
+  DurabilityLoss(CombatLogDurabilityLoss)
 }
 
 /// Writes the variant's record to the stream.
@@ -129,6 +133,7 @@ pub fn write(writer writer: Writer, record record: CombatLogEntry) -> Writer {
     Death(variant) -> combat_log_death.write(writer, variant)
     Resurrect(variant) -> combat_log_resurrect.write(writer, variant)
     Stealth(variant) -> combat_log_stealth.write(writer, variant)
+    DurabilityLoss(variant) -> combat_log_durability_loss.write(writer, variant)
   }
 }
 
@@ -168,6 +173,10 @@ pub fn read(reader: Reader) -> Result(#(CombatLogEntry, Reader), DecodeError) {
       reader
       |> combat_log_stealth.read
       |> result.map(pair.map_first(_, Stealth))
+    29 ->
+      reader
+      |> combat_log_durability_loss.read
+      |> result.map(pair.map_first(_, DurabilityLoss))
     _ ->
       Error(bit_stream.UnexpectedValue(field: "combat_log_entry", value: kind))
   }

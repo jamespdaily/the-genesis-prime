@@ -20,16 +20,21 @@
 ////   amount in its currency when either of its SellToVendor currency type columns is set,
 ////   else the computed buy price times GameFormula 1026 (0.15) in credits, at least 1
 ////   (`0x14040d160`; `item_price.sell_price`). A credit price is scaled by the vendor's sell
-////   multiplier, a price in another currency is paid as the row gives it.
+////   multiplier, a price in another currency is paid as the row gives it. A damaged item's
+////   credit price is then lowered by what its repair costs, never below 0
+////   (`0x14041bcc0.formula`); the check of whether the vendor buys it reads the price
+////   before that (`0x1403d6a10`), so a sale that pays 0 goes through.
 //// - **The checks, in the order of the client's CheckVendorSell** (`0x1403d3a60`, with
 ////   `0x1403d6a10` for the item), each a 0x106 with its code
 ////   (`GameLib.CodeEnumGenericError`); the first that fails answers:
 ////   1. no vendor window is open on the connection: 16 Vendor_NotAVendor, logged
-////   2. the player is dead: 2 PlayerBusy, logged
-////   3. the window's own checks, the unit gone from the picture, not a creature, without
+////   2. the player holds a crowd control state that takes its actions away: 60, logged
+////   3. the player is dead: 2 PlayerBusy, logged
+////   4. the window's own checks, the unit gone from the picture, not a creature, without
 ////      stock, Hostile: 59, 16, 16 or 62, logged (`interaction.vendor_opened` with no
-////      window reach: the sale's only range is the last check); the vendor dead is 23
-////   4. the quantity is 0: 24 Vendor_NoQuantity
+////      window reach: the sale's only range is the last check); the vendor dead is 23; then
+////      the vendor holding such a state: 61, logged
+////   then the quantity is 0: 24 Vendor_NoQuantity
 ////   5. no held item at the place: 18 Vendor_BadItemRec, logged (the client sends nothing then)
 ////   6. the quantity is over the stack's count, a count of 0 reading as 1: 19
 ////   7. the item does not stack and the quantity is over 1: 11 Vendor_StackSize
@@ -43,13 +48,12 @@
 ////   above: a location the client has no check for (4 and up). The logged cases
 ////   are a modified or stale client, or a case this server does not read: each reason is a warning
 ////   the first time on the connection and a debug line after, and the connection goes on,
-////   as the buy's cases do. The client's checks for the vendor's crowd-control states
-////   (60, 61) are not made.
+////   as the buy's cases do.
 //// - **Junk** (0x167) sells every held item of Item2Category 94
 ////   (`lua.Item.CodeEnumItem2Category.Junk`) in the usable inventory that passes check 11
 ////   and is priced in credits, whole, in bag-index order, in one statement; the others stay.
 ////   A body that is not empty ends the connection. With nothing to sell nothing is sent.
-////   The checks 2 to 4 and 12 apply to it.
+////   The window's checks and the quantity's apply to it.
 //// - **What the sale and the buy share** is genesis_prime/character/vendor/vendor_trade's: the window
 ////   open and the player and vendor alive (the codes differ: 2 and 23 here, 57 and 16 in
 ////   the buy), the logged refusal, and the store's failed answers.
@@ -222,6 +226,7 @@ const trade =
     dead_player_code: 2,
     dead_vendor_code: 23,
     reach: interaction.SkipReach,
+    control: vendor_trade.CheckControl,
   )
 
 /// The client's code for a place that holds no item (Vendor_BadItemRec).
@@ -249,9 +254,6 @@ const too_far = 17
 /// The reason a vendor sale's items are shown for (Item.CodeEnumItemUpdateReason 7,
 /// Vendor): the client shows "Sold <item>".
 const vendor_reason = 7
-
-/// The worn items and bags are in this location (`inventory`).
-const worn_location = 0
 
 /// The bank's second location (`0x1403d6a10`: the bank and this one, 2 and 3, are refused
 /// with 23). A stack in the realm bank is refused as they are.
@@ -533,7 +535,7 @@ fn checked(
     |> result.replace_error(no_row),
   )
   use <- bool.guard(
-    item.location == worn_location && option.is_some(bag),
+    item.location == bank_place.worn_location && option.is_some(bag),
     Ok(stopped_logged(
       reason: "worn bag",
       text: label
@@ -555,7 +557,8 @@ fn checked(
   case paying, item.location {
     None, _ -> Ok(stopped(code: wont_buy, logged:))
     Some(_), location
-      if location != worn_location && location != bank_place.inventory_location
+      if location != bank_place.worn_location
+      && location != bank_place.inventory_location
     ->
       Ok(Withheld(
         reason: "unknown location",
@@ -582,7 +585,7 @@ fn checked(
 }
 
 /// What the vendor pays for one of the item, in the currency of its price, or `None` when it
-/// will not buy it or pays nothing for it: an item with an open refund is sold back at its
+/// will not buy it or its price is nothing: an item with an open refund is sold back at its
 /// refund's unit price whatever its row says (the client's CheckItemSellable returns before it
 /// reads the row's price,
 /// `0x1403d6a10`, and `0x14041bcc0` takes the item's own price while bit 3 is clear and the price
@@ -592,18 +595,18 @@ fn each_pays(
   vendor stock: vendor.Vendor,
   tables tables: table_store.Tables,
   now_unix_ms now_unix_ms: Int,
-) -> Result(Option(item_price.SellPrice), Refusal) {
+) -> Result(Option(item_price.Price), Refusal) {
   let Item2Id(raw_id) = item.item2_id
   let no_row = NoItemRow(item2_id: item.item2_id)
   use sellable <- result.try(
     item_property.sellable(tables:, item2_id: raw_id)
     |> result.replace_error(no_row),
   )
-  use price <- result.map(
+  use price <- result.try(
     case item_refund.open(words: item.words, now_unix_ms:), sellable {
       Some(refund), _ ->
         Ok(
-          Some(item_price.SellPrice(
+          Some(item_price.Price(
             currency_type_id: refund.currency_type_id,
             amount: refund.unit_price,
           )),
@@ -615,13 +618,37 @@ fn each_pays(
         |> result.replace_error(no_row)
     },
   )
-  option.then(price, fn(price) {
-    let paid = item_price.paid(price:, multiplier: stock.sell_multiplier)
-    case paid.amount {
-      0 -> None
-      _ -> Some(paid)
-    }
-  })
+  let bought =
+    option.then(price, fn(price) {
+      let paid = item_price.paid(price:, multiplier: stock.sell_multiplier)
+      case paid.amount {
+        0 -> None
+        _ -> Some(paid)
+      }
+    })
+  case bought {
+    Some(paid) ->
+      less_repair(paid:, item:, tables:)
+      |> result.map(Some)
+      |> result.replace_error(no_row)
+    None -> Ok(None)
+  }
+}
+
+/// What the vendor pays for one of a damaged item: a credit price less the item's repair
+/// cost, never below 0; a price in another currency is not lowered (`0x14041bcc0.formula`).
+fn less_repair(
+  paid paid: item_price.Price,
+  item item: HeldItem,
+  tables tables: table_store.Tables,
+) -> Result(item_price.Price, item_price.PriceError) {
+  use <- bool.guard(!item_price.is_credit_price(price: paid), Ok(paid))
+  use cost <- result.map(item_price.repair_cost(
+    tables:,
+    item2_id: item.item2_id.value,
+    lost: item.words.durability_lost,
+  ))
+  item_price.Price(..paid, amount: int.max(0, paid.amount - cost))
 }
 
 /// Every junk stack of the usable inventory the vendor pays for, whole, in bag-index order.
@@ -1025,10 +1052,6 @@ fn sold_stack(stack stack: SoldItem) -> store.SoldStack {
 /// The refusals of a sale the client's checks give and this code does not.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Vendor sales",
-      missing: "the refusals for the vendor's crowd-control states (60, 61)",
-    ),
     gap.Entry(
       area: "Vendor sales",
       missing: "The buyback list holds at most what one 0xBC carries inside a wrapper, a server's guess because the client holds any number of entries; a sale past it drops the oldest entries off the list, and the player cannot buy those back.",
