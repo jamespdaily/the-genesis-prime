@@ -18,6 +18,7 @@ import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/data/world/start_place.{type Place}
@@ -128,6 +129,9 @@ pub type Settings {
     /// content load (genesis_prime/root/content/projector_landing): the cast's go reads it
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
+    /// Where each pad of a hidden cave leads, from the content load
+    /// (genesis_prime/root/content/cave_entrance).
+    cave_pads: cave_pads.Pads,
     /// The objectives whose unit counts again when it is used again, from the content
     /// load (genesis_prime/root/content/spawn `reused_unit_objectives`): the other objectives that
     /// count a use of a unit or a cast at one count each unit once

@@ -49,10 +49,13 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_fields
+import gleam/dict
+import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/otp/system
 import gleam/set
 import pog
 import root/ask_support
@@ -60,6 +63,7 @@ import shared/creature/spawn_support
 import support/character_support
 import support/character_tables
 import support/driven_time
+import support/event_wait
 import support/game_wire_support.{read_settled, send_play}
 import support/join_support
 
@@ -83,10 +87,6 @@ const entrance = #(-756.6497, -794.9814, -435.6624)
 /// walks in.
 const stairs_floor_y = -817.8
 
-fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
-  list.filter(frames, fn(frame) { frame.message_id == id })
-}
-
 /// Walks the player, 6 m from the entrance, up to it, chooses normal in the dialog it is
 /// shown, whose existing difficulty is 0 (a copy in use) or 2 (none), and closes it: the frames of
 /// the change into the dungeon.
@@ -104,7 +104,8 @@ fn walk_in(
     z: entrance.2,
   )
   let #(asked, have) = read_settled(time:, game:, have:)
-  let assert [shown] = of_id(asked, instance_settings_show.message_id)
+  let assert [shown] =
+    game_wire_support.of_id(asked, instance_settings_show.message_id)
     as "opcode.0x164: one dialog for the walk into the entrance"
   let assert Ok(shown) = instance_settings_show.decode(shown.body)
   assert shown.existing_difficulty == existing
@@ -179,6 +180,34 @@ fn at_the_entrance(
   )
   let #(_, have) = entered(time:, game:, character:)
   #(game, character, have)
+}
+
+/// Waits until the map of the character's own copy holds no player, from which it counts the
+/// copy's empty time. The listener's list of connections is no sign of it: the map takes the
+/// connection's end by its own watch, which can come after the list is empty. The service
+/// shell's `Running` holds the map's state as its third field, whose second is `players`.
+fn await_no_player_in_the_copy(
+  started started: login_support.Started,
+  character character: Int,
+) -> Nil {
+  let assert Ok(copy) =
+    open_wait.named("Maps to answer the find", fn() {
+      world_map_registry.find_or_start(
+        started.settings.world.maps,
+        MapId(world_id: 1336, instance: character),
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+      )
+    })
+    as "the copy's map runs"
+  event_wait.until("the copy's map holds no player", fn() {
+    let assert Ok(players) =
+      decode.run(
+        system.get_state(copy.pid),
+        decode.at([3, 2], decode.dict(decode.dynamic, decode.dynamic)),
+      )
+      as "the map's state holds its players"
+    dict.is_empty(players)
+  })
 }
 
 /// Saves the character in its own copy of the dungeon and leaves that copy in use: a player
@@ -283,7 +312,7 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
       game_client.entry_ended(frames)
     })
   let #(entry, have) = read_settled(time:, game:, have:)
-  assert of_id(entry, instance_settings_show.message_id) == []
+  assert game_wire_support.of_id(entry, instance_settings_show.message_id) == []
     as "6 m from the entrance nothing is asked"
 
   let #(_, _) = walk_in(time:, game:, have:, existing: 2)
@@ -316,7 +345,7 @@ fn changed_to(
   driven_time.advance(time:, ms: 1)
   let #(after, have) = read_settled(time:, game:, have:)
   let frames = list.append(leaving, after)
-  let assert [change] = of_id(frames, enter_world.message_id)
+  let assert [change] = game_wire_support.of_id(frames, enter_world.message_id)
     as "opcode.0xad: the player changes world once"
   let assert Ok(change) = enter_world.decode(change.body)
   assert change.world_id == world_id as "into the world asked for"
@@ -438,6 +467,7 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
 
   game_client.close(game:)
   login_support.await_no_game_connection(started)
+  await_no_player_in_the_copy(started:, character:)
   driven_time.advance(time:, ms: 600_000)
   let again =
     game_wire_support.in_select(
@@ -568,9 +598,10 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
   saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [door] =
-    list.filter_map(of_id(entry, unit_create_door.message_id), fn(frame) {
-      unit_create_door.decode(frame.body)
-    })
+    list.filter_map(
+      game_wire_support.of_id(entry, unit_create_door.message_id),
+      fn(frame) { unit_create_door.decode(frame.body) },
+    )
     as "the gate is the one door"
   assert unit_fields.stat(tail: door.tail, stat_id: 12) == Ok(3)
     as "it is created closed"
@@ -611,9 +642,10 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
         }
       }
     })
-  assert list.map(of_id(frames, unit_stand_state.message_id), fn(frame) {
-      unit_stand_state.decode(frame.body)
-    })
+  assert list.map(
+      game_wire_support.of_id(frames, unit_stand_state.message_id),
+      fn(frame) { unit_stand_state.decode(frame.body) },
+    )
     == [Ok(UnitStandState(unit_id: door.unit_id, stand_state: 4, emote_id: 0))]
     as "opcode.0x93c: the gate opens once, on the Blood Pit's third kill"
   game_client.close(game:)
@@ -644,9 +676,10 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
       decode: group_invited.decode,
     )
   group_bot.accept(game: second, invite_id: invite.invite_id)
+  // The second player sent the accept, so its settled read comes first (`read_settled`).
+  let #(_, second_have) = read_settled(time:, game: second, have: second_have)
   let #(grouped, first_have) =
     read_settled(time:, game: first, have: first_have)
-  let #(_, second_have) = read_settled(time:, game: second, have: second_have)
   let assert [joined] =
     bot_frames.decoded(grouped, group_join.message_id, group_join.decode)
     as "the two are a party"
@@ -666,9 +699,17 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
     read_settled(time:, game: first, have: first_have)
   let #(second_told, second_have) =
     read_settled(time:, game: second, have: second_have)
-  assert list.length(of_id(first_told, pending_removal_start.message_id)) == 1
+  assert list.length(game_wire_support.of_id(
+      first_told,
+      pending_removal_start.message_id,
+    ))
+    == 1
     as "opcode.0x689: the one who left is told it will be removed"
-  assert list.length(of_id(second_told, pending_removal_start.message_id)) == 1
+  assert list.length(game_wire_support.of_id(
+      second_told,
+      pending_removal_start.message_id,
+    ))
+    == 1
     as "and so is the one whose party is gone"
 
   driven_time.advance(time:, ms: 30_000)

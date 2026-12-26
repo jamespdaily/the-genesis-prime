@@ -8,6 +8,7 @@
 //// settings (genesis_prime/connection/state `unit_settings`); nothing here changes in a stay.
 
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -39,6 +40,8 @@ pub type UnitSettings {
     /// Where each of the training simulation's projectors puts a player
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
+    /// Where each pad of a hidden cave leads (genesis_prime/unit/movement/pad).
+    cave_pads: cave_pads.Pads,
     /// Where a player arrives on a plot of the Skyplot, and where Escape House puts them back:
     /// the property's own arrival place (genesis_prime/character/residence/skyplot_property).
     plot_arrival: Place,
