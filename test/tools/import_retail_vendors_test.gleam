@@ -186,9 +186,27 @@ pub fn the_vendor_import_keeps_a_vendor_row_of_another_source_and_replaces_its_r
     database:,
     sql: "insert into vendor_item (creature_id, position, item_id, source) values (4064, 1, 14838, 'game_master')",
   )
+  content_support.change(
+    database:,
+    sql: "update vendor set buy_multiplier = 1.5, sell_multiplier = 0.5 where creature_id = "
+      <> int.to_string(windward),
+  )
+  let kept = fn() {
+    content_support.psql(
+      database:,
+      sql: "select vendor::text from vendor where creature_id in (4064, "
+        <> int.to_string(windward)
+        <> ") order by creature_id",
+    )
+  }
+  let before = kept()
   let page = sells(name: "Windward", rows: [coin(14_838), coin(12_044)])
   let assert Ok(_) = run(database:, pages: [page], mode: accept)
     as "the run finishes"
+  let assert Ok(_) = run(database:, pages: [page], mode: accept)
+    as "and so does a second"
+  assert kept() == before
+    as "both kept vendor rows are as they were, multipliers included"
   assert source_of(database:, creature_id: windward) == "server_choice"
     as "the migration's vendor row stays"
   assert items_of(database:, creature_id: windward)
