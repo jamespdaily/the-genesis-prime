@@ -1241,7 +1241,7 @@ pub fn a_run_over_a_table_with_no_stored_row_stops_and_says_why_the_giver_would_
 
 // ---------------------------------------------------------------- the real record
 
-pub fn the_join_stands_286_quests_of_123_giver_creatures_test() -> Nil {
+pub fn the_join_stands_the_counted_quests_of_the_counted_giver_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1308,25 +1308,17 @@ pub fn the_quests_the_join_ties_to_worlds_no_stand_was_in_are_counted_by_world_t
   use <- unitest.guard(world_content_support.present())
   use <- unitest.guard(support.jabbithole_present())
   let real = support.real()
-  let quests =
-    list.map(real.inputs.quests, fn(quest) { #(quest.id, quest) })
-    |> dict.from_list
-  // a quest stands or waits for its world's ground once its map is tied
+  // a giver quest stands at its stand's world, or waits for the ground of the world it names
   let worlds =
     list.filter_map(real.plan.outcomes, fn(outcome) {
-      use quest_id <- result.try(case outcome {
-        Stands(quest_id:, ..) | LeftOut(quest_id:, why: NoGroundRead(..)) ->
-          Ok(quest_id)
+      case outcome {
+        Stands(quest_id:, ..) ->
+          list.find(real.plan.stands, fn(stand) {
+            list.contains(stand.quests, quest_id)
+          })
+          |> result.map(fn(stand) { stand.row.world_id })
+        LeftOut(why: NoGroundRead(world_id:, ..), ..) -> Ok(world_id)
         LeftOut(..) -> Error(Nil)
-      })
-      use quest <- result.try(dict.get(quests, quest_id))
-      use joined <- result.try(dict.get(
-        real.inputs.map_worlds,
-        string.lowercase(string.trim(quest.zone_name)),
-      ))
-      case set.to_list(joined) {
-        [world_id] -> Ok(world_id)
-        _ -> Error(Nil)
       }
     })
   let by_world =
@@ -1339,7 +1331,7 @@ pub fn the_quests_the_join_ties_to_worlds_no_stand_was_in_are_counted_by_world_t
     })
     |> list.sort(by: fn(one, other) { int.compare(one.0, other.0) })
   assert by_world == support.newly_tied_quests_by_world
-    as "the quests tied to a world no stand was in, by world: 138 of the 140 the namesake tie left out (Stormtalon's Lair joins two worlds)"
+    as "the giver quests of the worlds no stored namesake tied a map to, by world"
 }
 
 pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test() -> Nil {
@@ -1369,7 +1361,7 @@ pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test(
   )
 }
 
-pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
+pub fn the_namesake_list_counts_the_creatures_and_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1392,7 +1384,7 @@ pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_un
     as "creature 37872 is listed"
 }
 
-pub fn the_stacks_count_18_places_of_one_name_and_4_places_of_other_names_and_the_vetting_list_holds_48_creatures_test() -> Nil {
+pub fn the_stacks_count_the_places_of_one_name_and_of_other_names_and_the_vetting_list_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1487,7 +1479,7 @@ fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
   |> result.map(fn(square) { #(row.world_id, square) })
 }
 
-pub fn the_real_record_marks_174_quests_and_leaves_112_unmarked_test() -> Nil {
+pub fn the_real_record_marks_the_counted_quests_and_leaves_the_rest_unmarked_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())

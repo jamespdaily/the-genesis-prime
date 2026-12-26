@@ -1,5 +1,6 @@
 //// The quests a creature gives (Creature2 `questIdGiven00` to 24) that no stored spawn row serves,
-//// by what the retail giver import does for each (`tools/retail_giver_spawn`).
+//// and the receivers and targets nothing serves, by what the retail giver import does for each
+//// (`tools/retail_giver_spawn`).
 ////
 //// ```
 //// quest ─▶ a giver has a stored row, of any unit type ─▶ not counted
@@ -23,9 +24,9 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/retail_giver_spawn.{
-  type Crowd, type Namesakes, type Plan, type Stacked, type Stand, type Standing,
-  type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap, NoZoneName,
-  TwoGiverCreatures, TwoPositions,
+  type Crowd, type Namesakes, type Outcome, type Plan, type Stacked, type Stand,
+  type Standing, type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap,
+  NoZoneName, TwoGiverCreatures, TwoPositions,
 }
 
 /// The label of the quests whose giver stands at the retail position, with the guess a mark
@@ -48,8 +49,8 @@ pub fn reason_label(why why: Why) -> String {
   case why {
     NoZoneName -> "the quest's zone has no name"
     NoPageOnTheMap ->
-      "no plain page of a giver's name has its first location on the zone's map"
-    TwoGiverCreatures -> "the matching pages are of two giver creatures"
+      "no plain page of a creature's name has its first location on a map of the quest's zones"
+    TwoGiverCreatures -> "the matching pages are of two creatures"
     TwoPositions -> "the matching pages' first locations are two or more places"
     MapNotTiedToOneWorld -> "the map is not tied to one world"
     NoGroundRead(..) -> "the ground has no height at the place"
@@ -58,9 +59,45 @@ pub fn reason_label(why why: Why) -> String {
 
 /// The plan's counts as the coverage output prints them, the standing quests split by the
 /// stands' marks: the stands marked a server guess (the page lists several locations) and the
-/// stands that are not.
+/// stands that are not. The receivers and targets no stored row or circle serves follow,
+/// counted by part, not by quest.
 pub fn render(plan plan: Plan) -> String {
-  let counts = retail_giver_spawn.counts(outcomes: plan.outcomes)
+  let giver_stands = list.filter(plan.stands, fn(stand) { stand.quests != [] })
+  let needs = list.map(plan.needs, fn(need) { need.outcome })
+  string.join(
+    list.flatten([
+      counted_lines(
+        outcomes: plan.outcomes,
+        heading: "Quest givers: ",
+        rest: " quests a creature gives that no stored spawn row serves, by what the retail giver import does for each:",
+        standing: standing_label(mark: None),
+        unit: " quests",
+        under_standing: mark_lines(stands: giver_stands),
+      ),
+      counted_lines(
+        outcomes: needs,
+        heading: "Receivers and targets: ",
+        rest: " parts of quests no stored spawn row or client circle serves, by what the retail giver import does for each:",
+        standing: "the creature stands at the retail page's position",
+        unit: " parts",
+        under_standing: [],
+      ),
+    ]),
+    "\n",
+  )
+}
+
+/// A heading with the count of the outcomes, the line of the ones that stand with what is under
+/// it, and a line for each reason.
+fn counted_lines(
+  outcomes outcomes: List(Outcome),
+  heading heading: String,
+  rest rest: String,
+  standing standing: String,
+  unit unit: String,
+  under_standing under_standing: List(String),
+) -> List(String) {
+  let counts = retail_giver_spawn.counts(outcomes:)
   let reasons = [
     #(reason_label(why: NoZoneName), counts.no_zone_name),
     #(reason_label(why: NoPageOnTheMap), counts.no_page_on_the_map),
@@ -69,25 +106,17 @@ pub fn render(plan plan: Plan) -> String {
     #(reason_label(why: MapNotTiedToOneWorld), counts.map_not_tied),
     #(reason_label(why: NoGroundRead(0, 0.0, 0.0)), counts.no_ground_read),
   ]
-  let standing = #(standing_label(mark: None), counts.standing)
-  let lines = [standing, ..reasons]
-  let total = list.fold(lines, 0, fn(sum, line) { sum + line.1 })
   let counted = fn(line: #(String, Int)) {
-    "- " <> line.0 <> ": " <> int.to_string(line.1) <> " quests"
+    "- " <> line.0 <> ": " <> int.to_string(line.1) <> unit
   }
-  string.join(
-    list.flatten([
-      [
-        "Quest givers: "
-          <> int.to_string(total)
-          <> " quests a creature gives that no stored spawn row serves, by what the retail giver import does for each:",
-        counted(standing),
-      ],
-      mark_lines(stands: plan.stands),
-      list.map(reasons, counted),
-    ]),
-    "\n",
-  )
+  list.flatten([
+    [
+      heading <> int.to_string(list.length(outcomes)) <> rest,
+      counted(#(standing, counts.standing)),
+    ],
+    under_standing,
+    list.map(reasons, counted),
+  ])
 }
 
 /// The two lines under the standing quests: the quests and stands of the marked stands, then of

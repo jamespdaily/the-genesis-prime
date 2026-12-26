@@ -1,14 +1,17 @@
 //// The quest giver import's run over a database (`tools/import_retail_giver` is its command):
-//// reads the record's text, plans each quest giver's stand (`tools/retail_giver_spawn`) and
+//// reads the record's text, plans the stand of each quest giver,
+//// receiver and target (`tools/retail_giver_spawn`) and
 //// writes the stands into `spawn` as rows of source `retail_record` in one transaction.
 ////
 //// ```
 //// text ─▶ pages with locations (tools/jabbithole_location)
 //// spawn rows not written by an import ─▶ the stored creatures
-//// the client's tables ─▶ quests with a creature giver, creatures, names, looks, factions
+//// the client's tables ─▶ quests with a creature giver, each quest's receivers and targets,
+////                         zones above each zone, creatures, names, looks, factions
 //// the client's MapZone names and MapZoneWorldJoin rows ─▶ the worlds each map joins
 //// the worlds a map is tied to ─▶ their ground (the `grounds` callback)
 //// all of it ─▶ rule (tools/retail_giver_spawn): an outcome per quest, a stand per creature
+//// places with no ground ─▶ the report, and `retail_giver_spawn.ground_list` for the extractor
 //// stands ─▶ writer, one transaction:
 ////                the page file still has the size the run read
 ////                read the active rows an import wrote and compare them with the incoming ones
@@ -73,8 +76,8 @@ import tools/jabbithole_page
 import tools/read_size
 import tools/retail_giver_import/sql
 import tools/retail_giver_spawn.{
-  type Inputs, type Namesakes, type Need, type Plan, type Quest, type Stand, type Stored,
-  Inputs,
+  type Inputs, type Namesakes, type Need, type Plan, type Quest, type Stand,
+  type Stored, Inputs,
 }
 
 /// What the run does with the rows it counted.
@@ -87,7 +90,7 @@ pub type Mode {
 }
 
 /// What the run reads of the client's tables and the ground: the quests with a creature giver,
-/// every Creature2 row with its name text, the looks and chosen factions, and the ground of the
+/// the receivers and targets of every quest, every Creature2 row with its name text, the looks and chosen factions, and the ground of the
 /// worlds given (`grounds` is asked once, with the worlds a stand may be in).
 pub type Context {
   Context(
@@ -616,6 +619,44 @@ pub fn describe(failure failure: Failure) -> String {
   }
 }
 
+/// The line of one outcome: the quest, the part (nothing for its giver) and what became of it.
+fn outcome_line(
+  stands stands: List(Stand),
+  part part: String,
+  outcome outcome: retail_giver_spawn.Outcome,
+) -> String {
+  let #(quest_id, became) = case outcome {
+    retail_giver_spawn.Stands(quest_id:, creature_id:) -> {
+      let label = case part {
+        "" ->
+          giver_class.standing_label(mark: retail_giver_spawn.quest_mark(
+            stands:,
+            quest_id:,
+          ))
+        _ -> "stands"
+      }
+      #(quest_id, label <> " (creature " <> int.to_string(creature_id) <> ")")
+    }
+    retail_giver_spawn.LeftOut(quest_id:, why:) -> #(
+      quest_id,
+      "left out, " <> giver_class.reason_label(why:),
+    )
+  }
+  "quest " <> int.to_string(quest_id) <> part <> ": " <> became
+}
+
+fn part_label(role role: retail_giver_spawn.Role) -> String {
+  case role {
+    retail_giver_spawn.Receiver -> "receiver"
+    retail_giver_spawn.Kill(objective_id:) ->
+      "kill objective " <> int.to_string(objective_id)
+    retail_giver_spawn.Talk(objective_id:) ->
+      "talk objective " <> int.to_string(objective_id)
+    retail_giver_spawn.Use(objective_id:) ->
+      "use objective " <> int.to_string(objective_id)
+  }
+}
+
 /// What a run printed: the outcomes by reason, the stands, the rows' counts, the namesakes and,
 /// with `list_all`, each quest's line.
 pub fn report(
@@ -655,26 +696,18 @@ pub fn report(
   let each = case list_all {
     False -> []
     True ->
-      list.map(done.plan.outcomes, fn(outcome) {
-        case outcome {
-          retail_giver_spawn.Stands(quest_id:, creature_id:) ->
-            "quest "
-            <> int.to_string(quest_id)
-            <> ": "
-            <> giver_class.standing_label(mark: retail_giver_spawn.quest_mark(
-              stands:,
-              quest_id:,
-            ))
-            <> " (creature "
-            <> int.to_string(creature_id)
-            <> ")"
-          retail_giver_spawn.LeftOut(quest_id:, why:) ->
-            "quest "
-            <> int.to_string(quest_id)
-            <> ": left out, "
-            <> giver_class.reason_label(why:)
-        }
-      })
+      list.append(
+        list.map(done.plan.outcomes, fn(outcome) {
+          outcome_line(stands:, part: "", outcome:)
+        }),
+        list.map(done.plan.needs, fn(need) {
+          outcome_line(
+            stands:,
+            part: " " <> part_label(role: need.role),
+            outcome: need.outcome,
+          )
+        }),
+      )
   }
   string.join(list.flatten([rows, each]), "\n")
 }

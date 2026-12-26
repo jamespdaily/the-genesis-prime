@@ -235,6 +235,21 @@ pub fn a_receiver_the_world_database_or_a_circle_serves_gets_no_retail_row_test(
         as "a circle places the creature, so the page is not read"
     },
   )
+  // a circle of another quest places the same creature, so no quest's need reads the page
+  let circled_elsewhere =
+    Need(
+      role: Receiver,
+      quest: Quest(..support.quest(), id: support.second_quest_id),
+      circle_worlds: [support.world],
+    )
+  assert plan_of(
+      inputs: Inputs(..scene, needs: [
+        need(role: Receiver, circle_worlds: []),
+        circled_elsewhere,
+      ]),
+    )
+    == nothing
+    as "a creature a client circle places for any quest gets no retail row"
   let unserved =
     Inputs(..scene, needs: [
       need(role: Receiver, circle_worlds: [support.second_world]),
