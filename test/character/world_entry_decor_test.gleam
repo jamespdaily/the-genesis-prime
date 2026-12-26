@@ -1,23 +1,27 @@
-//// The crate's decor an entry onto the owner's plot sends
+//// The decor an entry onto the owner's plot sends
 //// (`genesis_prime/character/world_entry`). Expected values come from these places.
 //// - `opcode.0x4de`: a 32-bit count, a 32-bit count of the messages that follow, then the decor;
 ////   a remaining above 0 holds the loading screen, and a count of 0 must not be sent
 ////   (`opcode.0x4de.count_zero`).
 //// - `opcode.0x4de.decor_entry`: a decor in the crate has type 0, the info id and the colour; the
-////   plot index 0x7fffffff names no plot.
+////   plot index 0x7fffffff names no plot. A placed decor has its type, plot, scale, place,
+////   rotation, parent and colour, and `0x1405ab8c0` draws it with a prop unit id of 0.
 //// - `housing.entry_order`: 0x04DF, 0x04E1 and then the decor of the residence.
 //// - 100 decor to a message is bezgelor's size, a marked guess.
 
 import character/world_entry_support as support
-import genesis_prime/data/message/decor_entry.{type DecorEntry}
+import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
 import genesis_prime/data/message/housing_decor.{type HousingDecor, HousingDecor}
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store.{type HeldDecor, HeldDecor}
+import genesis_prime/platform/store/store.{
+  type HeldDecor, DecorPosition, DecorRotation, HeldDecor, LandscapeDecor,
+  Placement,
+}
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import support/character_tables
 import support/decor_entry_support
 import tools/owned_test
@@ -40,6 +44,7 @@ fn held(count count: Int) -> List(HeldDecor) {
         decor_id: 1_099_511_627_775 + number,
         housing_decor_info_id: HousingDecorInfoId(27),
         color_shift_id: number % 3,
+        placed: None,
       ),
       ..list
     ]
@@ -136,4 +141,51 @@ pub fn an_entry_on_the_plot_sends_the_crate_after_the_plots_test() {
   assert decor_messages(entry_frames(place: support.join_place(), decor: one))
     == []
     as "an entry elsewhere sends none"
+}
+
+pub fn an_entry_on_the_plot_sends_placed_decor_as_stored_test() {
+  use <- owned_test.run(60_000)
+  let crated =
+    HeldDecor(
+      decor_id: 1_099_511_627_776,
+      housing_decor_info_id: HousingDecorInfoId(109),
+      color_shift_id: 2,
+      placed: None,
+    )
+  let standing =
+    HeldDecor(
+      ..crated,
+      decor_id: 1_099_511_627_777,
+      placed: Some(Placement(
+        placed_type: LandscapeDecor,
+        mannequin_word: 0x00010002,
+        plot_index: 3,
+        scale: 2.0,
+        position: DecorPosition(x: 1.0, y: -61.0, z: -2.0),
+        rotation: DecorRotation(x: 0.0, y: 1.0, z: 0.0, w: 0.0),
+        parent_decor_id: Some(crated.decor_id),
+      )),
+    )
+  let frames = entry_frames(place: support.skyplot_place(), decor: [standing])
+  assert decor_messages(frames)
+    == [
+      HousingDecor(messages_remaining: 0, decor: [
+        DecorEntry(
+          ..crate_entry(standing),
+          decor_type: 6,
+          mannequin_word: 0x00010002,
+          plot_index: 3,
+          scale: 0x40000000,
+          position_x: 0x3F800000,
+          position_y: 0xC2740000,
+          position_z: 0xC0000000,
+          rotation_x: 0,
+          rotation_y: 0x3F800000,
+          rotation_z: 0,
+          rotation_w: 0,
+          active_prop_unit_id: 0,
+          parent_decor_id: crated.decor_id,
+        ),
+      ]),
+    ]
 }
