@@ -823,10 +823,12 @@ pub fn is_commodity(
 /// Whether the auction house takes the item's row (`0x1406198c0`): joined flags with neither
 /// 0x8000 nor 0x10000, and `is_tradeable`.
 pub fn is_auctionable(
-  tables _tables: table_store.Tables,
-  item2_id _item2_id: Int,
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
 ) -> Bool {
-  False
+  is_tradeable(tables:, item2_id:, takes: fn(joined_flags) {
+    int.bitwise_and(joined_flags, unauctioned_flags) == 0
+  })
 }
 
 /// What both markets ask of a row: joined flags with 0x80, bindFlags bit 3 (bind on pickup)

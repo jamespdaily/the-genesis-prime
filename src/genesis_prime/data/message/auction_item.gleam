@@ -19,8 +19,8 @@ pub type AuctionItem {
   AuctionItem(
     auction_id: Int,
     seller_character_id: Int,
-    buyout: Int,
     min_bid: Int,
+    buyout: Int,
     current_bid: Int,
     top_bidder_character_id: Int,
     seconds_left: Int,
@@ -49,8 +49,8 @@ pub fn write(writer writer: Writer, record record: AuctionItem) -> Writer {
     record.seller_character_id,
     64,
   )
-  |> bit_stream.write_unsigned("buyout", record.buyout, 64)
   |> bit_stream.write_unsigned("min_bid", record.min_bid, 64)
+  |> bit_stream.write_unsigned("buyout", record.buyout, 64)
   |> bit_stream.write_unsigned("current_bid", record.current_bid, 64)
   |> bit_stream.write_unsigned(
     "top_bidder_character_id",
@@ -80,8 +80,8 @@ pub fn read(reader: Reader) -> Result(#(AuctionItem, Reader), DecodeError) {
     reader,
     64,
   ))
-  use #(buyout, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(min_bid, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use #(buyout, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(current_bid, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(top_bidder_character_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
@@ -107,8 +107,8 @@ pub fn read(reader: Reader) -> Result(#(AuctionItem, Reader), DecodeError) {
     AuctionItem(
       auction_id:,
       seller_character_id:,
-      buyout:,
       min_bid:,
+      buyout:,
       current_bid:,
       top_bidder_character_id:,
       seconds_left:,

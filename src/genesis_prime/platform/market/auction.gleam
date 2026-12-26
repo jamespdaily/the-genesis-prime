@@ -16,6 +16,10 @@
 ////   `auction:item:minimum:buyout` (`0x1406b1300`).
 //// - **0 stands for no one**: a seller or a leader who was deleted, or no leader yet.
 
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/string
 
 /// An auction as its rules read it. `buyout` is 0 for none, `ends_in_ms` 0 or less for one
 /// that ran out.
@@ -54,32 +58,63 @@ pub type Accepted {
 /// other auctions of at most `led_limit`. A buyout leaves no led bid, so the limit does not
 /// hold it.
 pub fn bid(
-  standing _standing: Standing,
-  bidder _bidder: Int,
-  amount _amount: Int,
-  credits _credits: Int,
-  led _led: Int,
-  led_limit _led_limit: Int,
+  standing standing: Standing,
+  bidder bidder: Int,
+  amount amount: Int,
+  credits credits: Int,
+  led led: Int,
+  led_limit led_limit: Int,
 ) -> Result(Accepted, Refusal) {
-  Error(NotFound)
+  let buys = standing.buyout > 0 && amount == standing.buyout
+  let leads = standing.bidder == bidder
+  use <- bool.guard(standing.ends_in_ms <= 0, Error(NotFound))
+  use <- bool.guard(standing.seller == bidder, Error(OwnAuction))
+  use <- bool.guard(
+    standing.buyout > 0 && amount > standing.buyout,
+    Error(BidTooHigh),
+  )
+  use <- bool.guard(leads && !buys, Error(AlreadyHasBid))
+  use <- bool.guard(
+    !buys && { amount < standing.min_bid || amount <= standing.current_bid },
+    Error(BidTooLow),
+  )
+  use <- bool.guard(!buys && led >= led_limit, Error(TooManyBids))
+  let cost = case leads {
+    True -> amount - standing.current_bid
+    False -> amount
+  }
+  use <- bool.guard(cost > credits, Error(NotEnoughCash))
+  let returned = case leads || standing.bidder == 0 {
+    True -> 0
+    False -> standing.current_bid
+  }
+  Ok(Accepted(buys:, cost:, returned:))
 }
 
 /// Whether `owner` may cancel the auction: its own, with time left and no bid.
 pub fn cancel(
-  standing _standing: Standing,
-  owner _owner: Int,
+  standing standing: Standing,
+  owner owner: Int,
 ) -> Result(Nil, Refusal) {
-  Error(NotFound)
+  use <- bool.guard(
+    standing.seller != owner || standing.ends_in_ms <= 0,
+    Error(NotFound),
+  )
+  use <- bool.guard(standing.current_bid > 0, Error(AlreadyHasBid))
+  Ok(Nil)
 }
 
 /// Whether a character with `listed` auctions may post one more.
-pub fn post(listed _listed: Int, limit limit: Int) -> Result(Nil, Refusal) {
-  Error(TooManyListings)
+pub fn post(listed listed: Int, limit limit: Int) -> Result(Nil, Refusal) {
+  case listed < limit {
+    True -> Ok(Nil)
+    False -> Error(TooManyListings)
+  }
 }
 
 /// The broker's cut of a sale at `price`, a whole number of copper rounded down.
-pub fn rake(price _price: Int, percent percent: Int) -> Int {
-  0
+pub fn rake(price price: Int, percent percent: Int) -> Int {
+  price * percent / 100
 }
 
 /// What a letter of the auction house is for.
@@ -111,22 +146,76 @@ pub type Sale {
 /// The letters of a sale to `standing.bidder` at `standing.current_bid`: the winner's, with the
 /// item, then the seller's, with the price less the rake. A deleted winner's item is lost, and
 /// a deleted seller's money.
-pub fn sold(sale _sale: Sale, percent percent: Int) -> List(Letter) {
-  []
+pub fn sold(sale sale: Sale, percent percent: Int) -> List(Letter) {
+  let Sale(auction_id:, item2_id:, standing:) = sale
+  let price = standing.current_bid
+  let cut = rake(price:, percent:)
+  list.flatten([
+    to(standing.bidder, fn(recipient) {
+      Letter(
+        recipient:,
+        kind: Won,
+        body: body([auction_id, item2_id, price]),
+        credits: 0,
+        item: True,
+      )
+    }),
+    to(standing.seller, fn(recipient) {
+      Letter(
+        recipient:,
+        kind: Sold,
+        body: body([auction_id, item2_id, price, cut]),
+        credits: price - cut,
+        item: False,
+      )
+    }),
+  ])
 }
 
 /// The letters of an auction whose time is over: a sale when it holds a bid, else the item
 /// back to its seller.
-pub fn ended(sale _sale: Sale, percent percent: Int) -> List(Letter) {
-  []
+pub fn ended(sale sale: Sale, percent percent: Int) -> List(Letter) {
+  case sale.standing.current_bid {
+    0 -> returned(sale:, kind: Expired)
+    _ -> sold(sale:, percent:)
+  }
 }
 
 /// The seller's letter that brings the item back, cancelled or expired.
-pub fn returned(sale _sale: Sale, kind kind: LetterKind) -> List(Letter) {
-  []
+pub fn returned(sale sale: Sale, kind kind: LetterKind) -> List(Letter) {
+  let Sale(auction_id:, item2_id:, standing:) = sale
+  to(standing.seller, fn(recipient) {
+    Letter(
+      recipient:,
+      kind:,
+      body: body([auction_id, item2_id, standing.min_bid, standing.buyout]),
+      credits: 0,
+      item: True,
+    )
+  })
 }
 
 /// The letter that gives the outbid leader its bid back, `new` the bid that outbid it.
-pub fn outbid(sale _sale: Sale, new new: Int) -> List(Letter) {
-  []
+pub fn outbid(sale sale: Sale, new new: Int) -> List(Letter) {
+  let Sale(auction_id:, item2_id:, standing:) = sale
+  to(standing.bidder, fn(recipient) {
+    Letter(
+      recipient:,
+      kind: Outbid,
+      body: body([auction_id, item2_id, standing.current_bid, new]),
+      credits: standing.current_bid,
+      item: False,
+    )
+  })
+}
+
+fn to(recipient: Int, letter: fn(Int) -> Letter) -> List(Letter) {
+  case recipient {
+    0 -> []
+    _ -> [letter(recipient)]
+  }
+}
+
+fn body(numbers: List(Int)) -> String {
+  numbers |> list.map(int.to_string) |> string.join(":")
 }

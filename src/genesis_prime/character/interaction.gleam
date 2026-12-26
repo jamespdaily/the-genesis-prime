@@ -580,6 +580,14 @@ pub fn take(
             tables:,
             logged:,
           )
+        kind, _ if kind == auction_kind ->
+          flagged_taken(
+            window: auctioneer_window(unit_id: request.unit_id),
+            player:,
+            facts:,
+            tables:,
+            logged:,
+          )
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }

@@ -4221,8 +4221,8 @@ summary = "one item auction as the client's reader takes it: its id, the seller,
 fields = [
   { name = "auction_id", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
   { name = "seller_character_id", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
-  { name = "buyout", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
   { name = "min_bid", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "buyout", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
   { name = "current_bid", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
   { name = "top_bidder_character_id", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
   { name = "seconds_left", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x1406a0620" },
@@ -4341,8 +4341,8 @@ evidence = "0x14009a620"
 summary = "an auction search filter of kind 2: level"
 fields = [
   { name = "kind", kind = "constant", bits = 3, value = 2, evidence = "0x14009a620", named_by = "0x14009a620" },
-  { name = "maximum", kind = "unsigned", bits = 32, evidence = "0x14009a620", named_by = "0x14009a620" },
   { name = "minimum", kind = "unsigned", bits = 32, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "maximum", kind = "unsigned", bits = 32, evidence = "0x14009a620", named_by = "0x14009a620" },
 ]
 
 [[record]]

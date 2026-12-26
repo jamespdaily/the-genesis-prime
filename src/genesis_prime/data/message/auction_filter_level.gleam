@@ -14,7 +14,7 @@ import gleam/result
 /// record: its own doc names the fact that shows its value is safe, and one
 /// with no such doc has no use the client's code shows.
 pub type AuctionFilterLevel {
-  AuctionFilterLevel(maximum: Int, minimum: Int)
+  AuctionFilterLevel(minimum: Int, maximum: Int)
 }
 
 /// Writes the record's fields to the stream.
@@ -24,8 +24,8 @@ pub fn write(
 ) -> Writer {
   writer
   |> bit_stream.write_constant("kind", 2, 3)
-  |> bit_stream.write_unsigned("maximum", record.maximum, 32)
   |> bit_stream.write_unsigned("minimum", record.minimum, 32)
+  |> bit_stream.write_unsigned("maximum", record.maximum, 32)
 }
 
 /// Reads the record from the stream, and the stream after it.
@@ -33,7 +33,7 @@ pub fn read(
   reader: Reader,
 ) -> Result(#(AuctionFilterLevel, Reader), DecodeError) {
   use reader <- result.try(bit_stream.read_constant(reader, "kind", 3, 2))
-  use #(maximum, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(minimum, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  Ok(#(AuctionFilterLevel(maximum:, minimum:), reader))
+  use #(maximum, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  Ok(#(AuctionFilterLevel(minimum:, maximum:), reader))
 }
