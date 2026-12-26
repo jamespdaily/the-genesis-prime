@@ -27673,6 +27673,67 @@ proof = "scripts/client_oracle.py check 0x854 on these bytes (2026-12-23, run tw
 grade = "sure"
 gap = ""
 
+["0x1405f5860"]
+name = "UnitCountsForPublicEvent"
+statement = "Whether a unit counts for a public event goal of the player; it drives the unit's activation states and its reward marks. It walks the player's events. An event is skipped unless it is active and the player's level is at least PublicEvent.minPlayerLevel. A goal is skipped unless it is active and belongs to the joined team. By objective type: 0 and 14 take a unit of the target group in objectId, or any unit when objectId is 0; 1 and 15 take a unit marked to the event; 8, 16 and 20 take a unit marked to the goal; 3 takes a unit of the target group; 4 and 18 take a unit of the group that has a checklist index whose bit is not yet set; 7 takes the creature in objectId while the player holds the depot's item; 17 takes a unit of the group, or any unit when objectId is 0. The marks are those of messages 0x8bb and 0x8bc. So a unit of a goal of type 1, 8, 15, 16 or 20 shows as a target only after the server marks it."
+proof = "Saved C 0x1405f5860.c (02ce70b035ab663d), the switch over the objective type; callers UpdateUnitActivationStates 0x140479560 and UnitGetRewardInfo 0x140655100. The row word compared with the player's level is PublicEvent.minPlayerLevel by table_rows PublicEvent --columns. The two sets read are the ones 0x14047e7e0 and 0x14047e920 fill."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The cases of types 26, 27, 28 and 30, and what a marked goal with publicEventObjectiveFlags bit 0x1000 turns on besides, were not read in full. The two activity tests of an event and of a goal are named by their use."
+
+["0x14047e7e0"]
+name = "AddUnitToPublicEvent"
+statement = "Marks a unit as belonging to a public event (kind 0 of messages 0x8bb and 0x8bc). The event id always goes into the unit's own set. When the client holds the event at that moment, the unit's id also goes into the event's set. The Lua event PublicEventUnitUpdate is then raised, except when the held event answers no to one test. A mark that comes before the event therefore leaves the event's own set without the unit."
+proof = "Saved C 0x14047e7e0.c (73a2c399c3faf4ef): the insert into the unit's set, FindPublicEvent, the insert into the event's set, the early return and the raise of 'PublicEventUnitUpdate'. Called from the message cases in the records opcode.0x8bb and opcode.0x8bc."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The test that stops the Lua event was not read; whether joining an event later fills its set from the units' sets was not looked up."
+
+["0x14047e920"]
+name = "AddUnitToPublicEventObjective"
+statement = "Marks a unit as belonging to a public event goal (kind 2 of messages 0x8bb and 0x8bc). The goal id always goes into the unit's own set. When the client holds the goal at that moment, the unit's id also goes into the goal's set. The Lua event PublicEventUnitUpdate is then raised, except when the held goal answers no to one test."
+proof = "Saved C 0x14047e920.c (2580df99bb1ce2aa): the same steps as 0x14047e7e0 on the unit's second set and the goal's set. Called from the message cases in the records opcode.0x8bb and opcode.0x8bc."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The test that stops the Lua event was not read."
+
+["0x14047e880"]
+name = "RemoveUnitFromPublicEvent"
+statement = "Takes a unit's mark for a public event away (kind 1 of message 0x8bc): the event id leaves the unit's own set and, when the client holds the event, the unit's id leaves the event's set. PublicEventUnitUpdate is raised as for the adding."
+proof = "Saved C 0x14047e880.c (73a2c399c3faf4ef): the two removals, FindPublicEvent and the raise. Called from the message case in the record opcode.0x8bc."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14047e9c0"]
+name = "RemoveUnitFromPublicEventObjective"
+statement = "Takes a unit's mark for a public event goal away (kind 3 of message 0x8bc): the goal id leaves the unit's own set and, when the client holds the goal, the unit's id leaves the goal's set. PublicEventUnitUpdate is raised as for the adding."
+proof = "Saved C 0x14047e9c0.c (2580df99bb1ce2aa): the two removals and the raise. Called from the message case in the record opcode.0x8bc."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14007bfb0"]
+name = "ReadUnitPublicEventMarks"
+statement = "The reader of message 0x8bb: unit id (32 bits), count (32 bits), then count entries of id (32 bits) and kind (3 bits). A count of 0 is read without error."
+proof = "Saved C 0x14007bfb0.c (8eb22adb6de47956): ReadBits32 with widths 0x20, 0x20, then in the loop 0x20 and 3."
+grade = "fairly sure"
+gap = "Read from the decompile, not run on bytes. A run of the reader in client_emulator.py would make it sure."
+
+["0x14007bf40"]
+name = "ReadUnitPublicEventMarkChange"
+statement = "The reader of message 0x8bc: unit id (32 bits), id (32 bits), kind (3 bits)."
+proof = "Saved C 0x14007bf40.c (8eb22adb6de47956): ReadBits32 with widths 0x20, 0x20 and 3."
+grade = "fairly sure"
+gap = "Read from the decompile, not run on bytes. A run of the reader in client_emulator.py would make it sure."
+
+["0x14068e110"]
+name = "LuaPublicEventObjectiveGetCount"
+statement = "Lua PublicEventObjective:GetCount. Types 24 and 30 give 0. Type 23 gives the ratio times 100. Types 27 and 32 give the count times a constant. A goal drawn as a bar or a percent gives either the count as a percent of the required count or the ratio times 100. Type 13 gives the elapsed seconds. A goal with publicEventObjectiveFlags bit 0x4000 gives the count as a percent of the required count. Any other goal gives the count the server sent."
+proof = "Saved C 0x14068e110.c (8eb22adb6de47956), read beside GetRequiredCount 0x14068ef30, which has the same order of cases."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. Which of the two drawing tests is ShowHealthBar and which is ShowPercent was not read."
+
+["lua.PublicEventTracker.BuildEventObjectiveTitleString"]
+statement = "The words before a public event goal in the tracker. A goal of type 20 (Exterminate) or 12 (DefendObjectiveUnits) whose required count is 0 shows the text QuestTracker_Remaining with the goal's count, so the server's count is the number of units left. A TimedWin goal shows no number. Another goal whose required count is above 1, and that is drawn as neither a percent nor a health bar, shows count and required count."
+proof = "UI/PubliceventTracker/PublicEventTracker.lua, function at line 736: line 755 (required count 0 and the two types), the TimedWin branch and the branch for a required count above 1 below it. Extracted copy in client-files."
+grade = "fairly sure"
+gap = "Read from the add-on's source; not seen on screen."
 ["0x140407990"]
 statement = "Gives a joined chat channel its slash command. A wanted number other than 0 is tried first; when its command is free the channel takes it. When it is 0 or taken, a Custom channel (type 18) and a channel of type 17 take the first number from 1 to 99 whose command is free, and a channel of any other type first tries its own command with no number. The number is only in the command's text: the client keeps no number field for the channel and sends none back."
 proof = "Saved C, hash 8eb22adb6de47956: 'if ((param_4 != 0) && (iVar4 = FUN_140407600(0,param_2,param_4), iVar4 != 0)) return;', then 'uVar7 = **(int **)(param_2 + 8) - 0x11; if (1 < uVar7)' takes the path with no number, else the loop of 0x140407600 over 1 to 99. Called from the join handler 0x1404039f0 at 0x140403c04 with the message's third 32-bit value in r9d (0x140403bf9). ChatChannel row 18: localizedTextIdCommand 207765, text '$1c' (client_files.py text 207765), and universalCommand00 '$1c', so number 3 is the command /3."
