@@ -3550,3 +3550,23 @@ Prerequisite	26482	a Normal world beside another nested gate: the target gate of
 Prerequisite	26483	a Veteran world beside another nested gate: the target gate of Spell4Effects 158937	creature_attack_test
 Prerequisite	29501	a Normal world and no player: the target gate of Spell4Effects 75203	creature_attack_test
 Prerequisite	29502	a Veteran world and no player: the target gate of Spell4Effects 178565	creature_attack_test
+Creature2	37865	the teleport pad at a hidden cave	cave_pads_test, game_wire_cave_test
+Creature2DisplayGroupEntry	28846	the display of the pad at a hidden cave	cave_pads_test
+WorldLocation2	43571	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43553	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43590	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43576	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43608	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43437	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	44768	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44771	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44772	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44780	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44779	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44812	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44813	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44776	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44782	the arrival marker of a hidden cave	cave_pads_test
+WorldZone	4746	the zone of a pad above a hidden cave	cave_pads_test
+WorldZone	1547	the zone of a pad above a hidden cave	cave_pads_test
+WorldZone	1959	the zone of a pad above a hidden cave	cave_pads_test

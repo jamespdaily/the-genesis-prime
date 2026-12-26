@@ -22,6 +22,7 @@ import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
+import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/projector
 import genesis_prime/unit/spell/level_up
 import genesis_prime/unit/spell/shortcut_spell
@@ -39,6 +40,8 @@ pub type UnitSettings {
     /// Where each of the training simulation's projectors puts a player
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
+    /// Where each pad of a hidden cave leads (genesis_prime/unit/movement/pad).
+    cave_pads: pad.Pads,
     /// Where a player arrives on a plot of the Skyplot, and where Escape House puts them back:
     /// the property's own arrival place (genesis_prime/character/residence/skyplot_property).
     plot_arrival: Place,

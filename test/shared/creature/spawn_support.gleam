@@ -27,6 +27,7 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
@@ -73,6 +74,7 @@ import support/owned_key
 import support/place_support
 import support/planted_table
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// Warfare Woods, WorldZone 5967 (Quest2.10518).
@@ -1154,6 +1156,7 @@ fn put_worlds(
     objective_set.put(key:, table:, objectives: set.new())
   })
   content_projector_landing.put(key:, landings: projector_support.none())
+  content_cave_entrance.put(key:, pads: pad_support.none())
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())

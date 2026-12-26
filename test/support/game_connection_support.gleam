@@ -171,6 +171,7 @@ import support/unit_driver
 import support/world_support
 import unit/cast/cast_support
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 import unit/spell/strike_support
 
@@ -202,6 +203,7 @@ pub fn settings() -> game_connection.Settings {
     visibility: dict.new(),
     tutorial_chain: tutorial_support.none(),
     projector_landings: projector_support.landings(),
+    cave_pads: pad_support.none(),
     reused_unit_objectives: set.new(),
     loaded_spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     bind_places: dict.new(),

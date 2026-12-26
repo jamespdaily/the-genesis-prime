@@ -27,6 +27,7 @@ import shared/spell/server_proxy_support
 import support/character_tables
 import support/connection_rule_support as support
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// The realm the auth rule hands clients to.
@@ -80,6 +81,7 @@ pub fn game_settings() -> connection_state.Settings {
     visibility: dict.new(),
     tutorial_chain: tutorial_support.none(),
     projector_landings: projector_support.none(),
+    cave_pads: pad_support.none(),
     reused_unit_objectives: set.new(),
     loaded_spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     bind_places: dict.new(),

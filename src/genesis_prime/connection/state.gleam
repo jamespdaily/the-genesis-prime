@@ -52,6 +52,7 @@ import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/projector
 import gleam/dict.{type Dict}
 import gleam/int
@@ -128,6 +129,9 @@ pub type Settings {
     /// content load (genesis_prime/root/content/projector_landing): the cast's go reads it
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
+    /// Where each pad of a hidden cave leads, from the content load
+    /// (genesis_prime/root/content/cave_entrance).
+    cave_pads: pad.Pads,
     /// The objectives whose unit counts again when it is used again, from the content
     /// load (genesis_prime/root/content/spawn `reused_unit_objectives`): the other objectives that
     /// count a use of a unit or a cast at one count each unit once

@@ -41,6 +41,7 @@ import genesis_prime/platform/readiness
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/content
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
@@ -941,6 +942,7 @@ pub fn with_world_data_over(
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),
           bind_places: content_spawn.bind_places(key:),
+          cave_pads: content_cave_entrance.pads(key:),
         ),
       ),
       world: server.World(..settings.world, spawns: key),
