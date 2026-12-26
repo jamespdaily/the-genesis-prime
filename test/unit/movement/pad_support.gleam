@@ -2,8 +2,6 @@
 //// connection settings.
 
 import genesis_prime/data/message/client_control_granted
-import genesis_prime/data/table/id.{WorldLocation2Id}
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/cave_pads.{type Pads}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/unit/movement/pad
@@ -80,18 +78,6 @@ pub fn none() -> Pads {
     pad.select(rows: [], tables: character_tables.content_tables())
     as "no rows select"
   none
-}
-
-/// The place of the WorldLocation2 row.
-pub fn marker(id: Int) -> Place {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(id),
-    )
-    as "the fixture holds the marker"
-  let assert Ok(place) = start_place.of_row(row:) as "the marker has a place"
-  place
 }
 
 /// The pad above event 262's cave, as a place.

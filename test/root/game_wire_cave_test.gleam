@@ -23,6 +23,7 @@ import support/character_support
 import support/content_support
 import support/driven_time
 import support/game_wire_support.{read_settled, send_play}
+import support/quest_plan_support
 import tools/owned_test
 import unit/movement/pad_support
 
@@ -95,7 +96,7 @@ pub fn a_walk_through_a_pad_starts_the_cave_event_test() -> Nil {
   // standing there, reports the cave's zone and moves.
   let #(placed, have) =
     stepped_through(time:, game:, have:, clock: 2000, onto: surface)
-  let arrival = pad_support.marker(44_765)
+  let arrival = quest_plan_support.place_of(44_765)
   let assert Ok(body) =
     world_zone_changed.encode(WorldZoneChanged(
       old_world_zone_id: 694,
@@ -127,7 +128,7 @@ pub fn a_walk_through_a_pad_starts_the_cave_event_test() -> Nil {
   assert join.event_id == 262
 
   // Off the pad in the cave and back onto it: the player is placed on the ground above.
-  let cave = pad_support.marker(29_370)
+  let cave = quest_plan_support.place_of(29_370)
   let floor = #(start_place.x(cave), start_place.y(cave), start_place.z(cave))
   game_client.move_to(
     game:,

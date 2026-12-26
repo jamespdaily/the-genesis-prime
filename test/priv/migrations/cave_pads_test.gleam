@@ -30,6 +30,7 @@ import support/collect_placement_support
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/quest_plan_support
 import support/route_world_data
 import tools/import_world_data
 import tools/owned_test
@@ -111,7 +112,7 @@ pub fn every_cave_has_a_pad_in_and_a_pad_out_test() -> Nil {
     assert above.world_id == event.world_id && below.world_id == event.world_id
       as name
     // The inner end at the client's marker.
-    let marker = pad_support.marker(exit_marker)
+    let marker = quest_plan_support.place_of(exit_marker)
     assert collect_placement_support.close(below.x, start_place.x(marker))
       && collect_placement_support.close(below.y, start_place.y(marker))
       && collect_placement_support.close(below.z, start_place.z(marker))
@@ -190,7 +191,7 @@ pub fn no_event_creature_stands_at_an_arrival_place_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   list.each(pad_support.caves, fn(cave) {
     let #(event_id, _, arrival_marker) = cave
-    let arrival = pad_support.marker(arrival_marker)
+    let arrival = quest_plan_support.place_of(arrival_marker)
     let units =
       content_support.psql(
         database:,

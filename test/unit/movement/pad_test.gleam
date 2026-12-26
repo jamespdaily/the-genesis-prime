@@ -8,77 +8,49 @@
 //// - `opcode.0x83c`, `0x636`: the client's placement, which stops the cast it is making
 ////   before the player is put at the new place.
 
-import bots/game_client
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_control_echoed
-import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/world_loading_screen_shown
-import genesis_prime/data/table/id.{Creature2Id}
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/shared/creature/creature_combat
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/readiness
-import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
-import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import root/unit_take_support
+import support/portal_support
+import support/quest_plan_support
 import tools/owned_test
 import unit/life/player_life_support
 import unit/movement/pad_support
 
 /// A ready level 22 player standing at `place`.
 fn player_at(place: Place) -> unit_state.State {
-  let player = unit_take_support.entered_as(class_id: 4, level: 22)
+  let player = portal_support.player(level: 22)
   unit_state.State(
     ..player,
-    readiness: readiness.ClientReady,
     movement: movement.placed(state: player.movement, place:),
   )
-}
-
-/// `unit` shown an object of `creature_id` as the unit `unit_id`, of the spawn, at `place`.
-fn seeing(
-  unit unit: unit_state.State,
-  unit_id unit_id: Int,
-  spawn spawn: Int,
-  creature_id creature_id: Int,
-  place place: Place,
-) -> unit_state.State {
-  let object =
-    shown.ShownObject(
-      spawn_id: SpawnId(spawn),
-      creature_id: Creature2Id(creature_id),
-      faction_id: 219,
-      checklist_index: 0,
-      place:,
-      hit_radius: 1.0,
-      hostile_to: creature_combat.Hostile(exile: False, dominion: False),
-    )
-  unit_state.State(..unit, shown: dict.insert(unit.shown, unit_id, object))
 }
 
 /// `unit` shown both pads of event 262.
 fn seeing_the_pads(unit: unit_state.State) -> unit_state.State {
   unit
-  |> seeing(
+  |> portal_support.seeing_as(
     unit_id: 90,
     spawn: pad_support.surface_spawn,
     creature_id: pad_support.pad_creature,
     place: pad_support.surface_place(),
   )
-  |> seeing(
+  |> portal_support.seeing_as(
     unit_id: 91,
     spawn: pad_support.cave_spawn,
     creature_id: pad_support.pad_creature,
-    place: pad_support.marker(29_370),
+    place: quest_plan_support.place_of(29_370),
   )
 }
 
@@ -102,27 +74,12 @@ fn take(
   )
 }
 
-/// The unit after the client's move to `to`, and what it did.
+/// The unit after the client's move to `to` with event 262's pads, and what it did.
 fn walked(
   unit unit: unit_state.State,
   to to: Place,
 ) -> #(unit_state.State, List(Out)) {
-  take(
-    unit:,
-    input: unit_input.Intended(
-      intent: intent_unit.Moving(
-        movement: intent_unit.PlayerMoved(
-          moves: PlayerMovement(client_clock: 2000, commands: [
-            game_client.position_command(
-              x: start_place.x(to),
-              y: start_place.y(to),
-              z: start_place.z(to),
-            ),
-          ]),
-        ),
-      ),
-    ),
-  )
+  portal_support.walked_under(unit:, to:, unit_settings: settings())
 }
 
 /// The echo the client sends back for the placement's value.
@@ -142,11 +99,11 @@ fn echoed(unit unit: unit_state.State, value value: Int) -> unit_state.State {
 pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
   use <- owned_test.run(30_000)
   let pad = pad_support.surface_place()
-  let arrival = pad_support.marker(44_765)
+  let arrival = quest_plan_support.place_of(44_765)
   let unit = seeing_the_pads(player_at(pad))
   let dead = unit_state.State(..unit, life: player_life_support.dead())
   let other =
-    seeing(
+    portal_support.seeing_as(
       unit: player_at(pad),
       unit_id: 90,
       spawn: 77,
@@ -193,7 +150,7 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
 pub fn landing_on_the_other_pad_moves_nobody_test() -> Nil {
   use <- owned_test.run(30_000)
   let surface = pad_support.surface_place()
-  let cave = pad_support.marker(29_370)
+  let cave = quest_plan_support.place_of(29_370)
   // #(case, where the step starts, the pad stepped on, the floor the player falls to)
   let rows = [
     #(
@@ -232,9 +189,7 @@ pub fn a_pad_stops_the_cast_before_it_moves_test() -> Nil {
   let unit =
     player_at(from)
     |> seeing_the_pads
-    |> seeing(
-      unit_id: 9,
-      spawn: 9,
+    |> portal_support.seeing(
       creature_id: 40_771,
       place: pad_support.off(place: from, x: 3.0, y: 0.0, z: 0.0),
     )
