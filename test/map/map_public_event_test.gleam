@@ -21,6 +21,7 @@ import gleam/int
 import gleam/list
 import map/map_support
 import shared/creature/spawn_support
+import support/event_record_support as records
 import support/fixture_tables
 import support/map_spawn_support as spawns
 import support/planted_table
@@ -53,6 +54,7 @@ fn on_the_woods(
       tables:,
       spawns: [squirg],
       kinds: spawns.default_kinds(),
+      events: [records.zombie_invasion_at_origin()],
     )
   let #(state, _) =
     spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started))
