@@ -230,6 +230,8 @@ type Meaning {
   /// the row's prerequisite's.
   PathTotal
   /// The completed path missions of the mission type `objectId` (`Achievement.type63.objectId`).
+  /// The text of 4552 to 4554 also names Specimen Survey, another type: counting their objectId
+  /// alone is a guess (`Achievement.type63.objectId.specimen_survey`).
   KindTotal
   /// Challenges completed, each time one completes (`Achievement.type72.repeats`).
   CompletesChallenges
@@ -333,7 +335,8 @@ pub type Subject {
   /// A contract turned in, by its PeriodicQuestGroup's contractQualityEnum and contractTypeEnum:
   /// types 133, 130 and 131.
   ContractCompleted(quality: Int, contract_type: Int)
-  /// A challenge completed: type 72.
+  /// A challenge completed: type 72. A repeat counts again, a guess
+  /// (`Achievement.type72.repeats`).
   ChallengeCompleted
   /// A public event won: a type 57 row of this PublicEvent.
   EventWon(public_event_id: Int)
