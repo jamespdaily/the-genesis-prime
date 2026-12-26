@@ -1918,6 +1918,8 @@ fn effect_carried(
       strike_begins(entered:, unit_settings:, now:, asked:)
     cast_state.TickStrike(asked:) ->
       tick_strike_begins(entered:, unit_settings:, now:, asked:)
+    cast_state.FindFieldUnits(asked:) ->
+      field_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.FindProxyTickUnits(asked:) ->
       proxy_tick_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.Bound(bind_point_id:) -> #(entered, [
@@ -2447,6 +2449,41 @@ fn proxy_tick_units_found(
         unit_ids:,
         caster_unit: entered.unit_id,
       ),
+    )
+  carried_out(
+    entered: with_cast(entered:, cast: updated),
+    unit_settings:,
+    now:,
+    effects:,
+  )
+}
+
+/// The units inside a field's area are read from the picture as a tick's are, and the cast
+/// rule answers in the same input (`cast.field_looked`), its effects carried out in place of
+/// the ask.
+fn field_units_found(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  asked asked: cast_state.FieldAsked,
+) -> #(unit_state.State, List(Out)) {
+  let tables = unit_settings.tables
+  let #(inside, places) =
+    strike.select_field(
+      asked:,
+      attacker: attacker_of(unit_settings:, entered:),
+      picture: entered.shown,
+      areas: spell_area.areas(tables:),
+      now_ms: now.monotonic_ms,
+    )
+  let #(updated, effects) =
+    cast.field_looked(
+      cast: entered.cast,
+      caster: caster_of(tables:, entered:),
+      asked:,
+      inside:,
+      places:,
+      now:,
     )
   carried_out(
     entered: with_cast(entered:, cast: updated),

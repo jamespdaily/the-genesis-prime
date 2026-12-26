@@ -8255,6 +8255,11 @@ proof = "Class.tbl read whole (`gleam run -m tools/table_rows -- Class`, saved i
 grade = "fairly sure"
 gap = "That the slot list is read only by the class mechanic is from the readers found (0x1405e7980, 0x1405e7aa0, 0x1405e78c0), not a full search."
 
+["Class.spell4IdResAbility"]
+statement = "Class column spell4IdResAbility is the Spell4 a player of the class casts to resurrect another player: Warrior 42839, Engineer 42838, Esper 32935, Medic 30330, Stalker 42840, Spellslinger 39079. The spell is in no ability tree and on no action bar; the client starts it only through the request to resurrect its target."
+proof = "Rows: `gleam run -m tools/table_rows -- Class 1 2 3 4 5 7`. Readers: 0x14077e33e mov edx, dword ptr [rax + 0x54] in 0x14077e2c0, and the same word in 0x140397ce0 (saved C). `-- SpellLevel spell4Id=<id>` gives no row for any of the six."
+grade = "sure"
+
 ["0x140454380"]
 statement = "Constructs a unit when the client creates one (message 0x262). It zeroes the unit's eleven resource slots, so a new unit, the player's own included, holds 0 of every class resource until the server sets them: by the create message's stats (stat 2 to 9 set slots 0 to 7) or by message 0x935 (the same stat numbers). The client has no other writer of the slots that a cast's cost reads. So for a new character Impale, Electrocute, Mind Burst and Gamma Rays are refused before sending until the server sends a value at least the cost."
 proof = "Saved C 0x140454380.c (hash 8eb22adb6de47956) line 464: FUN_1407e4830(unit + 0x21c, 0, 0x2c) (eleven 4-byte slots). Caller HandleMessage0262 0x1403d9760 (line 23). SetUnitStatsFromCreate 0x140458140 (cases 2 to 9 -> 0x21c to 0x238). ApplyUnitStat 0x1403d9a60 (cases 2 to 9 the same, reached by 0x935: 0x1403ed542 call 0x1403d9a60). Other writers of 0x21c to 0x228 found by a grep of the saved C (0x140305c20, UpdatePlayerMovement 0x1403a25c0) write other objects' fields at those offsets."
@@ -8698,6 +8703,12 @@ proof = "ApplySpellGo 0x14053e5a0 (737aa5af0120fae9) line 71: cast 0x1b0 = go by
 grade = "fairly sure"
 gap = "Read from the decompile; a reader of the phase through another base register would be missed by the grep. Which phase retail sent for a pulse is not in the client. Discharge's damage effect 141368 has phaseFlags 1 and its Proxy 173926 -1 (`table_rows -- Spell4Effects spellId=58832`); the client reads neither, so the server fires 141368 at every pulse, as the texts say (Spell4Effects.phaseFlags.channel); that a mask in such a channel names pulse <phase> by its bit <phase> follows the client's gate for a channel with bit 1, not an effect reader in the client."
 
+["0x140545760"]
+name = "LaunchMissileAtTargets"
+statement = "Launches one client missile row of a cast at the cast's targets: at the primary target when the row's targetFlags has 2, and at every unit the cast holds a target node for when it has 4. In that second case it passes over the caster, unless the spell's Spell4TargetMechanics.flags has 0x20; it also passes over the primary target when the first case already served it, and the unit the missile starts from. So the client counts the caster among the units of an area only for a spell with flag 0x20."
+proof = "Instructions: 0x140545820 mov ebx, dword ptr [rdi + 0x40] (the node's unit); 0x14054582c call 0x1403d90d0 (FindUnit); 0x140545839 cmp ebx, dword ptr [rsi + 0x154] (the caster); 0x14054583f jne 0x140545858; 0x14054584c test dword ptr [rcx + 0x10c], 0x20000000; 0x140545856 je 0x1405458a5 (next node); 0x140545858 cmp ebx, dword ptr [rsi + 0x158] (the primary target); 0x140545868 cmp ebx, edx; 0x14054589a call 0x140545d40. The tested bit is Spell4TargetMechanics.flags bit 5: FillSpellRecord 0x140568540, 0x140568ca5 shl ecx, 0x1d; 0x140568cae and ecx, 0x20000000 (saved C lines 338 to 340). Its two callers are both in 0x1405458e0."
+grade = "sure"
+
 ["0x1405458e0"]
 statement = "Starts one client missile of a cast at a go. It acts only for a missile type 1 to 3, and only when the missile's phaseFlags is -1 or holds the cast's current phase. It aims from the caster (origin 0) or the primary target (origin 1), or from each telegraph position of the cast; a telegraph-based missile is skipped when the TelegraphDamage row's phaseFlags lacks the current phase, for a Multiphase cast or a channel whose spellChannelFlags has bit 1."
 proof = "Saved C 0x1405458e0.c (8eb22adb6de47956): line 27 row word 4 - 1 > 2 -> return; line 30 phase gate on row 0xd8; row 0xc: 0 -> FindUnit of cast 0x154 (caster), 1 -> cast 0x158 (target); lines 120-133 telegraph loop over cast 0x378 with 0x140241c40 (the TelegraphDamage lookup) and its word 0x4c. Called from 0x140546060 for each of the spell's client missiles."
@@ -8984,6 +8995,12 @@ proof = "Saved C 0x1403a1840.c (hash 8eb22adb6de47956): finds the entry in the m
 grade = "fairly sure"
 gap = "Arguments of the final two calls are lost in the decompile (assumed the entry's id); 0x1403c1fd0 not read."
 name = "AbilityPressWindowEnd"
+
+["0x14039d890"]
+name = "ResurrectInteraction"
+statement = "The handler of interaction kind 77, 'Resurrect': it asks the server to resurrect the player's target. The kind's range is 20 units and its text is 386458, 'Resurrect Target'."
+proof = "Instruction: 0x14039d89b call 0x140397ce0. Bytes at 0x140c496f8, entry 77 of the table 0x140c48150 (0x48 bytes each): kind 0x4d, range 0x41a00000 (20.0), text 0x5e59a (386458), name at 0x140b06dd0 'Resurrect', handler 0x14039d890 at 0x140c49738."
+grade = "sure"
 
 ["0x14039eaf0"]
 statement = "Runs the player's deferred action when its timer fires (set while the player's pending-action state delays a press): kinds include a deferred ability bag press (CastAbilityBagSpell, failure shown) and a deferred hold press, which sends 0x4db with held 1 unless the ability is already held."
@@ -13845,11 +13862,10 @@ gap = "The map's entries and what fills it were not read, so whether the doors o
 name = "GetExplorerDoorInteractionKind"
 
 ["0x14077e2c0"]
-statement = "ActivateTargetCommand: with its argument 0 it clicks the current target (ClickInteraction), unless the target is a friendly player and the player's own class has a spell to cast on them (then 0x140397ce0). It is the slot 0x40 of the command shortcut at 0x140c89d98, which MouseInteract 0x1404d9740, HostileInteract 0x1404d9690 and Select 0x1404d8db0 call after targeting."
-proof = "Saved C 0x14077e2c0.c (hash 6ba38d868f75acff) lines 22 to 44: the target id is word 0x108 of the object at 0x6490; FindUnit; unit type (word 0x80) 0x14, GetUnitDispositionTo == 2 (friendly), a spell found by FindSpell: then 0x140397ce0; otherwise 0x14039d2c0 with the target id. Referenced by the pointer at 0x140b6d550; no function calls it. The slot and its callers: 0x1405b3270.c (73a2c399c3faf4ef) lines 50-59 make the object at 0x140c89d98 with vtable 0x140b6d510, whose slot 0x40 is this function; refs_to 0x140c89d98: reads at 0x1404d9089, 0x1404d9127 (0x1404d8db0), 0x1404d96fa (0x1404d9690), 0x1404d976e (0x1404d9740), the write at 0x1405b3359."
-grade = "fairly sure"
-gap = "What 0x140397ce0 does was not read."
 name = "ActivateTargetCommand"
+statement = "The interact key on the player's target. When the target is a dead player who is Friendly to the player, the player is out of combat and its class has a resurrection spell, it asks to resurrect the target. In any other case it starts the target's ordinary interaction."
+proof = "Instructions: 0x14077e2f4 mov esi, dword ptr [rbx + 0x108]; 0x14077e306 cmp dword ptr [rax + 0x80], 0x14; 0x14077e30f cmp dword ptr [rbx + 0x2ac], edi; 0x14077e317 cmp dword ptr [rax + 0x250], edi; 0x14077e324 call 0x14045a950; 0x14077e329 cmp eax, 0x2 (Friendly); 0x14077e33e mov edx, dword ptr [rax + 0x54] (Class.spell4IdResAbility); 0x14077e36f jmp 0x140397ce0. It is slot 0x40 of the command shortcut at 0x140c89d98, called by MouseInteract 0x1404d9740, HostileInteract 0x1404d9690 and Select 0x1404d8db0 after they target (saved C 0x1405b3270)."
+grade = "sure"
 
 ["0x1404d9450"]
 statement = "Handles a pending action of the player's input: a switch on the pending action's mode (word 0x7f20 of the object, 0 to 9) that, among its modes, clicks a unit by calling ClickInteraction. It does nothing while the player's own unit is dead or a cast, move or other block is on, and raises the UI event CSIKeyPressed when a UI window takes the key."

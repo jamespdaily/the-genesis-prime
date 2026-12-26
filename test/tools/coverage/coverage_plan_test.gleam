@@ -114,7 +114,7 @@ pub fn the_clients_4645_type_3_rows_count_with_a_stated_gap_test() -> Nil {
 
 // ---- each row of a type is read, left out or refused for the reason its columns give ----
 
-pub fn the_measure_counts_a_proxy_that_names_no_spell_or_is_for_allies_as_not_read_test() -> Nil {
+pub fn the_measure_counts_a_proxy_that_names_no_spell_or_finds_no_allies_for_its_beneficial_ticks_as_not_read_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
@@ -164,23 +164,42 @@ pub fn the_measure_counts_a_proxy_that_names_no_spell_or_is_for_allies_as_not_re
           }
           False, True, _ ->
             case beneficial(row) {
-              True -> {
-                assert reading
-                  == Error(spell_plan.PeriodicProxyAtAlliesNotRead(
-                    spell4_id: row.spell_id,
-                    effect_id: row.id,
-                    named_spell4_id: spell_plan.proxy_named(
-                      tables:,
-                      effect: row,
-                    ),
-                  ))
-                  as {
-                    "row "
-                    <> int.to_string(row.id)
-                    <> " ticks on the area for allies, whom the server does not find, so the plan refuses it"
+              True ->
+                // The rows of the spells 7576, 38809, 46884, 39220 and 81828, whose area
+                // finds no allies (`spell_plan.area_finds_allies`).
+                case
+                  list.contains(
+                    [13_431, 83_944, 109_848, 175_760, 215_298],
+                    row.id,
+                  )
+                {
+                  True -> {
+                    assert reading
+                      == Error(spell_plan.PeriodicProxyAtAlliesNotRead(
+                        spell4_id: row.spell_id,
+                        effect_id: row.id,
+                        named_spell4_id: spell_plan.proxy_named(
+                          tables:,
+                          effect: row,
+                        ),
+                      ))
+                      as {
+                        "row "
+                        <> int.to_string(row.id)
+                        <> " would cast a beneficial spell on foes, so the plan refuses it"
+                      }
+                    "finds no allies"
                   }
-                "for allies"
-              }
+                  False -> {
+                    let assert Ok(spell_plan.Applied(..)) = reading
+                      as {
+                        "row "
+                        <> int.to_string(row.id)
+                        <> " ticks on the allies in the area, so the plan reads it"
+                      }
+                    "for allies"
+                  }
+                }
               False -> {
                 let assert Ok(spell_plan.Applied(..)) = reading
                   as {
@@ -210,7 +229,10 @@ pub fn the_measure_counts_a_proxy_that_names_no_spell_or_is_for_allies_as_not_re
       },
     )
   list.each(
-    ["names no spell", "for allies", "for foes", "aimed by bit 8"],
+    [
+      "names no spell", "finds no allies", "for allies", "for foes",
+      "aimed by bit 8",
+    ],
     fn(class) {
       assert list.contains(classes, class)
         as { "the client holds a Proxy row of the class: " <> class }
@@ -229,11 +251,11 @@ pub fn the_measure_counts_a_proxy_that_names_no_spell_or_is_for_allies_as_not_re
   let assert HandledWithGap(unread_rows:, ..) = line.status
     as "type 26 is handled with a stated gap"
   assert unread_rows == not_read
-    as "the measure counts a Proxy row as not read exactly when the plan does not apply it (a row that names no spell, one for allies, one aimed by a flag with bit 8 or one that starts tiers with no choice)"
+    as "the measure counts a Proxy row as not read exactly when the plan does not apply it (a row that names no spell, one whose beneficial ticks find no allies, one aimed by a flag with bit 8 or one that starts tiers with no choice)"
   assert unread_rows
     >= list.count(classes, fn(class) {
       class == "names no spell"
-      || class == "for allies"
+      || class == "finds no allies"
       || class == "aimed by bit 8"
     })
     as "the rows of those classes are among the unread"

@@ -1,0 +1,353 @@
+//// A Warrior's Defense Grid, a field that lingers around the Warrior, on the whole server:
+//// the clients of the Warrior, of a Medic of its group and of a third player read what the
+//// field and the Medic's Shield Surge give the other. Every wait is settled on the driven
+//// clock; the tree, the logins and the players come from `game_wire_support`.
+
+import bots/game_client
+import bots/group_bot
+import genesis_prime/data/message/group_invited
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/erlang/process
+import gleam/list
+import root/ask_support
+import support/client_tables
+import support/driven_time
+import support/game_connection_support as connection_support
+import support/game_wire_support.{
+  new_player_at_level, read_settled, send_play, started_on, walk_to,
+}
+import support/login_support
+import tools/owned_test
+import unitest
+
+/// Defense Grid: Spell4 54475 of Spell4Base 35526, castMethod 10 with an aura of 10000 ms,
+/// and its StruckChange row 129039 aimed at the area.
+const field_base = 35_526
+
+const field_spell = 54_475
+
+const field_change = 129_039
+
+/// Shield Surge, Spell4Base 16757: its Proxy child 30356 holds the shield heal, the row
+/// 55294, which waits 10 ms after its go.
+const surge_base = 16_757
+
+const surge_heal = 55_294
+
+/// The level both characters hold both abilities' first tiers at.
+const level = 18
+
+/// The `z` of the place the characters enter at (character_support.insert_at_level), and one
+/// 30 m from it: outside the field's 15 m, inside sight.
+const beside = 3.5
+
+const away = 33.5
+
+/// A player: its connection, the bytes it has read past its last frame, and its unit.
+type Player {
+  Player(game: game_client.Game, have: BitArray, unit: Int)
+}
+
+/// A Warrior and a Medic of one group on one map, standing together, and the Warrior's
+/// connection process.
+type Pair {
+  Pair(
+    time: driven_time.Time,
+    started: login_support.Started,
+    warrior: Player,
+    medic: Player,
+    warrior_connection: process.Pid,
+  )
+}
+
+fn read(time: driven_time.Time, player: Player) -> #(List(Frame), Player) {
+  let #(frames, have) =
+    read_settled(time:, game: player.game, have: player.have)
+  #(frames, Player(..player, have:))
+}
+
+fn loaded(game: game_client.Game) -> Nil {
+  let assert Ok(body) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+    as "0x0000 encodes"
+  game_client.send_world(game:, message_id: terrain_loaded.message_id, body:)
+}
+
+/// Creates player `number` of the class given, plays it and reads its entry.
+fn entered(
+  time: driven_time.Time,
+  game: game_client.Game,
+  character: Int,
+) -> Player {
+  send_play(game:, character_id: character)
+  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let unit = game_client.unit_create_player_in(frames: burst).unit_id
+  loaded(game)
+  read(time, Player(game:, have:, unit:)).1
+}
+
+fn grouped_pair() -> Pair {
+  let time = driven_time.new()
+  let started = started_on(tables: client_tables.shared(), time:)
+  let #(first, first_character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 1,
+      level:,
+    )
+  // The Warrior's is the only game connection so far.
+  let assert [warrior_connection] =
+    ask_support.connections_of(started.settings.game.listener)
+    as "the game listener holds the one connection"
+  let #(second, second_character) =
+    new_player_at_level(
+      started:,
+      number: 2,
+      character_name: "Ann Qu",
+      class_id: 4,
+      level:,
+    )
+  let warrior = entered(time, first, first_character)
+  let medic = entered(time, second, second_character)
+  group_bot.invite(game: first, name: "ann qu", realm_name: "")
+  let #(invite, second_have) =
+    group_bot.await(
+      game: second,
+      have: medic.have,
+      message_id: group_invited.message_id,
+      decode: group_invited.decode,
+    )
+  group_bot.accept(game: second, invite_id: invite.invite_id)
+  let #(_, medic) = read(time, Player(..medic, have: second_have))
+  let #(_, warrior) = read(time, warrior)
+  Pair(time:, started:, warrior:, medic:, warrior_connection:)
+}
+
+/// A third player that enters beside the two and is in no group.
+fn third_player(pair: Pair) -> Player {
+  let #(game, character) =
+    new_player_at_level(
+      started: pair.started,
+      number: 3,
+      character_name: "Bo Qu",
+      class_id: 4,
+      level:,
+    )
+  entered(pair.time, game, character)
+}
+
+fn press(player: Player, class_id class_id: Int, base base: Int) -> Nil {
+  game_client.press_ability(
+    game: player.game,
+    client_cast_id: 1,
+    bag_index: connection_support.bag_index_of(
+      tables: client_tables.shared(),
+      class_id:,
+      level:,
+      ability: base,
+    ),
+    target: 0,
+  )
+}
+
+/// The cast ids of the 0x7ff of Spell4 `spell4_id` among the frames.
+fn casts_of(frames: List(Frame), spell4_id: Int) -> List(Int) {
+  connection_support.decoded(
+    frames,
+    spell_started.message_id,
+    spell_started.decode,
+  )
+  |> list.filter(fn(start) { start.spell4_id == spell4_id })
+  |> list.map(fn(start) { start.cast_id })
+}
+
+/// The cast id and the Spell4Effects rows of each 0x7f4 among the frames that lists `unit`.
+fn goes_on(frames: List(Frame), unit: Int) -> List(#(Int, List(Int))) {
+  connection_support.decoded(frames, spell_go.message_id, spell_go.decode)
+  |> list.flat_map(fn(go) {
+    go.targets
+    |> list.filter(fn(target) { target.unit_id == unit })
+    |> list.map(fn(target) {
+      #(
+        go.cast_id,
+        list.map(target.effects, fn(effect) { effect.spell4_effects_id }),
+      )
+    })
+  })
+}
+
+/// Whether a 0x7f4 of the cast `cast_id` among the frames lists `unit` with the field's change.
+fn given(frames: List(Frame), cast_id: Int, unit: Int) -> Bool {
+  list.any(goes_on(frames, unit), fn(go) {
+    go.0 == cast_id && list.contains(go.1, field_change)
+  })
+}
+
+/// Whether the frames take the cast `cast_id` off `unit`: a 0x811 that names it, or the
+/// 0x7fe that ends the whole cast.
+fn taken(frames: List(Frame), cast_id: Int, unit: Int) -> Bool {
+  list.any(
+    connection_support.decoded(
+      frames,
+      spell_targets_removed.message_id,
+      spell_targets_removed.decode,
+    ),
+    fn(removed) {
+      removed.cast_id == cast_id && list.contains(removed.unit_ids, unit)
+    },
+  )
+  || list.any(
+    connection_support.decoded(
+      frames,
+      spell_finished.message_id,
+      spell_finished.decode,
+    ),
+    fn(finished) { finished.cast_id == cast_id },
+  )
+}
+
+fn close(pair: Pair) -> Nil {
+  game_client.close(game: pair.medic.game)
+  login_support.stop(pair.started)
+}
+
+type Way {
+  Crashes
+  Camps
+}
+
+// Whole server: the field's owner, the ally's connection and the map's news of a unit that is gone must agree, over two real connections
+pub fn a_caster_that_leaves_takes_its_field_off_the_allies_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  list.each([Crashes, Camps], fn(way) {
+    let pair = grouped_pair()
+    let time = pair.time
+    // The Medic is outside at the go and walks in, so it holds the buff from a later look.
+    walk_to(game: pair.medic.game, z: away, clock: 100)
+    let #(_, medic) = read(time, pair.medic)
+    let #(_, warrior) = read(time, pair.warrior)
+    press(warrior, class_id: 1, base: field_base)
+    let #(_, warrior) = read(time, warrior)
+    let #(at_the_go, medic) = read(time, medic)
+    let assert [cast_id] = casts_of(at_the_go, field_spell)
+      as "opcode.0x7ff: the Medic sees the Warrior start the field"
+    walk_to(game: medic.game, z: beside, clock: 200)
+    let #(_, medic) = read(time, medic)
+    let #(_, warrior) = read(time, warrior)
+    driven_time.advance(time:, ms: 500)
+    let #(_, warrior) = read(time, warrior)
+    let #(walked_in, medic) = read(time, medic)
+    assert given(walked_in, cast_id, medic.unit)
+      as "opcode.0x7f4: the Medic that walks in is given the field's change"
+    case way {
+      Crashes -> {
+        process.kill(pair.warrior_connection)
+        Nil
+      }
+      Camps -> {
+        game_client.send_world(game: warrior.game, message_id: 0x00BF, body: <<
+          1,
+        >>)
+        let #(_, warrior_have) =
+          game_client.read_message(
+            game: warrior.game,
+            have: warrior.have,
+            message_id: 0x0092,
+          )
+        game_client.send_world(
+          game: warrior.game,
+          message_id: 0x00C0,
+          body: <<>>,
+        )
+        let #(_, _) =
+          game_client.read_message(
+            game: warrior.game,
+            have: warrior_have,
+            message_id: 0x0594,
+          )
+        Nil
+      }
+    }
+    let #(after, _) = read(time, medic)
+    assert taken(after, cast_id, medic.unit)
+      as "opcode.0x811 or 0x7fe: the field leaves the Medic with its caster"
+    game_client.close(game: warrior.game)
+    close(pair)
+  })
+}
+
+// Whole server: the field's looks, the map's moves and the group must agree, and each of three clients reads what the two players give each other
+pub fn a_warriors_field_and_a_medics_shield_reach_an_ally_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let pair = grouped_pair()
+  let time = pair.time
+  let watcher = third_player(pair)
+  let #(_, warrior) = read(time, pair.warrior)
+  let #(_, medic) = read(time, pair.medic)
+
+  press(warrior, class_id: 1, base: field_base)
+  let #(_, warrior) = read(time, warrior)
+  let #(medic_read, medic) = read(time, medic)
+  let #(watcher_read, watcher) = read(time, watcher)
+  let assert [cast_id] = casts_of(medic_read, field_spell)
+    as "opcode.0x7ff: the Medic sees the Warrior start the field"
+  assert given(medic_read, cast_id, medic.unit)
+    as "opcode.0x7f4: the field gives the Medic beside it its change"
+  assert given(watcher_read, cast_id, medic.unit)
+    as "opcode.0x7f4: and the third player reads the same"
+
+  walk_to(game: medic.game, z: away, clock: 100)
+  let #(_, medic) = read(time, medic)
+  let #(_, warrior) = read(time, warrior)
+  driven_time.advance(time:, ms: 500)
+  let #(_, warrior) = read(time, warrior)
+  let #(medic_read, medic) = read(time, medic)
+  let #(watcher_read, watcher) = read(time, watcher)
+  assert taken(medic_read, cast_id, medic.unit)
+    as "opcode.0x811: the Medic that walks out loses the change"
+  assert taken(watcher_read, cast_id, medic.unit)
+    as "opcode.0x811: and the third player reads the same"
+
+  walk_to(game: medic.game, z: beside, clock: 200)
+  let #(_, medic) = read(time, medic)
+  let #(_, warrior) = read(time, warrior)
+  driven_time.advance(time:, ms: 500)
+  let #(_, warrior) = read(time, warrior)
+  let #(medic_read, medic) = read(time, medic)
+  let #(watcher_read, watcher) = read(time, watcher)
+  assert given(medic_read, cast_id, medic.unit)
+    as "opcode.0x7f4: the Medic that is back is given the change again"
+  assert given(watcher_read, cast_id, medic.unit)
+    as "opcode.0x7f4: and the third player reads the same"
+
+  press(medic, class_id: 4, base: surge_base)
+  let #(_, medic) = read(time, medic)
+  // Shield Surge's cast takes 1500 ms (Spell4 30354 castTime); its heal's child goes then.
+  driven_time.advance(time:, ms: 1500)
+  let #(_, medic) = read(time, medic)
+  let #(warrior_read, warrior) = read(time, warrior)
+  let #(watcher_read, watcher) = read(time, watcher)
+  let healed = fn(frames) {
+    list.any(goes_on(frames, warrior.unit), fn(go) {
+      list.contains(go.1, surge_heal)
+    })
+  }
+  assert healed(warrior_read)
+    as "opcode.0x7f4: Shield Surge's go lists the Warrior with its shield heal"
+  assert healed(watcher_read)
+    as "opcode.0x7f4: and the third player reads the same"
+
+  game_client.close(game: watcher.game)
+  game_client.close(game: warrior.game)
+  game_client.close(game: medic.game)
+  login_support.stop(pair.started)
+}

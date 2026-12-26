@@ -688,8 +688,13 @@ pub fn a_heal_row_is_told_at_the_go_at_each_tick_or_not_at_all_by_its_delay_peri
     ),
     #(
       Spell4Effects(..mind_over_body_row(), delay_time: 20),
+      spell_plan.ToldAtGo,
+      "an instant row with a delay is told at the go, which carries its delay to the player",
+    ),
+    #(
+      Spell4Effects(..mind_over_body_row(), target_flags: 1, delay_time: 20),
       spell_plan.NotTold,
-      "an instant row with a delay lands after the go, which the go's tell does not carry",
+      "a delayed row aimed at the caster alone is the caster's own",
     ),
     #(
       periodic(mind_over_body_row()),
@@ -737,12 +742,14 @@ pub fn the_plans_hold_energizes_shield_heal_the_warriors_ticking_row_and_meltdow
       as_kind: spell_plan.as_heal,
     )
     as "Spell4Effects spellId=46867: 210834, held and not applied"
-  assert spell_plan.payloads(
+  let assert [
+    Heal(effect_id: Spell4EffectsId(146_893), aim: AimsAtArea, delay_ms: 10, ..),
+  ] =
+    spell_plan.payloads(
       spell: cast_support.planned_spell(base: 46_615, spell4_id: 60_718),
       as_kind: spell_plan.as_heal,
     )
-    == []
-    as "Spell4Effects spellId=60718: 146893 has targetFlags 4, aimed at other units, so it is left out"
+    as "Spell4Effects spellId=60718: 146893 (targetFlags 4, delayTime 10) is read for the allies of the area"
   let assert [Lasting(effect_id: Spell4EffectsId(147_229), aim: AimsAtArea, ..)] =
     list.filter(
       spell_plan.payloads(
@@ -1085,8 +1092,10 @@ fn tree_proxies(
 /// Dual Fire 39068 and its Surge alternate (84876, 126516), Regenerative Pulse 39646 (204551
 /// and 204560, behind the target gates of type 40, Prerequisite 13986 and 13985: the ally's health
 /// percentage, which the caster's picture holds) and its alternate (204570) with targetFlags 4
-/// (`table_rows -- Spell4Effects 93037 ... 204570`). Rows that keep today's reading: Triage's
-/// HealShields 174070 (delay 10, so not an instant row), and the Proxy rows and the periodic heal 85062 of Mental Boon 33257 and Astral
+/// (`table_rows -- Spell4Effects 93037 ... 204570`). Triage's HealShields 174070 waits 10 ms
+/// (delayTime), which the go tells with the row, so it is read for the allies as well.
+/// The periodic heal 85062 of Astral Infusion 35870 (targetFlags 5) is read for the caster
+/// and the area as well. Rows that keep the caster's reading: the Proxy rows of Mental Boon 33257 and Astral
 /// Infusion 35870, whose areas are ordered by health too and whose Proxies start on the caster.
 pub fn the_six_abilities_with_a_friendly_area_ordered_by_health_read_their_area_heals_and_the_proxy_ones_stay_as_they_were_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -1101,7 +1110,7 @@ pub fn the_six_abilities_with_a_friendly_area_ordered_by_health_read_their_area_
         [85_507, 85_508, 85_509, 85_526, 85_527, 85_529],
         AimsAtCasterAndArea,
       ),
-      #(29_888, [141_503], AimsAtArea),
+      #(29_888, [141_503, 174_070], AimsAtArea),
       #(39_068, [84_876, 126_516], AimsAtArea),
       #(39_646, [204_551, 204_560], AimsAtArea),
       #(47_080, [204_570], AimsAtArea),
@@ -1122,33 +1131,9 @@ pub fn the_six_abilities_with_a_friendly_area_ordered_by_health_read_their_area_
       })
     },
   )
-  let sources = spell_plan.sources_of(tables:)
-  let place_of =
-    effect_row_read.places(tables:, effects: spell4_effects.all(tables))
-  list.each(
-    [
-      #(29_888, 174_070, "Triage's HealShields row has a delay of 10 ms"),
-    ],
-    fn(one) {
-      let #(spell4_id, row_id, reason) = one
-      let assert Ok(row) =
-        list.find(spell_plan.effects_of(sources:, spell4_id:), fn(effect) {
-          effect.id == row_id
-        })
-        as "the row is among its spell's rows"
-      assert spell_plan.read_row(
-          tables:,
-          sources:,
-          place: place_of(spell4_id),
-          effect: row,
-        )
-        == Ok(spell_plan.LeftOut(why: spell_plan.AimedAtOtherUnits))
-        as { "row " <> int.to_string(row_id) <> " stays left out: " <> reason }
-    },
-  )
   assert list.key_find(tree_heals(tables:, spell4_id: 35_870), 85_062)
-    == Ok(AimsAtCaster)
-    as "Astral Infusion's periodic heal keeps aiming at the caster"
+    == Ok(AimsAtCasterAndArea)
+    as "Astral Infusion's periodic heal (targetFlags 5) ticks on the caster and the allies of the area"
   list.each(
     [
       #(33_257, [76_609, 76_778, 76_779, 76_780, 76_781]),
@@ -1521,4 +1506,134 @@ pub fn a_tier_child_whose_area_is_ordered_by_lowest_health_reads_its_shield_heal
   assert list.key_find(heal_aims(spell: tier), 133_966)
     == Ok(spell_plan.AimsAtCasterPrimaryTargetAndArea)
     as "the shield heal 133966 of the child 56136 is aimed at the caster, the primary target and the area"
+}
+
+/// The spells of the class ability trees: each planned ability and each of its tiers, with
+/// the children their Proxies start.
+fn class_tree_spells(
+  tables tables: table_store.Tables,
+) -> List(spell_plan.Spell) {
+  list.append(
+    dict.values(spell_plan.plans_with_later(tables:)),
+    dict.values(spell_plan.tier_plans(tables:)),
+  )
+  |> list.flat_map(with_children)
+}
+
+fn with_children(spell: spell_plan.Spell) -> List(spell_plan.Spell) {
+  [
+    spell,
+    ..list.flat_map(spell.effects, fn(planned) {
+      case planned.kind {
+        spell_plan.ProxyEffect(proxy:) -> with_children(proxy.spell)
+        _ -> []
+      }
+    })
+  ]
+}
+
+/// Whether the plan holds the row and, for a heal, aims it at the area.
+fn read_for_allies(spell spell: spell_plan.Spell, row row: Int) -> Bool {
+  list.any(spell.effects, fn(planned) {
+    planned.effect_id == Spell4EffectsId(row)
+    && case planned.kind {
+      spell_plan.HealEffect(heal:) -> spell_plan.reaches_area(aim: heal.aim)
+      _ -> True
+    }
+  })
+}
+
+/// Every row of a class ability that heals an ally, gives it a shield, or gives it a buff or
+/// a proc at a friendly area is read for allies: the types 10, 118, 29, 11 and 14 with the
+/// area bit of targetFlags (4). A row that is not stands in the list with its reason.
+pub fn every_class_ability_that_heals_or_buffs_allies_reaches_them_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let areas = spell_area.areas(tables:)
+  let rows_of = spell_plan.effects_by_spell(tables:)
+  let not_read =
+    class_tree_spells(tables:)
+    |> list.filter(fn(spell) {
+      spell_area.of_spell(areas:, spell4_id: spell.spell4_id)
+      |> result.map(fn(found) { found.finds_allies })
+      == Ok(True)
+    })
+    |> list.flat_map(fn(spell) {
+      dict.get(rows_of, spell.spell4_id.value)
+      |> result.unwrap([])
+      |> list.filter(fn(row) {
+        list.contains([10, 118, 29, 11, 14], row.effect_type)
+        && int.bitwise_and(row.target_flags, 4) != 0
+        && !read_for_allies(spell:, row: row.id)
+      })
+      |> list.map(fn(row) { row.id })
+    })
+    |> set.from_list
+    |> set.to_list
+    |> list.sort(int.compare)
+  // Spellslinger Affinity 39063 and its tier 9 forms 49739 to 49746 hold a proc of event
+  // kind 76 on each ally, Warrior Power Link's buffs 79787 and 79791 to 79798 one of kind 12,
+  // and Esper Phantasmal Armor's child 77864 asks for a cast the ally holds (Prerequisite
+  // 36645, type 15, of Spell4 54806), which the strike does not read for another player.
+  let waits =
+    spell_plan.ProcKindWaits(
+      76,
+      "a spell of another unit landing on the holder",
+    )
+  let held = spell_plan.ProcHeldByAnotherUnit(5)
+  let listed =
+    list.flatten([
+      [#(39_063, 85_628, waits), #(49_739, 207_604, waits)],
+      list.map(
+        [
+          #(49_740, 207_607),
+          #(49_741, 207_608),
+          #(49_742, 207_609),
+          #(49_743, 207_610),
+          #(49_744, 207_611),
+          #(49_745, 207_612),
+          #(49_746, 207_613),
+        ],
+        fn(row) { #(row.0, row.1, waits) },
+      ),
+      [
+        #(77_864, 203_809, spell_plan.AimedAtOtherUnits),
+        #(79_787, 217_408, held),
+      ],
+      list.map(
+        [
+          #(79_791, 217_416),
+          #(79_792, 217_417),
+          #(79_793, 217_418),
+          #(79_794, 217_419),
+          #(79_795, 217_420),
+          #(79_796, 217_421),
+          #(79_797, 217_422),
+          #(79_798, 217_423),
+        ],
+        fn(row) { #(row.0, row.1, held) },
+      ),
+    ])
+  assert not_read
+    == list.map(listed, fn(one) { one.1 }) |> list.sort(int.compare)
+  let sources = spell_plan.sources_of(tables:)
+  let place_of =
+    effect_row_read.places(tables:, effects: spell4_effects.all(tables))
+  list.each(listed, fn(one) {
+    let #(spell4_id, row_id, why) = one
+    let assert Ok(row) =
+      list.find(spell_plan.effects_of(sources:, spell4_id:), fn(effect) {
+        effect.id == row_id
+      })
+      as "the row is among its spell's rows"
+    assert spell_plan.read_row(
+        tables:,
+        sources:,
+        place: place_of(spell4_id),
+        effect: row,
+      )
+      == Ok(spell_plan.LeftOut(why:))
+      as { "why row " <> int.to_string(row_id) <> " is not read" }
+  })
 }

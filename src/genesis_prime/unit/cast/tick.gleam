@@ -51,13 +51,13 @@ import genesis_prime/unit/cast/state.{
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
   type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
   CasterSide, ChargeLevel, ChargeStep, CooldownModifierEnds,
-  CooldownModifierStarts, Deflected, FindProxyTickUnits, Finish, ForcedMoveStart,
-  Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer, Immune, Lingering,
-  Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd,
-  ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd,
-  Send, StartChild, StartHeld, Starts, State, StateEnd, StrikeWithBlow,
-  TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike, TickingOn,
-  UnitSide, WindowEnd,
+  CooldownModifierStarts, Deflected, FieldLook, FindProxyTickUnits, Finish,
+  ForcedMoveStart, Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer,
+  Immune, Lingering, Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt,
+  PlayerChangeEnd, ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld,
+  RestrictionEnd, Send, StartChild, StartHeld, Starts, State, StateEnd,
+  StrikeWithBlow, TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike,
+  TickingOn, UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
 import gleam/bool
@@ -309,6 +309,7 @@ fn tick_timers_cancelled(
         && matching(cast_state.tick_key(unit_id:, effect_id:))
       Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)
@@ -1205,15 +1206,16 @@ pub fn ticks_all_dropped(
 }
 
 /// What the end of some of a cast's nodes writes: the 0x7fe of a lingering cast left with
-/// none, else 0x811 for the units whose node ended, with the cast destroyed on the client
+/// none that is no field, else 0x811 for the units whose node ended, with the cast destroyed on the client
 /// when it has no node left and its method is not one the client keeps.
 pub fn nodes_ended_frames(
   cast_id cast_id: Int,
   holder holder: Holder,
   ended ended: List(#(Int, lasting.Node)),
   kept kept: List(#(Int, lasting.Node)),
+  field field: Bool,
 ) -> List(Effect) {
-  case holder.phase == cast_state.LastGoGone && kept == [] {
+  case holder.phase == cast_state.LastGoGone && kept == [] && !field {
     True -> finished_effects(cast_id:)
     False ->
       targets_removed_effects(
@@ -1309,6 +1311,7 @@ pub fn cancel_nodes_end(
       NodesEnd(cast_id: waiting) -> waiting == cast_id
       Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | StateEnd(..)
       | ModifierStart(..)
@@ -1365,6 +1368,7 @@ pub fn left(cast cast: State) -> #(State, List(Effect)) {
       procs: dict.new(),
       standing: dict.new(),
       on_units: dict.new(),
+      fields: dict.new(),
       restrictions: dict.new(),
     ),
     list.append(
@@ -1467,6 +1471,7 @@ fn pending_heals(
       | ProcDue(..)
       | Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)
@@ -1503,6 +1508,7 @@ pub fn pending_heals_cancelled(
       | ProcDue(..)
       | Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)

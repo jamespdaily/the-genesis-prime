@@ -100,12 +100,13 @@
 ////   - a gate that reads something the subject does not hold fails (`prerequisite.NotRead`).
 //// - **A heal aimed at the primary target when it is a player in sight, or at the area of a
 ////   spell whose area finds the caster's allies** (`Selection.players`, `Selection.heals`;
-////   `Spell4Effects.effectType.10` and `.118`, targetFlags bit 2 or 4, no tickTime, no delay)
-////   is gated once for each player its aim names, here, with the strike's own gate
+////   `Spell4Effects.effectType.10` and `.118`, targetFlags bit 2 or 4, no tickTime, with a
+////   delay or without) is gated once for each player its aim names, here, with the strike's own gate
 ////   and roll bytes taken after the states', then told in one `TellPlayerStrike` to each
 ////   player's connection with the rows that passed, in the plan's order, each with the amount
-////   the caster's formula gives (`damage.amount_on_caster`) and the caster's
-////   HealingMultiplierOutgoing. The healed player's connection applies them
+////   the caster's formula gives (`damage.amount_on_caster`), its delay and the caster's
+////   HealingMultiplierOutgoing. A periodic heal at such an area is told at its ticks, and
+////   the go selects the allies it ticks on. The healed player's connection applies them
 ////   (genesis_prime/unit/life/landing) and answers, and the player's place fills with
 ////   what it applied, listed in the go with the description of each heal (`cast_heal.healed_on`).
 ////   When a heal row of the phase is aimed at the area alone and none names the caster, the
@@ -207,7 +208,8 @@ import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties.{type Properties}
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{
-  type GoAsked, type ProxyTickAsked, type Struck, type TickAsked,
+  type FieldAsked, type GoAsked, type ProxyTickAsked, type Struck,
+  type TickAsked,
 } as cast_state
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/sight/player_address.{
@@ -289,7 +291,7 @@ pub type Selection {
     controls: List(spell_plan.CrowdControl),
     gates: List(spell_plan.StruckGate),
     players: List(PlayerAddress),
-    heals: List(spell_area.InstantHeal),
+    heals: List(spell_area.GoHeal),
     /// The stack of the node the cast gives each creature of `units` that a node-giving lasting
     /// row of the phase reaches and that belongs to a stack group, by unit id (`strike_tell.StackTell`):
     /// the cast, its stack and its start, whether it outlives its caster and when the node ends,
@@ -493,7 +495,10 @@ pub fn select(
             row:,
             centre:,
             seed: asked.cast_id,
-            caster_candidate: caster_candidate_of(attacker:, heals: phase.heals),
+            caster_candidate: caster_candidate_of(
+              attacker:,
+              area: spell_area_found,
+            ),
             left_out: case phase.leaves_out_primary {
               True -> Some(asked.primary_target)
               False -> None
@@ -643,7 +648,7 @@ fn stacks_of(
 fn players_of_the_phase(
   attacker attacker: Attacker,
   asked asked: GoAsked,
-  heals heals: List(spell_area.InstantHeal),
+  heals heals: List(spell_area.GoHeal),
   acts_on_each_unit acts_on_each_unit: Bool,
   allies allies: List(Int),
 ) -> List(PlayerAddress) {
@@ -753,11 +758,59 @@ pub fn select_proxy_tick(
             row:,
             centre:,
             seed: proxy_tick_seed(asked:),
-            caster_candidate: None,
+            caster_candidate: caster_candidate_of(attacker:, area: found),
             left_out: None,
             now_ms:,
           )
         _, _ -> []
+      }
+  }
+}
+
+/// Every unit inside the area of a field's look, in the area row's order, and how many places
+/// the area row holds: the field gives each free place to the next of them
+/// (`cast.field_looked`). Nobody for a spell that finds no ally or names no area row, or a
+/// primary target the picture lost.
+pub fn select_field(
+  asked asked: FieldAsked,
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  areas areas: Areas,
+  now_ms now_ms: Int,
+) -> #(List(Int), Int) {
+  case spell_area.of_spell(areas:, spell4_id: asked.spell4_id) {
+    Error(Nil) -> #([], 0)
+    Ok(found) ->
+      case
+        found.finds_allies,
+        found.row,
+        centre_of_cast(
+          anchor: found.anchor,
+          attacker:,
+          picture:,
+          primary_target: asked.primary_target,
+          started_at: asked.started_at,
+          primary_pose: None,
+          now_ms:,
+        )
+      {
+        True, Some(row), Ok(centre) -> #(
+          area_selection(
+            attacker:,
+            picture:,
+            area: found,
+            phase: asked.phase,
+            // Room for every unit the picture shows and the caster, so none is cut.
+            row: area.Row(..row, target_count: dict.size(picture) + 1),
+            centre:,
+            seed: asked.cast_id,
+            caster_candidate: caster_candidate_of(attacker:, area: found),
+            left_out: None,
+            now_ms:,
+          ),
+          row.target_count,
+        )
+        _, _, _ -> #([], 0)
       }
   }
 }
@@ -889,37 +942,24 @@ fn of_the_party(
   }
 }
 
-/// The caster as a candidate of the area of a phase with a heal row aimed at the area alone
-/// (targetFlags 4) and no row that reaches the caster another way: such a row names no caster
-/// of its own, so the area counts it among the allies it heals ("yourself and N allies",
-/// Triage's text 195454). A row that names the caster (flags 1, 3, 5, 7) heals it by that flag,
-/// and one aimed at the primary target and the area (flags 6) reaches it as the primary
-/// target of a spell on itself, so in either case the area finds the others only.
+/// The caster as a candidate of the area, when the area counts it
+/// (`spell_area.counts_caster`): it is chosen as the allies are, by the area's order, and takes
+/// one of its places.
 fn caster_candidate_of(
   attacker attacker: Attacker,
-  heals heals: List(spell_area.InstantHeal),
+  area area: spell_area.SpellArea,
 ) -> Option(area.Candidate) {
-  let names_caster =
-    list.any(heals, fn(heal) {
-      spell_plan.reaches_caster(aim: heal.aim)
-      || heal.aim == spell_plan.AimsAtPrimaryTargetAndArea
-    })
-  let leaves_it_to_the_area =
-    list.any(heals, fn(heal) { heal.aim == spell_plan.AimsAtArea })
-  case leaves_it_to_the_area && !names_caster {
-    True ->
-      Some(area.Candidate(
-        unit_id: attacker.unit_id,
-        at: attacker.pose.at,
-        hit_radius: attacker.hit_radius,
-        health: attacker.vitals.health,
-        missing_health: int.max(
-          attacker.vitals.max_health - attacker.vitals.health,
-          0,
-        ),
-      ))
-    False -> None
-  }
+  use <- bool.guard(when: !spell_area.counts_caster(area:), return: None)
+  Some(area.Candidate(
+    unit_id: attacker.unit_id,
+    at: attacker.pose.at,
+    hit_radius: attacker.hit_radius,
+    health: attacker.vitals.health,
+    missing_health: int.max(
+      attacker.vitals.max_health - attacker.vitals.health,
+      0,
+    ),
+  ))
 }
 
 /// The seed bytes the selection's strikes take: 12 for each unit, then 4 for each roll
@@ -1244,9 +1284,8 @@ pub fn begin(
 /// tell, and is not in the go, unless the phase acts on each ally the area selected
 /// (`Selection.acts_on_each_unit`): such an ally is a hit of the go, answered at once with
 /// nothing landed (`cast_state.HitOtherPlayer`), so the go starts the child on it or changes
-/// it. The
-/// caster, when the area took it as a candidate, is told nothing: its place is already
-/// answered, with the rows that reached it, and the go applies them itself
+/// it. The caster, when the area counts it, is told nothing: its place is already answered,
+/// with the heal rows the area alone reaches it by, and the go applies them itself
 /// (`cast_state.HitCaster`).
 fn players_told(
   selection selection: Selection,
@@ -1263,6 +1302,27 @@ fn players_told(
         && unit_id != attacker.unit_id
         && list.contains(selection.area, unit_id)
       case rows_reaching_unit(rows: reach.heals, unit_id:) {
+        rows if unit_id == attacker.unit_id ->
+          Ok(#(
+            Answered(
+              struck: cast_state.Hit(
+                unit_id:,
+                unit: cast_state.HitCaster(heals: left_to_the_area(
+                  rows:,
+                  primary_target: selection.asked.primary_target,
+                  caster: unit_id,
+                )),
+                descriptions: [],
+                controls: [],
+                armor_removed: 0,
+                ticking: [],
+              ),
+              gates_passed: [],
+              node_left_out: None,
+              lodged: False,
+            ),
+            None,
+          ))
         [] if selected_for_the_phase ->
           Ok(#(
             Answered(
@@ -1281,25 +1341,6 @@ fn players_told(
             None,
           ))
         [] -> Error(Nil)
-        rows if unit_id == attacker.unit_id ->
-          Ok(#(
-            Answered(
-              struck: cast_state.Hit(
-                unit_id:,
-                unit: cast_state.HitCaster(
-                  heals: list.map(rows, fn(row) { row.effect_id }),
-                ),
-                descriptions: [],
-                controls: [],
-                armor_removed: 0,
-                ticking: [],
-              ),
-              gates_passed: [],
-              node_left_out: None,
-              lodged: False,
-            ),
-            None,
-          ))
         rows ->
           Ok(#(
             Waiting(unit_id:, awaits: AwaitedPlayer),
@@ -1318,6 +1359,7 @@ fn players_told(
                     effect_id: row.effect_id,
                     vital: row.vital,
                     formula: row.formula,
+                    delay_ms: row.delay_ms,
                     passed_in: None,
                     attacker:,
                     formulas:,
@@ -1342,6 +1384,28 @@ fn players_told(
   )
 }
 
+/// The heal rows among `rows` that reach the caster by the area alone: a row that names the
+/// caster, or names the primary target of a cast on the caster, reaches it by that name, so
+/// the go applies it once that way.
+fn left_to_the_area(
+  rows rows: List(spell_area.GoHeal),
+  primary_target primary_target: Int,
+  caster caster: Int,
+) -> List(Spell4EffectsId) {
+  list.filter_map(rows, fn(row) {
+    case
+      spell_plan.reaches_caster(aim: row.aim)
+      || {
+        primary_target == caster
+        && spell_plan.reaches_primary_target(aim: row.aim)
+      }
+    {
+      True -> Error(Nil)
+      False -> Ok(row.effect_id)
+    }
+  })
+}
+
 /// The tell of one heal row: the row, its vital and the amount its formula gives for the
 /// caster as it is now, with the item's passed-in value when the cast has one, rolled for a
 /// critical (`hit.heal_rolled`) with the caster's chance and severity (`rating.critical_of`)
@@ -1353,6 +1417,7 @@ fn heal_tell(
   effect_id effect_id: Spell4EffectsId,
   vital vital: effect_kind.Vital,
   formula formula: damage.Formula,
+  delay_ms delay_ms: Int,
   passed_in passed_in: Option(Float),
   attacker attacker: Attacker,
   formulas formulas: Formulas,
@@ -1380,6 +1445,7 @@ fn heal_tell(
     vital:,
     amount: rolled.amount,
     critical: rolled.critical,
+    delay_ms:,
   )
 }
 
@@ -1390,7 +1456,7 @@ type Reach {
     blows: List(#(spell_area.DamageEffect, List(Int))),
     ticking: List(#(spell_area.TickingDamage, List(Int))),
     controls: List(#(spell_plan.CrowdControl, List(Int))),
-    heals: List(#(spell_area.InstantHeal, List(Int))),
+    heals: List(#(spell_area.GoHeal, List(Int))),
     logs: List(Effect),
   )
 }
@@ -1459,11 +1525,11 @@ fn reach_of(
   let #(heals, heal_logs, _) =
     gated(
       rows: selection.heals,
-      condition: fn(row: spell_area.InstantHeal) { row.condition },
-      what: fn(row: spell_area.InstantHeal) {
+      condition: fn(row: spell_area.GoHeal) { row.condition },
+      what: fn(row: spell_area.GoHeal) {
         "heal effect " <> int.to_string(row.effect_id.value)
       },
-      units: fn(row: spell_area.InstantHeal) {
+      units: fn(row: spell_area.GoHeal) {
         let named =
           spell_plan.units_aimed_at(
             aim: row.aim,
@@ -1788,6 +1854,7 @@ pub fn begin_tick(
                     effect_id: asked.effect_id,
                     vital:,
                     formula:,
+                    delay_ms: 0,
                     passed_in:,
                     attacker:,
                     formulas:,

@@ -25,7 +25,7 @@
 ////   nothing here: another player is healed by the answer to the strike its go or its
 ////   tick told its connection (genesis_prime/unit/spell/strike `TellPlayerStrike`), and a
 ////   creature is not healed. When the round holds that player's answer, the go lists each
-////   row the answer names on the player with the description of the answer's split (the
+////   row the answer names on the player with the row's delay and the description of the answer's split (the
 ////   amount the player applied and what its vitals could not take as the overheal), never
 ////   arms it, and neither gates nor rolls the rows the strike told again
 ////   (`genesis_prime/unit/cast/gate` `heal_told`, `heal_answered`); a row the answer does
@@ -199,9 +199,12 @@ pub fn healed_on(
       )
     }
     spell_plan.TickingHeal(..), True -> #(Plain, [])
-    spell_plan.Heal(effect_id:, ..), False ->
+    spell_plan.Heal(effect_id:, delay_ms:, ..), False ->
       case answered(struck:, unit_id:, effect_id:) {
-        Ok(landed) -> #(Described(healed: applied(landed:)), [])
+        Ok(landed) -> #(
+          Described(healed: Healed(..applied(landed:), delay_ms:)),
+          [],
+        )
         Error(Nil) -> #(Plain, [not_landed_log(effect_id:, unit_id:)])
       }
     spell_plan.TickingHeal(effect_id:, ..), False ->
@@ -402,7 +405,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
-      missing: "A heal aimed at a creature, or at another player with a delay, lands nothing, with a debug line, because the server heals the caster by its own rule and another player only by its answer to an instant row at the go (the primary target and the allies a friendly area finds) or a periodic row at each tick. A periodic heal on another player in the caster's sight ticks on it; one on a player not in sight lands nothing. A row aimed at the caster and at another player keeps its caster gate at the go, so the player's heal, which it applied, is listed only while that gate still passes.",
+      missing: "A heal aimed at a creature lands nothing, with a debug line, because the server heals the caster by its own rule and another player only by its answer to the strike its go or its tick told. A heal with a delay on another player is split when it is told and raises the vital after the delay, a guess. A periodic heal on another player in the caster's sight ticks on it; one on a player not in sight lands nothing. A row aimed at the caster and at another player keeps its caster gate at the go, so the player's heal, which it applied, is listed only while that gate still passes.",
     ),
   ]
 }

@@ -97,6 +97,7 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/field as cast_field
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/heal as cast_heal
@@ -107,33 +108,34 @@ import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
   type AimedPress, type Applied, type Caster, type Effect, type Fact,
-  type HeldProc, type Holder, type Interaction, type ItemAtPlace, type ItemPress,
-  type Lingering, type Listed, type Live, type Paid, type PressOrigin,
-  type PressRefusal, type PressTarget, type PressedFrom, type ProcHold,
-  type ProxyTickAsked, type Reached, type Refusal, type Resolution,
-  type Restricting, type Role, type Standing, type StandingKey, type State,
-  type Struck, type TargetVerdict, type TickAsked, type Used, type UsedUnit,
-  Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
-  AnswerSucceeded, AutoAttack, AwaitingAnswer, Base, Bound, Broadcast,
-  CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  ChargeStep, Child, ClientCast, Completed, CooldownEnds, CooldownKept,
-  CooldownModifierEnds, CooldownModifierStarts, Craft, Deflected, Described,
-  Escape, Finish, FinishTold, ForcedMoveStart, Frames, GateFails, Go, GoAsked,
-  GridFinish, Healing, Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding,
-  Immune, Item, ItemAtPlace, ItemPress, Lingering, Listed, Live, Log,
-  ModifierEnd, ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits,
-  NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature,
-  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
-  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton,
-  RapidTransport, Reached, Recall, Refuse, RepeatHeld, Resolution, ResourceMoved,
-  RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing, StandingKey,
-  StartChild, StartHeld, Started, StartedMoving, Starts, State, StateEnd,
-  StealthChanged, Strike, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
-  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer,
-  UnknownCancel, UnknownRecallAction, UnknownTransportNode,
-  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
-  UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  type FieldAsked, type HeldProc, type Holder, type Interaction,
+  type ItemAtPlace, type ItemPress, type Lingering, type Listed, type Live,
+  type Paid, type PressOrigin, type PressRefusal, type PressTarget,
+  type PressedFrom, type ProcHold, type ProxyTickAsked, type Reached,
+  type Refusal, type Resolution, type Restricting, type Role, type Standing,
+  type StandingKey, type State, type Struck, type TargetVerdict, type TickAsked,
+  type Used, type UsedUnit, Accept, Activated, Activating, Activation,
+  ActivationStart, Aimed, AimedPress, AnswerSucceeded, Applied, AutoAttack,
+  AwaitingAnswer, Base, Bound, Broadcast, CannotTell, CastClears,
+  CasterChangeEnds, CasterChangeStarts, ChargeLevel, ChargeStep, Child,
+  ClientCast, Completed, CooldownEnds, CooldownKept, CooldownModifierEnds,
+  CooldownModifierStarts, Craft, Deflected, Described, Escape, Field, FieldAsked,
+  FieldLook, FindFieldUnits, Finish, FinishTold, ForcedMoveStart, Frames,
+  GateFails, Go, GoAsked, GridFinish, Healing, Held, HeldKey, HeldProc, Hit,
+  HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune, Item,
+  ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
+  ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
+  NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
+  Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
+  ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached,
+  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
+  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
+  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
+  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
+  UnknownRecallAction, UnknownTransportNode, UnreadItemPrerequisite,
+  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
+  UsedUnitDespawns, WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
@@ -3179,7 +3181,11 @@ fn child_started(
 ) -> #(State, List(Effect)) {
   let unseen =
     option.then(named_player, fn(player) {
-      case dict.has_key(caster.players_in_sight, player) {
+      // The caster is named by the child of a Proxy that acts on each ally, itself counted.
+      case
+        player == caster.unit_id
+        || dict.has_key(caster.players_in_sight, player)
+      {
         True -> None
         False -> Some(player)
       }
@@ -4492,6 +4498,7 @@ fn fire(
         ChargeLevel(spell4_id:, level:) ->
           charge_level_reached(cast:, spell4_id:, level:)
         ChargeStep(base:) -> charge_step_ended(cast:, caster:, base:)
+        FieldLook(cast_id:) -> field_look_due(cast:, cast_id:, now_ms:)
       }
     }
   }
@@ -4830,7 +4837,13 @@ fn nodes_ended(
             cast,
             list.flatten([
               ticks,
-              cast_tick.nodes_ended_frames(cast_id:, holder:, ended:, kept:),
+              cast_tick.nodes_ended_frames(
+                cast_id:,
+                holder:,
+                ended:,
+                kept:,
+                field: dict.has_key(cast.fields, cast_id),
+              ),
               started,
               healed,
               modifiers,
@@ -4931,7 +4944,8 @@ pub fn proxy_tick_units_found(
 
 /// The children of a periodic Proxy's tick on the units found: the holder's root and spell
 /// are the child's root and parent, no quest row is counted, the item's value the holder's cast
-/// was pressed from is read, and a tick draws no roll (`children`).
+/// was pressed from is read, and a tick draws no roll (`children`). A unit found that the
+/// caster sees as a player is named as one.
 fn proxy_children_found(
   cast cast: State,
   caster caster: Caster,
@@ -4943,14 +4957,22 @@ fn proxy_children_found(
   indexes indexes: Dict(Int, Int),
   first_units first_units: Dict(Int, prerequisite.FirstUnit),
 ) -> #(State, List(Effect)) {
+  let targets = case started_on_the_caster_too(proxy:, holder: holder.spell) {
+    True -> list.filter(units, fn(unit_id) { unit_id != caster.unit_id })
+    False -> units
+  }
   let #(cast, started, _) =
     children(
       cast:,
       caster:,
       now_ms:,
       proxy:,
-      targets: units,
-      players: [],
+      targets:,
+      players: list.filter(targets, fn(unit_id) {
+        dict.has_key(caster.players_in_sight, unit_id)
+        || unit_id == caster.unit_id
+        && proxy.target == spell_plan.OnEachAlly
+      }),
       creatures: [],
       root: holder.root,
       parent: holder.spell.spell4_id,
@@ -5269,12 +5291,14 @@ fn nodes_and_effects_ended(
   nodes nodes: Dict(Int, lasting.Node),
 ) -> #(State, List(Effect)) {
   let #(cast, nodes_end) = cast_tick.cancel_nodes_end(cast:, cast_id:)
+  let #(cast, fielded) = cast_field.over(cast:, cast_id:)
   let #(cast, ended) = cast_proc.effects_ended(cast:, cast_id:, spell:)
   let #(cast, on_units) = cast_control.all_units_ended(cast:, cast_id:)
   #(
     cast,
     list.flatten([
       nodes_end,
+      fielded,
       ended,
       on_units,
       cast_control.until_removed_ended(cast_id:, nodes: dict.to_list(nodes)),
@@ -6259,6 +6283,7 @@ fn close_threshold(
             | Finish(..)
             | StartChild(..)
             | NodesEnd(..)
+            | FieldLook(..)
             | StateEnd(..)
             | ModifierStart(..)
             | TargetModifierStart(..)
@@ -6440,6 +6465,19 @@ fn go(
       let live = Live(..live, gone: live.gone + 1)
       let cast =
         State(..cast, current:, casts: dict.insert(cast.casts, cast_id, live))
+      let struck = case spell_plan.is_field(spell:) {
+        False -> struck
+        True ->
+          list.filter(struck, fn(one) {
+            !cast_field.outranked(
+              cast:,
+              cast_id:,
+              spell:,
+              started_ms: live.started_ms,
+              unit_id: one.unit_id,
+            )
+          })
+      }
       // The subject is read once here, before the children start and before the
       // finish: every gate of this go decides on the state before the go's own effects.
       let subject = cast_tick.subject_of(cast:, caster:)
@@ -6691,6 +6729,24 @@ fn go(
             )
           #(cast, list.append(effects, more), rolls)
         })
+      let #(cast, fielded) = case
+        spell_plan.is_field(spell:) && live.gone == 1,
+        spell_plan.aura_ends_ms(spell:, started_ms: live.started_ms)
+      {
+        True, Some(ends_ms) ->
+          cast_field.opened(
+            cast:,
+            cast_id:,
+            field: Field(
+              live:,
+              phase:,
+              ends_ms:,
+              holds_caster: cast_gate.caster_counted(struck),
+            ),
+            now_ms:,
+          )
+        True, None | False, _ -> #(cast, [])
+      }
       let #(cast, stealth) =
         stealth_changed_by_go(
           cast:,
@@ -6815,6 +6871,7 @@ fn go(
           lasting_logs,
           aimed.reach_logs,
           children,
+          fielded,
           stealth,
           finished,
           activated,
@@ -7109,6 +7166,9 @@ fn reached_by(
             gates_passed:,
             target_verdict:,
           )
+        // The area's part of an instant heal reaches the caster by the strike's answer
+        // alone, so the caster's place in the round is left out of the units the aim names. A
+        // periodic one is gated here for the caster as for every unit, and ticks on it.
         spell_plan.HealEffect(heal: row) ->
           reach_units(
             walk: caster_taken(walk:, planned:, row:, caster:, struck:),
@@ -7121,7 +7181,10 @@ fn reached_by(
               <> int.to_string(row.effect_id.value),
             caster:,
             live:,
-            struck:,
+            struck: case row {
+              spell_plan.Heal(..) -> cast_gate.without_the_caster(struck:)
+              spell_plan.TickingHeal(..) -> struck
+            },
             gates_passed:,
             target_verdict:,
           )
@@ -8141,7 +8204,8 @@ type ProxyAim {
 /// named, else the caster) and each unit the round Hit for one aimed at the area
 /// (`cast_gate.other_hit_units` for `spell_plan.OnEachOtherStruck`), with the units among them that are
 /// players the caster must see (the player the press named, each ally the round hit) and the
-/// creature the press named.
+/// creature the press named. A Proxy aimed at each ally also starts on the caster when the
+/// area counted it.
 fn proxy_aim(
   proxy proxy: Proxy,
   caster caster: Caster,
@@ -8184,13 +8248,32 @@ fn proxy_aim(
         creatures: [],
       )
     }
-    spell_plan.OnEachAlly ->
-      ProxyAim(
-        units: cast_gate.hit_players(struck:),
-        players: cast_gate.hit_players(struck:),
-        creatures: [],
-      )
+    spell_plan.OnEachAlly -> {
+      let allies = cast_gate.hit_players(struck:)
+      let own = case
+        cast_gate.caster_counted(struck:)
+        && !started_on_the_caster_too(proxy:, holder: live.spell)
+      {
+        True -> [caster.unit_id]
+        False -> []
+      }
+      // The caster counted as one of the area's units is named as an ally is, so its child's
+      // rows aimed at the primary target land on it.
+      let units = list.append(allies, own)
+      ProxyAim(units:, players: units, creatures: [])
+    }
   }
+}
+
+/// Whether the row of `proxy`, aimed at each ally, is aimed at the caster too, by a Proxy of
+/// its own in `holder`, which starts the caster's child.
+fn started_on_the_caster_too(proxy proxy: Proxy, holder holder: Spell) -> Bool {
+  list.any(
+    spell_plan.payloads(spell: holder, as_kind: spell_plan.as_proxy),
+    fn(other) {
+      other.effect_id == proxy.effect_id && other.target == spell_plan.OnCaster
+    },
+  )
 }
 
 /// The children of a Proxy on the units `targets`, each the named spell as a child cast
@@ -8435,7 +8518,11 @@ fn finish_or_linger(
 ) -> #(State, List(Effect)) {
   let #(ended, kept) =
     cast_tick.ended_and_kept(nodes: live.nodes, ticking: live.ticking, now_ms:)
-  case kept, cast_state.is_standing(cast:, cast_id:) {
+  // A field lingers until its aura ends, also with no node left.
+  let stays =
+    cast_state.is_standing(cast:, cast_id:)
+    || dict.has_key(cast.fields, cast_id)
+  case kept, stays {
     [], False -> finish(cast:, cast_id:, live:, now_ms:)
     [], True | [_, ..], _ -> {
       let #(cast, closed) = finish_steps(cast:, cast_id:, live:, now_ms:)
@@ -8480,6 +8567,258 @@ fn finish_or_linger(
   }
 }
 
+/// A field's look is due: it asks who is inside, or ends the cast when its aura is over.
+fn field_look_due(
+  cast cast: State,
+  cast_id cast_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.fields, cast_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(field) if now_ms >= field.ends_ms -> field_over(cast:, cast_id:, now_ms:)
+    Ok(field) -> #(cast, [
+      FindFieldUnits(asked: FieldAsked(
+        cast_id:,
+        spell4_id: field.live.spell.spell4_id,
+        phase: field.phase,
+        primary_target: field.live.primary_target,
+        started_at: field.live.started_at,
+      )),
+    ])
+  }
+}
+
+/// The aura of the field's cast is over, so the cast ends, live or lingering.
+fn field_over(
+  cast cast: State,
+  cast_id cast_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.casts, cast_id), dict.get(cast.lingering, cast_id) {
+    Ok(live), _ -> live_ended(cast:, cast_id:, live:, now_ms:)
+    Error(Nil), Ok(lingering) -> lingering_ended(cast:, cast_id:, lingering:)
+    Error(Nil), Error(Nil) -> cast_field.over(cast:, cast_id:)
+  }
+}
+
+/// The units inside the area of the field `asked` names, in the area's order, and the places
+/// it holds. A unit that holds the field and is inside keeps its place, one that is not found
+/// loses its change, and each free place goes to the next unit inside.
+pub fn field_looked(
+  cast cast: State,
+  caster caster: Caster,
+  asked asked: FieldAsked,
+  inside inside: List(Int),
+  places places: Int,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let cast_id = asked.cast_id
+  let now_ms = now.monotonic_ms
+  case dict.get(cast.fields, cast_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(field) -> {
+      let holders = cast_field.holders(cast:, cast_id:, field:)
+      let #(stay, gone) = list.partition(holders, list.contains(inside, _))
+      let newcomers =
+        list.filter(inside, fn(unit_id) {
+          !list.contains(holders, unit_id)
+          && !cast_field.outranked(
+            cast:,
+            cast_id:,
+            spell: field.live.spell,
+            started_ms: field.live.started_ms,
+            unit_id:,
+          )
+        })
+        |> list.take(int.max(places - list.length(stay), 0))
+      let #(cast, left) =
+        list.fold(gone, #(cast, []), fn(so_far, unit_id) {
+          let #(cast, effects) = so_far
+          let #(cast, more) =
+            cast_field.left(cast:, cast_id:, unit_id:, now_ms:)
+          #(cast, list.append(effects, more))
+        })
+      let #(cast, given) =
+        field_given(cast:, caster:, cast_id:, newcomers:, now_ms:)
+      case dict.get(cast.fields, cast_id) {
+        Error(Nil) -> #(cast, list.append(left, given))
+        Ok(field) -> {
+          let #(cast, looks) =
+            cast_field.opened(cast:, cast_id:, field:, now_ms:)
+          #(cast, list.flatten([left, given, looks]))
+        }
+      }
+    }
+  }
+}
+
+/// The followed rows of the field start on the units that newly hold it, with a 0x7f4 of the
+/// same go that names them. Nothing else of the go happens again: no cost, cooldown, gain or
+/// child.
+fn field_given(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  newcomers newcomers: List(Int),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.fields, cast_id), newcomers {
+    Error(Nil), _ | _, [] -> #(cast, [])
+    Ok(field), [_, ..] -> {
+      let live = field.live
+      let spell = live.spell
+      let followed = spell_plan.followed_rows(spell:)
+      let struck =
+        list.map(newcomers, fn(unit_id) {
+          Hit(
+            unit_id:,
+            unit: case unit_id == caster.unit_id {
+              True -> HitCaster(heals: [])
+              False -> HitOtherPlayer(heals: [])
+            },
+            descriptions: [],
+            controls: [],
+            armor_removed: 0,
+            ticking: [],
+          )
+        })
+      let subject = cast_tick.subject_of(cast:, caster:)
+      let #(Applied(passed:), _, _) =
+        cast_control.lasting_applied(
+          spell:,
+          phase: field.phase,
+          spent: live.spent,
+          subject:,
+          told: fn(_) { False },
+          rolls: [],
+        )
+      let aimed =
+        aimed_with_nodes_left_out(
+          applied: Applied(
+            passed: list.filter(passed, fn(planned) {
+              list.contains(followed, planned.effect_id)
+            }),
+          ),
+          caster:,
+          live:,
+          struck:,
+          gates_passed: dict.new(),
+          phase: field.phase,
+          restricting: [],
+          target_verdict: cast_tick.target_verdict_on(
+            cast:,
+            caster:,
+            subject:,
+            poses: dict.new(),
+            indexes: dict.new(),
+            units: dict.new(),
+          ),
+          rolls: [],
+          heal_rolls: [],
+          node_left_out: dict.new(),
+          now_ms:,
+        )
+      let aimed =
+        Aimed(
+          ..aimed,
+          units: list.filter(aimed.units, fn(entry) {
+            list.contains(newcomers, entry.0)
+          }),
+          reached: list.filter(aimed.reached, fn(entry) {
+            list.contains(newcomers, entry.unit_id)
+          }),
+        )
+      let told = case aimed.units {
+        [] -> []
+        [_, ..] -> {
+          let went =
+            cast_frame.go_message(
+              cast_id:,
+              phase: field.phase,
+              place: place_of(placed: live.placed, caster:),
+              struck: struck_listed(
+                struck:,
+                listed: aimed.units,
+                node_left_out: dict.new(),
+              ),
+              listed: aimed.units,
+            )
+          [
+            Send(frame: cast_frame.went_frame(go: went)),
+            Broadcast(news: unit_news.CastWent(go: went)),
+          ]
+        }
+      }
+      let #(cast, given) =
+        cast_proc.nodes_given(
+          cast:,
+          cast_id:,
+          aimed:,
+          struck:,
+          left_out: [],
+          now_ms:,
+        )
+      let #(cast, never_held) =
+        cast_proc.procs_held(cast:, cast_id:, caster:, aimed:)
+      let #(cast, modifying) =
+        cast_control.modifiers_armed(
+          cast:,
+          cast_id:,
+          caster:,
+          passed_in: cast_state.passed_in_of(live:),
+          aimed:,
+          struck:,
+          spell:,
+          started_ms: live.started_ms,
+          now_ms:,
+        )
+      let cast = case list.contains(newcomers, caster.unit_id) {
+        False -> cast
+        True ->
+          State(
+            ..cast,
+            fields: dict.insert(
+              cast.fields,
+              cast_id,
+              Field(..field, holds_caster: True),
+            ),
+          )
+      }
+      let #(cast, armed) = cast_tick.rearmed(cast:, cast_id:, now_ms:)
+      #(cast, list.flatten([told, given, never_held, modifying, armed]))
+    }
+  }
+}
+
+/// The player `unit_id` died: each field that holds something on it takes its whole node, so
+/// a later look gives the change again to the unit that is alive and inside.
+pub fn ally_died(
+  cast cast: State,
+  unit_id unit_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let removals =
+    dict.to_list(cast.fields)
+    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+    |> list.filter_map(fn(entry) {
+      let #(cast_id, field) = entry
+      let holds =
+        unit_id != cast_state.caster_of(cast_id)
+        && {
+          list.contains(cast_field.holders(cast:, cast_id:, field:), unit_id)
+          || result.map(cast_state.holder_of(cast:, cast_id:), fn(holder) {
+            dict.has_key(holder.nodes, unit_id)
+          })
+          == Ok(True)
+        }
+      case holds {
+        True -> Ok(lasting.NodeOff(cast_id:, unit_id:))
+        False -> Error(Nil)
+      }
+    })
+  cast_proc.apply_removals(cast:, removals:, now_ms:)
+}
+
 /// What a lasting cast does not hold.
 pub fn gaps() -> List(gap.Entry) {
   [
@@ -8494,6 +8833,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Casting",
       missing: "A Proxy with no tickTime aimed at each struck unit or ally starts its child only where its go struck one, so a go that strikes nobody starts none: Mortar Strike (Spell4 41543, child 41457) does not burst at its maximum range with nobody struck.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A field's Proxy with no tickTime starts its child at the go alone, also when its row lasts until removed, so a unit that walks in later gets nothing of it: Defense Grid tier 9 (row 137988 of Spell4 57685) and Recursive Matrix tiers 5 to 9 (Spell4 55099 to 55103), whose children have durations of their own.",
     ),
     gap.Entry(
       area: "Casting",

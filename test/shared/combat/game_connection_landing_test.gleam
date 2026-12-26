@@ -215,6 +215,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
                 vital: effect_kind.Health,
                 amount: 40,
                 critical: False,
+                delay_ms: 0,
               ),
             ],
           ),
