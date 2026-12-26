@@ -248,10 +248,13 @@ pub fn take(
 
 /// Whether an account can still take one `grant` of the row: it holds `generic_unlocks`, has
 /// `counts` of each entitlement (given plus stored), and the entries `waiting` in its
-/// inventory count as taken already, as the client counts what the account has
-/// (`0x1404e34b0`). Refused are: an unlock it holds whole or that an entry of the same row
-/// waits for, an entry of a multi-claim row while one waits, an entitlement past its maxCount
-/// and Fortune Coins under entitlement 49.
+/// inventory count as taken already. Refused are: an unlock it holds whole or that an entry of
+/// the same row waits for, an entry of a multi-claim row while one waits, an entitlement past
+/// its maxCount and Fortune Coins under entitlement 49 (`0x1404e34b0`).
+///
+/// The store window counts a waiting entry for a multi-claim row only (`0x1404ed920`). Counting
+/// one for an unlock and an entitlement too is the server's choice, so that nobody pays for a
+/// thing they could not take: the window leaves its button on there, and the purchase is refused.
 pub fn allowed(
   tables tables: table_store.Tables,
   row row: AccountItem,

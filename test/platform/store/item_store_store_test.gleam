@@ -21,7 +21,7 @@ import tools/owned_test
 
 const omnibits = 6
 
-const protobucks = 14
+const other_currency = 14
 
 const filetime_of_1970 = 116_444_736_000_000_000
 
@@ -117,7 +117,7 @@ pub fn a_purchase_pays_delivers_and_records_together_test() -> Nil {
   account_race_support.insert_total(
     store:,
     account: number,
-    kind: protobucks,
+    kind: other_currency,
     amount: 5,
   )
   let before = database_seconds(store:)
@@ -132,12 +132,15 @@ pub fn a_purchase_pays_delivers_and_records_together_test() -> Nil {
     )
     as "the offer was bought"
   assert account_currencies
-    == [HeldAccountCurrency(omnibits, 70), HeldAccountCurrency(protobucks, 5)]
+    == [
+      HeldAccountCurrency(omnibits, 70),
+      HeldAccountCurrency(other_currency, 5),
+    ]
   assert entries == account_store_support.account_items_of(store:, account:)
     as "each new entry's id is answered with its AccountItem id"
   assert list.map(entries, fn(one) { one.account_item_id }) == [180, 180, 28]
   assert account_race_support.totals_of(store:, account:)
-    == [#(omnibits, 70), #(protobucks, 5)]
+    == [#(omnibits, 70), #(other_currency, 5)]
   let assert [
     HeldPurchase(
       offer_name: "Made-up offer",

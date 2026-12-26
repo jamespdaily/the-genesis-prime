@@ -18,8 +18,10 @@
 ////   InvalidPrice, 4 GenericFail, 19 CannotUseOffer, 20 MissingEntitlement. 0x989 marks the
 ////   client's catalog old, so it asks for the new one (`opcode.0x989`).
 //// - An offer is bought when each `entitlementIdPurchase` in it is held (`0x140450160`) and
-////   one thing in it can still be taken (`Storefront.already_owned`, `0x1404e34b0`). The most
-////   entries, 1,000, and the history's 100 rows are the server's own.
+////   one thing in it can still be taken (`Storefront.already_owned`, `0x1404e34b0`). An entry
+////   that waits counts as taken: for a row claimable more than once as in the client
+////   (`0x1404ed920`), for an unlock and an entitlement by the server's own choice. The most
+////   entries, 1,000, and the history's 100 rows are the server's own too.
 //// - The window waits for the result and a currency change (`Storefront.purchase_wait`); a new
 ////   entry is 0x975 and a currency's total 0x966, which also tells an unchanged total, as
 ////   0x967 does nothing when the client holds it already (`opcode.0x966`, `opcode.0x975`).
