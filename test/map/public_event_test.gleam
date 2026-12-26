@@ -14,6 +14,7 @@ import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
 import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
+import genesis_prime/data/world/event_medal.{NoMedal, Reward, Unranked}
 import genesis_prime/data/world/public_event.{type Event}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -23,6 +24,7 @@ import genesis_prime/map/public_event.{
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, End, Ended as EventEnded, ObjectiveChanged,
+  Participant, Standing,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/int
@@ -282,7 +284,17 @@ pub fn the_last_kill_ends_the_event_once_test() -> Nil {
         #(PublicEventObjectiveId(1665), Succeeded),
         #(PublicEventObjectiveId(1666), Active),
       ],
-      standing: None,
+      // Nobody struck: event 401 has no reward type, so no medal either.
+      standing: Some(
+        Standing(
+          reward: Reward(Unranked, NoMedal),
+          own_points: 0,
+          participants: [
+            Participant(who: news_of.who(1), team_id: 1, points: 0),
+            Participant(who: news_of.who(2), team_id: 1, points: 0),
+          ],
+        ),
+      ),
     )),
   ]
   assert told(news, 1) == ended

@@ -3,6 +3,8 @@
 //// (`opcode.0xd6`, their numbers `0x140687d40`) and nothing of how either is chosen: each
 //// event's type is its retail record's (migration 0125), and every limit is a marked guess.
 
+import gleam/bool
+
 /// How an event is rewarded: the client's `PublicEventRewardType` (`0x140687d40`), whose
 /// Nightmare and Script no open-world event has.
 pub type Kind {
@@ -41,14 +43,76 @@ pub type Showing {
   )
 }
 
+/// How long an event with no time limit is measured against (a guess).
+const unlimited_ms = 600_000
+
+/// The points one kill makes, whoever's unit it was (a guess): a player with this many has
+/// struck at least once.
+pub const points_a_kill = 10
+
+/// The shares of the limit, in hundredths, within which a speed event earns each medal
+/// (guesses).
+const gold_within = 30
+
+const silver_within = 50
+
+const bronze_within = 80
+
 /// The number the client knows the reward type by (`0x140687d40`).
 pub fn kind_number(kind: Kind) -> Int {
-  let _ = kind
-  0
+  case kind {
+    Unranked -> 0
+    Individual -> 1
+    Speed -> 2
+    Completion -> 3
+  }
+}
+
+/// The number the client knows the medal by (`0x140687d40`).
+pub fn tier_number(tier: Tier) -> Int {
+  case tier {
+    NoMedal -> 0
+    Bronze -> 1
+    Silver -> 2
+    Gold -> 3
+  }
 }
 
 /// The medal the showing earns in an event rewarded as `kind`.
 pub fn tier(kind kind: Kind, showing showing: Showing) -> Tier {
-  let _ = #(kind, showing)
+  case kind {
+    Unranked -> NoMedal
+    Speed -> speed_tier(showing)
+    Individual -> individual_tier(showing)
+    // Gold for a run with every goal done, else bronze (a guess).
+    Completion ->
+      case showing.all_succeeded {
+        True -> Gold
+        False -> Bronze
+      }
+  }
+}
+
+fn speed_tier(showing: Showing) -> Tier {
+  let limit_ms = case showing.limit_ms {
+    0 -> unlimited_ms
+    limit_ms -> limit_ms
+  }
+  let within = fn(hundredths) {
+    showing.elapsed_ms * 100 <= limit_ms * hundredths
+  }
+  use <- bool.guard(when: within(gold_within), return: Gold)
+  use <- bool.guard(when: within(silver_within), return: Silver)
+  use <- bool.guard(when: within(bronze_within), return: Bronze)
   NoMedal
+}
+
+/// Gold for an even share of the run's points or more, silver for half of one, bronze for
+/// one kill (guesses).
+fn individual_tier(showing: Showing) -> Tier {
+  let shares = showing.points * showing.players
+  use <- bool.guard(when: showing.points < points_a_kill, return: NoMedal)
+  use <- bool.guard(when: shares >= showing.total_points, return: Gold)
+  use <- bool.guard(when: shares * 2 >= showing.total_points, return: Silver)
+  Bronze
 }

@@ -555,8 +555,7 @@ pub fn a_player_ends_an_event_by_kills_and_is_told_it_anew_after_a_map_crash_tes
   login_support.stop(started)
 }
 
-// Whole server: a new order across a creature's process, the map, each player's unit and its
-// character, which the store saves: the end names who is paid, and the one who left is not
+// Whole server: one death goes from a creature's process through the map and each player's unit to its character and the store
 pub fn a_won_event_pays_each_player_once_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [

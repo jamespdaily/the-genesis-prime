@@ -1424,8 +1424,8 @@ fn told_by(
     Relay(unit_id:, life:, to:, payload:) ->
       relayed(state:, unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
-    map_message.Slain(unit_id:, life:) ->
-      killed(state:, unit_id:, life:, now_ms:)
+    map_message.Slain(unit_id:, life:, by:) ->
+      killed(state:, unit_id:, life:, by:, now_ms:)
     map_message.KillShared(life:, credit:, hits:, fights:) ->
       kill_shared(state:, life:, credit:, hits:, fights:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
@@ -2886,11 +2886,13 @@ fn expired(
 
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
 /// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
-/// step. A `Slain` of another life changes nothing.
+/// step. The events score the blow of the player `by` before the death moves a run, so the
+/// kill that ends one counts. A `Slain` of another life changes nothing.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
+  by by: Option(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case running(state:, unit_id:, life:) {
@@ -2898,15 +2900,52 @@ fn killed(
       let state =
         State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
       let #(state, told) = dead_told(state:, now_ms:)
+      let #(state, scored) = struck_told(state:, spawn:, by:, now_ms:)
       let #(state, slain) = case dict.get(state.event_keys, spawn) {
         Ok(key) ->
           events_step(state:, input: public_event.UnitSlain(key:), now_ms:)
         Error(Nil) -> #(state, [])
       }
       let state = stored_noted(state:, spawn:, down: True)
-      #(state, Effects(list.append(told, slain)))
+      #(state, Effects(list.flatten([told, scored, slain])))
     }
     Error(Nil) -> #(state, Effects([]))
+  }
+}
+
+/// Tell the map's events whose blow killed the creature of the spawn, when a player's did
+/// and some event can run.
+fn struck_told(
+  state state: State,
+  spawn spawn: SpawnId,
+  by by: Option(UnitAddress),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  use <- bool.guard(
+    when: public_event.is_empty(state.events),
+    return: #(state, []),
+  )
+  case by {
+    None -> #(state, [])
+    Some(by) -> {
+      let unit =
+        dict.get(state.run_spawns, spawn)
+        |> result.lazy_or(fn() { dict.get(state.settings.spawns.by_id, spawn) })
+        |> result.map(fn(spawn) {
+          target_unit(
+            settings: state.settings,
+            creature_id: spawn.creature_id,
+            faction_id: Faction2Id(spawn.faction_id),
+          )
+        })
+        |> option.from_result
+      let key = dict.get(state.event_keys, spawn) |> option.from_result
+      events_step(
+        state:,
+        input: public_event.Struck(by:, unit:, key:),
+        now_ms:,
+      )
+    }
   }
 }
 

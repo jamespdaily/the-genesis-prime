@@ -15,6 +15,7 @@ import genesis_prime/data/world/event_medal.{
 }
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
+import gleam/int
 import gleam/list
 import gleam/string
 import support/character_rule_driver_support as driver
@@ -42,7 +43,7 @@ pub fn an_events_pay_is_a_quests_pay_test() -> Nil {
     #(50, Speed, Silver, 0, 28_517),
     #(50, Speed, Gold, 0, 47_528),
   ]
-  use row <- list.each(rows)
+  use _, row, number <- list.index_fold(rows, Nil)
   let #(level, kind, tier, experience, copper) = row
   let #(player, rules) = pay.a_player(level:)
   let before = player.character
@@ -57,7 +58,7 @@ pub fn an_events_pay_is_a_quests_pay_test() -> Nil {
     ..,
   ) = request
     as "the pay is saved as a turn-in's rewards are"
-  let what = string.inspect(row)
+  let what = "row " <> int.to_string(number)
   assert saved - before.experience == experience as what
   assert credits_held == currency.credits(currencies: before.currencies) as what
   assert credits_after - credits_held == copper as what

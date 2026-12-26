@@ -64,7 +64,7 @@
 ////                                    then the hit rule on its health (genesis_prime/unit/creature/creature_life)
 ////                                    alive: Relay(c0, Struck(Landed | Deflected))   Broadcast(Shield(s'), Health(h', dead))
 ////                                    landed: the fight takes StruckBy (genesis_prime/unit/creature/creature_fight)
-////                                    killed: Send(map, Slain(unit, life)) first; Broadcast(Died);
+////                                    killed: Send(map, Slain(unit, life, by)) first; Broadcast(Died);
 ////                                            StartServiceTimer(corpse, respawn_ms); the fight takes Killed
 ////                                            the striker joins the hits and Send(map, KillShared(life, credit, hits, fights)),
 ////                                            once, after the answer (genesis_prime/map/map picks who is owed)
@@ -633,9 +633,9 @@ pub type Outgoing {
   /// until its corpse timer and stops now; the map starts the creature's next life
   /// under the same unit id when it ends (`map_message.Expired`).
   Expired(unit_id: Int, life: Int)
-  /// To the creature's map: a blow killed the creature of `unit_id` and `life`
-  /// (`map_message.Slain`).
-  Slain(unit_id: Int, life: Int)
+  /// To the creature's map: a blow killed the creature of `unit_id` and `life`, `by` the
+  /// player whose blow it was (`map_message.Slain`).
+  Slain(unit_id: Int, life: Int, by: Option(UnitAddress))
   /// To the creature's map: the creature of life `life` was killed, with who hit it, in the
   /// order of each one's first blow, whether it fights, and the credit each player is told
   /// (`map_message.KillShared`).
@@ -1882,7 +1882,14 @@ fn hit_by(
       [
         to_the_map(
           state:,
-          message: Slain(unit_id: creature.unit_id, life: creature.life),
+          message: Slain(
+            unit_id: creature.unit_id,
+            life: creature.life,
+            by: case tell.striker, tell.from {
+              PlayerStriker(..), step.Unit(by) -> Some(by)
+              PlayerStriker(..), _ | CreatureStriker(..), _ -> None
+            },
+          ),
         ),
       ]
     }
@@ -3025,7 +3032,7 @@ pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
     Relay(unit_id:, life:, to:, payload:) ->
       map_message.Relay(unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> map_message.Expired(unit_id:, life:)
-    Slain(unit_id:, life:) -> map_message.Slain(unit_id:, life:)
+    Slain(unit_id:, life:, by:) -> map_message.Slain(unit_id:, life:, by:)
     KillShared(life:, credit:, hits:, fights:) ->
       map_message.KillShared(life:, credit:, hits:, fights:)
   }

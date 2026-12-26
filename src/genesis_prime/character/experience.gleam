@@ -91,6 +91,10 @@ const kill_kind = 2
 /// The source kind a quest's 0x1ac carries, Quest (`CombatFloater.CodeEnumExpReason`).
 pub const quest_kind = 3
 
+/// The source kind a won public event's 0x1ac carries, PublicEvent
+/// (`CombatFloater.CodeEnumExpReason`).
+pub const event_kind = 17
+
 /// The source kind a development command's 0x1ac carries, Cheat
 /// (`CombatFloater.CodeEnumExpReason`, `opcode.0x1ac.kind.1`).
 const cheat_kind = 1

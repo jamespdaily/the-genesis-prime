@@ -7,6 +7,7 @@ import genesis_prime/platform/address/generation
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/creature/creature
+import gleam/option.{None}
 import gleam/list
 import map/map_support
 import tools/owned_test
@@ -53,8 +54,8 @@ pub fn a_creature_builds_tell_for_its_five_tells_test() -> Nil {
     ),
     #(
       "Slain",
-      creature.Slain(unit_id: 3, life: 2),
-      map_message.Slain(unit_id: 3, life: 2),
+      creature.Slain(unit_id: 3, life: 2, by: None),
+      map_message.Slain(unit_id: 3, life: 2, by: None),
     ),
   ]
   list.each(rows, fn(row) {

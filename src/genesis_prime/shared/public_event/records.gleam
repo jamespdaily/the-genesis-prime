@@ -30,6 +30,7 @@ pub type RunRow {
     first_after_ms: Option(Int),
     every_ms: Option(Int),
     rest_ms: Int,
+    reward_type: Int,
   )
 }
 
@@ -90,7 +91,7 @@ pub fn select(
           )
         }),
         units: list.map(of(units), unit),
-        reward: event_medal.Unranked,
+        reward: reward(run.reward_type),
       )
     })
   case public_event.refusals(tables:, records:) {
@@ -119,6 +120,17 @@ fn start(tables: table_store.Tables, run: RunRow) -> Start {
       ..,
     ) -> Clock(Circle(x:, z:, radius:), first_after_ms:, every_ms:)
     RunRow(..) -> panic as "a public_event_run row breaks its table's checks"
+  }
+}
+
+/// The reward type of the client's number (`0x140687d40`).
+fn reward(number: Int) -> event_medal.Kind {
+  case number {
+    0 -> event_medal.Unranked
+    1 -> event_medal.Individual
+    2 -> event_medal.Speed
+    3 -> event_medal.Completion
+    _ -> panic as "a public_event_run row breaks its table's checks"
   }
 }
 

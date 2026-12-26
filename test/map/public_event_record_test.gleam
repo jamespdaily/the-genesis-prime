@@ -269,6 +269,7 @@ fn hideout() -> Record {
           first_after_ms: None,
           every_ms: None,
           rest_ms: 300_000,
+          reward_type: 2,
         ),
       ],
       goals: [GoalRow(569, 2599, step: 1, needed: True, may_fail: False)],

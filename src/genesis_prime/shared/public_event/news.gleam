@@ -77,7 +77,8 @@ pub type End {
   )
 }
 
-/// Who a player is, as an entry of 0x0D6's participants names it.
+/// Who a player is, as an entry of 0x0D6's participants names it. The client names the row
+/// by the realm and character id (`0x1405f1540`).
 pub type Who {
   Who(
     unit_id: Int,
@@ -89,6 +90,8 @@ pub type Who {
 }
 
 /// A player that was in an event when it ended, with its team and the points its kills made.
+/// The client leaves out an entry whose team has no PublicEventTeam row (`0x1405f0f90`), so
+/// the team is the one the player joined with.
 pub type Participant {
   Participant(who: Who, team_id: Int, points: Int)
 }

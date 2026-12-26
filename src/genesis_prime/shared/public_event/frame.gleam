@@ -10,30 +10,41 @@ import genesis_prime/data/message/public_event_objective.{PublicEventObjective}
 import genesis_prime/data/message/public_event_objective_outcome.{
   PublicEventObjectiveOutcome,
 }
+import genesis_prime/data/message/public_event_participant_stats.{
+  type PublicEventParticipantStats, PublicEventParticipantStats,
+}
 import genesis_prime/data/message/public_event_objective_update.{
   type PublicEventObjectiveUpdate, PublicEventObjectiveUpdate,
 }
-import genesis_prime/data/message/public_event_stats.{PublicEventStats}
+import genesis_prime/data/message/public_event_stats.{
+  type PublicEventStats, PublicEventStats,
+}
 import genesis_prime/data/message/public_event_unit_mark.{PublicEventUnitMark}
 import genesis_prime/data/message/public_event_unit_mark_kind
 import genesis_prime/data/message/unit_public_events.{UnitPublicEvents}
 import genesis_prime/data/table/id.{type WorldLocation2Id}
 import genesis_prime/data/world/dungeon_event
+import genesis_prime/data/world/event_medal
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
+import genesis_prime/shared/public_event/news.{
+  type News, type ObjectiveNews, type Participant, Standing,
+}
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None, Some}
 
 /// The PublicEventObjective's resource pool 3: the objective shows none.
 const no_resource_pool = 3
 
-/// 0x0D6's end reasons for an event that succeeded and one that failed: guesses from 0x113's
-/// leave reasons, where 1 is a complete success and 2 a failure, since the client's names for
-/// this field are not proved (`opcode.0xd6`).
+/// 0x0D6's end reasons for an event that succeeded and one that failed, the numbers of
+/// 0x113's leave reasons (`lua.PublicEventTracker.OnPublicEventEnd`).
 const succeeded = 1
 
 const failed = 2
+
+/// The stat id of a participant's contribution, the bit of the mask that says it is held
+/// (`0x14007b930`). The results window shows 0 for each stat left out.
+const contributions = 6
 
 /// The frame that tells `news`.
 pub fn of(news: News) -> Frame {
@@ -78,6 +89,19 @@ pub fn of(news: News) -> Frame {
       )
     news.Ended(end:) -> {
       let medals = dungeon_event.medals(end.event_id)
+      // The results window needs a participant (`lua.PublicEventStats.InitializeZombie`),
+      // which a dungeon's end has none of.
+      let #(own_stats, participants, reward_tier, reward_type) = case
+        end.standing
+      {
+        None -> #(PublicEventStats(mask: 0, values: []), [], 0, 0)
+        Some(Standing(reward:, own_points:, participants:)) -> #(
+          contributed(own_points),
+          list.map(participants, participant),
+          event_medal.tier_number(reward.tier),
+          event_medal.kind_number(reward.kind),
+        )
+      }
       Frame(
         message_id: public_event_end.message_id,
         body: bit_stream.must(
@@ -88,17 +112,17 @@ pub fn of(news: News) -> Frame {
               False -> failed
             },
             elapsed_ms: end.elapsed_ms,
-            own_stats: PublicEventStats(mask: 0, values: []),
+            own_stats:,
             teams: [],
-            participants: [],
+            participants:,
             objectives: list.map(end.objectives, fn(outcome) {
               PublicEventObjectiveOutcome(
                 objective_id: { outcome.0 }.value,
                 status: outcome.1,
               )
             }),
-            reward_tier: 0,
-            reward_type: 0,
+            reward_tier:,
+            reward_type:,
             bronze_threshold: medals.bronze,
             silver_threshold: medals.silver,
             gold_threshold: medals.gold,
@@ -127,6 +151,25 @@ pub fn of(news: News) -> Frame {
         ),
       )
   }
+}
+
+/// The stats block that holds a contribution and no other stat.
+fn contributed(points: Int) -> PublicEventStats {
+  PublicEventStats(mask: int.bitwise_shift_left(1, contributions), values: [
+    points,
+  ])
+}
+
+fn participant(taken: Participant) -> PublicEventParticipantStats {
+  PublicEventParticipantStats(
+    team_id: taken.team_id,
+    unit_id: taken.who.unit_id,
+    realm_id: taken.who.realm_id,
+    character_id: taken.who.character_id,
+    class_id: taken.who.class_id,
+    path_id: taken.who.path_id,
+    stats: contributed(taken.points),
+  )
 }
 
 /// The client shows `ratio` as the percentage done, so it is the count over the count needed.

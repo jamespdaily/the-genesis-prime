@@ -1242,7 +1242,7 @@ pub fn slain(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Tells(map_message.Slain(unit_id:, life:))),
+      Told(message: map_message.Tells(map_message.Slain(unit_id:, life:, by: None))),
     ),
   )
 }

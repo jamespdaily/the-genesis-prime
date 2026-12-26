@@ -5410,7 +5410,7 @@ pub fn a_dead_creature_keeps_its_ledger_for_the_gate_test() -> Nil {
 fn slain(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
   list.filter_map(creature_news_support.to_the_map(taken), fn(sent) {
     case sent {
-      creature.Slain(unit_id:, life:) -> Ok(#(unit_id, life))
+      creature.Slain(unit_id:, life:, ..) -> Ok(#(unit_id, life))
       creature.Snapshot(..)
       | creature.Broadcast(..)
       | creature.Relay(..)

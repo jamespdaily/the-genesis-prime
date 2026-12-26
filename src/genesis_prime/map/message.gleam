@@ -221,8 +221,9 @@ pub type Told {
   /// the creature's end is seen. A dungeon copy keeps the spawn killed
   /// (genesis_prime/map/dungeon_copy), the public event that uses the unit is told it
   /// was slain (genesis_prime/map/public_event), and a stored creature an event's record
-  /// names is noted as down.
-  Slain(unit_id: Int, life: Int)
+  /// names is noted as down. `by` is the player whose blow it was, `None` for no player's,
+  /// which the events score.
+  Slain(unit_id: Int, life: Int, by: Option(UnitAddress))
   /// A tell of the player of the unit `from` to the creature `unit_id` of life `life`: a
   /// strike, a move, an answer or an effect of its casts (`map_message.Inbound`). A tell,
   /// from a connection. The map admits it by the creature's state, the payload's kind and

@@ -853,6 +853,7 @@ pub type LoadPublicEventRunsRow {
     first_after_ms: Option(Int),
     every_ms: Option(Int),
     rest_ms: Int,
+    reward_type: Int,
   )
 }
 
@@ -874,6 +875,7 @@ pub fn load_public_event_runs(
     use first_after_ms <- decode.field(6, decode.optional(decode.int))
     use every_ms <- decode.field(7, decode.optional(decode.int))
     use rest_ms <- decode.field(8, decode.int)
+    use reward_type <- decode.field(9, decode.int)
     decode.success(LoadPublicEventRunsRow(
       public_event_id:,
       start_kind:,
@@ -884,13 +886,14 @@ pub fn load_public_event_runs(
       first_after_ms:,
       every_ms:,
       rest_ms:,
+      reward_type:,
     ))
   }
 
   "-- How each open-world public event starts and rests, in event order.
 select
   public_event_id, start_kind, world_zone_id, x, z, radius, first_after_ms,
-  every_ms, rest_ms
+  every_ms, rest_ms, reward_type
 from content.public_event_run
 order by public_event_id;
 "
