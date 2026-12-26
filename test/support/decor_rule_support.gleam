@@ -2,6 +2,7 @@
 //// on its own plot with money and no decor, the decor it may hold, and the entries of 0x050B it
 //// sends (`opcode.0x50b`, `opcode.0x4de.decor_entry`).
 
+import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{type Outcome}
@@ -14,21 +15,28 @@ import genesis_prime/character/residence/decor.{
   type At, type Judged, At, Judged, Refusal,
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/housing_decor_prop_report.{
+  type HousingDecorPropReport,
+}
 import genesis_prime/data/message/housing_plug_update.{
   type HousingPlugUpdate, HousingPlugUpdate,
 }
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldResidence, type PlacedType, type Placement,
   DecorPosition, DecorRotation, HeldAccountCurrency, HeldAchievement,
   HeldCurrency, HeldDecor, HeldResidence, HousedResidence, Placement,
 }
 import genesis_prime/shared/unit/unit_facts
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import shared/spell/ability_book_support
 import support/character_rule_driver_support as driver
 import support/decor_entry_support
@@ -202,6 +210,42 @@ pub fn intends(
       facts: unit_facts.Facts(..facts_support.none(), place:),
     ),
   ])
+}
+
+/// The client's 0x04E6, read by the unit of a player on its plot.
+pub fn reports(
+  state state: State,
+  rules rules: Rules,
+  report report: HousingDecorPropReport,
+) -> #(State, List(Out)) {
+  asks(
+    state:,
+    rules:,
+    asked: housing_decor_asked.HousingDecorPropReport(report),
+    place: world_entry_support.skyplot_place(),
+  )
+}
+
+/// The messages the outs tell the map, in order.
+pub fn told(outs: List(Out)) -> List(map_message.CharacterTold) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(unit_message.TellMap(told:, ..)) -> Ok(told)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The store's answer to a saved change of decor or plugs.
+pub fn saved() -> Outcome {
+  character_ask.Answered(store.ForDecor(store.DecorSaved(added: [])))
+}
+
+/// The number as a 32-bit float holds it, which is what the client sends.
+pub fn single(value: Float) -> Float {
+  let assert Ok(held) =
+    float32.bits(float32.to_bits(value)) |> result.try(float32.value)
+  held
 }
 
 /// The store's answer, and the unit's applying of every copy it brings.

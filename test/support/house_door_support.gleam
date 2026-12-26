@@ -11,8 +11,8 @@ import genesis_prime/data/message/housing_decor_prop_report.{
 }
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/float
-import gleam/result
 import support/decor_entry_support
+import support/decor_rule_support
 
 /// A place of a door, and the quaternion its WorldLocation2 row faces.
 pub type Door {
@@ -75,13 +75,6 @@ pub fn top_bit_id(residence_id residence_id: Int) -> Int {
   0x8000000000000000 + residence_id
 }
 
-/// The number as a 32-bit float holds it, which is what the client sends.
-pub fn single(value: Float) -> Float {
-  let assert Ok(held) =
-    float32.bits(float32.to_bits(value)) |> result.try(float32.value)
-  held
-}
-
 /// The 0x04E6 of a door of the house at `door`, turned as the unit faces it (no turn), with the
 /// door decor `info` in `state`.
 pub fn report(
@@ -126,7 +119,11 @@ pub fn removal(
 /// facing as the report turns it.
 pub fn unit_place(plot plot: Place, door door: Door) -> Place {
   plot
-  |> start_place.moved(x: single(door.x), y: single(door.y), z: single(door.z))
+  |> start_place.moved(
+    x: decor_rule_support.single(door.x),
+    y: decor_rule_support.single(door.y),
+    z: decor_rule_support.single(door.z),
+  )
   |> start_place.turned(start_place.facing_of_quaternion(
     x: 0.0,
     y: 0.0,

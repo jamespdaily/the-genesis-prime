@@ -15,13 +15,11 @@
 
 import character/world_entry_support as support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport, HousingDecorPropReport,
 }
@@ -89,19 +87,6 @@ fn living_in(house house: House) -> #(State, Rules) {
   holding(residence: decor_rule_support.housed(house.plug))
 }
 
-fn reports(
-  state state: State,
-  rules rules: Rules,
-  report report: HousingDecorPropReport,
-) -> #(State, List(Out)) {
-  decor_rule_support.asks(
-    state:,
-    rules:,
-    asked: housing_decor_asked.HousingDecorPropReport(report),
-    place: support.skyplot_place(),
-  )
-}
-
 /// A loaded report of the door `decor_id` at `door`, with the house's door decor.
 fn loaded(
   house house: House,
@@ -116,16 +101,6 @@ fn loaded(
     state: 0,
     door:,
   )
-}
-
-/// The messages the outs tell the map, in order.
-fn told(outs: List(Out)) -> List(map_message.CharacterTold) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      ToUnit(unit_message.TellMap(told:, ..)) -> Ok(told)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 /// The ask to stand the unit of the door `decor_id` at `door`, claiming the door's model.
@@ -161,12 +136,22 @@ fn with_both_doors(house house: House) -> #(State, Rules) {
   let plain = house_door_support.plain_id(residence_id:)
   let top = house_door_support.top_bit_id(residence_id:)
   let #(state, first) =
-    reports(state:, rules:, report: loaded(house, plain, house.outside))
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: loaded(house, plain, house.outside),
+    )
   let #(state, second) =
-    reports(state:, rules:, report: loaded(house, top, house.inside))
-  assert told(first) == [stand(state:, decor_id: plain, door: house.outside)]
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: loaded(house, top, house.inside),
+    )
+  assert decor_rule_support.told(first)
+    == [stand(state:, decor_id: plain, door: house.outside)]
     as "the door of the Outside column stands"
-  assert told(second) == [stand(state:, decor_id: top, door: house.inside)]
+  assert decor_rule_support.told(second)
+    == [stand(state:, decor_id: top, door: house.inside)]
     as "the door of the Inside column stands"
   #(state, rules)
 }
@@ -201,8 +186,13 @@ pub fn each_house_door_report_stands_a_door_linked_to_that_door_test() {
     list.fold(doors, state, fn(state, door) {
       let #(decor_id, door) = door
       let #(state, outs) =
-        reports(state:, rules:, report: loaded(house, decor_id, door))
-      assert told(outs) == [stand(state:, decor_id:, door:)] as reason
+        decor_rule_support.reports(
+          state:,
+          rules:,
+          report: loaded(house, decor_id, door),
+        )
+      assert decor_rule_support.told(outs) == [stand(state:, decor_id:, door:)]
+        as reason
       assert driver.all_frames(outs) == [] as reason
       // The map's answer is told the client by nothing: it needs no 0x053A for a door.
       let #(state, answered) =
@@ -284,20 +274,26 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
   |> list.each(fn(row) {
     let #(residence, report, why, reason) = row
     let #(state, rules) = holding(residence:)
-    let #(_, outs) = reports(state:, rules:, report:)
-    assert told(outs) == [] as reason
+    let #(_, outs) = decor_rule_support.reports(state:, rules:, report:)
+    assert decor_rule_support.told(outs) == [] as reason
     assert driver.all_frames(outs) == [] as reason
     assert refused_as(driver.logs(outs:), why:) as reason
   })
   // Decor id 0 is a part of the house: nothing, and no line.
   let #(state, rules) = holding(residence: home)
   let #(_, outs) =
-    reports(state:, rules:, report: HousingDecorPropReport(..good, decor_id: 0))
-  assert told(outs) == [] && driver.logs(outs:) == [] as "decor id 0 loaded"
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: HousingDecorPropReport(..good, decor_id: 0),
+    )
+  assert decor_rule_support.told(outs) == [] && driver.logs(outs:) == []
+    as "decor id 0 loaded"
   // With the door standing, these change nothing and log nothing.
   let #(state, rules) = living_in(house:)
-  let #(state, first) = reports(state:, rules:, report: good)
-  assert told(first) == [stand(state:, decor_id: plain, door: house.outside)]
+  let #(state, first) = decor_rule_support.reports(state:, rules:, report: good)
+  assert decor_rule_support.told(first)
+    == [stand(state:, decor_id: plain, door: house.outside)]
   let removal = fn(decor_id, info) {
     house_door_support.removal(realm:, residence_id:, decor_id:, info:)
   }
@@ -312,8 +308,8 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
   ]
   |> list.fold(state, fn(state, row) {
     let #(report, reason) = row
-    let #(state, outs) = reports(state:, rules:, report:)
-    assert told(outs) == [] as reason
+    let #(state, outs) = decor_rule_support.reports(state:, rules:, report:)
+    assert decor_rule_support.told(outs) == [] as reason
     assert driver.logs(outs:) == [] as reason
     state
   })
@@ -327,8 +323,9 @@ pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
   let good = loaded(house, plain, house.outside)
   let nearby =
     house_door_support.Door(..house.outside, x: house.outside.x +. 1.0)
-  let #(state, first) = reports(state:, rules:, report: good)
-  assert told(first) == [stand(state:, decor_id: plain, door: house.outside)]
+  let #(state, first) = decor_rule_support.reports(state:, rules:, report: good)
+  assert decor_rule_support.told(first)
+    == [stand(state:, decor_id: plain, door: house.outside)]
   [
     #(good, [], "the same place"),
     #(
@@ -355,15 +352,11 @@ pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
   ]
   |> list.fold(state, fn(state, row) {
     let #(report, expected, reason) = row
-    let #(state, outs) = reports(state:, rules:, report:)
-    assert told(outs) == expected as reason
+    let #(state, outs) = decor_rule_support.reports(state:, rules:, report:)
+    assert decor_rule_support.told(outs) == expected as reason
     assert driver.logs(outs:) == [] as reason
     state
   })
-}
-
-fn saved() -> character_ask.Outcome {
-  character_ask.Answered(store.ForDecor(store.DecorSaved(added: [])))
 }
 
 pub fn changing_the_house_takes_both_doors_down_test() {
@@ -401,8 +394,13 @@ pub fn changing_the_house_takes_both_doors_down_test() {
         place: support.skyplot_place(),
       )
     let #(after, outs) =
-      decor_rule_support.answered(state: asking, rules:, outcome: saved())
-    let assert [first, second, map_message.StandPlugs(..)] = told(outs)
+      decor_rule_support.answered(
+        state: asking,
+        rules:,
+        outcome: decor_rule_support.saved(),
+      )
+    let assert [first, second, map_message.StandPlugs(..)] =
+      decor_rule_support.told(outs)
       as { reason <> ": both doors go before the new building" }
     assert [first, second]
       == [
@@ -415,7 +413,7 @@ pub fn changing_the_house_takes_both_doors_down_test() {
       as reason
     // The old house's late removal finds nothing to take.
     let #(_, late) =
-      reports(
+      decor_rule_support.reports(
         state: after,
         rules:,
         report: house_door_support.removal(
@@ -425,7 +423,7 @@ pub fn changing_the_house_takes_both_doors_down_test() {
           info: house.door_decor,
         ),
       )
-    assert told(late) == [] as reason
+    assert decor_rule_support.told(late) == [] as reason
   })
 }
 
