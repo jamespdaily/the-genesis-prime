@@ -386,7 +386,10 @@ fn enter(state state: State, entry entry: Entry, name name: String) -> Stepped {
         State(
           ..state,
           online: dict.insert(state.online, character, presence),
-          owed: list.unique([character, ..state.owed]),
+          owed: case list.contains(state.owed, character) {
+            True -> state.owed
+            False -> [character, ..state.owed]
+          },
         )
       case state.retrying, state.settle_due {
         Some(_), _ | None, Some(_) -> done(state, effects)
