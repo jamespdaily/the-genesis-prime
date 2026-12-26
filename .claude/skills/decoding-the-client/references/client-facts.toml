@@ -4768,6 +4768,47 @@ grade = "fairly sure"
 gap = "The owner branch is read from Ghidra's decompile."
 name = "IsUnitPvpFlagged"
 
+# Shared kills: which creature belongs to its first hitter, and which unit counts a tag as its own
+
+["0x14045bd30"]
+name = "IsFirstHitTagged"
+statement = "Tells whether a creature belongs to the first player who hits it (1) or is open to everyone who fights it (0). It is 1 when Creature2.flags has bit 0x400, or creature2DifficultyId is above GameFormula 957's first whole number (6; also 6 when the row is missing) and below 25, or CreationTypeEnum is 5. A row with difficulty 0 counts as 25, so it is open. A unit with no creature row gives 0."
+proof = "Instructions: 0x14045bd48 test dword ptr [rax + 0x90], 0x400; 0x14045bd52 je 0x14045bd5f; 0x14045bd54 mov eax, 0x1; 0x14045bd6c mov ecx, 0x3bd; 0x14045bd77 call 0x140200220 (FindGameFormulaRow); 0x14045bd81 mov eax, dword ptr [rax + 0x4]; 0x14045bd8c mov eax, 0x6 (no row); 0x14045bda3 mov edx, dword ptr [rcx + 0x14]; 0x14045bda6 cmp edx, 0x19; 0x14045bda9 jge 0x14045bdaf; 0x14045bdab cmp edx, eax; 0x14045bdad jg 0x14045bd54; 0x14045bdb1 cmp dword ptr [rcx + 0x4], 0x5; 0x14045bdb5 sete al. The record's words, filled by FillCreatureInfoBase 0x1404852b0: 0x14048530b mov eax, dword ptr [rdi + 0x150] and 0x140485311 mov dword ptr [rbx + 0x90], eax (flags, offset 336); 0x1404853ca mov eax, dword ptr [rdi + 0x4] and 0x1404853cd mov dword ptr [rbx + 0x4], eax (CreationTypeEnum); 0x1404853dd mov ecx, dword ptr [rdi + 0x1c] and 0x1404853e4 mov dword ptr [rbx + 0x14], ecx (creature2DifficultyId, left at 25 when the row has 0)."
+grade = "sure"
+
+["0x140661420"]
+name = "LuaUnitIsSoftKill"
+statement = "The Lua method Unit:IsSoftKill: true when IsFirstHitTagged (0x14045bd30) gives 0 for the unit, false when it gives 1 or the unit is not found. The client's own Lua documentation says it 'Determines whether or not the unit is eligible for open tagging'."
+proof = "Instructions: 0x140661441 call 0x1403d90d0 (FindUnit); 0x140661449 je 0x140661482 (false); 0x14066144e call 0x14045bd30; 0x14066145a test eax, eax; 0x140661466 sete dl; 0x140661470 setne r8b; 0x140661474 mov dword ptr [rcx], r8d. Name pair at 0x140c5b760 (name 0x140b2b4b0 'IsSoftKill'). UI/LuaDocData/data.xml line 8496."
+grade = "sure"
+
+["0x1406612c0"]
+name = "LuaUnitIsTagged"
+statement = "The Lua method Unit:IsTagged: true when the unit has a tagging unit id or a tagging group id. Always false for a creature whose Creature2.flags has bit 0x40000000."
+proof = "Instructions: 0x1406612f6 test dword ptr [rcx + 0x90], 0x40000000; 0x140661300 je 0x140661306; 0x140661302 mov eax, edx (0); 0x140661306 cmp dword ptr [rax + 0x124], edx; 0x14066130c jne 0x140661319; 0x14066130e cmp qword ptr [rax + 0x128], rdx; 0x140661317 je 0x14066131e; 0x140661319 mov eax, 0x1. SetUnitTagger writes both words: 0x14045bcd3 mov dword ptr [rcx + 0x124], edx; 0x14045bcd9 mov qword ptr [rcx + 0x128], r8. The flags word: 0x14048530b and 0x140485311. Name pair at 0x140c5b740 (name 0x140b2b4d0 'IsTagged')."
+grade = "sure"
+
+["0x140661360"]
+name = "LuaUnitIsTaggedByMe"
+statement = "The Lua method Unit:IsTaggedByMe: true when the unit's own tagged-by-me mark is set, when its tagging unit id is the player's, or when its tagging group id is not 0 and equals the player's unit's group id. So a creature tagged with the player's group counts as the player's own."
+proof = "Instructions: 0x140661394 cmp dword ptr [rax + 0x130], edx; 0x14066139a je 0x1406613a3; 0x14066139c mov eax, 0x1; 0x1406613aa mov r8, qword ptr [rax + 0x78] (the player's unit); 0x1406613b3 mov eax, dword ptr [r8 + 0x8]; 0x1406613b7 cmp dword ptr [rcx + 0x124], eax; 0x1406613bd je 0x14066139c; 0x1406613bf mov rax, qword ptr [rcx + 0x128]; 0x1406613c6 test rax, rax; 0x1406613c9 je 0x1406613d9 (false); 0x1406613cb cmp qword ptr [r8 + 0x18a0], rax; 0x1406613d7 je 0x1406613db (true). Name pair at 0x140c5b750 (name 0x140b2b4a0 'IsTaggedByMe')."
+grade = "sure"
+
+["GameFormula.957"]
+statement = "Row 957's first whole number is 6: the highest creature2DifficultyId of a creature that is open to everyone who fights it. Rows 1 to 6 of Creature2Difficulty are the ones with groupValue 0; rows 7 to 12 have groupValue 5."
+proof = "`gleam run -m tools/table_rows -- GameFormula 957`: dataint0 6, every other value 0. Its reader: 0x14045bd6c mov ecx, 0x3bd in 0x14045bd30. `gleam run -m tools/table_rows -- Creature2Difficulty groupValue=0` gives rows 1 to 6 and `groupValue=5` rows 7 to 12."
+grade = "sure"
+
+["Creature2.first_hit"]
+statement = "Of the 56,369 Creature2 rows, 5,057 belong to the first player who hits them: 4,705 by a difficulty of 7 to 24, 329 by CreationTypeEnum 5 and 23 by flag bit 0x400 (each row counted once, the flag first, then the difficulty). The other 51,312 are open to everyone. Among the 37,292 rows of CreationTypeEnum 0, 4,527 are first-hit and 32,765 open. The five rows 32531 and 32533 to 32536 (difficulty 12) and the four rows 50991, 50992, 51068 and 51069 (difficulty 9) are first-hit."
+proof = "Creature2.tbl read whole (56,369 records of 696 bytes) with the rule of 0x14045bd30 on offsets 4 (CreationTypeEnum), 28 (creature2DifficultyId) and 336 (flags); the offsets are those of `gleam run -m tools/table_rows -- Creature2 --columns`, and `-- Creature2 73464 32531` gives the same three values as the read."
+grade = "sure"
+
+["ui.tagged_nameplate"]
+statement = "The stock nameplate shows a creature's name in the tagged colour, and the stock target frame shows its tapped frame, when the unit is tagged, not tagged by the player and not open to everyone. So a creature open to everyone is never greyed, whoever hit it first."
+proof = "UI/Nameplates/Nameplates.lua line 653: `unitOwner:GetType() ~= \"Player\" and unitOwner:IsTagged() and not unitOwner:IsTaggedByMe() and not unitOwner:IsSoftKill()`. UI/TargetFrame/TargetFrame.lua line 613 makes the same three checks for spr_TargetFrame_FrameTapped. A search of every .lua file of UI for IsTagged and IsTaggedByMe finds these two lines only. The three checks are 0x1406612c0 (0x140661306 cmp dword ptr [rax + 0x124], edx), 0x140661360 and 0x140661420."
+grade = "sure"
+
 # The player's path (message 0x6bc), PathTracker and the level-up unlock state
 
 ["opcode.0x6bc"]
