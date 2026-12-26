@@ -98,6 +98,9 @@
 ////   when the player's own use of the creature made it, never a use by an item, and never the
 ////   quest advance that carries a use. The completion's time is
 ////   the draining input's FILETIME.
+//// - **A judging of the saved state** (`achievement_stands`, `JudgingAchievements`) goes before
+////   the events' batch: a play owes one, and so does a reward recipe a slot names. No answer to it
+////   ends nothing; the next event asks it again (`achievements_started`).
 //// - **A turn-in's achievements** are decided with its save (`achievements_earned`): the quest,
 ////   the level its experience reaches when it rose, and the reputation level of each faction it
 ////   gave reputation to, against the standing the turn-in leaves (`faction_level.of_reputation`).
@@ -131,6 +134,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
 import genesis_prime/character/account_inventory
 import genesis_prime/character/achievement_earn
+import genesis_prime/character/achievement_stands
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State, State}
@@ -152,6 +156,7 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/info/info
+import genesis_prime/character/instance
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
@@ -166,6 +171,7 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
@@ -232,13 +238,16 @@ import genesis_prime/data/message/friendship_add_by_identity.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
@@ -255,14 +264,15 @@ import genesis_prime/data/table/id.{
   type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/map_id.{type MapId}
-import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -410,6 +420,8 @@ pub type Deadline {
   OfLoot
   /// The next moment the mail changes by itself.
   OfMail
+  /// The next moment one of the player's commodity orders runs out.
+  OfMarket
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -442,6 +454,9 @@ pub type Out {
   /// and incarnation of the unit and waits for the answer, which is the next message
   /// (`Answered`). It ends the step.
   AskMap(message: map_message.Message, kind: character_ask.Kind)
+  /// The character's ask of the map `map`, whichever its run, which Maps never starts for it
+  /// (`InUse`, `ResetCopy`). It ends the step.
+  AskCopy(map: MapId, message: map_message.Message, kind: character_ask.Kind)
   /// The character's `Ready` for an attempt of its open trade: the host asks the trades service,
   /// with the moment it stops waiting, and the answer is the next message (`Answered`). It ends
   /// the step.
@@ -715,6 +730,8 @@ fn sent_by(
     | character_message.MapEnded(from:, ..)
     | character_message.Faced(from:, ..)
     | character_message.MemberReport(from:, ..)
+    | character_message.EntranceAsked(from:, ..)
+    | character_message.ResetAsked(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
     | character_message.MapLost(..)
@@ -848,7 +865,13 @@ fn taken(
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a learn")
-        True -> learn_taken(state:, rules:, tradeskill_schematic2_id:)
+        True ->
+          learn_taken(
+            state:,
+            rules:,
+            tradeskill_schematic2_id:,
+            asking: character_ask.Learning,
+          )
       }
     character_message.Bind(from:, bind_point_id:) ->
       case from == state.unit {
@@ -1131,20 +1154,30 @@ fn taken(
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
+    character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
+      let #(market, effects) =
+        commodity.told(state: state.market, order:, filled:)
+      market_told(state: State(..state, market:), seq: None, effects:)
+    }
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
     character_message.FriendTold(tell:) -> friend_told(state:, tell:)
-    character_message.GroupEntered(own_realm:) ->
+    character_message.GroupEntered(own_realm:, map:) ->
       group_decided(
         state:,
         decided: group.entered(
           group: state.group,
           connection: rules.connection,
           card: group_player(state:, rules:, own_realm:).card,
+          map:,
         ),
       )
+    character_message.EntranceAsked(from:, visit:, world_id:) ->
+      entrance_asked(state:, from:, visit:, world_id:)
+    character_message.ResetAsked(from:, visit:, world_id:) ->
+      reset_asked(state:, from:, visit:, world_id:)
     character_message.GroupAsked(asked:, own_realm:) ->
       group_decided(
         state:,
@@ -1391,17 +1424,20 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
 }
 
 /// A move the unit asked for: a paused character hands it back whole to the unit, which sends
-/// it again; any other takes the player out of the map to enter at the move's place
-/// (`map_change_taken`).
+/// it again; one of a player already leaving its map is dropped, so the first move wins; any
+/// other takes the player out of the map to enter at the move's place (`map_change_taken`).
 fn move_taken(
   state state: State,
   move move: character_message.Move,
 ) -> #(State, List(Out)) {
-  case state.paused {
-    True -> #(state, [
+  case state.paused, state.leaving {
+    True, _ -> #(state, [
       ToUnit(unit_message.DepartureHeld(from: state.address, move:)),
     ])
-    False ->
+    False, Some(_) -> #(state, [
+      Log(level: LogInfo, text: "a move of a player already leaving its map"),
+    ])
+    False, None ->
       map_change_taken(
         state:,
         place: move.place,
@@ -1580,10 +1616,18 @@ fn map_change_taken(
   health health: Option(Int),
   told told: Option(String),
 ) -> #(State, List(Out)) {
+  // A move to another world leaves the dungeon copy the player stands in, which closes the
+  // countdown's window before the client changes world.
+  let world_id = start_place.world_id(place)
+  let #(state, departed) = case state.group.stands {
+    Some(map) if map.world_id != world_id ->
+      group_decided(state:, decided: group.departs(group: state.group))
+    Some(_) | None -> #(state, [])
+  }
   let #(state, left_behind) = left_behind(state:, unit_told: True)
   let #(state, asked) =
     leave_asked(state:, then: character_ask.JoinAt(place:, health:, told:))
-  #(state, list.append(left_behind, asked))
+  #(state, list.flatten([departed, left_behind, asked]))
 }
 
 /// What the character gives up as the stay ends, in the order main's `world_left` gave it: its
@@ -1736,6 +1780,9 @@ fn answered(
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
           mail_told(state:, effects: mail.unlisted(text:))
+        character_ask.OwedAgain(text:) -> owed_again(state:, text:)
+        character_ask.MarketUnanswered(asking:, intent:, text:) ->
+          market_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -1756,6 +1803,32 @@ fn answered(
       }
     }
   }
+}
+
+/// A save of the server's own that the next play owes again got no answer: one warning, and the
+/// titles and recipes still owed wait for that play too, so a store that is away is not asked at
+/// each input. While a judging has no answer (`character.StandsAsked`) the subjects owed to the
+/// achievements are dropped as well: the next boundary would otherwise ask the judging again at
+/// once, for as long as the store is away. The next event asks it.
+fn owed_again(state state: State, text text: String) -> #(State, List(Out)) {
+  let #(achievements_owed, dropped) = case state.stands {
+    character.StandsAsked(..) -> #(
+      [],
+      "; "
+        <> int.to_string(list.length(state.achievements_owed))
+        <> " subjects owed to the achievements are dropped",
+    )
+    character.StandsOwed(..) | character.StandsJudged -> #(
+      state.achievements_owed,
+      "",
+    )
+  }
+  #(State(..state, titles_owed: [], recipes_owed: [], achievements_owed:), [
+    Log(
+      level: LogWarning,
+      text: text <> "; the next play owes it again" <> dropped,
+    ),
+  ])
 }
 
 /// The store's answer to the swap this side asked for, or `Error(Nil)` when none says what
@@ -1878,7 +1951,15 @@ fn read_store(
     character_ask.ReadSave(then:, answer:) ->
       save_answered(state:, rules:, now:, then:, answer:)
     character_ask.ReadLearning(message:, answer:) ->
-      learn_answered(state:, rules:, message:, answer:)
+      learn_answered(state:, rules:, message:, by: TaughtByPlayer, answer:)
+    character_ask.ReadLearningReward(message:, answer:) ->
+      learn_answered(
+        state:,
+        rules:,
+        message:,
+        by: TaughtByReward(now_filetime: now.filetime),
+        answer:,
+      )
     character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
       tradeskill_answered(state:, rules:, now:, facts:, changes:, seq:, answer:)
     character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
@@ -1979,6 +2060,8 @@ fn read_store(
       mail_opened(state:, seq:, answer:)
     character_ask.ReadMailDeleted(mail_ids:, seq:, answer:) ->
       mail_deleted(state:, mail_ids:, seq:, answer:)
+    character_ask.ReadMarket(asking:, intent:, answer:) ->
+      market_answered(state:, rules:, now:, asking:, intent:, answer:)
     character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
       swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
     character_ask.ReadReportSaved(answer:) ->
@@ -2521,6 +2604,224 @@ fn mail_settled(
   #(state, list.append(outs, chats))
 }
 
+// ---- the commodity exchange ----
+
+/// What the commodity rule reads of the player now: the broker's window is held only for a
+/// request that came with the unit's facts.
+fn market_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: Option(unit_facts.Facts),
+) -> commodity.Player {
+  commodity.Player(
+    character_id: state.character_id,
+    account_id: rules.account_id,
+    session_epoch: state.saves.session_epoch,
+    credits: currency.credits(currencies: state.currencies),
+    items: state.items,
+    materials: state.materials,
+    offered: trade.offered(trade: state.trade, items: state.items),
+    allowed: allowances_of(state:, rules:),
+    order_limit: reward_property.commodity_order_limit(
+      tables: rules.tables,
+      system: reward_property.hybrid_system,
+      tier: reward_property.signature_tier,
+    ),
+    broker: case facts {
+      None -> False
+      Some(facts) ->
+        interaction.broker_held(
+          window: state.window,
+          player: standing_of(state:, place: facts.place),
+          facts:,
+          tables: rules.tables,
+        )
+    },
+  )
+}
+
+/// The client's commodity request: a refusal is answered at once, any other asks the store, and
+/// the intent stays unsettled until the answer.
+fn market_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: MarketAsked,
+) -> #(State, List(Out)) {
+  let player = market_player(state:, rules:, facts: Some(facts))
+  case commodity.asked(asked:, player:, tables: rules.tables) {
+    commodity.Settled(effects:) -> market_told(state:, seq: Some(seq), effects:)
+    commodity.Ask(request:, asking:) ->
+      asks_store(
+        state:,
+        request: store.Market(request:),
+        kind: character_ask.Marketing(asking:, intent: Some(#(seq, facts))),
+      )
+  }
+}
+
+/// The expiry timer: the orders are settled (`commodity.due`).
+fn market_due(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  let #(market, request, asking) =
+    commodity.due(
+      state: state.market,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+    )
+  asks_store(
+    state: State(..state, market:),
+    request: store.Market(request:),
+    kind: character_ask.Marketing(asking:, intent: None),
+  )
+}
+
+/// The store's answer to a commodity ask (`commodity.answered`): what it leaves of the items,
+/// the satchel and the credits is taken as any item change is, and the letters made for the
+/// player have its mail listed again.
+fn market_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  asking asking: commodity.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  answer answer: store.MarketAnswer,
+) -> #(State, List(Out)) {
+  let held =
+    commodity.Held(
+      items: state.items,
+      materials: state.materials,
+      credits: currency.credits(currencies: state.currencies),
+    )
+  case
+    commodity.answered(
+      asking:,
+      character_id: state.character_id,
+      state: state.market,
+      held:,
+      tables: rules.tables,
+      now_ms: now.monotonic_ms,
+      answer:,
+    )
+  {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "a commodity ask was answered with none it asks for",
+      ),
+    ])
+    Ok(left) -> {
+      let state =
+        State(..state, market: left.state, materials: left.held.materials)
+      let seq = option.map(intent, fn(intent) { intent.0 })
+      let #(state, outs) = case intent {
+        Some(#(_, facts)) if left.held != held -> {
+          let #(logs, frames, carried) = market_parts(effects: left.effects)
+          let held_before = state.items
+          let #(state, outs) =
+            items_left(
+              state:,
+              rules:,
+              now:,
+              facts:,
+              seq:,
+              left: ItemsLeft(
+                logs:,
+                frames:,
+                items: left.held.items,
+                currencies: currency.with_amount(
+                  currencies: state.currencies,
+                  currency_type_id: currency.credits_type,
+                  total: left.held.credits,
+                ),
+                buyback: state.buyback,
+                spend_answered: None,
+                timer: fn(after) {
+                  items_timer(before: held_before, after:, now:)
+                },
+              ),
+            )
+          #(state, list.append(outs, carried))
+        }
+        _ -> market_told(state:, seq:, effects: left.effects)
+      }
+      let #(state, listed) = case
+        list.contains(left.effects, commodity.ListMail)
+      {
+        True -> mail_waiting(state:, rules:)
+        False -> #(state, [])
+      }
+      #(state, list.append(outs, listed))
+    }
+  }
+}
+
+/// A read or a settlement that got no answer: the intent is settled with nothing.
+fn market_unanswered(
+  state state: State,
+  now now: Now,
+  asking asking: commodity.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(market, effects) =
+    commodity.unanswered(
+      asking:,
+      state: state.market,
+      text:,
+      now_ms: now.monotonic_ms,
+    )
+  market_told(
+    state: State(..state, market:),
+    seq: option.map(intent, fn(intent) { intent.0 }),
+    effects:,
+  )
+}
+
+/// The commodity rule's effects carried out, settling the client's intent `seq` when they
+/// answer one.
+fn market_told(
+  state state: State,
+  seq seq: Option(Int),
+  effects effects: List(commodity.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, carried) = market_parts(effects:)
+  let #(state, outs) = case seq {
+    Some(seq) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    None -> {
+      let #(state, written) = writing(state:, frames:)
+      #(state, list.append(logs, written))
+    }
+  }
+  #(state, list.append(outs, carried))
+}
+
+/// The log lines, the frames and what the connection carries out of the commodity rule's
+/// effects, each in order.
+fn market_parts(
+  effects effects: List(commodity.Effect),
+) -> #(List(Out), List(Frame), List(Out)) {
+  sorted(effects:, by: fn(effect) {
+    case effect {
+      commodity.Log(level:, text:) -> AsLine(level:, text:)
+      commodity.Send(frame:) -> AsFrame(frame:)
+      commodity.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
+      commodity.Timer(move:) ->
+        AsCarried(carried: MovesDeadline(timer: OfMarket, move:))
+      commodity.ListMail -> AsNothing
+    }
+  })
+}
+
 /// The log lines, the frames and the chat effects of the mail rule's effects, each in order.
 fn mail_parts(
   effects effects: List(mail.Effect),
@@ -2979,9 +3280,27 @@ fn read_map(
         | map_message.CasterGone(..)
         | map_message.ToldCreature(..)
         | map_message.Looked(..)
-        | map_message.Noticed(..) ->
+        | map_message.Noticed(..)
+        | map_message.CopyUse(..)
+        | map_message.CopyReset(..) ->
           panic as "the table reads only a summon's own answers for a summon"
       }
+    character_ask.Visiting(visit:) -> #(state, [
+      ToUnit(unit_message.EntranceAnswered(
+        from: state.address,
+        visit:,
+        in_use: answer == map_message.CopyUse(in_use: True),
+      )),
+    ])
+    character_ask.Resetting(asker:, world_id:, rest:, kept:) ->
+      reset_answered(
+        state:,
+        asker:,
+        world_id:,
+        rest:,
+        kept:,
+        done: answer == map_message.CopyReset(reset: True),
+      )
     character_ask.Joining ->
       panic as "world entry reads a join's answer, not the character"
     character_ask.TurningIn(..)
@@ -2995,6 +3314,7 @@ fn read_map(
     | character_ask.PayingFare(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.LearningReward(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
@@ -3008,6 +3328,7 @@ fn read_map(
     | character_ask.Gathering(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
+    | character_ask.JudgingAchievements(..)
     | character_ask.SavingPathMissions(..)
     | character_ask.SavingTitle(..)
     | character_ask.SavingTaxiNode(..)
@@ -3025,6 +3346,7 @@ fn read_map(
     | character_ask.OpeningMail(..)
     | character_ask.TakingMail(..)
     | character_ask.DeletingMail(..)
+    | character_ask.Marketing(..)
     | character_ask.SavingReport
     | character_ask.FindingReportedPlayer(..)
     | character_ask.SavingPlayerReport(..)
@@ -3312,7 +3634,9 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.OwedAgain(..)
+    | character_ask.MarketUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3347,7 +3671,9 @@ fn ended_without_a_save(
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.OwedAgain(..)
+    | character_ask.MarketUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3449,7 +3775,7 @@ fn group_player(
         word_12: 0,
         place: group_place.GroupPlace(
           realm_id: own_realm,
-          zone_id: 0,
+          world_id: 0,
           map_id: 0,
           phase_id: 0,
         ),
@@ -3462,6 +3788,222 @@ fn group_player(
     realm_name: rules.realm_name,
     ignored: ignored_characters(state:),
   )
+}
+
+/// A message of the feature `instance` (`instance.take`), forwarded by the unit: it is settled
+/// first, for a move or an ask ends the step.
+fn instance_taken(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: InstanceAsked,
+) -> #(State, List(Out)) {
+  let settled = fn(frames) { ToLink(link_message.Settled(seq:, frames:)) }
+  let decision =
+    instance.take(
+      asked:,
+      life: facts.life,
+      stands: state.group.stands,
+      group_id: group.held_id(group: state.group),
+      leads: group.leads(group: state.group),
+    )
+  case decision {
+    instance.Answers(frames:) -> #(state, [settled(frames)])
+    instance.Refuses(why:) -> #(state, [
+      Log(level: LogWarning, text: why <> " was refused"),
+      settled([]),
+    ])
+    instance.Tells(group_id:, result:) -> #(state, [
+      settled(operation_result(state:, group_id:, result:)),
+    ])
+    instance.RemovesNow -> {
+      let #(state, outs) =
+        group_decided(state:, decided: group.leave_asked(group: state.group))
+      #(state, [settled([]), ..outs])
+    }
+    instance.SyncsTo(copy:) -> {
+      let #(state, outs) = synced_to(state:, rules:, facts:, copy:)
+      #(state, [settled([]), ..outs])
+    }
+    instance.ResetsAll ->
+      reset_next(
+        state:,
+        asker: character_ask.ByCommand(seq:),
+        worlds: dungeon.worlds(),
+        kept: False,
+      )
+    instance.NotTheLeader -> #(state, [
+      settled([
+        chat.system_line_frame(
+          text: "only the leader of your group can reset its instances",
+        ),
+      ]),
+    ])
+  }
+}
+
+/// 0x443 about the player itself, none before it entered the world.
+fn operation_result(
+  state state: State,
+  group_id group_id: Int,
+  result result: GroupActionResult,
+) -> List(Frame) {
+  case group.me(group: state.group) {
+    None -> []
+    Some(member) -> [group.operation_result(group_id:, member:, result:)]
+  }
+}
+
+/// Sync to Group: the move to the start of the dungeon in the group's copy, which the join
+/// starts when it is not running.
+fn synced_to(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  copy copy: MapId,
+) -> #(State, List(Out)) {
+  let start = {
+    use built <- result.try(dungeon.by_world(world_id: copy.world_id))
+    dungeon.start(tables: rules.tables, dungeon: built)
+  }
+  case state.paused, state.leaving, start {
+    False, None, Ok(place) -> {
+      let #(state, departed) =
+        group_decided(state:, decided: group.syncs(group: state.group, copy:))
+      let #(state, moved) =
+        map_change_taken(
+          state:,
+          place:,
+          health: Some(facts.life.saved_health),
+          told: None,
+        )
+      #(state, list.append(departed, moved))
+    }
+    _, _, _ -> #(state, [
+      Log(
+        level: LogInfo,
+        text: "a sync to the group of a player that is moving",
+      ),
+    ])
+  }
+}
+
+/// The player walked into the entrance of the dungeon `world_id`: whether its owner's copy is
+/// in use is asked, for the dialog of the visit. The answer goes to the unit, which alone
+/// knows whether the visit goes on: the character takes no message while its ask is out, so its
+/// unit, its group and a leave are then as they are now.
+fn entrance_asked(
+  state state: State,
+  from from: UnitAddress,
+  visit visit: Int,
+  world_id world_id: Int,
+) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(from != state.unit, fn() {
+    dropped(state:, what: "an entrance's question")
+  })
+  let kind = character_ask.Visiting(visit:)
+  #(State(..state, asking: Some(kind)), [
+    AskCopy(
+      map: own_copy(state:, world_id:),
+      message: map_message.InUse(saved_at_unix_ms: None),
+      kind:,
+    ),
+  ])
+}
+
+/// The copy of the dungeon `world_id` that the player, or its group, would enter.
+fn own_copy(state state: State, world_id world_id: Int) -> MapId {
+  MapId(
+    world_id:,
+    instance: residence_map.copy_instance(
+      character_id: state.character_id,
+      group_id: group.held_id(group: state.group),
+    ),
+  )
+}
+
+/// The Reset button of the entrance's dialog: only the group's leader, or a player alone,
+/// resets the copy.
+fn reset_asked(
+  state state: State,
+  from from: UnitAddress,
+  visit visit: Int,
+  world_id world_id: Int,
+) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(from != state.unit, fn() {
+    dropped(state:, what: "a reset")
+  })
+  let asker = character_ask.ByDialog(visit:)
+  case group.leads(group: state.group) {
+    True -> reset_next(state:, asker:, worlds: [world_id], kept: False)
+    False -> #(state, [
+      ToUnit(unit_message.ResetAnswered(
+        from: state.address,
+        visit:,
+        world_id:,
+        done: False,
+      )),
+    ])
+  }
+}
+
+/// The first of the dungeons `worlds` is asked to reset the player's copy. With none left the
+/// command is answered by one line, which says whether any copy was `kept`.
+fn reset_next(
+  state state: State,
+  asker asker: character_ask.ResetAsker,
+  worlds worlds: List(Int),
+  kept kept: Bool,
+) -> #(State, List(Out)) {
+  case worlds, asker {
+    [world_id, ..rest], _ -> {
+      let kind = character_ask.Resetting(asker:, world_id:, rest:, kept:)
+      #(State(..state, asking: Some(kind)), [
+        AskCopy(
+          map: own_copy(state:, world_id:),
+          message: map_message.ResetCopy,
+          kind:,
+        ),
+      ])
+    }
+    [], character_ask.ByCommand(seq:) -> {
+      let text = case kept {
+        True -> "not every instance was reset"
+        False -> "your instances were reset"
+      }
+      #(state, [
+        ToLink(
+          link_message.Settled(seq:, frames: [chat.system_line_frame(text:)]),
+        ),
+      ])
+    }
+    [], character_ask.ByDialog(..) -> #(state, [])
+  }
+}
+
+/// The copy's answer to a reset: the dialog that asked is told of it, and the command goes on to
+/// the next dungeon.
+fn reset_answered(
+  state state: State,
+  asker asker: character_ask.ResetAsker,
+  world_id world_id: Int,
+  rest rest: List(Int),
+  kept kept: Bool,
+  done done: Bool,
+) -> #(State, List(Out)) {
+  case asker {
+    character_ask.ByCommand(..) ->
+      reset_next(state:, asker:, worlds: rest, kept: kept || !done)
+    character_ask.ByDialog(visit:) -> #(state, [
+      ToUnit(unit_message.ResetAnswered(
+        from: state.address,
+        visit:,
+        world_id:,
+        done:,
+      )),
+    ])
+  }
 }
 
 /// The group feature's new state and what it decided, as outs in the order made.
@@ -3480,6 +4022,10 @@ fn group_decided(
         group.Chats(news:) -> #(
           state,
           AsFrame(frame: chat.party_frame(chat: state.chat, news:)),
+        )
+        group.MovesOut -> #(
+          state,
+          AsCarried(ToUnit(unit_message.MovedOut(from: state.address))),
         )
         group.CopiesToUnit(group_id:) -> {
           let #(state, out, _) =
@@ -4069,6 +4615,7 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     | chat_tell.GuildLine(..)
     | chat_tell.Heard(..)
     | chat_tell.MailWaiting
+    | chat_tell.OrderFilled(..)
     | chat_tell.NotHeard(..) -> []
   }
 }
@@ -4176,6 +4723,8 @@ fn forwarded(
       panic as "the channel request is the character's own and is not forwarded by the unit"
     intent_character.GuildRegister(register:) ->
       guild_registered(state:, rules:, seq:, facts:, register:)
+    intent_character.Instance(asked:) ->
+      instance_taken(state:, rules:, seq:, facts:, asked:)
     intent_character.GuildInviteResponse(..) ->
       panic as "the guild invite answer is the character's own and is not forwarded by the unit"
     intent_character.Mail(asked:) ->
@@ -4227,6 +4776,8 @@ fn forwarded(
       )
     intent_character.Trade(asked:) ->
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.Market(asked:) ->
+      market_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
   }
@@ -6037,13 +6588,13 @@ fn completing(
   }
 }
 
-/// The titles the load found missing (`State.titles_owed`), taken once in a login after the
-/// quests: the first is asked of the store as an earn's title is, with the same epoch fence, and
-/// the others follow its answers. The server's choice: the title is repaired at the next play,
-/// not saved in the transaction of the achievement, so that a title lost between the two saves
-/// (a lost answer, a crash, a logout) is granted when its achievement is next loaded. A title
-/// the character owns by then, or whose row is gone, is skipped; when none is asked the input
-/// goes on to the achievements.
+/// The titles the character is owed (`State.titles_owed`: those the load found missing and those
+/// a turn-in's achievements name), taken after the quests: the first is asked of the store as an
+/// earn's title is, with the same epoch fence, and the others follow its answers. The server's
+/// choice: the title is repaired at the next play, not saved in the transaction of the
+/// achievement, so that a title lost between the two saves (a lost answer, a crash, a logout) is
+/// granted when its achievement is next loaded. A title the character owns by then, or whose row
+/// is gone, is skipped; when none is asked the input goes on to the reward recipes.
 fn titles_reconciled(
   state state: State,
   rules rules: Rules,
@@ -6051,7 +6602,7 @@ fn titles_reconciled(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.titles_owed {
-    [] -> achievements_started(state:, rules:, now:, facts:)
+    [] -> recipes_reconciled(state:, rules:, now:, facts:)
     owed -> {
       let #(state, asked) =
         titles_asked(
@@ -6061,57 +6612,176 @@ fn titles_reconciled(
           received_unix_seconds: step.unix_seconds_of(now:),
         )
       case asked {
-        [] -> achievements_started(state:, rules:, now:, facts:)
+        [] -> recipes_reconciled(state:, rules:, now:, facts:)
         _ -> #(state, asked)
       }
     }
   }
 }
 
-/// The achievements the kills of the input ticked, taken after the quests and before the drops:
-/// one batch for every creature owed, asked of the store as one save, so the answer sends one
-/// 0x00AF. A batch that changes nothing goes on to the path missions in the same step, and the
-/// owed creatures are dropped from the queue either way, since the next kill owes its own.
+/// The recipes completed achievements reward that the character has not learned
+/// (`State.recipes_owed`), taken one at a time after the titles: each is taken off the queue and
+/// tried once, as a unit's teaching is (`learn_taken`), so one the character holds or that has no
+/// row asks nothing and the next is taken, and one the database refuses waits for the next play.
+/// The entry of the achievement is saved before its recipe, so a recipe lost between the two is
+/// owed again at the next play (`world_entry`). When none is asked the input goes on to the
+/// achievements.
+fn recipes_reconciled(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.recipes_owed {
+    [] -> achievements_started(state:, rules:, now:, facts:)
+    [recipe, ..rest] -> {
+      let #(state, outs) =
+        learn_taken(
+          state: State(..state, recipes_owed: rest),
+          rules:,
+          tradeskill_schematic2_id: recipe,
+          asking: character_ask.LearningReward,
+        )
+      case state.asking {
+        Some(_) -> #(state, outs)
+        None -> {
+          let #(state, more) = recipes_reconciled(state:, rules:, now:, facts:)
+          #(state, list.append(outs, more))
+        }
+      }
+    }
+  }
+}
+
+/// The state with the recipes that the completed achievements among `changes` reward and the
+/// character lacks added to those it is owed, each once.
+fn recipes_queued(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldAchievement),
+) -> State {
+  let rewarded =
+    achievement_earn.rewards_of(
+      tables: rules.tables,
+      known: state.schematics,
+      changes:,
+    )
+  State(
+    ..state,
+    recipes_owed: list.unique(list.append(state.recipes_owed, rewarded)),
+  )
+}
+
+/// The judging of the saved state (`achievement_stands`), then what the events of the input
+/// ticked, taken after the quests, the titles and the reward recipes and before the drops. The
+/// judging is a save of its own that no player asked for: a play owes it, a reward recipe that a
+/// slot names owes it (the queue of recipes is drained first, so one judging holds them all), and
+/// an event asks it again while its answer never came (`character.StandsAsked`). The events wait
+/// for its answer, then go in one batch asked of the store as one save, so each answer sends one
+/// 0x00AF. A batch that changes nothing goes on in the same step.
 fn achievements_started(
   state state: State,
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  case state.achievements_owed {
-    [] -> path_missions_started(state:, rules:, now:, facts:)
-    subjects -> {
-      let earned =
-        achievement_earn.earned_by(
-          tables: rules.tables,
-          held: state.achievements,
-          subjects:,
-          asker: asker_of(state:, rules:, place: facts.place),
-          now_filetime: now.filetime,
+  case state.stands, state.achievements_owed {
+    character.StandsOwed(played_filetime:), _
+    | character.StandsAsked(played_filetime:), [_, ..]
+    -> {
+      let judged = State(..state, stands: character.StandsJudged)
+      let #(judged, outs) =
+        achievements_asked(
+          state: judged,
+          rules:,
+          facts:,
+          now_filetime: played_filetime,
+          subjects: achievement_stands.subjects(state:, tables: rules.tables),
+          kind: character_ask.JudgingAchievements,
         )
-      let #(logs, logged) = achievements_unread(state:, earned:)
-      let state = State(..state, achievements_owed: [], logged:)
-      case earned.changes {
-        [] -> {
-          let #(state, started) =
-            path_missions_started(state:, rules:, now:, facts:)
-          #(state, list.append(logs, started))
-        }
-        changes -> {
-          let #(state, asked) =
-            asks_store(
-              state:,
-              request: store.Achievements(store.SaveAchievements(
-                account_id: rules.account_id,
-                character_id: state.character_id,
-                session_epoch: state.saves.session_epoch,
-                changes:,
-              )),
-              kind: character_ask.SavingAchievements(changes:),
-            )
-          #(state, list.append(logs, asked))
+      case judged.asking {
+        Some(_) -> #(
+          State(..judged, stands: character.StandsAsked(played_filetime:)),
+          outs,
+        )
+        None -> {
+          let #(state, more) =
+            achievements_started(state: judged, rules:, now:, facts:)
+          #(state, list.append(outs, more))
         }
       }
+    }
+    _, [] -> path_missions_started(state:, rules:, now:, facts:)
+    character.StandsJudged, [_, ..] as owed -> {
+      let #(state, outs) =
+        achievements_asked(
+          state: State(..state, achievements_owed: []),
+          rules:,
+          facts:,
+          now_filetime: now.filetime,
+          subjects: owed,
+          kind: character_ask.SavingAchievements,
+        )
+      case state.asking {
+        Some(_) -> #(state, outs)
+        None -> {
+          let #(state, started) =
+            path_missions_started(state:, rules:, now:, facts:)
+          #(state, list.append(outs, started))
+        }
+      }
+    }
+  }
+}
+
+/// What the saved state proves, for a turn-in's save while the judging's own save has no answer
+/// (`character.StandsAsked`), and nothing otherwise.
+fn judged_again(
+  state state: State,
+  rules rules: Rules,
+) -> List(achievement_earn.Subject) {
+  case state.stands {
+    character.StandsAsked(..) ->
+      achievement_stands.subjects(state:, tables: rules.tables)
+    character.StandsOwed(..) | character.StandsJudged -> []
+  }
+}
+
+/// The save of the entries these subjects change, as the ask `kind` makes, or none when they
+/// change nothing: those they complete are complete from `now_filetime`.
+fn achievements_asked(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  now_filetime now_filetime: Int,
+  subjects subjects: List(achievement_earn.Subject),
+  kind kind: fn(List(store.HeldAchievement)) -> character_ask.Kind,
+) -> #(State, List(Out)) {
+  let earned =
+    achievement_earn.earned_by(
+      tables: rules.tables,
+      held: state.achievements,
+      subjects:,
+      asker: asker_of(state:, rules:, place: facts.place),
+      now_filetime:,
+    )
+  let #(logs, logged) = achievements_unread(state:, earned:)
+  let state = State(..state, logged:)
+  case earned.changes {
+    [] -> #(state, logs)
+    changes -> {
+      let #(state, asked) =
+        asks_store(
+          state:,
+          request: store.Achievements(store.SaveAchievements(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            changes:,
+          )),
+          kind: kind(changes),
+        )
+      #(state, list.append(logs, asked))
     }
   }
 }
@@ -6154,13 +6824,13 @@ fn refused_log(
   )
 }
 
-/// The store answered the save of a kill's achievements: entries stored, or already stored, are
-/// written to the held list and told in one 0x00AF holding every change, because the client holds
-/// only an entry this login told it. A character another login holds, or an entry the database
-/// refused, changes nothing and tells nothing, and play goes on. The entries told that complete an
-/// achievement naming a title the character does not own ask the store for it
-/// (`achievement_earn.titles_of`, `titles_answered`); one that names a title with no row is
-/// logged, once for the title.
+/// The store answered a save of achievements, of what events ticked or of a judging: entries
+/// stored, or already stored, are written to the held list and told in one 0x00AF holding every
+/// change, because the client holds only an entry this login told it. A character another login
+/// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
+/// The entries told that complete an achievement naming a title the character does not own ask the
+/// store for it (`achievement_earn.titles_of`, `titles_answered`); one that names a title with no
+/// row is logged, once for the title. The recipes they reward are owed (`recipes_reconciled`).
 fn achievements_answered(
   state state: State,
   rules rules: Rules,
@@ -6168,16 +6838,21 @@ fn achievements_answered(
   changes changes: List(store.HeldAchievement),
   answer answer: store.AchievementsAnswer,
 ) -> #(State, List(Out)) {
+  let state = State(..state, stands: character.StandsJudged)
   let named = achievement_book.save_named(changes:)
   let told = fn(logs) {
     let #(state, written) =
       writing(
-        state: State(
-          ..state,
-          achievements: achievement_earn.applied(
-            held: state.achievements,
-            changes:,
+        state: recipes_queued(
+          state: State(
+            ..state,
+            achievements: achievement_earn.applied(
+              held: state.achievements,
+              changes:,
+            ),
           ),
+          rules:,
+          changes:,
         ),
         frames: achievement_book.update_frames(changes:),
       )
@@ -6474,6 +7149,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | StopsWaiting
     | WaitsForTheStop
     | AskMap(..)
+    | AskCopy(..)
     | Joins(..)
     | CancelsStayTimers
     | StartsSaveTimer
@@ -7520,6 +8196,7 @@ fn ask_turn_in(
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
       return_place: saves.return_place,
+      copy: character.copy_beside(saves:, place: facts.place),
       health:,
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
@@ -7539,11 +8216,12 @@ fn ask_turn_in(
   )
 }
 
-/// The achievements the turn-in's completion ticks: the type 6 slots of the quest, the type 54 rows
-/// of a level it raises to, and the type 42 rows of each standing it gains, for the character as
-/// the turn-in leaves it: the log with the quest Completed and the level the experience reaches,
-/// which a prerequisite of an achievement reads (the character's other facts are those it asked
-/// with).
+/// The achievements the turn-in's completion ticks and counts: the type 6 slots of the quest, the
+/// quest counts of types 3 and 45, the type 54 rows of a level it raises to, the type 42 rows of
+/// each standing it gains and the type 37 rows of the tiers its tradeskill experience reaches,
+/// for the character as the turn-in leaves it: the log with the quest Completed, the level the
+/// experience reaches and the tradeskills, which a count or a prerequisite of an achievement
+/// reads (the character's other facts are those it asked with).
 fn achievements_earned(
   state state: State,
   rules rules: Rules,
@@ -7559,6 +8237,10 @@ fn achievements_earned(
         ..state.loaded,
         level: turn_in.credited.progress.level,
       ),
+      tradeskills: tradeskill_book.applied(
+        book: state.tradeskills,
+        changes: turn_in.tradeskills,
+      ),
     )
   let level = turn_in.credited.progress.level
   let reached = case level > state.loaded.level {
@@ -7567,9 +8249,9 @@ fn achievements_earned(
   }
   let standings =
     list.map(turn_in.gains, fn(gain) {
-      achievement_earn.ReputationLevel(
+      achievement_stands.standing_reached(
         faction2_id: gain.faction2_id,
-        level: faction_level.of_reputation(reputation: gain.after),
+        reputation: gain.after,
       )
     })
   achievement_earn.earned_by(
@@ -7577,7 +8259,16 @@ fn achievements_earned(
     held: state.achievements,
     subjects: [
       achievement_earn.Quest(quest_id: turn_in.quest_id),
-      ..list.append(reached, standings)
+      ..list.flatten([
+        reached,
+        standings,
+        achievement_stands.tiers_reached(
+          book: after.tradeskills,
+          changes: turn_in.tradeskills,
+          tables: rules.tables,
+        ),
+        judged_again(state: after, rules:),
+      ])
     ],
     asker: asker_of(state: after, rules:, place: facts.place),
     now_filetime: now.filetime,
@@ -7677,6 +8368,12 @@ fn turn_in_answered(
             held: state.achievements,
             changes: turn_in.achievements,
           ),
+          // Its save held the judged rows too when the judging's own had no answer.
+          stands: case state.stands {
+            character.StandsOwed(..) as owed -> owed
+            character.StandsAsked(..) | character.StandsJudged ->
+              character.StandsJudged
+          },
           standings: reputation_standing.gained(
             standings: state.standings,
             gains: turn_in.gains,
@@ -7699,6 +8396,22 @@ fn turn_in_answered(
         [] -> #(state, False)
         _ -> auto_recipes_joined(state:, rules:)
       }
+      // The turn-in saved its achievements, so what they name is owed: the titles and the
+      // recipes are asked of the store at the end of the input.
+      let titled =
+        achievement_earn.titles_of(
+          tables: rules.tables,
+          owned: state.titles,
+          changes: turn_in.achievements,
+        )
+      let state =
+        State(
+          ..recipes_queued(state:, rules:, changes: turn_in.achievements),
+          titles_owed: list.unique(list.append(
+            state.titles_owed,
+            list.map(titled.grants, fn(source) { source.title_id }),
+          )),
+        )
       let #(state, items_out, items_wait) = case
         items != held_before || joined
       {
@@ -7738,6 +8451,7 @@ fn turn_in_answered(
       #(
         state,
         list.flatten([
+          missing_title_logs(titled:),
           items_out,
           reward_logs,
           rewarded,
@@ -8238,13 +8952,15 @@ fn sold(
   }
 }
 
-/// The unit teaches the character a recipe: one the table has no row for or the character holds
+/// The character is taught a recipe, by its unit or as an achievement's reward (`kind` makes the
+/// ask of either): one the table has no row for or the character holds
 /// asks nothing and writes nothing, any other is saved by the store first and told on its answer
 /// (`learn_answered`).
 fn learn_taken(
   state state: State,
   rules rules: Rules,
   tradeskill_schematic2_id tradeskill_schematic2_id: Int,
+  asking kind: fn(schematic_learned.SchematicLearned) -> character_ask.Kind,
 ) -> #(State, List(Out)) {
   let taught =
     schematic_book.taught(
@@ -8263,7 +8979,7 @@ fn learn_taken(
           session_epoch: state.saves.session_epoch,
           tradeskill_schematic2_id:,
         )),
-        kind: character_ask.Learning(message:),
+        kind: kind(message),
       )
     [], [_, ..] -> #(state, [
       Log(
@@ -8283,41 +8999,63 @@ fn learn_taken(
   }
 }
 
+/// Who taught a recipe: the player (an item, a trainer, a grid craft), or an achievement that
+/// rewards it, learned at `now_filetime`. A reward's tick is one no player asked for, so it goes
+/// with the judging, which lets the player play on when its save gets no answer.
+type Teacher {
+  TaughtByPlayer
+  TaughtByReward(now_filetime: Int)
+}
+
+/// The state that owes a judging of the saved state: from `now_filetime`, unless one is owed or
+/// unanswered already, which keeps its own moment (a play's rows are complete from the play).
+fn judging_owed(state state: State, now_filetime now_filetime: Int) -> State {
+  let played_filetime = case state.stands {
+    character.StandsOwed(played_filetime:)
+    | character.StandsAsked(played_filetime:) -> played_filetime
+    character.StandsJudged -> now_filetime
+  }
+  State(..state, stands: character.StandsOwed(played_filetime:))
+}
+
 /// The store answered a learn: a recipe stored, or already stored, is added to the set and told in
 /// 0x085F, because the client holds only a recipe this login told it and the set lacked this one
-/// (`schematic_book`); the unit is given the set in an items copy. The recipe is owed to the
-/// achievements whose slots name it (`achievements_owed_by`) when the set lacked it, so one the
-/// store held and the set did not (`AlreadyStored`) ticks too, a marked guess of the server. A
+/// (`schematic_book`); the unit is given the set in an items copy. A recipe the set lacked and a
+/// slot names ticks, so one the store held and the set did not (`AlreadyStored`) ticks too, a
+/// marked guess of the server: one the player taught is owed to the achievements
+/// (`achievements_owed_by`), and a reward's owes the judging of the saved state (`Teacher`). A
 /// character another login holds, or an id the database refused, changes nothing, tells nothing and
 /// owes nothing, and play goes on.
 fn learn_answered(
   state state: State,
   rules rules: Rules,
   message message: schematic_learned.SchematicLearned,
+  by by: Teacher,
   answer answer: store.SchematicsAnswer,
 ) -> #(State, List(Out)) {
   let named = "the recipe " <> int.to_string(message.tradeskill_schematic2_id)
-  let added =
-    achievements_owed_by(
-      state: State(
-        ..state,
-        schematics: set.insert(
-          state.schematics,
-          message.tradeskill_schematic2_id,
-        ),
-      ),
-      rules:,
-      subjects: case
-        set.contains(state.schematics, message.tradeskill_schematic2_id)
-      {
-        True -> []
-        False -> [
-          achievement_earn.Schematic(
-            tradeskill_schematic2_id: message.tradeskill_schematic2_id,
-          ),
-        ]
-      },
+  let taught =
+    State(
+      ..state,
+      schematics: set.insert(state.schematics, message.tradeskill_schematic2_id),
     )
+  let subject =
+    achievement_earn.Schematic(
+      tradeskill_schematic2_id: message.tradeskill_schematic2_id,
+    )
+  let added = case
+    set.contains(state.schematics, message.tradeskill_schematic2_id),
+    by
+  {
+    True, _ -> taught
+    False, TaughtByPlayer ->
+      achievements_owed_by(state: taught, rules:, subjects: [subject])
+    False, TaughtByReward(now_filetime:) ->
+      case achievement_earn.names(tables: rules.tables, subject:) {
+        True -> judging_owed(state: taught, now_filetime:)
+        False -> taught
+      }
+  }
   let told = fn(state, logs) {
     let #(state, written) =
       writing(state:, frames: [schematic_book.frame(message:)])
@@ -8334,7 +9072,8 @@ fn learn_answered(
           earlier: "the character learned it before, and the answer was not seen",
         ),
       ])
-    store.NotHeld -> #(state, [
+    // A later login refuses every save that follows, so no other reward recipe is asked.
+    store.NotHeld -> #(State(..state, recipes_owed: []), [
       not_held_log(named: "the learn of " <> named, holder: "a later login"),
     ])
     store.SchematicRefused(constraint:) -> #(state, [
@@ -8467,6 +9206,7 @@ fn tradeskill_answered(
       True -> items_copied(state:, items: state.items, before: [])
       False -> #(state, [], [])
     }
+    let state = tiers_owed(state:, rules:, changes:)
     let #(state, settled) = settled_by(state:, rules:, now:, facts:)
     intent_settled(
       state:,
@@ -11406,6 +12146,7 @@ fn timer_fired(
 ) -> #(State, List(Out)) {
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
+    character_message.MarketTimer -> market_due(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
@@ -11472,6 +12213,11 @@ fn timer_fired(
           owner: track_owner(state:),
           now_ms: now.monotonic_ms,
         ),
+      )
+    character_message.RemovalTimer(number:) ->
+      group_decided(
+        state:,
+        decided: group.removal_due(group: state.group, number:),
       )
     character_message.GroupRetryTimer ->
       group_decided(
@@ -12691,6 +13437,15 @@ fn craft_saved(
       ),
       made,
     )
+  let state =
+    achievements_owed_by(
+      state:,
+      rules:,
+      subjects: list.repeat(
+        achievement_earn.ItemCrafted(item2_id: placed.item2_id.value),
+        crafted.crafts,
+      ),
+    )
   let #(state, joined, experience_told) =
     earned(
       state:,
@@ -12737,8 +13492,9 @@ fn craft_saved(
   )
 }
 
-/// What a saved craft or gather does to the satchel and the book: the state, whether the tier
-/// it reached joined a recipe, and the 0x860 when the experience moved.
+/// What a saved craft or gather does to the satchel and the book: the state, which owes the tier
+/// the experience reached to the achievements, whether that tier joined a recipe, and the 0x860
+/// when the experience moved.
 fn earned(
   state state: State,
   rules rules: Rules,
@@ -12756,11 +13512,29 @@ fn earned(
       ]),
     )
   let #(state, joined) = auto_recipes_joined(state:, rules:)
-  let told = case experience_after == entry.experience {
-    True -> []
-    False -> [tradeskill_book.frame(entry: gained)]
+  case experience_after == entry.experience {
+    True -> #(state, joined, [])
+    False -> #(tiers_owed(state:, rules:, changes: [gained]), joined, [
+      tradeskill_book.frame(entry: gained),
+    ])
   }
-  #(state, joined, told)
+}
+
+/// The state that owes the achievements the tiers the tradeskills of `changes` hold.
+fn tiers_owed(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldTradeskill),
+) -> State {
+  achievements_owed_by(
+    state:,
+    rules:,
+    subjects: achievement_stands.tiers_reached(
+      book: state.tradeskills,
+      changes:,
+      tables: rules.tables,
+    ),
+  )
 }
 
 /// What a saved craft or gather leaves: the unit writes the frames once it holds the items

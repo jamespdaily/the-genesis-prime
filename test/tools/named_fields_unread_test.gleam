@@ -40,7 +40,7 @@ pub fn every_unread_field_of_the_schema_is_scalar_and_the_mask_drops_only_those_
     list.filter(all, fn(definition) {
       string.starts_with(definition.1.name, "unread_")
     })
-  assert list.length(unread) == 39 as "of them are named unread_"
+  assert list.length(unread) == 41 as "of them are named unread_"
   let scalar =
     list.filter(unread, fn(definition) {
       case { definition.1 }.kind {
@@ -48,7 +48,7 @@ pub fn every_unread_field_of_the_schema_is_scalar_and_the_mask_drops_only_those_
         _ -> False
       }
     })
-  assert list.length(scalar) == 39
+  assert list.length(scalar) == 41
     as "each unread_ field is one number, not an array or a record"
   assert list.count(unread, fn(definition) {
       case { definition.1 }.kind {
@@ -56,10 +56,10 @@ pub fn every_unread_field_of_the_schema_is_scalar_and_the_mask_drops_only_those_
         _ -> False
       }
     })
-    == 35
+    == 37
     && list.count(unread, fn(definition) { { definition.1 }.kind == Float32 })
     == 4
-    as "35 unsigned and 4 float32"
+    as "37 unsigned and 4 float32"
   let assert Ok(names) = named_fields.from_schema_file()
     as "the schema file reads"
   assert named_fields.unread_fields(names:)
@@ -77,7 +77,7 @@ pub fn every_unread_field_is_named_by_a_client_fact_that_is_no_guess_test() -> N
     list.filter(definitions(), fn(definition) {
       string.starts_with({ definition.1 }.name, "unread_")
     })
-  assert list.length(unread) == 39 as "fields are named unread_"
+  assert list.length(unread) == 41 as "fields are named unread_"
   list.each(unread, fn(definition) {
     let field = definition.1
     let where = definition.0 <> "." <> field.name

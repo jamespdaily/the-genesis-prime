@@ -131,6 +131,10 @@ import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
+import genesis_prime/data/message/instance_asked.{type InstanceAsked}
+import genesis_prime/data/message/instance_reset_request.{
+  type InstanceResetRequest,
+}
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen,
 }
@@ -153,12 +157,10 @@ import genesis_prime/data/message/mail_send.{type MailSend}
 import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
+import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
-import genesis_prime/data/message/own_commodity_orders_request.{
-  type OwnCommodityOrdersRequest,
-}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
@@ -235,8 +237,10 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
 /// A message of the client, given to its feature.
 pub type ClientRequest {
+  Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
   HousingDecor(asked: HousingDecorAsked)
+  Instance(asked: InstanceAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -319,7 +323,6 @@ pub type ClientRequest {
   ClientOption(message: ClientOption)
   ScanbotRequest(message: ScanbotRequest)
   OwnAuctionsRequest(message: OwnAuctionsRequest)
-  OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
   InputKeySetRequest(message: InputKeySetRequest)
   InputKeySet(message: InputKeySet)
@@ -383,11 +386,20 @@ pub type ClientRequest {
   EmoteRequest(message: EmoteRequest)
   InstanceSettingsChosen(message: InstanceSettingsChosen)
   InstanceSettingsClosed(message: InstanceSettingsClosed)
+  InstanceResetRequest(message: InstanceResetRequest)
 }
 
 /// The message as its feature's.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
+    client_message.OwnCommodityOrdersRequest(message:) ->
+      Market(market_asked.OwnCommodityOrdersRequest(message:))
+    client_message.CommodityOrderCancel(message:) ->
+      Market(market_asked.CommodityOrderCancel(message:))
+    client_message.CommodityInfoRequest(message:) ->
+      Market(market_asked.CommodityInfoRequest(message:))
+    client_message.CommodityOrderPost(message:) ->
+      Market(market_asked.CommodityOrderPost(message:))
     client_message.TradeItemAdd(message:) ->
       Trade(trade_asked.TradeItemAdd(message:))
     client_message.TradeCommit(message:) ->
@@ -414,6 +426,14 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       HousingDecor(housing_decor_asked.HousingDecorCrateAll(message:))
     client_message.HousingDecorPropReport(message:) ->
       HousingDecor(housing_decor_asked.HousingDecorPropReport(message:))
+    client_message.GroupInstanceGoto(message:) ->
+      Instance(instance_asked.GroupInstanceGoto(message:))
+    client_message.PendingRemovalLeave(message:) ->
+      Instance(instance_asked.PendingRemovalLeave(message:))
+    client_message.SavedInstancesRequest(message:) ->
+      Instance(instance_asked.SavedInstancesRequest(message:))
+    client_message.SavedInstancesResetRequest(message:) ->
+      Instance(instance_asked.SavedInstancesResetRequest(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)
@@ -508,8 +528,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.ClientOption(message:) -> ClientOption(message:)
     client_message.ScanbotRequest(message:) -> ScanbotRequest(message:)
     client_message.OwnAuctionsRequest(message:) -> OwnAuctionsRequest(message:)
-    client_message.OwnCommodityOrdersRequest(message:) ->
-      OwnCommodityOrdersRequest(message:)
     client_message.CreddExchangeRequest(message:) ->
       CreddExchangeRequest(message:)
     client_message.InputKeySetRequest(message:) -> InputKeySetRequest(message:)
@@ -599,5 +617,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       InstanceSettingsChosen(message:)
     client_message.InstanceSettingsClosed(message:) ->
       InstanceSettingsClosed(message:)
+    client_message.InstanceResetRequest(message:) ->
+      InstanceResetRequest(message:)
   }
 }

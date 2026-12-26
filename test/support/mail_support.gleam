@@ -513,7 +513,7 @@ pub fn stored(
     gift_credits: 0,
     cod_credits: 0,
     returnable: False,
-    payment: False,
+    kind: store.Written,
     expires_in_ms: None,
     items: [],
   )

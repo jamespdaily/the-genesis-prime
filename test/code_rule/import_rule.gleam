@@ -545,6 +545,10 @@ pub const character_id_makers = [
     "reads a guild's member rows",
   ),
   #(
+    "src/genesis_prime/platform/store/market_requests.gleam",
+    "reads the owners of the order rows",
+  ),
+  #(
     "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
@@ -589,7 +593,7 @@ pub const unit_fact_features = [
     0x00FC,
     0x0635,
   ]),
-  #("unit/movement/portal", [0x0163, 0x00D2]),
+  #("unit/movement/portal", [0x0163, 0x00D2, 0x0153]),
   #("unit/player/camp", [0x00BF, 0x00C0]),
   #("unit/cast/cast", [
     0x009A,
@@ -667,7 +671,9 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
   }
   list.append(unit_fact_features, [
     #("character/trade/trade", messages_of(client_route.Trade)),
+    #("character/instance", messages_of(client_route.Instance)),
     #("character/residence/decor", messages_of(client_route.HousingDecor)),
+    #("character/market/commodity", messages_of(client_route.Market)),
   ])
 }
 

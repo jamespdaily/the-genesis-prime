@@ -119,7 +119,7 @@ pub fn main() -> Nil {
       load_run.start_server_with(change: load_run.on_free_ports)
     })
   let ports = load_run.in_peer(peer, fn() { load_run.ports_of(settings) })
-  let realm = settings.game.settings.realm_id
+  let realm = settings.game.settings().realm_id
   let #(game, auth, character_id, kept) = load_player.enter(account:, ports:)
   let bytes = frame_bytes(game:, character_id:, realm:)
   let largest =

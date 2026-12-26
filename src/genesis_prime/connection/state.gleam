@@ -24,6 +24,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id
 import genesis_prime/platform/client_connection.{type Bucket, type Link}
 import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{type Holder}
@@ -401,6 +402,11 @@ pub const mail_timer = TimerId(25)
 /// the next free one after `mail_timer`.
 pub const channel_retry_timer = TimerId(26)
 
+/// The timer that fires when the next commodity order of the player runs out, while the player is
+/// in the world (genesis_prime/character/market/commodity). Its number is the next free one after
+/// `channel_retry_timer`.
+pub const market_timer = TimerId(27)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -420,6 +426,34 @@ pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
   }
 }
 
+/// The first timer number of the countdowns to a removal from a dungeon copy, below the held
+/// guild invites': a connection counts its countdowns from 1.
+const removal_timer_base = 400_000_000
+
+/// The timer of the removal countdown numbered `number`.
+pub fn removal_timer(number number: Int) -> TimerId {
+  TimerId(removal_timer_base + number)
+}
+
+/// The countdown a removal timer is for, when `timer` is one.
+pub fn removal_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
+  counted_in(timer:, from: removal_timer_base, below: guild_invite_timer_base)
+}
+
+/// What `timer` counts in the range of timer numbers from `from` to below `below`, when it is
+/// one of them.
+fn counted_in(
+  timer timer: TimerId,
+  from from: Int,
+  below below: Int,
+) -> Result(Int, Nil) {
+  let TimerId(number) = timer
+  case number >= from && number < below {
+    True -> Ok(number - from)
+    False -> Error(Nil)
+  }
+}
+
 /// The first timer number of the held guild invites, below the friend invites'. The host reads
 /// one before it asks the unit's cast families, whose range may cover these numbers too.
 const guild_invite_timer_base = 500_000_000
@@ -431,11 +465,7 @@ pub fn guild_invite_timer(invite invite: Int) -> TimerId {
 
 /// The held invite a guild invite timer is for, when `timer` is one.
 pub fn guild_invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
-  let TimerId(number) = timer
-  case number >= guild_invite_timer_base && number < invite_timer_base {
-    True -> Ok(number - guild_invite_timer_base)
-    False -> Error(Nil)
-  }
+  counted_in(timer:, from: guild_invite_timer_base, below: invite_timer_base)
 }
 
 /// The first timer number of the held friend invites: the timer of invite `n` is this plus `n`. The
@@ -452,11 +482,7 @@ pub fn invite_timer(invite invite: Int) -> TimerId {
 /// The held invite an invite timer is for, when `timer` is one: a number from the invite base up to
 /// the report deadlines' base.
 pub fn invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
-  let TimerId(number) = timer
-  case number >= invite_timer_base && number < report_deadline_base {
-    True -> Ok(number - invite_timer_base)
-    False -> Error(Nil)
-  }
+  counted_in(timer:, from: invite_timer_base, below: report_deadline_base)
 }
 
 /// The end of a connection that has begun: its first cause's notice stands whatever causes
@@ -484,6 +510,7 @@ const stay_timers = [
   daily_login_timer,
   who_resend_timer,
   mail_timer,
+  market_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -494,6 +521,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfLoot -> loot_holder_timer
     character_rule.OfChallenge -> challenge_timer
     character_rule.OfMail -> mail_timer
+    character_rule.OfMarket -> market_timer
   }
 }
 
@@ -507,6 +535,7 @@ pub fn deadline_of(
     _ if timer == loot_holder_timer -> Ok(character_rule.OfLoot)
     _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
     _ if timer == mail_timer -> Ok(character_rule.OfMail)
+    _ if timer == market_timer -> Ok(character_rule.OfMarket)
     _ -> Error(Nil)
   }
 }
@@ -848,6 +877,26 @@ pub fn asking_map(
   )
 }
 
+/// The connection waits, as `asking_map` does, for the answer of a map it names by its id to the
+/// character's question about a dungeon's copy, which may be none the player stands on.
+pub fn asking_copy(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  character character: character.State,
+  entered entered: unit_handle.Unit,
+  map map: map_id.MapId,
+  message message: map_message.Message,
+  before before: List(Effect(ConnectionEffect(Request))),
+) -> exchange.Handled(Session) {
+  ask(
+    session: awaiting(session:, holder:, character:, entered:),
+    now:,
+    request: connection_exchange.AskGame(exchange.AskRunning(map:, message:)),
+    before:,
+  )
+}
+
 /// The connection waits for the trades service's answer to the character's `Ready`, with
 /// `within_ms` to be answered, after the effects `before`.
 pub fn asking_trades(
@@ -1022,6 +1071,7 @@ fn carried_save(
         | character_rule.StopsWaiting
         | character_rule.WaitsForTheStop
         | character_rule.AskMap(..)
+        | character_rule.AskCopy(..)
         | character_rule.AsksReady(..)
         | character_rule.AskBy(..)
         | character_rule.Joins(..)

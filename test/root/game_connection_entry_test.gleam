@@ -129,6 +129,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
             return_place: None,
+            copy: None,
           )),
         ),
       ),
@@ -195,7 +196,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       watch,
       connection_exchange.AskGame(exchange.TellGroups(groups_rule.Message(
         connection,
-        groups_rule.Present(card),
+        groups_rule.Present(card:, awaits_answer: False),
       ))),
     )),
     ..before
@@ -511,6 +512,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               path_changed_at: None,
               saved_at_unix_ms: world_entry_support.saved_at_entry(),
               return_place: None,
+              copy: None,
             )),
           ),
         ),
@@ -619,8 +621,9 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
       OwnEffect(CancelTimer(TimerId(18))),
       OwnEffect(CancelTimer(TimerId(23))),
       OwnEffect(CancelTimer(TimerId(25))),
+      OwnEffect(CancelTimer(TimerId(27))),
     ]
-    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list and mail timers are cancelled meanwhile"
+    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail and commodity exchange timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"
   let #(state, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))

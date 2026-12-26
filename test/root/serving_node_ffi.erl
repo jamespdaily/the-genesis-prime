@@ -49,38 +49,50 @@ extra(Arguments) -> ["-extra" | [binary_to_list(Argument) || Argument <- Argumen
 %% own: a node that neither prints it nor ends keeps the test waiting, and the
 %% test's deadline only warns.
 await_output(Node, Text) ->
-    wait_for(Node, binary_to_list(Text)).
+    wait_for(Node, Text, 0).
 
-wait_for({node, Port, _, _} = Node, Text) ->
-    case string:find(binary_to_list(output(Node)), Text) of
-        nomatch ->
+wait_for({node, Port, _, _} = Node, Text, From) ->
+    case found(Node, Text, From) of
+        true -> true;
+        Next ->
             case exit_status(Port) =:= none of
-                true -> pump(Port), wait_for(Node, Text);
+                true -> pump(Port), wait_for(Node, Text, Next);
                 false -> false
-            end;
+            end
+    end.
+
+%% Whether Text is in the node's output at byte From or later: true, or the byte the next search
+%% starts at. A wait searches only what is new, because a node prints thousands of lines and a
+%% search of all of them for each new one holds the node on its full output pipe.
+found(Node, Text, From) ->
+    Output = output(Node),
+    case binary:match(Output, Text, [{scope, {From, byte_size(Output) - From}}]) of
+        nomatch -> max(From, byte_size(Output) - byte_size(Text) + 1);
         _ -> true
     end.
 
 %% Whether the node printed Text before it was AgeMs old. A node that has neither printed it nor
 %% ended by then is killed (SIGKILL: a hung node may hold SIGTERM) and its exit status is taken, so
 %% the exit status and the output are there to read; the answer is false.
-await_output_before({node, Port, OsPid, Started} = Node, Text, AgeMs) ->
-    Wanted = binary_to_list(Text),
-    case string:find(binary_to_list(output(Node)), Wanted) of
-        nomatch ->
+await_output_before(Node, Text, AgeMs) ->
+    wait_before(Node, Text, AgeMs, 0).
+
+wait_before({node, Port, OsPid, Started} = Node, Text, AgeMs, From) ->
+    case found(Node, Text, From) of
+        true -> true;
+        Next ->
             case exit_status(Port) =:= none of
                 false -> false;
                 true ->
                     Left = Started + AgeMs - erlang:monotonic_time(millisecond),
                     case Left > 0 of
-                        true -> pump(Port, Left), await_output_before(Node, Text, AgeMs);
+                        true -> pump(Port, Left), wait_before(Node, Text, AgeMs, Next);
                         false ->
                             os:cmd("kill -KILL " ++ integer_to_list(OsPid)),
                             exit_loop(Port),
                             false
                     end
-            end;
-        _ -> true
+            end
     end.
 
 %% Sends the node SIGTERM, as the host does.

@@ -1,0 +1,655 @@
+//// What the store's worker runs for a `store.MarketRequest`: the commodity exchange's posts,
+//// cancels, settlements and price reads. The database is the only copy of the order book. What a
+//// trade does is the order book's rule (genesis_prime/platform/market/order_book).
+////
+//// ```
+//// every write: one transaction, on the asking character's row lock, its login checked
+//// PostOrder    ─▶ commodity lock ─▶ read book ─▶ lock its owners ─▶ read again, until no
+////                 owner is new ─▶ trade ─▶ take goods and credits ─▶ fill orders ─▶ the
+////                 rest waits ─▶ letters
+//// CancelOrder  ─▶ commodity lock ─▶ delete the order ─▶ its return letter
+//// SettleOrders ─▶ commodity locks, ascending ─▶ delete the orders run out ─▶ their letters
+//// ReadPrices   ─▶ the best 50 units of each side, no lock
+//// ```
+////
+//// - **Lock order:** the character's row, then the commodity's lock, then a key share lock on
+////   every other owner the post may trade with (ascending within each read of the book), then
+////   order rows, then mail rows. A character's deletion takes its row and its orders go by the
+////   foreign key; a post holds no order row while it waits for an owner's row, so the two
+////   cannot close a cycle.
+
+import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/table/id.{type Item2Id, Item2Id}
+import genesis_prime/platform/market/order_book
+import genesis_prime/platform/store/sql
+import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/platform/store/unit_of_work.{
+  type Pool, type RolledBack, Failed, Unchanged,
+}
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set.{type Set}
+import pog
+
+/// The units the window's dearest price averages over, so the most orders it can reach.
+const priced_units = 50
+
+/// Runs one of the market's requests; `Error(Nil)` when the database is away.
+pub fn run(
+  pool: Pool,
+  request: store.MarketRequest,
+) -> Result(store.MarketAnswer, Nil) {
+  case request {
+    store.ReadPrices(item2_id:) -> read_prices(pool:, item2_id:)
+    store.PostOrder(account_id:, character_id:, session_epoch:, order:) ->
+      write(pool:, account_id:, character_id:, session_epoch:, work: post(
+        connection: _,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        order:,
+      ))
+    store.CancelOrder(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      order_id:,
+      item2_id:,
+      side:,
+    ) ->
+      write(pool:, account_id:, character_id:, session_epoch:, work: cancel(
+        connection: _,
+        owner: store.character_id_number(character_id),
+        order_id:,
+        item2_id:,
+        side:,
+      ))
+    store.SettleOrders(account_id:, character_id:, session_epoch:) ->
+      write(pool:, account_id:, character_id:, session_epoch:, work: settle(
+        connection: _,
+        owner: store.character_id_number(character_id),
+      ))
+  }
+}
+
+/// One write as one transaction on the character's row lock, for the login that asks:
+/// `MarketNotHeld` for a login or goods the database no longer holds, `MarketRefused` for a
+/// constraint a write broke, with all of it rolled back.
+fn write(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  work work: fn(pog.Connection) -> Result(store.MarketAnswer, RolledBack),
+) -> Result(store.MarketAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  use connection <- unit_of_work.on_character_lock(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.MarketNotHeld,
+    refused: fn(constraint) { store.MarketRefused(constraint:) },
+  )
+  use _ <- result.try(
+    unit_of_work.changed(sql.lock_character_of_login(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+    )),
+  )
+  work(connection)
+}
+
+/// A waiting order as the book's reads give it.
+type Resting {
+  Resting(
+    order: order_book.Order,
+    owner_name: String,
+    listed_at_unix_ms: Int,
+    expires_at_unix_ms: Int,
+    /// How many orders its side holds in all.
+    orders: Int,
+  )
+}
+
+/// The first `limit` orders of `side` for the commodity that have time left, best first.
+fn book(
+  connection connection: pog.Connection,
+  item2_id item2_id: Int,
+  side side: order_book.Side,
+  limit limit: Int,
+) -> Result(List(Resting), pog.QueryError) {
+  case side {
+    order_book.Sell -> {
+      use found <- result.map(sql.list_market_sells(connection, item2_id, limit))
+      use row <- list.map(found.rows)
+      Resting(
+        order: order_book.Order(
+          order_id: row.order_id,
+          owner: row.owner_id,
+          count: row.count_left,
+          price: row.price_per_unit,
+          expires_in_ms: row.expires_in_ms,
+        ),
+        owner_name: row.name,
+        listed_at_unix_ms: row.listed_at_unix_ms,
+        expires_at_unix_ms: row.expires_at_unix_ms,
+        orders: row.orders,
+      )
+    }
+    order_book.Buy -> {
+      use found <- result.map(sql.list_market_buys(connection, item2_id, limit))
+      use row <- list.map(found.rows)
+      Resting(
+        order: order_book.Order(
+          order_id: row.order_id,
+          owner: row.owner_id,
+          count: row.count_left,
+          price: row.price_per_unit,
+          expires_in_ms: row.expires_in_ms,
+        ),
+        owner_name: row.name,
+        listed_at_unix_ms: row.listed_at_unix_ms,
+        expires_at_unix_ms: row.expires_at_unix_ms,
+        orders: row.orders,
+      )
+    }
+  }
+}
+
+fn read_prices(
+  pool pool: Pool,
+  item2_id item2_id: Item2Id,
+) -> Result(store.MarketAnswer, Nil) {
+  let side = fn(found: List(Resting), side) {
+    store.MarketSide(
+      orders: list.first(found)
+        |> result.map(fn(first) { first.orders })
+        |> result.unwrap(0),
+      prices: order_book.averages(
+        orders: list.map(found, fn(resting) { resting.order }),
+        side:,
+      ),
+    )
+  }
+  use rows <- result.map(
+    unit_of_work.query(fn() {
+      unit_of_work.in_transaction(pool, fn(connection) {
+        let read = book(
+          connection:,
+          item2_id: item2_id.value,
+          side: _,
+          limit: priced_units,
+        )
+        use buys <- result.try(read(order_book.Buy))
+        use sells <- result.map(read(order_book.Sell))
+        unit_of_work.one(#(buys, sells))
+      })
+    }),
+  )
+  case rows {
+    [#(buys, sells)] ->
+      store.PricesRead(
+        buys: side(buys, order_book.Buy),
+        sells: side(sells, order_book.Sell),
+      )
+    [] | [_, ..] -> panic as "the read gives both sides once"
+  }
+}
+
+fn lock_commodity(
+  connection connection: pog.Connection,
+  item2_id item2_id: Int,
+) -> Result(Nil, RolledBack) {
+  sql.lock_market_commodity(connection, item2_id)
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
+}
+
+/// The orders of the other side a post may trade with, every other owner among them locked: a
+/// taker needs no more orders than it has units, as each order holds one at least. It reads the
+/// book and locks the owners in it that are not `locked`, until a read holds none: an owner
+/// deleted while the post waited for its lock takes its orders, so the next read may reach the
+/// order of an owner that no earlier read held.
+fn locked_book(
+  connection connection: pog.Connection,
+  taker taker: order_book.Taker,
+  locked locked: Set(Int),
+) -> Result(List(Resting), RolledBack) {
+  use seen <- result.try(
+    book(
+      connection:,
+      item2_id: taker.item2_id,
+      side: order_book.opposite(taker.side),
+      limit: taker.count,
+    )
+    |> result.map_error(Failed),
+  )
+  let new =
+    seen
+    |> list.map(fn(resting) { resting.order.owner })
+    |> list.filter(fn(owner) {
+      owner != taker.owner && !set.contains(locked, owner)
+    })
+    |> list.unique
+  // Only another owner's deletion changes the book under the commodity's lock.
+  use <- bool.guard(list.is_empty(new), Ok(seen))
+  use _ <- result.try(
+    sql.lock_market_owners(connection, new)
+    |> result.map_error(Failed),
+  )
+  locked_book(
+    connection:,
+    taker:,
+    locked: set.union(locked, set.from_list(new)),
+  )
+}
+
+/// How many orders of `side` with time left the character has waiting.
+fn orders_waiting(
+  connection connection: pog.Connection,
+  owner owner: Int,
+  side side: order_book.Side,
+) -> Result(Int, RolledBack) {
+  use own <- result.map(own_orders(connection:, owner:))
+  list.count(own, fn(row) {
+    side_of(is_buy: row.is_buy) == side && row.expires_in_ms > 0
+  })
+}
+
+fn own_orders(
+  connection connection: pog.Connection,
+  owner owner: Int,
+) -> Result(List(sql.ListOwnMarketOrdersRow), RolledBack) {
+  sql.list_own_market_orders(connection, owner)
+  |> result.map(fn(found) { found.rows })
+  |> result.map_error(Failed)
+}
+
+fn listed(row: sql.ListOwnMarketOrdersRow) -> store.MarketOrder {
+  store.MarketOrder(
+    order_id: row.order_id,
+    item2_id: Item2Id(row.item2_id),
+    side: side_of(is_buy: row.is_buy),
+    count_left: row.count_left,
+    price_per_unit: row.price_per_unit,
+    listed_at_unix_ms: row.listed_at_unix_ms,
+    expires_at_unix_ms: row.expires_at_unix_ms,
+  )
+}
+
+fn side_of(is_buy is_buy: Bool) -> order_book.Side {
+  case is_buy {
+    True -> order_book.Buy
+    False -> order_book.Sell
+  }
+}
+
+/// How long until the first of these orders runs out, 0 for one that has.
+fn next_expiry(orders: List(sql.ListOwnMarketOrdersRow)) -> Option(Int) {
+  list.map(orders, fn(row) { int.max(0, row.expires_in_ms) })
+  |> list.reduce(int.min)
+  |> option.from_result
+}
+
+fn post(
+  connection connection: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  order order: store.NewOrder,
+) -> Result(store.MarketAnswer, RolledBack) {
+  let AccountId(account_id) = account_id
+  let store.NewOrder(
+    taker:,
+    credits_held:,
+    tax:,
+    order_limit:,
+    taken:,
+    satchel:,
+    limits:,
+    lifetime_seconds:,
+  ) = order
+  let owner = store.character_id_number(character_id)
+  use _ <- result.try(lock_commodity(connection:, item2_id: taker.item2_id))
+  use resting <- result.try(locked_book(connection:, taker:, locked: set.new()))
+  // An at-once order never waits, so the order limit does not reach it.
+  use waiting_on_side <- result.try(case taker.at_once {
+    True -> Ok(0)
+    False -> orders_waiting(connection:, owner:, side: taker.side)
+  })
+  case
+    order_book.trade(
+      book: list.map(resting, fn(found) { found.order }),
+      taker:,
+      credits: credits_held,
+      tax:,
+      orders_waiting: waiting_on_side,
+      order_limit:,
+    )
+  {
+    Error(refusal) -> Ok(store.PostRefused(refusal:))
+    Ok(order_book.Trade(fills:, waits:, cost:)) -> {
+      use _ <- result.try(
+        unit_of_work.changed(sql.take_market_goods(
+          connection,
+          owner,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          credits_held - cost,
+          list.map(taken, fn(stack) { stack.item_guid }),
+          list.map(taken, fn(stack) { stack.location }),
+          list.map(taken, fn(stack) { stack.held_count }),
+          list.map(taken, fn(stack) { stack.sold_count }),
+          list.map(satchel, fn(change) { change.material_id }),
+          list.map(satchel, fn(change) { change.held }),
+          list.map(satchel, fn(change) { change.after }),
+        )),
+      )
+      use _ <- result.try(fill_orders(connection:, fills:))
+      use waiting <- result.try(case waits > 0 {
+        False -> Ok(None)
+        True ->
+          add_order(
+            connection:,
+            taker:,
+            rest: waits,
+            limits:,
+            lifetime_seconds:,
+          )
+          |> result.map(Some)
+      })
+      use _ <- result.try(send(
+        connection:,
+        letters: order_book.fill_letters(
+          taker:,
+          taker_order_id: option.map(waiting, fn(order) { order.order_id })
+            |> option.unwrap(0),
+          fills:,
+          limits:,
+        ),
+        charges: limits.charges,
+      ))
+      use after <- result.map(own_orders(connection:, owner:))
+      let by_id =
+        resting
+        |> list.map(fn(found) { #(found.order.order_id, found) })
+        |> dict.from_list
+      store.Posted(
+        credits: credits_held - cost,
+        order: waiting,
+        fills: list.map(fills, fn(fill) {
+          traded(
+            resting: resting_of(by_id, fill),
+            item2_id: taker.item2_id,
+            side: taker.side,
+            count: fill.count,
+          )
+        }),
+        next_expiry_in_ms: next_expiry(after),
+      )
+    }
+  }
+}
+
+fn resting_of(by_id: Dict(Int, Resting), fill: order_book.Fill) -> Resting {
+  case dict.get(by_id, fill.order.order_id) {
+    Ok(resting) -> resting
+    Error(Nil) -> panic as "a fill is of an order that was read"
+  }
+}
+
+/// The waiting order as it stands after `count` of it traded with a taker on `side`.
+fn traded(
+  resting resting: Resting,
+  item2_id item2_id: Int,
+  side side: order_book.Side,
+  count count: Int,
+) -> store.OrderFill {
+  let order = resting.order
+  store.OrderFill(
+    order: store.MarketOrder(
+      order_id: order.order_id,
+      item2_id: Item2Id(item2_id),
+      side: order_book.opposite(side),
+      count_left: order.count - count,
+      price_per_unit: order.price,
+      listed_at_unix_ms: resting.listed_at_unix_ms,
+      expires_at_unix_ms: resting.expires_at_unix_ms,
+    ),
+    filled: count,
+    owner: store.character_id(number: order.owner),
+    owner_name: resting.owner_name,
+  )
+}
+
+/// Takes what the fills traded out of their orders: `Unchanged` when one of them is not there to
+/// take from.
+fn fill_orders(
+  connection connection: pog.Connection,
+  fills fills: List(order_book.Fill),
+) -> Result(Nil, RolledBack) {
+  use filled <- result.try(
+    unit_of_work.changed(sql.fill_market_orders(
+      connection,
+      list.map(fills, fn(fill) { fill.order.order_id }),
+      list.map(fills, fn(fill) { fill.count }),
+    )),
+  )
+  use <- bool.guard(
+    when: filled.changed != list.length(fills),
+    return: Error(Unchanged),
+  )
+  Ok(Nil)
+}
+
+/// The rest of a post stored to wait.
+fn add_order(
+  connection connection: pog.Connection,
+  taker taker: order_book.Taker,
+  rest rest: Int,
+  limits limits: order_book.Limits,
+  lifetime_seconds lifetime_seconds: Int,
+) -> Result(store.MarketOrder, RolledBack) {
+  // A sell row holds its items' charges; a buy row holds credits.
+  let charges = case taker.side {
+    order_book.Buy -> 0
+    order_book.Sell -> limits.charges
+  }
+  use row <- result.map(
+    unit_of_work.changed(sql.add_market_order(
+      connection,
+      taker.owner,
+      taker.item2_id,
+      taker.side == order_book.Buy,
+      rest,
+      taker.price,
+      limits.stack_size,
+      charges,
+      lifetime_seconds,
+    )),
+  )
+  store.MarketOrder(
+    order_id: row.order_id,
+    item2_id: Item2Id(taker.item2_id),
+    side: taker.side,
+    count_left: rest,
+    price_per_unit: taker.price,
+    listed_at_unix_ms: row.listed_at_unix_ms,
+    expires_at_unix_ms: row.expires_at_unix_ms,
+  )
+}
+
+/// Makes each letter and its stacks, whose items hold `charges` charges.
+fn send(
+  connection connection: pog.Connection,
+  letters letters: List(order_book.Letter),
+  charges charges: Int,
+) -> Result(Nil, RolledBack) {
+  use letter <- list.try_each(letters)
+  use made <- result.try(
+    unit_of_work.changed(sql.send_exchange_letter(
+      connection,
+      letter.recipient,
+      order_book.body(letter:),
+      letter.credits,
+      store.letter_kind_number(letter.kind),
+    )),
+  )
+  use <- bool.guard(letter.stacks == [], Ok(Nil))
+  sql.add_letter_items(
+    connection,
+    made.mail_id,
+    letter.item2_id,
+    charges,
+    letter.stacks,
+  )
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
+}
+
+/// The letters that give back what is left of one order.
+fn give_back(
+  connection connection: pog.Connection,
+  owner owner: Int,
+  order order: store.MarketOrder,
+  kind kind: order_book.LetterKind,
+  stack_size stack_size: Int,
+  charges charges: Int,
+) -> Result(Nil, RolledBack) {
+  send(
+    connection:,
+    letters: order_book.return_letters(
+      kind:,
+      order: order_book.Order(
+        order_id: order.order_id,
+        owner:,
+        count: order.count_left,
+        price: order.price_per_unit,
+        expires_in_ms: 0,
+      ),
+      item2_id: order.item2_id.value,
+      stack_size:,
+    ),
+    charges:,
+  )
+}
+
+fn cancel(
+  connection connection: pog.Connection,
+  owner owner: Int,
+  order_id order_id: Int,
+  item2_id item2_id: Item2Id,
+  side side: order_book.Side,
+) -> Result(store.MarketAnswer, RolledBack) {
+  use _ <- result.try(lock_commodity(connection:, item2_id: item2_id.value))
+  use removed <- result.try(
+    sql.delete_market_order(
+      connection,
+      order_id,
+      owner,
+      item2_id.value,
+      side == order_book.Buy,
+    )
+    |> result.map_error(Failed),
+  )
+  case removed.rows {
+    [row, ..] -> {
+      let order =
+        store.MarketOrder(
+          order_id:,
+          item2_id:,
+          side:,
+          count_left: row.count_left,
+          price_per_unit: row.price_per_unit,
+          listed_at_unix_ms: row.listed_at_unix_ms,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+        )
+      use _ <- result.try(give_back(
+        connection:,
+        owner:,
+        order:,
+        kind: case side {
+          order_book.Buy -> order_book.BuyCancelled
+          order_book.Sell -> order_book.SellCancelled
+        },
+        stack_size: row.stack_size,
+        charges: row.charges,
+      ))
+      use left <- result.map(own_orders(connection:, owner:))
+      store.Cancelled(order:, next_expiry_in_ms: next_expiry(left))
+    }
+    [] -> {
+      use own <- result.map(own_orders(connection:, owner:))
+      store.NoSuchOrder(
+        orders: list.map(own, listed),
+        next_expiry_in_ms: next_expiry(own),
+      )
+    }
+  }
+}
+
+fn settle(
+  connection connection: pog.Connection,
+  owner owner: Int,
+) -> Result(store.MarketAnswer, RolledBack) {
+  use before <- result.try(own_orders(connection:, owner:))
+  let commodities =
+    before
+    |> list.filter(fn(row) { row.expires_in_ms <= 0 })
+    |> list.map(fn(row) { row.item2_id })
+    |> list.unique
+    |> list.sort(int.compare)
+  let settled = fn(expired, orders) {
+    store.OrdersSettled(
+      expired:,
+      orders: list.map(orders, listed),
+      next_expiry_in_ms: next_expiry(orders),
+    )
+  }
+  use <- bool.guard(list.is_empty(commodities), Ok(settled([], before)))
+  use _ <- result.try(
+    list.try_each(commodities, lock_commodity(connection:, item2_id: _)),
+  )
+  use ended <- result.try(
+    sql.end_market_orders(connection, owner, commodities)
+    |> result.map_error(Failed),
+  )
+  use expired <- result.try(
+    list.try_map(ended.rows, fn(row) {
+      let side = side_of(is_buy: row.is_buy)
+      let order =
+        store.MarketOrder(
+          order_id: row.order_id,
+          item2_id: Item2Id(row.item2_id),
+          side:,
+          count_left: row.count_left,
+          price_per_unit: row.price_per_unit,
+          listed_at_unix_ms: row.listed_at_unix_ms,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+        )
+      use _ <- result.map(give_back(
+        connection:,
+        owner:,
+        order:,
+        kind: case side {
+          order_book.Buy -> order_book.BuyExpired
+          order_book.Sell -> order_book.SellExpired
+        },
+        stack_size: row.stack_size,
+        charges: row.charges,
+      ))
+      order
+    }),
+  )
+  use left <- result.map(own_orders(connection:, owner:))
+  settled(expired, left)
+}

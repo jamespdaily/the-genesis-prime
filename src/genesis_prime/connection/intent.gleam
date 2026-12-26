@@ -158,11 +158,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.Scanbot(request:)))
     client_request.OwnAuctionsRequest(message: request) ->
       ByLink(link.Dropped(dropped.OwnAuctions(request:)))
-    client_request.OwnCommodityOrdersRequest(message: request) ->
-      ByLink(link.Dropped(dropped.OwnCommodityOrders(request:)))
     client_request.CreddExchangeRequest(message: request) ->
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
+    client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
@@ -239,6 +238,9 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.InstanceSettingsChosen(message: choice) ->
       ByUnit(unit.PortalChosen(choice:))
     client_request.InstanceSettingsClosed(..) -> ByUnit(unit.PortalDialogClosed)
+    client_request.InstanceResetRequest(message: choice) ->
+      ByUnit(unit.PortalReset(choice:))
+    client_request.Instance(asked:) -> ByCharacter(character.Instance(asked:))
     client_request.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_request.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_request.RapidTransportRequest(message: press) ->

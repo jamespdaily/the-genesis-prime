@@ -128,7 +128,10 @@ pub fn a_map_change_keeps_the_tradeskills_test() -> Nil {
   assert list.any(effects, fn(effect) {
       case effect {
         AskStore(..) -> True
-        AskMap(..) | Warn(..) | world_entry.Send(..) -> False
+        AskMap(..)
+        | world_entry.AskCopy(..)
+        | Warn(..)
+        | world_entry.Send(..) -> False
       }
     })
     == False

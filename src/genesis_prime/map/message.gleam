@@ -212,7 +212,9 @@ pub type Told {
   /// A player's blow killed the creature `unit_id` of life `life`: a despawn is no kill. A
   /// tell, from a creature, sent as the first effect of the kill, so it is queued before
   /// the creature's end is seen. A dungeon copy keeps the spawn killed
-  /// (genesis_prime/map/dungeon_copy); an open world's map changes nothing.
+  /// (genesis_prime/map/dungeon_copy), the public event that uses the unit is told it
+  /// was slain (genesis_prime/map/public_event), and a stored creature an event's record
+  /// names is noted as down.
   Slain(unit_id: Int, life: Int)
   /// A tell of the player of the unit `from` to the creature `unit_id` of life `life`: a
   /// strike, a move, an answer or an effect of its casts (`map_message.Inbound`). A tell,
@@ -335,6 +337,14 @@ pub type Message {
   /// it changes nothing in the map, and asks no creature (a creature is shown at
   /// its spawn's place, not where it walks).
   Look
+  /// Is this copy of a dungeon in use (genesis_prime/map/dungeon_copy `in_use`)? An ask,
+  /// answered `CopyUse`. A login gives the time of its save, in Unix milliseconds, and the
+  /// copy is in use for it only if it was made new before that time; the entrance's question
+  /// gives none.
+  InUse(saved_at_unix_ms: Option(Int))
+  /// Reset this copy of a dungeon, when no player is inside or starting. An ask, answered
+  /// `CopyReset`.
+  ResetCopy
   /// Every tell of a connection or a creature, held in this one variant (`Delivered` has a `Tell` already) so a sender that holds only
   /// a `Told` cannot build an ask. No one answers a tell.
   Tells(told: Told)
@@ -408,6 +418,10 @@ pub type Outgoing {
   StartsUnit(launch: UnitLaunch)
   /// A send to `Unit(address)` of a player, never an answer: the notice.
   Noticed(notice: Notice)
+  /// The answer to `InUse`, never a send.
+  CopyUse(in_use: Bool)
+  /// The answer to `ResetCopy`: whether the copy was reset. Never a send.
+  CopyReset(reset: Bool)
   /// A send to a creature: the player of the unit `by` sees it from the sight
   /// `generation` names, so it answers with a snapshot of that generation.
   Seen(by: UnitAddress, generation: Generation)

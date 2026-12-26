@@ -120,11 +120,25 @@ pub fn longest_wait_ms(ask_deadline_ms ask_deadline_ms: Int) -> Int {
   2 * ask_deadline_ms + game_link.claim_wait_ms * game_link.claim_retries
 }
 
-/// The rule as its connection shell runs it.
+/// The rule of a listener's connections, each of which makes its settings once, as it starts,
+/// by calling `source` in its own process.
 pub fn rule(
-  settings: Settings,
-) -> ConnectionRule(Settings, State, Request, Message, Answer) {
-  step.Rule(name: rule_name, settings:, new:, step:)
+  source: fn() -> Settings,
+) -> ConnectionRule(fn() -> Settings, State, Request, Message, Answer) {
+  step.Rule(
+    name: rule_name,
+    settings: source,
+    new: fn(source) { new(source()) },
+    step:,
+  )
+}
+
+/// The settings the connection holds, for a test that reads what a connection started with.
+pub fn settings_of(state: State) -> Settings {
+  case state {
+    NotAccepted(settings:) -> settings
+    Connected(session:) -> session.settings
+  }
 }
 
 /// The rule's first state.
@@ -737,7 +751,9 @@ fn character_intent(
     | intent_character.GuildRegister(..)
     | intent_character.Mail(..)
     | intent_character.Trade(..)
+    | intent_character.Market(..)
     | intent_character.Decor(..)
+    | intent_character.Instance(..)
     | intent_character.GridCraft(..) ->
       connection_link_host.taken(
         session:,
@@ -1097,7 +1113,8 @@ fn timer_due(
   }
 }
 
-/// A timer that is no deadline's: a held friend or guild invite's, else one of the rest.
+/// A timer that is no deadline's: a held friend or guild invite's or a removal countdown's,
+/// else one of the rest.
 fn invite_due(
   session session: Session,
   now now: Now,
@@ -1122,7 +1139,18 @@ fn invite_due(
               invite:,
             )),
           )
-        Error(Nil) -> other_timer_fired(session:, now:, timer:)
+        Error(Nil) ->
+          case connection_state.removal_timer_of(timer:) {
+            Ok(number) ->
+              connection_character.taken(
+                session:,
+                now:,
+                message: character_message.Timer(character_message.RemovalTimer(
+                  number:,
+                )),
+              )
+            Error(Nil) -> other_timer_fired(session:, now:, timer:)
+          }
       }
   }
 }

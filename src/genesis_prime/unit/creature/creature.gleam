@@ -36,8 +36,10 @@
 ////                                      the fight takes RingAtStart: every ring player is
 ////                                      sighted and near, and one aggro starts the fight over
 ////                                      those who are viewers
-//// Retire ───────────────▶ Stop                                        (no one sees it: the map sent every
-////                                                                      viewer Unseen, 60 s ago or more)
+//// Retire ───────────────▶ Stop                                        (the map has no more use for it: it
+////                                                                      went unseen for 60 s, a player's use
+////                                                                      released it, or its public event
+////                                                                      is done with it)
 //// the run's end (WatchEnded(run)) ─▶ Stop                             (the map is gone: so are its players)
 ////
 //// A creature tells only its map, which relays to the players (genesis_prime/map/map):
@@ -163,13 +165,12 @@
 //// - **The unit** is `creature_unit.create(spawn, unit_id, time)`, stamped with
 ////   the map's server time at the moment it is sent, from the clock origin the
 ////   map gave (`server_clock.server_time`).
-//// - **Retire** is the map's word that no player has seen the creature for the
-////   idle stop, so it ends cleanly: the map's watch on it ends, and the spawn is
-////   dormant with its unit id kept. A creature takes `Retire` once and has no
-////   viewer to tell: its viewers went with their `Unseen`. A creature that lies
-////   dead when told to retire stops at its respawn, since its map keeps the spawn
-////   retiring until it ends and a corpse is never shown to a viewer that comes
-////   after.
+//// - **Retire** is the map's word to end: no player has seen the creature for the
+////   idle stop, a player's use released its unit, or its public event has no more
+////   use for it. It ends cleanly: the map's watch on it ends. A creature takes
+////   `Retire` once and tells no viewer: where players still see it, the map sends
+////   them `Gone` when it ends. A creature that lies dead when told to retire stops
+////   at its respawn, so that a corpse is never shown to a viewer that comes after.
 //// - **A strike's crowd-control states** land after its damage, on a creature that
 ////   lives and whose Interrupt Armor is already 0 (a strike on armor above 0 wears it down
 ////   instead), and the answer's `Landed` names the ones that did; while the creature holds one it does not act
@@ -448,7 +449,8 @@ pub type Message {
   /// removal (the map tells the viewer); a second `Unseen`, or one of a viewer that is
   /// not held, changes nothing.
   Unseen(by: UnitAddress, generation: Generation)
-  /// No player has seen the creature for the idle stop: end.
+  /// End: no player has seen the creature for the idle stop, a player's use released
+  /// its unit, or its public event has no more use for it.
   Retire
   /// A caster's connection strikes the creature (genesis_prime/shared/combat/strike_tell).
   Strike(tell: StrikeTell)
@@ -2939,7 +2941,9 @@ pub fn told_by_map(
     | map_message.UnitFailedToStart(..)
     | map_message.Relayed(..)
     | map_message.Looked(..)
-    | map_message.Noticed(..) -> Error(Nil)
+    | map_message.Noticed(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> Error(Nil)
   }
 }
 

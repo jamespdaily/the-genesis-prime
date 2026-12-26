@@ -265,7 +265,9 @@ fn outcome_of_answer(outgoing: map_message.Outgoing) -> look.Outcome {
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)
     | map_message.ToldCreature(..)
-    | map_message.CasterGone(..) -> panic as no_look_panic
+    | map_message.CasterGone(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> panic as no_look_panic
   }
 }
 
@@ -887,68 +889,85 @@ fn login() -> server.Login {
   )
 }
 
-/// The game server's listener: the client's default port, the realm the auth
-/// server hands clients to, 12 characters in the list's field (a server
-/// choice: the client keeps it in a global no Lua reads, so any value is safe,
-/// opcode.0x117), the game settings from the environment
-/// (genesis_prime/platform/game_settings, which stops the server at start with the
-/// reason when a variable's value is refused), the game tables and each ask
-/// given 5 s, and each playable class's resource and the game numbers the content
-/// load put under `spawns`'s key (genesis_prime/root/content/class_resource,
-/// genesis_prime/root/content/game_number). Recording is off; `run` turns it on.
+/// The game server's listener: the client's default port, the game settings from the
+/// environment (genesis_prime/platform/game_settings, which stops the server at start with the
+/// reason when a variable's value is refused), and the function that makes each connection's
+/// settings (`game_connection_settings`). Recording is off; `run` turns it on.
 fn game(
   tables tables: store.Tables,
   spawns spawns: store.Key,
-) -> server.Served(game_connection.Settings) {
+) -> server.Served(fn() -> game_connection.Settings) {
   let game = case game_settings.from_environment(envoy.get) {
     Ok(game) -> game
     Error(refusal) -> panic as game_settings.describe(refusal)
   }
+  let realm_name = realm_name()
+  let rate = game_rate()
   server.Served(
     listener: process.new_name("game_listener"),
     port: game_port,
     max_connections: game_max_connections,
-    settings: connection_state.Settings(
-      realm_id:,
-      max_characters: 12,
-      game:,
-      realm_name: realm_name(),
-      tables:,
-      ask_deadline_ms:,
-      rate: game_rate(),
-      class_resources: content_class_resource.classes(key: spawns),
-      server_proxies: content_server_proxy.proxies(key: spawns),
-      zone_welcomes: content_zone_welcome.zone_welcomes(key: spawns),
-      vendors: content_vendor.vendors(key: spawns),
-      drops: content_creature_drop.lists(key: spawns),
-      bag_contents: content_loot_bag_content.contents(key: spawns),
-      harvest: content_harvest.content(key: spawns),
-      creature_sets: content_creature_set.sets(key: spawns),
-      numbers: content_game_number.numbers(key: spawns),
-      visibility: content_spawn.visibility(key: spawns),
-      tutorial_chain: content_tutorial_quest.chain(key: spawns),
-      projector_landings: content_projector_landing.landings(key: spawns),
-      reused_unit_objectives: content_spawn.reused_unit_objectives(key: spawns),
-      loaded_spawns: content_spawn.loaded_spawns(key: spawns),
-      bind_places: content_spawn.bind_places(key: spawns),
-      arrival_objectives: objective_set.read(
-        key: spawns,
-        table: arrival_objective.table,
-      ),
-      held_objectives: objective_set.read(
-        key: spawns,
-        table: held_objective.table,
-      ),
-      script_rows: objective.ScriptRows(
-        kills: objective_set.read(key: spawns, table: kill_objective.table),
-        clicks: objective_set.read(key: spawns, table: click_objective.table),
-        tools: objective_set.read(key: spawns, table: tool_objective.table),
-        virtual_panes: content_spawn.virtual_pane_objectives(key: spawns),
-      ),
-    ),
+    // Holds the content's key and no content: the function is in the listener's options,
+    // which Ranch copies out of its ETS table into every connection.
+    settings: fn() {
+      game_connection_settings(tables:, spawns:, game:, realm_name:, rate:)
+    },
     wire_recorder: None,
     scripts: script.operating_system,
     players: script.operating_system_player,
+  )
+}
+
+/// The settings of a game connection over the content the load put under `spawns`'s key: the
+/// realm the auth server hands clients to, 12 characters in the list's field (a server choice:
+/// the client keeps it in a global no Lua reads, so any value is safe, opcode.0x117), the game
+/// tables, each ask given 5 s and the load's content. Each connection makes them in its own
+/// process as it starts, and the start makes them once for the world: each content value is
+/// the load's persistent term, which the caller refers to and does not copy.
+fn game_connection_settings(
+  tables tables: store.Tables,
+  spawns spawns: store.Key,
+  game game: game_settings.GameSettings,
+  realm_name realm_name: String,
+  rate rate: Bucket,
+) -> game_connection.Settings {
+  connection_state.Settings(
+    realm_id:,
+    max_characters: 12,
+    game:,
+    realm_name:,
+    tables:,
+    ask_deadline_ms:,
+    rate:,
+    class_resources: content_class_resource.classes(key: spawns),
+    server_proxies: content_server_proxy.proxies(key: spawns),
+    zone_welcomes: content_zone_welcome.zone_welcomes(key: spawns),
+    vendors: content_vendor.vendors(key: spawns),
+    drops: content_creature_drop.lists(key: spawns),
+    bag_contents: content_loot_bag_content.contents(key: spawns),
+    harvest: content_harvest.content(key: spawns),
+    creature_sets: content_creature_set.sets(key: spawns),
+    numbers: content_game_number.numbers(key: spawns),
+    visibility: content_spawn.visibility(key: spawns),
+    tutorial_chain: content_tutorial_quest.chain(key: spawns),
+    projector_landings: content_projector_landing.landings(key: spawns),
+    reused_unit_objectives: content_spawn.reused_unit_objectives(key: spawns),
+    loaded_spawns: content_spawn.loaded_spawns(key: spawns),
+    bind_places: content_spawn.bind_places(key: spawns),
+    arrival_objectives: objective_set.read(
+      key: spawns,
+      table: arrival_objective.table,
+    ),
+    held_objectives: objective_set.read(
+      key: spawns,
+      table: held_objective.table,
+    ),
+    script_rows: objective.ScriptRows(
+      kills: objective_set.read(key: spawns, table: kill_objective.table),
+      clicks: objective_set.read(key: spawns, table: click_objective.table),
+      tools: objective_set.read(key: spawns, table: tool_objective.table),
+      virtual_panes: content_spawn.virtual_pane_objectives(key: spawns),
+    ),
   )
 }
 

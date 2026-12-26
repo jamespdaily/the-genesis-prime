@@ -6,7 +6,7 @@
 ////   the world (opcode.0x38c; the movement and camp modules' doc comments), and
 ////   0x058F, 0x07E0, 0x07DD, 0x025C, 0x0352, 0x0786 and 0x038C the ones it
 ////   sends in its wrapper (the game connection's module doc).
-//// - The reports and window requests (`genesis_prime/link/dropped`): the twelve
+//// - The reports and window requests (`genesis_prime/link/dropped`): those
 ////   the client sends through SendWorldMessage, so inside 0x038C with the player
 ////   in the world (`world_sender` of the coverage measure, fact 0x1403f4900), and
 ////   0x0241, which it sends on its own from character select
@@ -300,7 +300,7 @@ pub fn interaction_messages_route_to_interaction_test() -> Nil {
 }
 
 const dropped_world_ids = [
-  0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x012B, 0x0180, 0x03ED, 0x03EC, 0x0269,
+  0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x012B, 0x0180, 0x03ED, 0x0269,
 ]
 
 pub fn each_report_and_window_request_is_taken_at_its_stages_test() -> Nil {
@@ -414,6 +414,8 @@ pub fn routing_table_test() -> Nil {
         routing.Trade,
         "trade",
       ),
+      // opcode.0x3ec, opcode.0x93, opcode.0x3e6 and opcode.0x6da.
+      #([0x03EC, 0x0093, 0x03E6, 0x06DA], routing.Market, "commodity exchange"),
       #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
       #([0x0570, 0x056F, 0x0571], routing.Keys, "key bindings"),
       // opcode.0x416, opcode.0x422, opcode.0x41a, opcode.0x42b, opcode.0x428,
@@ -621,7 +623,6 @@ const owners = [
   #(InsideWorldMessage, 0x012B, Link, []),
   #(InsideWorldMessage, 0x0180, Link, []),
   #(InsideWorldMessage, 0x03ED, Link, []),
-  #(InsideWorldMessage, 0x03EC, Link, []),
   #(InsideWorldMessage, 0x0269, Link, []),
   // The unit: movement, camp, casts, the dash, the way back from death and the innate.
   #(InsideWorldMessage, 0x0637, Unit, []),
@@ -665,6 +666,7 @@ const owners = [
   // The answer to the dialog of a dungeon's entrance, and its close.
   #(InsideWorldMessage, 0x0163, Unit, []),
   #(InsideWorldMessage, 0x00D2, Unit, []),
+  #(InsideWorldMessage, 0x0153, Unit, []),
   // The fanfare of a level reads only the level, the unit's stat 10: the unit's.
   #(InsideWorldMessage, 0x07A5, Unit, []),
   // The character, reading no unit fact: chat and four quest messages.
@@ -729,6 +731,12 @@ const owners = [
   #(InsideWorldMessage, 0x0190, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0194, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0197, CharacterAfterUnit, []),
+  // A commodity post reads the picture and the place, for the broker's window; the cancel, the
+  // prices and the own orders need no broker.
+  #(InsideWorldMessage, 0x06DA, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x0093, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x03E6, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x03EC, CharacterAfterUnit, []),
   // The AMP reset request reads the life: the character judges it against the dead and the fight.
   #(InsideWorldMessage, 0x0151, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x0174, CharacterAfterUnit, [LifeFact]),

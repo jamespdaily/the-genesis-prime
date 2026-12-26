@@ -75,6 +75,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/set
 import map/map_support
 import shared/item/item_charge_support
+import support/achievement_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
@@ -1542,4 +1543,54 @@ pub fn materials_output_and_experience_follow_the_count_test() -> Nil {
   assert experience_after == 30
   let #(_, outs) = plain(bench:, schematic: 1243, count: 11)
   assert path_unlock_support.asked(outs:) == [] as "eleven is refused"
+}
+
+/// A finish of a held craft of three: recipe 272's east variant makes Item2 14841.
+pub fn a_grid_finish_counts_its_crafts_once_and_a_refused_one_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.object_listing(
+      id: 20_001,
+      type_id: 35,
+      object: 14_841,
+      value: 10,
+    ),
+  ])
+  let bench =
+    bench(
+      setup: Setup(
+        ..crafting_at(x: 2.5, y: -1.0),
+        craft: Some(
+          CurrentCraft(
+            ..held_craft(marker: grid_point.new(x: 2.5, y: -1.0), additives: 0),
+            craft_count: 3,
+          ),
+        ),
+      ),
+      tables:,
+    )
+  let #(asking, outs) = finished(state: bench.state, bench:)
+  let assert store.FinishCraft(placed: [store.Placed(item2_id:, make:, ..)], ..) =
+    the_ask(outs:)
+    as "a finish of one item"
+  let counted = fn(state) {
+    let #(_, outs) = step(state:, bench:, message: loot.end_of_input())
+    driver.achievement_changes(outs:)
+    |> list.flatten
+    |> list.filter(fn(change) { change.achievement_id == 20_001 })
+  }
+  let #(made, _) =
+    saved(
+      state: asking,
+      bench:,
+      answer: store.CraftFinished(
+        made: list.map(make, fn(stack) {
+          item_builder.made(item_guid: 9100, item2_id:, stack:)
+        }),
+      ),
+    )
+  assert counted(made) == [achievement_support.ticked(id: 20_001, word_a: 3)]
+    as "three crafts count three, once"
+  let #(refused, _) = saved(state: asking, bench:, answer: store.CraftNotSaved)
+  assert counted(refused) == [] as "a finish the store did not save counts none"
 }
