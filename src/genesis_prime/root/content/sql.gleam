@@ -1335,6 +1335,189 @@ order by spawn_route.spawn_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_store_categories` query
+/// defined in `./src/genesis_prime/root/content/sql/load_store_categories.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadStoreCategoriesRow {
+  LoadStoreCategoriesRow(
+    category_id: Int,
+    parent_id: Int,
+    position: Int,
+    visible: Bool,
+    name: String,
+    description: String,
+  )
+}
+
+/// Runs the `load_store_categories` query
+/// defined in `./src/genesis_prime/root/content/sql/load_store_categories.sql`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_store_categories(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadStoreCategoriesRow), pog.QueryError) {
+  let decoder = {
+    use category_id <- decode.field(0, decode.int)
+    use parent_id <- decode.field(1, decode.int)
+    use position <- decode.field(2, decode.int)
+    use visible <- decode.field(3, decode.bool)
+    use name <- decode.field(4, decode.string)
+    use description <- decode.field(5, decode.string)
+    decode.success(LoadStoreCategoriesRow(
+      category_id:,
+      parent_id:,
+      position:,
+      visible:,
+      name:,
+      description:,
+    ))
+  }
+
+  "select category_id, parent_id, position, visible, name, description
+from store_category
+order by category_id
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_store_groups` query
+/// defined in `./src/genesis_prime/root/content/sql/load_store_groups.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadStoreGroupsRow {
+  LoadStoreGroupsRow(
+    group_id: Int,
+    name: String,
+    description: String,
+    display_flags: Int,
+    display_info_id: Int,
+    category_ids: List(Int),
+    positions: List(Int),
+  )
+}
+
+/// Runs the `load_store_groups` query
+/// defined in `./src/genesis_prime/root/content/sql/load_store_groups.sql`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_store_groups(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadStoreGroupsRow), pog.QueryError) {
+  let decoder = {
+    use group_id <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    use description <- decode.field(2, decode.string)
+    use display_flags <- decode.field(3, decode.int)
+    use display_info_id <- decode.field(4, decode.int)
+    use category_ids <- decode.field(5, decode.list(decode.int))
+    use positions <- decode.field(6, decode.list(decode.int))
+    decode.success(LoadStoreGroupsRow(
+      group_id:,
+      name:,
+      description:,
+      display_flags:,
+      display_info_id:,
+      category_ids:,
+      positions:,
+    ))
+  }
+
+  "select group_id, name, description, display_flags, display_info_id, category_ids, positions
+from store_group
+order by group_id
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_store_offers` query
+/// defined in `./src/genesis_prime/root/content/sql/load_store_offers.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadStoreOffersRow {
+  LoadStoreOffersRow(
+    offer_id: Int,
+    group_id: Int,
+    name: String,
+    description: String,
+    display_flags: Int,
+    omnibits: Option(Int),
+    omnibits_list: Option(Int),
+    omnibits_off: Option(Float),
+    protobucks: Option(Int),
+    protobucks_list: Option(Int),
+    protobucks_off: Option(Float),
+    account_item_ids: List(Int),
+    counts: List(Int),
+  )
+}
+
+/// Runs the `load_store_offers` query
+/// defined in `./src/genesis_prime/root/content/sql/load_store_offers.sql`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_store_offers(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadStoreOffersRow), pog.QueryError) {
+  let decoder = {
+    use offer_id <- decode.field(0, decode.int)
+    use group_id <- decode.field(1, decode.int)
+    use name <- decode.field(2, decode.string)
+    use description <- decode.field(3, decode.string)
+    use display_flags <- decode.field(4, decode.int)
+    use omnibits <- decode.field(5, decode.optional(decode.int))
+    use omnibits_list <- decode.field(6, decode.optional(decode.int))
+    use omnibits_off <- decode.field(7, decode.optional(decode.float))
+    use protobucks <- decode.field(8, decode.optional(decode.int))
+    use protobucks_list <- decode.field(9, decode.optional(decode.int))
+    use protobucks_off <- decode.field(10, decode.optional(decode.float))
+    use account_item_ids <- decode.field(11, decode.list(decode.int))
+    use counts <- decode.field(12, decode.list(decode.int))
+    decode.success(LoadStoreOffersRow(
+      offer_id:,
+      group_id:,
+      name:,
+      description:,
+      display_flags:,
+      omnibits:,
+      omnibits_list:,
+      omnibits_off:,
+      protobucks:,
+      protobucks_list:,
+      protobucks_off:,
+      account_item_ids:,
+      counts:,
+    ))
+  }
+
+  "select offer_id, group_id, name, description, display_flags,
+  omnibits, omnibits_list, omnibits_off,
+  protobucks, protobucks_list, protobucks_off,
+  account_item_ids, counts
+from store_offer
+order by offer_id
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_tutorial_quests` query
 /// defined in `./src/genesis_prime/root/content/sql/load_tutorial_quests.sql`.
 ///
