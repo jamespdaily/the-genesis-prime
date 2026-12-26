@@ -17,6 +17,8 @@
 ////                          name is in the registry's group (`AskPresence`) ─▶ `Presence`, which ends the step
 ////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
+////   AskCopy(map, message, kind) ─▶ the connection waits for the answer of the map of a dungeon's
+////                          copy (Visiting, Resetting)
 ////   CancelsStayTimers   ─▶ the character's five timers cancelled
 ////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
 ////   Goes(destination, facts, residence) ─▶ handed back (`connection_chat.Went`) for the dev commands' module
@@ -823,6 +825,27 @@ fn carried_out(
           connection_state.ask_deadline_ms(session:, now:),
         ),
       )
+    [character_rule.AskCopy(map:, message:, ..), ..rest] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its ask"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character asks a copy with the player held",
+            )
+          connection_chat.Taken(connection_state.asking_copy(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            map:,
+            message:,
+            before: written,
+          ))
+        }
+      }
     [character_rule.AskMap(message:, ..), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its ask"
@@ -1118,6 +1141,9 @@ fn to_unit(
         | unit_message.Probe(..)
         | unit_message.Place(..)
         | unit_message.DepartureHeld(..)
+        | unit_message.EntranceAnswered(..)
+        | unit_message.ResetAnswered(..)
+        | unit_message.MovedOut(..)
         | unit_message.BindHeld(..) -> session
       }
       carried_out(
@@ -1157,7 +1183,10 @@ fn without_a_unit(
     | unit_message.Begin(..)
     | unit_message.Probe(..)
     | unit_message.Place(..)
-    | unit_message.DepartureHeld(..) ->
+    | unit_message.DepartureHeld(..)
+    | unit_message.EntranceAnswered(..)
+    | unit_message.ResetAnswered(..)
+    | unit_message.MovedOut(..) ->
       panic as "the character sent the unit of the player in the world a message with no unit held"
   }
 }
@@ -1178,7 +1207,8 @@ pub fn groups_left(
         group.Send(..)
         | group.Log(..)
         | group.Chats(..)
-        | group.CopiesToUnit(..) -> Error(Nil)
+        | group.CopiesToUnit(..)
+        | group.MovesOut -> Error(Nil)
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)
@@ -1312,6 +1342,13 @@ fn group_effect(
       OwnEffect(StartTimer(timer: connection_state.group_retry_timer, after_ms:))
     group.CancelsRetry ->
       OwnEffect(CancelTimer(timer: connection_state.group_retry_timer))
+    group.StartsRemoval(number:, after_ms:) ->
+      OwnEffect(StartTimer(
+        timer: connection_state.removal_timer(number:),
+        after_ms:,
+      ))
+    group.CancelsRemoval(number:) ->
+      OwnEffect(CancelTimer(timer: connection_state.removal_timer(number:)))
   }
 }
 

@@ -9,7 +9,7 @@
 -- last path change (NULL when it never changed its path, in Unix milliseconds as
 -- the column holds it), the title it shows (0 for none), the action set it plays and the
 -- time of its last save, with the place it left for a plot (all eight columns
--- NULL when it has left for none)
+-- NULL when it has left for none), the dungeon copy its place lies in (NULL for none)
 -- (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
@@ -61,6 +61,7 @@ select
   return_rotation_yaw,
   return_rotation_pitch,
   return_rotation_roll,
+  copy_instance,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

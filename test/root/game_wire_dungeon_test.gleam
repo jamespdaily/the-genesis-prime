@@ -8,6 +8,9 @@
 ////   open dialog.
 //// - `opcode.0xad`: the map change is the client's world change. `World 1336` is the Ruins of
 ////   Kel Voreth.
+//// - `opcode.0x262`: the unit of another player, created for a client that sees it.
+//// - `opcode.0x689`: the removal window of a player in a copy that is not its group's, and
+////   `GameFormula 1123` its 30,000 ms. `opcode.0x688` closes it.
 //// - `opcode.0x93c`: a unit's stand state. Grond's Gate (Creature2 32778) opens when the
 ////   Blood Pit's three kills are made; 3 is closed and 4 open.
 //// - A death there: `opcode.0x1b3` offers flag 2, the Holocrypt, and flag 32, Exit Instance;
@@ -16,9 +19,13 @@
 ////   genesis_prime/map/dungeon_copy.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
+import bots/bot_frames
 import bots/fight_bot
-import bots/game_client
+import bots/game_client.{type Game}
+import bots/group_bot
 import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/group_invited
+import genesis_prime/data/message/group_join
 import genesis_prime/data/message/instance_settings_chosen.{
   InstanceSettingsChosen,
 }
@@ -26,19 +33,27 @@ import genesis_prime/data/message/instance_settings_closed.{
   InstanceSettingsClosed,
 }
 import genesis_prime/data/message/instance_settings_show
+import genesis_prime/data/message/pending_removal_cancel
+import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_fields
+import gleam/erlang/process
 import gleam/int
 import gleam/list
+import gleam/option.{None}
+import gleam/set
 import pog
 import root/ask_support
 import shared/creature/spawn_support
@@ -46,10 +61,14 @@ import support/character_support
 import support/character_tables
 import support/driven_time
 import support/game_wire_support.{read_settled, send_play}
+import support/join_support
+
 import support/login_support
 import support/path_unlock_support
 import support/place_support
 import support/quest_plan_support
+import support/stand_in_support
+import tools/open_wait
 import tools/owned_test
 
 const folder = "test/fixture/world_data_dungeon"
@@ -66,6 +85,166 @@ const stairs_floor_y = -817.8
 
 fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
   list.filter(frames, fn(frame) { frame.message_id == id })
+}
+
+/// Walks the player, 6 m from the entrance, up to it, chooses normal in the dialog it is
+/// shown, whose existing difficulty is 0 (a copy in use) or 2 (none), and closes it: the frames of
+/// the change into the dungeon.
+fn walk_in(
+  time time: driven_time.Time,
+  game game: Game,
+  have have: BitArray,
+  existing existing: Int,
+) -> #(List(Frame), BitArray) {
+  game_client.move_to(
+    game:,
+    clock: 2000,
+    x: entrance.0 +. 0.5,
+    y: stairs_floor_y,
+    z: entrance.2,
+  )
+  let #(asked, have) = read_settled(time:, game:, have:)
+  let assert [shown] = of_id(asked, instance_settings_show.message_id)
+    as "opcode.0x164: one dialog for the walk into the entrance"
+  let assert Ok(shown) = instance_settings_show.decode(shown.body)
+  assert shown.existing_difficulty == existing
+
+  let assert Ok(chosen) =
+    instance_settings_chosen.encode(InstanceSettingsChosen(
+      unit_id: shown.unit_id,
+      difficulty: 0,
+      prime_level: 0,
+      flags: 0,
+    ))
+  game_client.send_world(
+    game:,
+    message_id: instance_settings_chosen.message_id,
+    body: chosen,
+  )
+  let assert Ok(closed) =
+    instance_settings_closed.encode(InstanceSettingsClosed(unit_id: 0))
+  game_client.send_world(
+    game:,
+    message_id: instance_settings_closed.message_id,
+    body: closed,
+  )
+  changed_to(world_id: 1336, time:, game:, have:)
+}
+
+/// Whether the player the frames create stands at the dungeon's return place.
+fn stands_at_the_return_place(frames: List(Frame)) -> Bool {
+  let own = game_client.unit_create_player_in(frames:)
+  let return_place = quest_plan_support.place_of(location_id: 24_997)
+  game_wire_support.is_near(
+    left: game_client.placed_by_tail(tail: own.tail),
+    right: #(
+      start_place.x(return_place),
+      start_place.y(return_place),
+      start_place.z(return_place),
+    ),
+  )
+}
+
+/// The character ids of the players the frames create.
+fn players_in(frames: List(Frame)) -> List(Int) {
+  // Creatures are created by the same message, so each frame is read alone.
+  list.filter_map(frames, fn(frame) {
+    game_client.player_created_in(frames: [frame])
+  })
+  |> list.map(fn(player) { player.character_id })
+}
+
+/// A level 22 player saved 6 m from the entrance, in the world.
+fn at_the_entrance(
+  time time: driven_time.Time,
+  started started: login_support.Started,
+  number number: Int,
+  name name: String,
+) -> #(Game, Int, BitArray) {
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number:,
+      character_name: name,
+      class_id: 4,
+      level: 22,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 22,
+    world_zone_id: 1551,
+    position: #(entrance.0 +. 6.0, stairs_floor_y, entrance.2),
+  )
+  let #(_, have) = entered(time:, game:, character:)
+  #(game, character, have)
+}
+
+/// Saves the character in its own copy of the dungeon and leaves that copy in use: a player
+/// of no client, connection and character 999, enters the copy's map and leaves it, so the map
+/// counts its ten minutes from now, and the character's save is then dated a millisecond on,
+/// after the map's start, so its next login enters its saved place.
+fn saved_in_its_copy_in_use(
+  time time: driven_time.Time,
+  started started: login_support.Started,
+  character character: Int,
+) -> Nil {
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(map) =
+    open_wait.named("Maps to answer the find", fn() {
+      world_map_registry.find_or_start(
+        started.settings.world.maps,
+        MapId(world_id: 1336, instance: character),
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+      )
+    })
+    as "the copy's map runs"
+  let _stand_in =
+    stand_in_support.connect(
+      registry: started.settings.registry,
+      number: 999,
+      deliveries: process.new_subject(),
+      kept: fn(_) { Error(Nil) },
+    )
+  let ask = fn(message) {
+    ask_support.ask_and_wait(send: fn(reply) {
+      service.call_subject(map.subject, message, reply)
+    }).1
+  }
+  let assert map_message.Joined(address:, ..) =
+    ask(map_message.Join(
+      joiner: ConnectionId(999),
+      character: character_support.character(number: 999),
+      place: place_support.live_character_place(),
+      alive: True,
+      hidden: set.new(),
+      start: join_support.start(),
+      ordinal: 1,
+      stamp: step.Now(monotonic_ms: 0, filetime: 0),
+      writer: None,
+    ))
+  assert ask(map_message.Leave(unit: address)) == map_message.Left
+  driven_time.advance(time:, ms: 1)
+  let saved_at_ms = step.unix_milliseconds(now: driven_time.now(time))
+  let assert Ok(_) =
+    pog.query(
+      "update character set copy_instance = $1, last_saved_at = 'epoch'::timestamptz + ($2::bigint::text || ' milliseconds')::interval where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(saved_at_ms))
+    |> pog.execute(pool)
+    as "the character is saved in its own copy"
+  Nil
+}
+
+/// The messages among `frames` that close the removal window or change the world, in the
+/// order read.
+fn window_and_world(frames: List(Frame)) -> List(Int) {
+  list.map(frames, fn(frame) { frame.message_id })
+  |> list.filter(fn(id) {
+    id == pending_removal_cancel.message_id || id == enter_world.message_id
+  })
 }
 
 // Whole server: the entrance's dialog, the client's answer and the map change cross the connection, the unit, the character and the map registry, over a real socket and a real database
@@ -104,38 +283,7 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
   assert of_id(entry, instance_settings_show.message_id) == []
     as "6 m from the entrance nothing is asked"
 
-  game_client.move_to(
-    game:,
-    clock: 2000,
-    x: entrance.0 +. 0.5,
-    y: stairs_floor_y,
-    z: entrance.2,
-  )
-  let #(asked, have) = read_settled(time:, game:, have:)
-  let assert [shown] = of_id(asked, instance_settings_show.message_id)
-    as "opcode.0x164: one dialog for the walk into the entrance"
-  let assert Ok(shown) = instance_settings_show.decode(shown.body)
-
-  let assert Ok(chosen) =
-    instance_settings_chosen.encode(InstanceSettingsChosen(
-      unit_id: shown.unit_id,
-      difficulty: 0,
-      prime_level: 0,
-      flags: 0,
-    ))
-  game_client.send_world(
-    game:,
-    message_id: instance_settings_chosen.message_id,
-    body: chosen,
-  )
-  let assert Ok(closed) =
-    instance_settings_closed.encode(InstanceSettingsClosed(unit_id: 0))
-  game_client.send_world(
-    game:,
-    message_id: instance_settings_closed.message_id,
-    body: closed,
-  )
-  let #(_, _) = changed_to(world_id: 1336, time:, game:, have:)
+  let #(_, _) = walk_in(time:, game:, have:, existing: 2)
   let assert Ok(running) =
     world_map_registry.running(
       started.settings.world.maps,
@@ -230,6 +378,7 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
     world_zone_id: 1662,
     position: #(x, y, z +. 40.0),
   )
+  saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [beast] =
     list.filter(game_client.creatures_created_in(frames: entry), fn(creature) {
@@ -294,7 +443,8 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
       account: AccountId(path_unlock_support.account_of(pool:, character:)),
     )
   let #(fresh, _) = entered(time:, game: again, character:)
-  assert created(fresh) == [73_464, 73_465] as "after 600,000 ms A is back"
+  assert stands_at_the_return_place(fresh)
+    as "after 600,000 ms the copy is not in use: the login stands outside"
   game_client.close(game: again)
   login_support.stop(started)
 }
@@ -332,6 +482,7 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
     |> pog.parameter(pog.int(character))
     |> pog.execute(pool)
     as "the character is saved dead"
+  saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   assert list.unique(
       list.map(game_client.offers_in(frames: entry), fn(offer) { offer.choices }),
@@ -342,17 +493,9 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
   let unit_id = game_client.unit_create_player_in(frames: entry).unit_id
   game_client.choose_resurrection(game:, unit_id:, choice: 32)
   let #(outside, _) = changed_to(world_id: 22, time:, game:, have:)
-  let own = game_client.unit_create_player_in(frames: outside)
-  let return_place = quest_plan_support.place_of(location_id: 24_997)
-  assert game_wire_support.is_near(
-    left: game_client.placed_by_tail(tail: own.tail),
-    right: #(
-      start_place.x(return_place),
-      start_place.y(return_place),
-      start_place.z(return_place),
-    ),
-  )
+  assert stands_at_the_return_place(outside)
     as "on the stairs beside the entrance"
+  let own = game_client.unit_create_player_in(frames: outside)
   let assert Ok(health) = unit_fields.stat(tail: own.tail, stat_id: 0)
   assert health > 0 as "alive"
   game_client.close(game:)
@@ -419,6 +562,7 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
     world_zone_id: 1662,
     position: #(x, y, z +. 40.0),
   )
+  saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [door] =
     list.filter_map(of_id(entry, unit_create_door.message_id), fn(frame) {
@@ -470,5 +614,72 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
     == [Ok(UnitStandState(unit_id: door.unit_id, stand_state: 4, emote_id: 0))]
     as "opcode.0x93c: the gate opens once, on the Blood Pit's third kill"
   game_client.close(game:)
+  login_support.stop(started)
+}
+
+// Whole server: new messages and a flow none walks yet, a party's entry into one copy and its removal from it, across two connections, their units and characters, the groups service and the map
+pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let #(first, first_character, first_have) =
+    at_the_entrance(time:, started:, number: 1, name: "Zed Qu")
+  let #(second, second_character, second_have) =
+    at_the_entrance(time:, started:, number: 2, name: "Ann Qu")
+  group_bot.invite(game: first, name: "ann qu", realm_name: "")
+  let #(invite, second_have) =
+    group_bot.await(
+      game: second,
+      have: second_have,
+      message_id: group_invited.message_id,
+      decode: group_invited.decode,
+    )
+  group_bot.accept(game: second, invite_id: invite.invite_id)
+  let #(grouped, first_have) =
+    read_settled(time:, game: first, have: first_have)
+  let #(_, second_have) = read_settled(time:, game: second, have: second_have)
+  let assert [joined] =
+    bot_frames.decoded(grouped, group_join.message_id, group_join.decode)
+    as "the two are a party"
+  let #(_, first_have) =
+    walk_in(time:, game: first, have: first_have, existing: 2)
+
+  let #(second_entry, second_have) =
+    walk_in(time:, game: second, have: second_have, existing: 0)
+  let #(seen, first_have) = read_settled(time:, game: first, have: first_have)
+  assert list.contains(players_in(second_entry), first_character)
+    as "the second member sees the first in the copy"
+  assert list.contains(players_in(seen), second_character)
+    as "and the first sees the second"
+
+  group_bot.leave(game: first, group_id: joined.group.group_id, disband: 0)
+  let #(first_told, first_have) =
+    read_settled(time:, game: first, have: first_have)
+  let #(second_told, second_have) =
+    read_settled(time:, game: second, have: second_have)
+  assert list.length(of_id(first_told, pending_removal_start.message_id)) == 1
+    as "opcode.0x689: the one who left is told it will be removed"
+  assert list.length(of_id(second_told, pending_removal_start.message_id)) == 1
+    as "and so is the one whose party is gone"
+
+  driven_time.advance(time:, ms: 30_000)
+  let #(first_out, _) =
+    changed_to(world_id: 22, time:, game: first, have: first_have)
+  let #(second_out, _) =
+    changed_to(world_id: 22, time:, game: second, have: second_have)
+  list.each([first_out, second_out], fn(frames) {
+    assert window_and_world(frames)
+      == [pending_removal_cancel.message_id, enter_world.message_id]
+      as "0x688 closes the window before the one change of world"
+    assert stands_at_the_return_place(frames) as "outside, on the stairs"
+  })
+  game_client.close(game: second)
+  game_client.close(game: first)
   login_support.stop(started)
 }

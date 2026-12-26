@@ -73,24 +73,23 @@ const turned_to = #(1.5, -0.25, 0.5)
 fn with_a_short_ask_deadline(settings: server.Settings) -> server.Settings {
   server.Settings(
     ..settings,
-    game: server.Served(
-      ..settings.game,
-      settings: connection_state.Settings(
-        ..settings.game.settings,
+    game: server.Served(..settings.game, settings: fn() {
+      connection_state.Settings(
+        ..settings.game.settings(),
         ask_deadline_ms: 1000,
-      ),
-    ),
+      )
+    }),
   )
 }
 
 /// The ask deadline the tree's connections run with.
 fn deadline_of(started: login_support.Started) -> Int {
-  started.settings.game.settings.ask_deadline_ms
+  started.settings.game.settings().ask_deadline_ms
 }
 
 /// The realm the tree's game server holds, which a request names.
 fn realm_of(started: login_support.Started) -> Int {
-  started.settings.game.settings.realm_id
+  started.settings.game.settings().realm_id
 }
 
 /// The player of the account `number`, of this name, class and level, in the world: its play is

@@ -61,6 +61,8 @@ pub type GameAsk {
   /// map that is not running, or runs as another incarnation, is not running
   /// for this ask (genesis_prime/map/registry).
   AskMapRun(map: MapId, incarnation: Int, message: map_message.Message)
+  /// Ask the map when it is running, whichever its run; Maps never starts it for this.
+  AskRunning(map: MapId, message: map_message.Message)
   /// Ask the registry whether a connection holds the folded character name
   /// (genesis_prime/platform/socket/registry `find_named`): the character's lookup of another
   /// character's online state. The directory answers it at once, with no process asked.

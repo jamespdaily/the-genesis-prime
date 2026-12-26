@@ -75,7 +75,13 @@ pub fn placed_at(
   let echo_value = entered.move_seq + 1
   let #(placed, frames) =
     in_world_move.begin(entered:, place:, echo_value:, now:)
-  let placed = unit_state.State(..placed, move_seq: echo_value)
+  let #(placed, walked) =
+    portal.walked(
+      entered: unit_state.State(..placed, move_seq: echo_value),
+      tables: unit_settings.tables,
+      from: movement.place(state: entered.movement),
+      to: place,
+    )
   let hit_radius =
     hit_radius.of_playing(
       tables: unit_settings.tables,
@@ -106,12 +112,7 @@ pub fn placed_at(
           hit_radius:,
         )
       }),
-      portal.walked(
-        entered:,
-        tables: unit_settings.tables,
-        from: movement.place(state: entered.movement),
-        to: place,
-      ),
+      walked,
     ]),
   )
 }

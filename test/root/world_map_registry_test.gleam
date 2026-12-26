@@ -354,6 +354,8 @@ fn map_of_residence(residence residence_id: Int) -> MapId {
       housing_property_info_id: 35,
     )),
     character_id: store.character_id(1),
+    group_id: 0,
+    held: None,
   )
 }
 
@@ -1525,4 +1527,71 @@ pub fn the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of
     as "the registry finds the second unit by its address"
   assert unit_registry.find(world.units, first) == Error(Nil)
     as "the earlier address still names no process"
+}
+
+pub fn the_question_of_a_login_starts_no_map_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let world = start_driven_world(time:)
+  let copy = MapId(world_id: 1336, instance: -5)
+  let question = fn(reply) {
+    open_wait.named("Maps to answer the ask", fn() {
+      world_map_registry.ask_any(
+        world.maps,
+        copy,
+        message: map_message.InUse(saved_at_unix_ms: Some(0)),
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+        reply:,
+      )
+    })
+  }
+  assert question(fn(_) { Nil }) == Error(Nil)
+    as "no map runs the copy: the asker's rule gets NotRunning"
+  assert found_run(world:, map: copy, incarnation: 1)
+    == Error(world_map_registry.NotFound)
+    as "and the question started none"
+  // Whichever run is running is the one asked: the asker holds no incarnation.
+  let run = started(world, copy)
+  let #(sent, answer) = ask_support.ask_and_wait(send: question)
+  assert sent == service.ToService(run.pid)
+  assert answer == map_message.CopyUse(in_use: False)
+}
+
+pub fn two_members_who_enter_at_once_meet_in_one_copy_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let world = start_driven_world(time:)
+  // The copy each of two members of the group 5 enters.
+  let copy_of = fn(number: Int) {
+    residence_map.map_of(
+      tables: fixture_tables.shared(),
+      place: place_support.in_kel_voreth(),
+      residence: None,
+      character_id: store.character_id(number),
+      group_id: 5,
+      held: None,
+    )
+  }
+  let found = process.new_subject()
+  list.each([103, 104], fn(number) {
+    process.spawn_unlinked(fn() {
+      process.send(
+        found,
+        world_map_registry.find_or_start(
+          world.maps,
+          copy_of(number),
+          deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+        ),
+      )
+    })
+  })
+  let assert [Ok(first), Ok(second)] =
+    list.map([1, 2], fn(_) {
+      open_wait.received(from: found, what: "each find to be answered")
+    })
+  assert first == second as "one run of one copy"
+  let _third = connection(world, 3)
+  let _fourth = connection(world, 4)
+  assert #(joined(first, 3).0, joined(second, 4).0) == #(1, 2)
+    as "both are players of that run"
 }

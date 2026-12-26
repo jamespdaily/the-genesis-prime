@@ -70,7 +70,7 @@ pub fn whole_server_friend_bots_invite_accept_note_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let #(started, port, account) = start(time:)
-  let realm_id = started.settings.game.settings.realm_id
+  let realm_id = started.settings.game.settings().realm_id
   let sender = in_select(started:, port:, account:)
   game_client.send_create(game: sender, body: create_request("Ab Cd"))
   let created = created_result(sender)

@@ -19,6 +19,11 @@ pub fn left_for_a_plot() -> Place {
   at(world_id: 51, world_zone_id: 1, x: 128.0, y: -16.5, z: 2048.0)
 }
 
+/// Inside the Ruins of Kel Voreth (World 1336), near its start (`WorldLocation2 40297`).
+pub fn in_kel_voreth() -> Place {
+  at(world_id: 1336, world_zone_id: 1662, x: 116.5, y: -873.8, z: 64.9)
+}
+
 /// The place in the World row `world_id`, with the zone and the position,
 /// facing as a character that has never turned does, for a test whose world is
 /// not 0 (`start_place.place` refuses world 0).

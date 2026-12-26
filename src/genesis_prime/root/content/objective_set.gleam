@@ -6,7 +6,7 @@
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ check(rows, tables) ─▶ Checked(sets, refusals) ─▶ put(key, checked)
-//// the game listener's start ─▶ read(key, table) ─▶ each connection's settings: no copy, no query
+//// each game connection's start ─▶ read(key, table) ─▶ its settings: no copy, no query
 //// ```
 ////
 //// - **The query** is `sql/load_objective_sets.sql`, run by the load's own pool before the

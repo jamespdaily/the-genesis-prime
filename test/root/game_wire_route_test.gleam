@@ -131,10 +131,9 @@ pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_serv
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(..settings.game.settings, tables:),
-        ),
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(..settings.game.settings(), tables:)
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in_routed(
@@ -351,10 +350,9 @@ pub fn a_player_walks_up_to_a_patroller_and_is_noticed_where_it_walked_to_test()
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(..settings.game.settings, tables:),
-        ),
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(..settings.game.settings(), tables:)
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in_routed(

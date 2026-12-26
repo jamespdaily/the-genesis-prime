@@ -3503,6 +3503,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       saved_at_unix_ms:,
       place:,
       return_place:,
+      copy:,
       health:,
       experience:,
       rest_experience:,
@@ -3529,6 +3530,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         saved_at_unix_ms:,
         place:,
         return_place:,
+        copy:,
         health:,
         experience:,
         rest_experience:,
@@ -3572,6 +3574,7 @@ fn turn_in_quest(
   saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
   return_place return_place: Option(Place),
+  copy copy: Option(Int),
   health health: Option(Int),
   experience experience: Int,
   rest_experience rest_experience: Int,
@@ -3598,6 +3601,7 @@ fn turn_in_quest(
       saved_at_unix_ms:,
       place:,
       return_place:,
+      copy:,
       health:,
       experience:,
       rest_experience:,
@@ -5648,6 +5652,7 @@ fn save_place(
     saved_at_unix_ms:,
     place:,
     return_place:,
+    copy:,
     health:,
     experience:,
     rest_experience:,
@@ -5664,6 +5669,11 @@ fn save_place(
   // health goes as a number and whether to keep it.
   let #(health, keeps_health) = case health {
     Some(health) -> #(health, True)
+    None -> #(0, False)
+  }
+  // The same for the dungeon copy the place lies in.
+  let #(copy_instance, in_a_copy) = case copy {
+    Some(instance) -> #(instance, True)
     None -> #(0, False)
   }
   // The same for the return place: with none, the place stands in and is not kept.
@@ -5724,6 +5734,8 @@ fn save_place(
     kept_facing.yaw,
     kept_facing.pitch,
     kept_facing.roll,
+    in_a_copy,
+    copy_instance,
     rows_json(rows: wear, fields: fn(worn) {
       [
         #("item_guid", json.int(worn.item_guid)),
@@ -6109,6 +6121,7 @@ fn load_character(
           input_key_set: row.input_key_set,
         ),
         return_place: returned_place(row:),
+        copy: row.copy_instance,
         session_epoch: epoch,
         daily_login: case daily_login_rows {
           [] -> store.no_daily_login

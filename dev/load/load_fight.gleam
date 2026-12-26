@@ -539,7 +539,7 @@ fn walker(
             hidden: set.new(),
             start: load_join.start(
               place: start,
-              tables: settings.game.settings.tables,
+              tables: settings.game.settings().tables,
             ),
             ordinal: 1,
             stamp: runtime.now(),
@@ -679,7 +679,7 @@ fn walk(
           place: shown,
           seq: step,
           hit_radius: hit_radius.of_playing(
-            tables: settings.game.settings.tables,
+            tables: settings.game.settings().tables,
             race_id: RaceId(1),
           ),
         ),
@@ -806,7 +806,7 @@ fn strike_fighters(
 ) -> Int {
   let hit_radius =
     hit_radius.of_playing(
-      tables: settings.game.settings.tables,
+      tables: settings.game.settings().tables,
       race_id: RaceId(1),
     )
   list.fold(dict.to_list(fighters), made, fn(made, fighter) {

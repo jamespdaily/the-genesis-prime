@@ -22,7 +22,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/after_save.{Camped}
 import genesis_prime/shared/player/place_save
-import genesis_prime/unit/exchange.{type Request, AskMap}
+import genesis_prime/unit/exchange.{type Request, AskMap, AskRunning}
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -63,6 +63,8 @@ pub fn from_entry(effect: world_entry.Effect) -> Decided {
       Asks(request: AskStore(store.World(request)))
     world_entry.AskMap(map:, message:) ->
       Asks(request: AskGame(AskMap(map:, message:)))
+    world_entry.AskCopy(map:, message:) ->
+      Asks(request: AskGame(AskRunning(map:, message:)))
     world_entry.Warn(text:) -> Warning(text:)
   }
 }

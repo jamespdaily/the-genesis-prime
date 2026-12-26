@@ -5236,13 +5236,14 @@ pub type LoadCharacterRow {
     return_rotation_yaw: Option(Float),
     return_rotation_pitch: Option(Float),
     return_rotation_roll: Option(Float),
+    copy_instance: Option(Int),
     saved_at_unix_ms: Int,
   )
 }
 
 /// The account's character with this id, as the world's entry needs it: the
 /// same columns as the list, with the saved place, the place it left for a plot
-/// (all eight columns NULL for a character that has left for none) and the saved health and
+/// (all eight columns NULL for a character that has left for none), the instance of the dungeon copy the saved place lies in (`copy_instance`, NULL for none, migration 0118) and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
 /// 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
 /// (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
@@ -5310,7 +5311,8 @@ pub fn load_character(
     use return_rotation_yaw <- decode.field(39, decode.optional(decode.float))
     use return_rotation_pitch <- decode.field(40, decode.optional(decode.float))
     use return_rotation_roll <- decode.field(41, decode.optional(decode.float))
-    use saved_at_unix_ms <- decode.field(42, decode.int)
+    use copy_instance <- decode.field(42, decode.optional(decode.int))
+    use saved_at_unix_ms <- decode.field(43, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -5354,13 +5356,14 @@ pub fn load_character(
       return_rotation_yaw:,
       return_rotation_pitch:,
       return_rotation_roll:,
+      copy_instance:,
       saved_at_unix_ms:,
     ))
   }
 
   "-- The account's character with this id, as the world's entry needs it: the
 -- same columns as the list, with the saved place, the place it left for a plot
--- (all eight columns NULL for a character that has left for none) and the saved health and
+-- (all eight columns NULL for a character that has left for none), the instance of the dungeon copy the saved place lies in (`copy_instance`, NULL for none, migration 0118) and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
 -- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
@@ -5422,6 +5425,7 @@ returning
   return_rotation_yaw,
   return_rotation_pitch,
   return_rotation_roll,
+  copy_instance,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;
 "
   |> pog.query
@@ -10790,7 +10794,9 @@ pub type SavePlaceRow {
 /// none) when it is false: the world, zone, position and facing of one place, written
 /// here so that the two places are one save's. The
 /// time is added to the epoch as a text interval, so it is whole-number arithmetic
-/// with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
+/// with no float. The instance of the dungeon copy the place lies in is $38 when $37 is
+/// true, and NULL (the place lies in no copy) when it is false, written here so that a
+/// saved place and its copy are one save's. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
 /// squirrel cannot type a parameter that may be NULL. A dead player saves 0,
 /// which its next entry is dead at. It writes only
@@ -10901,7 +10907,9 @@ pub fn save_place(
   arg_34: Float,
   arg_35: Float,
   arg_36: Float,
-  arg_37: Json,
+  arg_37: Bool,
+  arg_38: Int,
+  arg_39: Json,
 ) -> Result(pog.Returned(SavePlaceRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -10927,7 +10935,9 @@ pub fn save_place(
 -- none) when it is false: the world, zone, position and facing of one place, written
 -- here so that the two places are one save's. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
--- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
+-- with no float. The instance of the dungeon copy the place lies in is $38 when $37 is
+-- true, and NULL (the place lies in no copy) when it is false, written here so that a
+-- saved place and its copy are one save's. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
 -- squirrel cannot type a parameter that may be NULL. A dead player saves 0,
 -- which its next entry is dead at. It writes only
@@ -10991,7 +11001,7 @@ pub fn save_place(
 -- it names is written, both only through the row the fence above matched. A row has no
 -- value but its key, so one already held is not written.
 --
--- The wear is $37, a JSON array with one object for each item worn or in the bags that holds
+-- The wear is $39, a JSON array with one object for each item worn or in the bags that holds
 -- durability, whose keys are `item_guid` and `durability_lost`. A row of `character_item` whose
 -- loss differs is written, only through the row the fence above matched, so a save the fence
 -- refuses writes no item either; a row that does not differ is not written or locked, and no
@@ -11029,6 +11039,7 @@ with saved as (
     return_rotation_yaw = case when $28 then $34::real end,
     return_rotation_pitch = case when $28 then $35::real end,
     return_rotation_roll = case when $28 then $36::real end,
+    copy_instance = case when $37 then $38::bigint end,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12
@@ -11241,7 +11252,7 @@ put_amps as (
 ),
 incoming_wear as (
   select *
-  from jsonb_to_recordset($37::jsonb) as wear_row(
+  from jsonb_to_recordset($39::jsonb) as wear_row(
     item_guid bigint,
     durability_lost smallint
   )
@@ -11295,7 +11306,9 @@ select character_id from saved;
   |> pog.parameter(pog.float(arg_34))
   |> pog.parameter(pog.float(arg_35))
   |> pog.parameter(pog.float(arg_36))
-  |> pog.parameter(pog.text(json.to_string(arg_37)))
+  |> pog.parameter(pog.bool(arg_37))
+  |> pog.parameter(pog.int(arg_38))
+  |> pog.parameter(pog.text(json.to_string(arg_39)))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

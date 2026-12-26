@@ -92,12 +92,12 @@ fn plays(
 
 /// The realm name the tree's game server holds, which the rival's add names.
 fn realm_name_of(started started: login_support.Started) -> String {
-  started.settings.game.settings.realm_name
+  started.settings.game.settings().realm_name
 }
 
 /// The realm id the tree's game server holds, which an entry and a removal by identity name.
 fn realm_of(started started: login_support.Started) -> Int {
-  started.settings.game.settings.realm_id
+  started.settings.game.settings().realm_id
 }
 
 /// What a bot's first login leaves: the characters of the two targets and of the bot, and the

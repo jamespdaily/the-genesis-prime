@@ -182,6 +182,7 @@ pub fn real_settings(pool pool: pog.Config) -> server.Settings {
       players: script.operating_system_player,
       service_time: service_shell.real_time(),
     )
+  let made = login_settings_support.game_settings()
   server.Settings(
     ..base,
     send_deadline_ms: 300,
@@ -197,10 +198,7 @@ pub fn real_settings(pool pool: pog.Config) -> server.Settings {
         settings: login_settings_support.auth_settings(),
       ),
     ),
-    game: server.Served(
-      ..base.game,
-      settings: login_settings_support.game_settings(),
-    ),
+    game: server.Served(..base.game, settings: fn() { made }),
   )
 }
 

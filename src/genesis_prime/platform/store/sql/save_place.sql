@@ -17,7 +17,9 @@
 -- none) when it is false: the world, zone, position and facing of one place, written
 -- here so that the two places are one save's. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
--- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
+-- with no float. The instance of the dungeon copy the place lies in is $38 when $37 is
+-- true, and NULL (the place lies in no copy) when it is false, written here so that a
+-- saved place and its copy are one save's. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
 -- squirrel cannot type a parameter that may be NULL. A dead player saves 0,
 -- which its next entry is dead at. It writes only
@@ -81,7 +83,7 @@
 -- it names is written, both only through the row the fence above matched. A row has no
 -- value but its key, so one already held is not written.
 --
--- The wear is $37, a JSON array with one object for each item worn or in the bags that holds
+-- The wear is $39, a JSON array with one object for each item worn or in the bags that holds
 -- durability, whose keys are `item_guid` and `durability_lost`. A row of `character_item` whose
 -- loss differs is written, only through the row the fence above matched, so a save the fence
 -- refuses writes no item either; a row that does not differ is not written or locked, and no
@@ -119,6 +121,7 @@ with saved as (
     return_rotation_yaw = case when $28 then $34::real end,
     return_rotation_pitch = case when $28 then $35::real end,
     return_rotation_roll = case when $28 then $36::real end,
+    copy_instance = case when $37 then $38::bigint end,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12
@@ -331,7 +334,7 @@ put_amps as (
 ),
 incoming_wear as (
   select *
-  from jsonb_to_recordset($37::jsonb) as wear_row(
+  from jsonb_to_recordset($39::jsonb) as wear_row(
     item_guid bigint,
     durability_lost smallint
   )

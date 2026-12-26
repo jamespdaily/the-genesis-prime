@@ -131,6 +131,7 @@ fn save(
           action_sets: limited_action_set.rows(saved: limited_action_set.none()),
           daily_login:,
           return_place: None,
+          copy: None,
           wear: [],
         ),
       ),

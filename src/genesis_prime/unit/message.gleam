@@ -75,6 +75,13 @@ pub type CharacterMessage {
   /// sends it again after 100 ms (`departures`), the player dead or alive for an `Ordered` move,
   /// alive only for a `Landing`. A second one replaces the first.
   DepartureHeld(from: CharacterAddress, move: character_message.Move)
+  /// The character's answer to the visit `visit` of a dungeon's entrance: whether the owner's
+  /// copy is in use, so the dialog shows an existing instance.
+  EntranceAnswered(from: CharacterAddress, visit: Int, in_use: Bool)
+  /// The answer to the Reset of the visit `visit` of the dungeon `world_id`.
+  ResetAnswered(from: CharacterAddress, visit: Int, world_id: Int, done: Bool)
+  /// The player is moved out of the dungeon copy it stands in, alive or dead.
+  MovedOut(from: CharacterAddress)
   /// The character saved a bind point: the unit holds one from now on, so a press of the Recall
   /// Ability item casts (`UnitStart.bind_held` says it at the start).
   BindHeld(from: CharacterAddress)
