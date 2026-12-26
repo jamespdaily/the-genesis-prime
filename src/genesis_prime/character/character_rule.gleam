@@ -3014,14 +3014,13 @@ fn read_map(
         | map_message.CopyReset(..) ->
           panic as "the table reads only a summon's own answers for a summon"
       }
-    character_ask.Visiting(unit:, visit:, group_id:) ->
-      visit_answered(
-        state:,
-        unit:,
+    character_ask.Visiting(visit:) -> #(state, [
+      ToUnit(unit_message.EntranceAnswered(
+        from: state.address,
         visit:,
-        group_id:,
         in_use: answer == map_message.CopyUse(in_use: True),
-      )
+      )),
+    ])
     character_ask.Resetting(asker:, world_id:, rest:, kept:) ->
       reset_answered(
         state:,
@@ -3613,7 +3612,9 @@ fn synced_to(
 }
 
 /// The player walked into the entrance of the dungeon `world_id`: whether its owner's copy is
-/// in use is asked, for the dialog of the visit.
+/// in use is asked, for the dialog of the visit. The answer goes to the unit, which alone
+/// knows whether the visit goes on: the character takes no message while its ask is out, so its
+/// unit, its group and a leave are then as they are now.
 fn entrance_asked(
   state state: State,
   from from: UnitAddress,
@@ -3623,9 +3624,7 @@ fn entrance_asked(
   use <- bool.lazy_guard(from != state.unit, fn() {
     dropped(state:, what: "an entrance's question")
   })
-  use <- bool.guard(state.leaving != None, #(state, []))
-  let group_id = group.held_id(group: state.group)
-  let kind = character_ask.Visiting(unit: from, visit:, group_id:)
+  let kind = character_ask.Visiting(visit:)
   #(State(..state, asking: Some(kind)), [
     AskCopy(
       map: own_copy(state:, world_id:),
@@ -3657,7 +3656,7 @@ fn reset_asked(
   use <- bool.lazy_guard(from != state.unit, fn() {
     dropped(state:, what: "a reset")
   })
-  let asker = character_ask.ByDialog(unit: from, visit:)
+  let asker = character_ask.ByDialog(visit:)
   case group.leads(group: state.group) {
     True -> reset_next(state:, asker:, worlds: [world_id], kept: False)
     False -> #(state, [
@@ -3692,7 +3691,7 @@ fn reset_next(
     }
     [], character_ask.ByCommand(seq:) -> {
       let text = case kept {
-        True -> "an instance with players in it was not reset"
+        True -> "not every instance was reset"
         False -> "your instances were reset"
       }
       #(state, [
@@ -3702,27 +3701,6 @@ fn reset_next(
       ])
     }
     [], character_ask.ByDialog(..) -> #(state, [])
-  }
-}
-
-/// The copy's answer to the entrance's question: the unit that asked is told, unless the
-/// player left that unit's map or its group changed meanwhile.
-fn visit_answered(
-  state state: State,
-  unit unit: UnitAddress,
-  visit visit: Int,
-  group_id group_id: Int,
-  in_use in_use: Bool,
-) -> #(State, List(Out)) {
-  case
-    unit == state.unit
-    && group_id == group.held_id(group: state.group)
-    && state.leaving == None
-  {
-    True -> #(state, [
-      ToUnit(unit_message.EntranceAnswered(from: state.address, visit:, in_use:)),
-    ])
-    False -> #(state, [])
   }
 }
 
@@ -3739,18 +3717,14 @@ fn reset_answered(
   case asker {
     character_ask.ByCommand(..) ->
       reset_next(state:, asker:, worlds: rest, kept: kept || !done)
-    character_ask.ByDialog(unit:, visit:) ->
-      case unit == state.unit {
-        True -> #(state, [
-          ToUnit(unit_message.ResetAnswered(
-            from: state.address,
-            visit:,
-            world_id:,
-            done:,
-          )),
-        ])
-        False -> #(state, [])
-      }
+    character_ask.ByDialog(visit:) -> #(state, [
+      ToUnit(unit_message.ResetAnswered(
+        from: state.address,
+        visit:,
+        world_id:,
+        done:,
+      )),
+    ])
   }
 }
 

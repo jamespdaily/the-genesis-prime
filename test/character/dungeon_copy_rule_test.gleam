@@ -41,7 +41,6 @@ import genesis_prime/data/message/saved_instances_reset_request.{
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
-import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/groups/groups_rule.{
   type Delivery, type Identity, Addressed, GroupId,
 }
@@ -374,6 +373,9 @@ fn reset_told(scene: Scene, done: Bool) -> unit_message.CharacterMessage {
   )
 }
 
+/// The character tells the unit every answer it gets: it takes no message while its ask is out,
+/// so its unit, its group and a leave cannot change between the question and the answer. Only
+/// the unit can find that the visit it asked about is over.
 pub fn an_old_answer_opens_no_dialog_test() -> Nil {
   use <- owned_test.run(60_000)
   let scene = arrives(new_scene(), MapId(world_id: 22, instance: 0))
@@ -391,29 +393,6 @@ pub fn an_old_answer_opens_no_dialog_test() -> Nil {
       ),
     ]
     as "the unit is told of the visit it asked about"
-
-  // The group changed while the question was out: the copy asked about is no more the one.
-  let #(changed, _) =
-    steps(asking, [delivery(asking, joined(asking, 3, other()))])
-  let #(_, outs) = steps(changed, [answer])
-  assert told_unit(outs) == [] as "the group changed"
-
-  // The unit that asked is gone.
-  let moved =
-    Scene(
-      ..asking,
-      state: character.State(
-        ..asking.state,
-        unit: unit_address.issue(
-          map: MapId(world_id: 22, instance: 0),
-          incarnation: 99,
-          number: 9,
-          rank: 1,
-        ),
-      ),
-    )
-  let #(_, outs) = steps(moved, [answer])
-  assert told_unit(outs) == [] as "a new unit"
 
   // The unit's half: it shows the dialog only for the visit that is still going on.
   let #(start, inside, first) = portal_support.walked_in()

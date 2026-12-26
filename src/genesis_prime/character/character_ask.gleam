@@ -246,7 +246,6 @@ import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
@@ -262,10 +261,10 @@ import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
-/// Who asked for a reset: the dialog of the visit `visit` of the unit `unit`, or the command
-/// `/resetinstances`, forwarded as `seq`.
+/// Who asked for a reset: the dialog of the visit `visit`, or the command `/resetinstances`,
+/// forwarded as `seq`.
 pub type ResetAsker {
-  ByDialog(unit: UnitAddress, visit: Int)
+  ByDialog(visit: Int)
   ByCommand(seq: Int)
 }
 
@@ -468,9 +467,8 @@ pub type Kind {
   /// The store is asked for the character a play loads or fills (`world_entry` `LoadCharacter`,
   /// `FillCharges`). The entry's own state is the host's (`Waiting`'s `Joining` case).
   Loading
-  /// Whether the owner's copy of a dungeon is in use, asked for the dialog of the visit `visit`
-  /// of the unit `unit`, whose group was `group_id`.
-  Visiting(unit: UnitAddress, visit: Int, group_id: Int)
+  /// Whether the owner's copy of a dungeon is in use, asked for the dialog of the visit `visit`.
+  Visiting(visit: Int)
   /// A copy of the dungeon `world_id` is asked to reset, and then those of `rest`.
   Resetting(asker: ResetAsker, world_id: Int, rest: List(Int), kept: Bool)
   /// The map is asked to take the character in (`map_message.Join`): a play's, or a map

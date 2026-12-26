@@ -132,7 +132,9 @@ const retry_ms = 5000
 /// (`GameFormula 1123`).
 const removal_ms = 30_000
 
-/// The reason of the removal window (0x689): 0 opens the window with the count. A marked guess.
+/// The reason of the removal window (0x689): 0, the player left the group (`opcode.0x689`),
+/// whose other three reasons are about a community. Sending it for every count-out, a kick, a
+/// break-up and a login into another group's copy too, is a marked guess.
 const removal_reason = 0
 
 /// The group flags of an ordinary party: bit 0 set, bit 1 (a raid) clear (`GroupFlags.bits`).
@@ -514,9 +516,7 @@ pub fn left(
     Some(removal) -> [Shell(CancelsRemoval(number: removal.number))]
     None -> []
   }
-  // The countdowns' numbers go on, so no timer of an earlier stay names a new one.
-  let fresh = State(..starting(next_watch:), removals: group.removals)
-  #(fresh, list.flatten([service, told, timers]))
+  #(starting(next_watch:), list.flatten([service, told, timers]))
 }
 
 /// The client asked something of its group.

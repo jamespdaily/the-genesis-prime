@@ -1,8 +1,9 @@
 //// A character's group feature (`genesis_prime/character/group/group`) and the dungeon copy
 //// the player stands in: who is counted out of a copy, how the countdown ends, and the record
 //// of the player's own place. Expected values come from these places.
-//// - `opcode.0x689`: the removal window counts 30 seconds down; its reason 0 (a marked guess).
-////   `GameFormula 1123` holds the 30,000 ms. `opcode.0x688`: the window closes.
+//// - `opcode.0x689`: the removal window counts 30 seconds down; its reason 0 is the player left
+////   the group, sent for every count-out (a marked guess). `GameFormula 1123` holds the
+////   30,000 ms. `opcode.0x688`: the window closes.
 //// - `opcode.0x467`: a member's place, and whether it is in the group's instance, which the
 ////   client's Sync to Group button shows by.
 //// - The issue's decisions: a player in another group's copy, or in a group's copy with no
