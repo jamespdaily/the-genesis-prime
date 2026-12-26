@@ -42,7 +42,6 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
-import genesis_prime/platform/store/store
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -293,7 +292,7 @@ pub fn owes(state state: State, copy copy: MapId, reset reset: Bool) -> State {
   case state {
     Matched(match) if match.copy == copy ->
       Matched(Match(..match, owed: Some(reset)))
-    _ -> state
+    Matched(..) | Nowhere | Queued | Checking -> state
   }
 }
 
@@ -301,7 +300,7 @@ pub fn owes(state state: State, copy copy: MapId, reset reset: Bool) -> State {
 pub fn matched_in(state state: State, copy copy: MapId) -> Bool {
   case state {
     Matched(match) -> match.copy == copy
-    _ -> False
+    Nowhere | Queued | Checking -> False
   }
 }
 
@@ -309,7 +308,7 @@ pub fn matched_in(state state: State, copy copy: MapId) -> Bool {
 pub fn leaves_by_panel(state state: State, map map: MapId) -> Bool {
   case state {
     Matched(match) -> match.leaving && match.copy == map
-    _ -> False
+    Nowhere | Queued | Checking -> False
   }
 }
 
@@ -486,7 +485,7 @@ fn leave_match(
         list.append(tell(up, finder_rule.LeaveMatch), out),
       )
     }
-    _ -> #(state, [
+    Nowhere | Queued | Checking -> #(state, [
       Log(LogWarning, "a leave of a match by a player in none"),
     ])
   }
@@ -505,7 +504,7 @@ fn teleport(state: State, player: Player) -> #(State, List(Effect)) {
         ])
         False, False -> #(state, [Enters(copy: match.copy, reset: False)])
       }
-    _ -> refused(state, not_queued)
+    Nowhere | Queued | Checking -> refused(state, not_queued)
   }
 }
 
@@ -535,11 +534,7 @@ fn match_shown(
       Log(LogWarning, "a match of a map with no dungeon was dropped"),
     ])
     Ok(built) -> {
-      let instance =
-        residence_map.copy_instance(
-          character_id: store.character_id(character_id),
-          group_id:,
-        )
+      let instance = residence_map.instance_of(number: character_id, group_id:)
       let copy = MapId(world_id: built.world_id, instance:)
       let inside = stands == Some(copy)
       let match =

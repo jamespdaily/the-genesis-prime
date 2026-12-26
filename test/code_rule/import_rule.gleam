@@ -681,6 +681,7 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
     #("character/residence/decor", messages_of(client_route.HousingDecor)),
     #("character/residence/house", messages_of(client_route.HousingPlug)),
     #("character/market/commodity", messages_of(client_route.Market)),
+    #("character/group/finder", messages_of(client_route.Finder)),
   ])
 }
 

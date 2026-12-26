@@ -233,7 +233,7 @@ pub fn parted(
 ) -> Done(id, card) {
   case held(state:, player:) {
     Matched(alone: False) -> unmatched(state, player)
-    _ -> #(state, [])
+    Matched(alone: True) | Nowhere | InQueue | InCheck(..) -> #(state, [])
   }
 }
 

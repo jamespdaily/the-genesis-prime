@@ -3880,18 +3880,16 @@ fn finder_taken(
       asked:,
     )
   // A frame written here answers the client's message, so it settles it.
-  let answers =
-    list.filter_map(effects, fn(effect) {
+  let #(answers, rest) =
+    list.fold_right(effects, #([], []), fn(split, effect) {
       case effect {
-        group.Send(frame:) -> Ok(frame)
-        _ -> Error(Nil)
-      }
-    })
-  let rest =
-    list.filter(effects, fn(effect) {
-      case effect {
-        group.Send(..) -> False
-        _ -> True
+        group.Send(frame:) -> #([frame, ..split.0], split.1)
+        group.Log(..)
+        | group.Shell(..)
+        | group.Chats(..)
+        | group.CopiesToUnit(..)
+        | group.MovesOut
+        | group.Enters(..) -> #(split.0, [effect, ..split.1])
       }
     })
   let #(state, outs) = group_decided(state:, decided: #(decided, rest))
@@ -4108,7 +4106,12 @@ fn group_decided(
           let #(state, outs) = entering_match(state: done.0, copy:, reset:)
           #(state, list.append(done.1, outs))
         }
-        _ -> done
+        group.Log(..)
+        | group.Send(..)
+        | group.Shell(..)
+        | group.Chats(..)
+        | group.CopiesToUnit(..)
+        | group.MovesOut -> done
       }
     },
   )

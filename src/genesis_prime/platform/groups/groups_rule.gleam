@@ -1538,19 +1538,19 @@ fn found(
   ask ask: finder_rule.Ask,
 ) -> Done {
   let identity = card.identity
-  case
-    ask,
-    finder_rule.held(state: state.finder, player: identity),
-    group_of(state:, identity:)
-  {
-    finder_rule.LeaveMatch, finder_rule.Matched(alone: False), Ok(roster) ->
+  let leaves_the_party =
+    ask == finder_rule.LeaveMatch
+    && finder_rule.held(state: state.finder, player: identity)
+    == finder_rule.Matched(alone: False)
+  case leaves_the_party, group_of(state:, identity:) {
+    True, Ok(roster) ->
       remove_member(
         state:,
         roster:,
         identity:,
         reason: group_remove_reason.Left,
       )
-    _, _, _ ->
+    _, _ ->
       finding(state, finder_rule.ask(
         state: _,
         player: identity,
