@@ -2509,7 +2509,7 @@ gaps = [
 ]
 fields = [
   { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
-  { name = "crafter_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_unnamed", safe_by = "opcode.0x111.shared_item_unnamed" },
+  { name = "crafter_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_unnamed" },
   { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
   { name = "location", kind = "unsigned", bits = 9, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
   { name = "bag_index", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
@@ -2530,8 +2530,8 @@ fields = [
   { name = "refund_cost_1_kind", kind = "unsigned", bits = 3, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
   { name = "refund_cost_1_value_a", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
   { name = "refund_cost_1_value_b", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
-  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "stat_multipliers", kind = "array", count_bits = 3, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats", safe_by = "opcode.0x111.shared_item_unnamed" },
+  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats" },
+  { name = "stat_multipliers", kind = "array", count_bits = 3, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats" },
   { name = "socketed_rune_item_ids", kind = "array", count_bits = 4, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
   { name = "no_character_ids", kind = "constant", bits = 6, value = 0, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
   { name = "field_27", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", open = "What must the server send in the level-scaling input for an item whose Item2 flags bit 20 asks for a power level override? The client reads its low 16 bits as that override and its bits 16 to 23 as a quality override (0x140445320, 0x14040c610); 0 shows the row's own level and quality, scaled by the player's level." },
@@ -2960,6 +2960,21 @@ fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 5, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "0x140080d30" },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+]
+
+[[message]]
+id = 0x0262
+name = "unit_create_plug"
+direction = "server_to_client"
+evidence = "opcode.0x262.plug"
+summary = "creates a unit of type 15, a plot's plug: the plot's WorldSocket id, the plug's World id and a 6-bit value as type data, then the values of a player's create as a static object's with no stat and no id; the client loads the plug's world, and then the house's decor, only from this unit (opcode.0x262.plug)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "unit_type", kind = "constant", bits = 6, value = 15, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
+  { name = "field_6", kind = "unsigned", bits = 6, evidence = "opcode.0x262.plug", open = "What does the client use the plug's 6-bit value for? Its reader was not traced; the server sends 63, the value bezgelor sends (opcode.0x262.plug)." },
   { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
 ]
 
@@ -4150,7 +4165,7 @@ id = 0x018E
 name = "trade_item_added"
 direction = "server_to_client"
 evidence = "opcode.0x18e"
-summary = "one item a side added to the open trade: the entry the client names to take it back, the unit of the side that offers it, the item as the other side is shown it, and five multipliers of its stats, each 1.0"
+summary = "one item a side added to the open trade: the entry the client names to take it back, the unit of the side that offers it, the item as the other side is shown it, and five multipliers of its stats, 1.0 each for an item no one crafted"
 fields = [
   { name = "entry_id", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
   { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
@@ -4450,7 +4465,7 @@ fields = [
 [[record]]
 name = "buyback_entry"
 evidence = "opcode.0xba"
-summary = "one buyback entry as messages 0xBA and 0xBC carry it: the buyback id, the Item2 id and the quantity, the item property inputs (fields 4 to 21, read as message 0x111's are; the server writes the random-stat word, field 4, as the item's, the five multipliers, fields 9 to 13, as the float 1.0 and the rest as 0), the rune slots, the budget item id and the eight socketed rune item ids among them, the two amounts and their currency types as the tab shows them, and a last 32-bit value"
+summary = "one buyback entry as messages 0xBA and 0xBC carry it: the buyback id, the Item2 id and the quantity, the item property inputs (fields 4 to 21, read as message 0x111's are; the server writes the random-stat word, field 4, the budget item id and the five multipliers, fields 9 to 13, as the item's (the id 0 and each multiplier the float 1.0 for an item no one crafted) and the rest as 0), the rune slots, the budget item id and the eight socketed rune item ids among them, the two amounts and their currency types as the tab shows them, and a last 32-bit value"
 fields = [
   { name = "buyback_id", kind = "unsigned", bits = 32, evidence = "opcode.0xba", named_by = "opcode.0xba" },
   { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0xba", named_by = "opcode.0xba" },
@@ -4459,7 +4474,7 @@ fields = [
   { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "opcode.0xba", named_by = "opcode.0xba.random_stats", safe_by = "opcode.0xba.price" },
   { name = "field_6", kind = "unsigned", bits = 64, evidence = "opcode.0xba", open = "What reads the 64-bit rune value's 4-bit part and three 10-bit parts in the current item format, and what does retail send for a new item? No reader of the unpacked parts was found; 0x14040c610 reads it only to convert the old format (opcode.0x111.shared_item_fields).", safe_by = "opcode.0xba.price" },
   { name = "field_7", kind = "unsigned", bits = 64, evidence = "opcode.0xba", open = "What does the 64-bit value after the rune value do? GetBuybackItems has no reader for it (opcode.0xba.random_stats).", safe_by = "opcode.0xba.price" },
-  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0xba", named_by = "opcode.0xba.random_stats", safe_by = "opcode.0xba.price" },
+  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0xba", named_by = "opcode.0xba.random_stats" },
   { name = "multiplier_1", kind = "float32", evidence = "opcode.0xba.random_stats", named_by = "opcode.0xba.random_stats" },
   { name = "multiplier_2", kind = "float32", evidence = "opcode.0xba.random_stats", named_by = "opcode.0xba.random_stats" },
   { name = "multiplier_3", kind = "float32", evidence = "opcode.0xba.random_stats", named_by = "opcode.0xba.random_stats" },
@@ -5594,6 +5609,19 @@ fields = [
 ]
 
 [[message]]
+id = 0x053A
+name = "housing_decor_unit"
+direction = "server_to_client"
+evidence = "opcode.0x53a"
+summary = "the unit that stands for a decor's active prop: the residence, the decor id and the unit id (opcode.0x53a)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+]
+
+[[message]]
 id = 0x053C
 name = "housing_edit_mode"
 direction = "client_to_server"
@@ -5628,7 +5656,6 @@ name = "housing_decor_prop_report"
 direction = "client_to_server"
 feature = "housing_decor"
 process = "character_after_unit"
-reads = ["picture", "life", "place"]
 evidence = "opcode.0x4e6"
 summary = "where a decor's active prop or a house door stands, which the client reports by itself: the residence, the decor id, the HousingDecorInfo id, the state (0 loaded, 1 unloaded, 2 removed), the position and the rotation (opcode.0x4e6)"
 fields = [

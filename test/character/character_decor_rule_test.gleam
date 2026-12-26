@@ -24,7 +24,6 @@ import genesis_prime/character/character_ask.{type Outcome}
 import genesis_prime/character/character_rule.{
   type Out, type Rules, Ends, StopsWaiting,
 }
-import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
@@ -37,7 +36,6 @@ import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/table/id.{HousingDecorInfoId, Item2Id}
-import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
@@ -45,14 +43,12 @@ import genesis_prime/platform/store/store.{
   NewDecor, Placement,
 }
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/unit/unit_facts
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/decor_entry_support
 import support/decor_rule_support
-import support/facts_support
 import support/item_builder
 import support/path_unlock_support
 import tools/owned_test
@@ -123,22 +119,6 @@ fn held(
   )
 }
 
-/// The player's intent, read by the unit at `place`.
-fn asks(
-  state state: State,
-  rules rules: Rules,
-  asked asked: housing_decor_asked.HousingDecorAsked,
-  place place: Place,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.Decor(asked:),
-      facts: unit_facts.Facts(..facts_support.none(), place:),
-    ),
-  ])
-}
-
 /// One entry of operation `operation` sent from the player's own plot.
 fn sends(
   state state: State,
@@ -148,18 +128,6 @@ fn sends(
   token token: Int,
 ) -> #(State, List(Out)) {
   changes(state:, rules:, operation:, entries: [entry], tokens: [token])
-}
-
-/// The store's answer, and the unit's applying of every copy it brings.
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  outcome outcome: Outcome,
-) -> #(State, List(Out)) {
-  let #(state, outs) =
-    driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
-  let #(state, applied) = driver.applied_each(state:, rules:, outs:)
-  #(state, list.append(outs, applied))
 }
 
 fn saved(added added: List(HeldDecor)) -> Outcome {
@@ -236,7 +204,11 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
 
   let new = held(1_099_511_627_776, 27, 0)
   let #(after, told) =
-    answered(state: asking, rules:, outcome: saved(added: [new]))
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: saved(added: [new]),
+    )
   assert driver.all_frames(told)
     == [
       currency.changed_frame(currency_type_id: credits, total: 95_000),
@@ -255,7 +227,12 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
       27,
       0,
     ))
-  let #(_, told) = answered(state: asking, rules:, outcome: saved(added: many))
+  let #(_, told) =
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: saved(added: many),
+    )
   let entries = list.map(many, fn(one) { entry(27, one.decor_id, 0) })
   assert driver.all_frames(told)
     == [
@@ -288,7 +265,11 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
     ]
   let coloured = held(new.decor_id, 27, 2)
   let #(after, told) =
-    answered(state: asking, rules:, outcome: saved(added: [coloured]))
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: saved(added: [coloured]),
+    )
   assert driver.all_frames(told)
     == [
       currency.changed_frame(currency_type_id: credits, total: 95_000),
@@ -334,7 +315,7 @@ pub fn a_refused_decor_change_tells_its_result_and_the_stored_entry_test() {
   let #(asking, _) =
     sends(state: rich, rules:, operation: 0, entry: entry(27, 0, 0), token: 0)
   let #(after, outs) =
-    answered(
+    decor_rule_support.answered(
       state: asking,
       rules:,
       outcome: character_ask.Answered(ForDecor(store.DecorNotSaved)),
@@ -361,7 +342,7 @@ pub fn a_decor_item_used_away_from_the_plot_sends_no_decor_message_test() {
   use <- owned_test.run(60_000)
   let #(state, rules, item) = with_item()
   let #(asking, outs) =
-    asks(
+    decor_rule_support.asks(
       state:,
       rules:,
       asked: housing_decor_asked.HousingDecorItemUse(HousingDecorItemUse(
@@ -385,7 +366,11 @@ pub fn a_decor_item_used_away_from_the_plot_sends_no_decor_message_test() {
 
   let new = held(1_099_511_627_776, 27, 0)
   let #(after, told) =
-    answered(state: asking, rules:, outcome: saved(added: [new]))
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: saved(added: [new]),
+    )
   // The item's frame goes to the unit with its copy of the items, to write first.
   assert character_loot_support.written(outs: told)
     == [
@@ -405,7 +390,7 @@ pub fn a_decor_item_used_away_from_the_plot_sends_no_decor_message_test() {
   // The item's GUID again, when the character holds it no more, is refused with result 31.
   let gone = State(..after, items: state.items |> list.drop(1))
   let #(_, outs) =
-    asks(
+    decor_rule_support.asks(
       state: gone,
       rules:,
       asked: housing_decor_asked.HousingDecorItemUse(HousingDecorItemUse(
@@ -427,7 +412,7 @@ pub fn a_second_change_waits_for_the_first_test() {
   let assert Some(character_ask.Decorating(..)) = asking.asking
     as "the first change is out until the store answers"
   let #(after, _) =
-    answered(
+    decor_rule_support.answered(
       state: asking,
       rules:,
       outcome: saved(added: [held(1_099_511_627_776, 27, 0)]),
@@ -519,7 +504,7 @@ fn changes(
   entries entries: List(DecorEntry),
   tokens tokens: List(Int),
 ) -> #(State, List(Out)) {
-  asks(
+  decor_rule_support.asks(
     state:,
     rules:,
     asked: housing_decor_asked.HousingDecorUpdate(HousingDecorUpdate(
@@ -574,7 +559,7 @@ pub fn edit_mode_and_prop_reports_change_nothing_test() {
   ]
   |> list.each(fn(row) {
     let #(asked, place, reason) = row
-    let #(after, outs) = asks(state:, rules:, asked:, place:)
+    let #(after, outs) = decor_rule_support.asks(state:, rules:, asked:, place:)
     assert settled_with_nothing(outs:) as reason
     assert after.decor == [lamp] as reason
   })
@@ -631,7 +616,11 @@ pub fn a_refused_move_sends_the_stored_place_back_test() {
           ),
         ]
       let #(after, told) =
-        answered(state: asking, rules:, outcome: saved(added: []))
+        decor_rule_support.answered(
+          state: asking,
+          rules:,
+          outcome: saved(added: []),
+        )
       assert driver.all_frames(told)
         == [
           decor_frame([stood_entry(moved_a)]),
@@ -665,7 +654,7 @@ pub fn a_refused_move_sends_the_stored_place_back_test() {
     [store.DecorNotSaved, store.DecorRefused("a_constraint")],
     fn(answer) {
       let #(after, told) =
-        answered(
+        decor_rule_support.answered(
           state: asking,
           rules:,
           outcome: character_ask.Answered(ForDecor(answer)),

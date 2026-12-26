@@ -170,6 +170,7 @@ import genesis_prime/data/message/guild_unit_ids.{type GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
 import genesis_prime/data/message/housing_decor.{type HousingDecor}
+import genesis_prime/data/message/housing_decor_unit.{type HousingDecorUnit}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
@@ -329,6 +330,7 @@ import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/message/unit_create_portal.{type UnitCreatePortal}
 import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
 import genesis_prime/data/message/unit_death_state.{type UnitDeathState}
@@ -446,6 +448,7 @@ pub type ServerMessage {
   UnitCreateStatic(message: UnitCreateStatic)
   UnitCreateDoor(message: UnitCreateDoor)
   UnitCreateHarvest(message: UnitCreateHarvest)
+  UnitCreatePlug(message: UnitCreatePlug)
   UnitCreateMailbox(message: UnitCreateMailbox)
   UnitCreateBindPoint(message: UnitCreateBindPoint)
   UnitCreatePortal(message: UnitCreatePortal)
@@ -544,6 +547,7 @@ pub type ServerMessage {
   HousingPlots(message: HousingPlots)
   ActionBarShortcuts(message: ActionBarShortcuts)
   HousingDecor(message: HousingDecor)
+  HousingDecorUnit(message: HousingDecorUnit)
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
@@ -708,6 +712,9 @@ pub fn decode(
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
@@ -1126,6 +1133,8 @@ pub fn decode(
     0x016C ->
       decoded(body, message_id, action_bar_shortcuts.decode, ActionBarShortcuts)
     0x04DE -> decoded(body, message_id, housing_decor.decode, HousingDecor)
+    0x053A ->
+      decoded(body, message_id, housing_decor_unit.decode, HousingDecorUnit)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
@@ -1403,6 +1412,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreateStatic(..) -> "unit_create_static"
     UnitCreateDoor(..) -> "unit_create_door"
     UnitCreateHarvest(..) -> "unit_create_harvest"
+    UnitCreatePlug(..) -> "unit_create_plug"
     UnitCreateMailbox(..) -> "unit_create_mailbox"
     UnitCreateBindPoint(..) -> "unit_create_bind_point"
     UnitCreatePortal(..) -> "unit_create_portal"
@@ -1501,6 +1511,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingPlots(..) -> "housing_plots"
     ActionBarShortcuts(..) -> "action_bar_shortcuts"
     HousingDecor(..) -> "housing_decor"
+    HousingDecorUnit(..) -> "housing_decor_unit"
     HousingResult(..) -> "housing_result"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"

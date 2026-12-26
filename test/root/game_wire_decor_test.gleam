@@ -8,26 +8,35 @@
 ////   client names its decor with.
 //// - HousingDecorInfo 27 costs 5,000 credits; Item2 15082 is its decor item and stacks to 20.
 //// - HousingPropertyInfo 35's place is WorldLocation2 17419.
-//// - `opcode.0x53c`, `opcode.0x4ec` and `opcode.0x4e6`: edit mode, Crate All and a prop's report,
-////   of which only Crate All is answered.
+//// - `opcode.0x53c`, `opcode.0x4ec` and `opcode.0x4e6`: edit mode, Crate All and a prop's report.
+//// - `opcode.0x262.plug`, `opcode.0x53a`: the plot's building is a unit of type 15, and a
+////   decor's prop stands as a unit the server names to the client by 0x053A. HousingDecorInfo 49
+////   is a chair, Creature2 65812, and the place is the one a real client reported for it.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
 import bots/game_client.{type Game}
 import character/world_entry_support
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor
 import genesis_prime/data/message/housing_decor_crate_all.{HousingDecorCrateAll}
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
-import genesis_prime/data/message/housing_decor_prop_report
+import genesis_prime/data/message/housing_decor_prop_report.{
+  HousingDecorPropReport,
+}
+import genesis_prime/data/message/housing_decor_unit
 import genesis_prime/data/message/housing_decor_update
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_residences
+import genesis_prime/data/message/unit_create_plug
+import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import gleam/dynamic/decode
 import gleam/list
+import gleam/result
 import platform/store/craft_store_support
 import pog
 import support/character_support
@@ -371,4 +380,82 @@ pub fn the_owner_places_moves_crates_all_and_relogs_test() -> Nil {
     as "the login sends the plot as the store holds it"
   game_client.close(game: next)
   login_support.stop(started)
+}
+
+/// Every message of the frames that this reader takes: several layouts share 0x0262.
+fn creates(
+  frames frames: List(Frame),
+  decode decode: fn(BitArray) -> Result(a, e),
+) -> List(a) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x0262 -> decode(frame.body) |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+// Whole server: a new message and a new order across the connection, the character, the map and the unit
+pub fn a_decor_prop_stands_on_the_plot_after_the_client_reports_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Owner(time:, pool:, game:, character:, ..) = owner_on_its_plot()
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into residence_decor (residence_id, housing_decor_info_id, decor_type, plot_index, scale, position_x, position_y, position_z) select residence_id, $2, 4, 0, 1, 10, 0.5, 20 from residence where character_id = $1",
+    params: [character, 49],
+  )
+  let #(entry, have) = enter(time:, game:, character:)
+  let assert [_building] =
+    creates(frames: entry, decode: unit_create_plug.decode)
+    as "the plot's building stands before the loading ends"
+  let #(realm, residence_id) = residence_of(frames: entry)
+  let assert [decor] = decor_of(frames: entry) as "the placed chair"
+  let report =
+    HousingDecorPropReport(
+      ..decor_entry_support.prop_report(
+        realm:,
+        residence_id:,
+        decor_id: decor.decor_id,
+        info: 49,
+        state: 0,
+      ),
+      position_x: float32.to_bits(1491.9940185546875),
+      position_y: float32.to_bits(-715.3342895507812),
+      position_z: float32.to_bits(1429.9998779296875),
+      rotation_y: float32.to_bits(0.7071065902709961),
+      rotation_w: float32.to_bits(0.70710688829422),
+    )
+  let assert Ok(body) = housing_decor_prop_report.encode(report)
+  game_client.send_world(
+    game:,
+    message_id: housing_decor_prop_report.message_id,
+    body:,
+  )
+  let #(stood, _) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the prop's unit and its 0x053A",
+      found: fn(frames) {
+        list.contains(ids(frames:), housing_decor_unit.message_id)
+        && creates(frames:, decode: unit_create_static.decode) != []
+      },
+    )
+  let assert [attached] =
+    bot_frames.decoded(
+      stood,
+      housing_decor_unit.message_id,
+      housing_decor_unit.decode,
+    )
+  let assert [chair] = creates(frames: stood, decode: unit_create_static.decode)
+  assert #(
+      attached.residence_realm,
+      attached.residence_id,
+      attached.decor_id,
+      attached.unit_id,
+    )
+    == #(realm, residence_id, decor.decor_id, chair.unit_id)
+  assert chair.creature_id == 65_812
+  assert chair.tail.world_object_id == decor.decor_id
 }
