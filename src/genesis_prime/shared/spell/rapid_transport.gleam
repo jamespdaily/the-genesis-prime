@@ -151,7 +151,8 @@ pub fn decide(
   let distance = distance_between(place, destination)
   use <- bool.guard(
     when: in_world
-      && distance <. formula(tables:, id: nearest_formula).datafloat0,
+      && distance
+      <. formula_requirement.required_row(tables:, id: nearest_formula).datafloat0,
     return: Error(TooNear),
   )
   use <- bool.guard(
@@ -199,27 +200,16 @@ fn fare(
   distance distance: Float,
 ) -> Int {
   let tier = float32.rounded(value: int.to_float(tier))
-  let factor = formula(tables:, id: fare_factor_formula)
+  let factor =
+    formula_requirement.required_row(tables:, id: fare_factor_formula)
   let base =
     float32.product(
       left: float32.product(left: tier, right: factor.datafloat0),
-      right: formula(tables:, id: tier_formula).datafloat0,
+      right: formula_requirement.required_row(tables:, id: tier_formula).datafloat0,
     )
   let addition = case in_world {
     True -> distance
     False -> float32.product(left: tier, right: factor.datafloat01)
   }
   float.truncate(float32.sum(left: addition, right: base))
-}
-
-/// The GameFormula row, which the table load checks for.
-fn formula(
-  tables tables: table_store.Tables,
-  id id: Int,
-) -> game_formula.GameFormula {
-  case game_formula.get(tables:, id: GameFormulaId(id)) {
-    Ok(row) -> row
-    Error(Nil) ->
-      panic as "the table load checks the rows of the rapid transport"
-  }
 }

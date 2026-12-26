@@ -174,6 +174,11 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a save may have committed; the client sends a set
 ////                                                only to the server and asks for it again at entry)
+//// Decorating  an answer of the decor    ─▶ ReadDecor   (DecorSaved, DecorNotSaved, DecorRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the change may have committed; no frame, the next
+////                                                login loads the crate, the purse and the bags)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -222,6 +227,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
+import genesis_prime/character/residence/decor
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
@@ -511,6 +517,8 @@ pub type Kind {
   /// The residence the store is asked to save for the character, for the `asker`: the player
   /// stays in the world.
   Settling(asker: SettleAsker)
+  /// The store is asked to save a change of the player's decor, in one transaction.
+  Decorating(save: decor.Save)
 }
 
 /// Who asked the store to settle a residence, which decides what its answer tells the player.
@@ -768,6 +776,7 @@ pub type Reading {
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence, with who asked for it.
   ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
+  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
   /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
   ReadSwap(
     invite: InviteRef,
@@ -871,6 +880,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
+    | Decorating(..)
     | Readying
     | Swapping(..) -> None
   }
@@ -934,6 +944,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
+    | Decorating(..)
     | Readying
     | Swapping(..)
     | Summoning(..) -> True
@@ -997,6 +1008,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
+    | Decorating(..)
     | Swapping(..) -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -1056,6 +1068,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForResidence(answer:), ExpectsResidence(read:) ->
           ReadStore(reading: read(answer))
+        store.ForDecor(answer:), ExpectsDecor(read:) ->
+          ReadStore(reading: read(answer))
         store.ForAchievements(answer:), ExpectsAchievements(read:) ->
           ReadStore(reading: read(answer))
         store.ForPathMissions(answer:), ExpectsPathMissions(read:) ->
@@ -1091,6 +1105,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForFriendships(..), _
         | store.ForInfo(..), _
         | store.ForResidence(..), _
+        | store.ForDecor(..), _
         | store.ForGuilds(..), _
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
@@ -1139,6 +1154,7 @@ type Expects {
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
+  ExpectsDecor(read: fn(store.DecorAnswer) -> Reading)
   ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
   ExpectsPathMissions(read: fn(store.PathMissionsAnswer) -> Reading)
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
@@ -1269,6 +1285,7 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling(asker:) ->
       ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
+    Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -1429,6 +1446,7 @@ fn what(kind kind: Kind) -> String {
     Accepting(..) -> "the write of an accepted friend invite"
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
+    Decorating(..) -> "a change of decor"
   }
 }
 
@@ -1469,6 +1487,7 @@ fn without_answer(
     | ExpectsBind(..)
     | ExpectsInfo(..)
     | ExpectsResidence(..)
+    | ExpectsDecor(..)
     | ExpectsAchievements(..)
     | ExpectsPathMissions(..)
     | ExpectsTitles(..)
@@ -1558,6 +1577,7 @@ fn not_asked(kind kind: Kind) -> Next {
       asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling(..) -> asked_for(kind:, asked: "a settle")
+    Decorating(..) -> asked_for(kind:, asked: "a change of decor")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

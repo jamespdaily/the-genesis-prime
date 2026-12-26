@@ -91,6 +91,7 @@ pub fn a_player_at_dorian_holding(
       account_id: AccountId(7),
       quests: world_entry_support.quest_rules(),
       realm_name: "Test Realm",
+      realm_id: 1,
       connection: ConnectionId(1),
       dev_commands: False,
       given_entitlements: world_entry_support.given_entitlements(),

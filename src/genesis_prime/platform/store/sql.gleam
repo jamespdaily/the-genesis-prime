@@ -2728,6 +2728,59 @@ select
   |> pog.execute(db)
 }
 
+/// A row you get from running the `delete_residence_decor` query
+/// defined in `./src/genesis_prime/platform/store/sql/delete_residence_decor.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeleteResidenceDecorRow {
+  DeleteResidenceDecorRow(decor_id: Int)
+}
+
+/// Destroys crate decor of a residence, only while the residence is the character's and the login
+/// of the epoch is its current one. Answers the ids destroyed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_residence_decor(
+  db: pog.Connection,
+  c_haracter_id: Int,
+  c_account_id: Int,
+  c_session_epoch: Int,
+  r_esidence_id: Int,
+  arg_5: List(Int),
+) -> Result(pog.Returned(DeleteResidenceDecorRow), pog.QueryError) {
+  let decoder = {
+    use decor_id <- decode.field(0, decode.int)
+    decode.success(DeleteResidenceDecorRow(decor_id:))
+  }
+
+  "-- Destroys crate decor of a residence, only while the residence is the character's and the login
+-- of the epoch is its current one. Answers the ids destroyed.
+delete from residence_decor d
+using residence r, character c
+where d.residence_id = r.residence_id
+  and r.character_id = c.character_id
+  and c.character_id = $1
+  and c.account_id = $2
+  and c.session_epoch = $3
+  and r.residence_id = $4
+  and d.decor_type = 0
+  and d.decor_id = any($5::bigint[])
+returning d.decor_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(c_haracter_id))
+  |> pog.parameter(pog.int(c_account_id))
+  |> pog.parameter(pog.int(c_session_epoch))
+  |> pog.parameter(pog.int(r_esidence_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `empty_mail_gift` query
 /// defined in `./src/genesis_prime/platform/store/sql/empty_mail_gift.sql`.
 ///
@@ -3397,6 +3450,73 @@ returning tradeskill_schematic2_id;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `insert_residence_decor` query
+/// defined in `./src/genesis_prime/platform/store/sql/insert_residence_decor.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type InsertResidenceDecorRow {
+  InsertResidenceDecorRow(
+    decor_id: Int,
+    housing_decor_info_id: Int,
+    color_shift_id: Int,
+  )
+}
+
+/// Adds decor to the crate of a residence, one row for each info id and colour in the order given,
+/// only while the residence is the character's and the login of the epoch is its current one.
+/// Answers the rows added; none when the fence does not hold.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_residence_decor(
+  db: pog.Connection,
+  c_haracter_id: Int,
+  c_account_id: Int,
+  c_session_epoch: Int,
+  r_esidence_id: Int,
+  arg_5: List(Int),
+  arg_6: List(Int),
+) -> Result(pog.Returned(InsertResidenceDecorRow), pog.QueryError) {
+  let decoder = {
+    use decor_id <- decode.field(0, decode.int)
+    use housing_decor_info_id <- decode.field(1, decode.int)
+    use color_shift_id <- decode.field(2, decode.int)
+    decode.success(InsertResidenceDecorRow(
+      decor_id:,
+      housing_decor_info_id:,
+      color_shift_id:,
+    ))
+  }
+
+  "-- Adds decor to the crate of a residence, one row for each info id and colour in the order given,
+-- only while the residence is the character's and the login of the epoch is its current one.
+-- Answers the rows added; none when the fence does not hold.
+insert into residence_decor (residence_id, housing_decor_info_id, color_shift_id)
+select r.residence_id, added.info_id, added.colour
+from residence r
+join character c on c.character_id = r.character_id
+cross join unnest($5::int[], $6::int[]) with ordinality as added(info_id, colour, place)
+where c.character_id = $1
+  and c.account_id = $2
+  and c.session_epoch = $3
+  and r.residence_id = $4
+order by added.place
+returning decor_id, housing_decor_info_id, color_shift_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(c_haracter_id))
+  |> pog.parameter(pog.int(c_account_id))
+  |> pog.parameter(pog.int(c_session_epoch))
+  |> pog.parameter(pog.int(r_esidence_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -4950,6 +5070,55 @@ order by currency_type_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_character_decor` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_decor.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterDecorRow {
+  LoadCharacterDecorRow(
+    decor_id: Int,
+    housing_decor_info_id: Int,
+    color_shift_id: Int,
+  )
+}
+
+/// The decor of one character's residence as the load hands it to world entry: none when the
+/// character holds no residence or no decor.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_decor(
+  db: pog.Connection,
+  r_character_id: Int,
+) -> Result(pog.Returned(LoadCharacterDecorRow), pog.QueryError) {
+  let decoder = {
+    use decor_id <- decode.field(0, decode.int)
+    use housing_decor_info_id <- decode.field(1, decode.int)
+    use color_shift_id <- decode.field(2, decode.int)
+    decode.success(LoadCharacterDecorRow(
+      decor_id:,
+      housing_decor_info_id:,
+      color_shift_id:,
+    ))
+  }
+
+  "-- The decor of one character's residence as the load hands it to world entry: none when the
+-- character holds no residence or no decor.
+select d.decor_id, d.housing_decor_info_id, d.color_shift_id
+from residence_decor d
+join residence r on r.residence_id = d.residence_id
+where r.character_id = $1
+order by d.decor_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(r_character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

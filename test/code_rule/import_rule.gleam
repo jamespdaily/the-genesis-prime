@@ -658,12 +658,14 @@ pub const unit_fact_features = [
 /// `unit_fact_features` and the features whose messages name them in the message schema, each
 /// with the ids of its messages.
 pub fn feature_messages() -> List(#(String, List(Int))) {
-  let trade =
-    list.filter(client_route.after_unit, fn(route) {
-      route.feature == client_route.Trade
-    })
+  let messages_of = fn(feature) {
+    list.filter(client_route.after_unit, fn(route) { route.feature == feature })
     |> list.map(fn(route) { route.message_id })
-  list.append(unit_fact_features, [#("character/trade/trade", trade)])
+  }
+  list.append(unit_fact_features, [
+    #("character/trade/trade", messages_of(client_route.Trade)),
+    #("character/residence/decor", messages_of(client_route.HousingDecor)),
+  ])
 }
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it
