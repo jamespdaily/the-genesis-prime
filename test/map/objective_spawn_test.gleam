@@ -1847,7 +1847,7 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
   let placed = placed_by_the_load(tables:, stored:, factions:)
   // The world of the plots holds the plot's exit pad and no objective's creature.
   let worlds =
-    set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+    opened_worlds(stored:)
     |> set.delete(start_place.skyplot_world)
   let held =
     objective_spawn.held_by(stored:, kinds: spawn_support.turret_kinds())
@@ -1885,6 +1885,13 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
     )
   assert selection.refusals == []
     as "a placed row that the checks refuse would stop the server's start"
+}
+
+/// The worlds the placement counts as holding stored spawns: a cave's pad opens none.
+fn opened_worlds(stored stored: List(Row)) -> Set(Int) {
+  list.filter(stored, fn(row) { row.creature_id != spawn.cave_pad_creature })
+  |> list.map(fn(row) { row.world_id })
+  |> set.from_list
 }
 
 /// The pairs of one kill objective and a stored world one of its markers is in,
@@ -3031,7 +3038,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
   }
   assert list.map([0, 8, 10, 11, 14, 32], placed_as) == [109, 144, 77, 4, 2, 23]
     as "the rows placed as each unit type"
-  let worlds = set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+  let worlds = opened_worlds(stored:)
   assert list.all(placed.click_rows, fn(row: Row) {
     set.contains(worlds, row.world_id)
   })
@@ -4226,8 +4233,7 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
       stored:,
       factions: spawn_support.the_boss_is_given_233(tables:),
     )
-  let held_worlds =
-    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
+  let held_worlds = opened_worlds(stored:)
   let held =
     list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
     |> set.from_list
