@@ -403,6 +403,8 @@ pub type Deadline {
   OfChallenge
   /// The loot holder's corpses.
   OfLoot
+  /// The next moment the mail changes by itself.
+  OfMail
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -1658,6 +1660,8 @@ fn answered(
           trade_delivered(state:, rules:, now:, delivery:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
+        character_ask.MailUnlisted(text:) ->
+          mail_told(state:, effects: mail.unlisted(text:))
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -2356,6 +2360,8 @@ fn mail_listing_asked(
   asks_store(
     state:,
     request: mail.listing_request(
+      listing:,
+      state: state.mail,
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
@@ -2448,6 +2454,8 @@ fn mail_parts(
       mail.Log(level:, text:) -> AsLine(level:, text:)
       mail.Send(frame:) -> AsFrame(frame:)
       mail.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
+      mail.Timer(move:) ->
+        AsCarried(carried: MovesDeadline(timer: OfMail, move:))
     }
   })
 }
@@ -3226,7 +3234,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3260,7 +3269,8 @@ fn ended_without_a_save(
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -10957,6 +10967,7 @@ fn timer_fired(
   timer timer: character_message.Timer,
 ) -> #(State, List(Out)) {
   case timer {
+    character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])

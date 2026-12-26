@@ -682,6 +682,44 @@ order by item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `mail_sequence` query
+/// defined in `./src/genesis_prime/platform/recording/fixture/sql/mail_sequence.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type MailSequenceRow {
+  MailSequenceRow(last_value: Int, is_called: Bool)
+}
+
+/// Where the mail id sequence stands: the last value it gave (or the value it
+/// gives first, when it has given none) and whether it has given one, which the
+/// fixture of a recorded session (genesis_prime/platform/recording/fixture) restores
+/// with `setval`, so a mail a replay makes gets the id it got live.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn mail_sequence(
+  db: pog.Connection,
+) -> Result(pog.Returned(MailSequenceRow), pog.QueryError) {
+  let decoder = {
+    use last_value <- decode.field(0, decode.int)
+    use is_called <- decode.field(1, decode.bool)
+    decode.success(MailSequenceRow(last_value:, is_called:))
+  }
+
+  "-- Where the mail id sequence stands: the last value it gave (or the value it
+-- gives first, when it has given none) and whether it has given one, which the
+-- fixture of a recorded session (genesis_prime/platform/recording/fixture) restores
+-- with `setval`, so a mail a replay makes gets the id it got live.
+select last_value, is_called from \"character\".character_mail_mail_id_seq;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `quests_of_characters_of_accounts_named` query
 /// defined in `./src/genesis_prime/platform/recording/fixture/sql/quests_of_characters_of_accounts_named.sql`.
 ///
