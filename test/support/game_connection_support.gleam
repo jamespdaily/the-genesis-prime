@@ -296,15 +296,13 @@ pub fn feed_at(
   let #(state, taken) = step(state:, input: support.input_at(filetime:, event:))
   case support.asked(taken) {
     Some(step.Ask(
+      ask:,
       request: AskStore(store.Items(request: store.WearItems(..))),
       ..,
     )) -> {
+      let outcome = step.Answer(FromStore(store.ForItems(store.ItemsNotSaved)))
       let #(state, unsaved) =
-        answer_asking(
-          state:,
-          taken:,
-          outcome: step.Answer(FromStore(store.ForItems(store.ItemsNotSaved))),
-        )
+        feed_asking(state:, event: step.OwnEvent(step.Answered(ask:, outcome:)))
       #(state, joined(taken, without_wear_lines(unsaved)))
     }
     _ -> #(state, taken)
@@ -317,18 +315,6 @@ pub fn feed_asking(
   event event: Event(ConnectionEvent(Message, Answer)),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   step(state:, input: support.input_at(filetime:, event:))
-}
-
-fn answer_asking(
-  state state: game_connection.State,
-  taken taken: ConnectionStep(Request),
-  outcome outcome: Outcome(Answer),
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  let assert Some(ask) = support.asked(taken) as "the step ends in an ask"
-  feed_asking(
-    state:,
-    event: step.OwnEvent(step.Answered(ask: ask.ask, outcome:)),
-  )
 }
 
 fn without_wear_lines(
