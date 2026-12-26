@@ -537,13 +537,13 @@ pub fn session_settings(
   let game_settings = case content {
     Some(_) ->
       connection_state.Settings(
-        ..servers.game.settings,
+        ..servers.game.settings(),
         tables: client_tables.shared(),
         game:,
       )
     None ->
       connection_state.Settings(
-        ..on_the_clients_tables(servers.game.settings),
+        ..on_the_clients_tables(servers.game.settings()),
         game:,
       )
   }
@@ -573,7 +573,7 @@ pub fn session_settings(
       ),
     ),
     game: wire_replay.serve_from(
-      server.Served(..settings.game, settings: game_settings),
+      server.Served(..settings.game, settings: fn() { game_settings }),
       replay,
     ),
   )
@@ -690,7 +690,7 @@ pub fn replay_looking(
       servers,
       replay,
       recorded_auth_realm(session),
-      recorded_game_settings(session:, servers: servers.game.settings.game),
+      recorded_game_settings(session:, servers: servers.game.settings().game),
       option.map(content, fn(content) { content.key }),
     ))
   let ports = login_support.ports(started)

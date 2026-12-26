@@ -385,9 +385,7 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
       as { row.table <> ": the first, last or named rows its migrations list" }
     assert !set.contains(rows, row.not_a_member)
       as { row.table <> ": an objective its migrations do not list is no row" }
-    assert row.carried(
-        login_support.servers_settings_over(spawns: key).game.settings,
-      )
+    assert row.carried(login_support.servers_settings_over(spawns: key).game.settings())
       == rows
       as { row.table <> ": the settings the load's key gave carry the table" }
     let refused = database_support.new_database(on: database_support.shared())
@@ -506,11 +504,11 @@ pub fn the_servers_settings_run_over_a_real_load_test() -> Nil {
   // `genesis_prime.settings` reads every content term the game listener needs: a term
   // the load did not put crashes here, naming it.
   let settings = login_support.servers_settings_over(spawns: key)
-  assert set.contains(settings.game.settings.held_objectives, 12_547)
+  assert set.contains(settings.game.settings().held_objectives, 12_547)
     as "migration 0034's first held objective (12547) is in the settings the load's key gave"
-  assert set.contains(settings.game.settings.arrival_objectives, 4770)
+  assert set.contains(settings.game.settings().arrival_objectives, 4770)
     as "migration 0038's Tower objective (4770) is in the settings the load's key gave"
-  assert settings.game.settings.tutorial_chain
+  assert settings.game.settings().tutorial_chain
     == content_tutorial_quest.chain(key:)
     as "the settings carry the tutorial chain the load put"
 }

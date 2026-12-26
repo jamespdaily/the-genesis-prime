@@ -65,18 +65,17 @@ pub fn bag_open_whole_server_test() -> Nil {
       let assert Ok(contents) =
         loot_bag_content.select(
           rows: [Row(bag_item2_id: bag, item2_id: yielded, drops: 1)],
-          tables: settings.game.settings.tables,
+          tables: settings.game.settings().tables,
         )
         as "the planted record names items the tables hold"
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(
+            ..settings.game.settings(),
             bag_contents: contents,
-          ),
-        ),
+          )
+        }),
       )
     })
   let pool = pog.named_connection(started.settings.pool.pool_name)

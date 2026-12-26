@@ -5,7 +5,7 @@
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ projector.select(rows, tables) ─▶ put(key, landings)
-//// the game listener's start ─▶ landings(key) ─▶ each connection's settings: no copy, no query
+//// each game connection's start ─▶ landings(key) ─▶ its settings: no copy, no query
 //// ```
 ////
 //// - **The query** is `sql/load_projector_landings.sql`, run by the load's own pool

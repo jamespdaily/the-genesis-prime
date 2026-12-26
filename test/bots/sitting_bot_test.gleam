@@ -2572,16 +2572,15 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
     as "the planted list is of rows the tables hold"
   let started =
     login_support.start_with(time:, change: fn(settings) {
+      let made =
+        connection_state.Settings(
+          ..settings.game.settings(),
+          tables: fixture_tables.shared(),
+          drops: lists,
+        )
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
-            tables: fixture_tables.shared(),
-            drops: lists,
-          ),
-        ),
+        game: server.Served(..settings.game, settings: fn() { made }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in(
