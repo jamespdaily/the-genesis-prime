@@ -152,7 +152,8 @@ pub fn a_ready_that_differs_from_the_shown_offer_is_not_swapped_test() -> Nil {
     |> committed
   let assert Ok(StoreAsk(swap:, ..)) = desk.store_ask(played, ann)
   assert swap.inviter.credits_given == 100
-  assert swap.invited.most_credits == currency.no_cap
+  assert swap.invited.most_credits == 9_223_372_036_854_775_807
+    as "the client's number for a currency with no cap (`0x1403b59f0`)"
   // Each stack goes to the lowest slot the other side has free, its own offered one among
   // them.
   assert moves(swap.inviter.gives) == [#(11, 0)]
