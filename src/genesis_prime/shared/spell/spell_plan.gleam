@@ -402,9 +402,10 @@ pub type ProxyTarget {
   /// foe near, the chain hits it once and ends: the client's text says the bolt bounces
   /// "between foes" and no row names the rule (guess).
   OnEachOtherStruck
-  /// Each ally the area selects: a Proxy with no tickTime aimed at the area of a spell whose
-  /// area finds the caster's allies (`proxy_at_allies`). An ally is a player, so the child is
-  /// planned for a player and its primary target is that ally.
+  /// Each ally the area selects: a Proxy aimed at the area of a spell whose area finds the
+  /// caster's allies, with no tickTime, or with a tickTime and a beneficial named spell, at
+  /// each tick (`starts_on_allies`). An ally is a player, so the child is planned for a player
+  /// and its primary target is that ally.
   OnEachAlly
 }
 
@@ -1208,26 +1209,26 @@ pub type Telling {
   NotTold
 }
 
-/// When the heal `heal` is told to another player: an instant row with no delay that
+/// When the heal `heal` is told to another player: an instant row, delayed or not, that
 /// aims at the primary target or the area is told at the go (to the primary target and to the
-/// allies the area found, `area_finds_allies`), a periodic row that aims at the primary target
-/// is told at each tick, and a delayed instant row or one that aims at the caster alone is not
-/// told (the caster's own part of a row is the caster's). The go's strike, the go's gate and
+/// allies the area found, `area_finds_allies`), with the delay the player waits before its
+/// vital rises, a periodic row that aims at the primary target is told at each tick, and a row
+/// that aims at the caster alone is not told (the caster's own part of a row is the
+/// caster's). The go's strike, the go's gate and
 /// the tick ask this one question, so a row is never gated or rolled for by one and told by
 /// another.
 pub fn telling_of(heal heal: Heal) -> Telling {
   case heal {
-    Heal(aim:, delay_ms: 0, ..) ->
+    Heal(aim:, ..) ->
       case reaches_primary_target(aim:) || reaches_area(aim:) {
         True -> ToldAtGo
         False -> NotTold
       }
     TickingHeal(aim:, ..) ->
-      case reaches_primary_target(aim:) {
+      case reaches_primary_target(aim:) || reaches_area(aim:) {
         True -> ToldAtEachTick
         False -> NotTold
       }
-    Heal(..) -> NotTold
   }
 }
 
@@ -2220,6 +2221,40 @@ pub fn area_finds_allies(
   && target_selection <= 5
 }
 
+/// The rows of a field that follow who stands inside it: the changes of struck units and the
+/// Procs held by the area's allies, aimed at the area, that last until removed. A row with a
+/// duration of its own stays with whom it was given to.
+pub fn followed_rows(spell spell: Spell) -> List(Spell4EffectsId) {
+  let changes =
+    payloads(spell:, as_kind: as_modifier)
+    |> list.filter(fn(row) {
+      case row.change {
+        StruckChange(..) ->
+          reaches_area(aim: modifier_aim(modifier: row))
+          && lasts.is_until_removed(row.row.lasts)
+        PropertyChange(..) | AbsorbChange(..) | LookChange(..) -> False
+      }
+    })
+    |> list.map(fn(row) { row.effect_id })
+  let procs =
+    payloads(spell:, as_kind: as_proc)
+    |> list.filter(fn(row) {
+      row.holder == HeldByAreaAllies && lasts.is_until_removed(row.row.lasts)
+    })
+    |> list.map(fn(row) { row.effect_id })
+  list.append(changes, procs)
+}
+
+/// Whether the spell is a field: a beneficial cast of method 10 that has an end (`aura_ms`),
+/// with a row that follows who stands inside (`followed_rows`). Its targeting's flags bit 0
+/// says it is beneficial (`target_mechanic.is_beneficial`).
+pub fn is_field(spell spell: Spell) -> Bool {
+  spell.method == OtherMethod(10)
+  && option.is_some(spell.aura_ms)
+  && target_mechanic.is_beneficial(flags: spell.targeting.mechanics_flags)
+  && followed_rows(spell:) != []
+}
+
 /// Whether the area of the Spell4 `row` finds the caster's allies (`area_finds_allies`),
 /// from the spell's own `effects`; a row the tables lack finds none.
 pub fn spell_finds_allies(
@@ -2550,9 +2585,9 @@ pub type PlanError {
   /// state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal): a
   /// friendly spell's area finds no allies of the caster.
   FriendlyAreaNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
-  /// A Proxy with a tickTime aimed at the area names a spell that is beneficial
-  /// (`Spell4TargetMechanics.flags` bit 0 clear is hostile, set is beneficial): its ticks
-  /// would cast it on the allies inside the area, which the server does not find.
+  /// A Proxy with a tickTime aimed at the area of a spell whose area finds no allies names a
+  /// spell that is beneficial (`Spell4TargetMechanics.flags` bit 0 clear is hostile, set is
+  /// beneficial): its ticks would cast it on the foes inside the area.
   PeriodicProxyAtAlliesNotRead(
     spell4_id: Int,
     effect_id: Int,
@@ -2896,7 +2931,7 @@ pub fn describe(error error: PlanError) -> String {
       effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " that casts the Spell4 row "
       <> int.to_string(named_spell4_id)
-      <> " every tickTime on the allies in its area, whom the server does not find"
+      <> " every tickTime on the units in its area, and that area finds no allies"
     ProxyOnEachAllyAtSeveralGos(spell4_id:, effect_id:, gos:) ->
       effect_said(spell4_id:, kind: "Proxy", effect_id:)
       <> " that starts a child on each ally in its area at "
@@ -6228,8 +6263,8 @@ fn proc_filter_of(
 /// Proxy whose aim holds the area (`target_of`), each with the first such Proxy in
 /// `effects` order. A Proxy of a spell that hits no foes (`spell_hits_foes`) does so only
 /// when its aim has no caster's bit, since the area bit of the others is not read there. A
-/// Proxy with no tickTime of a spell whose area finds the caster's allies starts its child on
-/// each ally, a player, not on a struck unit (`proxy_of`).
+/// Proxy that starts its child on each ally (`starts_on_allies`) starts it on a player, not on
+/// a struck unit.
 pub fn struck_unit_children(
   tables tables: table_store.Tables,
   effects effects: List(spell4_effects.Spell4Effects),
@@ -6261,8 +6296,11 @@ pub fn struck_unit_children(
       True, Ok(aim) ->
         reaches_area(aim:)
         && { !reaches_caster(aim:) || set.contains(hitting, effect.spell_id) }
-        && proxy_at_allies(finds_allies: finds_allies(effect), effect:)
-        != StartsOnAllies
+        && !starts_on_allies(
+          tables:,
+          finds_allies: finds_allies(effect),
+          effect:,
+        )
       True, Error(Nil) | False, _ -> False
     }
     case starts_on_struck_units, dict.has_key(found, named) {
@@ -7184,31 +7222,40 @@ fn row_aim_of(
   |> result.unwrap(AimsAtCaster)
 }
 
-/// How a Proxy row relates to the allies the area of its place finds.
-type ProxyAtAllies {
-  /// No tickTime, aimed at the area of a place that finds the caster's allies: the child
-  /// starts on each ally once, at the go (`OnEachAlly`).
-  StartsOnAllies
-  /// A tickTime, aimed at the area of a place that finds the caster's allies: it would tick
-  /// on them, which is not read (`PeriodicProxyAtAlliesNotRead`).
-  TicksOnAllies
-  /// Any other Proxy.
-  NotAtAllies
-}
-
-/// Which `ProxyAtAllies` a Proxy row is in a place whose area finds allies or not. The one
-/// rule every reader of a Proxy's units asks: the aim (`proxy_aim_in_place`), the targets
-/// (`target_of`), the periodic refusal (`proxy_reading`) and the coverage measure's place map
+/// Whether a Proxy row starts its child on each ally (`OnEachAlly`) in a place whose area
+/// finds allies or not: it is aimed at the area of a place that finds the caster's allies, with
+/// no tickTime (the child starts on each ally at the go) or with a tickTime and a beneficial
+/// named spell (at each tick). Any other Proxy, among them one whose ticks name a hostile
+/// spell, keeps its aim at the caster. The one rule every reader of a Proxy's units asks: the
+/// aim (`proxy_aim_in_place`), the targets (`target_of`) and the coverage measure's place map
 /// (`struck_unit_children`).
-fn proxy_at_allies(
+fn starts_on_allies(
+  tables tables: table_store.Tables,
   finds_allies finds_allies: Bool,
   effect effect: spell4_effects.Spell4Effects,
-) -> ProxyAtAllies {
+) -> Bool {
   case ally_area_aim(finds_allies:, effect:), effect.tick_time {
-    Error(Nil), _ -> NotAtAllies
-    Ok(_), 0 -> StartsOnAllies
-    Ok(_), _ -> TicksOnAllies
+    Error(Nil), _ -> False
+    Ok(_), 0 -> True
+    Ok(_), _ ->
+      // A missing row says no here, and `periodic_proxy_finds_foes` reports it.
+      named_is_beneficial(tables:, named: proxy_named(tables:, effect:))
+      |> result.unwrap(False)
   }
+}
+
+/// Whether the spell `named` by a Proxy is beneficial (`Spell4TargetMechanics.flags`
+/// bit 0), or the table row of it that is missing.
+fn named_is_beneficial(
+  tables tables: table_store.Tables,
+  named named: Int,
+) -> Result(Bool, PlanError) {
+  use row <- result.try(spell4_row_of(tables:, id: Spell4Id(named)))
+  use targeting <- result.map(targeting_read(
+    tables:,
+    base_id: Spell4BaseId(row.spell4_base_id_base_spell),
+  ))
+  target_mechanic.is_beneficial(flags: targeting.mechanics_flags)
 }
 
 /// The aim of a row read for the allies the area of its place finds: the place finds allies
@@ -7231,17 +7278,16 @@ fn ally_area_aim(
 }
 
 /// The aim of a Proxy in a place: what `aim_in_place` reads, except that where the Proxy
-/// starts its child on the allies the area finds the area's bit is kept. A Proxy that ticks
-/// on units in the area has no allies found (`PeriodicProxyAtAlliesNotRead`), so its aim
-/// stays the caster's.
+/// starts its child on the allies the area finds the area's bit is kept.
 fn proxy_aim_in_place(
+  tables tables: table_store.Tables,
   place place: RowPlace,
   aim aim: Aim,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Aim {
-  case proxy_at_allies(finds_allies: place.finds_allies, effect:) {
-    StartsOnAllies -> aim
-    TicksOnAllies | NotAtAllies -> aim_in_place(place:, aim:)
+  case starts_on_allies(tables:, finds_allies: place.finds_allies, effect:) {
+    True -> aim
+    False -> aim_in_place(place:, aim:)
   }
 }
 
@@ -7357,8 +7403,6 @@ fn heals_allies(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Bool {
   result.is_ok(ally_area_aim(finds_allies: place.finds_allies, effect:))
-  && effect.delay_time == 0
-  && effect.tick_time == 0
   && case effect.prerequisite_id_target_apply {
     0 -> True
     id ->
@@ -7370,9 +7414,16 @@ fn heals_allies(
   }
 }
 
+/// The one heal row aimed at the area alone that heals its caster too: Dual Shock's heal over
+/// time at tier 9, "to yourself and allies" (text 575344), whose spell 52075 does not count
+/// its caster by flag 0x20 (`target_mechanic.counts_caster`). The row is read as naming the
+/// caster, as the spell's instant heal 122997 does (targetFlags 5), so the caster takes none
+/// of the area's 4 places: text 575342 says "yourself and" that many allies.
+const area_heal_of_the_caster_too = 203_952
+
 /// The heal with its aim as the place reads it (`aim_in_place`), except that a row read for
 /// the allies of its place's area (`heals_allies`) is aimed as its targetFlags say, area
-/// included.
+/// included, and one of them at the caster too (`area_heal_of_the_caster_too`).
 fn heal_in_place(
   tables tables: table_store.Tables,
   place place: RowPlace,
@@ -7383,6 +7434,8 @@ fn heal_in_place(
     heals_allies(tables:, place:, effect:),
     aim_of(target_flags: effect.target_flags)
   {
+    True, Ok(AimsAtArea) if effect.id == area_heal_of_the_caster_too ->
+      AimsAtCasterAndArea
     True, Ok(aim) -> aim
     True, Error(Nil) | False, _ -> aim_in_place(place:, aim: heal.aim)
   }
@@ -8158,6 +8211,20 @@ fn fires_every_pulse(
   && !compares_telegraph_phase(row:, base:)
 }
 
+/// The cast method of the Spell4 `spell4_id`, or `Error` when the tables lack its row or its
+/// Spell4Base row.
+pub fn cast_method_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Spell4Id,
+) -> Result(CastMethod, Nil) {
+  use row <- result.try(spell4.get(tables:, id: spell4_id))
+  use base <- result.map(spell4_base.get(
+    tables:,
+    id: spell4.spell4_base_id_base_spell(row),
+  ))
+  method_of(base.cast_method)
+}
+
 fn method_of(cast_method: Int) -> CastMethod {
   case cast_method {
     0 -> Normal
@@ -8193,6 +8260,7 @@ fn weapon_of(weapon_slot: Int) -> WeaponSlot {
 /// client starts no Proxy (`Spell4Effects.effectType.26`), and no Proxy row of a Targeted
 /// beneficial root has them. Another value is refused.
 fn target_of(
+  tables tables: table_store.Tables,
   place place: RowPlace,
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
@@ -8205,13 +8273,14 @@ fn target_of(
       target_flags: effect.target_flags,
     )),
   )
-  let aim = proxy_aim_in_place(place:, aim:, effect:)
-  let at_allies = proxy_at_allies(finds_allies: place.finds_allies, effect:)
+  let aim = proxy_aim_in_place(tables:, place:, aim:, effect:)
+  let at_allies =
+    starts_on_allies(tables:, finds_allies: place.finds_allies, effect:)
   [
     #(OnCaster, reaches_caster(aim:)),
     #(OnPrimaryTarget, aim == AimsAtPrimaryTarget),
-    #(OnEachAlly, at_allies == StartsOnAllies),
-    #(OnEachStruck, reaches_area(aim:) && at_allies != StartsOnAllies),
+    #(OnEachAlly, at_allies),
+    #(OnEachStruck, reaches_area(aim:) && !at_allies),
   ]
   |> list.filter(fn(target) { target.1 })
   |> list.map(fn(target) { target.0 })
@@ -8461,14 +8530,15 @@ fn proxy_reading(
       && proxy_starts_tiers_with_no_choice(tables:, sources:, spell4_id: named),
     return: Ok(LeftOut(why: ProxyStartsTiersNoChoice)),
   )
-  use targets <- result.try(target_of(place:, spell4_id:, effect:))
+  use targets <- result.try(target_of(tables:, place:, spell4_id:, effect:))
+  // Ticks at the area that start no child on an ally are for foes.
   use Nil <- result.try(
     case
       effect.tick_time > 0
       && {
         list.contains(targets, OnEachStruck)
-        || proxy_at_allies(finds_allies: place.finds_allies, effect:)
-        == TicksOnAllies
+        || result.is_ok(ally_area_aim(finds_allies: place.finds_allies, effect:))
+        && !list.contains(targets, OnEachAlly)
       }
     {
       True -> periodic_proxy_finds_foes(tables:, spell4_id:, effect:, named:)
@@ -8508,20 +8578,16 @@ fn proxy_reading(
 /// Whether a Proxy that ticks on the units inside the area names a spell for foes: the texts
 /// say it casts on "foes inside the field" (`Spell4Effects.effectType.26.periodic`), and a
 /// named spell whose target mechanic has flags bit 0 set is beneficial
-/// (`Spell4TargetMechanics.flags`), which would cast on allies the server does not find
-/// (`PeriodicProxyAtAlliesNotRead`). A missing row of the named spell is the missing row.
+/// (`Spell4TargetMechanics.flags`), which would cast on the foes of an area that finds no
+/// allies (`PeriodicProxyAtAlliesNotRead`). A missing row of the named spell is the missing row.
 fn periodic_proxy_finds_foes(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
   named named: Int,
 ) -> Result(Nil, PlanError) {
-  use row <- result.try(spell4_row_of(tables:, id: Spell4Id(named)))
-  use targeting <- result.try(targeting_read(
-    tables:,
-    base_id: Spell4BaseId(row.spell4_base_id_base_spell),
-  ))
-  case target_mechanic.is_beneficial(flags: targeting.mechanics_flags) {
+  use beneficial <- result.try(named_is_beneficial(tables:, named:))
+  case beneficial {
     True ->
       Error(PeriodicProxyAtAlliesNotRead(
         spell4_id:,
@@ -9520,7 +9586,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
-      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach the party members in range, a member who leaves the group keeping the change until its end, a guess), and never on the caster when the row is aimed at the area alone (Defense Grid's 129039, 183223 and 183224), though the client shows the caster of 54475 the buff text 483319, which names row 129039 as the caster's own, and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura (the Warrior's Power Link rows 210445 to 210447 of Spell4 79787) or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the rows of Emergency Reserves' 117293 and Soothe's 192394, and it keeps its state until removed in the row of the Warrior's Power Link, 210628 of Spell4 79790, which gives the state to nobody), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
+      missing: "the allies of the caster in the area of a spell that hits no foes are found for a Heal or HealShields row, for a Proxy, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach the party members in range), and on the caster when its area counts it (flag 0x20 of its target mechanics), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura (the Warrior's Power Link rows 210445 to 210447 of Spell4 79787) or in an aura that ends at or before the go, and a field (a cast of method 10 with an end) is looked at again every 500 ms until its aura ends, a guess, so its change follows who stands inside it; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the rows of Emergency Reserves' 117293 and Soothe's 192394, and it keeps its state until removed in the row of the Warrior's Power Link, 210628 of Spell4 79790, which gives the state to nobody), and a row of Barrier's child of a type no rule reads (228254); a Proxy with a tickTime at allies is refused when the child it names is beneficial and its spell finds no allies; a heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
     ),
     gap.Entry(
       area: "Spell areas",
