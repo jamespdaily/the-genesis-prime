@@ -2630,7 +2630,7 @@ fn told_heals(
   )
 }
 
-pub fn a_phase_tells_a_player_only_the_instant_heal_rows_aimed_at_the_primary_target_test() -> Nil {
+pub fn a_phase_tells_a_player_the_go_heal_rows_aimed_at_the_primary_target_or_the_area_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 62019 (Mind Over Body, Spell4 32820) is type 10 with targetFlags 2 (the
   // primary target), no tickTime and no delay; 80077 (Bolster, Spell4 32821) is type 10
@@ -2658,10 +2658,10 @@ pub fn a_phase_tells_a_player_only_the_instant_heal_rows_aimed_at_the_primary_ta
         [],
       ),
       #(
-        "an instant row with a delay of 20 ms is not told",
+        "a row with a delay of 20 ms is told at the go, which carries its delay",
         32_820,
         [#("delayTime", Integer(20))],
-        [],
+        [62_019],
       ),
       #(
         "a row aimed at the caster alone (flags 1) is not told",
@@ -2715,10 +2715,10 @@ pub fn a_phase_tells_a_player_only_the_instant_heal_rows_aimed_at_the_primary_ta
         False,
       ),
       #(
-        "a heal with a delay of 300 ms aimed at the area is not told and selects nothing",
+        "a heal with a delay of 300 ms aimed at the area is told and selects the area",
         [#("targetFlags", Integer(4)), #("delayTime", Integer(300))],
-        [],
-        False,
+        [141_384],
+        True,
       ),
       #(
         "a periodic heal (tickTime 1000) aimed at the area is not told and selects nothing",

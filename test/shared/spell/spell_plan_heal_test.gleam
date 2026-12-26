@@ -688,8 +688,13 @@ pub fn a_heal_row_is_told_at_the_go_at_each_tick_or_not_at_all_by_its_delay_peri
     ),
     #(
       Spell4Effects(..mind_over_body_row(), delay_time: 20),
+      spell_plan.ToldAtGo,
+      "an instant row with a delay is told at the go, which carries its delay to the player",
+    ),
+    #(
+      Spell4Effects(..mind_over_body_row(), target_flags: 1, delay_time: 20),
       spell_plan.NotTold,
-      "an instant row with a delay lands after the go, which the go's tell does not carry",
+      "a delayed row aimed at the caster alone is the caster's own",
     ),
     #(
       periodic(mind_over_body_row()),
@@ -737,12 +742,14 @@ pub fn the_plans_hold_energizes_shield_heal_the_warriors_ticking_row_and_meltdow
       as_kind: spell_plan.as_heal,
     )
     as "Spell4Effects spellId=46867: 210834, held and not applied"
-  assert spell_plan.payloads(
+  let assert [
+    Heal(effect_id: Spell4EffectsId(146_893), aim: AimsAtArea, delay_ms: 10, ..),
+  ] =
+    spell_plan.payloads(
       spell: cast_support.planned_spell(base: 46_615, spell4_id: 60_718),
       as_kind: spell_plan.as_heal,
     )
-    == []
-    as "Spell4Effects spellId=60718: 146893 has targetFlags 4, aimed at other units, so it is left out"
+    as "Spell4Effects spellId=60718: 146893 (targetFlags 4, delayTime 10) is read for the allies of the area"
   let assert [Lasting(effect_id: Spell4EffectsId(147_229), aim: AimsAtArea, ..)] =
     list.filter(
       spell_plan.payloads(
@@ -1085,8 +1092,9 @@ fn tree_proxies(
 /// Dual Fire 39068 and its Surge alternate (84876, 126516), Regenerative Pulse 39646 (204551
 /// and 204560, behind the target gates of type 40, Prerequisite 13986 and 13985: the ally's health
 /// percentage, which the caster's picture holds) and its alternate (204570) with targetFlags 4
-/// (`table_rows -- Spell4Effects 93037 ... 204570`). Rows that keep today's reading: Triage's
-/// HealShields 174070 (delay 10, so not an instant row), and the Proxy rows and the periodic heal 85062 of Mental Boon 33257 and Astral
+/// (`table_rows -- Spell4Effects 93037 ... 204570`). Triage's HealShields 174070 waits 10 ms
+/// (delayTime), which the go tells with the row, so it is read for the allies as well. Rows
+/// that keep the caster's reading: the Proxy rows and the periodic heal 85062 of Mental Boon 33257 and Astral
 /// Infusion 35870, whose areas are ordered by health too and whose Proxies start on the caster.
 pub fn the_six_abilities_with_a_friendly_area_ordered_by_health_read_their_area_heals_and_the_proxy_ones_stay_as_they_were_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -1101,7 +1109,7 @@ pub fn the_six_abilities_with_a_friendly_area_ordered_by_health_read_their_area_
         [85_507, 85_508, 85_509, 85_526, 85_527, 85_529],
         AimsAtCasterAndArea,
       ),
-      #(29_888, [141_503], AimsAtArea),
+      #(29_888, [141_503, 174_070], AimsAtArea),
       #(39_068, [84_876, 126_516], AimsAtArea),
       #(39_646, [204_551, 204_560], AimsAtArea),
       #(47_080, [204_570], AimsAtArea),
@@ -1120,30 +1128,6 @@ pub fn the_six_abilities_with_a_friendly_area_ordered_by_health_read_their_area_
             <> string.inspect(aim)
           }
       })
-    },
-  )
-  let sources = spell_plan.sources_of(tables:)
-  let place_of =
-    effect_row_read.places(tables:, effects: spell4_effects.all(tables))
-  list.each(
-    [
-      #(29_888, 174_070, "Triage's HealShields row has a delay of 10 ms"),
-    ],
-    fn(one) {
-      let #(spell4_id, row_id, reason) = one
-      let assert Ok(row) =
-        list.find(spell_plan.effects_of(sources:, spell4_id:), fn(effect) {
-          effect.id == row_id
-        })
-        as "the row is among its spell's rows"
-      assert spell_plan.read_row(
-          tables:,
-          sources:,
-          place: place_of(spell4_id),
-          effect: row,
-        )
-        == Ok(spell_plan.LeftOut(why: spell_plan.AimedAtOtherUnits))
-        as { "row " <> int.to_string(row_id) <> " stays left out: " <> reason }
     },
   )
   assert list.key_find(tree_heals(tables:, spell4_id: 35_870), 85_062)

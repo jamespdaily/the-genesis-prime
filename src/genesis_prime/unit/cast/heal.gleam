@@ -199,9 +199,12 @@ pub fn healed_on(
       )
     }
     spell_plan.TickingHeal(..), True -> #(Plain, [])
-    spell_plan.Heal(effect_id:, ..), False ->
+    spell_plan.Heal(effect_id:, delay_ms:, ..), False ->
       case answered(struck:, unit_id:, effect_id:) {
-        Ok(landed) -> #(Described(healed: applied(landed:)), [])
+        Ok(landed) -> #(
+          Described(healed: Healed(..applied(landed:), delay_ms:)),
+          [],
+        )
         Error(Nil) -> #(Plain, [not_landed_log(effect_id:, unit_id:)])
       }
     spell_plan.TickingHeal(effect_id:, ..), False ->

@@ -113,17 +113,19 @@ pub type TickingDamage {
   TickingDamage(damage: DamageEffect, schedule: ticking.Schedule)
 }
 
-/// An instant heal row of a phase aimed at the cast's primary target or, in an area that
-/// finds the caster's allies, at the area: the row a go tells the player that is its primary
-/// target or each ally the area selected, who heals itself by its own rule
-/// (genesis_prime/unit/spell/strike `player_answered`). A row with a delay or a period is not one.
-pub type InstantHeal {
-  InstantHeal(
+/// A heal row of a phase that a go tells, instant or with a delay, aimed at the cast's
+/// primary target or, in an area that finds the caster's allies, at the area: the row a go
+/// tells the player that is its primary target or each ally the area selected, who heals
+/// itself by its own rule (genesis_prime/unit/spell/strike `player_answered`), `delay_ms`
+/// after it is told. A periodic row is not one.
+pub type GoHeal {
+  GoHeal(
     effect_id: Spell4EffectsId,
     vital: effect_kind.Vital,
     aim: Aim,
     condition: spell_plan.Condition,
     formula: Formula,
+    delay_ms: Int,
   )
 }
 
@@ -173,7 +175,7 @@ pub type PhaseStrike {
     /// The instant heal rows of the phase aimed at the cast's primary target, which a go
     /// tells the player that is its primary target, and, in an area that finds the caster's
     /// allies, those aimed at the area, which a go tells each ally the area selected.
-    heals: List(InstantHeal),
+    heals: List(GoHeal),
     /// Whether the phase strikes the cast's own target: a damage effect (periodic or
     /// not), a crowd-control state or a property change of struck units aimed at it. A heal
     /// is not counted: a go tells a player its heals through `heals`, and a creature is
@@ -1720,14 +1722,29 @@ fn phase_of(
       ),
       fn(heal) {
         case heal, spell_plan.telling_of(heal:) {
-          spell_plan.Heal(effect_id:, vital:, aim:, condition:, formula:, ..),
+          spell_plan.Heal(
+            effect_id:,
+            vital:,
+            aim:,
+            condition:,
+            formula:,
+            delay_ms:,
+            ..,
+          ),
             spell_plan.ToldAtGo
           ->
             // A row that aims at the area alone is told to the allies the area finds, so only
             // an area that finds them has it.
             case spell_plan.reaches_primary_target(aim:) || spell.finds_allies {
               True ->
-                Ok(InstantHeal(effect_id:, vital:, aim:, condition:, formula:))
+                Ok(GoHeal(
+                  effect_id:,
+                  vital:,
+                  aim:,
+                  condition:,
+                  formula:,
+                  delay_ms:,
+                ))
               False -> Error(Nil)
             }
           spell_plan.Heal(..), spell_plan.ToldAtEachTick

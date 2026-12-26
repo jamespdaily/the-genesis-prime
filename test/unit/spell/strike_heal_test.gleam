@@ -89,7 +89,7 @@ fn area_of(spell4_id spell4_id: Int) -> spell_area.SpellArea {
 }
 
 /// The instant heal rows Mind Over Body's first phase tells a player.
-fn mind_over_body_heals() -> List(spell_area.InstantHeal) {
+fn mind_over_body_heals() -> List(spell_area.GoHeal) {
   let assert Ok(phase) =
     spell_area.phase(
       spell: area_of(spell4_id: mind_over_body),
@@ -1214,7 +1214,8 @@ pub fn a_child_cast_on_an_ally_selects_its_area_around_that_ally_and_the_caster_
   // missing health) around the ally 31 the parent's area found, from the units inside its hit
   // circle of 8 m (TelegraphDamage 11329, param00 8.0), whether or not they stand inside the
   // parent's 180 degrees: the ally 32, 7 m from the ally 31 and 4 m behind the caster, is
-  // selected, and the ally 33, 11 m from it, is not. Each ally selected is answered at once.
+  // selected, and the ally 33, 11 m from it, is not. Each ally selected is told the child's
+  // shield row 94870, which waits 10 ms (Spell4Effects 94870 delayTime).
   let barrier_picture = [
     #(31, hurt_at(x: 0.0, z: -3.0, missing: 100)),
     #(32, hurt_at(x: 0.0, z: 4.0, missing: 500)),
@@ -1244,11 +1245,20 @@ pub fn a_child_cast_on_an_ally_selects_its_area_around_that_ally_and_the_caster_
       gate: strike_support.passes_all(),
       now: at(ms: 1000),
     )
-  let assert [#(_, struck, _)] = strike_support.rounds_closed(effects:)
-    as "the round closes at once"
-  assert struck
-    == [hit_of(unit_id: 32, heals: []), hit_of(unit_id: 31, heals: [])]
-    as "each ally selected is answered as a hit, once, in the area's order"
+  assert list.filter_map(effects, fn(effect) {
+      case effect {
+        strike.TellPlayerStrike(address:, strike:) ->
+          Ok(#(
+            address.unit_id,
+            list.map(strike.heals, fn(heal) {
+              #(heal.effect_id.value, heal.delay_ms)
+            }),
+          ))
+        _ -> Error(Nil)
+      }
+    })
+    == [#(32, [#(94_870, 10)]), #(31, [#(94_870, 10)])]
+    as "each ally selected is told the delayed shield once, in the area's order"
   // The caster is 8 m ahead of the ally 31 (ahead is toward -z), inside Emission's circle of
   // 15 m around it, and the ally 33 is 6 m ahead of it.
   let near_caster = [
@@ -1355,7 +1365,7 @@ pub fn a_friendly_areas_proxy_at_the_area_selects_the_allies_and_no_foe_creature
 /// the area, each struck by one damage row.
 fn selection_of(
   units units: List(Int),
-  heals heals: List(spell_area.InstantHeal),
+  heals heals: List(spell_area.GoHeal),
 ) -> Selection {
   Selection(
     asked: go(primary_target: 9, spell4_id: mind_over_body),
@@ -1441,7 +1451,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
   // No real row is a shield heal of its own formula in a spell that also heals health, so
   // the second row is the real one with another id, vital and a flat formula.
   let shield_row =
-    spell_area.InstantHeal(
+    spell_area.GoHeal(
       ..health_row,
       effect_id: Spell4EffectsId(62_020),
       vital: effect_kind.Shield,
@@ -1498,7 +1508,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
   // the creatures' strikes, and each ally's place is its own: the round stays open until
   // both have answered. An ally whose gate fails has no tell and no place.
   let area_row =
-    spell_area.InstantHeal(..health_row, aim: spell_plan.AimsAtCasterAndArea)
+    spell_area.GoHeal(..health_row, aim: spell_plan.AimsAtCasterAndArea)
   let allies = fn(unit_ids: List(Int)) {
     Selection(
       ..selection_of(units: [10], heals: [area_row]),
@@ -1669,7 +1679,7 @@ fn critical_healer(
 }
 
 /// Mind Over Body's one heal row: Spell4Effects 62019, 121 for the healer.
-fn health_row() -> spell_area.InstantHeal {
+fn health_row() -> spell_area.GoHeal {
   let assert [row] = mind_over_body_heals()
     as "Mind Over Body's first phase holds the one heal 62019"
   row
@@ -1678,8 +1688,8 @@ fn health_row() -> spell_area.InstantHeal {
 /// A second row of the same go, the real one with another id, vital and a flat formula: a
 /// shield heal of 50 (no real row is a shield heal of its own formula in a spell that also
 /// heals health).
-fn shield_row() -> spell_area.InstantHeal {
-  spell_area.InstantHeal(
+fn shield_row() -> spell_area.GoHeal {
+  spell_area.GoHeal(
     ..health_row(),
     effect_id: Spell4EffectsId(62_020),
     vital: effect_kind.Shield,
@@ -1688,8 +1698,8 @@ fn shield_row() -> spell_area.InstantHeal {
 }
 
 /// A second health row of the same go: the real one with another id and a flat formula of 50.
-fn second_row() -> spell_area.InstantHeal {
-  spell_area.InstantHeal(
+fn second_row() -> spell_area.GoHeal {
+  spell_area.GoHeal(
     ..health_row(),
     effect_id: Spell4EffectsId(62_020),
     formula: damage.Formula(multiplier: 1.0, base: 50.0, parameters: []),
@@ -1956,7 +1966,7 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
   // (row_index x players + player_index) x 4 bytes, rows in the plan's order and players in
   // the selection's, so the four words are (row 0, 9), (row 0, 12), (row 1, 9), (row 1, 12).
   let area = fn(row) {
-    spell_area.InstantHeal(..row, aim: spell_plan.AimsAtCasterAndArea)
+    spell_area.GoHeal(..row, aim: spell_plan.AimsAtCasterAndArea)
   }
   let two_players =
     Selection(
@@ -2032,7 +2042,7 @@ pub fn entropy_for_a_go_with_a_heal_told_to_a_player_adds_words_after_the_throw_
     spell_plan.controls_in_phase(spell:, phase: 0, spent: None)
     as "the spell's one state lands in phase 0"
   let area_row =
-    spell_area.InstantHeal(..health_row(), aim: spell_plan.AimsAtCasterAndArea)
+    spell_area.GoHeal(..health_row(), aim: spell_plan.AimsAtCasterAndArea)
   let with_players = fn(players) {
     Selection(
       ..selection_of(units: [10, 11], heals: [area_row]),

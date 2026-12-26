@@ -290,7 +290,7 @@ pub type Selection {
     controls: List(spell_plan.CrowdControl),
     gates: List(spell_plan.StruckGate),
     players: List(PlayerAddress),
-    heals: List(spell_area.InstantHeal),
+    heals: List(spell_area.GoHeal),
     /// The stack of the node the cast gives each creature of `units` that a node-giving lasting
     /// row of the phase reaches and that belongs to a stack group, by unit id (`strike_tell.StackTell`):
     /// the cast, its stack and its start, whether it outlives its caster and when the node ends,
@@ -647,7 +647,7 @@ fn stacks_of(
 fn players_of_the_phase(
   attacker attacker: Attacker,
   asked asked: GoAsked,
-  heals heals: List(spell_area.InstantHeal),
+  heals heals: List(spell_area.GoHeal),
   acts_on_each_unit acts_on_each_unit: Bool,
   allies allies: List(Int),
 ) -> List(PlayerAddress) {
@@ -1358,6 +1358,7 @@ fn players_told(
                     effect_id: row.effect_id,
                     vital: row.vital,
                     formula: row.formula,
+                    delay_ms: row.delay_ms,
                     passed_in: None,
                     attacker:,
                     formulas:,
@@ -1386,7 +1387,7 @@ fn players_told(
 /// caster, or names the primary target of a cast on the caster, reaches it by that name, so
 /// the go applies it once that way.
 fn left_to_the_area(
-  rows rows: List(spell_area.InstantHeal),
+  rows rows: List(spell_area.GoHeal),
   primary_target primary_target: Int,
   caster caster: Int,
 ) -> List(Spell4EffectsId) {
@@ -1415,6 +1416,7 @@ fn heal_tell(
   effect_id effect_id: Spell4EffectsId,
   vital vital: effect_kind.Vital,
   formula formula: damage.Formula,
+  delay_ms delay_ms: Int,
   passed_in passed_in: Option(Float),
   attacker attacker: Attacker,
   formulas formulas: Formulas,
@@ -1442,7 +1444,7 @@ fn heal_tell(
     vital:,
     amount: rolled.amount,
     critical: rolled.critical,
-    delay_ms: 0,
+    delay_ms:,
   )
 }
 
@@ -1453,7 +1455,7 @@ type Reach {
     blows: List(#(spell_area.DamageEffect, List(Int))),
     ticking: List(#(spell_area.TickingDamage, List(Int))),
     controls: List(#(spell_plan.CrowdControl, List(Int))),
-    heals: List(#(spell_area.InstantHeal, List(Int))),
+    heals: List(#(spell_area.GoHeal, List(Int))),
     logs: List(Effect),
   )
 }
@@ -1522,11 +1524,11 @@ fn reach_of(
   let #(heals, heal_logs, _) =
     gated(
       rows: selection.heals,
-      condition: fn(row: spell_area.InstantHeal) { row.condition },
-      what: fn(row: spell_area.InstantHeal) {
+      condition: fn(row: spell_area.GoHeal) { row.condition },
+      what: fn(row: spell_area.GoHeal) {
         "heal effect " <> int.to_string(row.effect_id.value)
       },
-      units: fn(row: spell_area.InstantHeal) {
+      units: fn(row: spell_area.GoHeal) {
         let named =
           spell_plan.units_aimed_at(
             aim: row.aim,
@@ -1851,6 +1853,7 @@ pub fn begin_tick(
                     effect_id: asked.effect_id,
                     vital:,
                     formula:,
+                    delay_ms: 0,
                     passed_in:,
                     attacker:,
                     formulas:,

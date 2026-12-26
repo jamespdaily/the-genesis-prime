@@ -35,6 +35,8 @@
 ////                             ─▶ dead: PlayerDead, no row
 ////                                alive: each heal row in order on P's life (`heals_taken`)
 ////                                                                          ─▶ the same 0x938, 0x92f and viewers' news as P's own heal
+////                                a row with a delay: split now, StartTimer(delayed timer, delay)
+////                                delayed timer ─▶ the split raises the vitals ─▶ the same news
 ////                                Tell(map, TellLanding(P, stay_P, H, stay_H, HealAnswer(PlayerAnswered(key, outcome))))
 //// ```
 ////
@@ -315,6 +317,11 @@ pub opaque type Life {
     /// (genesis_prime/shared/combat/hit `soak`). The player's client and viewers are told their
     /// sum (stat 22).
     absorbs: List(hit.Absorb),
+    /// The delayed heals another player told that wait for their time, by the number of
+    /// their timer, each with its split as measured when it was told.
+    delayed: Dict(Int, heal_parts.Split),
+    /// How many delayed heals have waited, which numbers the next one's timer.
+    heals_delayed: Int,
   )
 }
 
@@ -419,10 +426,23 @@ const health_timer = TimerId(8)
 /// The timer of the shield's reboot, then each of its ticks.
 const shield_timer = TimerId(9)
 
+/// The first timer id of the delayed heals: the controls' timers end below it
+/// (genesis_prime/unit/life/player_control) and the cast rule's start at 1000
+/// (genesis_prime/unit/cast/state `first_timer`).
+const first_delayed_timer = 900
+
+/// How many timer ids the delayed heals have: a heal's number is wrapped into them, far
+/// more than the heals that wait at once.
+const delayed_timer_count = 100
+
 /// Whether the timer is one of this rule's, for the connection to hand it to
 /// `timer_fired`.
 pub fn owns(timer timer: TimerId) -> Bool {
-  timer == health_timer || timer == shield_timer
+  let TimerId(number) = timer
+  timer == health_timer
+  || timer == shield_timer
+  || number >= first_delayed_timer
+  && number < first_delayed_timer + delayed_timer_count
 }
 
 /// What the player's own client is written about its own unit.
@@ -681,6 +701,8 @@ pub fn new(
     armor: 0,
     armor_maximum: creature_combat.NoArmor,
     absorbs: [],
+    delayed: dict.new(),
+    heals_delayed: 0,
   )
 }
 
@@ -1194,10 +1216,11 @@ pub fn released(
   #(life, list.append(flag, timers))
 }
 
-/// A regeneration timer of the rule fired. A health tick adds its share, capped at
-/// the maximum, and a shield tick likewise; each asks for its next tick while the
-/// player is below its maximum. A timer that fires after its cancel, after the
-/// player died, in combat (health) or at its maximum changes nothing.
+/// A timer of the rule fired. A health tick adds its share, capped at the maximum, and a
+/// shield tick likewise; each asks for its next tick while the player is below its
+/// maximum. A delayed heal raises its vitals by the split it waited with. A timer that
+/// fires after its cancel, after the player died, in combat (health) or at its maximum
+/// changes nothing.
 pub fn timer_fired(
   life life: Life,
   timer timer: TimerId,
@@ -1205,7 +1228,21 @@ pub fn timer_fired(
   case timer == health_timer, timer == shield_timer {
     True, _ -> health_ticked(life:)
     False, True -> shield_ticked(life:)
-    False, False -> #(life, [])
+    False, False -> delayed_due(life:, timer:)
+  }
+}
+
+/// The delayed heal of the timer raises the vitals by its split and is told, as a heal
+/// applied at once is; a timer no heal waits on changes nothing.
+fn delayed_due(life life: Life, timer timer: TimerId) -> #(Life, List(Effect)) {
+  let TimerId(number) = timer
+  case dict.get(life.delayed, number) {
+    Ok(split) ->
+      raised(
+        life: Life(..life, delayed: dict.delete(life.delayed, number)),
+        split:,
+      )
+    Error(Nil) -> #(life, [])
   }
 }
 
@@ -1220,6 +1257,9 @@ pub fn left(life life: Life) -> List(TimerId) {
       Running -> [shield_timer]
       Idle -> []
     },
+    dict.keys(life.delayed)
+      |> list.sort(int.compare)
+      |> list.map(TimerId),
   ])
 }
 
@@ -1366,26 +1406,66 @@ pub fn healed_by(
   outgoing outgoing: Float,
   properties properties: Properties,
 ) -> #(Life, heal_parts.Split, List(Effect)) {
-  let split =
-    heal_split.split(
-      vital:,
-      amount:,
-      scaling: heal_split.scaling_between(outgoing:, properties:),
-      health_room: life.max_health - life.health,
-      shield_room: life.max_shield - life.shield,
-    )
+  let split = measured(life:, vital:, amount:, outgoing:, properties:)
   use <- bool.guard(
     when: life.state == Dead || split.amount <= 0,
     return: #(life, split, []),
   )
-  let #(life, shield_effects) = shield_raised(life:, amount: split.shield)
-  let #(life, health_effects) = health_raised(life:, amount: split.health)
-  #(life, split, list.append(shield_effects, health_effects))
+  let #(life, effects) = raised(life:, split:)
+  #(life, split, effects)
 }
 
-/// The heal rows another player's connection told this player, applied in the order told,
-/// each on the life the one before left: the life, the answer, and the news of each row
-/// that moved a vital. A dead player takes no row and answers `PlayerDead`.
+/// What a heal of `vital` by the formula's `amount` comes to for the player as it is now.
+fn measured(
+  life life: Life,
+  vital vital: effect_kind.Vital,
+  amount amount: Int,
+  outgoing outgoing: Float,
+  properties properties: Properties,
+) -> heal_parts.Split {
+  heal_split.split(
+    vital:,
+    amount:,
+    scaling: heal_split.scaling_between(outgoing:, properties:),
+    health_room: life.max_health - life.health,
+    shield_room: life.max_shield - life.shield,
+  )
+}
+
+/// The vitals raised by the split's parts, the shield told first.
+fn raised(
+  life life: Life,
+  split split: heal_parts.Split,
+) -> #(Life, List(Effect)) {
+  let #(life, shield_effects) = shield_raised(life:, amount: split.shield)
+  let #(life, health_effects) = health_raised(life:, amount: split.health)
+  #(life, list.append(shield_effects, health_effects))
+}
+
+/// A heal that waits `after_ms`: its split is measured now (a guess: no client code reads
+/// the server's vitals), and a timer raises the vitals by it. A split that raises neither
+/// vital waits for nothing.
+fn heal_waited(
+  life life: Life,
+  split split: heal_parts.Split,
+  after_ms after_ms: Int,
+) -> #(Life, List(Effect)) {
+  use <- bool.guard(when: split.shield + split.health <= 0, return: #(life, []))
+  let number = first_delayed_timer + life.heals_delayed % delayed_timer_count
+  #(
+    Life(
+      ..life,
+      delayed: dict.insert(life.delayed, number, split),
+      heals_delayed: life.heals_delayed + 1,
+    ),
+    [StartTimer(timer: TimerId(number), after_ms:)],
+  )
+}
+
+/// The heal rows another player's connection told this player, in the order told, each on
+/// the life the one before left: the life, the answer, and the news of each row that moved a
+/// vital. A row with a delay is answered now with its split and raises the vitals when its
+/// timer fires. A dead player takes no row and answers `PlayerDead`.
 pub fn heals_taken(
   life life: Life,
   properties properties: Properties,
@@ -1397,14 +1477,29 @@ pub fn heals_taken(
       let #(life, landed, effects) =
         list.fold(strike.heals, #(life, [], []), fn(so_far, row) {
           let #(life, landed, effects) = so_far
-          let #(life, split, more) =
-            healed_by(
-              life:,
-              vital: row.vital,
-              amount: row.amount,
-              outgoing: strike.outgoing,
-              properties:,
-            )
+          let #(life, split, more) = case row.delay_ms > 0 {
+            False ->
+              healed_by(
+                life:,
+                vital: row.vital,
+                amount: row.amount,
+                outgoing: strike.outgoing,
+                properties:,
+              )
+            True -> {
+              let split =
+                measured(
+                  life:,
+                  vital: row.vital,
+                  amount: row.amount,
+                  outgoing: strike.outgoing,
+                  properties:,
+                )
+              let #(life, timers) =
+                heal_waited(life:, split:, after_ms: row.delay_ms)
+              #(life, split, timers)
+            }
+          }
           #(
             life,
             [
@@ -1497,7 +1592,10 @@ pub fn armor_followed(
 /// Both clocks stopped, each running one cancelled.
 fn stopped(life life: Life) -> #(Life, List(Effect)) {
   let cancels = list.map(left(life:), fn(timer) { CancelTimer(timer:) })
-  #(Life(..life, health_clock: Idle, shield_clock: Idle), cancels)
+  #(
+    Life(..life, health_clock: Idle, shield_clock: Idle, delayed: dict.new()),
+    cancels,
+  )
 }
 
 /// The creatures the player's accepted moves are told to, by unit id with their

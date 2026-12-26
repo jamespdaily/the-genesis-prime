@@ -1209,16 +1209,17 @@ pub type Telling {
   NotTold
 }
 
-/// When the heal `heal` is told to another player: an instant row with no delay that
+/// When the heal `heal` is told to another player: an instant row, delayed or not, that
 /// aims at the primary target or the area is told at the go (to the primary target and to the
-/// allies the area found, `area_finds_allies`), a periodic row that aims at the primary target
-/// is told at each tick, and a delayed instant row or one that aims at the caster alone is not
-/// told (the caster's own part of a row is the caster's). The go's strike, the go's gate and
+/// allies the area found, `area_finds_allies`), with the delay the player waits before its
+/// vital rises, a periodic row that aims at the primary target is told at each tick, and a row
+/// that aims at the caster alone is not told (the caster's own part of a row is the
+/// caster's). The go's strike, the go's gate and
 /// the tick ask this one question, so a row is never gated or rolled for by one and told by
 /// another.
 pub fn telling_of(heal heal: Heal) -> Telling {
   case heal {
-    Heal(aim:, delay_ms: 0, ..) ->
+    Heal(aim:, ..) ->
       case reaches_primary_target(aim:) || reaches_area(aim:) {
         True -> ToldAtGo
         False -> NotTold
@@ -1228,7 +1229,6 @@ pub fn telling_of(heal heal: Heal) -> Telling {
         True -> ToldAtEachTick
         False -> NotTold
       }
-    Heal(..) -> NotTold
   }
 }
 
@@ -7418,7 +7418,6 @@ fn heals_allies(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Bool {
   result.is_ok(ally_area_aim(finds_allies: place.finds_allies, effect:))
-  && effect.delay_time == 0
   && effect.tick_time == 0
   && case effect.prerequisite_id_target_apply {
     0 -> True
