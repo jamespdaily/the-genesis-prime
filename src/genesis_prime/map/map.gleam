@@ -4675,6 +4675,13 @@ fn ready(
               player: unit,
               place: player_unit.place(player.unit),
               faction:,
+              who: public_event_news.Who(
+                unit_id: player_unit.unit_id(player.unit),
+                realm_id: state.settings.realm_id,
+                character_id: player_unit.character_number(player.unit),
+                class_id: player_unit.class_id(player.unit),
+                path_id: player_unit.path(player.unit),
+              ),
             ),
             now_ms:,
           )

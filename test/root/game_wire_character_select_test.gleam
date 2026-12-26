@@ -43,6 +43,7 @@ import genesis_prime/data/message/create_result
 import genesis_prime/data/message/disconnect_notice.{DisconnectNotice}
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/public_event_end
@@ -57,6 +58,7 @@ import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_public_events
 import genesis_prime/data/table/id
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/public_event
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/game_settings.{GameSettings}
@@ -553,6 +555,145 @@ pub fn a_player_ends_an_event_by_kills_and_is_told_it_anew_after_a_map_crash_tes
   login_support.stop(started)
 }
 
+// Whole server: a new order across a creature's process, the map, each player's unit and its
+// character, which the store saves: the end names who is paid, and the one who left is not
+pub fn a_won_event_pays_each_player_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+    #("PublicEvent", 262, [#("worldId", planted_table.Integer(1387))]),
+  ])
+  let cave =
+    public_event.Record(
+      ..event_records.record(
+        event_id: 262,
+        start: public_event.Area(event_records.here()),
+        goals: [event_records.goal(1020, step: 1)],
+        units: [marauder(1, 0.5), marauder(2, -40.0)],
+      ),
+      reward: event_medal.Speed,
+    )
+  let time = driven_time.new()
+  let started =
+    world_with_events_in(
+      world_id: 1387,
+      spawns: [],
+      events: [cave],
+      respawn_ms: 60_000,
+      tables:,
+      time:,
+    )
+  let entered = fn(number: Int, name: String) {
+    let #(game, character) =
+      new_player_at_level(
+        started:,
+        number:,
+        character_name: name,
+        class_id: 4,
+        level: 8,
+      )
+    send_play(game:, character_id: character)
+    let #(_, have) = game_client.read_entry_kept(game:, have: <<>>)
+    let #(_, have) = read_settled(time:, game:, have:)
+    let #(joined, have) = terrain_is_loaded(time:, game:, have:)
+    assert public_event_ids(joined) == [0x0113, 0x0112]
+    #(game, have, character, joined)
+  }
+  let #(stays, stays_have, stays_id, joined) = entered(1, "Zed Qu")
+  let #(leaves, leaves_have, leaves_id, _) = entered(2, "Amy Qu")
+  let creature = fn(z: Float) {
+    let assert Ok(created) =
+      list.find(game_client.creatures_created_in(frames: joined), fn(created) {
+        game_client.placed_by_tail(tail: created.tail).2 == z
+      })
+      as "the player is sent the event's marauder"
+    created.unit_id
+  }
+  let #(near, far) = #(creature(0.5), creature(-40.0))
+
+  // The second player walks out of the circle of 100 units before the end.
+  send_move(game: leaves, position: #(300.0, 2.5, 3.5), rotation: #(
+    0.0,
+    0.0,
+    0.0,
+  ))
+  let #(left, leaves_have) =
+    read_settled(time:, game: leaves, have: leaves_have)
+  assert public_event_ids(left) == [0x0113]
+
+  game_client.face(
+    game: stays,
+    yaw: game_client.yaw_toward(from: #(1.5, 3.5), target: #(1.5, 0.5)),
+    clock: 100,
+  )
+  let #(first, stays_have) =
+    killed(time:, game: stays, have: stays_have, unit: near, cast_id: 1)
+  send_move(game: stays, position: #(1.5, 2.5, -37.0), rotation: #(
+    0.0,
+    0.0,
+    0.0,
+  ))
+  let #(_, stays_have) = read_settled(time:, game: stays, have: stays_have)
+  game_client.face(
+    game: stays,
+    yaw: game_client.yaw_toward(from: #(1.5, -37.0), target: #(1.5, -40.0)),
+    clock: 20_000,
+  )
+  let #(second, _) =
+    killed(time:, game: stays, have: stays_have, unit: far, cast_id: 101)
+
+  let assert [end] =
+    bot_frames.decoded(
+      list.append(first, second),
+      0x00D6,
+      public_event_end.decode,
+    )
+    as "the player that stayed is told of one end"
+  // One participant, who made both kills (10 points each), and a gold for speed.
+  assert list.map(end.participants, fn(one) {
+      #(one.character_id, one.stats.values)
+    })
+    == [#(stays_id, [20])]
+  assert #(end.reward_tier, end.reward_type) == #(3, 2)
+  // Level 8's gold: XpPerLevel 245 times 2, and 8 to the power of GameFormula 530 times 25.
+  let event_gains = fn(frames) {
+    bot_frames.decoded(frames, 0x01AC, experience_gained.decode)
+    |> list.filter_map(fn(gain) {
+      case gain.source_kind {
+        17 -> Ok(gain.experience)
+        _ -> Error(Nil)
+      }
+    })
+  }
+  assert event_gains(list.append(first, second)) == [490]
+
+  let #(after, _) = read_settled(time:, game: leaves, have: leaves_have)
+  assert public_event_ids(after) == []
+  assert event_gains(after) == []
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  assert credits_saved(pool, stays_id) == [1383]
+  assert credits_saved(pool, leaves_id) == []
+  game_client.close(game: stays)
+  game_client.close(game: leaves)
+  login_support.stop(started)
+}
+
+/// The credits the store holds of the character, none when it holds no row.
+fn credits_saved(pool: pog.Connection, character_id: Int) -> List(Int) {
+  let assert Ok(pog.Returned(rows:, ..)) =
+    pog.query(
+      "select amount from character_currency where character_id = $1 and currency_type_id = 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use amount <- decode.field(0, decode.int)
+      decode.success(amount)
+    })
+    |> pog.execute(pool)
+    as "the credits are read"
+  rows
+}
+
 // ---- delete and rename ----
 
 // Whole server: a player who moves and drops is saved by the store and stands where it left at the next login
@@ -871,6 +1012,21 @@ fn marks_after_creation(
   }
 }
 
+/// A marauder of event 262's record (Creature2 12740, at level 8) at the test's place.
+fn marauder(number: Int, z: Float) -> public_event.UnitRecord {
+  public_event.UnitRecord(
+    number:,
+    objective_id: id.PublicEventObjectiveId(1020),
+    creature_id: id.Creature2Id(12_740),
+    origin: public_event.Brought,
+    x: 1.5,
+    y: 2.5,
+    z:,
+    facing: 0.0,
+    level: Some(8),
+  )
+}
+
 // Whole server: a new message (0x8BB) and a new flow, an event that brings its own creatures: the map starts their processes, the player's unit is sent each with its mark, their deaths reach the event and its end removes them
 pub fn a_player_wins_a_hidden_cave_event_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -881,19 +1037,6 @@ pub fn a_player_wins_a_hidden_cave_event_test() -> Nil {
     without_paralytic_surges_recharge,
     #("PublicEvent", 262, [#("worldId", planted_table.Integer(1387))]),
   ])
-  let marauder = fn(number: Int, z: Float) {
-    public_event.UnitRecord(
-      number:,
-      objective_id: id.PublicEventObjectiveId(1020),
-      creature_id: id.Creature2Id(12_740),
-      origin: public_event.Brought,
-      x: 1.5,
-      y: 2.5,
-      z:,
-      facing: 0.0,
-      level: Some(8),
-    )
-  }
   let cave =
     event_records.record(
       event_id: 262,

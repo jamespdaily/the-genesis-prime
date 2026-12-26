@@ -21,14 +21,19 @@ import genesis_prime/data/message/public_event_objective_status.{
 import genesis_prime/data/message/public_event_objective_update.{
   PublicEventObjectiveUpdate,
 }
+import genesis_prime/data/message/public_event_participant_stats.{
+  PublicEventParticipantStats,
+}
 import genesis_prime/data/message/public_event_stats.{PublicEventStats}
 import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
 }
+import genesis_prime/data/world/event_medal.{Reward, Silver, Speed}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/news.{
-  End, Ended, Joined, Left, Marked, ObjectiveChanged, ObjectiveNews, Snapshot,
+  End, Ended, Joined, Left, Marked, ObjectiveChanged, ObjectiveNews, Participant,
+  Snapshot, Standing, Who,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -141,14 +146,13 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   assert sent == Frame(message_id: public_event_join.message_id, body:)
   let ended =
     public_event_frame.of(
-      Ended(
-        End(
-          event_id: PublicEventId(161),
-          won: True,
-          elapsed_ms: 5000,
-          objectives: [],
-        ),
-      ),
+      Ended(End(
+        event_id: PublicEventId(161),
+        won: True,
+        elapsed_ms: 5000,
+        objectives: [],
+        standing: None,
+      )),
     )
   let assert Ok(end) = public_event_end.decode(ended.body)
     as "the body is a 0x00D6"
@@ -194,17 +198,16 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
   use <- owned_test.run(5000)
   let ended =
     public_event_frame.of(
-      Ended(
-        End(
-          event_id: PublicEventId(401),
-          won: True,
-          elapsed_ms: 5000,
-          objectives: [
-            #(PublicEventObjectiveId(1665), Succeeded),
-            #(PublicEventObjectiveId(1666), Active),
-          ],
-        ),
-      ),
+      Ended(End(
+        event_id: PublicEventId(401),
+        won: True,
+        elapsed_ms: 5000,
+        objectives: [
+          #(PublicEventObjectiveId(1665), Succeeded),
+          #(PublicEventObjectiveId(1666), Active),
+        ],
+        standing: None,
+      )),
     )
   assert ended.message_id == public_event_end.message_id
   let assert Ok(end) = public_event_end.decode(ended.body)
@@ -237,18 +240,72 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
   // A failed event's end has the other reason.
   let failed =
     public_event_frame.of(
-      Ended(
-        End(
-          event_id: PublicEventId(401),
-          won: False,
-          elapsed_ms: 5000,
-          objectives: [],
-        ),
-      ),
+      Ended(End(
+        event_id: PublicEventId(401),
+        won: False,
+        elapsed_ms: 5000,
+        objectives: [],
+        standing: None,
+      )),
     )
   let assert Ok(end) = public_event_end.decode(failed.body)
     as "the body is a 0x00D6"
   assert end.end_reason == 2
+}
+
+pub fn an_end_frame_carries_the_results_test() -> Nil {
+  use <- owned_test.run(5000)
+  let who = fn(number) {
+    Who(
+      unit_id: number,
+      realm_id: 7,
+      character_id: 100 + number,
+      class_id: 4,
+      path_id: 2,
+    )
+  }
+  let ended =
+    public_event_frame.of(
+      Ended(End(
+        event_id: PublicEventId(262),
+        won: True,
+        elapsed_ms: 5000,
+        objectives: [],
+        standing: Some(
+          Standing(
+            reward: Reward(kind: Speed, tier: Silver),
+            own_points: 30,
+            participants: [
+              Participant(who: who(1), team_id: 1, points: 30),
+              Participant(who: who(2), team_id: 2, points: 0),
+            ],
+          ),
+        ),
+      )),
+    )
+  let assert Ok(end) = public_event_end.decode(ended.body)
+    as "the body is a 0x00D6"
+  // A stats block is a mask of the stats it holds and their values: Contributions is stat 6,
+  // bit 6 (the record 0x14007b930). No other stat is sent.
+  let contributions = fn(points) {
+    PublicEventStats(mask: 64, values: [points])
+  }
+  let participant = fn(number, team_id, points) {
+    PublicEventParticipantStats(
+      team_id:,
+      unit_id: number,
+      realm_id: 7,
+      character_id: 100 + number,
+      class_id: 4,
+      path_id: 2,
+      stats: contributions(points),
+    )
+  }
+  assert end.own_stats == contributions(30)
+  assert end.participants == [participant(1, 1, 30), participant(2, 2, 0)]
+  // The tier Silver is 2 and the type Speed is 2 (`0x140687d40`).
+  assert #(end.reward_tier, end.reward_type) == #(2, 2)
+  assert end.teams == []
 }
 
 pub fn unit_marks_match_the_clients_reader_test() -> Nil {

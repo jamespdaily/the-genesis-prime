@@ -6,6 +6,7 @@ import genesis_prime/data/table/id.{
   type PublicEventId, Creature2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/public_event.{
   type Circle, type Event, type GoalRecord, type Record, type Start,
   type UnitRecord, Area, Brought, Circle, GoalRecord, Record, UnitRecord,
@@ -84,6 +85,7 @@ pub fn record(
     rest_ms: 300_000,
     goals:,
     units:,
+    reward: event_medal.Unranked,
   )
 }
 

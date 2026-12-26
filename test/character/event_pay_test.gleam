@@ -1,0 +1,215 @@
+//// What a won public event pays a player's character: experience and money as a quest of its
+//// level would (Quest2Difficulty, XpPerLevel and GameFormula 530 of the client's tables), more
+//// for a better medal. That a medal pays as the quest of a difficulty is the project's guess
+//// (bezgelor's `public_event/rewards.ex`).
+
+import character/event_pay_support as pay
+import character/quest/dorian_support
+import genesis_prime/character/character
+import genesis_prime/character/character_frame
+import genesis_prime/character/character_rule
+import genesis_prime/character/item/currency
+import genesis_prime/character/message as character_message
+import genesis_prime/data/world/event_medal.{
+  Bronze, Gold, NoMedal, Silver, Speed, Unranked,
+}
+import genesis_prime/platform/step/step.{LogError, LogWarning}
+import genesis_prime/platform/store/store
+import gleam/list
+import gleam/string
+import support/character_rule_driver_support as driver
+import tools/owned_test
+
+/// CombatFloater.CodeEnumExpReason 17, PublicEvent (the record `CombatFloater.CodeEnumExpReason`).
+const event_reason = 17
+
+pub fn an_events_pay_is_a_quests_pay_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Level, medal and reward type, the experience gained and the copper.
+  let rows = [
+    #(10, Speed, NoMedal, 268, 213),
+    #(10, Speed, Bronze, 537, 851),
+    #(10, Unranked, NoMedal, 537, 851),
+    #(10, Speed, Silver, 805, 1277),
+    #(10, Speed, Gold, 1074, 2128),
+    #(25, Speed, NoMedal, 3077, 1247),
+    #(25, Speed, Bronze, 6155, 4989),
+    #(25, Speed, Silver, 9232, 7484),
+    #(25, Speed, Gold, 12_310, 12_473),
+    // The highest level earns no experience.
+    #(50, Speed, NoMedal, 0, 4753),
+    #(50, Unranked, NoMedal, 0, 19_011),
+    #(50, Speed, Silver, 0, 28_517),
+    #(50, Speed, Gold, 0, 47_528),
+  ]
+  use row <- list.each(rows)
+  let #(level, kind, tier, experience, copper) = row
+  let #(player, rules) = pay.a_player(level:)
+  let before = player.character
+  let #(state, request) =
+    pay.paid(state: before, rules:, unit: player.unit, kind:, tier:)
+  let assert store.TurnInQuest(
+    experience: saved,
+    credits_held:,
+    credits_after:,
+    placed: [],
+    reputations: [],
+    ..,
+  ) = request
+    as "the pay is saved as a turn-in's rewards are"
+  let what = string.inspect(row)
+  assert saved - before.experience == experience as what
+  assert credits_held == currency.credits(currencies: before.currencies) as what
+  assert credits_after - credits_held == copper as what
+  let #(_, frames) =
+    dorian_support.after(
+      state:,
+      rules:,
+      message: dorian_support.answered_with(
+        answer: store.TurnedIn(
+          credits: credits_after,
+          made: [],
+          account_currencies: [],
+        ),
+      ),
+    )
+  let gained = list.filter(frames, fn(frame) { frame.message_id == 0x01AC })
+  case experience {
+    0 -> {
+      assert gained == [] as what
+    }
+    _ -> {
+      assert gained
+        == [
+          character_frame.experience_gained_frame(
+            gain: experience,
+            rest: 0,
+            kind: event_reason,
+            unit_id: 0,
+          ),
+        ]
+        as what
+    }
+  }
+}
+
+pub fn a_failed_event_pays_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = pay.a_player(level: 10)
+  let before = player.character
+  let #(state, outs) =
+    driver.steps(state: before, rules:, messages: [
+      pay.ended(unit: player.unit, won: False, kind: Speed, tier: NoMedal),
+    ])
+  assert outs == []
+  assert !character.owes_completion(state:)
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [pay.completing()])
+  assert outs == []
+  assert state.experience == before.experience
+  // The same character is paid for one it wins.
+  let #(_, request) =
+    pay.paid(state:, rules:, unit: player.unit, kind: Speed, tier: Gold)
+  let assert store.TurnInQuest(experience: saved, ..) = request
+  assert saved - before.experience == 1074
+}
+
+pub fn a_pay_waits_for_the_ask_before_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = pay.a_player(level: 10)
+  let #(state, first) =
+    pay.paid(
+      state: player.character,
+      rules:,
+      unit: player.unit,
+      kind: Speed,
+      tier: Gold,
+    )
+  let assert store.TurnInQuest(experience: after_first, credits_after:, ..) =
+    first
+  // A second event ends while the first pay is out.
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [
+      pay.ended(unit: player.unit, won: True, kind: Speed, tier: Bronze),
+      pay.completing(),
+    ])
+  assert outs == [] as "nothing is asked while an ask is out"
+  assert character.owes_completion(state:)
+  let #(state, _) =
+    dorian_support.after(
+      state:,
+      rules:,
+      message: dorian_support.answered_with(
+        answer: store.TurnedIn(
+          credits: credits_after,
+          made: [],
+          account_currencies: [],
+        ),
+      ),
+    )
+  let #(_, outs) = driver.steps(state:, rules:, messages: [pay.completing()])
+  let assert store.TurnInQuest(experience:, credits_held:, ..) =
+    pay.asked(outs:)
+  assert experience == after_first + 537
+  assert credits_held == credits_after
+}
+
+pub fn a_refused_pay_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each answer that saves nothing, with the level its one line is written at.
+  let rows = [
+    #("a later login", store.ItemsNotSaved, LogWarning),
+    #(
+      "a check of the store",
+      store.SaveRefused(constraint: "character_currency_amount_is_in_range"),
+      LogError,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, answer, level) = row
+    let #(player, rules) = pay.a_player(level: 10)
+    let before = player.character
+    let #(state, _) =
+      pay.paid(
+        state: before,
+        rules:,
+        unit: player.unit,
+        kind: Speed,
+        tier: Gold,
+      )
+    let #(state, outs) =
+      driver.steps(state:, rules:, messages: [
+        dorian_support.answered_with(answer:),
+      ])
+    let assert [character_rule.Log(level: logged, text:)] = outs
+      as { why <> ": one line and nothing else" }
+    assert logged == level as why
+    assert string.contains(text, "public event 262") as why
+    assert state.experience == before.experience as why
+    assert state.currencies == before.currencies as why
+    let #(_, outs) = driver.steps(state:, rules:, messages: [pay.completing()])
+    assert outs == [] as { why <> ": the pay is not asked again" }
+  })
+  // A store that is away may still be saving: the play ends, as for every turn-in, and the
+  // character has not taken the pay.
+  list.each(driver.no_answers(), fn(row) {
+    let #(why, outcome) = row
+    let #(player, rules) = pay.a_player(level: 10)
+    let before = player.character
+    let #(state, _) =
+      pay.paid(
+        state: before,
+        rules:,
+        unit: player.unit,
+        kind: Speed,
+        tier: Gold,
+      )
+    let #(state, outs) =
+      driver.steps(state:, rules:, messages: [
+        character_message.Answered(outcome:),
+      ])
+    assert driver.ends(outs:) as why
+    assert state.experience == before.experience as why
+    assert state.currencies == before.currencies as why
+  })
+}

@@ -5896,6 +5896,7 @@ fn event_taken(
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
       }
+    character_message.EventEnded(..) -> #(state, [])
     character_message.MapAnswered(answer:) ->
       case answer {
         map_answer.ChairClaimed(chair_unit_id:) ->
