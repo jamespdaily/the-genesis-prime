@@ -54,10 +54,18 @@ pub fn armor_and_weapons_hold_their_power_level_plus_20_and_other_items_hold_no_
     assert durability.most(tables:, item2_id:) == most
       as { "the most durability of Item2 " <> int.to_string(item2_id) }
   })
+  // A proxy item (Item2.flags 0x4000) takes its power level from Item2 74201, the row
+  // GameFormula 1214 names (`0x1404445d0.proxy`).
+  let assert Ok(proxy) = item2.get(tables:, id: Item2Id(74_201))
+    as "Item2 has row 74201"
   list.each(item2.all(tables), fn(row) {
     let Item2Id(item2_id) = item2.id(row)
+    let power_level = case int.bitwise_and(row.flags, 0x4000) {
+      0 -> row.power_level
+      _ -> proxy.power_level
+    }
     let expected = case row.item2_family_id {
-      1 | 2 -> row.power_level + points_above_the_power_level
+      1 | 2 -> power_level + points_above_the_power_level
       _ -> 0
     }
     assert durability.most(tables:, item2_id:) == expected

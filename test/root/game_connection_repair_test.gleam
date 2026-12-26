@@ -144,15 +144,16 @@ pub fn a_repair_the_server_cannot_do_is_refused_with_its_code_test() -> Nil {
   let #(windowless, _) =
     durability_support.entered(items:, credits: 1000, saved_health: None)
   refused(taken: asked(windowless, 1, 0, 0), code: 16, why: "no window")
-  let #(dead, death) = connection_support.killed(state)
-  let #(dead, _) =
-    durability_support.answered(
-      state: dead,
-      taken: death,
-      answer: store.ItemsSaved,
-    )
+  let #(dead, _) = connection_support.killed(state)
   refused(taken: asked(dead, 1, 0, 0), code: 57, why: "dead")
-  let far = vendor_support.walker_moved_away(state:)
+  // 40 units along x from the entry place, beside which Dorian Walker stands.
+  let far =
+    connection_support.moved_to(
+      state:,
+      x: 69.1,
+      y: -853.87158203125,
+      z: -560.18798828125,
+    )
   refused(taken: asked(far, 1, 0, 0), code: 17, why: "out of reach")
   refused(taken: asked(state, 2, 0, 0), code: 18, why: "nothing damaged")
   refused(taken: asked(state, 99, 0, 0), code: 18, why: "unknown guid")
@@ -250,11 +251,12 @@ pub fn a_player_dies_and_repairs_all_at_a_vendor_in_the_clients_frame_order_test
     item(guid: 2, item2_id: 37_683, location: 0, bag_index: 16, lost: 0),
   ]
   let state = durability_support.at_the_vendor(items:, credits: 5000)
-  let #(state, death) = connection_support.killed(state)
+  let #(state, death) = connection_support.killed_asking(state)
   let #(state, worn) =
     durability_support.answered(state:, taken: death, answer: store.ItemsSaved)
+  // The death's own combat line comes after: the shell takes it once the store has answered.
   assert list.map(written(taken: worn), fn(frame) { frame.message_id })
-    == [0x01A7, 0x01A7, 0x0247]
+    == [0x01A7, 0x01A7, 0x0247, 0x0247]
   let #(state, _) =
     connection_support.read(state:, bytes: connection_support.wake_here())
   let #(state, _) =

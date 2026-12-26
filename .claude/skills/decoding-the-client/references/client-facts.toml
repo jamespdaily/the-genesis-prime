@@ -3435,6 +3435,21 @@ statement = "Message 0x162's body read by the client: the 3-bit value 5 is the b
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadBits3Body 0x14007fdc0 with a zeroed 4-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
 grade = "sure"
 
+["vector.opcode.0x14d.body"]
+statement = "Message 0x14d's body read by the client: no bytes; the reader succeeds and reads nothing."
+proof = "client_oracle.py check 0x14d with no bytes: ACCEPTED whole, 0 bits read."
+grade = "sure"
+
+["vector.opcode.0x1a7.body"]
+statement = "Message 0x1a7's body read by the client: the item guid 0x1122334455667788 and the float 0.96 (0x3F75C28F) are the 96 bits 88776655443322118fc2753f (12 bytes)."
+proof = "client_oracle.py check 0x1a7 88776655443322118fc2753f: ACCEPTED whole, 96 bits read."
+grade = "sure"
+
+["vector.opcode.0x247.durability_loss"]
+statement = "Message 0x247's body for a durability loss read by the client: the log type 29, the unit 77 and the float 0.05 are the 70 bits 5d130000403333530f (9 bytes)."
+proof = "client_oracle.py check 0x247 5d130000403333530f: ACCEPTED whole, 70 bits read, 2 padding bits."
+grade = "sure"
+
 ["vector.opcode.0x19b.body"]
 statement = "Message 0x19b's body read by the client: unit id 0x1001 and 0x2002 are the 64 bits 0110000002200000."
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadTwoUint32Body 0x14007a040 with a zeroed 8-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
@@ -17869,7 +17884,7 @@ grade = "fairly sure"
 gap = "Not run."
 
 ["opcode.0x247.durability_loss"]
-statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: LATER: durability loss is not built."
+statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: sends one for each death that took durability, with the share of its most durability that a death takes from an item (0.05) as the float."
 proof = "Reader table 0x140c1e870 entry 29 = 0x14009c990 (saved C 8eb22adb6de47956). HandleCombatLog 0x1403c3190.c (df371531eea3daad) case 29: filter 0x1403c2ee0, then raiser 0x140610850 ('CombatLogDurabilityLoss' with the named fields). Line keys from UI/CombatLog/CombatLog.lua's handler."
 grade = "fairly sure"
 gap = "Not run."

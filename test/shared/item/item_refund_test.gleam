@@ -398,6 +398,7 @@ pub fn item_added_and_held_item_frames_carry_the_same_refund_fields_test() -> Ni
         unit_price: 67,
         currency_type_id: credits,
       )),
+      durability: 1.0,
       reason: 7,
     )
   assert from_held == from_builder
@@ -417,6 +418,7 @@ pub fn item_added_and_held_item_frames_carry_the_same_refund_fields_test() -> Ni
       item_flags: 0,
       time_left_ms: 0,
       refund: None,
+      durability: 1.0,
       reason: 0,
     )
   assert shared_item_of(without).refund_window_ms == 0 as "no offer is window 0"

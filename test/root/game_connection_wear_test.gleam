@@ -44,7 +44,7 @@ fn died(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, _) =
     durability_support.entered(items:, credits: 0, saved_health: None)
-  connection_support.killed(state)
+  connection_support.killed_asking(state)
 }
 
 /// The changes the death's step asks the store for.
@@ -83,8 +83,10 @@ pub fn a_death_tells_the_client_each_worn_item_and_logs_the_loss_once_test() -> 
         unit_id: connection_support.own_unit_id,
         amount: 0.05,
       ),
+      // The death's own line, which the shell takes once the store has answered.
+      durability_support.death_frame(unit_id: connection_support.own_unit_id),
     ]
-    as "each worn item's new durability, then one combat log line"
+    as "each worn item's new durability, then one combat log line for the loss"
   assert list.map(durability_lines(taken: saved), fn(line) { line.level })
     == [LogInfo]
     as "the loss is logged once"
@@ -99,12 +101,14 @@ pub fn a_death_tells_the_client_each_worn_item_and_logs_the_loss_once_test() -> 
         taken: refused,
         ids: durability_support.answer_ids,
       )
-      == []
+      == [
+        durability_support.death_frame(unit_id: connection_support.own_unit_id),
+      ]
       as "nothing is told for a loss the store did not save"
     let assert [_] = durability_lines(taken: refused) as "one log line"
     let #(state, _) =
       connection_support.read(state:, bytes: connection_support.wake_here())
-    let #(_, again) = connection_support.killed(state)
+    let #(_, again) = connection_support.killed_asking(state)
     assert worn_asked(taken: again) == worn_asked(taken: death)
       as "the items are held as they were"
   })
@@ -148,7 +152,11 @@ pub fn an_item_is_sent_at_its_saved_durability_after_a_relog_test() -> Nil {
   ]
   let #(_, entry) =
     durability_support.entered(items:, credits: 0, saved_health: None)
-  assert durability_support.added_durability(taken: entry)
+  // The entry also adds the ability book's items, which are none of these.
+  assert list.filter(
+      durability_support.added_durability(taken: entry),
+      fn(added) { added.0 <= 3 },
+    )
     == [
       #(1, durability_support.fraction_bits(0.8)),
       #(2, durability_support.fraction_bits(0.0)),
@@ -192,7 +200,7 @@ pub fn a_death_during_a_store_request_wears_the_gear_once_after_the_answer_test(
           )
         },
         fn(state) {
-          connection_support.feed(
+          connection_support.feed_asking(
             state:,
             event: connection_support.a_killing_strike(),
           )

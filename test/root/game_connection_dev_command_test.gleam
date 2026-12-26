@@ -626,7 +626,7 @@ pub fn a_refused_command_writes_only_its_line_and_asks_tells_logs_and_changes_no
       Refused(
         state: fn() { holding(credits: 0) },
         text: "!item 29213",
-        line: "!item does not give a proxy item (29213): the client reads its stack limit and its deletable flag from another item, and the server reads the item's own row",
+        line: "!item does not give a proxy item (29213): its row is deprecated, and the client builds it from another item",
         why: "Item2 29213 has the proxy flag 0x4000",
       ),
       Refused(

@@ -198,6 +198,14 @@ pub fn loss_frame(unit_id unit_id: Int, amount amount: Float) -> Frame {
   )
 }
 
+/// The 0x247 of type 22, a death: the unit.
+pub fn death_frame(unit_id unit_id: Int) -> Frame {
+  Frame(
+    message_id: combat_log.message_id,
+    body: message_support.packed([#(6, 22), #(32, unit_id)]),
+  )
+}
+
 /// The 0x106 with this code.
 pub fn refusal_frame(code code: Int) -> Frame {
   let assert Ok(body) = generic_error.encode(generic_error.GenericError(code:))

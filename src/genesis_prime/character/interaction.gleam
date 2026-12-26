@@ -64,9 +64,10 @@
 ////   not a creature, a creature with no stock or a dead one is 16, a distance over the reach is
 ////   17, and a creature Hostile to the player is 62. The client sends none of these, so each
 ////   is answered as the client would be: 0x106 with the code, then a 0x90b that opens and
-////   refuses, which ends the interaction (`opcode.0x90b`), and the log line says why. The
-////   control states (60 and 61) and the combat checks are left to the client, so the server
-////   opens the window for a vendor whose player is stunned. The window opens with the stock and the player's buyback list.
+////   refuses, which ends the interaction (`opcode.0x90b`), and the log line says why. A
+////   player under a crowd control state that takes actions away is 60 and a unit under one
+////   61, checked after 59 (`CCStates.flags`). The combat checks are left to the client. The
+////   window opens with the stock and the player's buyback list.
 //// - **The vendor window ends with any 0x07EA but the one that opens a vendor**: the
 ////   client sets its interaction kind and closes the previous interaction's window before
 ////   it sends any 0x07EA, its own end (unit 0, kind 0x65) among them, and it sends 0x00BE only
@@ -116,6 +117,7 @@ import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
 import genesis_prime/data/gap
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
@@ -132,6 +134,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
@@ -300,6 +303,8 @@ pub type VendorRefusal {
 /// The check a vendor request breaks, in the order of the client's
 /// CheckInteractionTarget (`opcode.0x7ea`).
 pub type VendorReason {
+  PlayerUnderControl
+  VendorUnderControl
   VendorNotShown
   VendorNotACreature
   VendorNoStock
@@ -319,6 +324,8 @@ pub type ReachCheck {
 /// The words a reason is logged under, one key for each reason.
 pub fn reason_key(reason reason: VendorReason) -> String {
   case reason {
+    PlayerUnderControl -> "player under control"
+    VendorUnderControl -> "vendor under control"
     VendorNotShown -> "not shown"
     VendorNotACreature -> "not a creature"
     VendorNoStock -> "no stock"
@@ -383,6 +390,12 @@ const vendor_too_far = 17
 /// Vendor_Vendor_Disposition, the client's code for a vendor Hostile to the player.
 const vendor_disposition = 62
 
+/// Vendor_Buyer_NoActionCC.
+const vendor_buyer_no_action = 60
+
+/// Vendor_Vendor_NoActionCC.
+const vendor_no_action = 61
+
 /// The Tradeskill flags of a crafting profession: bit 4 (circuit board) or bit 8 (coordinate)
 /// (`0x1403a0e80`).
 const crafting_flags = 12
@@ -432,13 +445,12 @@ pub fn take(
           }
         kind, _ if kind == vendor_kind ->
           case
-            vendor_opened(
+            vendor_clicked(
               unit_id: request.unit_id,
               player:,
               facts:,
               tables:,
               vendors:,
-              reach: CheckReach,
             )
           {
             Ok(opened) ->
@@ -1234,6 +1246,85 @@ pub fn vendor_opened(
   })
 }
 
+/// The vendor's window a right-click opens: `vendor_opened` with the reach, after the two
+/// control states the client's CheckInteractionTarget asks of a unit it holds, the player's
+/// (60) then the unit's (61) (`opcode.0x7ea`). A unit that is not in the picture is 59
+/// before either.
+fn vendor_clicked(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+  vendors vendors: Vendors,
+) -> Result(Vendor, VendorRefusal) {
+  use _ <- result.try(case dict.has_key(facts.units, unit_id) {
+    False -> Ok(Nil)
+    True ->
+      player_has_actions(unit_id:, facts:, tables:)
+      |> result.try(fn(_) { vendor_has_actions(unit_id:, facts:, tables:) })
+  })
+  vendor_opened(unit_id:, player:, facts:, tables:, vendors:, reach: CheckReach)
+}
+
+/// The refusal 60 of a request to the vendor `unit_id` while the player holds a crowd
+/// control state that takes its actions away (`0x1403d3a60`, `CCStates.flags`).
+pub fn player_has_actions(
+  unit_id unit_id: Int,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, VendorRefusal) {
+  without_action_states(held: facts.control.held_states, tables:)
+  |> result.map_error(fn(state) {
+    VendorRefusal(
+      unit_id:,
+      code: vendor_buyer_no_action,
+      reason: PlayerUnderControl,
+      why: "while the player holds crowd control state "
+        <> int.to_string(crowd_control_state.to_value(state))
+        <> ", which takes its actions away",
+    )
+  })
+}
+
+/// The refusal 61 of a request to the vendor `unit_id` while that unit holds such a state.
+pub fn vendor_has_actions(
+  unit_id unit_id: Int,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, VendorRefusal) {
+  let held = case dict.get(facts.units, unit_id) {
+    Ok(unit_facts.Creature(talkable:)) -> talkable.held
+    Ok(unit_facts.Object(..)) | Ok(unit_facts.AnotherPlayer(..)) | Error(Nil) -> []
+  }
+  without_action_states(held:, tables:)
+  |> result.map_error(fn(state) {
+    VendorRefusal(
+      unit_id:,
+      code: vendor_no_action,
+      reason: VendorUnderControl,
+      why: "a unit that holds crowd control state "
+        <> int.to_string(crowd_control_state.to_value(state))
+        <> ", which takes its actions away",
+    )
+  })
+}
+
+/// `Ok` when none of `held` takes actions away, else the first that does.
+fn without_action_states(
+  held held: List(CrowdControlState),
+  tables tables: table_store.Tables,
+) -> Result(Nil, CrowdControlState) {
+  case
+    crowd_control.first_masked(
+      mask: crowd_control.no_action_mask(tables:),
+      held:,
+    )
+  {
+    Ok(state) -> Error(state)
+    Error(Nil) -> Ok(Nil)
+  }
+}
+
 /// The answer to a vendor request the client would have refused: the log line, then the
 /// client's code and the refusing window. One warning for each reason, a debug line after.
 fn vendor_refused_with(
@@ -1493,10 +1584,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Bank window",
       missing: "a loot bag opened from the realm bank: the store changes nothing and the bag is kept, while one in the character's own bank opens",
-    ),
-    gap.Entry(
-      area: "Vendor window",
-      missing: "the refusal of a vendor's request for a player in a control state (60, 61): the server opens the window for a stunned player",
     ),
     gap.Entry(
       area: "Vendor window",

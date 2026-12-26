@@ -24,6 +24,7 @@ import genesis_prime/link/dropped
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/item/appearance
+import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/departures
@@ -53,6 +54,8 @@ import gleam/list
 /// - GameFormula rows 1115 and 1116, the credit and Renown caps (genesis_prime/character/item/currency).
 /// - GameFormula row 1026, the fraction of the buy price an item sells for
 ///   (genesis_prime/character/vendor/vendor_sale).
+/// - GameFormula row 559, what gear holds above its power level and the share of its price a
+///   repair costs (genesis_prime/shared/item/durability).
 /// - GameFormula row 530, the exponent of a quest's credits, and row 1193, the points of a
 ///   contract (genesis_prime/character/quest/quest_turn_in).
 /// - The Creature2, QuestObjective, Quest2 and WorldLocation2 rows of the four departures
@@ -106,6 +109,7 @@ pub fn all() -> List(store.Requirement) {
     currency.requirements(),
     decor.requirements(),
     vendor_sale.requirements(),
+    durability.requirements(),
     quest_turn_in.requirements(),
     collect_source.requirements(),
     quest_start_item.requirements(),

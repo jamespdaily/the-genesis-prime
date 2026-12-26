@@ -12,8 +12,9 @@
 //// - **An item's place in the window** is its `position` in the table: the unique id the
 ////   client names the item by when it buys.
 //// - **An item's price** is its buy price (genesis_prime/character/vendor/item_price) times the vendor's
-////   buy multiplier, cut to a whole credit, the price the client's window shows; the load
-////   computes it once and the stock holds it.
+////   buy multiplier, cut to a whole credit, the price the client's window shows; a price in
+////   another currency and an additive's are not multiplied. The load computes it once and the
+////   stock holds it.
 //// - **What happens at each failure point:**
 ////
 //// | Point | What happens |
@@ -23,7 +24,7 @@
 //// | an item row names a creature with no vendor row | the load stops, naming `vendor_item` and the row |
 //// | an item row's Item2 is deprecated (flags 0x4000, `item_property.is_proxy`) | the row is left out of the stock, and the coverage line counts it |
 //// | an item row's Item2 holds a buy lot (buyFromVendorStackCount) of 0 | the load stops, naming `vendor_item` and the row |
-//// | an item row's Item2 has no credit price (another currency, a tradeskill additive, a missing row of its price) | the load stops, naming `vendor_item` and the row (genesis_prime/character/vendor/item_price) |
+//// | an item row's Item2 has no price (two currencies, currency type 15, a missing row of its price) | the load stops, naming `vendor_item` and the row (genesis_prime/character/vendor/item_price) |
 //// | a creature stocks more items than one 0x90B carries inside a wrapper (`stock_cap`) | the load stops, naming `vendor_item` and the creature |
 
 import genesis_prime/character/vendor/item_price
@@ -58,10 +59,10 @@ pub type ItemRow {
   ItemRow(creature_id: Int, position: Int, item_id: Int)
 }
 
-/// One item a vendor sells: its place in the window, its Item2 row and its price in credits,
-/// the price the client's window shows (genesis_prime/character/vendor/item_price).
+/// One item a vendor sells: its place in the window, its Item2 row and its price with its
+/// currency, as the client's window shows it (genesis_prime/character/vendor/item_price).
 pub type Stocked {
-  Stocked(position: Int, item_id: Item2Id, price: Int)
+  Stocked(position: Int, item_id: Item2Id, price: item_price.Price)
 }
 
 /// What a vendor sells, in position order, and the multipliers it sends.
@@ -153,7 +154,9 @@ pub fn select(
                 ))
               False, _ ->
                 item_price.base(tables:, item2_id: Item2Id(row.item_id))
-                |> result.map(fn(base) { Some(#(row, base)) })
+                |> result.map(fn(base) {
+                  Some(#(row, base, item.tradeskill_additive_id != 0))
+                })
                 |> result.map_error(fn(error) {
                   refused(item_price.describe(error:))
                 })
@@ -230,7 +233,12 @@ pub fn listed_item(stocked stocked: Stocked) -> VendorItem {
 /// (`encrypted_frame.largest_inner_body`), whose bits come from the schema's `vendor_item`
 /// (`opcode.0x90b`). The server sends a stock as one message with no tabs.
 fn stock_cap() -> Int {
-  let sample = listed_item(Stocked(position: 0, item_id: Item2Id(0), price: 0))
+  let sample =
+    listed_item(Stocked(
+      position: 0,
+      item_id: Item2Id(0),
+      price: item_price.Price(currency_type_id: 0, amount: 0),
+    ))
   let listing = fn(count) {
     bit_array.byte_size(bit_stream.must(
       VendorItems(
@@ -253,19 +261,25 @@ fn stock_cap() -> Int {
 }
 
 /// The creature's items in position order, each at the price its vendor's buy multiplier gives
-/// its buy price.
-fn stock_of(priced: List(#(ItemRow, Int)), vendor: VendorRow) -> List(Stocked) {
+/// its buy price; an additive's price is its buy price (`0x14041bf80`).
+fn stock_of(
+  priced: List(#(ItemRow, item_price.Price, Bool)),
+  vendor: VendorRow,
+) -> List(Stocked) {
   priced
   |> list.filter(fn(entry) { { entry.0 }.creature_id == vendor.creature_id })
   |> list.sort(fn(left, right) {
     int.compare({ left.0 }.position, { right.0 }.position)
   })
   |> list.map(fn(entry) {
-    let #(row, base) = entry
+    let #(row, base, additive) = entry
     Stocked(
       position: row.position,
       item_id: Item2Id(row.item_id),
-      price: item_price.shown(base:, multiplier: vendor.buy_multiplier),
+      price: case additive {
+        True -> base
+        False -> item_price.paid(price: base, multiplier: vendor.buy_multiplier)
+      },
     )
   })
 }

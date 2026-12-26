@@ -1401,20 +1401,6 @@ pub fn binds_on_equip_of_each_kind_of_row_test() -> Nil {
     as "a missing row is an error, not an answer of no"
 }
 
-/// A proxy item's stack limit and deletable flag are read from its own row, not from the
-/// item GameFormula 1214 names (FillItemInfo 0x1404445d0), so they are an entry.
-pub fn the_proxy_items_stack_and_delete_decisions_have_an_entry_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("gaps")
-  assert list.any(item_property.gaps(), fn(entry) {
-    string.contains(
-      entry.missing,
-      "stack limit and the deletable flag of a proxy item",
-    )
-  })
-    as "the proxy's own row decides both, which the client reads from its source row"
-}
-
 /// A proxy item (Item2.flags 0x4000) stacks as the client's joined flags 0x10004 say, up to
 /// its own maxStackCount, and takes its flags, so whether it may be destroyed (0x10000), from
 /// Item2 74201, which GameFormula 1214 names (`0x1404445d0.proxy`). Item2 6141 is a proxy

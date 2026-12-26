@@ -1609,6 +1609,8 @@ Spell4	49166	Ignite (Spell4Base 20718) tier 8	spell_tier_test, limited_action_se
 Spell4	49167	Ignite (Spell4Base 20718) tier 9	spell_tier_test, limited_action_set_test, game_connection_limited_action_set_test
 Item2	38020	(a worn item with equip spell 62538, whose root holds eight UnitPropertyModifier rows; no level, class, race, prerequisite or proficiency)	game_connection_inventory_test
 Item2	13272	(a worn item of power level 10 with equip spell 30116)	world_entry_innate_test
+Item2	6411	(armor of power level 99 with an equip spell, not a proxy)	gear_test
+Item2	12585	(a weapon that does not bind on pickup, so it may be offered)	vendor_repair_rule_test
 Item2	42059	(a level-scaled worn item, flags bit 3, power level -1, equip spell 69687)	world_entry_innate_test
 Item2	36382	(a level-scaled worn item, flags bit 3, power level 50, equip spell 58657)	world_entry_innate_test
 Spell4	51979	Medic Paralytic Surge, tier 2	held_tier_test, game_wire_ability_test

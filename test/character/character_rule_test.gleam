@@ -4791,15 +4791,18 @@ pub fn a_unit_that_fails_leaves_the_place_it_last_stood_at_to_be_saved_test() ->
 
 /// The creature a kill credit names as the picture shows it: dead, at this checklist index.
 fn dead_cannon(index index: Int) -> unit_facts.Fact {
-  unit_facts.Creature(talkable: unit_facts.Talkable(
-    creature_id: Creature2Id(11_251),
-    faction_id: 219,
-    checklist_index: index,
-    place: facts_support.none().place,
-    hit_radius: 3.0,
-    alive: False,
-    hostile_to: Hostile(exile: True, dominion: False),
-  ))
+  unit_facts.Creature(
+    talkable: unit_facts.Talkable(
+      creature_id: Creature2Id(11_251),
+      faction_id: 219,
+      checklist_index: index,
+      place: facts_support.none().place,
+      hit_radius: 3.0,
+      alive: False,
+      hostile_to: Hostile(exile: True, dominion: False),
+      held: [],
+    ),
+  )
 }
 
 /// A kill the character takes gives the counted event the checklist index of the dead unit as the

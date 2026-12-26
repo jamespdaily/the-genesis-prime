@@ -83,19 +83,22 @@ pub fn object_at(
   hostile hostile: Bool,
 ) -> unit_facts.Fact {
   let at = game_connection_support.entry_place()
-  unit_facts.Object(talkable: unit_facts.Talkable(
-    creature_id: Creature2Id(creature_id),
-    faction_id: 0,
-    checklist_index: 0,
-    place: game_connection_support.standing_at(
-      x: start_place.x(at) +. distance,
-      y: start_place.y(at),
-      z: start_place.z(at),
+  unit_facts.Object(
+    talkable: unit_facts.Talkable(
+      creature_id: Creature2Id(creature_id),
+      faction_id: 0,
+      checklist_index: 0,
+      place: game_connection_support.standing_at(
+        x: start_place.x(at) +. distance,
+        y: start_place.y(at),
+        z: start_place.z(at),
+      ),
+      hit_radius: 0.8,
+      alive: True,
+      hostile_to: Hostile(exile: hostile, dominion: hostile),
+      held: [],
     ),
-    hit_radius: 0.8,
-    alive: True,
-    hostile_to: Hostile(exile: hostile, dominion: hostile),
-  ))
+  )
 }
 
 /// The facts of a player who sees the one object `fact` as the unit `mailbox_unit`.

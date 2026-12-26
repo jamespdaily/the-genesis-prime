@@ -21,7 +21,6 @@ import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
 import gleam/result
-import gleam/string
 import support/character_tables
 import support/client_tables
 import support/fixture_tables
@@ -50,7 +49,7 @@ fn priced(
     as "the vendor row is the one selected"
   list.map(ingavak.items, fn(stocked) {
     let Item2Id(item) = stocked.item_id
-    #(item, stocked.price)
+    #(item, stocked.price.amount)
   })
 }
 
@@ -86,7 +85,7 @@ pub fn the_buy_price_of_each_stocked_item_is_the_price_the_client_shows_test() -
 /// What a vendor pays for each item at the sell multiplier 1.0, over the committed tables.
 fn sell_bases(items items: List(Int)) -> List(#(Int, Int)) {
   list.map(items, fn(item) {
-    let assert Ok(item_price.SellPrice(currency_type_id: 1, amount:)) =
+    let assert Ok(item_price.Price(currency_type_id: 1, amount:)) =
       item_price.sell_price(
         tables: character_tables.shared(),
         item2_id: Item2Id(item),
@@ -147,7 +146,7 @@ pub fn a_sell_to_vendor_credit_amount_replaces_the_computed_price_test() -> Nil 
     ])
     item_price.sell_price(tables:, item2_id: Item2Id(item))
   }
-  assert planted == Ok(item_price.SellPrice(currency_type_id: 1, amount: 7))
+  assert planted == Ok(item_price.Price(currency_type_id: 1, amount: 7))
     as "0x14040d160: with a sell currency type set the amount column is the price, not the computed 0.15 of the buy price"
   assert item_price.shown(base: 1, multiplier: 2.5) == 2
     as "0x14041bcc0.formula: trunc(f32(1) x f32(2.5)) = 2"
@@ -180,7 +179,7 @@ pub fn a_proxy_item_takes_its_quality_from_the_proxy_row_test() -> Nil {
       tables: character_tables.shared(),
       item2_id: Item2Id(12_078),
     )
-    == Ok(20)
+    == Ok(item_price.Price(currency_type_id: 1, amount: 20))
     as "0x1404445d0.proxy: Item2 12078 holds flag 0x4000, so its quality is Item2 74201's (2) and its power level its own; vendor.start_zone_prices shows 20"
 }
 
@@ -204,60 +203,13 @@ pub fn every_credit_priced_item2_row_costs_at_least_one_credit_test() -> Nil {
   let cheaper =
     list.filter_map(credit_priced, fn(row) {
       case item_price.base(tables:, item2_id: Item2Id(row.id)) {
-        Ok(price) if price >= 1 -> Error(Nil)
+        Ok(item_price.Price(currency_type_id: 1, amount:)) if amount >= 1 ->
+          Error(Nil)
         other -> Ok(#(row.id, other))
       }
     })
   assert cheaper == []
     as "0x14040bee0: the buy price is max(1, ...), so no credit-priced row is free or has no price"
-}
-
-pub fn a_stock_row_priced_in_another_currency_stops_the_load_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // Synthetic: the client's Item2 14838 has currencyTypeId0 0 (a credit price).
-  let selected = {
-    use tables <- fixture_tables.changed(table: "Item2", id: 14_838, with: [
-      #("currencyTypeId0", Integer(1)),
-    ])
-    vendor.select(
-      vendors: [VendorRow(28_739, 1.0, 1.0)],
-      items: [ItemRow(28_739, 2, 14_838)],
-      tables:,
-    )
-  }
-  assert selected
-    == Error([
-      Refusal(
-        table: "vendor_item",
-        row: RowName("28739/2"),
-        rule: "Item2 14838 is priced in a currency other than credits, which the server does not read",
-      ),
-    ])
-    as "0x14040d160: only both currency ids 0 give the computed credit price; paying another currency is a later step"
-}
-
-pub fn a_stock_row_with_a_tradeskill_additive_stops_the_load_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // Synthetic: the client's Item2 14838 has tradeskillAdditiveId 0.
-  let selected = {
-    use tables <- fixture_tables.changed(table: "Item2", id: 14_838, with: [
-      #("tradeskillAdditiveId", Integer(1)),
-    ])
-    vendor.select(
-      vendors: [VendorRow(28_739, 1.0, 1.0)],
-      items: [ItemRow(28_739, 2, 14_838)],
-      tables:,
-    )
-  }
-  assert selected
-    == Error([
-      Refusal(
-        table: "vendor_item",
-        row: RowName("28739/2"),
-        rule: "Item2 14838 has tradeskill additive 1, whose price bonus the server does not read",
-      ),
-    ])
-    as "0x140243a00, 0x1405e6230: a row with a tradeskillAdditiveId is priced with a bonus factor in place of the vendor multiplier, which is not built here"
 }
 
 pub fn a_stock_row_whose_item_holds_a_buy_lot_of_0_stops_the_load_test() -> Nil {
@@ -294,15 +246,15 @@ pub fn an_item_priced_in_another_currency_sells_for_its_row_amount_in_that_curre
       item2_id: Item2Id(item),
     )
     as "the committed rows hold Item2 16053"
-  assert price == item_price.SellPrice(currency_type_id: 7, amount: 60)
+  assert price == item_price.Price(currency_type_id: 7, amount: 60)
     as "0x14040d160: Item2 16053's currencyTypeId0SellToVendor is 7 (Glory) and currencyAmount0SellToVendor 60, which is its price in that currency"
   assert item_price.paid(price:, multiplier: 1.55) == price
     as "0x14041bcc0.formula: only a credit slot is scaled by the vendor's sell multiplier; another currency's amount is paid as the row gives it"
   assert item_price.paid(
-      price: item_price.SellPrice(currency_type_id: 1, amount: 10),
+      price: item_price.Price(currency_type_id: 1, amount: 10),
       multiplier: 1.55,
     )
-    == item_price.SellPrice(currency_type_id: 1, amount: 15)
+    == item_price.Price(currency_type_id: 1, amount: 15)
     as "0x14041bcc0.formula: a credit slot pays trunc(f32(10) x f32(1.55)) = 15"
 }
 
@@ -339,7 +291,7 @@ pub fn a_row_with_an_amount_only_in_its_second_sell_slot_sells_for_nothing_test(
     ])
     item_price.sell_price(tables:, item2_id: Item2Id(item))
   }
-  assert priced == Ok(item_price.SellPrice(currency_type_id: 7, amount: 0))
+  assert priced == Ok(item_price.Price(currency_type_id: 7, amount: 0))
     as "0x1403d6a10 tests the first slot's amount (+0x58) and refuses the sale with code 23 when it is 0, so a second slot's amount never prices the item"
 }
 
@@ -398,7 +350,7 @@ pub fn every_junk_item2_row_sells_for_credits_test() -> Nil {
   let elsewhere =
     list.filter_map(junk, fn(row) {
       case item_price.sell_price(tables:, item2_id: Item2Id(row.id)) {
-        Ok(item_price.SellPrice(currency_type_id: 1, ..)) -> Error(Nil)
+        Ok(item_price.Price(currency_type_id: 1, ..)) -> Error(Nil)
         other -> Ok(#(row.id, other))
       }
     })
@@ -431,20 +383,20 @@ pub fn every_currency_an_item2_row_sells_for_is_one_the_client_keeps_test() -> N
 pub fn only_a_credit_slot_is_scaled_by_the_vendor_multiplier_whatever_the_other_currency_is_test() -> Nil {
   use <- owned_test.run(10_000)
   let paid_in = fn(currency_type_id) {
-    let price = item_price.SellPrice(currency_type_id:, amount: 10)
+    let price = item_price.Price(currency_type_id:, amount: 10)
     item_price.paid(price:, multiplier: 1.55)
   }
-  assert paid_in(1) == item_price.SellPrice(currency_type_id: 1, amount: 15)
+  assert paid_in(1) == item_price.Price(currency_type_id: 1, amount: 15)
     as "0x14041bcc0.formula: trunc(f32(10) x f32(1.55)) = 15 for credits, currency 1 (lua.Money.CodeEnumCurrencyType)"
-  assert paid_in(0) == item_price.SellPrice(currency_type_id: 0, amount: 10)
+  assert paid_in(0) == item_price.Price(currency_type_id: 0, amount: 10)
     as "0x14041bcc0.formula: no currency is not credits, so the amount stays"
-  assert paid_in(2) == item_price.SellPrice(currency_type_id: 2, amount: 10)
+  assert paid_in(2) == item_price.Price(currency_type_id: 2, amount: 10)
     as "0x14041bcc0.formula: currency 2 is Renown, not credits, so the amount stays"
-  assert paid_in(4) == item_price.SellPrice(currency_type_id: 4, amount: 10)
+  assert paid_in(4) == item_price.Price(currency_type_id: 4, amount: 10)
     as "0x14041bcc0.formula: currency 4 is not credits, so the amount stays"
 }
 
-pub fn an_item_with_a_buy_currency_in_either_slot_has_no_credit_price_test() -> Nil {
+pub fn a_buy_currency_in_either_slot_is_the_price_of_the_item_test() -> Nil {
   use <- owned_test.run(60_000)
   // Synthetic: the client's Item2 14838 has currencyTypeId0 and currencyTypeId1 0, a credit price.
   let item = Item2Id(14_838)
@@ -456,32 +408,21 @@ pub fn an_item_with_a_buy_currency_in_either_slot_has_no_credit_price_test() -> 
     )
     item_price.base(tables:, item2_id: item)
   }
-  let assert Ok(_) = priced_with([])
+  assert priced_with([])
+    == Ok(item_price.Price(currency_type_id: 1, amount: 67))
     as "0x14040bee0: both buy currency ids 0 give the computed credit price"
-  assert priced_with([#("currencyTypeId0", Integer(1))])
-    == Error(item_price.OtherCurrency(item2_id: item))
-    as "0x14040bee0: a currency in the first slot, even credits, is not the computed price"
-  assert priced_with([#("currencyTypeId1", Integer(1))])
-    == Error(item_price.OtherCurrency(item2_id: item))
-    as "0x14040bee0: a currency in the second slot has no credit price either"
-  assert priced_with([#("currencyTypeId1", Integer(7))])
-    == Error(item_price.OtherCurrency(item2_id: item))
-    as "0x14040bee0: nor does another currency in the second slot"
-}
-
-/// Only the buy price rejects a trade skill additive: `sell_price` still gives such an
-/// item one, so the entry says the item has no buy price.
-pub fn the_additive_entry_names_the_buy_price_only_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.tag("gaps")
-  let sentences = list.map(item_price.gaps(), fn(entry) { entry.missing })
-  assert list.any(sentences, fn(sentence) {
-    string.contains(sentence, "trade skill additive")
-    && string.contains(sentence, "no buy price")
-  })
-    as "the additive entry says buy price"
-  assert !list.any(sentences, string.ends_with(_, "with one no price"))
-    as "no entry says an item with an additive has no price at all"
+  assert priced_with([
+      #("currencyTypeId0", Integer(2)),
+      #("currencyAmount0", Integer(5)),
+    ])
+    == Ok(item_price.Price(currency_type_id: 2, amount: 5))
+    as "0x14040d160.buy_slots: the first slot's currency and amount"
+  assert priced_with([
+      #("currencyTypeId1", Integer(7)),
+      #("currencyAmount1", Integer(9)),
+    ])
+    == Ok(item_price.Price(currency_type_id: 7, amount: 9))
+    as "0x14040d160.buy_slots: the second slot's, when it alone names a currency"
 }
 
 /// Item2 13176 (a weapon of power level 5, bought for 525, 25 points at most), 13154 (armor

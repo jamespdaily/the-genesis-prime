@@ -944,7 +944,7 @@ pub fn a_level_3_medics_health_is_the_clients_table_value_test() -> Nil {
     as "the Medic's level 3 maximum health is the table's 342 plus the set's 600"
 }
 
-/// Item2 15588 is armor of power level 53, so it holds 73 points, and Item2 13272 is a weapon
+/// Item2 6411 is armor of power level 99, so it holds 119 points, and Item2 13272 is a weapon
 /// of power level 10, so it holds 30 (`0x1403b5400`); each names an equip spell through its
 /// special. A broken item, one with no point left, gives nothing while it stays worn: it keeps
 /// its look and stays the weapon, and it is not listed as unread.
@@ -952,7 +952,7 @@ pub fn a_broken_item_gives_no_stats_or_equip_spell_and_keeps_its_look_test() -> 
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let held = fn(armor_lost: Int, weapon_lost: Int) {
-    worn_item_support.held_items(items: [#(15_588, 0, 0), #(13_272, 0, 16)])
+    worn_item_support.held_items(items: [#(6411, 0, 0), #(13_272, 0, 16)])
     |> list.zip([armor_lost, weapon_lost])
     |> list.map(fn(pair) {
       let #(item, durability_lost) = pair
@@ -961,8 +961,8 @@ pub fn a_broken_item_gives_no_stats_or_equip_spell_and_keeps_its_look_test() -> 
   }
   let whole = gear.of_items(tables:, level: 1, items: held(0, 0))
   let bare = gear.of_items(tables:, level: 1, items: [])
-  let nearly = gear.of_items(tables:, level: 1, items: held(72, 29))
-  let broken = gear.of_items(tables:, level: 1, items: held(73, 30))
+  let nearly = gear.of_items(tables:, level: 1, items: held(118, 29))
+  let broken = gear.of_items(tables:, level: 1, items: held(119, 30))
   assert whole.properties != bare.properties && whole.equip_spells != []
     as "the two items give properties and equip spells while whole"
   assert nearly == whole as "one point left gives everything"

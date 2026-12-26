@@ -17,6 +17,7 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/int
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// What the rule asks the connection to do.
@@ -59,7 +60,19 @@ pub type Trade {
     dead_vendor_code: Int,
     /// Whether the window's reach applies, or the trade has a range of its own.
     reach: interaction.ReachCheck,
+    /// Whether the client's senders of this request test the control states (60, 61).
+    control: ControlCheck,
   )
+}
+
+/// Whether a request is refused while the player or the vendor holds a crowd control state
+/// that takes its actions away.
+pub type ControlCheck {
+  /// A sale (`0x1403d3a60`). On a buy and a buy back the client tests the player's states;
+  /// the vendor's 61 there is the server's guess.
+  CheckControl
+  /// The client's repair senders test no control state (`0x14050cf00`, `0x1403c2a20`).
+  SkipControl
 }
 
 /// The effects of a request the rule refused before it looked at what it asks for, with the
@@ -74,7 +87,8 @@ const not_a_vendor = 16
 /// The vendor's window the request is made in, once the player is alive and the vendor is
 /// shown, stocked, alive and not Hostile (and within reach, when the trade checks it), or the
 /// answer for the first check it breaks: the codes are the client's, and each reason is
-/// logged once on the connection.
+/// logged once on the connection. A trade that checks the control states refuses 60 before
+/// the dead player and 61 after the dead vendor, the client's order (`0x1403d3a60`).
 pub fn opened(
   trade trade: Trade,
   label label: String,
@@ -99,7 +113,26 @@ pub fn opened(
         code: not_a_vendor,
         logged:,
       ))
-    Some(window) ->
+    Some(window) -> {
+      let controlled = fn(check: fn() -> Result(Nil, _)) {
+        case trade.control {
+          SkipControl -> Ok(Nil)
+          CheckControl ->
+            check()
+            |> result.map_error(fn(refusal) {
+              window_refused(trade:, label:, refusal:, logged:)
+            })
+        }
+      }
+      use _ <- result.try(
+        controlled(fn() {
+          interaction.player_has_actions(
+            unit_id: window.unit_id,
+            facts:,
+            tables:,
+          )
+        }),
+      )
       case
         refused_when_dead(
           key: trade.key <> " dead",
@@ -127,9 +160,21 @@ pub fn opened(
           {
             Error(refusal) ->
               Error(window_refused(trade:, label:, refusal:, logged:))
-            Ok(stock) -> Ok(vendor.Opened(..window, vendor: stock))
+            Ok(stock) -> {
+              use _ <- result.map(
+                controlled(fn() {
+                  interaction.vendor_has_actions(
+                    unit_id: window.unit_id,
+                    facts:,
+                    tables:,
+                  )
+                }),
+              )
+              vendor.Opened(..window, vendor: stock)
+            }
           }
       }
+    }
   }
 }
 
@@ -143,7 +188,9 @@ fn window_refused(
 ) -> Declined {
   let code = case refusal.reason {
     interaction.VendorDead -> trade.dead_vendor_code
-    interaction.VendorNotShown
+    interaction.PlayerUnderControl
+    | interaction.VendorUnderControl
+    | interaction.VendorNotShown
     | interaction.VendorNotACreature
     | interaction.VendorNoStock
     | interaction.VendorTooFar

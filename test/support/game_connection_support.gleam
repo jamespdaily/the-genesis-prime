@@ -153,6 +153,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
+import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import shared/player/zone_welcome_support
@@ -283,12 +284,67 @@ pub fn step(
   )
 }
 
+/// A death that asks the store to keep its wear is answered at once as not saved, and the line
+/// that says so is dropped: the gear stays as held and nothing of the wear is written, so a
+/// test of anything else reads the death in one step. A test of wear takes the ask itself
+/// (`feed_asking`).
 pub fn feed_at(
   state state: game_connection.State,
   filetime filetime: Int,
   event event: Event(ConnectionEvent(Message, Answer)),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) = step(state:, input: support.input_at(filetime:, event:))
+  case support.asked(taken) {
+    Some(step.Ask(
+      request: AskStore(store.Items(request: store.WearItems(..))),
+      ..,
+    )) -> {
+      let #(state, unsaved) =
+        answer_asking(
+          state:,
+          taken:,
+          outcome: step.Answer(FromStore(store.ForItems(store.ItemsNotSaved))),
+        )
+      #(state, joined(taken, without_wear_lines(unsaved)))
+    }
+    _ -> #(state, taken)
+  }
+}
+
+/// `feed` for a test of wear: a death's ask of the store is left to the test.
+pub fn feed_asking(
+  state state: game_connection.State,
+  event event: Event(ConnectionEvent(Message, Answer)),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   step(state:, input: support.input_at(filetime:, event:))
+}
+
+fn answer_asking(
+  state state: game_connection.State,
+  taken taken: ConnectionStep(Request),
+  outcome outcome: Outcome(Answer),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let assert Some(ask) = support.asked(taken) as "the step ends in an ask"
+  feed_asking(
+    state:,
+    event: step.OwnEvent(step.Answered(ask: ask.ask, outcome:)),
+  )
+}
+
+fn without_wear_lines(
+  taken: ConnectionStep(Request),
+) -> ConnectionStep(Request) {
+  let kept =
+    list.filter(support.effects_of(taken), fn(effect) {
+      case effect {
+        step.Log(line:) -> !string.contains(line.text, "durability")
+        _ -> True
+      }
+    })
+  case taken {
+    step.Effects(..) -> step.Effects(kept)
+    step.EffectsThenAsk(ask:, ..) -> step.EffectsThenAsk(effects: kept, ask:)
+  }
 }
 
 pub fn read(
@@ -3968,9 +4024,18 @@ pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
 pub fn killed(
   state: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, _) =
-    feed(state:, event: foe(strike_tell.Threatened(unit_id: 7, life: 3)))
-  feed(state:, event: a_killing_strike())
+  feed(state: threatened(state), event: a_killing_strike())
+}
+
+/// `killed` for a test of wear: the death's ask of the store is left to the test.
+pub fn killed_asking(
+  state: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  feed_asking(state: threatened(state), event: a_killing_strike())
+}
+
+fn threatened(state: game_connection.State) -> game_connection.State {
+  feed(state:, event: foe(strike_tell.Threatened(unit_id: 7, life: 3))).0
 }
 
 /// The tests' player in the world, seen by connection 2, struck dead.

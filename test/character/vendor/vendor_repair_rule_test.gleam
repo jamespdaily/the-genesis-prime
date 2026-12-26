@@ -2,7 +2,8 @@
 //// repaired item, and an item offered in an open trade. Expected values come from these
 //// places.
 //// - `0x1403b5400`, GameFormula 559: Item2 13176 (a weapon of power level 5) holds 25
-////   points; with none left it is broken.
+////   points; with none left it is broken. Item2 12585 is a weapon that does not bind when it is
+////   picked up (bindFlags 0), so it may be offered.
 //// - A broken item gives no stats until it is repaired, which the server chooses.
 //// - A repair of an offered item changes it, so the offer is taken back (`trade.changed`,
 ////   as for any other flow that changes an offered stack).
@@ -79,15 +80,16 @@ fn saved() -> character_message.Message {
   )
 }
 
-/// Item2 13176 with `lost` points lost, at a place.
+/// A weapon of Item2 `item2_id` with `lost` points lost, at a place.
 fn weapon(
+  item2_id item2_id: Int,
   location location: Int,
   bag_index bag_index: Int,
   lost lost: Int,
 ) -> HeldItem {
   item_builder.made(
     item_guid: 60,
-    item2_id: Item2Id(13_176),
+    item2_id: Item2Id(item2_id),
     stack: store.NewStack(
       location:,
       bag_index:,
@@ -97,7 +99,7 @@ fn weapon(
   )
 }
 
-/// A character entered holding `items`, at Dorian Walker's open window.
+/// A character entered holding `items` and 100,000 credits, at Dorian Walker's open window.
 fn at_the_window(items items: List(HeldItem)) -> #(character.State, Rules) {
   let tables = fixture_tables.shared()
   let held = world_entry_support.character(class: 1, faction: 167, level: 3)
@@ -115,7 +117,12 @@ fn at_the_window(items items: List(HeldItem)) -> #(character.State, Rules) {
   let assert Some(opened) = vendor_support.walkers_window()
     as "the window of the test is open"
   #(
-    character.State(..played, items:, window: Some(interaction.Vendor(opened:))),
+    character.State(
+      ..played,
+      items:,
+      currencies: vendor_support.credits(total: 100_000),
+      window: Some(interaction.Vendor(opened:)),
+    ),
     rules,
   )
 }
@@ -133,13 +140,14 @@ fn gear_given(outs outs: List(Out)) -> Bool {
 
 pub fn a_repaired_broken_item_gives_its_stats_again_test() -> Nil {
   use <- owned_test.run(60_000)
-  let broken = [weapon(location: 0, bag_index: 16, lost: 25)]
+  let broken = [weapon(item2_id: 13_176, location: 0, bag_index: 16, lost: 25)]
   let #(state, rules) = at_the_window(items: broken)
   let worn = fn(items) {
     gear.of_items(tables: rules.tables, items:, level: state.loaded.level)
   }
   let bare = worn([])
-  let whole = worn([weapon(location: 0, bag_index: 16, lost: 0)])
+  let whole =
+    worn([weapon(item2_id: 13_176, location: 0, bag_index: 16, lost: 0)])
   assert state.gear.properties == bare.properties
     && whole.properties != bare.properties
     as "broken, the weapon gives nothing"
@@ -164,7 +172,9 @@ pub fn a_repaired_broken_item_gives_its_stats_again_test() -> Nil {
 pub fn a_repair_of_an_offered_item_takes_the_offer_back_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) =
-    at_the_window(items: [weapon(location: 1, bag_index: 0, lost: 10)])
+    at_the_window(items: [
+      weapon(item2_id: 12_585, location: 1, bag_index: 0, lost: 10),
+    ])
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
       sends(intent_character.Trade(trade_asked.TradeInvite(TradeInvite(102)))),

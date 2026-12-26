@@ -162,37 +162,7 @@ pub fn at_the_vendor_for_a_player_at(
   player player: start_place.Place,
   stay_count stay_count: Int,
 ) -> game_connection.State {
-  let state = walker_shown(state:, player:, stay_count:, gap: 1.0)
-  let #(state, _) =
-    connection_support.interaction_requested(
-      state:,
-      unit_id: walker_unit,
-      kind: 0x31,
-    )
-  state
-}
-
-/// The connection shown Dorian Walker 40 units from the player at the entry place, beyond the
-/// reach of a vendor: an open window stays open.
-pub fn walker_moved_away(
-  state state: game_connection.State,
-) -> game_connection.State {
-  walker_shown(
-    state:,
-    player: connection_support.entry_place(),
-    stay_count: 1,
-    gap: 40.0,
-  )
-}
-
-/// The connection shown Dorian Walker `gap` from the player's edge, straight ahead of it.
-fn walker_shown(
-  state state: game_connection.State,
-  player player: start_place.Place,
-  stay_count stay_count: Int,
-  gap gap: Float,
-) -> game_connection.State {
-  let place = ahead_of(place: player, hit_radius: 1.0, gap:)
+  let place = ahead_of(place: player, hit_radius: 1.0, gap: 1.0)
   let walker = spawn_support.dorian_walker(number: 1, place:)
   let #(state, _) =
     connection_support.feed(
@@ -208,11 +178,17 @@ fn walker_shown(
           place: ahead_of(
             place: player,
             hit_radius: walker.combat.hit_radius,
-            gap:,
+            gap: 1.0,
           ),
           hostile_to: Hostile(exile: False, dominion: False),
         ),
       ),
+    )
+  let #(state, _) =
+    connection_support.interaction_requested(
+      state:,
+      unit_id: walker_unit,
+      kind: 0x31,
     )
   state
 }
