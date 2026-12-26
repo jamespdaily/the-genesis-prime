@@ -513,12 +513,10 @@ fn read(
   use harvest_rows <- result.try(harvest_queried(db))
   use event_rows <- result.try(events_queried(db))
   use store_rows <- result.try(
-    content_store_catalog.rows(db)
-    |> result.map_error(fn(error) {
-      QueryFailed(
-        table: content_store_catalog.table,
-        reason: worker.describe_query_error(error),
-      )
+    content_store_catalog.rows(db:, failed: fn(table) {
+      fn(error) {
+        QueryFailed(table:, reason: worker.describe_query_error(error))
+      }
     }),
   )
   let classes = class_resource.select(rows: class_rows, tables:)

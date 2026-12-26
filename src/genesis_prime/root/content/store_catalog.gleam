@@ -19,14 +19,24 @@ import gleam/list
 import gleam/result
 import pog
 
-/// The tables' name in the log and in a term.
-pub const table = "store_catalog"
+/// The catalog's name in a term.
+const table = "store_catalog"
 
-/// Every row of the three tables, each in id order, or why a query failed.
-pub fn rows(db db: pog.Connection) -> Result(Rows, pog.QueryError) {
-  use categories <- result.try(sql.load_store_categories(db))
-  use groups <- result.try(sql.load_store_groups(db))
-  use offers <- result.map(sql.load_store_offers(db))
+/// Every row of the three tables, each in id order, or what `failed` makes of the table whose
+/// query failed and the reason.
+pub fn rows(
+  db db: pog.Connection,
+  failed failed: fn(String) -> fn(pog.QueryError) -> error,
+) -> Result(Rows, error) {
+  use categories <- result.try(
+    sql.load_store_categories(db) |> result.map_error(failed("store_category")),
+  )
+  use groups <- result.try(
+    sql.load_store_groups(db) |> result.map_error(failed("store_group")),
+  )
+  use offers <- result.map(
+    sql.load_store_offers(db) |> result.map_error(failed("store_offer")),
+  )
   Rows(
     categories: list.map(categories.rows, fn(row) {
       CategoryRow(

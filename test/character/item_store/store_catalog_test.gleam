@@ -4,6 +4,8 @@
 ////   deeper (`opcode.0x98b.categories`).
 //// - An offer's prices are floats, and 16,777,216 is the last whole number up to which a
 ////   32-bit float holds every whole number.
+//// - The window crosses out the list price only for a discount over 0
+////   (`StorefrontLib.CodeEnumStoreDiscountType`).
 //// - The things an offer holds are rows of the client's AccountItem table
 ////   (`0x1400a0c90`), and what a take of each gives is
 ////   `genesis_prime/character/account_inventory.grant_of`.
@@ -110,6 +112,12 @@ pub fn a_bad_catalog_row_is_refused_by_name_test() -> Nil {
       with_offer(
         OfferRow(..offer, omnibits: CostRow(Some(5), Some(4), Some(10.0))),
       ),
+      "store_offer",
+      10,
+    ),
+    Bad(
+      "a price under its list price with no percentage",
+      with_offer(OfferRow(..offer, omnibits: CostRow(Some(5), Some(8), None))),
       "store_offer",
       10,
     ),

@@ -16,15 +16,16 @@
 ////   `groups` (`id`, `name`, `description`, `display_flags`, `display_info`, `categories`
 ////   as pairs of category and place, `offers`), each offer with `id`, `name`,
 ////   `description`, `list_premium` and `list_alternative` (0 is none), `display_flags`,
-////   `prices` (`currency` 6 for OmniBits or 11 for Protobucks, `price`, and `discount` in
-////   percent for a discounted one) and `items` as pairs of AccountItem id and count;
+////   `prices` (`currency` 6 for OmniBits or 11 for Protobucks, `price`, and for a
+////   discounted one `discount` in percent and `discount_type` 2, a percentage) and `items` as pairs of AccountItem id and count;
 //// - the client's tables (`$GENESIS_TABLE_DIR`, else `GENESIS_HOME`/tables, else
 ////   `~/.genesis-prime/tables`);
 //// - and writes to the database the server uses (PGHOST, PGPORT, PGUSER, PGPASSWORD and
 ////   PGDATABASE; point PGDATABASE at the database to change).
 ////
 //// A file that is not that shape, or a row the server's load would refuse, refuses the
-//// whole run. `--dry-run` reads and checks everything and writes nothing. The report
+//// whole run, and so does an id used twice, which only the database refuses: `--dry-run` makes
+//// every other check and writes nothing. The report
 //// counts what the server would list and names each offer it would leave out by number.
 
 import argv
@@ -232,7 +233,19 @@ fn price_decoder() -> decode.Decoder(#(Int, Int, Option(Float))) {
     None,
     decode.map(jabbithole_location.number(), Some),
   )
-  decode.success(#(currency, price, off))
+  use discount_type <- decode.optional_field(
+    "discount_type",
+    None,
+    decode.map(decode.int, Some),
+  )
+  case off, discount_type {
+    None, None | Some(_), Some(2) -> decode.success(#(currency, price, off))
+    _, _ ->
+      decode.failure(
+        #(currency, price, off),
+        "a discount in percent, of discount_type 2",
+      )
+  }
 }
 
 /// What the offer costs in the currency; a list price of 0 is none.

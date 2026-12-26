@@ -1537,7 +1537,9 @@ fn rows() -> List(Row) {
 }
 
 /// The row of a message the schema gives to its feature after the unit: the client sends it
-/// inside 0x038C with the player in the world.
+/// inside 0x038C with the player in the world. The item store's two purchases (0x082A, 0x0828)
+/// also come at character select, where the link refuses them itself
+/// (genesis_prime/link/link `carried_at_select`).
 fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade

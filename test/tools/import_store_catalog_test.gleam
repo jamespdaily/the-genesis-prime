@@ -95,6 +95,15 @@ pub fn the_import_replaces_the_whole_list_or_nothing_test() -> Nil {
   let assert Error(import_store_catalog.Malformed(..)) =
     run(database:, text: "{\"categories\":[]}", mode: Write)
     as "a file with no groups is not the list"
+  let fixed =
+    string.replace(
+      in: list_of([offer(13, thing)]),
+      each: "\"discount_type\":2",
+      with: "\"discount_type\":1",
+    )
+  let assert Error(import_store_catalog.Malformed(..)) =
+    run(database:, text: fixed, mode: Write)
+    as "a fixed discount, which the server would send as a percentage, is refused"
   let assert Error(import_store_catalog.Database(..)) =
     run(
       database:,

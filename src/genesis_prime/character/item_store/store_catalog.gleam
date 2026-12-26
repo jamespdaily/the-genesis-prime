@@ -13,8 +13,8 @@
 ////   under a top category, since the client shows no third level
 ////   (`opcode.0x98b.categories`); a tile in an unknown category; a StoreDisplayInfo or
 ////   AccountItem id the client's tables lack; an offer with no thing; a price under 1 or
-////   over `largest_price`, or a list price under its price; a text or number that does not
-////   fit the client's layout; and a tile that, with its offers, does not fit one part.
+////   over `largest_price`, a list price under its price, or a price under its list price with
+////   no percentage off; a text or number that does not fit the client's layout; and a tile that, with its offers, does not fit one part.
 //// - **An offer is listed** only when `account_inventory.grant_of` gives a grant for every
 ////   thing in it. A tile with no listed offer is not sent.
 //// - **A part is at most `part_bytes`** bytes: each frame is one write, and a write that
@@ -68,8 +68,9 @@ const omnibit = 6
 
 const protobuck = 11
 
-/// The discount type of a running sale, and the FILETIME it started: 2017-01-01. The client
-/// takes any type but 0 as a discount (`0x14044fa30`); the list holds no time for a sale.
+/// The discount type of a running sale, a percentage, the one type the store window writes as
+/// "% off" (`StorefrontLib.CodeEnumStoreDiscountType`), and the FILETIME the sale started:
+/// 2017-01-01, since the list holds no time for a sale.
 const sale_type = 2
 
 const sale_start = 131_277_024_000_000_000
@@ -319,12 +320,17 @@ fn thing_refusal(
 
 /// The rule one currency's price breaks, or `Error(Nil)`.
 fn cost_refusal(cost: CostRow) -> Result(String, Nil) {
-  case cost.price, cost.list {
-    None, None -> Error(Nil)
-    Some(price), Some(list_price)
+  case cost.price, cost.list, cost.off {
+    None, None, _ -> Error(Nil)
+    Some(price), Some(list_price), off
       if price >= 1 && price <= list_price && list_price <= largest_price
-    -> Error(Nil)
-    _, _ ->
+    ->
+      case price < list_price, off {
+        False, _ -> Error(Nil)
+        True, Some(percent) if percent >. 0.0 && percent <=. 100.0 -> Error(Nil)
+        True, _ -> Ok("a price is under its list price with no percentage off")
+      }
+    _, _, _ ->
       Ok("a price is not from 1 to 16777216 with a list price at or above it")
   }
 }
