@@ -4,12 +4,13 @@
 //// A record inside a message body: one buyback entry as messages 0xBA and 0xBC
 //// carry it: the buyback id, the Item2 id and the quantity, the item property
 //// inputs (fields 4 to 21, read as message 0x111's are; the server writes the
-//// random-stat word, field 4, as the item's, the five multipliers, fields 9 to
-//// 13, as the float 1.0 and the rest as 0), the rune slots, the budget item id
-//// and the eight socketed rune item ids among them, the two amounts and their
-//// currency types as the tab shows them, and a last 32-bit value. Its fields
-//// are listed in `schema.toml` with the client's evidence, and the fact file's
-//// `opcode.0xba` names the record.
+//// random-stat word, field 4, the budget item id and the five multipliers,
+//// fields 9 to 13, as the item's (the id 0 and each multiplier the float 1.0
+//// for an item no one crafted) and the rest as 0), the rune slots, the budget
+//// item id and the eight socketed rune item ids among them, the two amounts
+//// and their currency types as the tab shows them, and a last 32-bit value.
+//// Its fields are listed in `schema.toml` with the client's evidence, and the
+//// fact file's `opcode.0xba` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -40,8 +41,6 @@ pub type BuybackEntry {
     /// Safe by `opcode.0xba.price`: the client's code gives this field no use
     /// the server needs, and that fact shows its value is safe.
     field_7: Int,
-    /// Safe by `opcode.0xba.price`: the client's code gives this field no use
-    /// the server needs, and that fact shows its value is safe.
     budget_item_id: Int,
     multiplier_1: Int,
     multiplier_2: Int,

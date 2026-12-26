@@ -3453,6 +3453,18 @@ HousingDecorInfo	685	hookTypeId 53, warplot, not sold on a plot	decor_rule_test
 HousingDecorInfo	588	needs prerequisite 18 (base faction 166)	decor_rule_test
 HousingDecorInfo	1894	flags 12, needs prerequisite 36568	decor_rule_test
 HousingDecorInfo	1727	needs quest 9585 completed	decor_rule_test
+HousingDecorInfo	49	a chair, sold	decor_prop_rule_test
+HousingDecorInfo	168	a sofa chair	decor_prop_rule_test
+HousingDecorInfo	455	a chair	decor_prop_rule_test
+HousingDecorInfo	457	a chair	decor_prop_rule_test
+HousingDecorInfo	461	a chair	decor_prop_rule_test
+HousingDecorInfo	476	a mailbox	decor_prop_rule_test
+HousingDecorInfo	5380	a person, its hook an invisible box	decor_prop_rule_test
+HousingDecorInfo	1778	a target dummy	decor_prop_rule_test
+HousingDecorInfo	26	a house door	decor_prop_rule_test
+HousingDecorInfo	1819	a prop with an activate spell of its own	decor_prop_rule_test
+HousingDecorInfo	3194	a prop with no click	decor_prop_rule_test
+HousingDecorInfo	61	a prop of creature -1	decor_prop_rule_test
 Quest2	9585	prerequisite 31743 of decor 1727 wants it completed	decor_rule_test
 HousingDecorInfo	1897	flags 12, costs nothing, needs prerequisite 36569	decor_rule_test
 HousingDecorInfo	2464	costs currency 9	decor_rule_test
@@ -3780,3 +3792,6 @@ Spell4	42434	Selene's special (migration 0128)	boss_ability_test, and every cont
 Spell4	42478	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
 Spell4	42675	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
 Spell4	42494	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
+Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
+Item2	84107	a power core of level 18 that asks level 15	crafted_item_test

@@ -103,7 +103,6 @@ import genesis_prime/data/message/buyback_added
 import genesis_prime/data/message/buyback_entry
 import genesis_prime/data/message/buyback_list.{BuybackList}
 import genesis_prime/data/message/buyback_removed
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/vendor_sale.{type VendorSale} as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
@@ -610,7 +609,11 @@ fn each_pays(
         )
       None, False -> Ok(None)
       None, True ->
-        item_price.sell_price(tables:, item2_id: item.item2_id)
+        item_price.sell_price(
+          tables:,
+          item2_id: item.item2_id,
+          crafted: item.words.crafted,
+        )
         |> result.map(Some)
         |> result.replace_error(no_row)
     },
@@ -739,10 +742,7 @@ pub fn buyback_cap() -> Int {
   let listing = fn(count) {
     bit_array.byte_size(bit_stream.must(
       BuybackList(entries: list.repeat(
-        entry_message(
-          entry: sample_entry(),
-          sent: sent_words.SentWords(random_stats: 0, rune_slots: 0),
-        ),
+        entry_message(entry: sample_entry(), sent: sent_words.none),
         count,
       )),
       buyback_list.encode,
@@ -919,10 +919,9 @@ pub fn removed_frame(buyback_id buyback_id: Int) -> Frame {
 }
 
 /// An entry of the buyback list as the client's 0xBA and 0xBC carry it: the amount paid is
-/// its first amount, in its first currency type, the random-stat word is the sold item's
-/// (`opcode.0xba.random_stats`), the five multipliers are 1.0 (an entry sold as credits has
-/// them so, `opcode.0xba.price`), and every other field the client's code gives no use is 0
-/// (`opcode.0xba.price`).
+/// its first amount, in its first currency type, the random-stat word, the core and the five
+/// multipliers are the sold item's (`opcode.0xba.random_stats`; 1.0 each for an item no one
+/// crafted), and every other field the client's code gives no use is 0 (`opcode.0xba.price`).
 pub fn buyback_entry_message(
   tables tables: table_store.Tables,
   entry entry: BuybackEntry,
@@ -933,7 +932,7 @@ pub fn buyback_entry_message(
       tables:,
       item2_id: entry.item2_id,
       item_guid: entry.item_guid,
-      random_stats: entry.words.random_stats,
+      words: entry.words,
     ),
   )
 }
@@ -944,9 +943,10 @@ fn entry_message(
   sent sent: sent_words.SentWords,
 ) -> buyback_entry.BuybackEntry {
   let Item2Id(item_id) = entry.item2_id
-  // 1.0 leaves a fixed-budget stat as it is: the client multiplies each such stat point by
-  // its multiplier (`opcode.0xba.random_stats`).
-  let unchanged_multiplier = float32.to_bits(1.0)
+  // The client multiplies each fixed-budget stat point by its multiplier, so an item no
+  // one crafted sends 1.0 (`opcode.0xba.random_stats`).
+  let #(first, second, third, fourth, fifth) =
+    sent_words.five_multipliers(sent:)
   buyback_entry.BuybackEntry(
     buyback_id: entry.buyback_id,
     item_id:,
@@ -955,12 +955,12 @@ fn entry_message(
     rune_slots: sent.rune_slots,
     field_6: 0,
     field_7: 0,
-    budget_item_id: 0,
-    multiplier_1: unchanged_multiplier,
-    multiplier_2: unchanged_multiplier,
-    multiplier_3: unchanged_multiplier,
-    multiplier_4: unchanged_multiplier,
-    multiplier_5: unchanged_multiplier,
+    budget_item_id: sent.core_item2_id,
+    multiplier_1: first,
+    multiplier_2: second,
+    multiplier_3: third,
+    multiplier_4: fourth,
+    multiplier_5: fifth,
     socketed_rune_item_id_1: 0,
     socketed_rune_item_id_2: 0,
     socketed_rune_item_id_3: 0,

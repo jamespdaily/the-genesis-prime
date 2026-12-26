@@ -361,6 +361,7 @@ fn started(run run: Run, address address: UnitAddress) -> Run {
         address: joined_address,
         incarnation:,
         clock_origin_ms:,
+        buildings:,
       ) = joined
         as "the host watches the unit of the answer it took"
       assert joined_address == address
@@ -375,6 +376,7 @@ fn started(run run: Run, address address: UnitAddress) -> Run {
             unit:,
             loadout:,
             clock_origin_ms:,
+            buildings:,
           ),
           unit_settings:,
         )

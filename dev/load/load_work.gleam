@@ -110,7 +110,7 @@ fn event(kind kind: String, handlers handlers: List(Handler)) -> Row {
 /// work of `step` itself. Pair decisions are called by `moved` only, so they print under it.
 pub fn rows() -> List(Row) {
   [
-    message("Join", [handler("joined", 12)]),
+    message("Join", [handler("joined", 13)]),
     message("Leave", [handler("left", 4)]),
     Row(
       kind: "Moved",
@@ -140,6 +140,8 @@ pub fn rows() -> List(Row) {
     message("ResetCopy", [handler("reset_asked", 3)]),
     message("ClaimChair", [handler("chair_claimed", 3)]),
     message("ReleaseChair", [handler("chair_released", 3)]),
+    message("StandProp", [handler("prop_stood", 4)]),
+    message("RemoveProp", [handler("prop_removed", 4)]),
     event("Started", [handler("started", 1)]),
     event("Unit started", [handler("unit_started", 3)]),
     event("Unit not started", [handler("unit_not_started", 3)]),
@@ -149,6 +151,7 @@ pub fn rows() -> List(Row) {
     event("Watch ended", [handler("ended", 3)]),
     event("Shared: world in sight", [handler("world_in_sight", 3)]),
     event("Shared: objects decided", [handler("objects_decided", 5)]),
+    event("Shared: props removed", [handler("props_removed", 3)]),
     event("Shared: spawns decided", [handler("spawns_decided", 5)]),
     event("Shared: rings decided", [handler("rings_decided", 2)]),
     event("The step's own dispatch", [

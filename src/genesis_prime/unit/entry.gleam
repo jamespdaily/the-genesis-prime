@@ -76,6 +76,7 @@ import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/set
 
 /// The movement send interval 0xF1 carries, in milliseconds: 125, the client's own until 0xF1
 /// arrives (opcode.0xf1, 0x140c3a004).
@@ -190,7 +191,15 @@ pub fn start(
         resources:,
       ),
     )
-  Ok(unit_state.State(..state, stage: Entering(held: [], life: life_effects)))
+  Ok(
+    unit_state.State(
+      ..state,
+      buildings: placement.buildings
+        |> list.map(fn(building) { building.unit_id })
+        |> set.from_list,
+      stage: Entering(held: [], life: life_effects),
+    ),
+  )
 }
 
 /// The burst, written by the unit that is `Entering` for `from`, its attached character:

@@ -21,6 +21,7 @@ import gleam/dict
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/option.{None}
 import gleam/order
 import gleam/result
 
@@ -148,6 +149,7 @@ fn wearable(
     equip_requirement.check(
       tables:,
       item2_id: Item2Id(reward.item2_id),
+      crafted: None,
       wearer:,
     )
   {
