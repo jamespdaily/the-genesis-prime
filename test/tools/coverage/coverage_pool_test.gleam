@@ -50,7 +50,7 @@ fn sections(spawns spawns: Int) -> List(Section) {
     Section(
       name: "loot",
       needs: "The loot coverage needs the play database: ",
-      reads: "Loot: 2 of 2 fighting creatures have a drop list, 0 have none",
+      reads: "Loot: 2 of 3 fighting creatures have a drop list, 1 have none",
       run: fn(pool, tables) { loot.report(tables:, pool:) },
     ),
     Section(
