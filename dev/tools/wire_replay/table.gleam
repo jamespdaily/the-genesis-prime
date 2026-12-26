@@ -47,7 +47,8 @@
 ////   before it sent had reached the connection. So from the take of the input before it to the take
 ////   of the read the table holds each `dispatched` of another shell of the player, which waits
 ////   before it sends, and `await_quiet` answers at once, so the client sends the read. The
-////   take of the read lets the held shells go on, the oldest first.
+////   take of the read lets the held shells go on, the oldest first. A shell that has begun no step
+////   is not held: its `dispatched` is its own start's, which the process that starts it calls.
 //// - **A table that ends.** The client's calls watch the table's process: a
 ////   table that ends (its supervisor starts another that knows no connection)
 ////   answers no call, and the client's call says so (`TableEnded`) instead of
@@ -413,8 +414,8 @@ pub fn caused(
 }
 
 /// The calling shell (`shell`, 0 for the connection's own) is about to send a peer shell of its
-/// player a message. Another shell than the connection's waits here while the recording's next
-/// line is an early input.
+/// player a message. Another shell than the connection's that has begun a step waits here while the
+/// recording's next line is an early input.
 pub fn dispatched(
   table table: Subject(Command),
   connection connection: String,
@@ -764,7 +765,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
           change_work(entry, fn(work) {
             Work(..work, in_flight: work.in_flight + 1)
           })
-        case shell > 0 && early_input_comes_next(entry) {
+        case early_input_comes_next(entry) && has_begun(entry, shell) {
           True ->
             change_work(entry, fn(work) {
               Work(..work, held: [reply, ..work.held])
@@ -1042,6 +1043,15 @@ fn early_input_comes_next(entry: Entry) -> Bool {
     Failed(..), _ | _, Untouched(inputs: []) -> False
     _, Untouched(inputs: [next, ..]) | _, PartlyRead(first: next, ..) ->
       set.contains(lines, next.line)
+  }
+}
+
+/// Whether the shell is another than the connection's and has begun a step.
+fn has_begun(entry: Entry, shell: Int) -> Bool {
+  shell > 0
+  && case dict.get(progress_of(entry).work.shells, shell) {
+    Ok(counts) -> counts.started > 0
+    Error(Nil) -> False
   }
 }
 

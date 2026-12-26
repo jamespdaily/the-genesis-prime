@@ -667,14 +667,15 @@ type Sending {
   Sending(shell: process.Pid, sent: Subject(Nil))
 }
 
-/// Has `sender` say it is about to send a message. It returns once the table has the call, as
-/// `waiting_for_quiet` does. The process ends with the test's.
+/// Has `sender` begin a step and say it is about to send a message. It returns once the table has
+/// the call, as `waiting_for_quiet` does. The process ends with the test's.
 fn dispatching(sender: script.Script) -> Sending {
   let sent = process.new_subject()
   let test_process = process.self()
   let shell =
     process.spawn_unlinked(fn() {
       let test_end = process.monitor(test_process)
+      let _time = sender.caused(support.now_at(1))
       sender.dispatched()
       process.send(sent, Nil)
       process.new_selector()
@@ -785,6 +786,35 @@ pub fn a_message_to_the_link_waits_while_the_recording_shows_only_what_needs_no_
   |> list.each(fn(_row) { Nil })
 }
 
+pub fn a_units_start_is_not_held_for_an_early_read_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), answer()),
+      support.In(0, support.now_at(2), Read(<<1>>)),
+      support.In(0, support.now_at(3), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  assert link.clock(answer()) == support.now_at(1) as "the answer's line"
+  let assert Ok(unit) = replay.players(1) as "a second shell"
+  // The map calls this for the unit it starts. Held, the map would be stuck, and with it each
+  // wait for the server's processes to go quiet. The call returning is the check.
+  unit.dispatched()
+  assert unit.caused(support.now_at(1)) == support.now_at(1)
+    as "the unit's start takes the time of the message that caused it"
+  let sending = dispatching(unit)
+  already_there.nothing(
+    on: sending.sent,
+    because: "the started unit's own message waits for the read, and the table holds its call",
+  )
+  assert link.clock(Read(<<1>>)) == support.now_at(2) as "the read's line"
+  assert open_wait.received(from: sending.sent, what: "the unit's turn to send")
+    == Nil
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
 pub fn a_mismatch_lets_a_held_message_go_on_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -819,6 +849,10 @@ pub fn a_line_between_two_reads_leaves_a_message_to_the_link_its_place_test() ->
     #(
       "an input of another connection",
       support.In(1, support.now_at(2), Accepted),
+    ),
+    #(
+      "the pong to a ping that a read holds behind another frame",
+      support.Out(0, <<7:32-little, 1:16-little, 9>>),
     ),
     #(
       "an input the unit took",

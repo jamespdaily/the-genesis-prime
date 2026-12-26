@@ -69,7 +69,7 @@
 //// them, one send for each read line, each only after the shell has taken the
 //// input before it. A read the recording holds right after another, or right after an ask's
 //// answer, of the same connection, with no other line of the session between them but the
-//// connection's own pong and a service's message to it, came while the
+//// connection's pong to a read of one ping and a service's message to it, came while the
 //// first one's work was still on its way back to the connection, if it sent any: the
 //// client sends it as soon as the first is taken, and what the player's other
 //// shells send the connection waits until it is taken too
@@ -101,6 +101,7 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/ascii
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/data/message/client_message
+import genesis_prime/data/message/ping
 import genesis_prime/data/message/pong
 import genesis_prime/data/message/server_message
 import genesis_prime/link/link as game_link
@@ -1006,46 +1007,64 @@ fn items_in_order(session: Session) -> List(Item) {
 /// The connection and the line of each input that the connection took before what its player's
 /// other shells had under way reached it: a read right after another read or an ask's answer of the
 /// same connection, but for lines that need no other shell of the player, which are the
-/// connection's own pong and a message of a service to it; and such a message before such a read.
+/// connection's pong to a read of one ping and a message of a service to it; and such a message
+/// before such a read. A pong to a read that holds more waits for what came before the ping in it,
+/// which may need the unit.
 fn early_inputs(session: Session) -> List(#(String, Int)) {
-  list.fold(items_in_order(session), Early(None, [], []), fn(so_far, item) {
-    let follows = so_far.after == Some(item.connection)
-    let line = #(item.connection, item.line)
-    case item.what {
-      InputLine(input: wire_recording.Read(..), ..) ->
-        Early(after: Some(item.connection), messages: [], found: case follows {
-          True -> [line, ..list.append(so_far.messages, so_far.found)]
-          False -> so_far.found
-        })
-      InputLine(input: wire_recording.Answered(..), ..) ->
-        Early(..so_far, after: Some(item.connection), messages: [])
-      InputLine(input: wire_recording.Woken, own: True, ..) if follows ->
-        Early(..so_far, messages: [line, ..so_far.messages])
-      WriteLine(bytes:) if follows ->
-        case is_pong(bytes) {
-          True -> so_far
-          False -> Early(..so_far, after: None, messages: [])
-        }
-      InputLine(..) | WriteLine(..) | ClosingLine(..) ->
-        Early(..so_far, after: None, messages: [])
-    }
-  }).found
+  list.fold(
+    items_in_order(session),
+    Early(None, False, [], []),
+    fn(so_far, item) {
+      let follows = so_far.after == Some(item.connection)
+      let line = #(item.connection, item.line)
+      case item.what {
+        InputLine(input: wire_recording.Read(bytes:), ..) ->
+          Early(
+            after: Some(item.connection),
+            a_ping: is_one(bytes, ping.message_id),
+            messages: [],
+            found: case follows {
+              True -> [line, ..list.append(so_far.messages, so_far.found)]
+              False -> so_far.found
+            },
+          )
+        InputLine(input: wire_recording.Answered(..), ..) ->
+          Early(
+            ..so_far,
+            after: Some(item.connection),
+            a_ping: False,
+            messages: [],
+          )
+        InputLine(input: wire_recording.Woken, own: True, ..) if follows ->
+          Early(..so_far, messages: [line, ..so_far.messages])
+        WriteLine(bytes:) if follows ->
+          case so_far.a_ping && is_one(bytes, pong.message_id) {
+            True -> so_far
+            False -> Early(..so_far, after: None, messages: [])
+          }
+        InputLine(..) | WriteLine(..) | ClosingLine(..) ->
+          Early(..so_far, after: None, messages: [])
+      }
+    },
+  ).found
 }
 
 /// What `early_inputs` holds as it goes through the lines: the connection whose read or answer the
-/// next read would follow, the services' messages since, and the lines found.
+/// next read would follow, whether that was a read of one ping, the services' messages since, and
+/// the lines found.
 type Early {
   Early(
     after: Option(String),
+    a_ping: Bool,
     messages: List(#(String, Int)),
     found: List(#(String, Int)),
   )
 }
 
-/// Whether the bytes are one whole pong, which the connection writes itself as it takes a ping.
-fn is_pong(bytes: BitArray) -> Bool {
+/// Whether the bytes are one whole frame of the message id.
+fn is_one(bytes: BitArray, message_id: Int) -> Bool {
   case frame.parse(whole: bytes) {
-    Ok(parsed) -> parsed.message_id == pong.message_id
+    Ok(parsed) -> parsed.message_id == message_id
     Error(_) -> False
   }
 }

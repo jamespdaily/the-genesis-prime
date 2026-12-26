@@ -1441,8 +1441,8 @@ pub fn a_frame_after_the_session_key_read_is_decoded_under_the_session_key_test(
         _ -> True
       }
     })
-  assert list.length(enveloped) == 67
-    as "the game connection wrote 67 enveloped frames"
+  assert list.length(enveloped) == 68
+    as "the game connection wrote 68 enveloped frames"
   assert list.filter(enveloped, fn(frame) {
       case frame.1 {
         Typed(..) -> False
@@ -2855,6 +2855,8 @@ pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and
       steps: [
         echo_line(),
         support.Out(0, record(replay_rule.echoed, 7)),
+        echo_line(),
+        support.Out(0, record(replay_rule.echoed, 7)),
         support.In(0, support.now_at(5), PeerClosed),
         support.Closed(0, Client),
       ],
@@ -2871,11 +2873,11 @@ pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and
           })
         Nil
       },
-      release: AfterTaking(inputs: 3),
+      release: AfterTaking(inputs: 4),
       ends: False,
       expected: TookOutOfOrder(
         connection: support.rule_recording_file(),
-        line: 4,
+        line: 6,
         expected: Read(command(
           letter: replay_rule.echo_command,
           n: 7,
