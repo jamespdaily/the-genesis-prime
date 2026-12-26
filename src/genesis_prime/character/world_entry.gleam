@@ -194,6 +194,7 @@ import genesis_prime/character/guild/guild
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
@@ -1896,6 +1897,7 @@ pub fn joined(
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
+              market: commodity.new(),
               buttons:,
               completing:,
               gear: worn,

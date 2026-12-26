@@ -153,12 +153,10 @@ import genesis_prime/data/message/mail_send.{type MailSend}
 import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
+import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
-import genesis_prime/data/message/own_commodity_orders_request.{
-  type OwnCommodityOrdersRequest,
-}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
@@ -235,6 +233,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
 /// A message of the client, given to its feature.
 pub type ClientRequest {
+  Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
   HousingDecor(asked: HousingDecorAsked)
   Ping(message: Ping)
@@ -319,7 +318,6 @@ pub type ClientRequest {
   ClientOption(message: ClientOption)
   ScanbotRequest(message: ScanbotRequest)
   OwnAuctionsRequest(message: OwnAuctionsRequest)
-  OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
   InputKeySetRequest(message: InputKeySetRequest)
   InputKeySet(message: InputKeySet)
@@ -388,6 +386,14 @@ pub type ClientRequest {
 /// The message as its feature's.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
+    client_message.OwnCommodityOrdersRequest(message:) ->
+      Market(market_asked.OwnCommodityOrdersRequest(message:))
+    client_message.CommodityOrderCancel(message:) ->
+      Market(market_asked.CommodityOrderCancel(message:))
+    client_message.CommodityInfoRequest(message:) ->
+      Market(market_asked.CommodityInfoRequest(message:))
+    client_message.CommodityOrderPost(message:) ->
+      Market(market_asked.CommodityOrderPost(message:))
     client_message.TradeItemAdd(message:) ->
       Trade(trade_asked.TradeItemAdd(message:))
     client_message.TradeCommit(message:) ->
@@ -508,8 +514,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.ClientOption(message:) -> ClientOption(message:)
     client_message.ScanbotRequest(message:) -> ScanbotRequest(message:)
     client_message.OwnAuctionsRequest(message:) -> OwnAuctionsRequest(message:)
-    client_message.OwnCommodityOrdersRequest(message:) ->
-      OwnCommodityOrdersRequest(message:)
     client_message.CreddExchangeRequest(message:) ->
       CreddExchangeRequest(message:)
     client_message.InputKeySetRequest(message:) -> InputKeySetRequest(message:)

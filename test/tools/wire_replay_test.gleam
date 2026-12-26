@@ -1441,8 +1441,8 @@ pub fn a_frame_after_the_session_key_read_is_decoded_under_the_session_key_test(
         _ -> True
       }
     })
-  assert list.length(enveloped) == 68
-    as "the game connection wrote 68 enveloped frames"
+  assert list.length(enveloped) == 69
+    as "the game connection wrote 69 enveloped frames"
   assert list.filter(enveloped, fn(frame) {
       case frame.1 {
         Typed(..) -> False

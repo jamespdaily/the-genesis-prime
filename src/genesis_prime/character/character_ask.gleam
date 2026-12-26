@@ -230,6 +230,7 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
@@ -497,6 +498,10 @@ pub type Kind {
   OpeningMail(seq: Int)
   /// The store is asked to remove the mails with these ids, which the client deleted.
   DeletingMail(mail_ids: List(Int), seq: Int)
+  /// The store is asked for a post, a cancel, the prices of a commodity or a settlement of the
+  /// character's orders (`commodity.Asking`); `intent` is the client's request and the facts it
+  /// came with, none for the expiry timer's.
+  Marketing(asking: commodity.Asking, intent: Option(#(Int, unit_facts.Facts)))
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
@@ -765,6 +770,12 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The answer of a commodity ask.
+  ReadMarket(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.MarketAnswer,
+  )
   /// The answer of the find of the character a report about a player names by a typed name.
   ReadReportedPlayerFound(
     facts: report.PlayerFacts,
@@ -834,6 +845,13 @@ pub type Next {
   /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
   /// player plays on, so a store that is away disconnects no player for it.
   OwedAgain(text: String)
+  /// A commodity read or settlement got no answer: the player plays on, and the timer asks
+  /// again.
+  MarketUnanswered(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -891,6 +909,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | OpeningMail(..)
     | TakingMail(..)
     | DeletingMail(..)
+    | Marketing(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -957,6 +976,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | OpeningMail(..)
     | TakingMail(..)
     | DeletingMail(..)
+    | Marketing(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1023,6 +1043,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | OpeningMail(..)
     | TakingMail(..)
     | DeletingMail(..)
+    | Marketing(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1109,6 +1130,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForGuilds(answer:), ExpectsGuilds(read:) ->
           ReadStore(reading: read(answer))
+        store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
+          ReadStore(reading: read(answer))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(answer:), ExpectsSwap(read:) ->
@@ -1130,6 +1153,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForResidence(..), _
         | store.ForDecor(..), _
         | store.ForGuilds(..), _
+        | store.ForMarket(..), _
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
@@ -1183,6 +1207,11 @@ type Expects {
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
+  ExpectsMarket(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    read: fn(store.MarketAnswer) -> Reading,
+  )
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
@@ -1289,6 +1318,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsMail(fn(answer) { ReadMailOpened(seq:, answer:) })
     DeletingMail(mail_ids:, seq:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, seq:, answer:) })
+    Marketing(asking:, intent:) ->
+      ExpectsMarket(asking:, intent:, read: fn(answer) {
+        ReadMarket(asking:, intent:, answer:)
+      })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
@@ -1461,6 +1494,7 @@ fn what(kind kind: Kind) -> String {
     OpeningMail(..) -> "the mark of mails read"
     TakingMail(..) -> "a take from a mail"
     DeletingMail(..) -> "the removal of mails"
+    Marketing(..) -> "a commodity exchange request"
     SavingReport -> "the save of a bug report or a suggestion"
     FindingReportedPlayer(..) -> "the find of the character a report names"
     SavingPlayerReport(..) -> "the save of a report about a player"
@@ -1553,7 +1587,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
-    | Decorating(..) -> False
+    | Decorating(..)
+    | Marketing(..) -> False
   }
 }
 
@@ -1571,6 +1606,15 @@ fn without_answer(
   case expects(kind:) {
     // Nobody knows whether the swap is stored, which the trades service is told before the end.
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
+    // A settlement and a read of prices change nothing the player waits for, so they can be
+    // asked again. A post and a cancel may have committed.
+    ExpectsMarket(asking:, intent:, ..) -> {
+      let text = what(kind:) <> ": " <> why
+      case commodity.changes(asking:) {
+        True -> Lost(text:)
+        False -> MarketUnanswered(asking:, intent:, text:)
+      }
+    }
     ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
@@ -1659,6 +1703,7 @@ fn not_asked(kind kind: Kind) -> Next {
     OpeningMail(..) -> asked_for(kind:, asked: "a mark of mails read")
     TakingMail(..) -> asked_for(kind:, asked: "a take from a mail")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
+    Marketing(..) -> asked_for(kind:, asked: "a commodity exchange request")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
     FindingReportedPlayer(..) ->
       asked_for(kind:, asked: "a find of the character a report names")
