@@ -412,8 +412,12 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     |> result.map(fn(world) { world.started })
     |> result.unwrap(0)
   }
+  // A cave pad makes no world served: the placement leaves it out (`objective_spawn`).
   let worlds_with_stored_spawns =
-    set.from_list(list.map(rows, fn(row) { row.world_id }))
+    rows
+    |> list.filter(fn(row) { row.creature_id != spawn.cave_pad_creature })
+    |> list.map(fn(row) { row.world_id })
+    |> set.from_list
   assert list.count(placement.stand_rows, fn(row) {
       !set.contains(worlds_with_stored_spawns, row.world_id)
     })
@@ -645,9 +649,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       239 + 1,
       79 + 2 + 1 + 1,
       44,
-      1178 + 23 + 2 + 8 + 37,
+      1178 + 23 + 2 + 8 + 37 + 44,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the 44 pads of the hidden caves migration 0124 stores (type 32), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]

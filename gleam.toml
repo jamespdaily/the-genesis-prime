@@ -143,6 +143,7 @@ effectful_modules = [
   { module = "genesis_prime/root/content/zone_welcome", reason = "runs the zone_welcome table's one query on the load's pool and puts the zones' welcomes in a persistent term" },
   { module = "genesis_prime/root/content/tutorial_quest", reason = "runs the tutorial_quest table's one query on the load's pool and puts the tutorial chain in a persistent term" },
   { module = "genesis_prime/root/content/objective_set", reason = "runs the one query of the content tables whose rows each name a QuestObjective on the load's pool and puts each table's accepted QuestObjective ids in a persistent term" },
+  { module = "genesis_prime/root/content/cave_entrance", reason = "runs the cave_entrance table's one query on the load's pool and puts the pads in a persistent term" },
   { module = "genesis_prime/root/content/projector_landing", reason = "runs the projector_landing table's one query on the load's pool and puts the projectors' landings in a persistent term" },
   { module = "genesis_prime/root/content/harvest", reason = "runs the three gathering tables' queries on the load's pool and puts the content in a persistent term" },
   { module = "genesis_prime/root/content/public_event", reason = "runs the three public event tables' queries on the load's pool and puts the records in a persistent term" },

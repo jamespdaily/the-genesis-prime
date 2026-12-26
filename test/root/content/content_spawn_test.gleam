@@ -43,8 +43,13 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 137
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth and migration 0103 the plot's exit pad, and nothing else"
+  assert list.length(rows) == 181
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad and migration 0124 the 44 pads of the hidden caves, and nothing else"
+  let #(cave_pads, rows) =
+    list.partition(rows, fn(row) { row.creature_id == 37_865 })
+  assert list.length(cave_pads) == 44
+    && list.all(cave_pads, fn(row) { row.entity_type == 32 })
+    as "two simple collidable pads for each of the 22 caves"
   let #(kel_voreth, others) =
     list.partition(rows, fn(row) { row.world_id == 1336 })
   assert list.length(kel_voreth) == 108 as "108 of them are in world 1336"
