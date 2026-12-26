@@ -169,12 +169,13 @@ pub type PhaseStrike {
     /// Whether the phase acts on each unit the area selects though no row names a foe: a Proxy
     /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`),
     /// or, where the area finds the caster's allies, a property change or a Proc aimed at the
-    /// area changes or is held by each ally. Where the area finds the caster's allies the units are players and each is a
-    /// hit of the go that no row need reach.
+    /// area changes or is held by each ally, or a periodic heal aimed at it ticks on each.
+    /// Where the area finds the caster's allies the units are players and each is a hit of the
+    /// go that no row need reach.
     acts_on_each_unit: Bool,
-    /// The instant heal rows of the phase aimed at the cast's primary target, which a go
-    /// tells the player that is its primary target, and, in an area that finds the caster's
-    /// allies, those aimed at the area, which a go tells each ally the area selected.
+    /// The heal rows of the phase that a go tells: those aimed at the cast's primary target,
+    /// told to the player that is its primary target, and, in an area that finds the caster's
+    /// allies, those aimed at the area, told to each ally the area selected.
     heals: List(GoHeal),
     /// Whether the phase strikes the cast's own target: a damage effect (periodic or
     /// not), a crowd-control state or a property change of struck units aimed at it. A heal
@@ -1712,50 +1713,58 @@ fn phase_of(
   let changes_allies =
     spell.finds_allies
     && list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
-  let heals =
-    list.filter_map(
-      spell_plan.in_phase(
-        spell: spell.spell,
-        phase:,
-        spent:,
-        as_kind: spell_plan.as_heal,
-      ),
-      fn(heal) {
-        case heal, spell_plan.telling_of(heal:) {
-          spell_plan.Heal(
-            effect_id:,
-            vital:,
-            aim:,
-            condition:,
-            formula:,
-            delay_ms:,
-            ..,
-          ),
-            spell_plan.ToldAtGo
-          ->
-            // A row that aims at the area alone is told to the allies the area finds, so only
-            // an area that finds them has it.
-            case spell_plan.reaches_primary_target(aim:) || spell.finds_allies {
-              True ->
-                Ok(GoHeal(
-                  effect_id:,
-                  vital:,
-                  aim:,
-                  condition:,
-                  formula:,
-                  delay_ms:,
-                ))
-              False -> Error(Nil)
-            }
-          spell_plan.Heal(..), spell_plan.ToldAtEachTick
-          | spell_plan.Heal(..), spell_plan.NotTold
-          | spell_plan.TickingHeal(..), spell_plan.ToldAtGo
-          | spell_plan.TickingHeal(..), spell_plan.ToldAtEachTick
-          | spell_plan.TickingHeal(..), spell_plan.NotTold
-          -> Error(Nil)
-        }
-      },
+  let phase_heals =
+    spell_plan.in_phase(
+      spell: spell.spell,
+      phase:,
+      spent:,
+      as_kind: spell_plan.as_heal,
     )
+  // A periodic heal is not told at the go, but the go selects the allies it ticks on.
+  let ticks_allies =
+    spell.finds_allies
+    && list.any(phase_heals, fn(heal) {
+      case heal {
+        spell_plan.TickingHeal(aim:, ..) -> spell_plan.reaches_area(aim:)
+        spell_plan.Heal(..) -> False
+      }
+    })
+  let heals =
+    list.filter_map(phase_heals, fn(heal) {
+      case heal, spell_plan.telling_of(heal:) {
+        spell_plan.Heal(
+          effect_id:,
+          vital:,
+          aim:,
+          condition:,
+          formula:,
+          delay_ms:,
+          ..,
+        ),
+          spell_plan.ToldAtGo
+        ->
+          // A row that aims at the area alone is told to the allies the area finds, so only
+          // an area that finds them has it.
+          case spell_plan.reaches_primary_target(aim:) || spell.finds_allies {
+            True ->
+              Ok(GoHeal(
+                effect_id:,
+                vital:,
+                aim:,
+                condition:,
+                formula:,
+                delay_ms:,
+              ))
+            False -> Error(Nil)
+          }
+        spell_plan.Heal(..), spell_plan.ToldAtEachTick
+        | spell_plan.Heal(..), spell_plan.NotTold
+        | spell_plan.TickingHeal(..), spell_plan.ToldAtGo
+        | spell_plan.TickingHeal(..), spell_plan.ToldAtEachTick
+        | spell_plan.TickingHeal(..), spell_plan.NotTold
+        -> Error(Nil)
+      }
+    })
   let starts_children =
     list.any(proxies, fn(proxy) {
       proxy.period == None && starts_on_each_unit(proxy:)
@@ -1772,6 +1781,7 @@ fn phase_of(
     gates:,
     selects_area: strikes(fn(aim) { spell_plan.reaches_area(aim:) })
       || starts_children
+      || ticks_allies
       || {
       spell.finds_allies
       && list.any(heals, fn(heal) { spell_plan.reaches_area(aim: heal.aim) })
@@ -1786,7 +1796,7 @@ fn phase_of(
         || list.any(nodes, fn(node) { spell_plan.reaches_area(aim: node.aim) })
       }
     },
-    acts_on_each_unit: starts_children || changes_allies,
+    acts_on_each_unit: starts_children || changes_allies || ticks_allies,
     strikes_primary_target: strikes(fn(aim) {
       spell_plan.reaches_primary_target(aim:)
     }),

@@ -500,7 +500,12 @@ fn ticks(
               caster: caster(),
               now: support.at(ms:),
               asked: tick,
-              struck: None,
+              // The unit's connection answers the tick; a round with no answer is a unit
+              // that is gone, whose ticks stop.
+              struck: Some(hit(
+                tick.unit_id,
+                cast_state.HitOtherPlayer(heals: []),
+              )),
             )
           #(state, list.append(so_far.1, more))
         })

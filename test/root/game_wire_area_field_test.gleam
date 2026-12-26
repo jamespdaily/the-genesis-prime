@@ -331,7 +331,9 @@ pub fn a_warriors_field_and_a_medics_shield_reach_an_ally_on_the_wire_test() -> 
 
   press(medic, class_id: 4, base: surge_base)
   let #(_, medic) = read(time, medic)
-  driven_time.advance(time:, ms: 100)
+  // Shield Surge's cast takes 1500 ms (Spell4 30354 castTime); its heal's child goes then.
+  driven_time.advance(time:, ms: 1500)
+  let #(_, medic) = read(time, medic)
   let #(warrior_read, warrior) = read(time, warrior)
   let #(watcher_read, watcher) = read(time, watcher)
   let healed = fn(frames) {

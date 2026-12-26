@@ -7166,8 +7166,9 @@ fn reached_by(
             gates_passed:,
             target_verdict:,
           )
-        // The area's part of a heal reaches the caster by the strike's answer alone, so the
-        // caster's place in the round is left out of the units the aim names.
+        // The area's part of an instant heal reaches the caster by the strike's answer
+        // alone, so the caster's place in the round is left out of the units the aim names. A
+        // periodic one is gated here for the caster as for every unit, and ticks on it.
         spell_plan.HealEffect(heal: row) ->
           reach_units(
             walk: caster_taken(walk:, planned:, row:, caster:, struck:),
@@ -7180,7 +7181,10 @@ fn reached_by(
               <> int.to_string(row.effect_id.value),
             caster:,
             live:,
-            struck: cast_gate.without_the_caster(struck:),
+            struck: case row {
+              spell_plan.Heal(..) -> cast_gate.without_the_caster(struck:)
+              spell_plan.TickingHeal(..) -> struck
+            },
             gates_passed:,
             target_verdict:,
           )

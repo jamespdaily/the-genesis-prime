@@ -1225,7 +1225,7 @@ pub fn telling_of(heal heal: Heal) -> Telling {
         False -> NotTold
       }
     TickingHeal(aim:, ..) ->
-      case reaches_primary_target(aim:) {
+      case reaches_primary_target(aim:) || reaches_area(aim:) {
         True -> ToldAtEachTick
         False -> NotTold
       }
@@ -7418,7 +7418,6 @@ fn heals_allies(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Bool {
   result.is_ok(ally_area_aim(finds_allies: place.finds_allies, effect:))
-  && effect.tick_time == 0
   && case effect.prerequisite_id_target_apply {
     0 -> True
     id ->

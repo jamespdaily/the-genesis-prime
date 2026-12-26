@@ -2721,14 +2721,14 @@ pub fn a_phase_tells_a_player_the_go_heal_rows_aimed_at_the_primary_target_or_th
         True,
       ),
       #(
-        "a periodic heal (tickTime 1000) aimed at the area is not told and selects nothing",
+        "a periodic heal (tickTime 1000) aimed at the area is not told at the go, and selects the area whose allies it ticks on",
         [
           #("targetFlags", Integer(4)),
           #("tickTime", Integer(1000)),
           #("durationTime", Integer(8000)),
         ],
         [],
-        False,
+        True,
       ),
     ],
     fn(row) {
@@ -4407,9 +4407,10 @@ pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_te
       // Defense Grid's aura, tiers 1 to 9.
       [54_475],
       run_of_ids(first: 57_678, count: 8),
-      // Mind Over Body's fields, Phantasmal Armor's tier 9 child, Spell Surge's heal,
-      // Energy Auger's ally field.
-      [54_912, 71_011, 77_864, 57_340, 82_830],
+      // Mind Over Body's fields, Spell Surge's heal, Energy Auger's ally field. Phantasmal
+      // Armor's child 77864 holds the flag too, and its one buff row 203809 is left out (it
+      // asks for a cast the ally holds, Prerequisite 36645), so its area selects nothing.
+      [54_912, 71_011, 57_340, 82_830],
       // The gadgets Recursive Battery, Domain of Clout, Domain of Steelskin and Focus
       // Battery.
       [79_959, 79_979, 83_592, 87_280],
