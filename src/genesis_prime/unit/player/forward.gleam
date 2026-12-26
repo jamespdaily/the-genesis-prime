@@ -29,12 +29,73 @@ pub fn forwarded(
 ) -> #(unit_state.State, List(Out)) {
   #(entered, [
     out.ToCharacter(
-      message: character_message.Forwarded(seq:, intent:, facts: case intent {
-        intent_character.Decor(
-          asked: housing_decor_asked.HousingDecorPropReport(..),
-        ) -> unit_state.own_facts_of(entered:)
-        _ -> unit_state.facts_of(entered:, now:)
-      }),
+      message: character_message.Forwarded(
+        seq:,
+        intent:,
+        facts: case reads_own_facts_alone(intent:) {
+          True -> unit_state.own_facts_of(entered:)
+          False -> unit_state.facts_of(entered:, now:)
+        },
+      ),
     ),
   ])
+}
+
+/// Whether the intent's rule reads no other unit, for one the client sends by itself for each
+/// prop.
+fn reads_own_facts_alone(intent intent: intent_character.Intent) -> Bool {
+  case intent {
+    intent_character.Decor(asked:) ->
+      case asked {
+        housing_decor_asked.HousingDecorPropReport(..) -> True
+        housing_decor_asked.HousingDecorUpdate(..)
+        | housing_decor_asked.HousingDecorItemUse(..)
+        | housing_decor_asked.HousingEditMode(..)
+        | housing_decor_asked.HousingDecorCrateAll(..) -> False
+      }
+    intent_character.Chat(..)
+    | intent_character.ActionSetSaved(..)
+    | intent_character.ActionSetSwitched(..)
+    | intent_character.AmpReset(..)
+    | intent_character.Interaction(..)
+    | intent_character.Quest(..)
+    | intent_character.QuestTurnedIn(..)
+    | intent_character.Inventory(..)
+    | intent_character.SatchelMove(..)
+    | intent_character.Purchase(..)
+    | intent_character.LootTake(..)
+    | intent_character.LootVacuum
+    | intent_character.BuyBack(..)
+    | intent_character.Sale(..)
+    | intent_character.TradeskillLearn(..)
+    | intent_character.GridCraft(..)
+    | intent_character.Info(..)
+    | intent_character.Who(..)
+    | intent_character.Friendship(..)
+    | intent_character.Group(..)
+    | intent_character.Channel(..)
+    | intent_character.GuildRegister(..)
+    | intent_character.GuildOperation(..)
+    | intent_character.GuildInviteResponse(..)
+    | intent_character.Trade(..)
+    | intent_character.Market(..)
+    | intent_character.Instance(..)
+    | intent_character.Mail(..)
+    | intent_character.Report(..)
+    | intent_character.Keys(..)
+    | intent_character.DailyLogin
+    | intent_character.RewardTrackClaim(..)
+    | intent_character.TitleShowRequest(..)
+    | intent_character.GenericUnlock(..)
+    | intent_character.ChallengeChoice(..)
+    | intent_character.ItemSalvage(..)
+    | intent_character.PathUnlock(..)
+    | intent_character.PathChange(..)
+    | intent_character.AccountItemTake(..)
+    | intent_character.RewardRotationAsked(..)
+    | intent_character.Roll(..)
+    | intent_character.FlightPurchase(..)
+    | intent_character.ChairSit(..)
+    | intent_character.Emote(..) -> False
+  }
 }
