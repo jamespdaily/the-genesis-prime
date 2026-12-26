@@ -315,7 +315,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   let placed = placement.rows
   assert list.count(placed, fn(row) { row.creature_id == 74_862 }) == 2
     as "the Dominion Sim-Turret has no stored row, so its 2 are placed; the Exile Sim-Turret's 2 stored rows hold it"
-  let stored_worlds = set.from_list(list.map(rows, fn(row) { row.world_id }))
+  let stored_worlds = spawn_support.creature_worlds(rows:)
   assert list.all(placed, fn(row) { set.contains(stored_worlds, row.world_id) })
     as "no row is placed in a world with no stored spawn"
   // The placed rows the load starts are those the selection starts of them.

@@ -588,8 +588,7 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
   let held =
     list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
     |> set.from_list
-  let stored_worlds =
-    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
+  let stored_worlds = spawn_support.creature_worlds(rows: stored)
   let by_place =
     list.group(asks, fn(ask: Ask) { #(ask.marker_id, ask.creature_id) })
   let wrong =
