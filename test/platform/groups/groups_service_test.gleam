@@ -33,6 +33,7 @@ import gleam/erlang/process
 import gleam/list
 import root/ask_support
 import support/driven_time
+import support/finder_scene_support as finder_scene
 import support/groups_desk_support as desk_support
 import support/groups_rule_support as rule
 import support/groups_service_support.{type Groups} as service
@@ -164,15 +165,7 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
 fn queued_before_the_end_may_queue_after_it() -> Nil {
   let groups = service.started()
   // A Medic of level 30 queues for Kel Voreth with the damage role.
-  let assert Ok(queue) =
-    finder_queue.encode(finder_queue.FinderQueue(
-      match_type: 1,
-      matching_game_map_ids: [11],
-      matching_game_type_id: 0,
-      queue_flags: 0,
-      roles: 4,
-      prime_level: 0,
-    ))
+  let assert Ok(queue) = finder_queue.encode(finder_scene.kel_voreth_queue(4))
   let press = fn(desk) {
     desk_support.send(
       desk:,

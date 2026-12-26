@@ -11,6 +11,8 @@
 
 import genesis_prime/data/message/finder_result
 import genesis_prime/data/message/finder_state
+import genesis_prime/data/message/match_queue_result
+import genesis_prime/data/message/match_type
 import genesis_prime/platform/groups/finder_rule.{
   InCheck, InQueue, Matched, Nowhere,
 }
@@ -53,13 +55,13 @@ fn read(model: Model, frame: Frame) -> Model {
       let assert Ok(state) = finder_state.decode(frame.body)
       let joined = case ends(state.status) {
         True -> 16
-        False -> state.joined_match_type
+        False -> match_type.to_value(state.joined_match_type)
       }
       Model(..model, entry: state.queued_dungeon == 1, joined:)
     }
     0x5e1 -> {
       let assert Ok(result) = finder_result.decode(frame.body)
-      let model = case result.result == 23 {
+      let model = case result.result == match_queue_result.NotWaitingToAccept {
         True -> Model(..model, window: False)
         False -> model
       }
@@ -152,21 +154,17 @@ fn starts() -> List(Scene) {
   [fresh, queued, check, matched, alone]
 }
 
-/// The property runs reach a match, so none of them holds for want of one.
-fn started(at: Int) -> Scene {
+/// The starts, checked: the property runs reach a match, so none of them holds for want of
+/// one.
+fn reached_starts() -> List(Scene) {
   let all = starts()
   let assert [_, _, check, matched, alone] = all
-  assert case scenes.held(check, 1) {
-    InCheck(..) -> True
-    _ -> False
-  }
-    as "the runs start in a ready check"
+  assert scenes.held(check, 1) == InCheck as "the runs start in a ready check"
   assert scenes.held(matched, 1) == Matched(alone: False)
     && scenes.held(matched, 3) == InQueue
     as "the runs start in a match"
   assert scenes.held(alone, 1) == Matched(alone: True)
-  let assert [scene, ..] = list.drop(all, at)
-  scene
+  all
 }
 
 fn runs() -> qcheck.Generator(#(Int, List(#(Int, Int, Int)))) {
@@ -180,14 +178,17 @@ fn runs() -> qcheck.Generator(#(Int, List(#(Int, Int, Int)))) {
   )
 }
 
-/// Runs the events, checking each step with `check`, given the scene before and after.
+/// Runs the events from one of the starts, checking each step with `check`, given the scene
+/// before and after.
 fn over(
+  from: List(Scene),
   run: #(Int, List(#(Int, Int, Int))),
   check: fn(Scene, Scene) -> Nil,
 ) -> Nil {
   let #(at, events) = run
+  let assert [start, ..] = list.drop(from, at)
   let _last =
-    list.fold(events, started(at), fn(scene, event) {
+    list.fold(events, start, fn(scene, event) {
       let after = happens(scene, event)
       // A new service sends nothing of the old one's matches.
       let after = case event {
@@ -206,16 +207,16 @@ fn forgotten_notices(scene: Scene) -> Scene {
 
 pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
   use <- owned_test.run(60_000)
-  let _checked = started(0)
+  let from = reached_starts()
   qcheck.given(runs(), fn(run) {
-    over(run, fn(_, scene) {
+    over(from, run, fn(_, scene) {
       list.each(online(scene), fn(number) {
         let held = scenes.held(scene, number)
         let client = model(scene, number)
         assert #(number, may_queue(client)) == #(number, held == Nowhere)
         case held {
           Nowhere -> Nil
-          InQueue | InCheck(..) -> {
+          InQueue | InCheck -> {
             assert client.entry as "a queued player has an entry"
           }
           Matched(..) -> {
@@ -280,9 +281,9 @@ fn changes_nothing(
 
 pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
   use <- owned_test.run(60_000)
-  let _checked = started(0)
+  let from = reached_starts()
   qcheck.given(runs(), fn(run) {
-    over(run, fn(_, scene) {
+    over(from, run, fn(_, scene) {
       list.each(online(scene), fn(number) {
         assert one_place(scenes.notices(scene, number))
         case scenes.held(scene, number) {
@@ -293,7 +294,7 @@ pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
           _ -> Nil
         }
         case scenes.held(scene, number), scenes.seat(scene, number).connection {
-          InCheck(..), _ | _, None -> Nil
+          InCheck, _ | _, None -> Nil
           _, Some(connection) -> {
             let accept =
               groups_rule.Finds(
@@ -328,9 +329,9 @@ fn matched(scene: Scene, number: Int) -> Bool {
 
 pub fn no_state_frame_ends_a_match_that_goes_on_test() -> Nil {
   use <- owned_test.run(60_000)
-  let _checked = started(0)
+  let from = reached_starts()
   qcheck.given(runs(), fn(run) {
-    over(run, fn(before, after) {
+    over(from, run, fn(before, after) {
       list.each(online(after), fn(number) {
         case matched(before, number) && matched(after, number) {
           False -> Nil

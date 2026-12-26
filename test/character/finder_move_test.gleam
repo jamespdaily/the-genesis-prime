@@ -32,7 +32,6 @@ import gleam/option.{Some}
 import support/character_rule_driver_support as driver
 import support/dungeon_scene_support.{type Scene, Scene}
 import support/finder_scene_support as scenes
-import support/quest_plan_support
 import tools/owned_test
 
 const open_world = MapId(world_id: 22, instance: 0)
@@ -120,15 +119,11 @@ fn moved(scene: Scene, outs: List(Out)) -> List(Place) {
   dungeon_scene_support.ended(scene).1
 }
 
-fn start_place() -> Place {
-  quest_plan_support.place_of(location_id: 40_297)
-}
-
 /// The copy the join after the leave takes the player into.
-fn joins_copy(scene: Scene) -> List(MapId) {
+fn joins_copy(scene: Scene) -> MapId {
   let #(scene, _) = dungeon_scene_support.ended(scene)
   let assert Some(map) = scene.state.group.stands as "the copy is named"
-  [map]
+  map
 }
 
 fn frames(outs: List(Out), id: Int) -> Int {
@@ -153,8 +148,8 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
     let #(scene, outs) = started(scene, dead: False)
     assert #(why, dungeon_scene_support.leaves(outs)) == #(why, 1)
     assert #(why, dungeon_scene_support.ended(scene).1)
-      == #(why, [start_place()])
-    assert #(why, joins_copy(scene)) == #(why, [copy])
+      == #(why, [dungeon_scene_support.start_place()])
+    assert #(why, joins_copy(scene)) == #(why, copy)
   }
   to("alone", outside, dungeon_scene_support.own_copy(fresh))
   to(
@@ -193,7 +188,7 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
   assert dungeon_scene_support.leaves(outs) == 1
     && frames(outs, pending_removal_cancel.message_id) == 1
     as "the countdown ends and the player is moved"
-  assert joins_copy(old) == [dungeon_scene_support.group_copy(9)]
+  assert joins_copy(old) == dungeon_scene_support.group_copy(9)
 
   let #(_, outs) =
     started(dungeon_scene_support.in_group(outside, 9, fresh.me), dead: True)
@@ -204,7 +199,6 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
 pub fn a_move_lost_between_two_maps_is_made_at_the_next_arrival_test() -> Nil {
   use <- owned_test.run(60_000)
   let fresh = dungeon_scene_support.new_scene()
-  let return_place = quest_plan_support.place_of(location_id: 24_997)
   list.each([False, True], fn(dead) {
     let scene =
       dungeon_scene_support.arrives(fresh, MapId(world_id: 870, instance: 0))
@@ -212,7 +206,10 @@ pub fn a_move_lost_between_two_maps_is_made_at_the_next_arrival_test() -> Nil {
     // The match starts while the player leaves one map for another.
     let #(leaving, _) =
       dungeon_scene_support.steps(scene, [
-        dungeon_scene_support.map_change(scene, return_place),
+        dungeon_scene_support.map_change(
+          scene,
+          dungeon_scene_support.return_place(),
+        ),
       ])
     let #(leaving, _) =
       dungeon_scene_support.steps(leaving, [
@@ -307,8 +304,8 @@ pub fn teleport_to_instance_takes_a_living_member_in_test() -> Nil {
       presses(scenes.teleport(), dead: False),
     ])
   let #(scene, outs) = answered(scene, outs, dead: False)
-  assert moved(scene, outs) == [start_place()]
-  assert joins_copy(scene) == [dungeon_scene_support.own_copy(fresh)]
+  assert moved(scene, outs) == [dungeon_scene_support.start_place()]
+  assert joins_copy(scene) == dungeon_scene_support.own_copy(fresh)
 
   let refused = fn(why, scene, dead) {
     let #(_, outs) =
@@ -337,10 +334,6 @@ pub fn teleport_to_instance_takes_a_living_member_in_test() -> Nil {
   assert driver.settled_frames(outs)
     == [scenes.result_frame(result: 21, status: 0)]
     as "no match"
-}
-
-fn moves_out(scene: Scene, outs: List(Out)) -> Bool {
-  list.contains(outs, ToUnit(unit_message.MovedOut(from: scene.state.address)))
 }
 
 fn tells_leave(outs: List(Out)) -> Bool {
@@ -381,7 +374,11 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
   list.each([False, True], fn(dead) {
     let #(scene, outs) =
       dungeon_scene_support.steps(inside, [presses(scenes.leave_match(), dead:)])
-    assert #(dead, tells_leave(outs), moves_out(scene, outs))
+    assert #(
+        dead,
+        tells_leave(outs),
+        dungeon_scene_support.orders_move_out(scene, outs),
+      )
       == #(dead, True, True)
     let #(_, outs) = ended_party(scene)
     assert #(dead, frames(outs, pending_removal_start.message_id)) == #(dead, 0)
@@ -393,10 +390,12 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
     dungeon_scene_support.steps(outside, [
       presses(scenes.leave_match(), dead: False),
     ])
-  assert tells_leave(outs) && !moves_out(scene, outs) as "outside: not moved"
+  assert tells_leave(outs)
+    && !dungeon_scene_support.orders_move_out(scene, outs)
+    as "outside: not moved"
 
   let #(scene, outs) = ended_party(inside)
   assert frames(outs, pending_removal_start.message_id) == 1
-    && !moves_out(scene, outs)
+    && !dungeon_scene_support.orders_move_out(scene, outs)
     as "by the party's own menu: the 30 seconds"
 }

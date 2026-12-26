@@ -55,7 +55,6 @@ import support/dungeon_scene_support.{type Scene}
 import support/groups_rule_support as groups
 import support/place_support
 import support/portal_support
-import support/quest_plan_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -101,22 +100,6 @@ fn timer(number: Int) -> character_message.Message {
   character_message.Timer(timer: character_message.RemovalTimer(number:))
 }
 
-fn moved_out(scene: Scene) -> Out {
-  ToUnit(unit_message.MovedOut(from: scene.state.address))
-}
-
-fn orders_move_out(scene: Scene, outs: List(Out)) -> Bool {
-  list.contains(outs, moved_out(scene))
-}
-
-fn return_place() -> Place {
-  quest_plan_support.place_of(location_id: 24_997)
-}
-
-fn start_place() -> Place {
-  quest_plan_support.place_of(location_id: 40_297)
-}
-
 pub fn the_countdowns_end_or_the_leave_button_moves_the_player_outside_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(scene, _) = counted_out()
@@ -125,17 +108,19 @@ pub fn the_countdowns_end_or_the_leave_button_moves_the_player_outside_test() ->
       dungeon_scene_support.steps(scene, [
         says(leave_button(), dungeon_scene_support.facts(dead:)),
       ])
-    assert orders_move_out(scene, outs) as "the window's leave button"
+    assert dungeon_scene_support.orders_move_out(scene, outs)
+      as "the window's leave button"
   })
   let #(_, outs) = dungeon_scene_support.steps(scene, [timer(1)])
-  assert orders_move_out(scene, outs) as "the countdown's end"
+  assert dungeon_scene_support.orders_move_out(scene, outs)
+    as "the countdown's end"
   // The unit moves its player to the return place, alive with the health it has, and dead the
   // way Exit Instance does, alive again at full health.
   let assert #([#(place, Some(_))], player_life.Alive) =
     unit_moved_out(dead: False)
-  assert place == return_place()
+  assert place == dungeon_scene_support.return_place()
   assert unit_moved_out(dead: True)
-    == #([#(return_place(), None)], player_life.Alive)
+    == #([#(dungeon_scene_support.return_place(), None)], player_life.Alive)
 
   // With no countdown the button moves nobody.
   let calm =
@@ -148,7 +133,7 @@ pub fn the_countdowns_end_or_the_leave_button_moves_the_player_outside_test() ->
     dungeon_scene_support.steps(calm, [
       says(leave_button(), dungeon_scene_support.facts(dead: False)),
     ])
-  assert !orders_move_out(calm, outs)
+  assert !dungeon_scene_support.orders_move_out(calm, outs)
   assert driver.logs(outs) != [] as "refused and logged"
 }
 
@@ -159,29 +144,40 @@ pub fn the_first_move_out_wins_test() -> Nil {
   // Exit Instance, then the countdown's end.
   let #(leaving, outs) =
     dungeon_scene_support.steps(scene, [
-      dungeon_scene_support.map_change(scene, return_place()),
+      dungeon_scene_support.map_change(
+        scene,
+        dungeon_scene_support.return_place(),
+      ),
     ])
   assert dungeon_scene_support.leaves(outs) == 1
   let #(late, outs) = dungeon_scene_support.steps(leaving, [timer(1)])
-  assert !orders_move_out(leaving, outs)
+  assert !dungeon_scene_support.orders_move_out(leaving, outs)
     && dungeon_scene_support.leaves(outs) == 0
-  assert dungeon_scene_support.ended(late).1 == [return_place()]
+  assert dungeon_scene_support.ended(late).1
+    == [dungeon_scene_support.return_place()]
 
   // The countdown's end, then Exit Instance: the unit's two moves, the first one taken.
   let #(timed, outs) = dungeon_scene_support.steps(scene, [timer(1)])
-  assert orders_move_out(scene, outs)
+  assert dungeon_scene_support.orders_move_out(scene, outs)
   let #(leaving, outs) =
     dungeon_scene_support.steps(timed, [
-      dungeon_scene_support.map_change(timed, return_place()),
+      dungeon_scene_support.map_change(
+        timed,
+        dungeon_scene_support.return_place(),
+      ),
     ])
   assert dungeon_scene_support.leaves(outs) == 1
   let #(second, outs) =
     dungeon_scene_support.steps(leaving, [
-      dungeon_scene_support.map_change(leaving, start_place()),
+      dungeon_scene_support.map_change(
+        leaving,
+        dungeon_scene_support.start_place(),
+      ),
     ])
   assert dungeon_scene_support.leaves(outs) == 0
     as "a player leaving its map starts no second move"
-  assert dungeon_scene_support.ended(second).1 == [return_place()]
+  assert dungeon_scene_support.ended(second).1
+    == [dungeon_scene_support.return_place()]
 
   // Sync to Group, then the countdown's end.
   let synced = dungeon_scene_support.in_group(scene, 3, other())
@@ -191,9 +187,10 @@ pub fn the_first_move_out_wins_test() -> Nil {
     ])
   assert dungeon_scene_support.leaves(outs) == 1
   let #(late, outs) = dungeon_scene_support.steps(leaving, [timer(1)])
-  assert !orders_move_out(leaving, outs)
+  assert !dungeon_scene_support.orders_move_out(leaving, outs)
     && dungeon_scene_support.leaves(outs) == 0
-  assert dungeon_scene_support.ended(late).1 == [start_place()]
+  assert dungeon_scene_support.ended(late).1
+    == [dungeon_scene_support.start_place()]
 }
 
 fn closes(frame: Frame) -> Bool {
@@ -226,7 +223,10 @@ pub fn leaving_the_copy_closes_the_countdown_before_the_move_test() -> Nil {
   let #(scene, _) = counted_out()
   let #(_, outs) =
     dungeon_scene_support.steps(scene, [
-      dungeon_scene_support.map_change(scene, return_place()),
+      dungeon_scene_support.map_change(
+        scene,
+        dungeon_scene_support.return_place(),
+      ),
     ])
   let #(window, world) = order(outs)
   assert window >= 0 && window < world as "the window closes first"
@@ -239,7 +239,10 @@ pub fn leaving_the_copy_closes_the_countdown_before_the_move_test() -> Nil {
   // A move that stays in the dungeon, the Holocrypt's, keeps the countdown.
   let #(_, outs) =
     dungeon_scene_support.steps(scene, [
-      dungeon_scene_support.map_change(scene, start_place()),
+      dungeon_scene_support.map_change(
+        scene,
+        dungeon_scene_support.start_place(),
+      ),
     ])
   assert order(outs).0 == -1
 }
@@ -345,7 +348,13 @@ pub fn an_old_answer_opens_no_dialog_test() -> Nil {
       #("walked off", off),
       #("walked off and back", back),
       #("died", unit_state.State(..inside, life: player_life_support.dead())),
-      #("leaving", unit_state.State(..inside, departing: Some(start_place()))),
+      #(
+        "leaving",
+        unit_state.State(
+          ..inside,
+          departing: Some(dungeon_scene_support.start_place()),
+        ),
+      ),
     ],
     fn(row) {
       let #(why, unit) = row
@@ -504,11 +513,12 @@ pub fn sync_to_group_moves_the_player_to_the_groups_copy_test() -> Nil {
   assert copy_asks(outs) == []
     as "a copy that is not running is started by the join, asked nothing first"
   let #(left, places) = dungeon_scene_support.ended(leaving)
-  assert places == [start_place()] as "the start of the dungeon"
+  assert places == [dungeon_scene_support.start_place()]
+    as "the start of the dungeon"
   assert world_entry_support.rejoin_maps(
       character: left.state,
       entered: left.player.unit,
-      landing: start_place(),
+      landing: dungeon_scene_support.start_place(),
     )
     == [dungeon_scene_support.group_copy(3)]
     as "of the group's copy"

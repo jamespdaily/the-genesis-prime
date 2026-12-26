@@ -48,7 +48,7 @@ pub type Notice {
 pub type Held {
   Nowhere
   InQueue
-  InCheck(number: Int)
+  InCheck
   Matched(alone: Bool)
 }
 
@@ -62,8 +62,9 @@ pub type Effect(id, card) {
   Tell(to: id, notice: Notice)
   StartTimer(number: Int, after_ms: Int)
   CancelTimer(number: Int)
-  /// The players of a match that starts, whom the groups service puts in one party.
-  Form(cards: List(card))
+  /// The players of a match of two or more that starts, whom the groups service puts in one
+  /// party.
+  Form(leader: card, others: List(card))
   Ignored(why: String)
 }
 
@@ -104,11 +105,11 @@ type Done(id, card) =
 pub const short_wait_ms = 45_000
 
 /// The role bits of the client's `MatchMakingLib.Roles`.
-const tank = 1
+pub const tank = 1
 
-const healer = 2
+pub const healer = 2
 
-const damage = 4
+pub const damage = 4
 
 pub fn new(settings: Settings) -> State(id, card) {
   State(
@@ -135,7 +136,7 @@ pub fn held(state state: State(id, card), player player: id) -> Held {
   let queued = list.any(state.queue, fn(entry) { entry.player == player })
   use <- bool.guard(queued, InQueue)
   case check_of(state, player), dict.get(state.matched, player) {
-    Ok(check), _ -> InCheck(number: check.number)
+    Ok(_), _ -> InCheck
     Error(Nil), Ok(match) -> Matched(alone: match.alone)
     Error(Nil), Error(Nil) -> Nowhere
   }
@@ -152,20 +153,27 @@ pub fn ask(
   case ask, held(state:, player:) {
     Queue(matching_game_map_id:, roles:), Nowhere if !grouped ->
       queued(state:, player:, card:, map: matching_game_map_id, roles:)
-    Queue(..), _ -> #(state, [Tell(player, Refused)])
-    LeaveQueue, InQueue -> {
-      let #(state, effects) = unqueued(state, player)
-      #(state, list.append(effects, [Tell(player, LeftQueue)]))
-    }
-    LeaveQueue, InCheck(..) ->
-      dropped(state:, player:, why: Withdrew, told: True)
-    Answer(accept: True), InCheck(..) -> accepted(state, player)
-    Answer(accept: False), InCheck(..) ->
+    Queue(..), Nowhere
+    | Queue(..), InQueue
+    | Queue(..), InCheck
+    | Queue(..), Matched(..)
+    -> #(state, [Tell(player, Refused)])
+    LeaveQueue, InQueue -> left_queue(state, player)
+    LeaveQueue, InCheck -> dropped(state:, player:, why: Withdrew, told: True)
+    Answer(accept: True), InCheck -> accepted(state, player)
+    Answer(accept: False), InCheck ->
       dropped(state:, player:, why: Declined, told: True)
     LeaveMatch, Matched(..) -> unmatched(state, player)
-    LeaveQueue, _ -> #(state, [Ignored("a leave of a queue it is not in")])
-    Answer(..), _ -> #(state, [Ignored("an answer with no ready check")])
-    LeaveMatch, _ -> #(state, [Ignored("a leave of a match it is not in")])
+    LeaveQueue, Nowhere | LeaveQueue, Matched(..) -> #(state, [
+      Ignored("a leave of a queue it is not in"),
+    ])
+    Answer(..), Nowhere | Answer(..), InQueue | Answer(..), Matched(..) -> #(
+      state,
+      [Ignored("an answer with no ready check")],
+    )
+    LeaveMatch, Nowhere | LeaveMatch, InQueue | LeaveMatch, InCheck -> #(state, [
+      Ignored("a leave of a match it is not in"),
+    ])
   }
 }
 
@@ -215,11 +223,8 @@ pub fn joined(
   list.fold(players, #(state, []), fn(done, player) {
     use state <- then(done)
     case held(state:, player:) {
-      InQueue -> {
-        let #(state, effects) = unqueued(state, player)
-        #(state, list.append(effects, [Tell(player, LeftQueue)]))
-      }
-      InCheck(..) -> dropped(state:, player:, why: Withdrew, told: True)
+      InQueue -> left_queue(state, player)
+      InCheck -> dropped(state:, player:, why: Withdrew, told: True)
       Matched(alone: True) -> unmatched(state, player)
       Matched(alone: False) | Nowhere -> #(state, [])
     }
@@ -233,7 +238,7 @@ pub fn parted(
 ) -> Done(id, card) {
   case held(state:, player:) {
     Matched(alone: False) -> unmatched(state, player)
-    Matched(alone: True) | Nowhere | InQueue | InCheck(..) -> #(state, [])
+    Matched(alone: True) | Nowhere | InQueue | InCheck -> #(state, [])
   }
 }
 
@@ -246,7 +251,7 @@ pub fn gone(
 ) -> Done(id, card) {
   case held(state:, player:) {
     InQueue -> unqueued(state, player)
-    InCheck(..) -> dropped(state:, player:, why: Withdrew, told: False)
+    InCheck -> dropped(state:, player:, why: Withdrew, told: False)
     Matched(alone: True) if !replaced -> #(
       State(..state, matched: dict.delete(state.matched, player)),
       [],
@@ -308,6 +313,12 @@ fn unqueued(state: State(id, card), player: id) -> Done(id, card) {
   let #(out, queue) =
     list.partition(state.queue, fn(entry) { entry.player == player })
   #(State(..state, queue:), stopped_waits(out))
+}
+
+/// The player out of the queue, told that it left.
+fn left_queue(state: State(id, card), player: id) -> Done(id, card) {
+  let #(state, effects) = unqueued(state, player)
+  #(state, list.append(effects, [Tell(player, LeftQueue)]))
 }
 
 fn stopped_waits(entries: List(Entry(id, card))) -> List(Effect(id, card)) {
@@ -421,9 +432,9 @@ fn started(
     })
   let checks =
     list.filter(state.checks, fn(other) { other.number != check.number })
-  let party = case alone {
-    True -> []
-    False -> [Form(list.map(check.members, fn(entry) { entry.card }))]
+  let party = case list.map(check.members, fn(entry) { entry.card }) {
+    [leader, second, ..rest] -> [Form(leader:, others: [second, ..rest])]
+    [_] | [] -> []
   }
   let starts =
     list.map(check.members, fn(entry) {
@@ -483,8 +494,10 @@ fn team(
   // this finds a full team whenever the queue holds one, of the players who queued first.
   let full =
     list.fold(entries, [], fn(kept, entry) {
-      case seated(list.append(kept, [entry]), slots) {
-        True -> list.append(kept, [entry])
+      use <- bool.guard(list.length(kept) == size, kept)
+      let more = list.append(kept, [entry])
+      case seated(more, slots) {
+        True -> more
         False -> kept
       }
     })

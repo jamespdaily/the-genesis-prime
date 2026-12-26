@@ -10,6 +10,7 @@
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule
 import gleam/list
+import support/dungeon_scene_support
 import support/finder_scene_support as scenes
 import support/groups_rule_support as groups
 import tools/owned_test
@@ -67,7 +68,7 @@ pub fn a_login_into_a_running_match_is_shown_it_test() -> Nil {
     |> scenes.after(wait_ms)
     |> scenes.accept(1)
     |> scenes.accept(2)
-  let copy = scenes.group_copy(scenes.group_id(matched, 1))
+  let copy = dungeon_scene_support.group_copy(scenes.group_id(matched, 1))
   let matched = scenes.arrive(matched, 2, copy) |> scenes.cleared
   let inside = list.append(scenes.joined_frames(), [scenes.entered_frame()])
   let shown = fn(why, scene, number, frames) {

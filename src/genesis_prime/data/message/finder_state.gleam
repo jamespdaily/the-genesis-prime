@@ -7,6 +7,7 @@
 //// fact file's `opcode.0x5e3` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/match_type.{type MatchType}
 import gleam/result
 
 /// The message's number.
@@ -18,8 +19,8 @@ pub const message_id = 0x05E3
 pub type FinderState {
   FinderState(
     status: Int,
-    joined_match_type: Int,
-    ready_match_type: Int,
+    joined_match_type: MatchType,
+    ready_match_type: MatchType,
     queued_battleground: Int,
     queued_dungeon: Int,
     queued_adventure: Int,
@@ -46,10 +47,14 @@ pub fn encode(message: FinderState) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned("status", message.status, 4)
   |> bit_stream.write_unsigned(
     "joined_match_type",
-    message.joined_match_type,
+    match_type.to_value(message.joined_match_type),
     5,
   )
-  |> bit_stream.write_unsigned("ready_match_type", message.ready_match_type, 5)
+  |> bit_stream.write_unsigned(
+    "ready_match_type",
+    match_type.to_value(message.ready_match_type),
+    5,
+  )
   |> bit_stream.write_unsigned(
     "queued_battleground",
     message.queued_battleground,
@@ -117,10 +122,12 @@ pub fn decode(body: BitArray) -> Result(FinderState, DecodeError) {
     reader,
     5,
   ))
+  let joined_match_type = match_type.from_value(joined_match_type)
   use #(ready_match_type, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     5,
   ))
+  let ready_match_type = match_type.from_value(ready_match_type)
   use #(queued_battleground, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     1,

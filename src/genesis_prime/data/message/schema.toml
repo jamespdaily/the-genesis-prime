@@ -7492,7 +7492,7 @@ reads = ["life"]
 evidence = "opcode.0x5ef"
 summary = "the group finder's queue of a player alone: one match type and every map ticked in it"
 fields = [
-  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
   { name = "matching_game_map_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
   { name = "matching_game_type_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
   { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
@@ -7510,7 +7510,7 @@ reads = ["life"]
 evidence = "opcode.0x5f3"
 summary = "the group finder's queue of a group, which its leader sends"
 fields = [
-  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
   { name = "matching_game_map_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
   { name = "matching_game_type_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
   { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
@@ -7539,7 +7539,7 @@ reads = ["life"]
 evidence = "opcode.0x5b5"
 summary = "the player leaves the queue of one match type"
 fields = [
-  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5b5", named_by = "opcode.0x5b5" },
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5b5", named_by = "opcode.0x5b5", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
 ]
 
 [[message]]
@@ -7584,11 +7584,11 @@ direction = "server_to_client"
 evidence = "opcode.0x5df"
 summary = "the player is in a queue of the group finder"
 fields = [
-  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5df", named_by = "opcode.0x5df", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
   { name = "matching_game_map_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
   { name = "matching_game_type_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
   { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
-  { name = "queued_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "queued_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5df", named_by = "opcode.0x5df", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
   { name = "as_group", kind = "unsigned", bits = 1, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
   { name = "time_in_queue_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
   { name = "average_wait_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
@@ -7602,7 +7602,7 @@ direction = "server_to_client"
 evidence = "opcode.0x5e1"
 summary = "a result of the group finder, whose text the client prints, with the player's status"
 fields = [
-  { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1" },
+  { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1", values_type = "MatchQueueResult", values = [ { value = 1, name = "in_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 2, name = "level", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 4, name = "type_mismatch", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 6, name = "role", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 9, name = "invalid_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 11, name = "left", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 12, name = "declined", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 14, name = "unable_to_queue", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 15, name = "removed_by_server", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 21, name = "not_queued", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 23, name = "not_waiting_to_accept", evidence = "MatchMakingLib.MatchQueueResult" } ] },
   { name = "status", kind = "unsigned", bits = 4, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1" },
 ]
 
@@ -7614,8 +7614,8 @@ evidence = "opcode.0x5e3"
 summary = "the player's state in the group finder: its status, its match and the match types it is queued for"
 fields = [
   { name = "status", kind = "unsigned", bits = 4, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3" },
-  { name = "joined_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3" },
-  { name = "ready_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3" },
+  { name = "joined_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "ready_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
   { name = "queued_battleground", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
   { name = "queued_dungeon", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
   { name = "queued_adventure", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
@@ -7641,7 +7641,7 @@ direction = "server_to_client"
 evidence = "opcode.0x5ca"
 summary = "a match is ready: the client opens the ready window for the time of GameFormula 618"
 fields = [
-  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5ca", named_by = "opcode.0x5ca" },
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5ca", named_by = "opcode.0x5ca", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
   { name = "allies_waiting", kind = "unsigned", bits = 32, evidence = "opcode.0x5ca", named_by = "opcode.0x5ca" },
   { name = "enemies_waiting", kind = "unsigned", bits = 32, evidence = "opcode.0x5ca", named_by = "opcode.0x5ca" },
 ]
@@ -7699,5 +7699,5 @@ direction = "server_to_client"
 evidence = "opcode.0x5dc"
 summary = "the player left its match"
 fields = [
-  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5dc", named_by = "opcode.0x5dc" },
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5dc", named_by = "opcode.0x5dc", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
 ]

@@ -23,6 +23,7 @@ import genesis_prime/data/message/pending_removal_start
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import support/driven_time
+import support/finder_scene_support as scenes
 import support/game_wire_support.{read_settled}
 import support/login_support
 import tools/owned_test
@@ -31,14 +32,7 @@ fn queues(game: Game) -> Nil {
   game_client.send_encoded(
     game:,
     message_id: finder_queue.message_id,
-    encoded: finder_queue.encode(finder_queue.FinderQueue(
-      match_type: 1,
-      matching_game_map_ids: [11],
-      matching_game_type_id: 0,
-      queue_flags: 0,
-      roles: 4,
-      prime_level: 0,
-    )),
+    encoded: finder_queue.encode(scenes.kel_voreth_queue(4)),
   )
 }
 

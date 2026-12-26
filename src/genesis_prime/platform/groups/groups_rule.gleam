@@ -60,8 +60,8 @@ import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type QuietServiceInput,
   type QuietServiceStep, type TimerId, type WatchId, CancelServiceTimer,
-  Connection, Effects, Log, LogError, LogInfo, LogLine, LogWarning, OwnEffect,
-  Rule, StartServiceTimer, Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
+  Connection, Effects, Log, LogInfo, LogLine, LogWarning, OwnEffect, Rule,
+  StartServiceTimer, Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
 }
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -1079,7 +1079,7 @@ fn timer_fired(state state: State, timer timer: TimerId) -> Done {
     False -> {
       let finder = finder_rule.numbering(state.finder, state.next_number)
       case finder_rule.timer(state: finder, number:) {
-        Ok(done) -> finding(state, fn(_) { done })
+        Ok(done) -> finder_decided(state, done)
         Error(Nil) ->
           end_invite(state, InviteId(number))
           |> then(end_request(_, Token(number)))
@@ -1543,13 +1543,7 @@ fn found(
     && finder_rule.held(state: state.finder, player: identity)
     == finder_rule.Matched(alone: False)
   case leaves_the_party, group_of(state:, identity:) {
-    True, Ok(roster) ->
-      remove_member(
-        state:,
-        roster:,
-        identity:,
-        reason: group_remove_reason.Left,
-      )
+    True, Ok(roster) -> leave(state:, from: identity, group: roster.group)
     _, _ ->
       finding(state, finder_rule.ask(
         state: _,
@@ -1561,8 +1555,7 @@ fn found(
   }
 }
 
-/// Runs the finder on its state, its timers numbered from the service's count, and carries out
-/// what it decided.
+/// Runs the finder on its state, its timers numbered from the service's count.
 fn finding(
   state: State,
   decide: fn(finder_rule.State(Identity, Card)) ->
@@ -1571,17 +1564,23 @@ fn finding(
       List(finder_rule.Effect(Identity, Card)),
     ),
 ) -> Done {
-  let #(finder, effects) =
-    decide(finder_rule.numbering(state.finder, state.next_number))
-  let state =
-    State(..state, finder:, next_number: finder_rule.next_number(finder))
-  carried_finds(state, effects)
+  finder_decided(
+    state,
+    decide(finder_rule.numbering(state.finder, state.next_number)),
+  )
 }
 
-fn carried_finds(
+/// Keeps the finder's new state and carries out what it decided.
+fn finder_decided(
   state: State,
-  effects: List(finder_rule.Effect(Identity, Card)),
+  decided: #(
+    finder_rule.State(Identity, Card),
+    List(finder_rule.Effect(Identity, Card)),
+  ),
 ) -> Done {
+  let #(finder, effects) = decided
+  let state =
+    State(..state, finder:, next_number: finder_rule.next_number(finder))
   list.fold(effects, #(state, []), fn(done, effect) {
     use state <- then(done)
     case effect {
@@ -1593,11 +1592,8 @@ fn carried_finds(
         start_timer(number:, after_ms:),
       ])
       finder_rule.CancelTimer(number:) -> #(state, [cancel_timer(number)])
-      finder_rule.Form(cards: [leader, ..others]) ->
+      finder_rule.Form(leader:, others:) ->
         create_group(state:, leader:, others:)
-      finder_rule.Form(cards: []) -> #(state, [
-        log(LogError, "the group finder formed a party of no one"),
-      ])
       finder_rule.Ignored(why:) -> #(state, [
         log(LogInfo, "the groups service ignored " <> why),
       ])

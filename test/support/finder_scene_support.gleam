@@ -12,18 +12,16 @@
 
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
 import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
-import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
-import genesis_prime/data/message/finder_queue.{FinderQueue}
+import genesis_prime/data/message/finder_queue.{type FinderQueue, FinderQueue}
 import genesis_prime/data/message/finder_queue_as_group.{FinderQueueAsGroup}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
 import genesis_prime/data/message/finder_ready_answer.{FinderReadyAnswer}
@@ -31,10 +29,12 @@ import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
 import genesis_prime/data/message/finder_result.{FinderResult}
 import genesis_prime/data/message/finder_state.{FinderState}
 import genesis_prime/data/message/finder_teleport.{FinderTeleport}
+import genesis_prime/data/message/match_queue_result
+import genesis_prime/data/message/match_type
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{type Addressed}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type WatchId, CancelServiceTimer, ConnectionId, OwnEffect, StartServiceTimer,
   TimerId,
@@ -45,7 +45,9 @@ import gleam/list
 import gleam/option.{type Option, Some}
 import support/connection_rule_support as support
 import support/fixture_tables
+import support/group_feature_support
 import support/groups_rule_support as groups
+import support/message_support
 
 /// The Ruins of Kel Voreth's MatchingGameMap row and World.
 pub const kel_voreth_map = 11
@@ -245,20 +247,25 @@ pub fn queue_as(scene: Scene, number: Int, roles: Int) -> Scene {
   press(scene, number, queue_asked(roles))
 }
 
-pub fn queue_asked(roles: Int) -> FinderAsked {
-  finder_asked.FinderQueue(message: FinderQueue(
-    match_type: 1,
+/// The queue for Kel Voreth with the roles `roles`, as the client sends it.
+pub fn kel_voreth_queue(roles: Int) -> FinderQueue {
+  FinderQueue(
+    match_type: match_type.Dungeon,
     matching_game_map_ids: [kel_voreth_map],
     matching_game_type_id: 0,
     queue_flags: 0,
     roles:,
     prime_level: 0,
-  ))
+  )
+}
+
+pub fn queue_asked(roles: Int) -> FinderAsked {
+  finder_asked.FinderQueue(message: kel_voreth_queue(roles))
 }
 
 pub fn queue_as_group_asked() -> FinderAsked {
   finder_asked.FinderQueueAsGroup(message: FinderQueueAsGroup(
-    match_type: 1,
+    match_type: match_type.Dungeon,
     matching_game_map_ids: [kel_voreth_map],
     matching_game_type_id: 0,
     queue_flags: 0,
@@ -269,10 +276,6 @@ pub fn queue_as_group_asked() -> FinderAsked {
 
 pub fn leave_queues() -> FinderAsked {
   finder_asked.FinderLeaveAllQueues(message: FinderLeaveAllQueues)
-}
-
-pub fn leave_queue() -> FinderAsked {
-  finder_asked.FinderLeaveQueue(message: FinderLeaveQueue(match_type: 1))
 }
 
 pub fn answer(accepted: Int) -> FinderAsked {
@@ -385,10 +388,8 @@ pub fn lose_service(scene: Scene) -> Scene {
   |> list.fold(scene, fn(scene, number) {
     let seat = seat(scene, number)
     case seat.connection, seat.group.service {
-      Some(_), group.Up(watch:, ..) -> {
-        let assert Ok(#(state, effects)) =
-          group.watch_ended(group: seat.group, watch:, end: step.Crashed)
-          as "the watch is the group feature's"
+      Some(_), group.Up(..) -> {
+        let #(state, effects) = group_feature_support.crashed(seat.group)
         put(scene, number, Seat(..seat, group: state, watch: option.None))
         |> carried(number, effects)
       }
@@ -531,19 +532,13 @@ pub fn moves(scene: Scene, number: Int) -> List(group.Effect) {
   list.reverse(seat(scene, number).moves)
 }
 
-fn framed(
-  message_id: Int,
-  message: a,
-  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
-) -> Frame {
-  Frame(message_id:, body: bit_stream.must(message, encode))
-}
-
 pub fn result_frame(result result: Int, status status: Int) -> Frame {
-  framed(
+  message_support.encoded_frame(
     finder_result.message_id,
-    FinderResult(result:, status:),
-    finder_result.encode,
+    finder_result.encode(FinderResult(
+      result: match_queue_result.from_value(result),
+      status:,
+    )),
   )
 }
 
@@ -558,12 +553,12 @@ pub fn state_frame(
     True -> 1
     False -> 0
   }
-  framed(
+  message_support.encoded_frame(
     finder_state.message_id,
-    FinderState(
+    finder_state.encode(FinderState(
       status:,
-      joined_match_type: joined,
-      ready_match_type: ready,
+      joined_match_type: match_type.from_value(joined),
+      ready_match_type: match_type.from_value(ready),
       queued_battleground: 0,
       queued_dungeon: bit,
       queued_adventure: 0,
@@ -580,28 +575,26 @@ pub fn state_frame(
       queued_scaled_prime_level_adventure: 0,
       queued_scaled_prime_level_dungeon: 0,
       queued_scaled_prime_level_expedition: 0,
-    ),
-    finder_state.encode,
+    )),
   )
 }
 
 /// The two frames of a queue taken: the entry and the state.
 pub fn queued_frames(roles: Int) -> List(Frame) {
   [
-    framed(
+    message_support.encoded_frame(
       finder_queue_joined.message_id,
-      FinderQueueJoined(
-        match_type: 1,
+      finder_queue_joined.encode(FinderQueueJoined(
+        match_type: match_type.Dungeon,
         matching_game_map_ids: [kel_voreth_map],
         matching_game_type_id: 0,
         queue_flags: 0,
-        queued_match_type: 1,
+        queued_match_type: match_type.Dungeon,
         as_group: 0,
         time_in_queue_ms: 0,
         average_wait_ms: 45_000,
         roles:,
-      ),
-      finder_queue_joined.encode,
+      )),
     ),
     waiting_state(),
   ]
@@ -618,34 +611,31 @@ pub fn idle_state() -> Frame {
 /// A match found of `players`, the player included.
 pub fn found_frames(players: Int) -> List(Frame) {
   [
-    framed(
+    message_support.encoded_frame(
       finder_match_ready.message_id,
-      FinderMatchReady(
-        match_type: 1,
+      finder_match_ready.encode(FinderMatchReady(
+        match_type: match_type.Dungeon,
         allies_waiting: players,
         enemies_waiting: 0,
-      ),
-      finder_match_ready.encode,
+      )),
     ),
     state_frame(status: 5, joined: 16, ready: 1, queued: True),
   ]
 }
 
 pub fn accepted_frame() -> Frame {
-  framed(
+  message_support.encoded_frame(
     finder_member_accepted.message_id,
-    FinderMemberAccepted(ally: 1),
-    finder_member_accepted.encode,
+    finder_member_accepted.encode(FinderMemberAccepted(ally: 1)),
   )
 }
 
 /// What the ones left in the check are sent when it is cancelled.
 pub fn cancelled_frames() -> List(Frame) {
   [
-    framed(
+    message_support.encoded_frame(
       finder_ready_check_off.message_id,
-      FinderReadyCheckOff,
-      finder_ready_check_off.encode,
+      finder_ready_check_off.encode(FinderReadyCheckOff),
     ),
     waiting_state(),
   ]
@@ -663,38 +653,38 @@ pub fn dropped_frames(result: Int) -> List(Frame) {
 /// The two frames of a match joined.
 pub fn joined_frames() -> List(Frame) {
   [
-    framed(
+    message_support.encoded_frame(
       finder_match_joined.message_id,
-      FinderMatchJoined(matching_game_map_id: kel_voreth_map),
-      finder_match_joined.encode,
+      finder_match_joined.encode(FinderMatchJoined(
+        matching_game_map_id: kel_voreth_map,
+      )),
     ),
     state_frame(status: 6, joined: 1, ready: 16, queued: False),
   ]
 }
 
 pub fn entered_frame() -> Frame {
-  framed(
+  message_support.encoded_frame(
     finder_match_entered.message_id,
-    FinderMatchEntered(matching_game_map_id: kel_voreth_map),
-    finder_match_entered.encode,
+    finder_match_entered.encode(FinderMatchEntered(
+      matching_game_map_id: kel_voreth_map,
+    )),
   )
 }
 
 pub fn exited_frame() -> Frame {
-  framed(
+  message_support.encoded_frame(
     finder_match_exited.message_id,
-    FinderMatchExited,
-    finder_match_exited.encode,
+    finder_match_exited.encode(FinderMatchExited),
   )
 }
 
 /// What a player out of its match is sent.
 pub fn left_frames() -> List(Frame) {
   [
-    framed(
+    message_support.encoded_frame(
       finder_match_left.message_id,
-      FinderMatchLeft(match_type: 1),
-      finder_match_left.encode,
+      finder_match_left.encode(FinderMatchLeft(match_type: match_type.Dungeon)),
     ),
     idle_state(),
   ]
@@ -703,9 +693,4 @@ pub fn left_frames() -> List(Frame) {
 /// The copy of Kel Voreth a player alone enters.
 pub fn own_copy(number: Int) -> MapId {
   MapId(world_id: kel_voreth_world, instance: number)
-}
-
-/// The copy the group `group` shares.
-pub fn group_copy(group: Int) -> MapId {
-  MapId(world_id: kel_voreth_world, instance: -group)
 }

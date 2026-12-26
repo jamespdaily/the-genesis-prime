@@ -20,6 +20,8 @@ import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
 import genesis_prime/data/message/finder_result.{FinderResult}
 import genesis_prime/data/message/finder_state.{FinderState}
 import genesis_prime/data/message/finder_teleport.{FinderTeleport}
+import genesis_prime/data/message/match_queue_result
+import genesis_prime/data/message/match_type
 import support/message_support
 import tools/owned_test
 
@@ -45,7 +47,7 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
     name: "0x5ef",
     body: queue_bits(),
     value: FinderQueue(
-      match_type: 1,
+      match_type: match_type.Dungeon,
       matching_game_map_ids: [11, 16],
       matching_game_type_id: 68,
       queue_flags: 256,
@@ -59,7 +61,7 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
     name: "0x5f3",
     body: queue_bits(),
     value: FinderQueueAsGroup(
-      match_type: 1,
+      match_type: match_type.Dungeon,
       matching_game_map_ids: [11, 16],
       matching_game_type_id: 68,
       queue_flags: 256,
@@ -79,7 +81,7 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
   message_support.assert_codec(
     name: "0x5b5",
     body: message_support.packed([#(5, 1)]),
-    value: FinderLeaveQueue(match_type: 1),
+    value: FinderLeaveQueue(match_type: match_type.Dungeon),
     encode: finder_leave_queue.encode,
     decode: finder_leave_queue.decode,
   )
@@ -119,11 +121,11 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
       #(32, 4),
     ]),
     value: FinderQueueJoined(
-      match_type: 1,
+      match_type: match_type.Dungeon,
       matching_game_map_ids: [11],
       matching_game_type_id: 68,
       queue_flags: 256,
-      queued_match_type: 2,
+      queued_match_type: match_type.Other(2),
       as_group: 1,
       time_in_queue_ms: 1500,
       average_wait_ms: 45_000,
@@ -135,7 +137,10 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
   message_support.assert_codec(
     name: "0x5e1",
     body: message_support.packed([#(6, 23), #(4, 5)]),
-    value: FinderResult(result: 23, status: 5),
+    value: FinderResult(
+      result: match_queue_result.NotWaitingToAccept,
+      status: 5,
+    ),
     encode: finder_result.encode,
     decode: finder_result.decode,
   )
@@ -154,8 +159,8 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
     ]),
     value: FinderState(
       status: 5,
-      joined_match_type: 16,
-      ready_match_type: 1,
+      joined_match_type: match_type.NoMatchType,
+      ready_match_type: match_type.Dungeon,
       queued_battleground: 0,
       queued_dungeon: 1,
       queued_adventure: 0,
@@ -180,7 +185,7 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
     name: "0x5ca",
     body: message_support.packed([#(5, 1), #(32, 3), #(32, 2)]),
     value: FinderMatchReady(
-      match_type: 1,
+      match_type: match_type.Dungeon,
       allies_waiting: 3,
       enemies_waiting: 2,
     ),
@@ -225,7 +230,7 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
   message_support.assert_codec(
     name: "0x5dc",
     body: message_support.packed([#(5, 1)]),
-    value: FinderMatchLeft(match_type: 1),
+    value: FinderMatchLeft(match_type: match_type.Dungeon),
     encode: finder_match_left.encode,
     decode: finder_match_left.decode,
   )

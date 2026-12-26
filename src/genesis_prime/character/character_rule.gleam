@@ -3880,16 +3880,16 @@ fn finder_taken(
       asked:,
     )
   // A frame written here answers the client's message, so it settles it.
-  let #(answers, rest) =
-    list.fold_right(effects, #([], []), fn(split, effect) {
+  let #(_, answers, rest) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        group.Send(frame:) -> #([frame, ..split.0], split.1)
+        group.Send(frame:) -> AsFrame(frame:)
         group.Log(..)
         | group.Shell(..)
         | group.Chats(..)
         | group.CopiesToUnit(..)
         | group.MovesOut
-        | group.Enters(..) -> #(split.0, [effect, ..split.1])
+        | group.Enters(..) -> AsCarried(effect)
       }
     })
   let #(state, outs) = group_decided(state:, decided: #(decided, rest))

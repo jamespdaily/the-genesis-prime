@@ -5,7 +5,7 @@
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, AskMap, Joins,
+  type Out, type Rules, AskMap, Joins, ToUnit,
 }
 import genesis_prime/character/message as character_message
 import genesis_prime/data/world/start_place.{type Place}
@@ -16,12 +16,14 @@ import genesis_prime/platform/groups/groups_rule.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/unit_facts.{type Facts}
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support.{type Player} as driver
 import support/facts_support
 import support/friendship_support
 import support/groups_rule_support as groups
+import support/quest_plan_support
 
 /// The player of these tests in the world, with its identity to the groups.
 pub type Scene {
@@ -128,4 +130,19 @@ pub fn ended(scene: Scene) -> #(Scene, List(Place)) {
       }
     }),
   )
+}
+
+/// The order to the unit to move its player outside.
+pub fn orders_move_out(scene: Scene, outs: List(Out)) -> Bool {
+  list.contains(outs, ToUnit(unit_message.MovedOut(from: scene.state.address)))
+}
+
+/// Kel Voreth's start, `WorldLocation2 40297` (a marked guess).
+pub fn start_place() -> Place {
+  quest_plan_support.place_of(location_id: 40_297)
+}
+
+/// Kel Voreth's return place, `WorldLocation2 24997`.
+pub fn return_place() -> Place {
+  quest_plan_support.place_of(location_id: 24_997)
 }

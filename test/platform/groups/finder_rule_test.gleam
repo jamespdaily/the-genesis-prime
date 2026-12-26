@@ -17,6 +17,7 @@ import genesis_prime/platform/groups/finder_rule.{
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
+import support/dungeon_scene_support
 import support/finder_scene_support.{type Scene} as scenes
 import support/groups_rule_support as groups
 import tools/owned_test
@@ -35,12 +36,7 @@ fn accepted(scene: Scene, numbers: List(Int)) -> Scene {
 
 /// Whether each of the players is in a ready check.
 fn checked(scene: Scene, numbers: List(Int)) -> Bool {
-  list.all(numbers, fn(number) {
-    case scenes.held(scene, number) {
-      InCheck(..) -> True
-      _ -> False
-    }
-  })
+  list.all(numbers, fn(number) { scenes.held(scene, number) == InCheck })
 }
 
 fn waiting(scene: Scene, numbers: List(Int)) -> Bool {
@@ -123,7 +119,12 @@ pub fn every_accept_is_told_to_all_and_the_last_starts_the_match_test() -> Nil {
       as "one roster, before the match"
     assert scenes.held(both, number) == Matched(alone: False)
     assert scenes.moves(both, number)
-      == [group.Enters(copy: scenes.group_copy(group), reset: False)]
+      == [
+        group.Enters(
+          copy: dungeon_scene_support.group_copy(group),
+          reset: False,
+        ),
+      ]
   })
 
   let alone =

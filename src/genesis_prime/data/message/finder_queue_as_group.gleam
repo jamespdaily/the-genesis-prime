@@ -7,6 +7,7 @@
 //// `opcode.0x5f3` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/match_type.{type MatchType}
 import gleam/result
 
 /// The message's number.
@@ -17,7 +18,7 @@ pub const message_id = 0x05F3
 /// value is safe, and one with no such doc has no use the client's code shows.
 pub type FinderQueueAsGroup {
   FinderQueueAsGroup(
-    match_type: Int,
+    match_type: MatchType,
     matching_game_map_ids: List(Int),
     matching_game_type_id: Int,
     queue_flags: Int,
@@ -30,7 +31,11 @@ pub type FinderQueueAsGroup {
 /// written.
 pub fn encode(message: FinderQueueAsGroup) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("match_type", message.match_type, 5)
+  |> bit_stream.write_unsigned(
+    "match_type",
+    match_type.to_value(message.match_type),
+    5,
+  )
   |> bit_stream.write_unsigned_array(
     "matching_game_map_ids",
     message.matching_game_map_ids,
@@ -52,6 +57,7 @@ pub fn encode(message: FinderQueueAsGroup) -> Result(BitArray, EncodeError) {
 pub fn decode(body: BitArray) -> Result(FinderQueueAsGroup, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
+  let match_type = match_type.from_value(match_type)
   use #(matching_game_map_ids, reader) <- result.try(
     bit_stream.read_unsigned_array(reader, 32, 32),
   )

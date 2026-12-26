@@ -6,6 +6,7 @@
 //// client's evidence, and the fact file's `opcode.0x5df` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/match_type.{type MatchType}
 import gleam/result
 
 /// The message's number.
@@ -16,11 +17,11 @@ pub const message_id = 0x05DF
 /// value is safe, and one with no such doc has no use the client's code shows.
 pub type FinderQueueJoined {
   FinderQueueJoined(
-    match_type: Int,
+    match_type: MatchType,
     matching_game_map_ids: List(Int),
     matching_game_type_id: Int,
     queue_flags: Int,
-    queued_match_type: Int,
+    queued_match_type: MatchType,
     as_group: Int,
     time_in_queue_ms: Int,
     average_wait_ms: Int,
@@ -32,7 +33,11 @@ pub type FinderQueueJoined {
 /// written.
 pub fn encode(message: FinderQueueJoined) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("match_type", message.match_type, 5)
+  |> bit_stream.write_unsigned(
+    "match_type",
+    match_type.to_value(message.match_type),
+    5,
+  )
   |> bit_stream.write_unsigned_array(
     "matching_game_map_ids",
     message.matching_game_map_ids,
@@ -47,7 +52,7 @@ pub fn encode(message: FinderQueueJoined) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned("queue_flags", message.queue_flags, 32)
   |> bit_stream.write_unsigned(
     "queued_match_type",
-    message.queued_match_type,
+    match_type.to_value(message.queued_match_type),
     5,
   )
   |> bit_stream.write_unsigned("as_group", message.as_group, 1)
@@ -61,6 +66,7 @@ pub fn encode(message: FinderQueueJoined) -> Result(BitArray, EncodeError) {
 pub fn decode(body: BitArray) -> Result(FinderQueueJoined, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
+  let match_type = match_type.from_value(match_type)
   use #(matching_game_map_ids, reader) <- result.try(
     bit_stream.read_unsigned_array(reader, 32, 32),
   )
@@ -73,6 +79,7 @@ pub fn decode(body: BitArray) -> Result(FinderQueueJoined, DecodeError) {
     reader,
     5,
   ))
+  let queued_match_type = match_type.from_value(queued_match_type)
   use #(as_group, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
   use #(time_in_queue_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
