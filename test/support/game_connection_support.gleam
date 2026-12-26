@@ -934,6 +934,7 @@ pub fn joining_holding_account_totals(
     rest_experience: 0,
     seconds_away: 0,
     return_place: None,
+    decor: [],
   )
 }
 
@@ -956,6 +957,7 @@ pub fn joining_holding_rested(
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
   return_place return_place: Option(Place),
+  decor decor: List(store.HeldDecor),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
   answer(
@@ -992,7 +994,7 @@ pub fn joining_holding_rested(
           account_entitlements: [],
           friendships:,
           residence:,
-          decor: [],
+          decor:,
           rest_experience:,
           path_experience: character_support.no_path_experience,
           unlocked_paths: character_support.only_its_own_path(character:),
@@ -1251,6 +1253,7 @@ fn entered_after_the_load(
       rest_experience:,
       seconds_away:,
       return_place: None,
+      decor: [],
     )
   let answer_of = mapped(map_state: map_with_four_players(), taken:).1
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
@@ -1326,6 +1329,38 @@ fn residing(
       rest_experience: 0,
       seconds_away: 0,
       return_place:,
+      decor: [],
+    )
+  map_joined(state:, taken:)
+}
+
+/// The player in the world on its plot, holding this residence and its decor, this money and
+/// these account totals.
+pub fn entered_decorating(
+  character character: store.Character,
+  residence residence: store.HeldResidence,
+  decor decor: List(store.HeldDecor),
+  currencies currencies: List(store.HeldCurrency),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) =
+    joining_holding_rested(
+      in_character_select: in_select(),
+      character:,
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      items: world_entry_support.novice_items(character:),
+      currencies:,
+      action_sets: no_action_sets(),
+      reputations: [],
+      friendships: [],
+      account_currencies:,
+      residence: Some(residence),
+      rest_experience: 0,
+      seconds_away: 0,
+      return_place: None,
+      decor:,
     )
   map_joined(state:, taken:)
 }

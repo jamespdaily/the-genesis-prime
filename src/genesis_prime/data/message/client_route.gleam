@@ -41,4 +41,7 @@ pub const after_unit = [
   Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
   Route(0x050B, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04E7, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x053C, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x04EC, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x04E6, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
 ]

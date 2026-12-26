@@ -614,20 +614,81 @@ pub type HeldResidence {
   HeldResidence(residence_id: Int, housing_property_info_id: Int)
 }
 
-/// One decor in a character's crate (`residence_decor`): its decor id, which is its identity for
-/// every later message and is never used again, its HousingDecorInfo id and its colour shift id,
-/// 0 for none.
+/// The type of a decor that stands on a plot, the client's own numbers 4, 6 and 8
+/// (`opcode.0x4de.decor_entry`). A decor in the crate has none.
+pub type PlacedType {
+  /// 4: a free placed decor, of HousingDecorInfo hookTypeId 12.
+  FreeDecor
+  /// 6: the second free placed kind, of hookTypeId 22.
+  LandscapeDecor
+  /// 8: a mannequin, of hookTypeId 54.
+  MannequinDecor
+}
+
+/// The client's decor type of a placed decor.
+pub fn placed_type_number(placed_type placed_type: PlacedType) -> Int {
+  case placed_type {
+    FreeDecor -> 4
+    LandscapeDecor -> 6
+    MannequinDecor -> 8
+  }
+}
+
+/// The placed decor's type of this number, `Error(Nil)` for any other, the crate's 0 among them.
+pub fn placed_type(number number: Int) -> Result(PlacedType, Nil) {
+  case number {
+    4 -> Ok(FreeDecor)
+    6 -> Ok(LandscapeDecor)
+    8 -> Ok(MannequinDecor)
+    _ -> Error(Nil)
+  }
+}
+
+/// A position measured from the plot, y the height (`0x1404c63d0`).
+pub type DecorPosition {
+  DecorPosition(x: Float, y: Float, z: Float)
+}
+
+/// A rotation quaternion, of length 1.
+pub type DecorRotation {
+  DecorRotation(x: Float, y: Float, z: Float, w: Float)
+}
+
+/// Where and how a decor stands. Each float is one a 32-bit float holds exactly.
+pub type Placement {
+  Placement(
+    placed_type: PlacedType,
+    /// The client's 32-bit mannequin word, handed back as it was given.
+    mannequin_word: Int,
+    /// The plot the decor stands on, 0x7fffffff for none.
+    plot_index: Int,
+    scale: Float,
+    position: DecorPosition,
+    rotation: DecorRotation,
+    /// The decor of the same residence this one is linked to, if any.
+    parent_decor_id: Option(Int),
+  )
+}
+
+/// One decor of a character's residence (`residence_decor`): its decor id, which is its identity
+/// for every later message and is never used again, its HousingDecorInfo id, its colour shift id,
+/// 0 for none, and where it stands, `None` for a decor in the crate.
 pub type HeldDecor {
   HeldDecor(
     decor_id: Int,
     housing_decor_info_id: HousingDecorInfoId,
     color_shift_id: Int,
+    placed: Option(Placement),
   )
 }
 
 /// A decor before the store gives it an id.
 pub type NewDecor {
-  NewDecor(housing_decor_info_id: HousingDecorInfoId, color_shift_id: Int)
+  NewDecor(
+    housing_decor_info_id: HousingDecorInfoId,
+    color_shift_id: Int,
+    placed: Option(Placement),
+  )
 }
 
 /// A character's experience on each of the four paths, in the order of the client's 0x6BC
@@ -1281,8 +1342,8 @@ pub type ResidenceRequest {
 /// lock that changes rows only while the character's `session_epoch` is still `session_epoch`,
 /// and changes everything it names or nothing. Both are answered by `ForDecor`.
 pub type DecorRequest {
-  /// Adds the decor `added` to the crate of the residence `residence_id` and destroys the crate
-  /// decor `removed` of it, and sets each currency of the character (`currencies`) and each
+  /// Adds the decor `added` to the residence `residence_id`, stores each decor of `changed` as it
+  /// is given and destroys the decor `removed` of it, and sets each currency of the character (`currencies`) and each
   /// account currency (`account_currencies`, whose `currency_type_id` is the AccountCurrencyType
   /// id) from the total held to the total after.
   SaveDecor(
@@ -1291,6 +1352,7 @@ pub type DecorRequest {
     session_epoch: SessionEpoch,
     residence_id: Int,
     added: List(NewDecor),
+    changed: List(HeldDecor),
     removed: List(Int),
     currencies: List(CurrencyChange),
     account_currencies: List(CurrencyChange),

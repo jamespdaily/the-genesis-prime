@@ -2935,6 +2935,7 @@ fn held_decor(
     decor_id:,
     housing_decor_info_id: HousingDecorInfoId(housing_decor_info_id),
     color_shift_id:,
+    placed: None,
   )
 }
 

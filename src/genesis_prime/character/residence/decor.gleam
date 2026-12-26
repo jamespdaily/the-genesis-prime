@@ -64,9 +64,41 @@ pub type At {
     currencies: Currencies,
     account_currencies: AccountCurrencies,
     owned_limit: Int,
+    placed_limits: PlacedLimits,
     wearer: equip_requirement.Wearer,
     quests: QuestView,
   )
+}
+
+/// The most decor that stands inside the house and outside it.
+pub type PlacedLimits {
+  PlacedLimits(inside: Int, outside: Int)
+}
+
+/// The placed limits with `reward_decor` points of reward property 31.
+pub fn placed_limits(
+  tables _tables: table_store.Tables,
+  reward_decor _reward_decor: Int,
+) -> PlacedLimits {
+  PlacedLimits(inside: 0, outside: 0)
+}
+
+/// The decor the character holds once `change` is stored, `added` the new rows.
+pub fn applied(
+  held held: List(HeldDecor),
+  change _change: Change,
+  added _added: List(HeldDecor),
+) -> List(HeldDecor) {
+  held
+}
+
+/// What the client's Crate All asks: every placed decor into the crate.
+pub fn crate_all(
+  at _at: At,
+  residence_realm _residence_realm: Int,
+  residence_id _residence_id: Int,
+) -> Result(Option(Change), Int) {
+  Ok(None)
 }
 
 /// What the accepted entries of one message change, all of it in one transaction. The
@@ -74,16 +106,17 @@ pub type At {
 pub type Change {
   Change(
     added: List(NewDecor),
+    changed: List(HeldDecor),
     removed: List(HeldDecor),
     currencies: List(CurrencyChange),
     account_currencies: List(CurrencyChange),
   )
 }
 
-/// An entry the server refused: the client's HousingResult code, and the stored entry the
-/// client gets again, none for a purchase.
+/// An entry the server refused: the client's HousingResult code, and the id of the owned decor
+/// whose stored entry the client gets again, none for a purchase.
 pub type Refusal {
-  Refusal(code: Int, stored: Option(HeldDecor))
+  Refusal(code: Int, decor_id: Option(Int))
 }
 
 /// The entries of one message judged: what to store, and what was refused.
@@ -254,6 +287,7 @@ pub fn judge(
     added, removed ->
       Some(Change(
         added: list.reverse(added),
+        changed: [],
         removed: list.reverse(removed),
         currencies: changes(before: held_currencies, after: done.currencies),
         account_currencies: changes(
@@ -294,7 +328,7 @@ fn judged_entry(
   entry entry: DecorEntry,
   token token: Int,
 ) -> Result(Running, Refusal) {
-  let refused = fn(code) { Refusal(code:, stored: None) }
+  let refused = fn(code) { Refusal(code:, decor_id: None) }
   use residence <- result.try(option.to_result(at.residence, refused(no_home)))
   use <- bool.guard(
     when: entry.residence_id != residence.residence_id
@@ -310,9 +344,14 @@ fn judged_entry(
       bought(tables:, at:, running:, entry:, token:)
       |> result.map_error(refused)
     _ if operation == destroy -> destroyed(running:, stored:, entry:)
-    _ if operation == change -> Error(Refusal(code: cannot_modify, stored:))
-    _ -> Error(Refusal(code: failed, stored:))
+    _ if operation == change ->
+      Error(Refusal(code: cannot_modify, decor_id: id_of(stored)))
+    _ -> Error(Refusal(code: failed, decor_id: id_of(stored)))
   }
+}
+
+fn id_of(stored: Option(HeldDecor)) -> Option(Int) {
+  option.map(stored, fn(held) { held.decor_id })
 }
 
 /// A decor taken off the crate: the one of this id, held with this info id and not yet taken by
@@ -324,15 +363,15 @@ fn destroyed(
   entry entry: DecorEntry,
 ) -> Result(Running, Refusal) {
   case stored {
-    None -> Error(Refusal(code: cannot_delete, stored: None))
+    None -> Error(Refusal(code: cannot_delete, decor_id: None))
     Some(held) -> {
       use <- bool.guard(
         when: list.contains(running.removed, held),
-        return: Error(Refusal(code: cannot_delete, stored: None)),
+        return: Error(Refusal(code: cannot_delete, decor_id: None)),
       )
       use <- bool.guard(
         when: held.housing_decor_info_id.value != entry.housing_decor_info_id,
-        return: Error(Refusal(code: cannot_delete, stored:)),
+        return: Error(Refusal(code: cannot_delete, decor_id: id_of(stored))),
       )
       Ok(Running(..running, removed: [held, ..running.removed]))
     }
@@ -395,7 +434,11 @@ fn bought(
   Running(
     ..running,
     added: [
-      NewDecor(housing_decor_info_id: info, color_shift_id: colour),
+      NewDecor(
+        housing_decor_info_id: info,
+        color_shift_id: colour,
+        placed: None,
+      ),
       ..running.added
     ],
     currencies:,
@@ -489,7 +532,10 @@ pub fn crate_item(
     True -> item_charge.StackLowered(stack_count: item.stack_count - 1)
     False -> item_charge.Gone
   }
-  Ok(#(spend, NewDecor(housing_decor_info_id: info, color_shift_id: 0)))
+  Ok(#(
+    spend,
+    NewDecor(housing_decor_info_id: info, color_shift_id: 0, placed: None),
+  ))
 }
 
 /// A decor of the crate as 0x04DE carries it.
@@ -566,7 +612,7 @@ fn world_frames(entries entries: List(DecorEntry)) -> List(Frame) {
 pub fn changed_frames(
   realm_id realm_id: Int,
   residence residence: HeldResidence,
-  added added: List(HeldDecor),
+  held added: List(HeldDecor),
   removed removed: List(HeldDecor),
 ) -> List(Frame) {
   let entry = crate_entry(realm_id:, residence:, decor: _)
@@ -583,11 +629,14 @@ pub fn changed_frames(
 pub fn refusal_frames(
   realm_id realm_id: Int,
   residence residence: Option(HeldResidence),
+  decor decor: List(HeldDecor),
   refusals refusals: List(Refusal),
 ) -> List(Frame) {
   list.flat_map(refusals, fn(refusal) {
-    let stored = case residence, refusal.stored {
-      Some(residence), Some(held) ->
+    let held =
+      list.find(decor, fn(held) { Some(held.decor_id) == refusal.decor_id })
+    let stored = case residence, held {
+      Some(residence), Ok(held) ->
         world_frames(entries: [crate_entry(realm_id:, residence:, decor: held)])
       _, _ -> []
     }

@@ -5474,6 +5474,59 @@ fields = [
 ]
 
 [[message]]
+id = 0x053C
+name = "housing_edit_mode"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x53c"
+summary = "the player turned house edit mode on or off: the residence, then one bit for on; the client waits for no answer (opcode.0x53c)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 1, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+  { name = "residence_id", kind = "unsigned", bits = 1, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+  { name = "enabled", kind = "unsigned", bits = 1, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+]
+
+[[message]]
+id = 0x04EC
+name = "housing_decor_crate_all"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x4ec"
+summary = "put all placed decor of the residence in the crate (opcode.0x4ec)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 1, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
+  { name = "residence_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
+]
+
+[[message]]
+id = 0x04E6
+name = "housing_decor_prop_report"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x4e6"
+summary = "where a decor's active prop or a house door stands, which the client reports by itself: the residence, the decor id, the HousingDecorInfo id, the state (0 loaded, 1 unloaded, 2 removed), the position and the rotation (opcode.0x4e6)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "residence_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "decor_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "housing_decor_info_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "state", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_x", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_y", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_z", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_x", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_y", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_z", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_w", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+]
+
+[[message]]
 id = 0x0536
 name = "housing_result"
 direction = "server_to_client"

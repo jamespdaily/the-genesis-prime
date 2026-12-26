@@ -2,7 +2,12 @@
 //// character asks the store and tells the client (genesis_prime/character/character_rule,
 //// genesis_prime/character/residence/decor, `character_ask` `Decorating`). Expected values come
 //// from these places.
-//// - `opcode.0x50b`: operation 0 buys a decor into the crate, operation 2 destroys one.
+//// - `opcode.0x50b`: operation 0 buys a decor into the crate, operation 1 changes one, operation
+////   2 destroys one.
+//// - `opcode.0x53c` and `opcode.0x4e6`: edit mode and a prop's report ask nothing of the server;
+////   `opcode.0x4e6.door` and `opcode.0x4e6.decor_id_0` name the ids no decor has.
+//// - `0x1405aaeb0`: the client keeps nothing of a refused change, so the stored entry is sent
+////   again (bezgelor).
 //// - HousingDecorInfo 27 costs 5,000 credits and 109 costs 1,000; a colour costs one service
 ////   token (account currency 9) when the token bit is set (GameFormula 2369).
 //// - 0x0919 tells a currency's total, 0x0967 an account currency's, `opcode.0x4de` the decor.
@@ -24,16 +29,23 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor.{HousingDecor}
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
+import genesis_prime/data/message/housing_decor_prop_report.{
+  HousingDecorPropReport,
+}
 import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
+import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/table/id.{HousingDecorInfoId, Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type HeldDecor, CurrencyChange, ForDecor, HeldDecor, HeldItem, NewDecor,
+  type HeldDecor, CurrencyChange, DecorPosition, DecorRotation, ForDecor,
+  FreeDecor, HeldDecor, HeldItem, NewDecor, Placement,
 }
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/unit/unit_facts
@@ -109,6 +121,7 @@ fn held(
     decor_id:,
     housing_decor_info_id: HousingDecorInfoId(info),
     color_shift_id: colour,
+    placed: None,
   )
 }
 
@@ -195,6 +208,7 @@ fn save_of(
     session_epoch: state.saves.session_epoch,
     residence_id:,
     added:,
+    changed: [],
     removed: [],
     currencies:,
     account_currencies:,
@@ -211,7 +225,7 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
       save_of(
         state:,
         rules:,
-        added: [NewDecor(HousingDecorInfoId(27), 0)],
+        added: [NewDecor(HousingDecorInfoId(27), 0, None)],
         currencies: [
           CurrencyChange(
             currency_type_id: credits,
@@ -268,7 +282,7 @@ pub fn a_saved_purchase_tells_the_money_then_the_decor_test() {
       save_of(
         state:,
         rules:,
-        added: [NewDecor(HousingDecorInfoId(27), 2)],
+        added: [NewDecor(HousingDecorInfoId(27), 2, None)],
         currencies: [
           CurrencyChange(
             currency_type_id: credits,
@@ -373,7 +387,7 @@ pub fn a_decor_item_used_away_from_the_plot_sends_no_decor_message_test() {
         residence_id:,
         item:,
         stack_count: Some(1),
-        decor: NewDecor(HousingDecorInfoId(27), 0),
+        decor: NewDecor(HousingDecorInfoId(27), 0, None),
       )),
     ]
   assert driver.all_frames(outs) == [] as "nothing is told before the answer"
@@ -440,7 +454,7 @@ pub fn a_second_change_waits_for_the_first_test() {
       save_of(
         state: after,
         rules:,
-        added: [NewDecor(HousingDecorInfoId(109), 0)],
+        added: [NewDecor(HousingDecorInfoId(109), 0, None)],
         currencies: [
           CurrencyChange(currency_type_id: credits, held: 2000, after: 1000),
         ],
@@ -483,4 +497,207 @@ pub fn a_decor_save_without_an_answer_ends_the_connection_test() {
       character_message.Answered(character_ask.StoppedWaiting),
     ])
   assert stopping == [StopsWaiting]
+}
+
+/// A decor 27 standing on plot 0 at this x, y 0, linked to `parent`.
+fn standing(
+  decor_id decor_id: Int,
+  x x: Float,
+  parent parent: option.Option(Int),
+) -> HeldDecor {
+  HeldDecor(
+    ..held(decor_id, 27, 0),
+    placed: Some(Placement(
+      placed_type: FreeDecor,
+      mannequin_word: 0,
+      plot_index: 0,
+      scale: 1.0,
+      position: DecorPosition(x:, y: 0.0, z: 0.0),
+      rotation: DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
+      parent_decor_id: parent,
+    )),
+  )
+}
+
+/// The wire entry of `decor` as it stands.
+fn stood_entry(decor decor: HeldDecor) -> DecorEntry {
+  let assert Some(placement) = decor.placed as "a placed decor"
+  decor_entry.DecorEntry(
+    ..decor_entry_support.placed(
+      entry: entry(27, decor.decor_id, decor.color_shift_id),
+      decor_type: 4,
+      x: placement.position.x,
+      y: placement.position.y,
+      z: placement.position.z,
+    ),
+    parent_decor_id: option.unwrap(placement.parent_decor_id, 0),
+  )
+}
+
+fn changes(
+  state state: State,
+  rules rules: Rules,
+  operation operation: Int,
+  entries entries: List(DecorEntry),
+) -> #(State, List(Out)) {
+  asks(
+    state:,
+    rules:,
+    asked: housing_decor_asked.HousingDecorUpdate(HousingDecorUpdate(
+      operation:,
+      entries:,
+      pay_with_tokens: list.map(entries, fn(_) { 0 }),
+    )),
+    place: support.skyplot_place(),
+  )
+}
+
+/// Whether the outs settle the intent with nothing written.
+fn settled_with_nothing(outs outs: List(Out)) -> Bool {
+  path_unlock_support.asked(outs:) == []
+  && driver.all_frames(outs) == []
+  && list.contains(
+    outs,
+    character_rule.ToLink(link_message.Settled(seq: 1, frames: [])),
+  )
+}
+
+pub fn edit_mode_and_prop_reports_change_nothing_test() {
+  use <- owned_test.run(60_000)
+  let lamp = standing(1_099_511_627_776, 0.0, None)
+  let #(state, rules) = owning(decor: [lamp], credits_held: 100_000)
+  let report = fn(decor_id, info, status) {
+    housing_decor_asked.HousingDecorPropReport(HousingDecorPropReport(
+      residence_realm: realm,
+      residence_id:,
+      decor_id:,
+      housing_decor_info_id: info,
+      state: status,
+      position_x: 0,
+      position_y: 0,
+      position_z: 0,
+      rotation_x: 0,
+      rotation_y: 0,
+      rotation_z: 0,
+      rotation_w: float32.to_bits(1.0),
+    ))
+  }
+  let edit = fn(enabled) {
+    housing_decor_asked.HousingEditMode(HousingEditMode(
+      residence_realm: realm,
+      residence_id:,
+      enabled:,
+    ))
+  }
+  let plot = support.skyplot_place()
+  [
+    #(edit(1), plot, "edit mode on"),
+    #(edit(0), plot, "edit mode off"),
+    #(report(lamp.decor_id, 27, 0), plot, "a decor's prop"),
+    #(report(residence_id, 0, 0), plot, "the outside door"),
+    #(report(0x8000000000000009, 0, 0), plot, "the inside door"),
+    #(report(0, 0, 2), plot, "a part of the house"),
+    #(report(77, 27, 2), plot, "an id the server does not know"),
+    #(report(lamp.decor_id, 27, 0), support.join_place(), "away from the plot"),
+  ]
+  |> list.each(fn(row) {
+    let #(asked, place, reason) = row
+    let #(after, outs) = asks(state:, rules:, asked:, place:)
+    assert settled_with_nothing(outs:) as reason
+    assert after.decor == [lamp] as reason
+  })
+}
+
+pub fn a_refused_move_sends_the_stored_place_back_test() {
+  use <- owned_test.run(60_000)
+  let a = standing(1_099_511_627_776, 0.0, None)
+  let b = standing(1_099_511_627_777, 1.0, Some(a.decor_id))
+  let c = standing(1_099_511_627_778, 2.0, None)
+  let #(state, rules) = owning(decor: [a, b, c], credits_held: 200_000)
+  // 101 is above the highest a decor stands.
+  let high =
+    decor_entry.DecorEntry(..stood_entry(a), position_y: float32.to_bits(101.0))
+  let moved_a = standing(a.decor_id, 5.0, None)
+  let #(after, outs) = changes(state:, rules:, operation: 1, entries: [high])
+  assert path_unlock_support.asked(outs:) == []
+  assert driver.all_frames(outs)
+    == [result_frame(20), decor_frame([stood_entry(a)])]
+    as "refused by the rule: the stored entry goes back"
+  assert after.decor == [a, b, c]
+
+  // The same decor accepted then refused, and refused then accepted: what is sent back is the
+  // place the save left it at.
+  list.each(
+    [
+      [stood_entry(moved_a), high],
+      [high, stood_entry(moved_a)],
+    ],
+    fn(entries) {
+      let #(asking, outs) = changes(state:, rules:, operation: 1, entries:)
+      assert path_unlock_support.asked(outs:)
+        == [
+          store.Decor(
+            store.SaveDecor(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              residence_id:,
+              added: [],
+              changed: [moved_a],
+              removed: [],
+              currencies: [],
+              account_currencies: [],
+            ),
+          ),
+        ]
+      let #(after, told) =
+        answered(state: asking, rules:, outcome: saved(added: []))
+      assert driver.all_frames(told)
+        == [
+          decor_frame([stood_entry(moved_a)]),
+          result_frame(20),
+          decor_frame([stood_entry(moved_a)]),
+        ]
+      assert after.decor == [moved_a, b, c]
+    },
+  )
+
+  // A save rolled back: A is crated, which unlinks B, C is coloured for money and one entry is
+  // refused. Every decor the message tried to change is sent as it is held, and nothing is paid.
+  let crating =
+    decor_entry.DecorEntry(..entry(27, a.decor_id, 0), decor_type: 0)
+  let colouring = decor_entry.DecorEntry(..stood_entry(c), color_shift_id: 2)
+  let refused_b =
+    decor_entry.DecorEntry(..stood_entry(b), position_y: float32.to_bits(101.0))
+  let #(asking, _) =
+    changes(state:, rules:, operation: 1, entries: [
+      crating,
+      colouring,
+      refused_b,
+    ])
+  list.each(
+    [store.DecorNotSaved, store.DecorRefused("a_constraint")],
+    fn(answer) {
+      let #(after, told) =
+        answered(
+          state: asking,
+          rules:,
+          outcome: character_ask.Answered(ForDecor(answer)),
+        )
+      assert driver.all_frames(told)
+        == [
+          result_frame(1),
+          result_frame(20),
+          decor_frame([stood_entry(b)]),
+          decor_frame([stood_entry(a), stood_entry(c)]),
+        ]
+      assert after.decor == [a, b, c]
+      assert currency.held(
+          currencies: after.currencies,
+          currency_type_id: credits,
+        )
+        == 200_000
+        as "no money moves"
+    },
+  )
 }

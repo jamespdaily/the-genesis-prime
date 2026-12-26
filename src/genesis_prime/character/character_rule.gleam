@@ -4272,6 +4272,7 @@ fn decor_asked(
               session_epoch: state.saves.session_epoch,
               residence_id: residence.residence_id,
               added: change.added,
+              changed: change.changed,
               removed: list.map(change.removed, fn(held) { held.decor_id }),
               currencies: change.currencies,
               account_currencies: change.account_currencies,
@@ -4282,10 +4283,14 @@ fn decor_asked(
           told(decor.refusal_frames(
             realm_id: rules.realm_id,
             residence: state.residence,
+            decor: state.decor,
             refusals: judged.refusals,
           ))
       }
     }
+    housing_decor_asked.HousingDecorCrateAll(..)
+    | housing_decor_asked.HousingEditMode(..)
+    | housing_decor_asked.HousingDecorPropReport(..) -> #(state, [])
     housing_decor_asked.HousingDecorItemUse(message:) ->
       case
         state.residence,
@@ -4345,6 +4350,7 @@ fn decor_at(
         tier: reward_property.signature_tier,
       ),
     ),
+    placed_limits: decor.placed_limits(tables: rules.tables, reward_decor: 0),
     wearer: wearer_of(state:, rules:, place:),
     quests: quest_log.view(log: state.quests),
   )
@@ -4367,6 +4373,7 @@ fn decor_answered(
       decor.refusal_frames(
         realm_id: rules.realm_id,
         residence: state.residence,
+        decor: state.decor,
         refusals:,
       )
     decor.SavingItem(..) -> []
@@ -4448,7 +4455,7 @@ fn decor_answered(
           decor.changed_frames(
             realm_id: rules.realm_id,
             residence:,
-            added:,
+            held: added,
             removed:,
           )
         _, _ -> []
