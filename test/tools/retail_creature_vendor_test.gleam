@@ -22,10 +22,10 @@ import tools/jabbithole_vendors.{
 }
 import tools/owned_test
 import tools/retail_creature_vendor.{
-  type Mark, Crafting, Creature, DifferentLists, EmptyShop, NoBuyLot,
-  NoPageInTheZones, NoPageOfTheName, NoPrice, NotAVendor, OneCurrency,
-  RecordPricedOtherwise, Sells, Shop, SpawnOutsideTheZones, Stock, TwoCurrencies,
-  Unsold,
+  type Mark, Crafting, CraftingMark, Creature, DifferentLists, EmptyShop,
+  NoBuyLot, NoPageInTheZones, NoPageOfTheName, NoPrice, NotAVendor, NotMarked,
+  OneCurrency, RecordPricedOtherwise, Sells, Shop, SpawnOutsideTheZones, Stock,
+  TwoCurrencies, Unsold,
 }
 
 fn page(name name: String, url url: String, items items: List(Int)) -> Page {
@@ -80,7 +80,7 @@ pub fn a_creature_takes_the_sells_list_of_the_page_of_its_name_whose_zone_holds_
   let elsewhere =
     Page(..page(name: "Ann", url: "page/there", items: [20_791]), zone: 16)
   let other = page(name: "Bo", url: "page/bo", items: [20_791])
-  let assert Sells(creature_id: 1, pages: [taken], stock:, ..) =
+  let assert Sells(creature_id: 1, taken:, same_list: [], stock:, ..) =
     outcome(name: "Ann <Supplier>", areas: [100], pages: [
       elsewhere,
       here,
@@ -245,8 +245,8 @@ pub fn a_marked_vendor_without_a_list_gets_an_empty_vendor_unless_its_marker_is_
   assert outcomes
     == [
       EmptyShop(creature_id: 1, why: NoPageOfTheName),
-      Unsold(creature_id: 2, mark: Crafting, why: NoPageOfTheName),
-      Unsold(creature_id: 3, mark: NotAVendor, why: NoPageOfTheName),
+      Unsold(creature_id: 2, because: CraftingMark, why: NoPageOfTheName),
+      Unsold(creature_id: 3, because: NotMarked, why: NoPageOfTheName),
     ]
     as "only the spawned shop gets an empty window"
 }

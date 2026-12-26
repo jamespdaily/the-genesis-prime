@@ -101,18 +101,27 @@ pub type NoList {
   SpawnOutsideTheZones
 }
 
-/// What the rule did with one creature. `pages` of `Sells` are the matching pages that hold its
-/// list, in address order; the first is the one the list is taken from.
+/// Why a creature with no list gets no vendor window.
+pub type NoWindow {
+  /// The client does not mark it a shop.
+  NotMarked
+  /// The client marks it for crafting.
+  CraftingMark
+}
+
+/// What the rule did with one creature. `taken` of `Sells` is the page its list is taken from,
+/// the first by address of the matching pages that hold that list; `same_list` are the others.
 pub type Outcome {
   Sells(
     creature_id: Int,
     mark: Mark,
-    pages: List(Page),
+    taken: Page,
+    same_list: List(Page),
     stock: List(Stock),
     left_out: List(RowReason),
   )
   EmptyShop(creature_id: Int, why: NoList)
-  Unsold(creature_id: Int, mark: Mark, why: NoList)
+  Unsold(creature_id: Int, because: NoWindow, why: NoList)
 }
 
 /// Why the rule refuses the run.
@@ -198,10 +207,13 @@ fn outcome_of(
     list.filter(named, fn(page) { list.any(spawns, holds(page, _)) })
     |> list.sort(fn(first, second) { string.compare(first.url, second.url) })
   let no_list = fn(why) {
+    let unsold = fn(because) {
+      Unsold(creature_id: creature.id, because:, why:)
+    }
     Ok(case creature.mark {
       Shop -> EmptyShop(creature_id: creature.id, why:)
-      NotAVendor | Crafting ->
-        Unsold(creature_id: creature.id, mark: creature.mark, why:)
+      NotAVendor -> unsold(NotMarked)
+      Crafting -> unsold(CraftingMark)
     })
   }
   let lists = list.map(matching, items_of) |> list.unique
@@ -211,12 +223,12 @@ fn outcome_of(
         [] -> no_list(NoPageOfTheName)
         [_, ..] -> no_list(NoPageInTheZones)
       }
-    [first, ..], [_] -> {
+    [first, ..others], [_] -> {
       let every_spawn_held =
         list.all(spawns, fn(spawn) { list.any(matching, holds(_, spawn)) })
       case every_spawn_held {
         False -> no_list(SpawnOutsideTheZones)
-        True -> sells(inputs:, creature:, pages: matching, taken: first)
+        True -> sells(inputs:, creature:, taken: first, same_list: others)
       }
     }
     _, _ ->
@@ -233,8 +245,8 @@ fn items_of(page: Page) -> List(Int) {
 fn sells(
   inputs inputs: Inputs,
   creature creature: Creature,
-  pages pages: List(Page),
   taken taken: Page,
+  same_list same_list: List(Page),
 ) -> Result(Outcome, Refusal) {
   use checked <- result.map(
     list.index_map(taken.rows, fn(row, index) {
@@ -251,7 +263,8 @@ fn sells(
   Sells(
     creature_id: creature.id,
     mark: creature.mark,
-    pages:,
+    taken:,
+    same_list:,
     stock: list.reverse(stock),
     left_out: list.reverse(left_out),
   )
@@ -308,7 +321,8 @@ pub fn page_counts(
   let used =
     list.flat_map(outcomes, fn(outcome) {
       case outcome {
-        Sells(pages:, ..) -> list.map(pages, fn(page) { page.url })
+        Sells(taken:, same_list:, ..) ->
+          list.map([taken, ..same_list], fn(page) { page.url })
         EmptyShop(..) | Unsold(..) -> []
       }
     })
@@ -400,7 +414,7 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
     }),
     crafting_without_a_list: list.count(outcomes, fn(outcome) {
       case outcome {
-        Unsold(mark: Crafting, ..) -> True
+        Unsold(because: CraftingMark, ..) -> True
         Sells(..) | EmptyShop(..) | Unsold(..) -> False
       }
     }),
@@ -430,21 +444,20 @@ pub fn lines(
       <> text
     }
     case outcome {
-      Sells(pages: [page, ..], stock:, left_out:, ..) ->
+      Sells(taken:, stock:, left_out:, ..) ->
         Ok(line(
           int.to_string(list.length(stock))
           <> " rows of "
-          <> page.url
+          <> taken.url
           <> " (captured "
-          <> page.captured
+          <> taken.captured
           <> "), "
           <> int.to_string(list.length(left_out))
           <> " left out",
         ))
-      Sells(pages: [], ..) -> Error(Nil)
       EmptyShop(why:, ..) -> Ok(line("an empty window: " <> describe(why:)))
-      Unsold(mark: NotAVendor, ..) -> Error(Nil)
-      Unsold(mark: Crafting, why:, ..) | Unsold(mark: Shop, why:, ..) ->
+      Unsold(because: NotMarked, ..) -> Error(Nil)
+      Unsold(because: CraftingMark, why:, ..) ->
         Ok(line("no window: " <> describe(why:)))
     }
   })
