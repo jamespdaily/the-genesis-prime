@@ -1639,10 +1639,15 @@ fn news_relayed(
   to to: UnitAddress,
   news news: PeerNews,
 ) -> Effect(ServiceEffect(Outgoing)) {
-  OwnEffect(Send(
-    to: Unit(to),
-    message: Relayed(delivered: map_message.News(news:)),
-  ))
+  delivered_to(to:, delivered: map_message.News(news:))
+}
+
+/// What the map relays, sent to the unit of one player.
+fn delivered_to(
+  to to: UnitAddress,
+  delivered delivered: map_message.Delivered,
+) -> Effect(ServiceEffect(Outgoing)) {
+  OwnEffect(Send(to: Unit(to), message: Relayed(delivered:)))
 }
 
 /// An owner's snapshot of a sight of its unit: relayed to the viewer's unit, each item as
@@ -1955,20 +1960,12 @@ fn relayed(
   payload payload: Payload,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case admitted(state:, unit_id:, life:, to:, payload:) {
-    Ok(payload) -> #(state, Effects([relayed_tell(to:, payload:)]))
+    Ok(payload) -> #(
+      state,
+      Effects([delivered_to(to:, delivered: map_message.Tell(payload:))]),
+    )
     Error(CreatureEnded) | Error(DestinationRefused) -> #(state, Effects([]))
   }
-}
-
-/// `payload` sent to the player of `to`.
-fn relayed_tell(
-  to to: UnitAddress,
-  payload payload: Payload,
-) -> Effect(ServiceEffect(Outgoing)) {
-  OwnEffect(Send(
-    to: Unit(to),
-    message: Relayed(delivered: map_message.Tell(payload:)),
-  ))
 }
 
 /// A creature's death with the players that hit it: each player the kill is owed to
@@ -2021,10 +2018,8 @@ fn kill_shared(
   let sent =
     list.map(owed, fn(one) {
       let #(to, share) = one
-      relayed_tell(
-        to:,
-        payload: map_message.KillCredit(credit: Credit(..credit, share:)),
-      )
+      let payload = map_message.KillCredit(credit: Credit(..credit, share:))
+      delivered_to(to:, delivered: map_message.Tell(payload:))
     })
   use <- bool.guard(when: public_event.is_empty(state.events), return: #(
     state,
