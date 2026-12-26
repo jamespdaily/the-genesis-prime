@@ -285,7 +285,7 @@ pub fn report(
         line("vendors in all", counts.with_a_list + counts.empty_shops),
         "rows of the lists taken: "
           <> int.to_string(counts.stocked + counts.deprecated + left_out),
-        line("credits, loads today", counts.stocked),
+        line("stocked by the load", counts.stocked),
         line("deprecated item (written, not stocked)", counts.deprecated),
         line("left out, the client row names a currency", counts.one_currency),
         line(

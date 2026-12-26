@@ -288,44 +288,52 @@ fn check_row(
   url url: String,
 ) -> Result(Result(Stock, RowReason), Refusal) {
   let item2_id = row.item2_id
+  let lacked = UnknownItem(item2_id:, url:)
+  use item <- result.try(
+    item2.get(tables:, id: Item2Id(item2_id)) |> result.replace_error(lacked),
+  )
+  let stock = fn(deprecated) { Ok(Stock(position:, item2_id:, deprecated:)) }
   case vendor.check_item(tables:, item_id: item2_id) {
-    Error(vendor.NoItemRow(..)) -> Error(UnknownItem(item2_id:, url:))
+    Error(vendor.NoItemRow(..)) -> Error(lacked)
     Error(vendor.NoBuyLot(..)) -> Ok(Error(NoBuyLot))
     Error(vendor.NoPrice(error: item_price.OtherCurrency(..))) ->
-      currencies_of(tables:, item2_id:, url:) |> result.map(Error)
-    Error(vendor.NoPrice(..)) -> Ok(Error(NoPrice))
+      Ok(
+        Error(case currencies_named(item:) {
+          2 -> TwoCurrencies
+          _ -> OneCurrency
+        }),
+      )
+    Error(vendor.NoPrice(error: item_price.MissingRow(..)))
+    | Error(vendor.NoPrice(error: item_price.TwoSellCurrencies(..)))
+    | Error(vendor.NoPrice(error: item_price.TradeskillAdditive(..)))
+    | Error(vendor.NoPrice(error: item_price.NoCurveValue(..))) ->
+      Ok(Error(NoPrice))
     // a deprecated item has no price to disagree with
-    Ok(None) -> Ok(Ok(Stock(position:, item2_id:, deprecated: True)))
+    Ok(None) -> Ok(stock(True))
     Ok(Some(_)) ->
-      Ok(case row.cost {
-        OtherCost -> Error(RecordPricedOtherwise)
-        InCredits | NoCost -> Ok(Stock(position:, item2_id:, deprecated: False))
+      Ok(case priced_otherwise(item:, cost: row.cost) {
+        True -> Error(RecordPricedOtherwise)
+        False -> stock(False)
       })
   }
 }
 
-/// Whether the record's cost cell disagrees with the client's price of the item row.
-pub fn priced_otherwise(item _item: item2.Item2, cost cost: Cost) -> Bool {
-  cost == OtherCost
+/// Whether the record's cost cell disagrees with the client's price of the item row: the row
+/// names no buy currency, so the client prices it in credits, and the record shows something
+/// else. A row that names a currency is priced in it, which the record's cell may well show.
+pub fn priced_otherwise(item item: item2.Item2, cost cost: Cost) -> Bool {
+  case cost {
+    OtherCost -> currencies_named(item:) == 0
+    InCredits | NoCost -> False
+  }
 }
 
-/// Whether the row the load refused for its currency names one buy currency or two.
-fn currencies_of(
-  tables tables: store.Tables,
-  item2_id item2_id: Int,
-  url url: String,
-) -> Result(RowReason, Refusal) {
-  use item <- result.map(
-    item2.get(tables:, id: Item2Id(item2_id))
-    |> result.replace_error(UnknownItem(item2_id:, url:)),
-  )
-  let names = fn(number) {
+/// How many of the row's two buy columns name a currency.
+fn currencies_named(item item: item2.Item2) -> Int {
+  [item.currency_type_id0, item.currency_type_id1]
+  |> list.count(fn(number) {
     currency_kind.names_a_currency(currency_kind.kind_of(number:))
-  }
-  case names(item.currency_type_id0), names(item.currency_type_id1) {
-    True, True -> TwoCurrencies
-    _, _ -> OneCurrency
-  }
+  })
 }
 
 /// How each page with a Sells tab stood: taken by a creature, or why by none.
