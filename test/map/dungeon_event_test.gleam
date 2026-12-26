@@ -15,6 +15,8 @@
 ////   479 28600, 492 28735; 312 17160). That 480, 483 and 486 are one step, finished in any
 ////   order, is another server's (bezgelor), and the goals' texts agree. Which creature's
 ////   door opens on which step is this project's guess, on the client's creature names.
+//// - Skullcano's event 148: 322 is a kill of Thunderfoot (Creature2 24475), 323 of Octog
+////   (24486), 324 of Mordechai (24489), in another server's (bezgelor) order.
 
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Failed, Succeeded,
@@ -467,6 +469,18 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
   let lair = news_of.run(lair, [#(2000, Dead([boss(17_160)]))]).0
   assert list.map([35_180, 36_078], door(lair, _))
     == [Ok(DoorOpen), Ok(DoorClosed)]
+
+  // Skullcano's branch doors (32942) open on Thunderfoot's step and the iris door before
+  // Mordechai (32943) on Octog's; Octog's wall (44332) stands open.
+  let skullcano = begun(1263, list.map([24_475, 24_486, 24_489], boss))
+  let doors = fn(state) { list.map([32_942, 32_943, 44_332], door(state, _)) }
+  assert doors(skullcano) == [Ok(DoorClosed), Ok(DoorClosed), Ok(DoorOpen)]
+  let dead = [boss(24_475)]
+  let skullcano = news_of.run(skullcano, [#(2000, Dead(dead))]).0
+  assert doors(skullcano) == [Ok(DoorOpen), Ok(DoorClosed), Ok(DoorOpen)]
+  let dead = [boss(24_486), ..dead]
+  let skullcano = news_of.run(skullcano, [#(3000, Dead(dead))]).0
+  assert doors(skullcano) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorOpen)]
 
   // One creature has one rule.
   assert dungeon_event.door_refusal(dungeon_event.all()) == Ok(Nil)

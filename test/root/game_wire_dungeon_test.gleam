@@ -2,6 +2,8 @@
 //// the dialog, the client's 0x0163 and the map change into the character's own copy, over real
 //// sockets, a real database and the content load's spawn. The entrance is Creature2 33528, the
 //// world database's spawn 56704 in World 22, area 1551 (`test/fixture/world_data_dungeon`).
+//// The boat to Skullcano, World 1263, is Creature2 32444, its spawn 26604 in World 51: a
+//// right-click casts its spell for 4,000 ms, and the dialog follows.
 //// Expected values come from these places.
 //// - `opcode.0x164`: the dialog the server shows. `opcode.0x163`: the client's answer.
 //// - `opcode.0xd2`: the client sends it with unit id 0 after Enter, and the server holds no
@@ -23,6 +25,7 @@ import bots/bot_frames
 import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/group_bot
+import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
@@ -35,8 +38,10 @@ import genesis_prime/data/message/instance_settings_closed.{
 import genesis_prime/data/message/instance_settings_show
 import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
+import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
+import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
@@ -110,9 +115,15 @@ fn walk_in(
   let assert Ok(shown) = instance_settings_show.decode(shown.body)
   assert shown.existing_difficulty == existing
 
+  choose_normal(game:, unit_id: shown.unit_id)
+  changed_to(world_id: 1336, time:, game:, have:)
+}
+
+/// Chooses normal in the dialog of the portal `unit_id` and closes it.
+fn choose_normal(game game: Game, unit_id unit_id: Int) -> Nil {
   let assert Ok(chosen) =
     instance_settings_chosen.encode(InstanceSettingsChosen(
-      unit_id: shown.unit_id,
+      unit_id:,
       difficulty: 0,
       prime_level: 0,
       flags: 0,
@@ -129,7 +140,6 @@ fn walk_in(
     message_id: instance_settings_closed.message_id,
     body: closed,
   )
-  changed_to(world_id: 1336, time:, game:, have:)
 }
 
 /// Whether the player the frames create stands at the dungeon's return place.
@@ -725,5 +735,70 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
   })
   game_client.close(game: second)
   game_client.close(game: first)
+  login_support.stop(started)
+}
+
+// Whole server: the click, the 4,000 ms cast, the dialog and the client's answer cross the connection, the unit, the character and the map registry, which no rule test joins
+pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 32,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 51,
+    world_zone_id: 227,
+    position: #(3386.781, -949.5827, -390.7496),
+  )
+  let #(entry, have) = entered(time:, game:, character:)
+  let assert [boat] =
+    list.filter_map(
+      game_wire_support.of_id(entry, unit_create_portal.message_id),
+      fn(frame) { unit_create_portal.decode(frame.body) },
+    )
+    |> list.filter(fn(portal) { portal.creature_id == 32_444 })
+    as "the boat is in sight"
+
+  let assert Ok(press) =
+    cast_activate.encode(CastActivate(
+      client_cast_id: 1,
+      target_unit_id: boat.unit_id,
+    ))
+  game_client.send_world(
+    game:,
+    message_id: cast_activate.message_id,
+    body: press,
+  )
+  let #(cast, have) = read_settled(time:, game:, have:)
+  assert game_wire_support.of_id(cast, spell_cast_confirmed.message_id) != []
+    as "the click casts the boat's spell"
+  assert game_wire_support.of_id(cast, instance_settings_show.message_id) == []
+    as "no dialog before the cast is over"
+  driven_time.advance(time:, ms: 4000)
+  let #(finished, have) = read_settled(time:, game:, have:)
+  let assert [shown] =
+    game_wire_support.of_id(finished, instance_settings_show.message_id)
+    as "opcode.0x164: one dialog at the cast's end"
+  let assert Ok(shown) = instance_settings_show.decode(shown.body)
+  assert shown.unit_id == boat.unit_id
+
+  choose_normal(game:, unit_id: shown.unit_id)
+  let #(_, _) = changed_to(world_id: 1263, time:, game:, have:)
+  game_client.close(game:)
   login_support.stop(started)
 }

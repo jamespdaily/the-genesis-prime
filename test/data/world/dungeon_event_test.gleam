@@ -9,6 +9,8 @@
 //// - Those of event 166 (the Sanctuary of the Swordmaiden): 479, then 480, 483 and 486,
 ////   then 492 are the steps, 3204 the timer bonus, 1700 has a count of -1 and 42 are not
 ////   run.
+//// - Those of event 148 (Skullcano): 322, 323 and 324 are the steps, 3203 the timer bonus,
+////   1989 has a count of -1 and 28 are not run.
 //// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
 ////   of a built dungeon whose model holds more than one collision shape; that such a model
 ////   can open is this project's guess from the files.
@@ -118,6 +120,10 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
         613, 614, 615, 627, 628, 629, 630, 639, 641, 655, 661, 662, 1366, 1468,
         1469, 1470, 1503, 1504, 1506, 2211, 2212, 2383, 2384, 2385, 2386, 2387,
         5180, 5346,
+      ]),
+      #(148, [
+        321, 328, 329, 333, 334, 335, 336, 337, 338, 339, 340, 362, 364, 365,
+        372, 376, 440, 820, 838, 839, 840, 841, 941, 942, 943, 944, 5179, 5345,
       ]),
     ],
     fn(expected) {
@@ -230,6 +236,8 @@ const models = [
   #("prp_door_osun_a_000.m3", Door),
   #("prp_door_generic_forcefield_001.m3", Door),
   #("prp_door_torineboss_000.m3", Door),
+  #("prp_door_iriseldanmicro_000.m3", Door),
+  #("prp_door_moodie_000.m3", Door),
   #("prp_natural_vine_vinedoor_000.m3", Door),
   #("prp_walls_generic_bossindicator_hexagon_001.m3", Door),
   #("prp_artifact_eldan_002.m3", NotADoor("an Eldan artifact")),
@@ -257,6 +265,53 @@ const models = [
   #("prp_tree_twisted_climbing_moss_gray_000.m3", NotADoor("a tree")),
   #("prp_vent_hinged_shiphand_000.m3", NotADoor("a hinged vent")),
   #("prp_weaponrack_osun_001.m3", NotADoor("a weapon rack")),
+  #("prp_barrel_kegmetal_silverwhite_000.m3", NotADoor("a barrel")),
+  #("prp_bomb_scrocketbomb_000.m3", NotADoor("a bomb")),
+  #(
+    "prp_container_marauder_shippingcontainer_000.m3",
+    NotADoor("a shipping container"),
+  ),
+  #("prp_crate_maraudercrate_000.m3", NotADoor("a crate")),
+  #(
+    "prp_eldan_terraformer_skullcano_000.m3",
+    NotADoor("the terraformer, a machine"),
+  ),
+  #(
+    "prp_fence_protostarspacegeneric_010.m3",
+    NotADoor("a fence whose other shape is narrower, so it opens no way"),
+  ),
+  #("prp_goodiebag_skeetch_yellowgreen_000.m3", NotADoor("a bag")),
+  #(
+    "prp_junk_sanctuarycommonmachineontable_brownrust_000.m3",
+    NotADoor("a machine on a table"),
+  ),
+  #("prp_light_hoverlamp_000.m3", NotADoor("a lamp")),
+  #("prp_machinery_rockloader_clean_001.m3", NotADoor("a rock loader")),
+  #("prp_marauder_surgebarrel_000.m3", NotADoor("a barrel")),
+  #(
+    "prp_medicalstation_defiancemilitary_white_000.m3",
+    NotADoor("a medical station"),
+  ),
+  #(
+    "prp_natural_chasmjagged_island_small_explorer_001.m3",
+    NotADoor("an island of rock"),
+  ),
+  #(
+    "prp_natural_chasmjagged_island_small_explorer_002.m3",
+    NotADoor("an island of rock"),
+  ),
+  #(
+    "prp_natural_chasmjagged_island_small_explorer_003.m3",
+    NotADoor("an island of rock"),
+  ),
+  #("prp_oceanic_clamoystercase_blue_000.m3", NotADoor("a clam")),
+  #("prp_ship_maraudership_000.m3", NotADoor("a ship")),
+  #("prp_traintrack_genericrepulsorelevated_000.m3", NotADoor("a track")),
+  #("prp_traintrack_genericrepulsorelevated_001.m3", NotADoor("a track")),
+  #(
+    "prp_window_shiphand_large_000.m3",
+    NotADoor("a window a walk passes beside"),
+  ),
 ]
 
 /// The door props no unit claims, which so stand shut: Kel Voreth's third Osun door, whose
@@ -343,6 +398,8 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
     [
       #(32_778, [1_376_282]),
       #(32_779, [1_382_663]),
+      #(32_942, [1_138_004, 1_138_023]),
+      #(32_943, [1_383_494]),
       #(54_221, [4_709_293]),
       #(34_155, [
         2_697_115, 2_697_119, 2_697_123, 2_697_132, 2_697_135, 2_697_136,
@@ -360,7 +417,7 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
       #(44_332, [
         2_692_636, 2_692_637, 2_692_640, 2_695_905, 2_695_909, 2_695_910,
         2_695_961, 2_695_968, 2_695_975, 2_695_987, 2_695_989, 2_696_034,
-        7_050_329, 7_050_330,
+        2_699_142, 7_050_329, 7_050_330,
       ]),
     ],
     fn(door) {
@@ -384,7 +441,8 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let rows = content_support.stored_spawns(database:)
   let tables = character_tables.shared()
-  list.each(dungeon.worlds(), fn(world_id) {
+  let built = [382, 1263, 1271, 1336]
+  list.each(built, fn(world_id) {
     let units =
       list.filter(rows, fn(row) {
         row.world_id == world_id && row.entity_type == 0
@@ -410,4 +468,5 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
       )
     assert !event_rule.is_empty(state) as int.to_string(world_id)
   })
+  assert list.sort(dungeon.worlds(), int.compare) == built
 }

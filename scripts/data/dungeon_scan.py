@@ -46,7 +46,7 @@ import extract_tables  # noqa: E402
 import terrain_extract  # noqa: E402
 from decompiled import Refused  # noqa: E402
 
-WORLDS = (382, 1271, 1336)  # the built dungeons
+WORLDS = (382, 1263, 1271, 1336)  # the built dungeons
 LIST = REPOSITORY / "test" / "fixture" / "dungeon_props.tsv"
 HEADER = "world\tprop\tmodel\tx\ty\tz\n"
 PROP_TAG = 0x50524F70  # an area file's 'PROp' record, the props it places
@@ -58,6 +58,9 @@ SHAPES_AT = 0x490
 SHAPE_NAMES_AT = 0x4A0  # which shape each animation takes
 IDLE = 1118  # the ModelSequence a prop starts in, AP_State0_Idle: a door's shut pose
 PASSABLE = 0x40  # the bit of a prop row's flags word that lets a player through
+# A model a prop names and the client's index lacks (a placeholder door of Skullcano): it has no shape, so it
+# is in no list and bars nothing, a marked guess.
+ABSENT = ("art/prop/placeholder/gry_marauder_door_000.m3",)
 MODEL_DATA_AT = 0x630
 SHAPE_ROW = 64
 STRUCTURE_MAGIC = b"FEDS"
@@ -338,7 +341,7 @@ def world_props(client: Client, asset: str) -> list[Prop]:
 
 def shapes_by_model(client: Client, props: list[Prop]) -> dict[str, list[Mesh]]:
     """The collision shapes of each .m3 model the props name."""
-    models = sorted({prop.model for prop in props if prop.model.endswith(".m3")})
+    models = sorted({prop.model for prop in props if prop.model.endswith(".m3") and prop.model not in ABSENT})
     return {path: collision_shapes(path, data) for path, data in client.fetch(models).items()}
 
 
@@ -369,7 +372,7 @@ class Scene:
         structures = {path: structure_mesh(path, data) for path, data in files.items()}
         for prop in props:
             if prop.model.endswith(".m3"):
-                if shapes[prop.model] and not prop.passable:
+                if shapes.get(prop.model) and not prop.passable:
                     shape = idle_shape(prop.model, client.fetch([prop.model])[prop.model])
                     self._add(prop.model, shapes[prop.model][shape], prop.chain)
                 continue
