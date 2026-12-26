@@ -8,6 +8,9 @@ import gleam/int
 /// The location of the worn items and the bags.
 const worn_location = 0
 
+/// The location of the bags' items.
+pub const inventory_location = 1
+
 /// The location of the character's own bank.
 pub const bank_location = 2
 

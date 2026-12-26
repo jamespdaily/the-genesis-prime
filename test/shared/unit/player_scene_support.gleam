@@ -698,6 +698,7 @@ pub fn request_name(request request: exchange.Request) -> String {
     connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
     connection_exchange.AskGame(exchange.TellGroups(..)) -> "TellGroups"
     connection_exchange.AskGame(exchange.TellGuilds(..)) -> "TellGuilds"
+    connection_exchange.AskGame(exchange.TellChannels(..)) -> "TellChannels"
     connection_exchange.AskGame(exchange.TellGroupPeer(..)) -> "TellGroupPeer"
     connection_exchange.AskGame(exchange.TellGuildPeer(..)) -> "TellGuildPeer"
     connection_exchange.AskStore(..)
@@ -1042,7 +1043,8 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Residence(..)
     | store.Info(..)
     | store.Guilds(..)
-    | store.GridCraft(..) ->
+    | store.GridCraft(..)
+    | store.Decor(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"
   }
 }

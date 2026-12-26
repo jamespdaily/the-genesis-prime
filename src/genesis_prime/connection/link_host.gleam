@@ -228,6 +228,9 @@ fn to_character(
     | character_message.GroupAsked(..)
     | character_message.GroupTold(..)
     | character_message.GroupDelivered(..)
+    | character_message.ChannelsEntered
+    | character_message.ChannelAsked(..)
+    | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
     | character_message.GuildTold(..)

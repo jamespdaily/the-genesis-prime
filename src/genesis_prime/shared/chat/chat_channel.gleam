@@ -32,6 +32,8 @@ pub type ChannelType {
   Trade
   /// Row 33: a joined channel, told to every player of the realm.
   Nexus
+  /// Row 18: a channel players make and join by name, told to its members.
+  Custom
   /// Row 19: the client holds it and may send on it; the server builds none.
   Support
   /// Row 32: the client holds it and may send on it; the server builds none.
@@ -56,6 +58,7 @@ pub fn from_id(id id: Int) -> ChannelType {
     11 -> Trade
     15 -> Guild
     16 -> GuildOfficer
+    18 -> Custom
     33 -> Nexus
     19 -> Support
     32 -> Instance
@@ -78,6 +81,7 @@ pub fn id(channel_type channel_type: ChannelType) -> Int {
     Guild -> 15
     GuildOfficer -> 16
     Nexus -> 33
+    Custom -> 18
     Support -> 19
     Instance -> 32
     AccountWhisper -> 34
@@ -142,6 +146,8 @@ pub type Outcome {
   Grouped
   /// Said to the members of the speaker's guild whose view shows the channel.
   Guilded
+  /// Said to the members of a custom channel the speaker holds.
+  Membership
   /// The client may not send on it; only the server writes it.
   ServerOnly
   /// Not served here, for the reason.
@@ -162,7 +168,7 @@ pub fn outcome(row_id row_id: Int) -> Result(Outcome, Nil) {
     29 | 30 -> Ok(Gap(reason: "no war party exists"))
     19 | 32 ->
       Ok(Gap(reason: "the client may send on it and the server builds none"))
-    18 -> Ok(Gap(reason: "no custom channel is created or joined"))
+    18 -> Ok(Membership)
     12 | 13 | 14 | 28 ->
       Ok(Gap(
         reason: "the client cannot send on it (flag 0x4 is unset) and the server's join does not make it (flag 0x80 is unset); what flag 0x40 does is not read",
@@ -200,7 +206,7 @@ pub fn gaps() -> List(gap.Entry) {
       "Support and Instance are channels the client may send on; the server builds none, so a line on either is refused for lack of permission and logged as unhandled.",
     ),
     chat(
-      "Custom channels are not created: the client's create, join, leave, invite, kick, password and list requests for them (0x1BA, 0x1BD, 0x1BE, 0x1CD, 0x1CE, 0x1CF, 0x1D0 and 0x1D2) are logged as unhandled and left unanswered, and no Custom channel joins a player.",
+      "A custom channel cannot be invited to, moderated or given a password: the client's invite, kick, pass owner, moderator, mute and password requests (0x1BD, 0x1CD, 0x1CE, 0x1CF and 0x1D0) are logged as unhandled and left unanswered.",
     ),
     chat(
       "ActionEmote cannot be sent on by the client (flag 0x4 is unset) and the server's join does not make it (flag 0x80 is unset), so a line on it is refused as a channel the player does not hold; what flag 0x40 does is not read.",

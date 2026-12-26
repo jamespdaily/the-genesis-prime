@@ -10,6 +10,7 @@ import genesis_prime
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/table/loader/store.{type Key}
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/client_connection.{type Bucket}
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
@@ -167,6 +168,9 @@ pub fn settings_over(
       groups_shutdown_ms: 1500,
       guilds_shutdown_ms: 1500,
       guilds_limits: guilds_rule.rule().settings,
+      channels: process.new_name("channels"),
+      channels_shutdown_ms: 1500,
+      channels_limits: channels_rule.rule().settings,
       trades: process.new_name("trades"),
       trades_shutdown_ms: 1500,
       registry: registry.new(),

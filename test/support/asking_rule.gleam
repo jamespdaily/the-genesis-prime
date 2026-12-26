@@ -311,6 +311,7 @@ fn coded(result: Outcome(Answer)) -> #(Int, Int) {
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForDecor(..)))
     | step.Answer(FromStore(store.ForGuilds(..))) ->
       panic as "the asking rule asks for accounts only"
     NotRunning -> #(code_not_running, 0)

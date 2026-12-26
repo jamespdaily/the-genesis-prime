@@ -54,10 +54,7 @@ pub fn why(refusal refusal: Refusal) -> String {
 /// The place kept after a go to a plot from `from`, when `held` was kept before it: a move from
 /// one plot to another keeps what was held.
 pub fn kept(held held: Option(Place), from from: Place) -> Option(Place) {
-  use <- bool.guard(
-    when: start_place.world_id(from) == residence_map.skyplot_world_id,
-    return: held,
-  )
+  use <- bool.guard(when: residence_map.on_a_plot(place: from), return: held)
   Some(from)
 }
 

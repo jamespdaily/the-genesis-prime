@@ -38,6 +38,11 @@ import gleam/result
 /// The Skyplot's World.
 pub const skyplot_world_id = start_place.skyplot_world
 
+/// Whether a place is in the Skyplot, where the player's plot is.
+pub fn on_a_plot(place place: Place) -> Bool {
+  start_place.world_id(place) == skyplot_world_id
+}
+
 /// The type of the player's own residence in the 0x04DF record. The client reads 5 as a
 /// community residence, 2 as one that takes contributions and 3 as one that skips the distance
 /// logic; 0, 1 and 4 act alike for an owner. 1 is bezgelor's value for an owned house, taken as

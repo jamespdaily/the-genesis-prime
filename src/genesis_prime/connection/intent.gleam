@@ -39,6 +39,7 @@ import genesis_prime/link/intent/link
 import genesis_prime/link/intent/reader.{
   type Owner, type Refusal, NotDecoded, NotTheOwners,
 }
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/unit/intent/unit
 import gleam/option.{None, Some}
@@ -162,6 +163,7 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.CreddExchangeRequest(message: request) ->
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
+    client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->
@@ -419,6 +421,29 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_request.ChooseRealm(..)
     | client_request.PremiumLockboxKeyRequest(..)
     | client_request.TakeMeHomeRequest(..) -> Outside
+    client_request.ChatChannelJoinRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.Join(
+          channel_type: message.channel_type,
+          name: message.name,
+          password: message.password,
+          number: message.command_number,
+        )),
+      )
+    client_request.ChatChannelLeaveRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.Leave(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+        )),
+      )
+    client_request.ChatChannelListRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.ListMembers(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+        )),
+      )
     client_request.GuildInviteResponse(message:) ->
       ByCharacter(character.GuildInviteResponse(response: message))
     client_request.GuildRegister(message:) ->

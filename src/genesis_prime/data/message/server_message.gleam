@@ -56,7 +56,16 @@ import genesis_prime/data/message/character_info_short_answer.{
   type CharacterInfoShortAnswer,
 }
 import genesis_prime/data/message/character_list.{type CharacterList}
+import genesis_prime/data/message/chat_channel_action_taken.{
+  type ChatChannelActionTaken,
+}
+import genesis_prime/data/message/chat_channel_flags.{type ChatChannelFlags}
+import genesis_prime/data/message/chat_channel_join_failed.{
+  type ChatChannelJoinFailed,
+}
 import genesis_prime/data/message/chat_channel_joined.{type ChatChannelJoined}
+import genesis_prime/data/message/chat_channel_left.{type ChatChannelLeft}
+import genesis_prime/data/message/chat_channel_members.{type ChatChannelMembers}
 import genesis_prime/data/message/chat_line.{type ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{type ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{type ChatResult}
@@ -150,6 +159,7 @@ import genesis_prime/data/message/guild_roster.{type GuildRoster}
 import genesis_prime/data/message/guild_unit_ids.{type GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
+import genesis_prime/data/message/housing_decor.{type HousingDecor}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
@@ -393,6 +403,11 @@ pub type ServerMessage {
   ChatLine(message: ChatLine)
   ChatResult(message: ChatResult)
   WhisperFailed(message: WhisperFailed)
+  ChatChannelActionTaken(message: ChatChannelActionTaken)
+  ChatChannelFlags(message: ChatChannelFlags)
+  ChatChannelJoinFailed(message: ChatChannelJoinFailed)
+  ChatChannelLeft(message: ChatChannelLeft)
+  ChatChannelMembers(message: ChatChannelMembers)
   ChatChannelJoined(message: ChatChannelJoined)
   ChatZoneNamed(message: ChatZoneNamed)
   WhoResponse(message: WhoResponse)
@@ -511,6 +526,7 @@ pub type ServerMessage {
   HousingResidences(message: HousingResidences)
   HousingPlots(message: HousingPlots)
   ActionBarShortcuts(message: ActionBarShortcuts)
+  HousingDecor(message: HousingDecor)
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
@@ -766,6 +782,26 @@ pub fn decode(
     0x01C8 -> decoded(body, message_id, chat_line.decode, ChatLine)
     0x01D3 -> decoded(body, message_id, chat_result.decode, ChatResult)
     0x01D9 -> decoded(body, message_id, whisper_failed.decode, WhisperFailed)
+    0x01B5 ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_action_taken.decode,
+        ChatChannelActionTaken,
+      )
+    0x01B7 ->
+      decoded(body, message_id, chat_channel_flags.decode, ChatChannelFlags)
+    0x01BB ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_join_failed.decode,
+        ChatChannelJoinFailed,
+      )
+    0x01BF ->
+      decoded(body, message_id, chat_channel_left.decode, ChatChannelLeft)
+    0x01C0 ->
+      decoded(body, message_id, chat_channel_members.decode, ChatChannelMembers)
     0x01BC ->
       decoded(body, message_id, chat_channel_joined.decode, ChatChannelJoined)
     0x01DA -> decoded(body, message_id, chat_zone_named.decode, ChatZoneNamed)
@@ -1047,6 +1083,7 @@ pub fn decode(
     0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
     0x016C ->
       decoded(body, message_id, action_bar_shortcuts.decode, ActionBarShortcuts)
+    0x04DE -> decoded(body, message_id, housing_decor.decode, HousingDecor)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
@@ -1291,6 +1328,11 @@ pub fn name(message: ServerMessage) -> String {
     ChatLine(..) -> "chat_line"
     ChatResult(..) -> "chat_result"
     WhisperFailed(..) -> "whisper_failed"
+    ChatChannelActionTaken(..) -> "chat_channel_action_taken"
+    ChatChannelFlags(..) -> "chat_channel_flags"
+    ChatChannelJoinFailed(..) -> "chat_channel_join_failed"
+    ChatChannelLeft(..) -> "chat_channel_left"
+    ChatChannelMembers(..) -> "chat_channel_members"
     ChatChannelJoined(..) -> "chat_channel_joined"
     ChatZoneNamed(..) -> "chat_zone_named"
     WhoResponse(..) -> "who_response"
@@ -1409,6 +1451,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingResidences(..) -> "housing_residences"
     HousingPlots(..) -> "housing_plots"
     ActionBarShortcuts(..) -> "action_bar_shortcuts"
+    HousingDecor(..) -> "housing_decor"
     HousingResult(..) -> "housing_result"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"

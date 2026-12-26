@@ -130,6 +130,7 @@ pub fn character_rules(
     account_id: AccountId(7),
     quests: quest_rules(),
     realm_name: "Test Realm",
+    realm_id: 1,
     connection: ConnectionId(1),
     dev_commands: False,
     given_entitlements: given_entitlements(),
@@ -285,6 +286,7 @@ pub fn loaded_unlocking(
     account_items: [],
     account_entitlements: [],
     residence: None,
+    decor: [],
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
@@ -605,6 +607,7 @@ fn loaded_answer(
     account_items: [],
     account_entitlements: [],
     residence: None,
+    decor: [],
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
@@ -643,6 +646,7 @@ fn loaded_after_rest(
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
   residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   saved_at_unix_ms saved_at_unix_ms: Int,
@@ -683,6 +687,7 @@ fn loaded_after_rest(
         account_items:,
         account_entitlements:,
         residence:,
+        decor:,
         rest_experience:,
         path_experience:,
         unlocked_paths: character_support.only_its_own_path(character:),
@@ -698,6 +703,7 @@ fn loaded_after_rest(
       invite_numbers: friend_invite.first_numbers(),
       next_group_watch: group.new().next_watch,
       next_guild_invite: guild_invite.first_number(),
+      last_channel_entry: 0,
       origin: origin(),
       now:,
     )
@@ -736,6 +742,7 @@ pub fn answered(
     invite_numbers: friend_invite.first_numbers(),
     next_group_watch: group.new().next_watch,
     next_guild_invite: guild_invite.first_number(),
+    last_channel_entry: 0,
     origin: origin(),
     now: now(),
   )
@@ -933,6 +940,17 @@ pub fn loaded_residing(
   place place: Place,
   residence residence: Option(store.HeldResidence),
 ) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_with_decor(tables:, character: saved, place:, residence:, decor: [])
+}
+
+/// `loaded_residing` with the crate decor the store holds for the residence.
+fn loaded_with_decor(
+  tables tables: table_store.Tables,
+  character saved: Character,
+  place place: Place,
+  residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
+) -> #(world_entry.State, world_entry.Loaded) {
   let character = Character(..saved, place: Some(place))
   loaded_after_rest(
     tables:,
@@ -961,6 +979,7 @@ pub fn loaded_residing(
     account_items: [],
     account_entitlements: [],
     residence:,
+    decor:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
@@ -980,8 +999,28 @@ pub fn entry_residing(
   residence residence: Option(store.HeldResidence),
   realm_id realm_id: Int,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_holding_decor(
+    tables:,
+    character: saved,
+    place:,
+    residence:,
+    decor: [],
+    realm_id:,
+  )
+}
+
+/// `entry_residing` with the crate decor the store holds for the residence.
+pub fn entry_holding_decor(
+  tables tables: table_store.Tables,
+  character saved: Character,
+  place place: Place,
+  residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
+  realm_id realm_id: Int,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let character = Character(..saved, place: Some(place))
-  let #(_, loaded) = loaded_residing(tables:, character:, place:, residence:)
+  let #(_, loaded) =
+    loaded_with_decor(tables:, character:, place:, residence:, decor:)
   let Played(character: played, unit:, effects:, ..) =
     played_in(joined_after_the_load_in_realm(
       tables:,
@@ -1035,6 +1074,7 @@ pub fn entry_holding_a_craft(
       account_items: [],
       account_entitlements: [],
       residence: None,
+      decor: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
       saved_at_unix_ms: saved_at_entry(),
@@ -1410,6 +1450,7 @@ fn loaded_after_pools(
     account_items:,
     account_entitlements:,
     residence: None,
+    decor: [],
     rest_experience:,
     path_experience:,
     saved_at_unix_ms:,

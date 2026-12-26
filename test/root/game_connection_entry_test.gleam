@@ -16,6 +16,7 @@
 import bots/game_client
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/guild/guild
 import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
@@ -32,6 +33,7 @@ import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/map/message.{Join}
 import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{Kept}
@@ -118,6 +120,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             account_entitlements: [],
             friendships: [],
             residence: None,
+            decor: [],
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
             unlocked_paths: character_support.only_its_own_path(
@@ -185,6 +188,8 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
   let assert [
     mail_timer_started,
     mail_timer_cancelled,
+    channels_told,
+    channels_watched,
     guild_told,
     guild_watched,
     OwnEffect(step.TellWatched(
@@ -196,7 +201,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     )),
     ..before
   ] = list.reverse(after_the_burst)
-    as "the connection tells the groups service, then the guilds service, and then the answer to the listing of the mail sets the mail timer"
+    as "the connection tells the groups service, then the guilds service, then the channels service, and then the answer to the listing of the mail sets the mail timer"
   assert [mail_timer_cancelled, mail_timer_started]
     == [
       OwnEffect(CancelTimer(TimerId(25))),
@@ -218,6 +223,15 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       )),
     ]
     as "after the groups service it watches the guilds service and tells it the character has come into the world, at its level, in the connection's first Enter"
+  assert [channels_watched, channels_told]
+    == [
+      Watch(custom_channels.service_watch, step.Channels),
+      game_connection_support.channels_told(
+        number: 1,
+        command: channels_rule.Enter(name: "Ab Cd"),
+      ),
+    ]
+    as "after the guilds service it watches the channels service and tells it the character's name, in the connection's first Enter"
   let assert [row_told] = who_support.index_tells(taken)
     as "the who index is told the character's row"
   assert list.reverse(before)
@@ -489,6 +503,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               account_entitlements: [],
               friendships: [],
               residence: None,
+              decor: [],
               rest_experience: 0,
               path_experience: character_support.no_path_experience,
               unlocked_paths: character_support.only_its_own_path(

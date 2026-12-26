@@ -1927,6 +1927,7 @@ fn channel_name(channel: ChannelType) -> String {
     chat_channel.ZonePvP -> "zone pvp"
     chat_channel.Trade -> "trade"
     chat_channel.Nexus -> "nexus"
+    chat_channel.Custom -> "custom"
     chat_channel.Whisper -> "whisper"
     chat_channel.Party -> "party"
     chat_channel.Guild -> "guild"

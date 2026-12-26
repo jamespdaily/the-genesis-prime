@@ -33,6 +33,15 @@ import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
+import genesis_prime/data/message/chat_channel_join_request.{
+  ChatChannelJoinRequest,
+}
+import genesis_prime/data/message/chat_channel_leave_request.{
+  ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  ChatChannelListRequest,
+}
 import genesis_prime/data/message/choose_realm.{ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
@@ -1009,6 +1018,29 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
           group_values: [],
         ),
       ),
+    ),
+    #(
+      0x01BA,
+      client_message.ChatChannelJoinRequest(message: ChatChannelJoinRequest(
+        channel_type: 18,
+        name: "Prime",
+        password: "",
+        command_number: 3,
+      )),
+    ),
+    #(
+      0x01BE,
+      client_message.ChatChannelLeaveRequest(message: ChatChannelLeaveRequest(
+        channel_type: 18,
+        channel_id: 77,
+      )),
+    ),
+    #(
+      0x01D2,
+      client_message.ChatChannelListRequest(message: ChatChannelListRequest(
+        channel_type: 18,
+        channel_id: 77,
+      )),
     ),
     #(
       0x04DB,

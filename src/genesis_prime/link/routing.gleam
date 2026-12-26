@@ -56,6 +56,9 @@ import genesis_prime/data/message/chair_sit_request
 import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
+import genesis_prime/data/message/chat_channel_join_request
+import genesis_prime/data/message/chat_channel_leave_request
+import genesis_prime/data/message/chat_channel_list_request
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
@@ -199,6 +202,9 @@ pub type Feature {
   /// The press or hold of an ability or the cancel of a cast
   /// (genesis_prime/unit/cast/cast).
   Cast
+  /// A change of the player's decor, or the use of a decor item from the bags
+  /// (genesis_prime/character/residence/decor).
+  HousingDecor
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
@@ -339,6 +345,9 @@ pub type Feature {
   /// The founding of a guild at a registrar, 0x0481, and the guild operations, 0x04B1
   /// (genesis_prime/character/guild/guild).
   Guild
+  /// The client's join, leave and member list of a chat channel, 0x01BA, 0x01BE and 0x01D2
+  /// (genesis_prime/character/chat/custom_channels).
+  Channel
   /// The /who search.
   Who
   /// The player trade's messages, which the message schema names
@@ -1335,6 +1344,30 @@ const table = [
     [AtWorld],
   ),
   Row(
+    chat_channel_join_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_leave_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_list_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
     group_invite.message_id,
     InsideWorldMessage,
     Group,
@@ -1463,6 +1496,7 @@ fn rows() -> List(Row) {
 fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
+    client_route.HousingDecor -> HousingDecor
     client_route.Instance -> Instance
   }
   Row(

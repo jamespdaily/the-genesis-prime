@@ -116,6 +116,8 @@ pub fn chat_effects(
           panic as "the character takes a party line to its group, never as a chat effect"
         chat.SaysToGuild(..) ->
           panic as "the character asks its guild of a guild line, never as a chat effect"
+        chat.SaysToCustom(..) ->
+          panic as "the character asks its custom channels of a line, never as a chat effect"
         chat.UnknownZone(world_zone_id:) ->
           case set.contains(session.unknown_zones_logged, world_zone_id) {
             True -> #(session, written)

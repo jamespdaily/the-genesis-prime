@@ -64,6 +64,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{NotInGroup, Throttled}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_add.{GroupAdd}
 import genesis_prime/data/message/group_identity.{GroupIdentity}
 import genesis_prime/data/message/group_info.{GroupInfo}
@@ -712,20 +713,13 @@ fn report_taken(
 }
 
 fn line_allowance(group: State, now_ms: Int) -> Allowance {
-  case group.allowance {
-    Some(allowance) -> allowance
-    None ->
-      case
-        client_connection.bucket(
-          burst: line_burst,
-          per_second: lines_a_second,
-          longest_wait_ms: 0,
-        )
-      {
-        Ok(bucket) -> client_connection.allowance(bucket:, now_ms:)
-        Error(refused) -> panic as client_connection.describe_refusal(refused:)
-      }
-  }
+  option.lazy_unwrap(group.allowance, fn() {
+    client_connection.fixed_allowance(
+      burst: line_burst,
+      per_second: lines_a_second,
+      now_ms:,
+    )
+  })
 }
 
 fn refused_line(
@@ -1308,16 +1302,7 @@ fn deliver(
     groups_rule.ActionResult(group: id, member:, result:) -> {
       let groups_rule.GroupId(number) = id
       #(group, [
-        sent(
-          group_operation_result.message_id,
-          GroupOperationResult(
-            group_id: number,
-            realm_id: member.realm_id,
-            character_id: member.character_id,
-            result:,
-          ),
-          group_operation_result.encode,
-        ),
+        Send(operation_result(group_id: number, member:, result:)),
       ])
     }
     groups_rule.FlagsChanged(
@@ -1514,6 +1499,26 @@ fn request_result(name name: String, result result: GroupResult) -> Effect {
     group_request_result.message_id,
     GroupRequestResult(word_id: 0, name:, result:, is_join: 1),
     group_request_result.encode,
+  )
+}
+
+/// 0x443: what became of something the player `member` asked of the group `group_id`.
+pub fn operation_result(
+  group_id group_id: Int,
+  member member: Identity,
+  result result: GroupActionResult,
+) -> Frame {
+  Frame(
+    message_id: group_operation_result.message_id,
+    body: bit_stream.must(
+      GroupOperationResult(
+        group_id:,
+        realm_id: member.realm_id,
+        character_id: member.character_id,
+        result:,
+      ),
+      group_operation_result.encode,
+    ),
   )
 }
 

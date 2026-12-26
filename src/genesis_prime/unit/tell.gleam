@@ -10,10 +10,10 @@ import genesis_prime/platform/socket/exchange.{
 } as _
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
-  type Request, AskMap, AskMapRun, AskPresence, AskTrades, ReadWho, TellChat,
-  TellFriend, TellGroupPeer, TellGroups, TellGuildPeer, TellGuilds, TellMap,
-  TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
-} as unit_exchange
+  type Request, AskMap, AskMapRun, AskPresence, AskRunning, AskTrades, ReadWho,
+  TellChannels, TellChat, TellFriend, TellGroupPeer, TellGroups, TellGuildPeer,
+  TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
+}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
@@ -77,6 +77,7 @@ pub fn told_to_the_map(
     | AskGame(TellFriend(..))
     | AskGame(TellGroups(..))
     | AskGame(TellGuilds(..))
+    | AskGame(TellChannels(..))
     | AskGame(TellGroupPeer(..))
     | AskGame(TellGuildPeer(..))
     | AskGame(TellTrades(..))
@@ -89,7 +90,7 @@ pub fn told_to_the_map(
     | AskSessions(..)
     | AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
-    | AskGame(unit_exchange.AskRunning(..))
+    | AskGame(AskRunning(..))
     | AskGame(AskPresence(..))
     | AskGame(AskTrades(..)) -> Error(Nil)
   }
