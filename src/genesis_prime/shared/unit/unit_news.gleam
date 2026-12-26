@@ -211,6 +211,8 @@ pub type News {
   /// The guild the player's nameplate shows changed: the name and the ids, both empty for
   /// none.
   GuildChanged(guild_name: String, guild_type: Int, guild_ids: List(Int))
+  /// The player's group changed, 0 for none: 0x936 (opcode.0x936).
+  GroupChanged(group_id: Int)
   /// The last source of the cast `cast_id` that the player holds from another player's
   /// cast has ended: the viewer that was listed the cast by this player's create and not
   /// told it by its caster writes a 0x811 naming the player (opcode.0x811), and any other

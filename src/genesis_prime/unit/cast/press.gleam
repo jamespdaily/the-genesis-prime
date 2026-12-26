@@ -134,7 +134,7 @@ pub fn gaps() -> List(gap.Entry) {
     "A press of an ability at another player is never refused for line of sight or terrain (result 166), because the server holds no collision geometry.",
     "A press of an ability at another player is not judged for an invulnerable or immune state (96, 92), a taxi ride (120) or a duel, because the server gives a player none of them.",
     "A press of an ability at another player whose spell needs the target to be the caster's pet or master is refused 255 or 256, because the server gives no player an owned unit, and that the client's lists are the 0x262's owned unit ids is not traced.",
-    "A PvP flag or group that changes while a player is in sight reaches no viewer, so a press at that player is judged by the flag and group its 0x262 gave.",
+    "A PvP flag that changes while a player is in sight reaches no viewer, so a press at that player is judged by the flag its 0x262 gave.",
     "A press at a point placed on the ground (0x9b) is never refused for line of sight or terrain (result 166), because the server holds no collision geometry.",
     "A press at a point placed on the ground is allowed 2 m beyond the spell's maximum range, the server's guess, because the margin the client adds to the maximum is not decoded.",
     "A press at a point placed on the ground at (0, 0, 0) is judged by range as any other point, a guess, though the client tests no range there.",

@@ -317,8 +317,9 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/copy.{
-  BarsChanged, GearChanged, GearKind, GuildChanged, ItemsChanged, LevelChanged,
-  LevelKind, PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
+  BarsChanged, GearChanged, GearKind, GroupChanged, GuildChanged, ItemsChanged,
+  LevelChanged, LevelKind, PathChanged, QuestsChanged, TitleChanged,
+  TradeskillsChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -3374,17 +3375,26 @@ fn group_decided(
   decided decided: #(group.State, List(group.Effect)),
 ) -> #(State, List(Out)) {
   let #(group, effects) = decided
-  let #(logs, frames, carried) =
-    sorted(effects:, by: fn(effect) {
+  // A group's copy is counted in the state, so it is made before the effects are sorted.
+  let #(state, parts) =
+    list.map_fold(effects, State(..state, group:), fn(state, effect) {
       case effect {
-        group.Log(level:, text:) -> AsLine(level:, text:)
-        group.Send(frame:) -> AsFrame(frame:)
-        group.Shell(effect:) -> AsCarried(Grouped(effect:))
-        group.Chats(news:) ->
-          AsFrame(frame: chat.party_frame(chat: state.chat, news:))
+        group.Log(level:, text:) -> #(state, AsLine(level:, text:))
+        group.Send(frame:) -> #(state, AsFrame(frame:))
+        group.Shell(effect:) -> #(state, AsCarried(Grouped(effect:)))
+        group.Chats(news:) -> #(
+          state,
+          AsFrame(frame: chat.party_frame(chat: state.chat, news:)),
+        )
+        group.CopiesToUnit(group_id:) -> {
+          let #(state, out, _) =
+            copy_sent(state:, change: GroupChanged(group_id:), before: [])
+          #(state, AsCarried(out))
+        }
       }
     })
-  let #(state, written) = writing(state: State(..state, group:), frames:)
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
+  let #(state, written) = writing(state:, frames:)
   #(state, list.flatten([logs, written, carried]))
 }
 
