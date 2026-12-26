@@ -54,10 +54,10 @@
 ////   open and the player and vendor alive (the codes differ: 2 and 23 here, 57 and 16 in
 ////   the buy), the logged refusal, and the store's failed answers.
 //// - **The cap** is the currency's (`currency.cap`, the client's GetCurrencyCap for a full
-////   character: its CurrencyType capAmount, and credits have none but `currency.no_cap`): the new
-////   total is clamped to it and the excess is lost; a total already at the cap stays there and
-////   the sale goes through (`currency.added`). A buyback entry carries the amount the sale
-////   paid for its stack, in the sale's currency, before the clamp.
+////   character: the CurrencyType capAmount, or `currency.no_cap` where there is none, as for
+////   credits): the new total is clamped to it and the excess is lost; a total already at the cap
+////   stays there and the sale goes through (`currency.added`). A buyback entry carries the
+////   amount the sale paid for its stack, in the sale's currency, before the clamp.
 //// - **The store's answer** decides the reply, so storage and the client agree after it:
 ////   `ItemsNotSaved` and `SaveRefused` leave the items, currencies and buyback list as they were
 ////   and answer 0x106 code 5 DbFailure. A store that is unavailable, not running or past its
