@@ -3588,6 +3588,8 @@ Prerequisite	26482	a Normal world beside another nested gate: the target gate of
 Prerequisite	26483	a Veteran world beside another nested gate: the target gate of Spell4Effects 158937	creature_attack_test
 Prerequisite	29501	a Normal world and no player: the target gate of Spell4Effects 75203	creature_attack_test
 Prerequisite	29502	a Veteran world and no player: the target gate of Spell4Effects 178565	creature_attack_test
+Creature2	50430	an open creature of difficulty 0 and type 0	first_hit_test
+Creature2	71928	a first-hit creature by flag 0x400	first_hit_test
 Creature2	17160	stands in World 382	content_load_test, kel_voreth_spawn_test
 Creature2	17166	stands in World 382	content_load_test, kel_voreth_spawn_test
 Creature2	17163	stands in World 382	content_load_test, kel_voreth_spawn_test
@@ -3836,5 +3838,13 @@ WorldZone	1959	the zone of a pad above a hidden cave	cave_pads_test
 Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
 Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
 Item2	84107	a power core of level 18 that asks level 15	crafted_item_test
+StoreDisplayInfo	159	a store tile with a display of its own	item_store
+AccountItem	28	a thing of a made-up store offer	item_store
+AccountItem	726	a thing of a made-up store offer	item_store
+AccountItem	85	a thing of a made-up store offer	item_store
+AccountItem	2	a thing of a made-up store offer	item_store
+AccountItem	5	a thing of a made-up store offer	item_store
+AccountItem	22	a thing of a made-up store offer	item_store
+AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements

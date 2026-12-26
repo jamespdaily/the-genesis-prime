@@ -115,10 +115,14 @@ pub fn main() -> Nil {
     Ok(file) -> literal_area.record_peak(into: file)
     Error(Nil) -> Nil
   }
-  warm_up_phase("fixtures", fn() {
-    let _plans = spell_tables.fixture_plans()
-    Nil
-  })
+  case builds_fixture_plans(arguments) {
+    True ->
+      warm_up_phase("fixtures", fn() {
+        let _plans = spell_tables.fixture_plans()
+        Nil
+      })
+    False -> Nil
+  }
   case runs_chosen_tests(arguments) {
     True -> Nil
     False -> {
@@ -168,6 +172,13 @@ pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
     ["item_sweep", "spell_sweep", "quest_walk", "world_data", "real_process"],
     list.contains(tags, _),
   )
+}
+
+/// Whether a run builds the client's spell plans before its first test. The run of the planted
+/// hang does not: its two tests read no table, and `root/runner_timeout_test`, which starts it,
+/// waited for that build out of its own 20 s (it took 20.5 s alone on a slow CI machine).
+pub fn builds_fixture_plans(arguments arguments: List(String)) -> Bool {
+  tags_asked(arguments) != ["planted_hang"]
 }
 
 /// The tags a run asks for: the argument after each `--tag`.
@@ -345,6 +356,17 @@ pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_tes
     as "the real-process part's tables are built before the runner's limit starts counting, because the opening test paid 22.7 s of builds inside its 60 s on the failed run"
   assert ahead_phases(["--tag", "bot_measure_exile"]) == []
     as "the bot measure's run builds none of the real-process part's tables"
+}
+
+pub fn only_the_planted_hangs_run_leaves_the_spell_plans_unbuilt_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert !builds_fixture_plans(["--tag", "planted_hang", "--timeout", "3000"])
+    as "the planted hang's run reads no table"
+  assert builds_fixture_plans([]) as "the first run builds them"
+  assert builds_fixture_plans(["--tag", "real_process"])
+    as "another tag's run builds them"
+  assert builds_fixture_plans(["--test", "a/b_test.c_test"])
+    as "a run of a test by name builds them"
 }
 
 pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {

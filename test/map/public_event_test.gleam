@@ -14,6 +14,7 @@ import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
 import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
+import genesis_prime/data/world/event_medal.{NoMedal, Reward, Unranked}
 import genesis_prime/data/world/public_event.{type Event}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -23,6 +24,7 @@ import genesis_prime/map/public_event.{
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, End, Ended as EventEnded, ObjectiveChanged,
+  Participant, Standing,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/int
@@ -80,7 +82,12 @@ fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
 }
 
 fn loaded(number: Int, east: Float) -> Input {
-  Loaded(player: map_support.address(number), place: at(east), faction: Exile)
+  Loaded(
+    player: map_support.address(number),
+    place: at(east),
+    faction: Exile,
+    who: news_of.who(number),
+  )
 }
 
 fn moved(number: Int, east: Float) -> Input {
@@ -88,7 +95,12 @@ fn moved(number: Int, east: Float) -> Input {
 }
 
 fn kill(number: Int) -> Input {
-  Killed(by: map_support.address(number), unit: news_of.zombie(), key: None)
+  Killed(
+    by: [map_support.address(number)],
+    owed: [map_support.address(number)],
+    unit: news_of.zombie(),
+    key: None,
+  )
 }
 
 /// `count` kills by the player, all at `at_ms`.
@@ -185,6 +197,7 @@ pub fn a_player_outside_the_radius_joins_nothing_test() -> Nil {
         z: centre_z,
       ),
       faction: Exile,
+      who: news_of.who(1),
     )
   let #(_, news) = news_of.run(whitevale(), [#(1000, above)])
   assert told(news, 1) == fresh_join(0)
@@ -243,7 +256,12 @@ pub fn a_kill_outside_the_group_or_by_an_outsider_counts_nothing_test() -> Nil {
     news_of.run(state, [
       #(
         1000,
-        Killed(by: map_support.address(1), unit: news_of.bystander(), key: None),
+        Killed(
+          by: [map_support.address(1)],
+          owed: [map_support.address(1)],
+          unit: news_of.bystander(),
+          key: None,
+        ),
       ),
     ])
   assert news == []
@@ -262,10 +280,10 @@ pub fn the_last_kill_ends_the_event_once_test() -> Nil {
       ..kills(1, 24, 1000)
     ])
   let #(state, news) = news_of.run(state, [#(5000, kill(2))])
-  let ended = [
-    ObjectiveChanged(kill_news(Succeeded, 25, 5000)),
-    EventEnded(
-      End(
+  let ended = fn(own_points) {
+    [
+      ObjectiveChanged(kill_news(Succeeded, 25, 5000)),
+      EventEnded(End(
         event_id: PublicEventId(401),
         won: True,
         elapsed_ms: 5000,
@@ -273,11 +291,23 @@ pub fn the_last_kill_ends_the_event_once_test() -> Nil {
           #(PublicEventObjectiveId(1665), Succeeded),
           #(PublicEventObjectiveId(1666), Active),
         ],
-      ),
-    ),
-  ]
-  assert told(news, 1) == ended
-  assert told(news, 2) == ended
+        // Each kill is owed to its killer, 10 points a kill. Event 401 has no reward type
+        // here, so no medal.
+        standing: Some(
+          Standing(
+            reward: Reward(Unranked, NoMedal),
+            own_points:,
+            participants: [
+              Participant(who: news_of.who(1), team_id: 1, points: 240),
+              Participant(who: news_of.who(2), team_id: 1, points: 10),
+            ],
+          ),
+        ),
+      )),
+    ]
+  }
+  assert told(news, 1) == ended(240)
+  assert told(news, 2) == ended(10)
   // No later input ends it again.
   let #(state, news) = news_of.run(state, [#(5000, kill(1))])
   assert news == []

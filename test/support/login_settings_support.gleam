@@ -6,6 +6,7 @@
 //// (`login_support`).
 
 import character/quest/tutorial_support
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/connection/state as connection_state
@@ -75,6 +76,7 @@ pub fn game_settings() -> connection_state.Settings {
     vendors: vendor.none(),
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    store_catalog: store_catalog.none(),
     harvest: harvest_yield.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
