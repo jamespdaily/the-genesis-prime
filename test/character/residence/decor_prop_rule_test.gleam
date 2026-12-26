@@ -3,7 +3,8 @@
 //// made (0x053A) and takes it down when the decor goes. A report it refuses leaves one info line
 //// for each reason in a stay. Expected values come from these places.
 //// - `opcode.0x4e6`: the report's fields and its states, 0 loaded, 1 unloaded, 2 removed;
-////   `opcode.0x4e6.door` and `opcode.0x4e6.decor_id_0`: the ids no decor has.
+////   `opcode.0x4e6.door` and `opcode.0x4e6.decor_id_0`: the ids no decor has. A door's report
+////   is the house's (test/character/character_house_door_test.gleam).
 //// - The pairs of a stored and a reported place are those a real client reported for decor the
 ////   store held: off plot 0 the report is (1472 + z, -715 + y, 1440 - x), and on plot 0 the
 ////   building's map moves that origin by its own amount, so a report within 5 units is taken
@@ -23,7 +24,7 @@
 import character/world_entry_support as support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/decor
 import genesis_prime/data/message/bit_stream
@@ -47,20 +48,16 @@ import genesis_prime/platform/store/store.{
   type HeldDecor, DecorPosition, DecorRotation, FreeDecor, HeldDecor, Placement,
 }
 import genesis_prime/shared/combat/ability_charges
-import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/decor_entry_support
 import support/decor_rule_support
-import support/facts_support
 import tools/owned_test
 
 const residence_id = 9
@@ -195,13 +192,6 @@ fn pair(n: Int) -> Pair {
   found
 }
 
-/// The number as a 32-bit float holds it, which is what the client sends.
-fn single(value: Float) -> Float {
-  let assert Ok(held) =
-    float32.bits(float32.to_bits(value)) |> result.try(float32.value)
-  held
-}
-
 fn crated(n n: Int, info info: Int) -> HeldDecor {
   decor_rule_support.held(decor_id: first_id + n, info:)
 }
@@ -215,12 +205,16 @@ fn stored(pair: Pair) -> HeldDecor {
       Placement(
         ..decor_rule_support.placement(placed_type: FreeDecor, x: 0.0, y: 0.0),
         plot_index: pair.plot,
-        position: DecorPosition(x: single(x), y: single(y), z: single(z)),
+        position: DecorPosition(
+          x: float32.rounded(x),
+          y: float32.rounded(y),
+          z: float32.rounded(z),
+        ),
         rotation: DecorRotation(
-          x: single(rx),
-          y: single(ry),
-          z: single(rz),
-          w: single(rw),
+          x: float32.rounded(rx),
+          y: float32.rounded(ry),
+          z: float32.rounded(rz),
+          w: float32.rounded(rw),
         ),
       ),
     ),
@@ -267,19 +261,6 @@ fn report_of(pair: Pair, status status: Int) -> HousingDecorPropReport {
   )
 }
 
-fn reports(
-  state state: State,
-  rules rules: Rules,
-  report report: HousingDecorPropReport,
-) -> #(State, List(Out)) {
-  decor_rule_support.asks(
-    state:,
-    rules:,
-    asked: housing_decor_asked.HousingDecorPropReport(report),
-    place: support.skyplot_place(),
-  )
-}
-
 fn changes(
   state state: State,
   rules rules: Rules,
@@ -296,20 +277,6 @@ fn changes(
   )
 }
 
-fn saved() -> character_ask.Outcome {
-  character_ask.Answered(store.ForDecor(store.DecorSaved(added: [])))
-}
-
-/// The messages the outs tell the map, in order.
-fn told(outs: List(Out)) -> List(map_message.CharacterTold) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      ToUnit(unit_message.TellMap(told:, ..)) -> Ok(told)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// The ask to stand the pair's prop: the reported place in the plot's world and area, facing
 /// as the reported turn does at length 1, and the link to the decor's model.
 fn stand(
@@ -320,7 +287,12 @@ fn stand(
   let #(x, y, z) = pair.reported
   let #(rx, ry, rz, rw) = pair.reported_turn
   let assert Ok(turn) =
-    decor.normalised(single(rx), single(ry), single(rz), single(rw))
+    decor.normalised(
+      float32.rounded(rx),
+      float32.rounded(ry),
+      float32.rounded(rz),
+      float32.rounded(rw),
+    )
     as "the reported turn has a length"
   map_message.StandProp(
     unit: state.unit,
@@ -328,7 +300,11 @@ fn stand(
       decor_id: first_id + pair.n,
       creature_id: Creature2Id(pair.creature),
       place: support.skyplot_place()
-        |> start_place.moved(x: single(x), y: single(y), z: single(z))
+        |> start_place.moved(
+          x: float32.rounded(x),
+          y: float32.rounded(y),
+          z: float32.rounded(z),
+        )
         |> start_place.turned(start_place.facing_of_quaternion(
           x: turn.x,
           y: turn.y,
@@ -374,7 +350,7 @@ const wrong_place = "a place that is not the stored one, "
 
 /// Whether the outs settle the intent with nothing asked of the map and nothing written.
 fn quiet(outs: List(Out)) -> Bool {
-  told(outs) == []
+  decor_rule_support.told(outs) == []
   && driver.all_frames(outs) == []
   && list.contains(
     outs,
@@ -386,8 +362,13 @@ fn quiet(outs: List(Out)) -> Bool {
 fn standing_first() -> #(State, Rules) {
   let #(state, rules) = on_plot(decor: [stored(pair(0))])
   let #(state, outs) =
-    reports(state:, rules:, report: report_of(pair(0), status: 0))
-  assert told(outs) == [stand(state:, pair: pair(0), link: linked_to(pair(0)))]
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(pair(0), status: 0),
+    )
+  assert decor_rule_support.told(outs)
+    == [stand(state:, pair: pair(0), link: linked_to(pair(0)))]
     as "the first report stands the prop"
   #(state, rules)
 }
@@ -397,13 +378,17 @@ pub fn a_report_of_a_placed_prop_decor_stands_its_unit_at_the_reported_place_tes
   list.each(pairs(), fn(pair) {
     let #(state, rules) = on_plot(decor: [stored(pair)])
     let #(state, outs) =
-      reports(state:, rules:, report: report_of(pair, status: 0))
+      decor_rule_support.reports(
+        state:,
+        rules:,
+        report: report_of(pair, status: 0),
+      )
     // The hook of the person's decor is an invisible box.
     let link = case pair.info {
       5380 -> None
       _ -> linked_to(pair)
     }
-    assert told(outs) == [stand(state:, pair:, link:)]
+    assert decor_rule_support.told(outs) == [stand(state:, pair:, link:)]
       as "the unit stands where the client reports its prop"
     assert driver.all_frames(outs) == []
       as "the unit's own frames are the map's"
@@ -420,8 +405,14 @@ pub fn a_prop_links_to_the_decor_model_unless_its_hook_is_an_invisible_box_test(
   |> list.each(fn(row) {
     let #(pair, link, reason) = row
     let #(state, rules) = on_plot(decor: [stored(pair)])
-    let #(_, outs) = reports(state:, rules:, report: report_of(pair, status: 0))
-    let assert [map_message.StandProp(prop:, ..)] = told(outs)
+    let #(_, outs) =
+      decor_rule_support.reports(
+        state:,
+        rules:,
+        report: report_of(pair, status: 0),
+      )
+    let assert [map_message.StandProp(prop:, ..)] =
+      decor_rule_support.told(outs)
       as { reason <> ": the prop stands" }
     assert prop.link == link as reason
   })
@@ -444,8 +435,9 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
   ]
   let #(state, rules) = on_plot(decor:)
   let good = report_of(first, status: 0)
-  let #(state, outs) = reports(state:, rules:, report: good)
-  assert told(outs) == [stand(state:, pair: first, link: linked_to(first))]
+  let #(state, outs) = decor_rule_support.reports(state:, rules:, report: good)
+  assert decor_rule_support.told(outs)
+    == [stand(state:, pair: first, link: linked_to(first))]
     as "a report the residence backs stands the prop"
   let at = fn(n, info) {
     HousingDecorPropReport(
@@ -467,6 +459,7 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
   let door = Some(unserved <> "house door")
   let another_spell = Some(unserved <> "another activate spell")
   let dummy = Some(unserved <> "target dummy")
+  let no_house = Some("a door of a house, where none stands")
   let outside_door =
     HousingDecorPropReport(
       ..good,
@@ -506,9 +499,10 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
     #(at(25, 1819), "a prop with an activate spell of its own", another_spell),
     #(at(26, 1778), "a target dummy", dummy),
     #(HousingDecorPropReport(..good, decor_id: 0), "decor id 0", None),
-    #(outside_door, "the outside door", None),
-    #(inside_door, "the inside door", None),
-    #(HousingDecorPropReport(..inside_door, state: 2), "a door unloaded", None),
+    // The yard stands, which has no door.
+    #(outside_door, "the outside door", no_house),
+    #(inside_door, "the inside door", no_house),
+    #(HousingDecorPropReport(..inside_door, state: 2), "a door removed", None),
     #(
       HousingDecorPropReport(..good, housing_decor_info_id: 50),
       "another info",
@@ -571,7 +565,7 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
   ]
   |> list.each(fn(row) {
     let #(report, reason, why) = row
-    let #(_, outs) = reports(state:, rules:, report:)
+    let #(_, outs) = decor_rule_support.reports(state:, rules:, report:)
     assert quiet(outs) as reason
     assert driver.logs(outs) == refused(why) as reason
   })
@@ -611,15 +605,17 @@ pub fn a_refusal_is_logged_once_for_each_reason_in_a_stay_test() {
     ]
     |> list.fold(state, fn(state, row) {
       let #(report, reason, why) = row
-      let #(state, outs) = reports(state:, rules:, report:)
+      let #(state, outs) = decor_rule_support.reports(state:, rules:, report:)
       assert driver.logs(outs) == refused(why) as reason
       state
     })
-  let #(_, outs) = reports(state:, rules:, report: good)
-  assert told(outs) == [stand(state:, pair: first, link: linked_to(first))]
+  let #(_, outs) = decor_rule_support.reports(state:, rules:, report: good)
+  assert decor_rule_support.told(outs)
+    == [stand(state:, pair: first, link: linked_to(first))]
     as "a refusal leaves the stay's props as they were"
   let #(state, rules) = on_plot(decor:)
-  let #(_, outs) = reports(state:, rules:, report: off(1497.5))
+  let #(_, outs) =
+    decor_rule_support.reports(state:, rules:, report: off(1497.5))
   assert driver.logs(outs) == refused(off_first) as "a new stay logs again"
 }
 
@@ -628,8 +624,14 @@ pub fn a_turn_longer_than_one_faces_as_the_turn_at_length_one_test() {
   let facing = fn(turn) {
     let pair = Pair(..pair(0), reported_turn: turn)
     let #(state, rules) = on_plot(decor: [stored(pair)])
-    let #(_, outs) = reports(state:, rules:, report: report_of(pair, status: 0))
-    let assert [map_message.StandProp(prop:, ..)] = told(outs)
+    let #(_, outs) =
+      decor_rule_support.reports(
+        state:,
+        rules:,
+        report: report_of(pair, status: 0),
+      )
+    let assert [map_message.StandProp(prop:, ..)] =
+      decor_rule_support.told(outs)
       as "the prop stands"
     start_place.facing(prop.place)
   }
@@ -641,7 +643,11 @@ pub fn a_report_at_the_same_place_sends_nothing_while_the_unit_stands_test() {
   use <- owned_test.run(60_000)
   let #(state, rules) = standing_first()
   let #(state, outs) =
-    reports(state:, rules:, report: report_of(pair(0), status: 0))
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(pair(0), status: 0),
+    )
   assert quiet(outs) as "the same place again"
   // Edit mode opened and closed reports each prop again.
   let edit = fn(state, enabled) {
@@ -658,7 +664,11 @@ pub fn a_report_at_the_same_place_sends_nothing_while_the_unit_stands_test() {
   }
   let state = state |> edit(1) |> edit(0)
   let #(_, outs) =
-    reports(state:, rules:, report: report_of(pair(0), status: 0))
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(pair(0), status: 0),
+    )
   assert quiet(outs) as "after edit mode"
 }
 
@@ -677,8 +687,13 @@ pub fn a_removed_then_loaded_decor_gets_a_new_unit_test() {
     decor_entry_support.held_entry(realm:, residence_id:, held: stored(moved))
   let #(asking, _) = changes(state:, rules:, operation: 1, entry:)
   let #(after_save, outs) =
-    decor_rule_support.answered(state: asking, rules:, outcome: saved())
-  assert told(outs) == [] as "a move takes nothing down by itself"
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: decor_rule_support.saved(),
+    )
+  assert decor_rule_support.told(outs) == []
+    as "a move takes nothing down by itself"
   [
     #(state, first, "the same place after a resize"),
     #(state, first, "a recolour"),
@@ -688,11 +703,21 @@ pub fn a_removed_then_loaded_decor_gets_a_new_unit_test() {
   |> list.each(fn(row) {
     let #(state, pair, reason) = row
     let #(removed, outs) =
-      reports(state:, rules:, report: report_of(first, status: 2))
-    assert told(outs) == [removal(state:, n: 0)] as { reason <> ": removed" }
+      decor_rule_support.reports(
+        state:,
+        rules:,
+        report: report_of(first, status: 2),
+      )
+    assert decor_rule_support.told(outs) == [removal(state:, n: 0)]
+      as { reason <> ": removed" }
     let #(_, outs) =
-      reports(state: removed, rules:, report: report_of(pair, status: 0))
-    assert told(outs) == [stand(state: removed, pair:, link: linked_to(pair))]
+      decor_rule_support.reports(
+        state: removed,
+        rules:,
+        report: report_of(pair, status: 0),
+      )
+    assert decor_rule_support.told(outs)
+      == [stand(state: removed, pair:, link: linked_to(pair))]
       as { reason <> ": a new unit" }
   })
 }
@@ -703,22 +728,44 @@ pub fn only_a_removed_report_takes_a_prop_down_test() {
   let crate = crated(n: 10, info: 455)
   let #(state, rules) = on_plot(decor: [stored(first), crate])
   let #(state, outs) =
-    reports(state:, rules:, report: report_of(first, status: 0))
-  assert told(outs) == [stand(state:, pair: first, link: linked_to(first))]
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(first, status: 0),
+    )
+  assert decor_rule_support.told(outs)
+    == [stand(state:, pair: first, link: linked_to(first))]
   let #(state, outs) =
-    reports(state:, rules:, report: report_of(first, status: 1))
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(first, status: 1),
+    )
   assert quiet(outs) as "an unload keeps the unit"
   let #(state, outs) =
-    reports(state:, rules:, report: report_of(first, status: 0))
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(first, status: 0),
+    )
   assert quiet(outs) as "and it still stands"
   let #(state, outs) =
-    reports(state:, rules:, report: report_of(first, status: 2))
-  assert told(outs) == [removal(state:, n: 0)] as "a removal takes it down"
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(first, status: 2),
+    )
+  assert decor_rule_support.told(outs) == [removal(state:, n: 0)]
+    as "a removal takes it down"
   let #(state, outs) =
-    reports(state:, rules:, report: report_of(first, status: 2))
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(first, status: 2),
+    )
   assert quiet(outs) as "once"
   let #(_, outs) =
-    reports(
+    decor_rule_support.reports(
       state:,
       rules:,
       report: report_of(Pair(..first, n: 10, info: 455), status: 2),
@@ -759,14 +806,23 @@ pub fn a_saved_crate_or_destroy_takes_the_prop_down_test() {
   ]
   |> list.each(fn(row) {
     let #(#(asking, outs), reason) = row
-    assert told(outs) == []
+    assert decor_rule_support.told(outs) == []
       as { reason <> ": the unit stands while the save is out" }
     let #(_, outs) =
-      reports(state: asking, rules:, report: report_of(first, status: 0))
-    assert told(outs) == [] as { reason <> ": a report while the save is out" }
+      decor_rule_support.reports(
+        state: asking,
+        rules:,
+        report: report_of(first, status: 0),
+      )
+    assert decor_rule_support.told(outs) == []
+      as { reason <> ": a report while the save is out" }
     let #(after, outs) =
-      decor_rule_support.answered(state: asking, rules:, outcome: saved())
-    assert told(outs) == [removal(state: after, n: 0)]
+      decor_rule_support.answered(
+        state: asking,
+        rules:,
+        outcome: decor_rule_support.saved(),
+      )
+    assert decor_rule_support.told(outs) == [removal(state: after, n: 0)]
       as { reason <> ": saved" }
     let #(kept, outs) =
       decor_rule_support.answered(
@@ -774,23 +830,16 @@ pub fn a_saved_crate_or_destroy_takes_the_prop_down_test() {
         rules:,
         outcome: character_ask.Answered(store.ForDecor(store.DecorNotSaved)),
       )
-    assert told(outs) == [] as { reason <> ": a failed save keeps it" }
+    assert decor_rule_support.told(outs) == []
+      as { reason <> ": a failed save keeps it" }
     let #(_, outs) =
-      reports(state: kept, rules:, report: report_of(first, status: 0))
+      decor_rule_support.reports(
+        state: kept,
+        rules:,
+        report: report_of(first, status: 0),
+      )
     assert quiet(outs) as { reason <> ": and it still stands" }
   })
-}
-
-/// The map's answer that the prop of the first decor stands as unit 77.
-fn prop_stood(state: State) -> character_message.Message {
-  character_message.Event(
-    from: state.unit,
-    facts: facts_support.none(),
-    event: character_message.MapAnswered(answer: map_answer.PropStood(
-      decor_id: first_id,
-      unit_id: 77,
-    )),
-  )
 }
 
 fn attach_frame() -> Frame {
@@ -811,14 +860,31 @@ fn attach_frame() -> Frame {
 pub fn the_character_attaches_the_unit_the_map_made_test() {
   use <- owned_test.run(60_000)
   let #(state, rules) = standing_first()
-  let #(_, outs) = driver.steps(state:, rules:, messages: [prop_stood(state)])
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [
+      decor_rule_support.prop_stood(
+        state: state,
+        decor_id: first_id,
+        unit_id: 77,
+      ),
+    ])
   assert driver.all_frames(outs) == [attach_frame()]
     as "the decor and its unit, in the player's residence"
   // The decor was removed before the map answered.
   let #(removed, _) =
-    reports(state:, rules:, report: report_of(pair(0), status: 2))
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: report_of(pair(0), status: 2),
+    )
   let #(_, outs) =
-    driver.steps(state: removed, rules:, messages: [prop_stood(removed)])
+    driver.steps(state: removed, rules:, messages: [
+      decor_rule_support.prop_stood(
+        state: removed,
+        decor_id: first_id,
+        unit_id: 77,
+      ),
+    ])
   assert driver.all_frames(outs) == [] as "a unit of a prop that is gone"
 }
 
@@ -845,12 +911,23 @@ pub fn a_lost_map_clears_the_held_props_and_late_reports_are_quiet_test() {
       ),
     ])
   let #(_, outs) =
-    driver.steps(state: lost, rules:, messages: [prop_stood(lost)])
+    driver.steps(state: lost, rules:, messages: [
+      decor_rule_support.prop_stood(
+        state: lost,
+        decor_id: first_id,
+        unit_id: 77,
+      ),
+    ])
   assert driver.all_frames(outs) == [] as "no unit of the lost map is attached"
   [0, 2]
   |> list.each(fn(status) {
     let #(_, outs) =
-      reports(state: lost, rules:, report: report_of(pair(0), status:))
-    assert told(outs) == [] as "a report that was on its way is quiet"
+      decor_rule_support.reports(
+        state: lost,
+        rules:,
+        report: report_of(pair(0), status:),
+      )
+    assert decor_rule_support.told(outs) == []
+      as "a report that was on its way is quiet"
   })
 }

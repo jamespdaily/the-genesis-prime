@@ -420,6 +420,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeInvite(message:))
     client_message.HousingVendorListRequest(message:) ->
       HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
+    client_message.HousingDoorUse(message:) ->
+      HousingPlug(housing_plug_asked.HousingDoorUse(message:))
     client_message.HousingPlugUpdate(message:) ->
       HousingPlug(housing_plug_asked.HousingPlugUpdate(message:))
     client_message.HousingDecorUpdate(message:) ->

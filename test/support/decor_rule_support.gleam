@@ -2,6 +2,7 @@
 //// on its own plot with money and no decor, the decor it may hold, and the entries of 0x050B it
 //// sends (`opcode.0x50b`, `opcode.0x4de.decor_entry`).
 
+import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{type Outcome}
@@ -15,18 +16,24 @@ import genesis_prime/character/residence/decor.{
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/housing_decor_prop_report.{
+  type HousingDecorPropReport,
+}
 import genesis_prime/data/message/housing_plug_update.{
   type HousingPlugUpdate, HousingPlugUpdate,
 }
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldResidence, type PlacedType, type Placement,
   DecorPosition, DecorRotation, HeldAccountCurrency, HeldAchievement,
   HeldCurrency, HeldDecor, HeldResidence, HousedResidence, Placement,
 }
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import shared/spell/ability_book_support
@@ -202,6 +209,64 @@ pub fn intends(
       facts: unit_facts.Facts(..facts_support.none(), place:),
     ),
   ])
+}
+
+/// The client's 0x04E6, read by the unit of a player on its plot.
+pub fn reports(
+  state state: State,
+  rules rules: Rules,
+  report report: HousingDecorPropReport,
+) -> #(State, List(Out)) {
+  asks(
+    state:,
+    rules:,
+    asked: housing_decor_asked.HousingDecorPropReport(report),
+    place: world_entry_support.skyplot_place(),
+  )
+}
+
+/// The messages the outs tell the map, in order.
+pub fn told(outs: List(Out)) -> List(map_message.CharacterTold) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(unit_message.TellMap(told:, ..)) -> Ok(told)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The store's answer to a saved change of decor or plugs.
+pub fn saved() -> Outcome {
+  character_ask.Answered(store.ForDecor(store.DecorSaved(added: [])))
+}
+
+/// A removal of the house plot's plug as the client sends it: operation 2, with no plug, facing
+/// or cost (`opcode.0x510`).
+pub fn removal(
+  realm realm: Int,
+  residence_id residence_id: Int,
+) -> HousingPlugUpdate {
+  HousingPlugUpdate(
+    ..plug_placement(realm:, residence_id:, plug: 0, price: 0),
+    plug_facing: 0,
+    operation: 2,
+  )
+}
+
+/// The map's answer that the prop of `decor_id` stands as the unit `unit_id`.
+pub fn prop_stood(
+  state state: State,
+  decor_id decor_id: Int,
+  unit_id unit_id: Int,
+) -> character_message.Message {
+  character_message.Event(
+    from: state.unit,
+    facts: facts_support.none(),
+    event: character_message.MapAnswered(answer: map_answer.PropStood(
+      decor_id:,
+      unit_id:,
+    )),
+  )
 }
 
 /// The store's answer, and the unit's applying of every copy it brings.

@@ -189,6 +189,7 @@ import genesis_prime/character/reputation_standing
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
+import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -4789,8 +4790,9 @@ fn forwarded(
   }
 }
 
-/// What the client asks of the house plot's plug: its plug list, or a change judged against the
-/// character as it is now (`house`). An accepted change is saved before the client is told.
+/// What the client asks of the house plot's plug and its house: the plug list, a press of one
+/// of the house's doors (`house_door`), or a change judged against the character as it is now
+/// (`house`). An accepted change is saved before the client is told.
 fn plug_asked(
   state state: State,
   rules rules: Rules,
@@ -4804,6 +4806,36 @@ fn plug_asked(
   case asked {
     housing_plug_asked.HousingVendorListRequest(message) ->
       told([house.list_frame(tables: rules.tables, kind: message.kind)])
+    housing_plug_asked.HousingDoorUse(message) -> {
+      let pressed =
+        house_door.press(
+          tables: rules.tables,
+          held: state.residence,
+          realm_id: rules.realm_id,
+          asked: message,
+          standing: decor_prop.doors(held: state.props),
+          place: facts.place,
+          race_id: state.loaded.race_id,
+          dead: facts.life.dead,
+        )
+      let out = case pressed {
+        Ok(place) -> ToUnit(unit_message.Place(from: state.address, place:))
+        Error(refusal) ->
+          Log(
+            level: LogWarning,
+            text: "a house door's press was refused: "
+              <> house_door.why(refusal:),
+          )
+      }
+      intent_settled(
+        state:,
+        seq:,
+        before: [out],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    }
     housing_plug_asked.HousingPlugUpdate(message) -> {
       let judged =
         house.judge(
@@ -5189,6 +5221,12 @@ fn decor_answered(
         )
       let #(props, taken) =
         decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
+      // A new plug, or none, has other doors than the house before it.
+      let #(props, doors_gone) = case save {
+        decor.SavingPlug(..) ->
+          decor_prop.house_changed(held: props, unit: state.unit)
+        decor.SavingChange(..) | decor.SavingItem(..) -> #(props, [])
+      }
       let state =
         State(
           ..state,
@@ -5221,12 +5259,23 @@ fn decor_answered(
             },
           ),
         )
+      // The last place saved may be inside the house that is gone. The player changes the house
+      // from outside it, so the place is saved now and not at the next turn of the save timer.
+      let #(state, place_saved) = case save {
+        decor.SavingPlug(..) ->
+          pull(state:, rules:, now:, then: after_save.Playing)
+        decor.SavingChange(..) | decor.SavingItem(..) -> #(state, [])
+      }
       #(
         state,
-        list.append(
-          list.map(list.append(taken, house_told), tells_map(state:, told: _)),
+        list.flatten([
+          list.map(list.flatten([taken, doors_gone, house_told]), tells_map(
+            state:,
+            told: _,
+          )),
           outs,
-        ),
+          place_saved,
+        ]),
       )
     }
   }

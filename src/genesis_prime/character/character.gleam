@@ -200,7 +200,8 @@ pub type State {
     /// The residence's decor, placed or in the crate, as the store held it at login and as each saved
     /// change left it.
     decor: List(store.HeldDecor),
-    /// The decor whose props stand in this stay (genesis_prime/character/residence/decor_prop).
+    /// The decor whose props stand in this stay, and the house doors
+    /// (genesis_prime/character/residence/decor_prop).
     props: decor_prop.Held,
     /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
     /// stay, which a map change keeps: it is asked once, so a refused settle is asked again only

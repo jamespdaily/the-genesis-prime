@@ -204,6 +204,7 @@ import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
+import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/reward/contract_track.{
   type TrackOwner, TrackOwner,
@@ -1423,8 +1424,10 @@ fn lost_spawns_warned(
   }
 }
 
-/// The play of a character at its saved place, or at a departures terminal's landing when
-/// the save lies between the terminal's count and its move (`departures.recovered`): the
+/// The play of a character at its saved place, at the plot's arrival place when the saved one
+/// is on a plot and no longer exists (`house_door.entry_place`), or at a departures terminal's
+/// landing when the save lies between the terminal's count and its move
+/// (`departures.recovered`): the
 /// map is asked to take it with its 0x25E ready, or the play is refused for a level with no
 /// XpPerLevel row.
 /// The entry's effects begin with the warning that names the used objects dropped at the load
@@ -1485,7 +1488,7 @@ fn joining_a_play(
     departures.recovered(
       tables:,
       quests: quest_log.view(log: quests),
-      place: saved_place,
+      place: house_door.entry_place(tables:, residence:, saved: saved_place),
     )
   case
     experience.entering(
