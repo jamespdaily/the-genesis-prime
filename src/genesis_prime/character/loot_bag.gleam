@@ -42,6 +42,7 @@ import genesis_prime/data/table/salvage_exception
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_drop.{type Drop}
 import genesis_prime/shared/item/item_lookup
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/spell/spell_effect
 import gleam/dict.{type Dict}
@@ -90,9 +91,6 @@ const flag_auto_salvage = 1
 const flag_level_gate = 2
 
 const flag_needs_key = 4
-
-/// Item2 flags bit 0: the client takes the item's required level as 1.
-const item_flag_level_one = 1
 
 /// Item2 flags bit 8 (0x100): the item cannot be salvaged.
 const item_flag_no_salvage = 0x100
@@ -243,17 +241,9 @@ fn refusal(
   )
 }
 
-/// The level the client takes an item to require: the Item2's requiredLevel, or 1 when that is 0
-/// or the Item2's flags hold bit 0 (FillItemInfo 0x1404445d0).
+/// The level the client takes an item to require (`item_property.required_level_of`).
 pub fn required_level(row row: item2.Item2) -> Int {
-  case spell_effect.has_flag(row.flags, item_flag_level_one) {
-    True -> 1
-    False ->
-      case row.required_level > 0 {
-        True -> row.required_level
-        False -> 1
-      }
-  }
+  item_property.required_level_of(row)
 }
 
 /// What an item the client would send does: a bag with a record opens, and any other has no

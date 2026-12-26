@@ -752,8 +752,8 @@ pub fn built_levels(
 }
 
 /// The level a row asks of its wearer: Item2.requiredLevel, or 1 when it is 0 or
-/// the row's flags hold bit 0.
-fn required_level_of(item: item2.Item2) -> Int {
+/// the row's flags hold bit 0 (FillItemInfo 0x1404445d0).
+pub fn required_level_of(item: item2.Item2) -> Int {
   case
     item.required_level == 0 || int.bitwise_and(item.flags, no_level_flag) != 0
   {
