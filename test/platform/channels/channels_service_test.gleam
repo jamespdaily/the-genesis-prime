@@ -35,6 +35,7 @@ import support/stand_in_support
 import support/supervisor_children
 import tools/open_wait
 import tools/owned_test
+import tools/pad_characters
 
 /// Starts a stand-in connection of this number, which passes on what the service sends it.
 fn connect(
@@ -354,9 +355,7 @@ pub fn a_change_committed_before_the_service_died_is_seen_after_it_test() -> Nil
   [
     #(
       "leave",
-      fn(channel) {
-        channel_rule.Leave(channel_type: 18, channel_id: channel)
-      },
+      fn(channel) { channel_rule.Leave(channel_type: 18, channel_id: channel) },
       [],
       [1],
     ),
@@ -477,9 +476,9 @@ pub fn a_restarted_channels_service_gives_each_of_100_what_postgres_holds_test()
   chat_store_support.run(
     store: cast.store,
     sql: "insert into \"character\".character_chat_member (channel_id, character_id, is_owner, slot) select channel.channel_id, character.character_id, row_number() over (partition by channel.channel_id order by character.character_id) = 1, case when channel.name = 'Room 10' then 7 else 1 end from character join \"character\".character_chat_channel as channel on channel.name = 'Room ' || ("
-      <> chat_store_support.pad_number_sql
+      <> pad_characters.number_sql
       <> " % 10) or (channel.name = 'Room 10' and "
-      <> chat_store_support.pad_number_sql
+      <> pad_characters.number_sql
       <> " % 10 = 0)",
   )
   let ids =

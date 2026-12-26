@@ -15,7 +15,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
-import gleam/string
 import platform/store/account_store_support.{type Store}
 import pog
 import support/character_support
@@ -23,6 +22,7 @@ import support/database_support
 import support/mail_store_support
 import support/table_lock_support
 import tools/open_wait
+import tools/pad_characters
 
 /// A store on a database of its own and the characters of one account on it, ids in the order
 /// of `names`.
@@ -60,50 +60,15 @@ pub fn cast(pool_size pool_size: Int, characters count: Int) -> Cast {
   Cast(store:, database:, account:, characters:)
 }
 
-/// The digits 0 to 9 as the letters a name may hold.
-const pad_letters = "abcdefghij"
-
-/// The number of the character whose name `insert_pads` made, in a statement that reads the
-/// character table as `character`.
-pub const pad_number_sql =
-  "translate(substring(character.name from 5), 'abcdefghij', '0123456789')::int"
-
-/// The name of the `number`th character `insert_pads` makes: "Pad " and the number's four
-/// digits as the letters a to j, since a name holds no digit.
-pub fn pad_name(number number: Int) -> String {
-  let letters = string.to_graphemes(pad_letters)
-  "Pad "
-  <> {
-    int.to_string(10_000 + number)
-    |> string.drop_start(1)
-    |> string.to_graphemes
-    |> list.map(fn(digit) {
-      let assert Ok(value) = int.parse(digit) as "a digit"
-      let assert [letter, ..] = list.drop(letters, value) as "its letter"
-      letter
-    })
-    |> string.concat
-  }
-}
-
-/// Inserts `count` characters of the account, numbered from 1 and named by `pad_name`, with
-/// one statement: for a test that needs more than a cast makes.
+/// Inserts `count` characters of the account, numbered from 1 and named by
+/// `pad_characters.name`, with one statement: for a test that needs more than a cast makes.
 pub fn insert_pads(
   store store: Store,
   account account: AccountId,
   count count: Int,
 ) -> Nil {
-  let store.AccountId(account) = account
-  run(
-    store:,
-    sql: "insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) select "
-      <> int.to_string(account)
-      <> ", 'Pad ' || translate(lpad(n::text, 4, '0'), '0123456789', '"
-      <> pad_letters
-      <> "'), 1, 3, 1, 166, 9, 2, 1387, 1100, 1.5, 2.5, 3.5, 4 from generate_series(1, "
-      <> int.to_string(count)
-      <> ") as n",
-  )
+  let store.AccountId(account_id) = account
+  run(store:, sql: pad_characters.insert_statement(account_id:, count:))
 }
 
 /// The cast with its store stopped and a new store started on the same database, as a server

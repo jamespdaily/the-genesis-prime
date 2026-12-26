@@ -25,6 +25,7 @@ import support/mail_store_support
 import support/number_support
 import support/table_lock_support
 import tools/owned_test
+import tools/pad_characters
 
 fn join_wanting(
   cast cast: Cast,
@@ -131,7 +132,7 @@ fn crowd(cast cast: Cast, owner owner: Int, last last: Int) -> Int {
     sql: "insert into \"character\".character_chat_member (channel_id, character_id, slot, joined_at) select "
       <> int.to_string(channel.channel_id)
       <> ", character_id, 1, timestamptz '2001-01-01 00:00:00+00' + "
-      <> chat_store_support.pad_number_sql
+      <> pad_characters.number_sql
       <> " * interval '1 millisecond' from character where name like 'Pad %'",
   )
   let _joined =
@@ -155,7 +156,7 @@ pub fn a_long_member_list_is_cut_and_keeps_the_asker_test() -> Nil {
     as "the list is read"
   let pads =
     number_support.counting(from: 1, count: store.chat_member_list_limit - 1)
-    |> list.map(chat_store_support.pad_name)
+    |> list.map(pad_characters.name)
   assert list.map(members, fn(member) { member.name })
     == list.flatten([["Zed Qu"], pads, ["Abe Cd"]])
 
