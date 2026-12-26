@@ -686,35 +686,19 @@ pub fn save_answered(
   let then = connection_state.after_save(character:)
   case connection_character.answered(session:, now:, outcome:) {
     Continue(session, lines) ->
-      case then {
-        Playing ->
+      case then, connection_state.waits_to_ask_again(session:) {
+        // A save that got no answer is asked again when its timer fires: an end's notice and a
+        // camp's leave wait for the answer of that ask.
+        Playing, _ | Leaving(..), True | Camped, True ->
           Continue(
             Session(..session, status: in_world_status(session:, holder:)),
             lines,
           )
-        Leaving(notice:) ->
-          case connection_state.waits_to_ask_again(session:) {
-            // The end's save got no answer and is asked again when its timer fires: the notice
-            // waits for the answer of that ask.
-            True ->
-              Continue(
-                Session(..session, status: in_world_status(session:, holder:)),
-                lines,
-              )
-            False -> connection_state.left(session:, lines:, notice:)
-          }
-        Camped ->
-          case connection_state.waits_to_ask_again(session:) {
-            // The camp's save got no answer and is asked again when its timer fires.
-            True ->
-              Continue(
-                Session(..session, status: in_world_status(session:, holder:)),
-                lines,
-              )
-            False ->
-              panic as "a camp's save goes on to the map's leave inside the character"
-          }
-        Rejoining(place:, health:) ->
+        Leaving(notice:), False ->
+          connection_state.left(session:, lines:, notice:)
+        Camped, False ->
+          panic as "a camp's save goes on to the map's leave inside the character"
+        Rejoining(place:, health:), _ ->
           recovered(session:, now:, holder:, lines:, place:, health:)
       }
     connection_exchange.Asking(..) as ended | Done(..) as ended -> ended

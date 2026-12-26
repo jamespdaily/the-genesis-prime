@@ -716,9 +716,9 @@ pub fn waits_to_ask_again(session session: Session) -> Bool {
 /// ask.
 pub fn held_for_a_retry(session session: Session) -> Bool {
   case character_of(session.status) {
-    Some(character.State(retry:, ..)) ->
-      waits_to_ask_again(session:) && character.camp_held(retry)
-    None -> False
+    Some(character.State(retry:, asking: None, ..)) ->
+      character.camp_held(retry)
+    Some(_) | None -> False
   }
 }
 
