@@ -1,111 +1,43 @@
-//// The rule that ticks the checklists of quests (type 6), of creatures killed (type 5), of zones
-//// entered (type 8), of creatures used (type 16), of recipes learned (type 44), of achievements
-//// completed (type 7, a meta), of items gained (type 9) and of items used up (type 80) that events name, and completes the counters of one kill (type 1), of a TargetGroup (type 2), of a level
-//// (type 54) and of a reputation level (type 42) that the events name.
+//// What events earn of a character's achievements: the entries they tick, count and complete
+//// (`earned_by`), the titles and recipes a completed one names (`titles_of`, `rewards_of`), and
+//// the index of the client's rows both read, built once when the tables load (`derivation`).
 ////
 //// ```
-//// events (a completed quest, a killed creature, a zone entered, a creature used, a recipe learned) ─▶
-////    their slots (by-subject index) ─▶
+//// events ─▶ the slots and counted rows that name them (the index)
 ////    per achievement, in ascending id, once for the whole batch:
 ////       skip a guild row, a complete entry, a slot already set
 ////       gate: Achievement.prerequisiteId, prerequisiteIdServer, the slot's own
-////       tick the bits; every named slot set ─▶ the entry is complete, with the time
+////       tick the bits or count in word A; all met ─▶ the entry is complete, with the time
+////    each achievement completed is an event of the next round (a meta)
 //// ```
 ////
-//// - **A slot** is an AchievementChecklist row of a type 5, 6, 7, 8, 9, 16, 44 or 80 achievement with a bit
-////   below 32 and the first row of a bit, as the client builds them (`BuildAchievementRecords`
-////   `0x1406431b0`: types 5, 6, 7, 8, 9, 16 and 80 are class 1 by `ClassifyAchievementType` `0x1406428d0`
-////   and drop a row whose objectId is 0; type 44 is class 5 and keeps it), and named as the
-////   client names it (`NameAchievementChecklistSlot` `0x14048c100`): a type 5 or type 16 slot names
-////   the Creature2 row of its objectId, so a number no Creature2 row holds names none; a type 8
-////   slot names the WorldZone row of its objectId, so a number no WorldZone row holds names none;
-////   a type 44 slot names the TradeskillSchematic2 row of its objectId, so a number no such row
-////   holds names none, and the row's name text plays no part (`Achievement.type44.checklist` in
-////   `client-facts.toml`); a type 7 slot names the Achievement row of its objectId, so a number no
-////   Achievement row holds names none; a type 6 slot names its objectId; a type 9 or type 80 slot
-////   is named here by the Item2 row of its objectId, so a number no Item2 row holds names none,
-////   which is open: the client first looks the item up in its item cache (`FUN_140444550` on
-////   `DAT_140c658f0`, filled by the loader `0x1404422f0`) and counts the slot only when the
-////   cache holds it, and which Item2 rows the loader leaves out is not read. The number of named
-////   slots is the needed count of the row (`0x14048c320`); the value column is not read.
-//// - **What names a slot** is a subject: a quest, a creature killed, a zone entered, a creature
-////   used or a recipe learned. The tables number the five apart, so a creature numbered as a quest
-////   names no type 6 slot, nor the quest a type 5 slot, a creature killed names no type 16 slot,
-////   nor a creature used a type 5 slot, and a recipe numbered as a creature names no type 5 slot.
-//// - **A play** judges what the saved state already proves (`achievement_stands`), so a row
-////   whose need the character met before the server counted it, or whose save was lost, is
-////   earned then.
-//// - **A meta** (type 7) lists achievements. An achievement that completes ticks the slot of each
-////   meta that lists it, in the same batch: the changes of one round are the events of the next
-////   (`earned_by`), so a meta that completes ticks the meta that lists it, and the order of the
-////   events changes nothing. The meta's gate is the usual one. That a completed achievement ticks
-////   its meta, and that it does so in the batch that completes it, are guesses of this server: the
-////   client holds no rule for what raises a checklist's progress. A meta that lists a guild
-////   achievement never ticks that slot, as a guild row is refused; a meta of a character who
-////   completed a listed achievement before the server counted the meta ticks its bit at the
-////   next play.
-//// - **A checklist of items** (type 9 gained, type 80 used up) is ticked by `ItemGained` and
-////   `ItemUsed`. The caller owes a gain to an Item2 whose held stacks grew in a step and a use to an
-////   item a spend or a generic unlock took; an item the character holds at a play is judged as a
-////   gain, and a craft owes its made item as any gain (the stacks of the Item2 held add up to more
-////   than before the step) and owes nothing for the materials it takes. That a gain ticks type 9 and
-////   a use ticks type 80 are guesses of this server (the texts are the lead).
-//// - **That a kill ticks a type 5 slot, that entering a zone ticks a type 8 slot, that using a
-////   creature ticks a type 16 slot and that learning a recipe ticks a type 44 slot** are guesses of
-////   this server: the client holds no rule for what raises a checklist's progress (bezgelor's
-////   `kill_creature`, `enter_zone` and `use_creature` in `achievement_types.ex` are the lead). The
-////   rule takes the subjects as given; the caller decides which event is one.
-//// - **The client replaces an entry whole** (`opcode.0xae`, `opcode.0xaf`) and raises the
-////   completion and adds the points for each entry whose time is not 0, so a change holds every
-////   bit set so far and a complete entry is never changed again. A batch therefore gives one
-////   change per achievement, however many of its slots the batch names.
-//// - **The gate** reads both prerequisite columns of the achievement and the slot's own: the
-////   column `prerequisiteIdServer` is read by no client file, so a row ticks only when every
-////   one of them holds. A prerequisite that is unmet ticks nothing quietly; one the server cannot
-////   read (a condition it has no case for, or a row that is missing) ticks nothing and is
-////   reported, which is not the same as unmet.
-//// - **Two choices of the server.** Every gate of one batch reads the entries the character held
-////   before the batch's changes, since the client's order is not read. The column
-////   `Achievement.prerequisiteId` is read with the achievement counted as earned (rows 5421 and
-////   5422 ask for themselves there, which would otherwise hold their own completion back
-////   for ever); the server column and the slot's own are read as they are.
-//// - **A counter of one kill** is an Achievement row of type 1, which the client treats as class 0
-////   (`ClassifyAchievementType` `0x1406428d0`): it has no checklist row, its needed count is
-////   `Achievement.value` (`0x14048c320`) and its progress is word A (`0x14048c3d0`). The index
-////   holds the listed rows whose value is 0 or 1 and whose objectId is a Creature2 row, each as a
-////   one-slot checklist at bit 0 with no prerequisite of its own; a kill of the creature
-////   completes it with word A 1. A row of a value over 1 is a counted row (below): each kill
-////   adds 1 to word A, and the row completes when word A reaches the value. That a kill ticks a type 1 row, and that a value of 0 counts as one kill (bezgelor
-////   reads it so), are guesses of this server: the achievement's text ("You killed ...", the
-////   creature token equal to the objectId) is the lead.
-//// - **A counter of creatures a TargetGroup holds** is a type 2 row, class 0 like type 1: its
-////   need is `value` and its progress word A. Its objectId is a TargetGroup row; a creature
-////   killed that the group holds (`target_group.holds`, which reads the creature as a unit) is
-////   one event, and a row whose value is over 1 keeps word A, one more for each event, until the
-////   value; a saved entry with the count so far is replaced whole, as any entry is. The rows with
-////   objectId 0 name no group and are not held. That a kill counts, as one event, is a guess of
-////   this server (the text is the lead: all 90 retail texts of type 2 rows read Kill, Defeat or
-////   Destroy, and bezgelor maps type 2 to kills only, so a creature used counts no type 2 row).
-//// - **A level row (type 54) and a reputation row (type 42)** are not counters of events: the
-////   client reads the character's own state, the level against `value` (class 8) and the
-////   reputation with the Faction2 row of objectId against the reputation threshold of the level
-////   objectIdAlt, which is the row's need and not `value` (`GetNumNeeded` `0x14048c320` calls
-////   `0x1407a2950` for type 42; class 4), and neither reads word A (`GetNumCompleted`
-////   `0x14048c3d0`). The server compares levels: the standing's level (`ReputationToLevel`
-////   `0x1407a2a00`, `faction_level.of_reputation`) against objectIdAlt. That equals the client's
-////   comparison of reputation against the threshold only for objectIdAlt 6 to 10: `0x1407a2950` returns
-////   the constants at `0x140b7a2d0` to `0x140b7a2e0` for 0 to 4, 0 for 5 and any other level, which
-////   do not line up with the bands of `ReputationToLevel`. All 26 real rows have objectIdAlt 10 (threshold 32000, which
-////   `ReputationToLevel` maps to level 10), and a test holds them to it. The server completes the
-////   row when the subject's level or standing level reaches the need, with word A 1. That these
-////   two events are the character's own is a guess of this server.
-//// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
-////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
-//// - **A title** is named by `Achievement.characterTitleId` (228 rows; 226 are not a guild's):
-////   the entries a batch completes name the titles to grant (`titles_of`), which the character
-////   asks the store for after the answer to the save of the entries.
-//// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
-////   and the counters of each subject and the bits of each achievement's slots.
+//// For every type: the client replaces an entry whole (`opcode.0xae`, `opcode.0xaf`) and adds the
+//// points of each entry whose time is not 0, so a change holds every bit set so far, a batch gives
+//// one change per achievement and a complete entry is never changed again. A guild row (flags bit
+//// 4) is refused, as the server holds no guild's list; a hidden row (flags bit 2) ticks like any
+//// other. The client holds no rule for what raises an achievement's progress, so which event
+//// raises each type is a guess of this server.
+////
+//// The types, each with its evidence on the constant or the `Meaning` named:
+//// - 1: kills of the creature `objectId` (`kill_counter_type`).
+//// - 2: kills of a creature the TargetGroup `objectId` holds (`group_counter_type`).
+//// - 3: distinct completed quests that cannot be taken again (`QuestsDone`).
+//// - 5: a checklist of creatures, ticked by a kill (`creature_checklist_type`).
+//// - 6: a checklist of quests, ticked by completing one (`quest_checklist_type`).
+//// - 7: a checklist of achievements, ticked by one completing (`meta_checklist_type`).
+//// - 8: a checklist of zones, ticked by a report of one or of a zone inside it (`zone_checklist_type`).
+//// - 9: a checklist of items, ticked by gaining one (`item_gain_checklist_type`).
+//// - 15 and 82: uses of the creature `objectId` (`UsesObject`).
+//// - 16: a checklist of creatures, ticked by the player's use of one (`use_checklist_type`).
+//// - 35: crafts that made the item `objectId` (`MakesObject`).
+//// - 37: the TradeskillTier `objectId`, held by an active tradeskill (`HoldsTier`).
+//// - 40: a checklist of items, ticked by crafting one (`item_craft_checklist_type`).
+//// - 42: the reputation level `objectIdAlt` with the faction `objectId` (`standing_type`).
+//// - 44: a checklist of recipes, ticked by learning one (`schematic_checklist_type`).
+//// - 45: distinct completed quests of the checklist (`QuestsListed`).
+//// - 54: the character's level at `value` (`level_type`).
+//// - 76: crafts that made an item of the checklist (`MakesListed`).
+//// - 80: a checklist of items, ticked by consuming one (`item_use_checklist_type`).
 
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_log
@@ -138,49 +70,78 @@ import gleam/option
 import gleam/result
 import gleam/set
 
-/// The type of the achievements that count kills of a creature: class 0 for the client, so they
-/// have no checklist row.
+/// The type of the achievements that count kills of a creature: class 0 for the client
+/// (`ClassifyAchievementType` `0x1406428d0`), so they have no checklist row; the needed count is
+/// `Achievement.value` (`0x14048c320`) and the progress word A (`0x14048c3d0`). The index holds a
+/// row of value 0 or 1 as one slot at bit 0, which one kill completes with word A 1, and a row of
+/// a value over 1 as a counted row. That a kill ticks it, and that a value of 0 counts as one
+/// kill (bezgelor reads it so), are guesses of this server: the achievement's text ("You killed
+/// ...", the creature token equal to the objectId) is the lead.
 const kill_counter_type = 1
 
-/// The type of the achievements that count creatures killed that a TargetGroup holds:
-/// class 0 for the client, so they have no checklist row.
+/// The type of the achievements that count creatures killed that a TargetGroup holds: class 0
+/// like type 1, the need `value`, the progress word A. A creature killed that the group of
+/// `objectId` holds (`target_group.holds`, which reads the creature as a unit) is one event; the
+/// rows with objectId 0 name no group and are not held. That a kill counts, as one event, is a
+/// guess of this server: all 90 retail texts of type 2 rows read Kill, Defeat or Destroy, and
+/// bezgelor maps type 2 to kills only, so a creature used counts no type 2 row.
 const group_counter_type = 2
 
-/// The type of the achievements that a level completes (class 8 for the client: its progress is
-/// the player's level, `value` its need).
+/// The type of the achievements that a level completes (class 8 for the client: it reads the
+/// character's own level against `value`, and not word A, `GetNumCompleted` `0x14048c3d0`). The
+/// server completes the row, with word A 1, when the level reaches the need; that this event is
+/// the character's own is a guess of this server.
 const level_type = 54
 
-/// The type of the achievements that a reputation level with a faction completes (class 4 for the
-/// client: its progress is the player's reputation with the Faction2 `objectId`, its need the
-/// threshold of the reputation level `objectIdAlt`).
+/// The type of the achievements that a reputation level with a faction completes (class 4): the
+/// client reads the character's reputation with the Faction2 `objectId` against the threshold of
+/// the level `objectIdAlt`, the row's need and not `value` (`GetNumNeeded` `0x14048c320` calls
+/// `0x1407a2950`), and not word A. The server compares levels, the standing's (`ReputationToLevel`
+/// `0x1407a2a00`, `faction_level.of_reputation`) against objectIdAlt. That equals the client's
+/// comparison only for objectIdAlt 6 to 10: `0x1407a2950` returns the constants at `0x140b7a2d0`
+/// to `0x140b7a2e0` for 0 to 4, and 0 for 5 and any other level. All 26 real rows have objectIdAlt
+/// 10 (threshold 32000, level 10), and a test holds them to it.
 const standing_type = 42
 
 /// The type of the achievements that are checklists of quests.
 const quest_checklist_type = 6
 
-/// The type of the achievements that are checklists of creatures killed.
+/// The type of the achievements that are checklists of creatures killed. That a kill ticks a slot
+/// is a guess of this server (bezgelor's `kill_creature` in `achievement_types.ex` is the lead).
 const creature_checklist_type = 5
 
-/// The type of the achievements that are checklists of zones entered.
+/// The type of the achievements that are checklists of zones entered. That entering a zone ticks
+/// a slot is a guess of this server (bezgelor's `enter_zone` is the lead).
 const zone_checklist_type = 8
 
-/// The type of the achievements that are checklists of creatures used.
+/// The type of the achievements that are checklists of creatures used. That using a creature
+/// ticks a slot is a guess of this server (bezgelor's `use_creature` is the lead).
 const use_checklist_type = 16
 
-/// The type of the achievements that are checklists of recipes learned: class 5 for the client, so
-/// a row of objectId 0 is kept.
+/// The type of the achievements that are checklists of recipes learned: class 5 for the client,
+/// so a row of objectId 0 is kept, and the row's name text plays no part
+/// (`Achievement.type44.checklist` in `client-facts.toml`). That learning a recipe ticks a slot
+/// is a guess of this server.
 const schematic_checklist_type = 44
 
 /// The type of the achievements that are checklists of achievements (a meta): class 1 for the
-/// client, like the other checklists, so a row of objectId 0 is dropped.
+/// client, so a row of objectId 0 is dropped. An achievement that completes ticks the slot of
+/// each meta that lists it, in the same batch (`cascade`), under the meta's own gate; one
+/// completed before the server counted the meta ticks it at the next judging. That a completed
+/// achievement ticks its meta, in the batch that completes it, are guesses of this server.
 const meta_checklist_type = 7
 
-/// The type of a checklist of items gained: a slot is named by an Item2 row here (the client's
-/// item cache may hold fewer items, see the module doc), and the client drops a row whose objectId
-/// is 0 (class 1, `BuildAchievementRecords` `0x1406431b0`).
+/// The type of a checklist of items gained: class 1, so a row whose objectId is 0 is dropped
+/// (`BuildAchievementRecords` `0x1406431b0`). A slot is taken to name an Item2 row, which is
+/// open: the client first looks the item up in its item cache (`FUN_140444550` on
+/// `DAT_140c658f0`, filled by the loader `0x1404422f0`) and counts the slot only when the cache
+/// holds it, and which Item2 rows the loader leaves out is not read. A gain is a step that raises
+/// the stacks of an Item2 held, a craft's made item among them and none of its materials, and an
+/// item held at a judging counts as one. That a gain ticks a slot is a guess of this server.
 const item_gain_checklist_type = 9
 
-/// The type of a checklist of items used up, built and named as type 9 is.
+/// The type of a checklist of items used up, built and named as type 9 is. A use is a spend or a
+/// generic unlock that takes the item. That a use ticks a slot is a guess of this server.
 const item_use_checklist_type = 80
 
 /// The type of the achievements that are checklists of items crafted: class 5 for the client, so
@@ -247,7 +208,10 @@ const meanings = [
 const slot_bit_limit = 32
 
 /// One slot of a checklist that a subject fills: the achievement, its bit in word A and the
-/// prerequisite of the checklist row.
+/// prerequisite of the checklist row. A slot is an AchievementChecklist row with a bit below 32,
+/// the first row of its bit, as the client builds them (`BuildAchievementRecords` `0x1406431b0`):
+/// types 5, 6, 7, 8, 9, 16 and 80 are class 1 (`ClassifyAchievementType` `0x1406428d0`) and drop a
+/// row whose objectId is 0; types 40 and 44 are class 5 and keep it.
 pub type Slot {
   Slot(achievement_id: Int, bit: Int, prerequisite_id: Int)
 }
@@ -293,7 +257,10 @@ pub type Subject {
   ItemGained(item2_id: Int)
   /// An item consumed, by its Item2 row: a type 80 slot that names it is ticked.
   ItemUsed(item2_id: Int)
-  /// One craft that made an item, by the Item2 of its output: one for each craft.
+  /// One craft that made an item, by the Item2 of its output. Two guesses of this server: a craft
+  /// counts once, however many items it makes, and a row counts whether or not its parent tier
+  /// (`achievementIdParentTier`, which the client links into the tree it draws,
+  /// `BuildAchievementRecords` `0x1406431b0`) is complete.
   ItemCrafted(item2_id: Int)
   /// A tier an active tradeskill holds: a type 37 row of this tradeskill at this tier or below is
   /// met.
@@ -741,7 +708,7 @@ fn kill_counters(tables tables: table_store.Tables) -> List(#(Subject, Slot)) {
 /// slot names a Creature2 row, a type 8 slot a WorldZone row, a type 44 slot a TradeskillSchematic2
 /// row, a type 7 slot an Achievement row (`NameAchievementChecklistSlot` `0x14048c100`; the row's
 /// name text is not read); a type 6 slot, a quest. A type 9 or type 80 slot is taken to name an
-/// Item2 row, which is open (the module doc). A slot of any other type, or one whose row is
+/// Item2 row, which is open (`item_gain_checklist_type`). A slot of any other type, or one whose row is
 /// missing, names nothing.
 fn named_subject(
   tables tables: table_store.Tables,
@@ -1082,7 +1049,7 @@ pub type Titled {
 }
 
 /// The titles the achievements that `changes` completed name, `Achievement.characterTitleId`
-/// (a guild's row is not one the client holds, so it names none): a title the table lacks is
+/// (228 rows, 226 not a guild's; a guild's row is not one the client holds, so it names none): a title the table lacks is
 /// `missing`, a title the character owns already (revoked or not) is left out, and a title two
 /// achievements of one earn name is granted for the first of them. Both lists are in ascending
 /// achievement id. Marked guesses of the server: it grants the title at the completion (the client
@@ -1264,7 +1231,11 @@ fn tick_achievement(
 }
 
 /// The result of `then` when the achievement's own prerequisites hold for the asker, nothing quietly
-/// when one is unmet, and nothing with the reading it failed when the server cannot read one.
+/// when one is unmet, and nothing with the reading it failed when the server cannot read one. The
+/// column `prerequisiteIdServer` is read by no client file, so both columns must hold. Two choices
+/// of the server, as the client's order is not read: every gate of one batch reads the entries held
+/// before the batch's changes, and `Achievement.prerequisiteId` is read with the achievement counted
+/// as earned (rows 5421 and 5422 ask for themselves there, and would never complete).
 fn past_gate(
   tables tables: table_store.Tables,
   achievement achievement: achievement.Achievement,

@@ -74,7 +74,7 @@ pub type Crafted {
     satchel: List(store.MaterialChange),
     placed: store.Placed,
     /// How many crafts this is: one count of an achievement for each, however many items each
-    /// makes.
+    /// makes, a guess of this server.
     crafts: Int,
     logged: Set(String),
   )
