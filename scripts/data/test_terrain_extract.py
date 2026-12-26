@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -21,8 +22,8 @@ sys.path.insert(0, str(HERE.parent / "setup"))
 
 import extract_tables  # noqa: E402
 import terrain_extract as te  # noqa: E402
+import test_client_files as planted_tables  # noqa: E402
 from decompiled import Refused  # noqa: E402
-from test_client_files import game_table  # noqa: E402
 from test_extract_tables import Planted  # noqa: E402
 
 BUILD = 16042
@@ -33,7 +34,7 @@ def plant_table(columns: list[tuple[str, str]], rows: list[tuple]) -> bytes:
     """A game table file holding these columns (name, kind of test_client_files.TYPE) and rows, each a tuple in
     column order, as test_client_files.game_table builds it."""
     names = [name for name, _ in columns]
-    return game_table("Planted", columns, [dict(zip(names, row)) for row in rows])
+    return planted_tables.game_table("Planted", columns, [dict(zip(names, row)) for row in rows])
 
 
 OBJECTIVE_COLUMNS = [("ID", "i32"), ("type", "i32")] + [(column, "i32") for column in te.INDICATORS]
@@ -163,7 +164,10 @@ class CircleTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(Refused, r"WorldLocation2\.tbl lacks a radius \(type 4\) column"):
             te.quest_circles(objectives, quests, without_radius)
-        unknown_type = plant_table(LOCATION_COLUMNS + [("mystery", "unknown")], [(101, 1.0, 7, 1.0, 2.0, 0)])
+        # A kind of this test's own: type 9, which the reader does not know.
+        with mock.patch.dict(planted_tables.TYPE, unknown=9), mock.patch.dict(planted_tables.SIZE, unknown=4):
+            with mock.patch.dict(planted_tables.PACK, unknown="<I"):
+                unknown_type = plant_table(LOCATION_COLUMNS + [("mystery", "unknown")], [(101, 1.0, 7, 1.0, 2.0, 0)])
         with self.assertRaisesRegex(Refused, r"WorldLocation2\.tbl column 5 \(mystery\) has type 9"):
             te.quest_circles(objectives, quests, unknown_type)
         # The same table without the unknown column is read, and so is a text column (World.tbl's assetPath).
