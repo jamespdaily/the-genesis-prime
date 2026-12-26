@@ -2615,6 +2615,29 @@ where guild_id = $1 and character_id = $2;
   |> pog.execute(db)
 }
 
+/// Removes the rank `$2` of the guild `$1`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_guild_rank(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Removes the rank `$2` of the guild `$1`.
+delete from \"character\".guild_rank
+where guild_id = $1 and rank_index = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `delete_mail` query
 /// defined in `./src/genesis_prime/platform/store/sql/delete_mail.sql`.
 ///
@@ -5580,6 +5603,41 @@ pub fn load_current_craft(
 select craft_id, tradeskill_schematic2_id, craft_count, additive_count, marker_x, marker_y
 from character_current_craft
 where character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_guild_held_ranks` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_held_ranks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildHeldRanksRow {
+  LoadGuildHeldRanksRow(rank_index: Int)
+}
+
+/// The rank places that some member of the guild `$1` holds.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_held_ranks(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(LoadGuildHeldRanksRow), pog.QueryError) {
+  let decoder = {
+    use rank_index <- decode.field(0, decode.int)
+    decode.success(LoadGuildHeldRanksRow(rank_index:))
+  }
+
+  "-- The rank places that some member of the guild `$1` holds.
+select distinct rank_index
+from \"character\".guild_member
+where guild_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
@@ -10440,6 +10498,32 @@ returning amount;
   |> pog.execute(db)
 }
 
+/// The character `$2` of the guild `$1` takes the rank `$3`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_guild_member_rank(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+  rank_index: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The character `$2` of the guild `$1` takes the rank `$3`.
+update \"character\".guild_member
+set rank_index = $3
+where guild_id = $1 and character_id = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(rank_index))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `settle_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/settle_character.sql`.
 ///
@@ -11644,6 +11728,108 @@ from debited, unlocked;
   |> pog.parameter(pog.int(account_currency_type_id))
   |> pog.parameter(pog.int(arg_7))
   |> pog.parameter(pog.int(arg_8))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The guild `$1` takes the info text `$2`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn update_guild_info_message(
+  db: pog.Connection,
+  arg_1: Int,
+  info_message: String,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The guild `$1` takes the info text `$2`.
+update \"character\".guild
+set info_message = $2
+where guild_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.text(info_message))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The character `$2` of the guild `$1` takes the note `$3`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn update_guild_member_note(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+  note: String,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The character `$2` of the guild `$1` takes the note `$3`.
+update \"character\".guild_member
+set note = $3
+where guild_id = $1 and character_id = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.text(note))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The guild `$1` takes the message of the day `$2`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn update_guild_message_of_the_day(
+  db: pog.Connection,
+  arg_1: Int,
+  message_of_the_day: String,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The guild `$1` takes the message of the day `$2`.
+update \"character\".guild
+set message_of_the_day = $2
+where guild_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.text(message_of_the_day))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The rank `$2` of the guild `$1` takes the name `$3` and the permission word `$4`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn update_guild_rank(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+  arg_3: String,
+  permissions: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The rank `$2` of the guild `$1` takes the name `$3` and the permission word `$4`.
+update \"character\".guild_rank
+set name = $3, permissions = $4
+where guild_id = $1 and rank_index = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.text(arg_3))
+  |> pog.parameter(pog.int(permissions))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

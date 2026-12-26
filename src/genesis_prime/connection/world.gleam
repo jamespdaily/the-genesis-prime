@@ -1329,6 +1329,7 @@ fn chat_frames(burst: List(chat.Effect)) -> #(List(Frame), List(chat.Effect)) {
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
+      | chat.SaysToGuild(..)
       | chat.RunCommand(..) -> #(frames, [effect, ..others])
     }
   })

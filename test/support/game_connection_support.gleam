@@ -93,6 +93,7 @@ import genesis_prime/platform/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
   FromSessions, FromStore,
@@ -235,6 +236,16 @@ pub fn base() -> Cipher {
 
 pub fn keyed() -> Cipher {
   game_client.session_cipher(session_key: session_key())
+}
+
+/// Whether the frame goes in a wrapper: `encrypted_frame.wrap` refuses an inner body
+/// over `largest_inner_body`, which ends a player's connection.
+pub fn wraps(inner inner: Frame) -> Bool {
+  result.is_ok(encrypted_frame.wrap(
+    wrapper: encrypted_frame.GameWrapper,
+    inner:,
+    cipher: keyed(),
+  ))
 }
 
 /// The system time every answer of the tests carries, as a FILETIME.
