@@ -36,6 +36,7 @@
 ////   and world unit (`0x14043e900`, opcode.0x262.simple).
 //// - Every other field as every spawned unit's (`unit_fields.spawned_tail`).
 
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/start_movement
@@ -68,6 +69,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import gleam/list
@@ -153,6 +155,14 @@ pub fn plug_create(
       outfit_info_id: 0,
       server_time_estimate_start:,
     ),
+  )
+}
+
+/// The frame of a plug's 0x262 (`plug_create`).
+pub fn plug_frame(building building: UnitCreatePlug) -> Frame {
+  Frame(
+    message_id: unit_create_plug.message_id,
+    body: bit_stream.must(building, unit_create_plug.encode),
   )
 }
 

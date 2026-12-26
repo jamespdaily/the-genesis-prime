@@ -246,6 +246,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/ability_charges.{type Book}
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/item_frame
@@ -2952,6 +2953,8 @@ const housing_shortcut_set = 1553
 /// with the residence and the 0x04E1 list of its plots, in that order, after the 0x00AD that
 /// wipes the client's residences (`housing.entry_order`). The 0x04DE frames of its decor
 /// follow, none for a residence with no decor (`opcode.0x4de.count_zero`).
+/// - The 0x262 of each of the plot's buildings goes ahead of the residence and its plots, so
+///   the client has the unit before the loading screen ends (`opcode.0x61`, `opcode.0x262.plug`).
 /// - 0x016C puts the housing bar up at every entry into the Skyplot, for a visitor too: its
 ///   Escape button puts a player back at the plot's arrival place, a visitor as an owner
 ///   (`opcode.0x16c`, `ActionBarShortcutSet.1553.send`). The 0x00AD of the next world change
@@ -3004,16 +3007,11 @@ fn housing_sent(
       }
     }
   }
-  list.flatten([list.map(buildings, building_frame), messages, bar])
-}
-
-/// The 0x262 of a plot's building, ahead of the residence and its plots, so the client has
-/// the unit before the loading screen ends (`opcode.0x61`, `opcode.0x262.plug`).
-fn building_frame(building: UnitCreatePlug) -> Effect {
-  Send(Frame(
-    message_id: unit_create_plug.message_id,
-    body: bit_stream.must(building, unit_create_plug.encode),
-  ))
+  let buildings =
+    list.map(buildings, fn(building) {
+      Send(static_object.plug_frame(building:))
+    })
+  list.flatten([buildings, messages, bar])
 }
 
 /// The 0x016C that puts the housing bar on bar 7 (`ActionBarShortcutSet.1553.send`). Every

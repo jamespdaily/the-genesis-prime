@@ -471,7 +471,27 @@ pub fn map_sent(
           )
         },
       )
-    map_message.PlugsStood(..) -> #(entered, [])
+    map_message.PlugsStood(buildings:) -> {
+      let #(refused, named) =
+        list.partition(buildings, fn(building) {
+          names_own_unit(entered:, unit_id: building.unit_id)
+        })
+      let held =
+        list.fold(named, entered.buildings, fn(ids, building) {
+          set.insert(ids, building.unit_id)
+        })
+      #(
+        unit_state.State(..entered, buildings: held),
+        list.append(
+          list.map(refused, fn(building) {
+            refusal_logged(unit_id: building.unit_id)
+          }),
+          list.map(named, fn(building) {
+            out.Write(static_object.plug_frame(building:))
+          }),
+        ),
+      )
+    }
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {
@@ -1165,7 +1185,7 @@ pub fn viewer_takes(
 
 /// Whether a 0x262 or 0x355 would name unit 0 or this player's own unit: the
 /// client makes the controlled unit of a 0x262 with either id and removes a unit
-/// with a 0x355 (0x1403d9760, 0x1403d9590). `viewer_takes`, `ObjectsSeen` and
+/// with a 0x355 (0x1403d9760, 0x1403d9590). `viewer_takes`, `ObjectsSeen`, `PlugsStood` and
 /// `ObjectsUnseen` refuse such a unit and write nothing for it.
 fn names_own_unit(
   entered entered: unit_state.State,
@@ -1783,7 +1803,7 @@ pub fn unit_removed(
 }
 
 /// Whether the player's client holds the unit: one its picture shows, or a plot's building.
-/// A building counts so that an `ObjectsUnseen` of it is written; nothing sends one.
+/// A building counts so that the `ObjectsUnseen` of a replaced one is written.
 fn on_client(entered entered: unit_state.State, unit_id unit_id: Int) -> Bool {
   dict.has_key(entered.shown, unit_id)
   || set.contains(entered.buildings, unit_id)

@@ -12,7 +12,7 @@
 ////
 //// - `opcode.0x510`: operation 1 places or replaces, 2 removes, 4 pays into a plug. Each of
 ////   the five contributions starts with its cost row's price; the client leaves the rest, and
-////   the 32 bits after the facing, 0. A removal names plug 0 and no price (`0x1404b7540`).
+////   the 32 bits after the facing, 0. A removal names plug 0 and no price.
 //// - `0x1404b72b0`: what the client checks before it sends a placement.
 //// - A replace or a removal returns every decor of the house plot, and every one inside the
 ////   house, to the crate (client text 581200).

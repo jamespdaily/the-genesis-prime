@@ -4,10 +4,10 @@
 //// values come from these places.
 //// - `opcode.0x510`: operation 1 places or replaces a plug, 2 removes it, 4 pays into it; the
 ////   first four bytes of each of the five contributions are that cost row's price; a removal
-////   sends plug 0, facing 0 and no contribution (`0x1404b7540`).
+////   sends plug 0, facing 0 and no contribution.
 //// - `opcode.0x525`, `opcode.0x508`: kind 0 asks for the plug list; the client reads an entry's
 ////   plug id alone.
-//// - `0x1404b72b0`, `0x1404b6e90`: what the client checks before it sends a placement.
+//// - `0x1404b72b0`: what the client checks before it sends a placement.
 //// - `opcode.0x536`: the refusal codes; no 0x053B is sent, since state 4 on a standing house
 ////   makes the client refuse every later placement.
 //// - HousingPlugItem 295 costs 1 copper, 367 2,500 and 291 3,000,000 (HousingContributionInfo

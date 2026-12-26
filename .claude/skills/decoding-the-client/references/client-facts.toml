@@ -27637,10 +27637,9 @@ gap = "Read in this function and its caller; not run. Resizing a linked prop in 
 name = "KeepOrReplaceDecorObject"
 
 ["HousingPropertyInfo.housingFacingEnum"]
-statement = "The house faces the way its property faces, 2 on the Skyplot (HousingPropertyInfo 35), and a player cannot turn it; the plug's World is the worldIdPlug column of the facing."
-proof = "0x1405af080 picks the inside row by the property's facing: 0x1405af16b mov ecx, dword ptr [rdi+0x14] then 0x1405af180 mov r8d, dword ptr [r14+4*rcx+0x14]. 0x1405b2b50 picks by the plot's sent facing (0x1405b2c85 mov ebx, dword ptr [rcx+0x8]). HousingPropertyInfo 35 housingFacingEnum 2; HousingPlugItem 531 names World 3281 at all four facings."
-grade = "fairly sure"
-gap = "That the plug's World column follows the facing is read from the column names and the two functions, not traced in the plug's load."
+statement = "The house faces the way its property faces, 2 on the Skyplot (HousingPropertyInfo 35), and a player cannot turn it. So the house plot is sent with facing 2, and the plug's world is worldIdPlug02. At other facings many house plugs name a world without their places."
+proof = "0x1405af080 picks the inside row by the property's facing: 0x1405af16b mov ecx, dword ptr [rdi+0x14] then 0x1405af180 mov r8d, dword ptr [r14+4*rcx+0x14]. 0x1405b2b50 picks by the plot's sent facing (0x1405b2c85 mov ebx, dword ptr [rcx+0x8]), so the two agree only when the plot is sent the property's facing. HousingPropertyInfo 35 housingFacingEnum 2. HousingResidenceInfo: all 18 listed designs have inside02 and outside02, and 9 of them have no inside00."
+grade = "sure"
 
 ["0x140479560.housing_kinds"]
 statement = "A creature whose activationFlags hold 0x4 offers the click HousingDoor (kind 6), one whose hold 0x100000 offers HousingMannequin (kind 80) and one whose hold 0x200000 offers Chair (kind 78)."
@@ -27941,3 +27940,31 @@ proof = "Its two callers (client_trace.py): the game teardown 0x1403e3350, at 0x
 grade = "fairly sure"
 gap = "The callers were searched in the saved C only. A live map change with a custom channel held, then a line typed with /1, settles it."
 name = "FreeChatObject"
+
+# Housing: building a house on the plot (2026-12-26)
+
+["opcode.0x525"]
+statement = "Client to server: asks for a vendor list of a residence. Residence realm (14 bits), residence id (64) and a 2-bit list kind. Kind 0 is the plug list the Landscape window asks for."
+proof = "Writer 0x14009dae0 (0x14009db9f mov r8d, 0x2 for the kind). Sender 0x1407363b0, HousingLib.RequestVendorList: 0x1407363cc mov edx, 0x525 with the kind left 0. The other sender 0x1404b6b30 writes kind 1: 0x1404b6b60 mov dword ptr [rsp+0x30], 0x1."
+grade = "sure"
+
+["opcode.0x4df.house_parts"]
+statement = "Five of the residence record's values build the house, in wire order after the property id: the HousingResidenceInfo id, the wallpaper, the entryway decor, the roof decor and the door decor. The door is the last. With the four decor values all 0 the client attaches no house part."
+proof = "Reader 0x14009ccc0 reads them in turn: 0x14009cdbd lea rdx, [rbx+0x3c], 0x14009cdd7 [rbx+0x40], 0x14009cdf1 [rbx+0x44], 0x14009ce0b [rbx+0x48], 0x14009ce25 [rbx+0x4c]. The residence holds the record from +8: 0x1405aa58b lea rcx, [rdi+0x8], 0x1405aa617 mov r8d, 0xb0. UI/Housing/HousingRemodel.lua lines 217-226 passes roof, wallpaper, entry and door to PreviewResidenceBakedDecor; 0x1406ac730 hands them on in that order to 0x1405aa640, which defaults them from +0x50 (0x1405aa7b1, part kind 1), +0x48 (0x1405aa81b), +0x4c (0x1405aa851, kind 2) and +0x54 (0x1405aa8c1, kind 3). The build 0x1405abf80 gives the same kinds to the same offsets (0x1405ac144, 0x1405ac1dd, 0x1405ac238, 0x1405ac2ad). Kind 3 is the door: 0x1404c72b0 case 3 uses vtable 0x140b6d010, and the qword at 0x140b6d140 is 0x1405b2450, which sends the door reports."
+grade = "sure"
+
+["0x1405b2b50"]
+statement = "Where the house's inside and outside places stand. They are two WorldLocation2 rows of the HousingResidenceInfo row, inside00 to 03 and outside00 to 03, picked by the plot's facing, in the plug world HousingPlugItem.worldIdPlug of that facing. They move to the plot by the difference of two corners, the house plot's WorldSocket bounds and the plug World's chunk bounds, and in height by the socket's averageHeight less the World's plugAverageHeight, times 0.125004. A corner is the bounds divided by 2048, less 0.5, times 65536."
+proof = "0x1405b2cad mov r9d, dword ptr [rsi+4*rbx+0x14] and 0x1405b2d92 mov r9d, dword ptr [rsi+4*rbx+0x24] (the two rows); 0x1405b2ce0 divps, 0x1405b2ce7 subps, 0x1405b2cee mulps with the bytes at 0x140b7b490 (2048.0), 0x140b7ac50 (0.5) and 0x140b7b4b0 (65536.0); 0x1405b2caa sub eax, dword ptr [rcx+0x38]; 0x1405b2d57 mulss with the bytes at 0x140c4a348; 0x1405b2aa3 call 0x14024b980 adds the offset to the row's position. The tables agree: worked for the 18 listed designs at facing 2 with WorldSocket 1159, one of each design's two places is on the house plot at the ground (-708.9 to -715.1) and the other 99.7 to 272.6 below it (one, plug 543, 25 m east of the plot). The ground place is the outside column's for 15 designs and the inside column's for plugs 296, 298 and 530, so a column's name does not say which side its place is."
+grade = "sure"
+name = "HouseDoorPlaces"
+
+["0x1403dc9f0.socket"]
+statement = "A plug unit for a socket that already holds a plug loads nothing. Only the destroy of the old plug unit frees the socket, so a house is replaced by destroying the old unit and then creating one with a new unit id."
+proof = "Load: 0x1403dca6d cmp qword ptr [rcx], rax after the search by socket id, and 0x1403dca72 xor eax, eax returns when it is found. Destroy: 0x1403d9677 call 0x1403dd120, which calls the plug's teardown (0x1403dd195) and erases the socket's entry (0x1403dd1a5 call 0x1403dfa70). A create for a unit id the client holds is ignored (0x1403d9760)."
+grade = "sure"
+
+["0x140c48300"]
+statement = "A click on a house door unit is taken within 8.0 metres, edge to edge; further away the client walks the player to the unit first."
+proof = "Entry 6 of the activation table at 0x140c48150 (stride 0x48): the float at 0x140c48310 is 8.0 and the qword at 0x140c48340 is 0x14039d730, the HousingDoor handler. 0x14039d2c0 passes that float to IsUnitInInteractRange and on a miss calls StartMoveToUnit."
+grade = "sure"
