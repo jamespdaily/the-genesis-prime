@@ -20,9 +20,11 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/table/world_socket
+import genesis_prime/data/world/start_place
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import support/client_tables
 import tools/owned_test
 import unitest
@@ -121,6 +123,20 @@ pub fn each_listed_house_design_has_a_build_a_residence_info_a_door_and_two_plac
       == residence.housing_decor_info_id_default_door
       as reason
     let place = fn(location) { on_the_plot(tables:, socket:, location:) }
+    // The places the server's doors stand at are those of the row's two columns.
+    let assert Some(doors) = design.doors as reason
+    [
+      #(doors.outside_column, residence.world_location2_id_outside02),
+      #(doors.inside_column, residence.world_location2_id_inside02),
+    ]
+    |> list.each(fn(column) {
+      let #(door, location) = column
+      let #(x, y, z) = place(location)
+      assert float.loosely_equals(start_place.x(door), x, tolerating: 0.01)
+        && float.loosely_equals(start_place.y(door), y, tolerating: 0.01)
+        && float.loosely_equals(start_place.z(door), z, tolerating: 0.01)
+        as reason
+    })
     // One of the row's two places is at the plot's ground and the other far below it. Which
     // column holds which differs: the rows of plugs 296, 298 and 530 have them the other way.
     let assert [#(_, low, _), #(x, high, z)] =

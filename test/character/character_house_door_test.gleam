@@ -508,9 +508,19 @@ pub fn a_door_press_the_client_could_not_send_moves_nobody_test() {
     )
   assert list.length(placed_at(taken)) == 1 as "within reach"
   let #(yard, yard_rules) = holding(residence: decor_rule_support.yard())
+  let #(unreported, unreported_rules) =
+    holding(residence: decor_rule_support.housed(295))
   [
     #(state, rules, 10, near, False, "another residence"),
     #(yard, yard_rules, residence_id, near, False, "no house"),
+    #(
+      unreported,
+      unreported_rules,
+      residence_id,
+      near,
+      False,
+      "a door the client has not reported",
+    ),
     #(state, rules, residence_id, near, True, "a dead player"),
     #(state, rules, residence_id, at(press_reach +. 0.1), False, "beyond 11.0"),
   ]
