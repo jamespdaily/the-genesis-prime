@@ -21,11 +21,11 @@ column 64 + floor(x / 512)) and each of its 8 neighbouring squares, the world's 
 A square with no file in the index is left out and counted in the report; so is a world whose asset holds no
 area file.
 Each circle a quest step puts a unit at (quest_circles: the markers of talk, use and choice objectives, types 3,
-12 and 23, of checklist objectives, types 10, 14 and 18, and each quest's receiver circle) adds the files of the squares its disc reaches (reach_squares:
-the box of its radius plus 32 around the centre, not the 8 neighbours), so that a creature standing there in a
-world with no spawn row reads the client's ground. A circle's centre square the index lists no area file for is
-counted in the report, and the client has no ground there either (a World row whose folder lacks the files
-loads with no terrain).
+12 and 23, of checklist objectives, types 10, 14 and 18, and each quest's receiver circle) adds the files of the
+squares its disc reaches (reach_squares: the box of its radius plus 32 around the centre, not the 8 neighbours),
+so that a creature standing there in a world with no spawn row reads the client's ground. A circle's centre
+square the index lists no area file for is counted in the report, and the client has no ground there either (a
+World row whose folder lacks the files loads with no terrain).
 
 Each file is checked against the SHA-1 its index holds before it is read (extract_tables.archive_contents).
 One `<asset's last part>/<rrcc>.heights` is written per area file (rr and cc in lower-case hex, as the client's
@@ -43,9 +43,10 @@ flags, the bytes of each flagged layer in bit order with layer 0 first, then tag
 exactly). A file holding a chunk the client's reader would refuse, at any layer or record, is refused here,
 naming it; the run fails and the folder is as it was.
 
-The report gives the file count, the bytes written and the time. state.json (build, and per file the area
-file's path and index SHA-1 and the SHA-1 of the file written, and the circle squares with no area file) lets a second run with nothing changed print
-"current" and write nothing: it compares the wanted files with state.json and hashes each file in the folder.
+The report gives the file count, the bytes written and the time. state.json (build, and per file the area file's
+path and index SHA-1 and the SHA-1 of the file written, and the circle squares with no area file) lets a second
+run with nothing changed print "current" and write nothing: it compares the wanted files with state.json and
+hashes each file in the folder.
 """
 
 import hashlib

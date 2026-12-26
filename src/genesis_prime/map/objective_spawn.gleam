@@ -351,10 +351,12 @@ pub type StepOutcome {
 
 /// The outcome of each talk, use, choice and checklist objective, in objective id order, given
 /// the stored rows. It asks the pairs and stands the placement makes (`objective_pairs`,
-/// `beyond_pairs`, `pair_stands`, `checklist_plan`), so it cannot disagree with `place`. A
-/// checklist objective's group is `checklist_outcome`'s; any other's is the first that fits of
-/// no circle, a skip the objective has, a stored row of its creature in every circle's world,
-/// a pair, and else no rule.
+/// `beyond_pairs`, `pair_stands`, `checklist_plan`), and can differ from `place` only for a
+/// checklist objective no quest holds: `place` stands nothing for it and reports nothing,
+/// while its group here is served, or the reason of what was left out, and `StepNoRule`
+/// where it would stand units. A checklist objective's group is `checklist_outcome`'s; any
+/// other's is the first that fits of no circle, a skip the objective has, a stored row of its
+/// creature in every circle's world, a pair, and else no rule.
 pub fn step_outcomes(
   tables tables: table_store.Tables,
   stored stored: List(Row),
@@ -1022,9 +1024,9 @@ type Block {
 }
 
 /// The ranks of every (marker WorldLocation2 id, Creature2 id) a placement can ask for,
-/// the kill rows', the click rows', the stands', the collect rows', the receivers', the beyond stands' and the checklist units' apart. A
-/// kill row of a creature at a marker takes the block's `start` plus its nth stand there; a
-/// click row stands once.
+/// the kill rows', the click rows', the stands', the collect rows', the receivers', the
+/// beyond stands' and the checklist units' apart. A kill row of a creature at a marker takes
+/// the block's `start` plus its nth stand there; a click row stands once.
 type RankSpace {
   RankSpace(
     kills: Dict(#(Int, Int), Block),
