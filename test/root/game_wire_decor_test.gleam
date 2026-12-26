@@ -1,12 +1,15 @@
-//// The decor crate on the whole server: an owner on its plot buys a decor into the crate, uses a
-//// decor item from the bags, destroys a decor and logs in again, over real sockets and a real
-//// database. Expected values come from these places.
+//// Housing decor on the whole server, over real sockets and a real database: an owner on its plot
+//// buys a decor into the crate, uses a decor item from the bags and destroys a decor; and places,
+//// moves and crates decor, turns edit mode on and reports a prop; each logs in again. Expected
+//// values come from these places.
 //// - `opcode.0x50b`, `opcode.0x4e7` and `opcode.0x4de`: the client's two messages and the
 ////   server's decor.
 //// - `opcode.0x4df`: the entry's residence record gives the realm and the residence id the
 ////   client names its decor with.
 //// - HousingDecorInfo 27 costs 5,000 credits; Item2 15082 is its decor item and stacks to 20.
 //// - HousingPropertyInfo 35's place is WorldLocation2 17419.
+//// - `opcode.0x53c`, `opcode.0x4ec` and `opcode.0x4e6`: edit mode, Crate All and a prop's report,
+////   of which only Crate All is answered.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
@@ -14,8 +17,11 @@ import bots/game_client.{type Game}
 import character/world_entry_support
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
 import genesis_prime/data/message/housing_decor
+import genesis_prime/data/message/housing_decor_crate_all.{HousingDecorCrateAll}
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
-import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
+import genesis_prime/data/message/housing_decor_prop_report
+import genesis_prime/data/message/housing_decor_update
+import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -73,15 +79,6 @@ fn answered(
   })
 }
 
-fn update_body(operation operation: Int, entry entry: DecorEntry) -> BitArray {
-  let assert Ok(body) =
-    housing_decor_update.encode(
-      HousingDecorUpdate(operation:, entries: [entry], pay_with_tokens: [0]),
-    )
-    as "the 0x050B encodes"
-  body
-}
-
 /// The character plays and reads its entry.
 fn enter(
   time time: driven_time.Time,
@@ -126,9 +123,21 @@ fn stored(
   #(credits, stacks.rows, decor)
 }
 
-// Whole server: the three new messages and the new entry message in a client flow no other test walks; the bytes, the real transaction and the relog need a socket and a database
-pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
-  use <- owned_test.run(60_000)
+/// A server and a new player of it standing on its own plot, holding a residence, 100,000
+/// credits and two of the decor item: the server, its pool and port, the connection and the
+/// character.
+type Owner {
+  Owner(
+    time: driven_time.Time,
+    started: login_support.Started,
+    pool: pog.Connection,
+    port: Int,
+    game: Game,
+    character: Int,
+  )
+}
+
+fn owner_on_its_plot() -> Owner {
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(
@@ -170,6 +179,14 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
     sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 60, 2, 0)",
     params: [character, decor_item],
   )
+  Owner(time:, started:, pool:, port:, game:, character:)
+}
+
+// Whole server: the three new messages and the new entry message in a client flow no other test walks; the bytes, the real transaction and the relog need a socket and a database
+pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Owner(time:, started:, pool:, port:, game:, character:) =
+    owner_on_its_plot()
   let #(entry, have) = enter(time:, game:, character:)
   assert decor_of(frames: entry) == [] as "the crate is empty"
   let #(realm, residence_id) = residence_of(frames: entry)
@@ -181,7 +198,7 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
       game:,
       have:,
       message_id: housing_decor_update.message_id,
-      body: update_body(
+      body: decor_entry_support.update_body(
         operation: 0,
         entry: decor_entry_support.crate_entry(
           realm:,
@@ -230,7 +247,7 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
       game:,
       have:,
       message_id: housing_decor_update.message_id,
-      body: update_body(operation: 2, entry: first),
+      body: decor_entry_support.update_body(operation: 2, entry: first),
     )
   assert decor_of(frames: destroyed)
     == [DecorEntry(..first, housing_decor_info_id: 0)]
@@ -249,6 +266,109 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
   let #(again, _) = enter(time:, game: next, character:)
   assert decor_of(frames: again) == [second]
     as "the login sends the crate as the store holds it"
+  game_client.close(game: next)
+  login_support.stop(started)
+}
+
+// Whole server: edit mode, Crate All and the prop report in a client flow no other test walks; the bytes, the real transaction and the relog need a socket and a database
+pub fn the_owner_places_moves_crates_all_and_relogs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Owner(time:, started:, pool:, port:, game:, character:) =
+    owner_on_its_plot()
+  let #(entry, have) = enter(time:, game:, character:)
+  let #(realm, residence_id) = residence_of(frames: entry)
+  let changed = fn(have, operation, entry) {
+    let #(frames, have) =
+      answered(
+        time:,
+        game:,
+        have:,
+        message_id: housing_decor_update.message_id,
+        body: decor_entry_support.update_body(operation:, entry:),
+      )
+    let assert [told] = decor_of(frames:) as "one decor is told"
+    #(told, have)
+  }
+  let #(crated, have) =
+    changed(
+      have,
+      0,
+      decor_entry_support.crate_entry(
+        realm:,
+        residence_id:,
+        decor_id: 0,
+        info: 27,
+        colour: 0,
+      ),
+    )
+  let at = fn(x) {
+    decor_entry_support.placed(
+      entry: crated,
+      decor_type: 4,
+      x:,
+      y: 5.0,
+      z: -3.0,
+    )
+  }
+  let #(placed, have) = changed(have, 1, at(10.0))
+  assert placed == at(10.0) as "placed as it was sent"
+
+  // Edit mode on and a prop's report ask for no answer; the move after them is taken.
+  let assert Ok(edit) =
+    housing_edit_mode.encode(HousingEditMode(
+      residence_realm: realm,
+      residence_id:,
+      enabled: 1,
+    ))
+  game_client.send_world(
+    game:,
+    message_id: housing_edit_mode.message_id,
+    body: edit,
+  )
+  let assert Ok(report) =
+    housing_decor_prop_report.encode(decor_entry_support.prop_report(
+      realm:,
+      residence_id:,
+      decor_id: residence_id,
+      info: 0,
+      state: 0,
+    ))
+  game_client.send_world(
+    game:,
+    message_id: housing_decor_prop_report.message_id,
+    body: report,
+  )
+  let #(moved, have) = changed(have, 1, at(12.0))
+  assert moved == at(12.0)
+
+  let assert Ok(all) =
+    housing_decor_crate_all.encode(HousingDecorCrateAll(
+      residence_realm: realm,
+      residence_id:,
+    ))
+  let #(emptied, have) =
+    answered(
+      time:,
+      game:,
+      have:,
+      message_id: housing_decor_crate_all.message_id,
+      body: all,
+    )
+  assert decor_of(frames: emptied) == [crated] as "the plot is in the crate"
+  let #(again_placed, _) = changed(have, 1, at(20.0))
+  assert again_placed == at(20.0)
+
+  game_client.close(game:)
+  login_support.await_no_game_connection(started)
+  let next =
+    in_select(
+      started:,
+      port:,
+      account: store.AccountId(path_unlock_support.account_of(pool:, character:)),
+    )
+  let #(again, _) = enter(time:, game: next, character:)
+  assert decor_of(frames: again) == [at(20.0)]
+    as "the login sends the plot as the store holds it"
   game_client.close(game: next)
   login_support.stop(started)
 }

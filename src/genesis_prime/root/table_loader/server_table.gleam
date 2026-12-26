@@ -53,6 +53,7 @@ import genesis_prime/data/table/generic_unlock_set
 import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_decor_info
+import genesis_prime/data/table/housing_decor_limit_category
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
 import genesis_prime/data/table/housing_plot_info
@@ -287,8 +288,9 @@ import genesis_prime/root/table_loader/requirement
 ///   property a character's residence stands on (genesis_prime/character/residence/skyplot_property).
 /// - HousingPlotInfo, HousingPlugItem and HousingBuild: the plots of that property and the build
 ///   its house plot's plug gives (genesis_prime/character/residence/skyplot_plots).
-/// - HousingDecorInfo and ColorShift: the decor the client's catalogue lists, its price and the
-///   colours a decor may be given (genesis_prime/character/residence/decor).
+/// - HousingDecorInfo, ColorShift and HousingDecorLimitCategory: the decor the client's catalogue
+///   lists, its price, the colours a decor may be given and how many of a kind may be placed
+///   (genesis_prime/character/residence/decor).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -348,6 +350,7 @@ pub fn entries() -> List(store.Entry) {
     color_shift.entry(),
     housing_build.entry(),
     housing_decor_info.entry(),
+    housing_decor_limit_category.entry(),
     housing_map_info.entry(),
     housing_neighborhood_info.entry(),
     housing_plot_info.entry(),
