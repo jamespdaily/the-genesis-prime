@@ -66,6 +66,9 @@ import gleam/result
 /// The service's name in its rule and its log lines.
 const rule_name = "channels"
 
+/// The warning of a settle with no certain answer, which the channels load run counts.
+pub const settle_failed = "the channels service could not settle"
+
 /// How long the service waits, in milliseconds: for the store's answer, before it settles
 /// again, and at most between a connection sending a request and the service taking it. All are
 /// guesses the server makes.
@@ -547,12 +550,6 @@ fn request_answered(
       deliver(entry, Done(number:, outcome: NotRun)),
     ])
   }
-  let writes = case pending.wait {
-    channel_rule.Joining(..)
-    | channel_rule.Leaving(..)
-    | channel_rule.Changing(..) -> True
-    channel_rule.Listing(..) -> False
-  }
   case outcome {
     step.Answer(store.ForChat(store.ChatStale)) ->
       doubt(state:, entry:, number:, pending:, effects: [], now:)
@@ -564,10 +561,19 @@ fn request_answered(
     | step.EndedBeforeAnswer
     | step.NoAnswerInTime
     | step.StoppedWaiting ->
-      case writes {
+      case writes(pending.wait) {
         True -> doubt(state:, entry:, number:, pending:, effects: [], now:)
         False -> not_run("the channels service could not read a member list")
       }
+  }
+}
+
+fn writes(wait: channel_rule.Wait) -> Bool {
+  case wait {
+    channel_rule.Joining(..)
+    | channel_rule.Leaving(..)
+    | channel_rule.Changing(..) -> True
+    channel_rule.Listing(..) -> False
   }
 }
 
@@ -582,27 +588,32 @@ fn told_of(
   now now: Now,
 ) -> Stepped {
   let settled = channel_rule.settle(answer:, pending:)
-  case settled.error, pending.wait {
-    Some(error), channel_rule.Listing(..) ->
-      done(state, [
-        note(about(entry), LogWarning, error),
-        deliver(entry, Done(number:, outcome: NotRun)),
-      ])
-    Some(error), channel_rule.Joining(..)
-    | Some(error), channel_rule.Leaving(..)
-    | Some(error), channel_rule.Changing(..)
-    ->
-      doubt(
-        state:,
-        entry:,
-        number:,
-        pending:,
-        effects: [note(about(entry), LogWarning, error)],
-        now:,
-      )
-    None, _ -> {
+  case settled.error {
+    Some(error) ->
+      case writes(pending.wait) {
+        True ->
+          doubt(
+            state:,
+            entry:,
+            number:,
+            pending:,
+            effects: [note(about(entry), LogWarning, error)],
+            now:,
+          )
+        False ->
+          done(state, [
+            note(about(entry), LogWarning, error),
+            deliver(entry, Done(number:, outcome: NotRun)),
+          ])
+      }
+    None -> {
       let effects =
-        list.flat_map(settled.tells, told_effects(state:, entry:, number:, tell: _))
+        list.flat_map(settled.tells, told_effects(
+          state:,
+          entry:,
+          number:,
+          tell: _,
+        ))
       done(state, effects)
     }
   }
@@ -818,7 +829,7 @@ fn settle_answered(
       let #(state, number) = numbered(state)
       let timer = TimerId(number)
       done(State(..state, retrying: Some(timer)), [
-        note(step.no_one, LogWarning, "the channels service could not settle"),
+        note(step.no_one, LogWarning, settle_failed),
         OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.retry_ms)),
       ])
     }
