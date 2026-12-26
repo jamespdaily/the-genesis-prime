@@ -27,11 +27,6 @@
 
 import argv
 import genesis_prime
-import genesis_prime/data/message/group_character.{
-  type GroupCharacter, GroupCharacter,
-}
-import genesis_prime/data/message/group_place.{GroupPlace}
-import genesis_prime/data/message/group_stat.{GroupStat}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule.{
   type Card, type Command, type GroupId,
@@ -49,7 +44,9 @@ import gleam/io
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
 import load/load_queue
+import load/load_step
 import load/load_wait_lock
+import tools/group_details
 
 const default_members = 5000
 
@@ -104,15 +101,15 @@ pub fn main() -> Nil {
   let finder =
     load_queue.registered(kind: "groups service", name: settings.groups)
   let sampler = load_queue.start_mailboxes(finder:, read_cap: 0)
-  let begin_ms = now_ms()
+  let begin_ms = runtime.monotonic_ms()
   list.each(count(from: 0, to: seconds - 1), fn(second) {
-    process.sleep(int.max(0, begin_ms + second * 1000 - now_ms()))
+    process.sleep(int.max(0, begin_ms + second * 1000 - runtime.monotonic_ms()))
     burst(settings:, leaders:, groups:, second:)
   })
   // The last reports' send comes a second after them.
   process.sleep(3000)
   let sampled = load_queue.stop_mailboxes(finder:, sampler:)
-  report(sampled:, news_at: received(news, []))
+  report(sampled:, news_at: load_queue.drain(news, []))
 }
 
 /// The connection registry and the groups service, as the server's tree starts them.
@@ -177,7 +174,7 @@ fn stand(
           )
         groups_rule.Joined(roster:) ->
           process.send(joined, #(number, roster.group))
-        groups_rule.MemberNews(..) -> process.send(news, now_ms())
+        groups_rule.MemberNews(..) -> process.send(news, runtime.monotonic_ms())
         _ -> Nil
       }
     _ -> Nil
@@ -284,66 +281,49 @@ fn tell(settings: server.Settings, number: Int, command: Command) -> Nil {
   Nil
 }
 
-fn received(news: Subject(Int), held: List(Int)) -> List(Int) {
-  case process.receive(news, within: 0) {
-    Ok(at_ms) -> received(news, [at_ms, ..held])
-    Error(Nil) -> held
-  }
-}
-
 fn report(
   sampled sampled: load_queue.Mailboxes,
   news_at news_at: List(Int),
 ) -> Nil {
-  let series = load_queue.queued_series(mailboxes: sampled)
-  let longest = list.fold(series, 0, fn(longest, at) { int.max(longest, at.1) })
+  let ages = load_queue.ages(mailboxes: sampled)
   io.println(
     "the service's longest mailbox: "
-    <> int.to_string(longest)
+    <> int.to_string(ages.longest_queue)
     <> " messages, over "
-    <> int.to_string(list.length(series))
+    <> int.to_string(ages.samples)
     <> " samples, one every 10 ms",
   )
-  let times =
-    sends(list.sort(news_at, int.compare))
-    |> list.sort(int.compare)
-  case list.drop(times, list.length(times) / 2), list.last(times) {
-    [median, ..], Ok(most) ->
+  let times = sends(list.sort(news_at, int.compare))
+  case times {
+    [] -> io.println("no news was delivered")
+    _ ->
       io.println(
         "a send of the news, first to last delivery: median "
-        <> int.to_string(median)
+        <> int.to_string(load_step.percentile(values: times, percent: 50))
         <> " ms, longest "
-        <> int.to_string(most)
+        <> int.to_string(load_step.percentile(values: times, percent: 100))
         <> " ms, over "
         <> int.to_string(list.length(times))
         <> " sends of "
         <> int.to_string(list.length(news_at))
         <> " messages in all",
       )
-    _, _ -> io.println("no news was delivered")
   }
 }
 
 /// How long each send took, from the arrival times in order.
 fn sends(arrivals: List(Int)) -> List(Int) {
-  case arrivals {
-    [] -> []
-    [first, ..rest] -> {
-      let #(first, last, times) =
-        list.fold(rest, #(first, first, []), fn(so_far, at) {
-          let #(first, last, times) = so_far
-          case at - last < between_sends_ms {
-            True -> #(first, at, times)
-            False -> #(at, at, [last - first, ..times])
-          }
-        })
-      [last - first, ..times]
+  arrivals
+  |> list.fold([], fn(sends, at) {
+    case sends {
+      [#(first, last), ..done] if at - last < between_sends_ms -> [
+        #(first, at),
+        ..done
+      ]
+      _ -> [#(at, at), ..sends]
     }
-  }
-}
-
-fn now_ms() -> Int {
-  runtime.now().monotonic_ms
+  })
+  |> list.map(fn(send) { send.1 - send.0 })
 }
 
 /// The whole numbers from `from` to `to`, both in.
@@ -389,48 +369,10 @@ fn spoken() -> groups_rule.Spoken {
 fn card(number: Int) -> Card {
   groups_rule.Card(
     identity: groups_rule.Identity(realm_id: 1, character_id: number),
-    details: details(name: "Load" <> int.to_string(number)),
-  )
-}
-
-/// A member record with every value the service never reads at 0.
-fn details(name name: String) -> GroupCharacter {
-  let stat = GroupStat(value_16: 0, value_8: 0)
-  GroupCharacter(
-    name:,
-    faction_id: 166,
-    race_id: 1,
-    class_id: 4,
-    sex: 0,
-    level: 50,
-    effective_level: 50,
-    path: 1,
-    unnamed_bits: 0,
-    member_id: 0,
-    stat_1: stat,
-    stat_2: stat,
-    stat_3: stat,
-    stat_4: stat,
-    stat_5: stat,
-    mentoring_realm_id: 0,
-    mentoring_character_id: 0,
-    unnamed_value_a: 0,
-    word_1: 0,
-    word_2: 0,
-    word_3: 0,
-    word_4: 0,
-    word_5: 0,
-    word_6: 0,
-    word_7: 0,
-    word_8: 0,
-    word_9: 0,
-    word_10: 0,
-    word_11: 0,
-    word_12: 0,
-    place: GroupPlace(realm_id: 1, zone_id: 0, map_id: 0, phase_id: 0),
-    unnamed_flag: 0,
-    unnamed_value_b: 0,
-    unnamed_value_c: 0,
-    entries: [],
+    details: group_details.details(
+      realm_id: 1,
+      name: "Load" <> int.to_string(number),
+      faction_id: 166,
+    ),
   )
 }

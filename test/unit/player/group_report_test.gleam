@@ -7,14 +7,11 @@
 //// - A member far away is updated at most once a second: a guess the server makes, since
 ////   the client gives no rate.
 
-import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/groups/groups_rule.{type MemberValues}
-import genesis_prime/platform/step/step.{type TimerId, Now}
 import genesis_prime/shared/spell/class_resource
-import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
@@ -25,7 +22,6 @@ import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/group_report
 import genesis_prime/unit/state as unit_state
-import genesis_prime/unit/take as unit_take
 import gleam/list
 import gleam/option
 import gleam/set
@@ -34,24 +30,14 @@ import support/path_change_support as path_support
 import tools/owned_test
 import unit/life/player_life_support
 
-/// The unit after it took the copy of its group `group_id`, as its character's revision
-/// `revision`.
-fn grouped(
-  unit unit: unit_state.State,
-  group_id group_id: Int,
-  revision revision: Int,
-) -> unit_state.State {
-  path_support.told_copy(
-    unit:,
-    unit_settings: unit_take_support.the_unit_settings(),
-    revision:,
-    change: copy.GroupChanged(group_id:),
-  ).0
-}
-
 /// A unit in the group 7.
 fn member() -> unit_state.State {
-  grouped(unit: unit_take_support.entered(), group_id: 7, revision: 1)
+  path_support.told_group(
+    unit: unit_take_support.entered(),
+    unit_settings: unit_take_support.the_unit_settings(),
+    revision: 1,
+    group_id: 7,
+  ).0
 }
 
 /// What follows every input of the unit (`take.settled`), at the monotonic time `at_ms`.
@@ -59,11 +45,7 @@ fn settles(
   unit unit: unit_state.State,
   at_ms at_ms: Int,
 ) -> #(unit_state.State, List(unit_out.Out)) {
-  unit_take.settled(
-    state: unit,
-    unit_settings: unit_take_support.the_unit_settings(),
-    now: Now(..world_entry_support.now(), monotonic_ms: at_ms),
-  )
+  unit_take_support.settled_at(state: unit, monotonic_ms: at_ms)
 }
 
 /// The unit's report timer fires at `at_ms`, and what follows that input.
@@ -95,21 +77,11 @@ fn reports(outs outs: List(unit_out.Out)) -> List(MemberValues) {
 fn waits(outs outs: List(unit_out.Out)) -> List(Int) {
   list.filter_map(outs, fn(out) {
     case out {
-      unit_out.StartTimer(timer:, after_ms:) ->
-        report_timer_wait(timer:, after_ms:)
+      unit_out.StartTimer(timer:, after_ms:) if timer == group_report.timer ->
+        Ok(after_ms)
       _ -> Error(Nil)
     }
   })
-}
-
-fn report_timer_wait(
-  timer timer: TimerId,
-  after_ms after_ms: Int,
-) -> Result(Int, Nil) {
-  case timer == group_report.timer {
-    True -> Ok(after_ms)
-    False -> Error(Nil)
-  }
 }
 
 /// The unit at `health` of its 736.
@@ -132,7 +104,13 @@ pub fn a_unit_with_no_group_reports_nothing_test() -> Nil {
   // A unit that has left its group is a unit with none.
   let #(member, first) = settles(unit: member(), at_ms: 0)
   assert list.length(reports(first)) == 1 as "a member reports"
-  let out = grouped(unit: member, group_id: 0, revision: 2)
+  let #(out, _) =
+    path_support.told_group(
+      unit: member,
+      unit_settings: unit_take_support.the_unit_settings(),
+      revision: 2,
+      group_id: 0,
+    )
   let #(_, after) = settles(unit: at_health(out, 100), at_ms: 5000)
   assert reports(after) == [] as "one that left reports nothing"
 }

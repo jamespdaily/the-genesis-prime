@@ -20,20 +20,17 @@ import genesis_prime/data/message/group_left
 import genesis_prime/data/message/group_member_positions
 import genesis_prime/data/message/group_remove_reason.{Disband, Left}
 import genesis_prime/data/message/unit_group_changed
-import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import root/ask_support
 import support/driven_time
 import support/game_wire_support.{
-  TwoEntered, create_request, created_result, in_select, new_player, plays,
-  read_settled, start, two_players_enter,
+  TwoEntered, crash_map, create_request, created_result, in_select, new_player,
+  plays, read_settled, start, two_players_enter,
 }
 import support/login_support
-import tools/open_wait
 import tools/owned_test
 
 fn invited(
@@ -285,15 +282,7 @@ pub fn a_member_who_changes_map_shows_the_new_place_to_the_others_test() -> Nil 
     as "the new world and zone"
 
   // The map crashes: the unit that stood on it sends nothing more, and the next stay reports.
-  let assert Ok(found) =
-    open_wait.named("Maps to answer the find", fn() {
-      world_map_registry.find_or_start(
-        started.settings.world.maps,
-        MapId(world_id: 870, instance: 0),
-        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
-      )
-    })
-  process.kill(found.pid)
+  crash_map(started:, map: MapId(world_id: 870, instance: 0))
   let #(_, _second_have) =
     game_client.read_entry_kept(game: second, have: second_have)
   let #(before, first_have) = read_settled(time:, game: first, have: first_have)

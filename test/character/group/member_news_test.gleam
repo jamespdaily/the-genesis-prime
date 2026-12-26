@@ -32,7 +32,7 @@ import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_stat.{GroupStat}
 import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Command, type Delivery, type Identity, type MemberValues,
-  Addressed, Changed, GroupId, Identity, Member, MemberValues, Roster,
+  Changed, GroupId, Identity, MemberValues, Roster,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -45,6 +45,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import qcheck
 import support/connection_rule_support as support
+import support/group_feature_support as feature_support
 import support/groups_rule_support as groups
 import support/message_support
 import tools/owned_test
@@ -86,22 +87,6 @@ fn values(number: Int, world_id: Int, in_combat: Bool) -> MemberValues {
   )
 }
 
-fn delivered(state: State, delivery: Delivery) -> #(State, List(Effect)) {
-  group.delivered(
-    group: state,
-    addressed: Addressed(to: groups.id(1), delivery:),
-  )
-}
-
-/// The connection 1 of the player 1, in the world.
-fn up() -> State {
-  group.entered(
-    group: group.new(),
-    connection: ConnectionId(1),
-    card: groups.card(1),
-  ).0
-}
-
 /// The player 1's connection shown the group of the players 1 to 4.
 fn joined() -> State {
   let roster =
@@ -109,20 +94,9 @@ fn joined() -> State {
       group: GroupId(the_group),
       leader: groups.id(1),
       max_size: 5,
-      members: list.map([1, 2, 3, 4], fn(number) {
-        Member(card: groups.card(number), flags: 0)
-      }),
+      members: list.map([1, 2, 3, 4], groups.member),
     )
-  delivered(up(), groups_rule.Joined(roster:)).0
-}
-
-fn frames(effects: List(Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      Send(frame:) -> Ok(frame)
-      _ -> Error(Nil)
-    }
-  })
+  feature_support.delivered(feature_support.up(1), groups_rule.Joined(roster:)).0
 }
 
 fn stats_in(frames: List(Frame)) -> List(GroupMemberStats) {
@@ -155,11 +129,11 @@ fn news(numbers: List(#(Int, Int, Bool))) -> Delivery {
 pub fn member_news_is_one_value_message_a_member_and_one_place_message_a_world_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(_, effects) =
-    delivered(
+    feature_support.delivered(
       joined(),
       news([#(2, 870, True), #(3, 870, False), #(4, 51, False)]),
     )
-  let written = frames(effects)
+  let written = feature_support.frames(effects)
   assert list.length(written) == 5 as "three 0x466 and two 0x469"
   let stat = GroupStat(value_16: 0, value_8: 0)
   let stats = stats_in(written)
@@ -229,33 +203,33 @@ pub fn member_news_is_one_value_message_a_member_and_one_place_message_a_world_t
 pub fn member_news_after_leaving_writes_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   let one = news([#(2, 870, False)])
-  let #(state, before) = delivered(joined(), one)
-  assert list.length(stats_in(frames(before))) == 1
+  let #(state, before) = feature_support.delivered(joined(), one)
+  assert list.length(stats_in(feature_support.frames(before))) == 1
     as "a member is written its group's news"
 
   let #(_, another) =
-    delivered(
+    feature_support.delivered(
       state,
       groups_rule.MemberNews(group: GroupId(8), members: [
         Changed(member: groups.id(2), values: values(2, 870, False)),
       ]),
     )
-  assert frames(another) == [] as "nor another group's"
+  assert feature_support.frames(another) == [] as "nor another group's"
 
   let #(out, _) =
-    delivered(
+    feature_support.delivered(
       state,
       groups_rule.Left(
         group: GroupId(the_group),
         reason: group_remove_reason.Left,
       ),
     )
-  let #(_, after) = delivered(out, one)
-  assert frames(after) == [] as "after leaving"
+  let #(_, after) = feature_support.delivered(out, one)
+  assert feature_support.frames(after) == [] as "after leaving"
 
   let #(camped, _) = group.left(group: state, connection: ConnectionId(1))
-  let #(_, late) = delivered(camped, one)
-  assert frames(late) == [] as "after a camp"
+  let #(_, late) = feature_support.delivered(camped, one)
+  assert feature_support.frames(late) == [] as "after a camp"
 }
 
 /// The number and values of each report the effects tell the service.
@@ -290,13 +264,18 @@ pub fn a_connection_holds_only_the_newest_report_until_the_last_is_acknowledged_
   assert told(second) == [] && told(third) == [] as "one report out"
 
   let #(state, stale) =
-    delivered(state, groups_rule.ReportTaken(request: request + 1000))
+    feature_support.delivered(
+      state,
+      groups_rule.ReportTaken(request: request + 1000),
+    )
   assert told(stale) == [] as "another report's answer changes nothing"
-  let #(state, taken) = delivered(state, groups_rule.ReportTaken(request:))
+  let #(state, taken) =
+    feature_support.delivered(state, groups_rule.ReportTaken(request:))
   let assert [#(next, newest)] = told(taken) as "one more"
   assert newest == values(4, 870, False) as "with the last values"
   assert next != request
-  let #(state, none) = delivered(state, groups_rule.ReportTaken(request: next))
+  let #(state, none) =
+    feature_support.delivered(state, groups_rule.ReportTaken(request: next))
   assert told(none) == []
   let #(state, at_once) = reports(state, 5)
   assert list.length(told(at_once)) == 1 as "none out, so it goes at once"
@@ -304,9 +283,7 @@ pub fn a_connection_holds_only_the_newest_report_until_the_last_is_acknowledged_
   // The service dies with a report out: the held one and the wait are dropped.
   let #(state, held) = reports(state, 6)
   assert told(held) == []
-  let assert group.Up(watch:, ..) = state.service
-  let assert Ok(#(state, lost)) =
-    group.watch_ended(group: state, watch:, end: step.Crashed)
+  let #(state, lost) = feature_support.crashed(state)
   assert told(lost) == []
   let #(state, down) = reports(state, 7)
   assert told(down) == [] as "no service"
@@ -317,10 +294,11 @@ pub fn a_connection_holds_only_the_newest_report_until_the_last_is_acknowledged_
   assert told(retried) == [] as "nothing held is sent to the new service"
   let roster =
     Roster(group: GroupId(9), leader: groups.id(1), max_size: 5, members: [
-      Member(card: groups.card(1), flags: 0),
-      Member(card: groups.card(2), flags: 0),
+      groups.member(1),
+      groups.member(2),
     ])
-  let #(state, _) = delivered(state, groups_rule.Joined(roster:))
+  let #(state, _) =
+    feature_support.delivered(state, groups_rule.Joined(roster:))
   let #(_, again) = reports(state, 8)
   let assert [#(_, fresh)] = told(again) as "the wait was dropped too"
   assert fresh == values(8, 870, False)
@@ -362,7 +340,6 @@ type Server {
     connections: Int,
     values_written: Int,
     places_written: Int,
-    reports: Int,
   )
 }
 
@@ -405,7 +382,6 @@ fn new_server() -> Server {
     connections: 0,
     values_written: 0,
     places_written: 0,
-    reports: 0,
   )
 }
 
@@ -573,11 +549,6 @@ fn carried(
       Shell(TellGroups(message:, ..)) ->
         case held.watched_start == server.start {
           True -> {
-            let server = case message.command {
-              groups_rule.Report(..) ->
-                Server(..server, reports: server.reports + 1)
-              _ -> server
-            }
             let ConnectionId(connection) = message.connection
             tell(server, connection, message.command)
           }
