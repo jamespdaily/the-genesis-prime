@@ -3,9 +3,8 @@
 //// - `CCStates.flags`: a state whose row holds bit 2 (value 4) takes away the actions; Fear
 ////   (CCStates 6) holds it and Root (2) does not.
 //// - `0x1403d3a60`: the client refuses with 60 while the player holds such a state and with 61
-////   while the vendor does.
-//// - `0x1403d6a10` (CheckItemSellable): a sale checks the player's state (60), the dead player
-////   (2), the dead vendor (23), the vendor's state (61) and then the quantity (24).
+////   while the vendor does. It is CheckVendorSell, and its order is the player's state (60), the
+////   dead player (2), the dead vendor (23), the vendor's state (61) and then the quantity (24).
 //// - The client's buy and buy back senders test the player's states and not the vendor's
 ////   (`opcode.0xbe`, `opcode.0xbb`), so 61 on those two is the server's guess.
 

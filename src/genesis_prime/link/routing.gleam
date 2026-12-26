@@ -845,7 +845,7 @@ const table = [
     InsideWorldMessage,
     Interaction,
     CharacterAfterUnit,
-    [PictureFact, PlaceFact],
+    [PictureFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -965,7 +965,7 @@ const table = [
     InsideWorldMessage,
     VendorPurchase,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -973,7 +973,7 @@ const table = [
     InsideWorldMessage,
     VendorBuyback,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -981,7 +981,7 @@ const table = [
     InsideWorldMessage,
     VendorSale,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -989,7 +989,7 @@ const table = [
     InsideWorldMessage,
     VendorSellJunk,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(

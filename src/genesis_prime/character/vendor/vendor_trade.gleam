@@ -69,7 +69,8 @@ pub type Trade {
 /// that takes its actions away.
 pub type ControlCheck {
   /// A sale (`0x1403d3a60`). On a buy and a buy back the client tests the player's states;
-  /// the vendor's 61 there is the server's guess.
+  /// the vendor's 61 there is the server's guess, and so are both codes on a sale of the junk,
+  /// whose sender tests no state (`opcode.0x167`).
   CheckControl
   /// The client's repair senders test no control state (`0x14050cf00`, `0x1403c2a20`).
   SkipControl

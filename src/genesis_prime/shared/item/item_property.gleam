@@ -1058,8 +1058,10 @@ pub fn stack_limit(
 
 /// The most of a unique item a player may hold, `None` for an item that is not unique: a row
 /// (for a proxy item its source row) whose bindFlags hold bit 0 allows 1 of a bag and else
-/// the item's own maxStackCount (`0x140672150.unique`, `Item2.bindFlags`). Only a missing row
-/// is an error.
+/// the item's own maxStackCount (`0x140672150.unique`, `Item2.bindFlags`). The client also
+/// reads no limit from a stack word of 0 and cuts it to 1 for an item that does not stack or
+/// has charges too; each of the table's 1,603 unique rows has the same limit without those two
+/// steps. Only a missing row is an error.
 pub fn unique_limit(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,

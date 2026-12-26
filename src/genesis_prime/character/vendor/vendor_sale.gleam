@@ -34,15 +34,15 @@
 ////      stock, Hostile: 59, 16, 16 or 62, logged (`interaction.vendor_opened` with no
 ////      window reach: the sale's only range is the last check); the vendor dead is 23; then
 ////      the vendor holding such a state: 61, logged
-////   then the quantity is 0: 24 Vendor_NoQuantity
-////   5. no held item at the place: 18 Vendor_BadItemRec, logged (the client sends nothing then)
-////   6. the quantity is over the stack's count, a count of 0 reading as 1: 19
-////   7. the item does not stack and the quantity is over 1: 11 Vendor_StackSize
-////   8. a bank place (location 2 or 3): 23
-////   9. a worn bag, location 0 with the bag's joined flag: 25 Vendor_BagIsNotEmpty, logged
+////   5. the quantity is 0: 24 Vendor_NoQuantity
+////   6. no held item at the place: 18 Vendor_BadItemRec, logged (the client sends nothing then)
+////   7. the quantity is over the stack's count, a count of 0 reading as 1: 19
+////   8. the item does not stack and the quantity is over 1: 11 Vendor_StackSize
+////   9. a bank place (location 2 or 3): 23
+////   10. a worn bag, location 0 with the bag's joined flag: 25 Vendor_BagIsNotEmpty, logged
 ////       (a worn item that is not a bag is sold: `0x1403d6a10` has no check for it)
-////   10. the item is not sellable (`item_property.sellable`) or its shown price is 0: 23
-////   11. the vendor is beyond 6.0 between the two edges, the sale's own range
+////   11. the item is not sellable (`item_property.sellable`) or its shown price is 0: 23
+////   12. the vendor is beyond 6.0 between the two edges, the sale's own range
 ////       (`opcode.0x166`): 17 Vendor_TooFar, logged
 ////   Then the refusal the client has no check for, 23 and logged, runs after all of the
 ////   above: a location the client has no check for (4 and up). The logged cases

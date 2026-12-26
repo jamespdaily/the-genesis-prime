@@ -38,26 +38,26 @@
 ////   shows. The sender sends nothing for a dead player or with no vendor interaction open.
 //// - **The checks, in order**, each a 0x106 with its code (`GameLib.CodeEnumGenericError`):
 ////   1. no vendor window is open on the connection: 16 Vendor_NotAVendor, logged
-////   2. the player is dead: 57 Player_CantDoWhileDead, logged
-////   3. the open vendor's unit is gone from the picture, not a creature or dead, too far or
+////   2. the player is under a crowd control state that takes its actions away: 60, logged
+////   3. the player is dead: 57 Player_CantDoWhileDead, logged
+////   4. the open vendor's unit is gone from the picture, not a creature or dead, too far or
 ////      Hostile: 59, 16, 17 or 62, logged; the vendor-open checks, called again
 ////      (`interaction.vendor_opened`)
-////   4. the unique id is not in the open vendor's stock: 14 Vendor_UnknownItem
-////   5. the quantity is 0: 24 Vendor_NoQuantity
-////   The player under a crowd control state that takes its actions away is 60, before the
-////   dead player, and the vendor under one 61, after the window's checks
-////   (`vendor_trade`; the client's buy senders test the player's states and not the
-////   vendor's, so 61 here is a marked guess). A unique item (`item_property.unique_limit`)
-////   whose limit the held and the bought items together would pass is 30 Item_Unique
-////   (`0x140672150`), counted over what is worn, in the bags and in the bank.
-////   6. the price times the item's stack count times the quantity is over what is held of
+////   5. the vendor is under such a state: 61, logged; a guess, as the client's buy senders test
+////      the player's states and not the vendor's (`vendor_trade`)
+////   6. the unique id is not in the open vendor's stock: 14 Vendor_UnknownItem
+////   7. the quantity is 0: 24 Vendor_NoQuantity
+////   8. the held and the bought items together pass a unique item's limit
+////      (`item_property.unique_limit`), counted over what is worn, in the bags and in the bank:
+////      30 Item_Unique (`0x140672150`)
+////   9. the price times the item's stack count times the quantity is over what is held of
 ////      the price's currency (credits for a stocked item, the entry's currency for a buy
 ////      back): 20 Vendor_NotEnoughCash
-////   7. the items do not fit the usable inventory (`inventory.size`): 27 Item_InventoryFull
+////   10. the items do not fit the usable inventory (`inventory.size`): 27 Item_InventoryFull
 ////   A deprecated item (`item_property.is_deprecated`) is refused before the cash check, as
 ////   an item the stock does not hold (14) for a buy or a buy back: the load leaves it out of
 ////   every stock, so only a changed table reaches this.
-////   Cases 1 to 3 are a modified or stale client, answered and logged once for each reason
+////   Cases 1 to 5 are a modified or stale client, answered and logged once for each reason
 ////   on the connection (a warning the first time, a debug line after): the picture can be
 ////   one news message stale, so the connection goes on.
 //// - **The quantity counts lots.** Each lot is the Item2's buyFromVendorStackCount items
@@ -69,7 +69,7 @@
 ////   same Item2 in the usable inventory (location 1, bag index below `inventory.size`) that
 ////   are below `item_property.stack_limit` are filled lowest bag index first, then empty
 ////   slots lowest first, at most the stack limit each. An item that is not stackable has a
-////   limit of 1. Items left over are check 8, before the store is asked.
+////   limit of 1. Items left over are check 10, before the store is asked.
 //// - **The store's answer** decides the reply, so storage and the client agree after it:
 ////   `ItemsNotSaved` (a stale epoch, a total that moved, a stack that changed or too few
 ////   of the currency) and `SaveRefused` leave the items and the currency as they were and answer 0x106

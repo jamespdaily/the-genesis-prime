@@ -6,6 +6,8 @@
 //// save's SQL writes only when the stored sequence is below the request's, so a request that
 //// committed answers `NothingSaved` the second time and one that did not commits now. A save of
 //// any other kind takes a higher number and supersedes the request waiting to be asked again.
+//// One value is not the first request's: the wear of the items is the character's of the moment
+//// it asks again, so a repair paid in the wait is not undone.
 ////
 //// ```
 //// answer of the ask ─▶ outcome ─▶ decide(why, outcome, time_left_ms, tries)
