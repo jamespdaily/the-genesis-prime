@@ -15,6 +15,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn
 import gleam/bit_array
@@ -231,7 +232,7 @@ pub fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
 
 /// A server that starts the creature of every row.
 pub fn every_one(rows rows: List(spawn.Row)) -> Result(Set(Int), failure) {
-  Ok(set.from_list(list.map(rows, fn(row) { row.creature_id })))
+  Ok(content_spawn.standing(rows))
 }
 
 /// A stored row of the scene: a creature as a NonPlayer at (x, z) of a world, at height 0.
@@ -499,13 +500,16 @@ pub const first_position_creatures = 133
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 186
+pub const first_position_stands = 178
+
+/// The stands that take the height of a stored row of a creature of the same name.
+pub const first_position_namesake_height_stands = 42
 
 /// The stands of the real record by world, in world order, of the worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
 pub const first_position_stands_by_world = [
-  #(22, 62),
-  #(51, 55),
+  #(22, 59),
+  #(51, 52),
   #(870, 5),
   #(990, 2),
   #(1061, 26),
@@ -529,7 +533,7 @@ pub const newly_tied_quests_by_world = [
 pub const newly_tied_stands_by_world = [
   #(1271, 1),
   #(1336, 3),
-  #(1421, 16),
+  #(1421, 14),
   #(1658, 3),
   #(2979, 4),
   #(2997, 3),
@@ -539,9 +543,9 @@ pub const newly_tied_stands_by_world = [
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 145
+pub const first_position_stands_in_read_squares = 139
 
-pub const first_position_stands_in_added_squares = 41
+pub const first_position_stands_in_added_squares = 39
 
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
 /// placement stands kill, click, collect and receiver units only in a world that holds a stored
@@ -554,9 +558,9 @@ pub const first_position_opened_units = 620
 
 /// The giver creatures that stand within 25 units of a stored row of a creature of their name,
 /// and the quests they give.
-pub const first_position_namesake_creatures = 41
+pub const first_position_namesake_creatures = 40
 
-pub const first_position_namesake_quests = 52
+pub const first_position_namesake_quests = 51
 
 /// The places where this run writes two or more creatures of one name at one place, those
 /// creatures and the quests they give there.
@@ -576,9 +580,9 @@ pub const first_position_other_name_quests = 6
 
 /// The creatures and quests of the vetting list: the stored namesakes and the same-name stacks,
 /// each counted once.
-pub const first_position_vetting_creatures = 79
+pub const first_position_vetting_creatures = 78
 
-pub const first_position_vetting_quests = 122
+pub const first_position_vetting_quests = 121
 
 /// Of the standing giver quests, the ones whose stand is marked (a page that lists two or more
 /// locations) and the ones that are not (a page of one), the giver creatures of each, the
@@ -592,7 +596,7 @@ pub const first_position_marked_creatures = 81
 
 pub const first_position_unmarked_creatures = 52
 
-pub const first_position_marked_stands = 115
+pub const first_position_marked_stands = 107
 
 pub const first_position_unmarked_stands = 71
 
@@ -600,7 +604,7 @@ pub const first_position_least_locations = 2
 
 pub const first_position_most_locations = 100
 
-pub const first_position_median_locations = 7
+pub const first_position_median_locations = 6
 
 /// What the rule made of the real record over the client's tables and the world database's
 /// stored rows (`stored`).
