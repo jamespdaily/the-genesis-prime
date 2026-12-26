@@ -92,12 +92,8 @@ def area_props(name: str, data: bytes) -> list[Prop]:
     """The props of one area file's 'PROp' record. A row with no model (a group) is no prop, and places its
     children."""
     found: list[Prop] = []
-    at = 8
-    while at + 8 <= len(data):
-        tag, size = struct.unpack_from("<II", data, at)
-        at += 8
+    for tag, body in terrain_extract.area_records(name, data):
         if tag == PROP_TAG:
-            body = data[at : at + size]
             (count,) = struct.unpack_from("<I", body, 0)
             rows = {}
             for number in range(count):
@@ -115,7 +111,6 @@ def area_props(name: str, data: bytes) -> list[Prop]:
                     parent = rows.get(struct.unpack_from("<I", body, parent + 4)[0])
                 prop_id, layout = struct.unpack_from("<II", body, row + 92)
                 found.append(Prop(prop_id, _text(body, model_at, name), layout, tuple(chain)))
-        at += size
     return found
 
 
@@ -255,12 +250,11 @@ class Client:
         self.kept: dict[str, bytes] = {}
 
     def fetch(self, paths) -> dict[str, bytes]:
-        missing = {path: self.files[path] for path in paths if path not in self.kept and path in self.files}
         absent = [path for path in paths if path not in self.files]
         if absent:
             raise extract_tables.Corrupt(absent[0], "the client's index does not list it")
-        if missing:
-            entries = {entry.path: entry for entry in missing.values()}
+        entries = {self.files[path].path: self.files[path] for path in paths if path not in self.kept}
+        if entries:
             for path, data in self.read(entries):
                 self.kept[path.replace("\\", "/").lower()] = data
         return {path: self.kept[path] for path in paths}
@@ -292,12 +286,11 @@ def world_props(client: Client, asset: str) -> list[Prop]:
     for path, data in client.fetch(areas).items():
         for prop in area_props(path, data):
             found[prop.id] = prop
-    for prop in list(found.values()):
-        if prop.model.endswith(".dgn"):
-            layout = "%s.%d.dgn" % (prop.model[:-4], prop.layout)
-            data = client.fetch([layout])[layout]
-            for inner in layout_props(layout, data, prop):
-                found[inner.id] = inner
+    placing = [(prop, "%s.%d.dgn" % (prop.model[:-4], prop.layout)) for prop in found.values() if prop.model.endswith(".dgn")]
+    layouts = client.fetch([layout for _, layout in placing])
+    for prop, layout in placing:
+        for inner in layout_props(layout, layouts[layout], prop):
+            found[inner.id] = inner
     return list(found.values())
 
 
@@ -329,15 +322,15 @@ class Scene:
         props = world_props(client, asset)
         shapes = shapes_by_model(client, props)
         self.meshes: list[tuple[str, Mesh, tuple[float, float, float, float]]] = []
-        structures: dict[str, Mesh] = {}
+        drawn = {model: structures_of(client, model) for model in {p.model for p in props if not p.model.endswith(".m3")}}
+        files = client.fetch(sorted({path for paths in drawn.values() for path in paths}))
+        structures = {path: structure_mesh(path, data) for path, data in files.items()}
         for prop in props:
             if prop.model.endswith(".m3"):
                 if shapes[prop.model]:
                     self._add(prop.model, shapes[prop.model][0], prop.chain)
                 continue
-            for path in structures_of(client, prop.model):
-                if path not in structures:
-                    structures[path] = structure_mesh(path, client.fetch([path])[path])
+            for path in drawn[prop.model]:
                 self._add(path, structures[path], prop.chain)
         self.ground: dict[str, bytes | None] = {}
 
@@ -352,8 +345,7 @@ class Scene:
 
     def ground_at(self, x: float, z: float) -> float | None:
         row, column = terrain_extract.cell(x, z)
-        name = self.asset.rsplit("/", 1)[1]
-        path = "%s/%s.%02x%02x.area" % (self.asset, name, row, column)
+        path = terrain_extract.area_path(self.asset, row, column)
         if path not in self.ground:
             found = path in self.client.files
             self.ground[path] = terrain_extract.heights_of_area(path, self.client.fetch([path])[path]) if found else None
@@ -381,12 +373,10 @@ def client_of(env) -> tuple[Client, dict[int, str]]:
     index = (patch / extract_tables.INDEX_NAME).read_bytes()
     extract_tables.require_target_build(index)
     files = {file.path.replace("\\", "/").lower(): file for file in extract_tables.read_index(index)}
-    table = extract_tables.table_folder(env) / "World.tbl"
-    if not table.is_file():
-        raise Refused("no World.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % table.parent)
+    table = terrain_extract.table_bytes(env, "World")
     archive = patch / "ClientData.archive"
     client = Client(files, lambda wanted: extract_tables.archive_contents(archive, wanted))
-    return client, terrain_extract.world_assets(table.read_bytes())
+    return client, terrain_extract.world_assets(table)
 
 
 def main(arguments: list[str]) -> int:
