@@ -52,6 +52,7 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/camp
 import genesis_prime/unit/player/copies
+import genesis_prime/unit/player/group_report
 import genesis_prime/unit/readiness.{type Readiness}
 import genesis_prime/unit/sight/facers
 import genesis_prime/unit/sight/held_changes
@@ -152,6 +153,9 @@ pub type State {
     /// The move the character bounced while it was paused, which the unit sends again when its
     /// departures timer fires (`DepartureHeld`); none otherwise.
     held_move: Option(character_message.Move),
+    /// What the unit last told its group, and whether more waits
+    /// (genesis_prime/unit/player/group_report).
+    group_report: group_report.State,
     /// Whether the character holds a bind point: the start's, and true from the character's
     /// `BindHeld` on. The cast reads it, since the Recall frame's button is shown, and so the
     /// Recall Ability item pressed, only with one (`lua.RecallFrame.RefreshDefaultCommand`).
@@ -243,6 +247,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     hidden: start.hidden,
     departing: None,
     held_move: None,
+    group_report: group_report.new(),
     bind_held: start.bind_held,
     combat_log: combat_log_options.none,
     stage: Entering(held: [], life: []),

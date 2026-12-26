@@ -631,7 +631,7 @@ fn report(
 ) -> Nil {
   let _settings = settings
   let probe = load_moves.stop_probe()
-  let by_time = list.reverse(drain(samples, []))
+  let by_time = list.reverse(load_queue.drain(samples, []))
   case by_time {
     [] -> io.println("no sample was taken")
     [first, ..] -> {
@@ -677,11 +677,4 @@ fn totals(by_time by_time: List(Sample), first first: Sample) -> String {
   <> " KB each), over "
   <> int.to_string(list.length(by_time))
   <> " samples, one a second"
-}
-
-fn drain(samples: Subject(Sample), found: List(Sample)) -> List(Sample) {
-  case process.receive(samples, within: 0) {
-    Ok(sample) -> drain(samples, [sample, ..found])
-    Error(Nil) -> found
-  }
 }

@@ -208,6 +208,7 @@ fn to_character(
     | character_message.UnitFailed(..)
     | character_message.UnitLost(..)
     | character_message.Faced(..)
+    | character_message.MemberReport(..)
     | character_message.Fired(..)
     | character_message.MapChange(..)
     | character_message.Save(..)

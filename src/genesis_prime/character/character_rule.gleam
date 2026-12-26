@@ -234,7 +234,6 @@ import genesis_prime/data/message/generic_unlock_request.{
 }
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
-import genesis_prime/data/message/group_stat
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
@@ -715,6 +714,7 @@ fn sent_by(
     | character_message.Camped(from:, ..)
     | character_message.MapEnded(from:, ..)
     | character_message.Faced(from:, ..)
+    | character_message.MemberReport(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
     | character_message.MapLost(..)
@@ -957,6 +957,19 @@ fn taken(
     character_message.SaveRetry -> retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       reported(state:, rules:, now:, from:, request:, report:)
+    character_message.MemberReport(from:, values:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a member report")
+        True ->
+          group_decided(
+            state:,
+            decided: group.reported(
+              group: state.group,
+              connection: rules.connection,
+              values:,
+            ),
+          )
+      }
     character_message.ReportLate(request:) ->
       report_late(state:, rules:, now:, request:)
     character_message.Camped(from:, report:) ->
@@ -3396,7 +3409,6 @@ fn group_player(
   rules rules: Rules,
   own_realm own_realm: Int,
 ) -> group.Player {
-  let stat = group_stat.GroupStat(value_16: 0, value_8: 0)
   group.Player(
     connection: rules.connection,
     card: groups_rule.Card(
@@ -3415,11 +3427,11 @@ fn group_player(
         path: state.loaded.path,
         unnamed_bits: 0,
         member_id: 0,
-        stat_1: stat,
-        stat_2: stat,
-        stat_3: stat,
-        stat_4: stat,
-        stat_5: stat,
+        stat_1: group.no_stat,
+        stat_2: group.no_stat,
+        stat_3: group.no_stat,
+        stat_4: group.no_stat,
+        stat_5: group.no_stat,
         mentoring_realm_id: 0,
         mentoring_character_id: 0,
         unnamed_value_a: 0,

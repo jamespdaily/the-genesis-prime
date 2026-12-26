@@ -229,3 +229,11 @@ pub fn encoded_frame(
 pub fn few(item: qcheck.Generator(a)) -> qcheck.Generator(List(a)) {
   qcheck.generic_list(item, qcheck.bounded_int(from: 0, to: 3))
 }
+
+/// The bits of a half float that holds the whole number `value` exactly, written by the
+/// runtime and not by the server's own writer.
+pub fn half(value: Int) -> Int {
+  let assert <<bits:size(16)>> = <<int.to_float(value):float-size(16)>>
+    as "a small integer is a half float"
+  bits
+}

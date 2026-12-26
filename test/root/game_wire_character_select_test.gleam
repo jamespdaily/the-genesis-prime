@@ -54,7 +54,6 @@ import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/table/id
-import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -76,10 +75,10 @@ import support/driven_time
 import support/event_wait
 import support/fixture_tables
 import support/game_wire_support.{
-  account_number, beast_place, bot_countdown_ms, burst_length, create_request,
-  created_result, health_in, hold_session_key, in_select, listed_entries,
-  new_player_at_level, press_until_dead_reading, read_settled, send_move,
-  send_play, session_key, start, without_paralytic_surges_recharge,
+  account_number, beast_place, bot_countdown_ms, burst_length, crash_map,
+  create_request, created_result, health_in, hold_session_key, in_select,
+  listed_entries, new_player_at_level, press_until_dead_reading, read_settled,
+  send_move, send_play, session_key, start, without_paralytic_surges_recharge,
   world_with_spawns_respawning,
 }
 import support/login_support
@@ -327,16 +326,7 @@ pub fn map_crash_whole_server_test() -> Nil {
   assert game_client.read_pong(game:) == 1
     as "the connection answers after it took the move, which came first on its one socket"
   // The player's map is the run the real Maps holds for the character's world.
-  let assert Ok(found) =
-    open_wait.named("Maps to answer the find", fn() {
-      world_map_registry.find_or_start(
-        started.settings.world.maps,
-        MapId(world_id: 1387, instance: 0),
-        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
-      )
-    })
-    as "the map is running, started by the play"
-  process.kill(found.pid)
+  crash_map(started:, map: MapId(world_id: 1387, instance: 0))
   let again = game_client.read_entry(game:)
   assert list.map(again, fn(frame) { frame.message_id })
     == game_wire_support.with_challenges(ids: game_client.holocrypt_entry_ids())
@@ -541,15 +531,7 @@ pub fn a_player_ends_an_event_by_kills_and_is_told_it_anew_after_a_map_crash_tes
     as "the end follows the winning objective's update"
 
   // The map crashes. Its rest is lost with it, so the player joins a run of its own start.
-  let assert Ok(found) =
-    open_wait.named("Maps to answer the find", fn() {
-      world_map_registry.find_or_start(
-        started.settings.world.maps,
-        MapId(world_id: 1387, instance: 0),
-        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
-      )
-    })
-  process.kill(found.pid)
+  crash_map(started:, map: MapId(world_id: 1387, instance: 0))
   let #(_, have) = game_client.read_entry_kept(game:, have:)
   let #(anew, _have) = terrain_is_loaded(time:, game:, have:)
   assert public_event_ids(anew) == [0x0113, 0x0112]
