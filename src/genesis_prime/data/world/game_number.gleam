@@ -142,6 +142,9 @@ pub type GameNumbers {
     craft_hot_distance: Float,
     /// How near it is told warm, in the grid's units.
     craft_warm_distance: Float,
+    /// The share of a worn item's most durability that a death takes, in percent
+    /// (migration 0120).
+    gear_death_loss_percent: Int,
   )
 }
 
@@ -180,6 +183,7 @@ fn expected() -> List(String) {
       "refund_window_ms",
       "craft_hot_distance",
       "craft_warm_distance",
+      "gear_death_loss_percent",
     ],
     kill_experience_multiplier_names,
   )
@@ -247,6 +251,7 @@ fn ranges_checked(
       refund_window_ms: float.round(value("refund_window_ms")),
       craft_hot_distance: value("craft_hot_distance"),
       craft_warm_distance: value("craft_warm_distance"),
+      gear_death_loss_percent: float.round(value("gear_death_loss_percent")),
     )
   let checks = [
     #(

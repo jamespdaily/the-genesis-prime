@@ -4229,6 +4229,15 @@ fn forwarded(
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Repair(asked: _) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
   }
 }
 

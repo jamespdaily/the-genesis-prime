@@ -174,6 +174,9 @@ import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
+import genesis_prime/data/message/item_durability_changed.{
+  type ItemDurabilityChanged,
+}
 import genesis_prime/data/message/item_flags_changed.{type ItemFlagsChanged}
 import genesis_prime/data/message/item_moved.{type ItemMoved}
 import genesis_prime/data/message/item_removed.{type ItemRemoved}
@@ -330,6 +333,7 @@ import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
 import genesis_prime/data/message/unit_title.{type UnitTitle}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
+import genesis_prime/data/message/vendor_repair_done.{type VendorRepairDone}
 import genesis_prime/data/message/whisper_failed.{type WhisperFailed}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/world_loading_screen_shown.{
@@ -467,6 +471,8 @@ pub type ServerMessage {
   GenericError(message: GenericError)
   RewardProperties(message: RewardProperties)
   BuybackRemoved(message: BuybackRemoved)
+  VendorRepairDone(message: VendorRepairDone)
+  ItemDurabilityChanged(message: ItemDurabilityChanged)
   CurrencyChanged(message: CurrencyChanged)
   ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
@@ -925,6 +931,15 @@ pub fn decode(
     0x092C ->
       decoded(body, message_id, reward_properties.decode, RewardProperties)
     0x00BD -> decoded(body, message_id, buyback_removed.decode, BuybackRemoved)
+    0x014D ->
+      decoded(body, message_id, vendor_repair_done.decode, VendorRepairDone)
+    0x01A7 ->
+      decoded(
+        body,
+        message_id,
+        item_durability_changed.decode,
+        ItemDurabilityChanged,
+      )
     0x0919 ->
       decoded(body, message_id, currency_changed.decode, CurrencyChanged)
     0x01A5 ->
@@ -1347,6 +1362,8 @@ pub fn name(message: ServerMessage) -> String {
     GenericError(..) -> "generic_error"
     RewardProperties(..) -> "reward_properties"
     BuybackRemoved(..) -> "buyback_removed"
+    VendorRepairDone(..) -> "vendor_repair_done"
+    ItemDurabilityChanged(..) -> "item_durability_changed"
     CurrencyChanged(..) -> "currency_changed"
     ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"

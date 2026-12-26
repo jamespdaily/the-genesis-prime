@@ -18,7 +18,9 @@ import genesis_prime/data/content/refusal.{Refusal, RowName}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/shared/item/item_property
+import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import support/character_tables
 import support/client_tables
@@ -480,4 +482,88 @@ pub fn the_additive_entry_names_the_buy_price_only_test() -> Nil {
     as "the additive entry says buy price"
   assert !list.any(sentences, string.ends_with(_, "with one no price"))
     as "no entry says an item with an additive has no price at all"
+}
+
+/// Item2 13176 (a weapon of power level 5, bought for 525, 25 points at most), 13154 (armor
+/// of power level 5, bought for 281), 37683 (a weapon of power level 50, 70 points) and 12314
+/// (armor of power level 60, 80 points, whose row asks 2,000 of currency type 5, so its
+/// repair is priced from its computed credit price). Each expected price is what the client's
+/// own `ItemRepairCost` (`0x1403b54a0`) gave for the row, run over the row's computed buy
+/// price (`0x14040bee0`): trunc(0.25 x missing / most x price + 0.5) in single precision. Two
+/// points of 13176 cost 11, the exact 10.5 rounded up.
+pub fn a_repair_costs_what_the_clients_window_shows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  [
+    #(13_176, [#(0, 0), #(1, 5), #(2, 11), #(12, 63), #(25, 131)]),
+    #(13_154, [#(0, 0), #(1, 3), #(2, 6), #(12, 34), #(25, 70)]),
+    #(37_683, [#(0, 0), #(4, 1500), #(68, 25_500), #(70, 26_250)]),
+    #(12_314, [#(0, 0), #(1, 527), #(40, 21_094), #(80, 42_188)]),
+  ]
+  |> list.each(fn(item) {
+    let #(item2_id, rows) = item
+    list.each(rows, fn(row) {
+      let #(lost, cost) = row
+      assert item_price.repair_cost(tables:, item2_id:, lost:) == Ok(cost)
+        as {
+          "Item2 "
+          <> int.to_string(item2_id)
+          <> " that lost "
+          <> int.to_string(lost)
+        }
+    })
+  })
+}
+
+/// The additive 17194 and the item 20587, whose row asks 1,250 of currency type 2, load. A row
+/// with a currency in both buy slots, and one whose flags hold 0x200 (the client replaces its
+/// currency type with 15), are refused by name (`0x14040d160`, `0x14040d160.buy_slots`).
+pub fn the_vendor_load_takes_additive_and_currency_items_and_names_the_ones_it_refuses_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let load = fn(item2_id, cells) {
+    use tables <- fixture_tables.changed(
+      table: "Item2",
+      id: item2_id,
+      with: cells,
+    )
+    vendor.select(
+      vendors: [VendorRow(28_739, 1.0, 1.0)],
+      items: [ItemRow(28_739, 2, item2_id)],
+      tables:,
+    )
+  }
+  list.each([17_194, 18_010, 20_587], fn(item2_id) {
+    let loaded = load(item2_id, [])
+    assert result.is_ok(loaded)
+      as { "the vendor sells Item2 " <> int.to_string(item2_id) }
+  })
+  [
+    #(
+      "a currency in each buy slot",
+      [
+        #("currencyTypeId0", Integer(2)),
+        #("currencyAmount0", Integer(5)),
+        #("currencyTypeId1", Integer(7)),
+        #("currencyAmount1", Integer(5)),
+      ],
+      "Item2 14838 is priced in two currencies, which the server does not charge",
+    ),
+    #(
+      "a currency price with flags bit 0x200",
+      [
+        #("currencyTypeId0", Integer(2)),
+        #("currencyAmount0", Integer(5)),
+        #("flags", Integer(0x200)),
+      ],
+      "Item2 14838 has flags bit 0x200, whose currency type 15 the server does not read",
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, cells, rule) = row
+    assert load(14_838, cells)
+      == Error([
+        Refusal(table: "vendor_item", row: RowName("28739/2"), rule:),
+      ])
+      as name
+  })
 }

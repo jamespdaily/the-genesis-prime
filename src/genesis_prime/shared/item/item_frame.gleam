@@ -12,6 +12,7 @@ import genesis_prime/data/message/held_item
 import genesis_prime/data/message/item_added.{ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
+import genesis_prime/data/message/item_durability_changed
 import genesis_prime/data/message/item_removed.{ItemRemoved}
 import genesis_prime/data/message/shared_item.{SharedItem}
 import genesis_prime/data/table/loader/store as table_store
@@ -226,6 +227,14 @@ pub fn charges_changed_frame(guid guid: Int, charges charges: Int) -> Frame {
       item_charges_changed.encode,
     )
   Frame(message_id: item_charges_changed.message_id, body:)
+}
+
+/// The 0x1A7 that gives a held item the fraction of its most durability it has left.
+pub fn durability_changed_frame(
+  guid _guid: Int,
+  fraction _fraction: Float,
+) -> Frame {
+  Frame(message_id: item_durability_changed.message_id, body: <<>>)
 }
 
 /// The 0x148 that takes a held item away.

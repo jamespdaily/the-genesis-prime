@@ -47,8 +47,10 @@ import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
+import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/data/message/vendor_sale as vendor_sale_message
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogInfo, LogWarning}
@@ -72,6 +74,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/planted_table
 import support/vendor_support
 import tools/owned_test
@@ -2465,4 +2468,198 @@ pub fn a_bought_back_armor_asks_the_store_for_the_item_id_it_was_sold_with_test(
     )
     as "a buy back is saved as a purchase"
   assert reuse_item_guid == Some(31) as "the store is asked for that id"
+}
+
+/// The scene of a buy of `quantity` of position 1 from a walker selling `item2_id`, holding
+/// `items`.
+fn buying_of(
+  item2_id item2_id: Int,
+  quantity quantity: Int,
+  items items: List(HeldItem),
+) -> Scene {
+  Scene(
+    ..scene(unique_id: 1, quantity:),
+    items:,
+    vendors: vendor_support.stocking_items(creature_ids: [74_812], items: [
+      item2_id,
+    ]),
+  )
+}
+
+/// A stack of `count` of Item2 `item2_id` at a place.
+fn holding(
+  item2_id item2_id: Int,
+  location location: Int,
+  count count: Int,
+) -> HeldItem {
+  item_builder.made(
+    item_guid: 90,
+    item2_id: Item2Id(item2_id),
+    stack: NewStack(
+      location:,
+      bag_index: 0,
+      stack_count: count,
+      words: store.plain_words,
+    ),
+  )
+}
+
+/// Item2 2900 (bindFlags bit 0, stacks to 1) and 20785 (bindFlags bit 0, stacks to 10, a lot
+/// of 1) are unique: the client holds at most one full stack of them, counted over what is
+/// worn, in the bags and in the bank (`0x140672150`, `Item2.bindFlags`). A buy or buy back
+/// that would pass it answers 30 (Item_Unique). A drop taken from loot is not a buy, so it is
+/// not held to it here.
+pub fn a_buy_of_a_unique_item_already_held_is_refused_30_test() -> Nil {
+  use <- owned_test.run(60_000)
+  [0, 1, 2]
+  |> list.each(fn(location) {
+    let effects =
+      refused(
+        scene: buying_of(item2_id: 2900, quantity: 1, items: [
+          holding(item2_id: 2900, location:, count: 1),
+        ]),
+      )
+    assert list.contains(effects, Refuse(30))
+      as { "one is held at location " <> int.to_string(location) }
+  })
+  assert asked(scene: buying_of(item2_id: 2900, quantity: 1, items: [])).items_bought
+    == 1
+    as "none held: the buy is asked"
+  let held = [holding(item2_id: 20_785, location: 1, count: 8)]
+  assert list.contains(
+    refused(scene: buying_of(item2_id: 20_785, quantity: 3, items: held)),
+    Refuse(30),
+  )
+    as "8 held and 3 bought is over the 10 the client holds"
+  assert asked(scene: buying_of(item2_id: 20_785, quantity: 2, items: held)).items_bought
+    == 2
+    as "8 held and 2 bought is the 10 the client holds"
+  let buyback =
+    Buyback(next_id: 2, entries: [
+      BuybackEntry(
+        buyback_id: 1,
+        item2_id: Item2Id(2900),
+        item_guid: 91,
+        quantity: 1,
+        currency_type_id: 1,
+        amount: 1,
+        words: store.plain_words,
+      ),
+    ])
+  let back = fn(items) { Scene(..buying_back(buyback_id: 1), buyback:, items:) }
+  let assert Ok(Refused(effects:, ..)) =
+    taken_back(scene: back([holding(item2_id: 2900, location: 1, count: 1)]))
+    as "sold, bought again, then bought back: the second is refused"
+  assert list.contains(effects, Refuse(30))
+  let assert Ok(Asks(..)) = taken_back(scene: back([]))
+    as "with none held the sold one is bought back"
+  let assert Ok(Asks(..)) =
+    vendor_purchase.looted(
+      item2_id: Item2Id(2900),
+      count: 1,
+      materials: [],
+      items: [holding(item2_id: 2900, location: 1, count: 1)],
+      currencies: vendor_support.credits(total: 0),
+      tables: character_tables.shared(),
+      now_unix_ms: 0,
+      logged: set.new(),
+    )
+    as "a loot take is not refused"
+  Nil
+}
+
+/// Item2 18010 has tradeskill additive 30 and a computed buy price of 7 (`0x14040bee0` over
+/// its row), Item2 14838 none and a price of 67. The client multiplies a credit price by the
+/// vendor's buy multiplier, except for an additive, which it multiplies by the player's
+/// tradeskill bonus factor instead, 1.0 here, as talents are not built (`0x14041bf80`).
+pub fn an_additive_is_priced_without_the_vendors_multiplier_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let vendors =
+    vendor_support.stocking_at(
+      creature_ids: [74_812],
+      items: [18_010, 14_838],
+      buy_multiplier: 2.0,
+    )
+  let buy = fn(position) {
+    asked(scene: Scene(..scene(unique_id: position, quantity: 1), vendors:))
+  }
+  assert buy(1).cost == 7 as "the additive's price is not multiplied"
+  assert buy(2).cost == 134 as "another item's price is"
+}
+
+/// Item2 20587's row asks 1,250 of currency type 2 and no credits (`0x14040d160`): the buy
+/// takes that currency, unscaled by the vendor's multiplier (`0x14041bf80` scales credits
+/// alone), the refund it stamps names it, and a sale inside the window pays it back.
+pub fn a_vendor_item_priced_in_another_currency_charges_that_currency_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let vendors =
+    vendor_support.stocking_at(
+      creature_ids: [74_812],
+      items: [20_587],
+      buy_multiplier: 2.0,
+    )
+  let credits =
+    currency.with_amount(
+      currencies: vendor_support.credits(total: 100),
+      currency_type_id: 2,
+      total: 5000,
+    )
+  let buy =
+    Scene(
+      ..scene(unique_id: 1, quantity: 1),
+      vendors:,
+      credits:,
+      now_unix_ms: now,
+    )
+  let purchase = asked(scene: buy)
+  assert purchase.currency_type_id == 2
+  assert purchase.cost == 1250 as "unscaled"
+  assert purchase.held == 5000
+  let assert [stack] = purchase.make as "one stack is made"
+  assert stack.words.refund
+    == Some(store.Refund(
+      until_unix_ms: now + two_hours_ms,
+      unit_price: 1250,
+      currency_type_id: 2,
+    ))
+    as "the refund names the currency paid"
+  let item = item_builder.made(item_guid: 92, item2_id: Item2Id(20_587), stack:)
+  let assert Ok(vendor_sale.Asks(sale:, ..)) =
+    vendor_sale.take(
+      asked: character_intent_support.stack_sale(body: sale_body(
+        bag_index: stack.bag_index,
+      )),
+      items: [item],
+      currencies: credits,
+      opened: vendor_support.walkers_window(),
+      life: player_life.own(life: player_life_support.alive()),
+      player: Player(
+        race_id: id.RaceId(1),
+        faction: player_faction.Dominion,
+        place: connection_support.entry_place(),
+        level: 1,
+      ),
+      facts: facts_support.at(
+        picture: vendor_support.picture_with_walker(gap: 1.0),
+        now_ms: 0,
+      ),
+      tables: character_tables.shared(),
+      vendors:,
+      now_unix_ms: now,
+      logged: set.new(),
+    )
+    as "the sale passes every check"
+  assert sale.currency_type_id == 2 && sale.first.paid == 1250
+    as "the refund price, in the currency the refund names"
+}
+
+/// 0x166 for the whole stack of one item at an inventory slot.
+fn sale_body(bag_index bag_index: Int) -> BitArray {
+  let assert Ok(body) =
+    vendor_sale_message.encode(vendor_sale_message.VendorSale(
+      place: ItemPlace(location: 1, bag_index:),
+      quantity: 1,
+    ))
+    as "a place and a quantity of 32 bits fit the message"
+  body
 }

@@ -156,7 +156,9 @@ pub type Character {
 /// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item/item_expiry):
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
 /// a merge. `refund` is the refund a vendor buy gave the stack (`Refund`), `None` for a stack
-/// no buy made. A stack made, held, sold and bought back carries the same record at each step.
+/// no buy made. `durability_lost` is the points of durability the item has lost, 0 for a whole
+/// item and for one that holds no durability (genesis_prime/shared/item/durability). A stack
+/// made, held, sold and bought back carries the same record at each step.
 pub type ItemWords {
   ItemWords(
     random_stats: Int,
@@ -164,7 +166,14 @@ pub type ItemWords {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
   )
+}
+
+/// The wear or repair of one held item: the points it had lost when the change was worked out,
+/// and the points it has lost after it.
+pub type DurabilityChange {
+  DurabilityChange(item_guid: Int, held_lost: Int, lost: Int)
 }
 
 /// The refund of a stack bought from a vendor: the moment its window ends, in Unix milliseconds
@@ -184,6 +193,7 @@ pub const plain_words =
     item_flags: 0,
     expires_at_unix_ms: None,
     refund: None,
+    durability_lost: 0,
   )
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -220,6 +230,7 @@ pub type UnsetItem {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
   )
 }
 
@@ -238,6 +249,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       item_flags: unset.item_flags,
       expires_at_unix_ms: unset.expires_at_unix_ms,
       refund: unset.refund,
+      durability_lost: unset.durability_lost,
     ),
   )
 }
@@ -1877,6 +1889,26 @@ pub type ItemsRequest {
     item2_id: Item2Id,
     grow: List(StackGrowth),
     make: List(NewStack),
+  )
+  /// Takes durability off worn items, all or none: only while each item of `worn` is at
+  /// location 0 and has lost `held_lost` points. Answered by `ItemsSaved`.
+  WearItems(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    worn: List(DurabilityChange),
+  )
+  /// Repairs items for `cost` of the currency `currency_type_id`, all or none: one statement
+  /// that takes the cost while the purse holds `held` and sets each item of `repaired`, worn or
+  /// in the bags, to its `lost`. Answered by `ItemsSaved`.
+  RepairItems(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    currency_type_id: Int,
+    held: Int,
+    cost: Int,
+    repaired: List(DurabilityChange),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is

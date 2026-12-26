@@ -3043,6 +3043,7 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
+    store.WearItems(..) | store.RepairItems(..) -> Ok(store.ItemsNotSaved)
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
       reset_amps(pool:, save: place_save, credits_held:, credits_after:)
     store.ClaimDailyLogin(
@@ -4371,6 +4372,7 @@ fn sell_to_vendor(
               unit_price: minus_one_as_never(row.refund_unit_price),
               currency_type_id: minus_one_as_never(row.refund_currency_type_id),
             ),
+            durability_lost: 0,
           ),
         )
       }),
@@ -4901,6 +4903,7 @@ fn made_with_refund(
             unit_price: refund_unit_price,
             currency_type_id: refund_currency_type_id,
           ),
+          durability_lost: 0,
         ),
       ))
     _, _, _, _, _, _, _ -> Error(Nil)
@@ -6340,6 +6343,7 @@ fn held_items(
                 unit_price: row.refund_unit_price,
                 currency_type_id: row.refund_currency_type_id,
               ),
+              durability_lost: 0,
             ),
           ),
           ..set
@@ -6361,6 +6365,7 @@ fn held_items(
             unit_price: row.refund_unit_price,
             currency_type_id: row.refund_currency_type_id,
           ),
+          durability_lost: 0,
         ),
         ..unset
       ])
@@ -6430,6 +6435,7 @@ fn made_item(
           item_flags:,
           expires_at_unix_ms:,
           refund: None,
+          durability_lost: 0,
         ),
       ))
     _, _, _, _, _, _, _, _ -> Error(Nil)

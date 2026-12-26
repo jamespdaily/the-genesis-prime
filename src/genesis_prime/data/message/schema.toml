@@ -3731,7 +3731,7 @@ id = 0x0247
 name = "combat_log"
 direction = "server_to_client"
 evidence = "opcode.0x247"
-summary = "a combat log entry: the type in 6 bits picks the entry's layout, and the client's reader fails a type above 35; the schema holds types 1 (crowd-control state), 2 (state break), 14 (Interrupt Armor change), 18 (immunity), 19 (interrupted), 22 (death), 23 (resurrect) and 24 (stealth), and a spell hit's line is made by the client from its damage description"
+summary = "a combat log entry: the type in 6 bits picks the entry's layout, and the client's reader fails a type above 35; the schema holds types 1 (crowd-control state), 2 (state break), 14 (Interrupt Armor change), 18 (immunity), 19 (interrupted), 22 (death), 23 (resurrect), 24 (stealth) and 29 (durability loss), and a spell hit's line is made by the client from its damage description"
 fields = [
   { name = "entry", kind = "record", record = "combat_log_entry", evidence = "opcode.0x247", named_by = "opcode.0x247" },
 ]
@@ -3766,7 +3766,6 @@ open_tags = [
   { tag = 26, question = "pet: what builds it: summoning, dismissing and losing a pet, which are not built", named_by = "opcode.0x247.pet" },
   { tag = 27, question = "experience: what builds it: elder points only, as the experience line is already printed from the experience message; the order of its four amounts is taken from the Lua handler", named_by = "opcode.0x247.experience" },
   { tag = 28, question = "modifying: what builds it: item modification (runes), which is not built", named_by = "opcode.0x247.modifying" },
-  { tag = 29, question = "durability_loss: what builds it: durability loss, which is not built", named_by = "opcode.0x247.durability_loss" },
   { tag = 30, question = "item_destroy: what builds it: deleting an item, the only way the client prints the destroy line; that retail sent it after the item delete message is inferred, not recorded", named_by = "opcode.0x247.item_destroy" },
   { tag = 31, question = "las: what builds it: Limited Action Set edits, which the server does not take", named_by = "opcode.0x247.las" },
   { tag = 32, question = "build_switch: what builds it: action set switching, which is not built", named_by = "opcode.0x247.build_switch" },
@@ -3783,6 +3782,7 @@ variants = [
   { tag = 22, name = "death", record = "combat_log_death", named_by = "opcode.0x247.death" },
   { tag = 23, name = "resurrect", record = "combat_log_resurrect", named_by = "opcode.0x247.death" },
   { tag = 24, name = "stealth", record = "combat_log_stealth", named_by = "opcode.0x247.type24" },
+  { tag = 29, name = "durability_loss", record = "combat_log_durability_loss", named_by = "opcode.0x247.durability_loss" },
 ]
 
 [[record]]
@@ -3858,6 +3858,16 @@ summary = "a combat log entry of type 22: the unit that died, which the client l
 fields = [
   { name = "kind", kind = "constant", bits = 6, value = 22, evidence = "opcode.0x247.death", named_by = "opcode.0x247.death" },
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x247.death", named_by = "opcode.0x247.death" },
+]
+
+[[record]]
+name = "combat_log_durability_loss"
+evidence = "opcode.0x247.durability_loss"
+summary = "a combat log entry of type 29: the unit whose worn gear lost durability, and how much"
+fields = [
+  { name = "kind", kind = "constant", bits = 6, value = 29, evidence = "opcode.0x247.durability_loss", named_by = "opcode.0x247.durability_loss" },
+  { name = "caster_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x247.durability_loss", named_by = "opcode.0x247.durability_loss" },
+  { name = "amount", kind = "float32", evidence = "opcode.0x247.durability_loss", open = "Is nAmount the fraction of the most durability each item lost? No recording holds a type 29 entry; the server sends the fraction.", safe_by = "opcode.0x247.durability_loss" },
 ]
 
 [[record]]
@@ -4462,6 +4472,40 @@ direction = "client_to_server"
 evidence = "opcode.0x167"
 summary = "the client sells all its junk to the open vendor: the Sell Junk button, or the addon's auto-sell as the vendor window opens; its body is empty and the client sends no item list"
 fields = []
+
+[[message]]
+id = 0x014C
+name = "vendor_repair"
+direction = "client_to_server"
+feature = "repair"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x14c"
+summary = "the client repairs at the open vendor: one held item, or with the guid 0 every damaged one, paid by a guild when the guild id is not 0, up to a limit"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x14c", named_by = "opcode.0x14c" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "opcode.0x14c", named_by = "opcode.0x14c" },
+  { name = "limit", kind = "unsigned", bits = 64, evidence = "opcode.0x14c", named_by = "opcode.0x14c" },
+]
+
+[[message]]
+id = 0x014D
+name = "vendor_repair_done"
+direction = "server_to_client"
+evidence = "opcode.0x14d"
+summary = "the repair the client asked for is done; the body is empty"
+fields = []
+
+[[message]]
+id = 0x01A7
+name = "item_durability_changed"
+direction = "server_to_client"
+evidence = "opcode.0x1a7"
+summary = "a held item's durability: the item, and the fraction of its most durability it has left"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x1a7", named_by = "opcode.0x1a7" },
+  { name = "fraction", kind = "float32", evidence = "opcode.0x1a7", named_by = "opcode.0x1a7" },
+]
 
 [[message]]
 id = 0x0919

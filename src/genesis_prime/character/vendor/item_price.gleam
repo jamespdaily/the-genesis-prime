@@ -197,6 +197,16 @@ fn quality(
   })
 }
 
+/// What the client shows as the price of repairing an item of the Item2 `item2_id` that has
+/// lost `lost` points of durability.
+pub fn repair_cost(
+  tables _tables: table_store.Tables,
+  item2_id _item2_id: Int,
+  lost _lost: Int,
+) -> Result(Int, PriceError) {
+  Ok(0)
+}
+
 /// The item's sell price at a vendor multiplier of 1.0 (`0x14040d160`): the first of its
 /// `sell_amounts`. The client's sale check reads the first slot's amount alone (`0x1403d6a10`),
 /// so the second slot never prices an item, and a first amount of 0 is a price of 0, which the

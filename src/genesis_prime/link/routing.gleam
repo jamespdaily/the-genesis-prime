@@ -352,6 +352,8 @@ pub type Feature {
   /// The player trade's messages, which the message schema names
   /// (genesis_prime/character/trade/trade).
   Trade
+  /// The repair at the open vendor (genesis_prime/character/vendor/vendor_repair).
+  Repair
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1484,6 +1486,7 @@ fn rows() -> List(Row) {
 fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
+    client_route.Repair -> Repair
     client_route.HousingDecor -> HousingDecor
   }
   Row(

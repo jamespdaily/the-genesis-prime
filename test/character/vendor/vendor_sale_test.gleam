@@ -60,6 +60,7 @@ import genesis_prime/shared/unit/player_faction
 import genesis_prime/unit/life/player_life.{type Life}
 import genesis_prime/unit/sight/shown
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -1905,4 +1906,42 @@ pub fn a_sold_armor_is_offered_for_buyback_with_the_words_it_had_in_the_bag_test
   assert #(offered.random_stats, offered.rune_slots)
     == #(bag.held_item.item.random_stats, bag.held_item.item.rune_slots)
     as "the entry shows the item the bag held"
+}
+
+/// Item2 13176 sells for 78 (`item_price_test`) and repairs from 12 of its 25 points lost for
+/// 63, from all of them for 131 (`item_price_test`). The client shows a damaged item's sell
+/// price as the price times the vendor's multiplier less the repair cost, and not below 0;
+/// a price in another currency it shows as it is (`0x14041bcc0.formula`). Its sale check
+/// reads the price before the repair cost, so a sale at 0 goes through (`0x1403d6a10`).
+pub fn a_damaged_item_sells_for_its_price_less_the_repair_cost_and_never_below_zero_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let worn = fn(durability_lost) {
+    let item = in_bag(guid: 11, item2_id: 13_176, index: 0, count: 1)
+    HeldItem(..item, words: store.ItemWords(..item.words, durability_lost:))
+  }
+  let paid = fn(scene) { asked(scene:).first.paid }
+  [#(0, 78), #(12, 15), #(25, 0)]
+  |> list.each(fn(row) {
+    let #(lost, price) = row
+    assert paid(sell(items: [worn(lost)], index: 0, quantity: 1)) == price
+      as { "lost " <> int.to_string(lost) }
+  })
+  assert paid(
+      Scene(
+        ..sell(items: [worn(12)], index: 0, quantity: 1),
+        vendors: paying(multiplier: 1.55),
+      ),
+    )
+    == 57
+    as "trunc(78 x 1.55) = 120, less 63: the repair cost comes off after the multiplier"
+  use tables <- fixture_tables.changed(table: "Item2", id: 13_176, with: [
+    #("currencyTypeId0SellToVendor", Integer(7)),
+    #("currencyAmount0SellToVendor", Integer(60)),
+  ])
+  let sale =
+    asked(
+      scene: Scene(..sell(items: [worn(12)], index: 0, quantity: 1), tables:),
+    )
+  assert sale.currency_type_id == 7 && sale.first.paid == 60
+    as "a price in another currency is not lowered"
 }
