@@ -432,9 +432,19 @@ pub fn removal_timer(number number: Int) -> TimerId {
 
 /// The countdown a removal timer is for, when `timer` is one.
 pub fn removal_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
+  counted_in(timer:, from: removal_timer_base, below: guild_invite_timer_base)
+}
+
+/// What `timer` counts in the range of timer numbers from `from` to below `below`, when it is
+/// one of them.
+fn counted_in(
+  timer timer: TimerId,
+  from from: Int,
+  below below: Int,
+) -> Result(Int, Nil) {
   let TimerId(number) = timer
-  case number >= removal_timer_base && number < guild_invite_timer_base {
-    True -> Ok(number - removal_timer_base)
+  case number >= from && number < below {
+    True -> Ok(number - from)
     False -> Error(Nil)
   }
 }
@@ -450,11 +460,7 @@ pub fn guild_invite_timer(invite invite: Int) -> TimerId {
 
 /// The held invite a guild invite timer is for, when `timer` is one.
 pub fn guild_invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
-  let TimerId(number) = timer
-  case number >= guild_invite_timer_base && number < invite_timer_base {
-    True -> Ok(number - guild_invite_timer_base)
-    False -> Error(Nil)
-  }
+  counted_in(timer:, from: guild_invite_timer_base, below: invite_timer_base)
 }
 
 /// The first timer number of the held friend invites: the timer of invite `n` is this plus `n`. The
@@ -471,11 +477,7 @@ pub fn invite_timer(invite invite: Int) -> TimerId {
 /// The held invite an invite timer is for, when `timer` is one: a number from the invite base up to
 /// the report deadlines' base.
 pub fn invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
-  let TimerId(number) = timer
-  case number >= invite_timer_base && number < report_deadline_base {
-    True -> Ok(number - invite_timer_base)
-    False -> Error(Nil)
-  }
+  counted_in(timer:, from: invite_timer_base, below: report_deadline_base)
 }
 
 /// The end of a connection that has begun: its first cause's notice stands whatever causes
