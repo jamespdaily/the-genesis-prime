@@ -11,7 +11,6 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/list
 import gleam/option.{Some}
-import gleam/string
 import platform/store/account_store_support
 import platform/store/stack_store_support
 import pog
@@ -251,7 +250,7 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
 pub fn a_crafted_item_outlives_its_makers_character_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let _ = craft(cast:, maker: cast.theirs)
+  craft(cast:, maker: cast.theirs)
   db.delete_character(cast:, character_id: cast.theirs)
   let held =
     stack_store_support.loaded_at(
@@ -277,13 +276,12 @@ fn planted(cast cast: Cast, values values: String) -> String {
     |> pog.execute(cast.store.pool)
   case result {
     Ok(_) -> "stored"
-    Error(pog.ConstraintViolated(constraint:, ..)) -> constraint
-    Error(error) -> panic as pog_error(error)
+    Error(error) -> {
+      let assert pog.ConstraintViolated(constraint:, ..) = error
+        as "the row is refused for a constraint"
+      constraint
+    }
   }
-}
-
-fn pog_error(error: pog.QueryError) -> String {
-  "the row was refused for no constraint: " <> string.inspect(error)
 }
 
 pub fn the_crafted_item_table_refuses_what_no_craft_makes_test() -> Nil {

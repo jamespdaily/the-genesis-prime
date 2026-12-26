@@ -148,7 +148,7 @@ pub fn of(
   {
     Ok(levels) -> levels.power_level
     // The item's row is read above, so the row missing is its core's: saved data again.
-    Error(_) -> panic as "a crafted item's power core has no Item2 row"
+    Error(error) -> panic as item_property.describe(error:)
   }
   SentWords(
     ..sent,
