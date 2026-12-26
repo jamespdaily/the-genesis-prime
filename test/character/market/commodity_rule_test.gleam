@@ -55,6 +55,7 @@ import genesis_prime/platform/market/order_book
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/reward_property
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -1218,13 +1219,7 @@ pub fn a_settlement_without_an_answer_is_asked_again_for_the_whole_list_test() -
       assert list.map(driver.all_frames(outs:), fn(frame) { frame.message_id })
         == [own_commodity_orders.message_id]
         as what
-      assert list.any(outs, fn(out) {
-        case out {
-          Ask(request: store.Mail(..), ..) -> True
-          _ -> False
-        }
-      })
-        as what
+      assert mail_support.asks_the_mail(outs:) as what
       // Once the list was sent, the next expiry is settled as any is.
       let #(state, _) =
         driver.steps(state: player.character, rules:, messages: [
@@ -1300,4 +1295,130 @@ pub fn a_write_a_later_login_stopped_is_a_warning_and_a_broken_constraint_an_err
         == [level]
     },
   )
+}
+
+/// The exchange of a client that was sent order 3 with 10 left as its list of own orders, the
+/// next of which runs out in 5 seconds.
+fn shown_ten() -> commodity.State {
+  answered(
+    asking: commodity.SettlingAsked,
+    held: nothing_held(),
+    answer: store.OrdersSettled(
+      expired: [],
+      orders: [selling(10)],
+      next_expiry_in_ms: Some(5000),
+    ),
+  ).state
+}
+
+pub fn a_trade_the_push_missed_has_the_mail_listed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = shown_ten()
+  let whole = [own_commodity_orders.message_id]
+  let removed = [commodity_order_removed.message_id]
+  let asked = commodity.SettlingAsked
+  let due = commodity.SettlingDue
+  list.each(
+    [
+      #("taken whole, the client's list", asked, [], [], whole, True),
+      #("taken whole, the timer's", due, [], [], whole, True),
+      #(
+        "taken in part, the client's list",
+        asked,
+        [],
+        [selling(6)],
+        whole,
+        True,
+      ),
+      #("taken in part, the timer's", due, [], [selling(6)], [], True),
+      #("untouched, the client's list", asked, [], [selling(10)], whole, False),
+      #("untouched, the timer's", due, [], [selling(10)], [], False),
+      #("run out, the timer's", due, [selling(10)], [], removed, True),
+    ],
+    fn(row) {
+      let #(what, asking, expired, orders, frames, mail) = row
+      let left =
+        answered_in(
+          state:,
+          asking:,
+          held: nothing_held(),
+          answer: store.OrdersSettled(
+            expired:,
+            orders:,
+            next_expiry_in_ms: None,
+          ),
+        )
+      assert list.map(market_support.sent_frames(left.effects), fn(sent) {
+          sent.message_id
+        })
+        == frames
+        as what
+      assert list.contains(left.effects, commodity.ListMail) == mail as what
+    },
+  )
+}
+
+pub fn a_join_from_inside_the_world_settles_and_sends_the_whole_order_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, _) = driver.a_medic_at(level: 3)
+  // A play from character select: the client asks its own orders, so the server does not.
+  assert commodity.timer_started(state: player.character.market, now_ms: 0)
+    == []
+  let #(joined, _, _) =
+    world_entry_support.rejoined(
+      character: character.State(..player.character, market: shown_ten()),
+      entered: player.unit,
+    )
+  assert commodity.timer_started(state: joined.market, now_ms: 0)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 0)]
+    as "no 0x03EC comes, so the settlement is due at once"
+  let rules =
+    world_entry_support.character_rules(character: joined, tables: tables())
+  let step = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let mail_listed =
+    character.State(
+      ..joined,
+      mail: mail.Listed(own_realm: mail_support.realm(), mails: []),
+    )
+  let #(state, outs) = step(mail_listed, timer())
+  let assert [
+    Ask(
+      request: store.Market(request: store.SettleOrders(..)),
+      kind: character_ask.Marketing(
+        asking: commodity.SettlingAsked,
+        intent: None,
+      ),
+    ),
+  ] = outs
+    as "the whole list is asked"
+  let #(state, outs) =
+    step(
+      state,
+      store_says(store.OrdersSettled(
+        expired: [],
+        orders: [selling(4)],
+        next_expiry_in_ms: Some(5000),
+      )),
+    )
+  assert list.map(driver.all_frames(outs:), fn(sent) { sent.message_id })
+    == [own_commodity_orders.message_id]
+  assert list.filter_map(outs, fn(out) {
+      case out {
+        character_rule.MovesDeadline(timer: character_rule.OfMarket, move:) ->
+          Ok(move)
+        _ -> Error(Nil)
+      }
+    })
+    == [deadline_timer.StartDeadlineTimer(after_ms: 5000)]
+  assert !mail_support.asks_the_mail(outs:) as "the entry lists the mail itself"
+  let #(_, outs) = step(state, trade_told(left: 1, filled: 3))
+  assert list.map(driver.all_frames(outs:), fn(sent) { sent.message_id })
+    == [commodity_order_filled.message_id]
 }

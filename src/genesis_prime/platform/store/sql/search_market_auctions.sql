@@ -1,5 +1,5 @@
--- The ids of one page of the auctions with time left that match, each with how many match in
--- all. `$1`, `$2` and `$3` are the Item2 family, category and type, 0 for any, and `$4` the
+-- The ids of one page of the auctions with time left and a seller that match, each with how
+-- many match in all. `$1`, `$2` and `$3` are the Item2 family, category and type, 0 for any, and `$4` the
 -- Item2 ids, empty for any. `$5` with `$6` are UnitProperty2 ids with the least value each,
 -- `$7` with `$8` with the most; a property the item does not give is 0. `$9` to `$10` are the
 -- item levels and `$11` to `$12` the qualities. `$13` with `$14` are rune slot types with the
@@ -7,13 +7,16 @@
 -- no buyout. `$16`, `$17`, `$18`, `$19` and `$20` are the race, class, faction, level and
 -- class proficiencies of who must be able to use the item, 0 for one not asked. `$21` is the
 -- order (0 minimum bid, 1 buyout, 2 time left, 3 the value of the property `$23`), reversed
--- when `$22`; an auction with no buyout is last in both directions of the buyout's order, and
--- equal ones go by id. `$24` is the page's size and `$25` how many it skips.
+-- when `$22`. Guesses of the server's: the minimum bid's order is by the larger of the minimum
+-- and the current bid, an auction with no buyout is last in both directions of the buyout's
+-- order, a property the item does not give orders as 0, and equal ones go by id. `$24` is the
+-- page's size and `$25` how many it skips.
 select
   auction.auction_id,
   count(*) over ()::int as total
 from market_auction as auction
 where auction.ends_at > now()
+  and auction.seller_id is not null
   and ($1::int = 0 or auction.family = $1)
   and ($2::int = 0 or auction.category = $2)
   and ($3::int = 0 or auction.item_type = $3)

@@ -5,7 +5,7 @@
 //// may not import `shared`.
 ////
 //// ```
-//// bid ─▶ gone or ended? own? over the buyout? leading already? too low? too many led?
+//// bid ─▶ gone, ended or no seller? own? over the buyout? leading already? too low? too many led?
 ////        no credits? ─▶ the cost, whether it buys, who is outbid
 //// an auction ended or bought ─▶ won (the item) and sold (price less the rake)
 //// no bid at its end ─▶ expired (the item); cancelled ─▶ cancelled (the item)
@@ -56,7 +56,8 @@ pub type Accepted {
 
 /// Whether `bidder` may bid `amount` on the auction, holding `credits`, while it leads `led`
 /// other auctions of at most `led_limit`. A buyout leaves no led bid, so the limit does not
-/// hold it.
+/// hold it. An auction whose seller was deleted takes no bid and no buyout, and its leader
+/// keeps it. A leader who buys pays the price less its bid (bezgelor's rule).
 pub fn bid(
   standing standing: Standing,
   bidder bidder: Int,
@@ -67,7 +68,10 @@ pub fn bid(
 ) -> Result(Accepted, Refusal) {
   let buys = standing.buyout > 0 && amount == standing.buyout
   let leads = standing.bidder == bidder
-  use <- bool.guard(standing.ends_in_ms <= 0, Error(NotFound))
+  use <- bool.guard(
+    standing.ends_in_ms <= 0 || standing.seller == 0,
+    Error(NotFound),
+  )
   use <- bool.guard(standing.seller == bidder, Error(OwnAuction))
   use <- bool.guard(
     standing.buyout > 0 && amount > standing.buyout,
@@ -112,7 +116,8 @@ pub fn post(listed listed: Int, limit limit: Int) -> Result(Nil, Refusal) {
   }
 }
 
-/// The broker's cut of a sale at `price`, a whole number of copper rounded down.
+/// The broker's cut of a sale at `price`, a whole number of copper. Rounding it down is a
+/// guess.
 pub fn rake(price price: Int, percent percent: Int) -> Int {
   price * percent / 100
 }
@@ -195,7 +200,8 @@ pub fn returned(sale sale: Sale, kind kind: LetterKind) -> List(Letter) {
   })
 }
 
-/// The letter that gives the outbid leader its bid back, `new` the bid that outbid it.
+/// The letter that gives the outbid leader its bid back, `new` the bid that outbid it. That
+/// the money goes back by mail is bezgelor's rule.
 pub fn outbid(sale sale: Sale, new new: Int) -> List(Letter) {
   let Sale(auction_id:, item2_id:, standing:) = sale
   to(standing.bidder, fn(recipient) {

@@ -10,6 +10,7 @@
 //// 0x03E6 ─▶ ReadPrices ─▶ 0x024C
 //// 0x03EC, the expiry timer ─▶ SettleOrders ─▶ 0x064C, or 0x024B for each order that ran out
 ////           no answer ─▶ the timer asks again, answered with 0x064C
+//// a join from inside the world ─▶ the timer at once ─▶ 0x064C
 //// another player's post ─▶ told: 0x024A or 0x024B
 //// ```
 ////
@@ -22,6 +23,8 @@
 ////   the process that made it, so one may come after a later trade, a cancel or a list, and
 ////   the client's `MarketplaceListings.lua` `OnCommodityAuctionUpdated` adds an order it does
 ////   not hold.
+//// - **A settlement that finds a trade the client was not told of lists the mail**, which
+////   holds the trade's letter.
 
 import genesis_prime/character/character_frame
 import genesis_prime/character/chat/chat
@@ -92,23 +95,39 @@ const unix_epoch_filetime_ms = 11_644_473_600_000
 
 const filetime_per_ms = 10_000
 
+/// Why a market's whole list is due with its next settlement.
+pub type ListDue {
+  /// Not due: the client's list is as it was last told.
+  NothingDue
+  /// The stay began from inside the world, where the client asks for no list.
+  JoinedFromAWorld
+  /// A settlement got no answer, so the client's list may be wrong, and it may have committed
+  /// and left letters.
+  SettlementUnanswered
+}
+
 /// What the character holds of the exchange.
 pub type State {
   State(
-    /// The monotonic moment its timer is set for: when an order of its own runs out, or when a
-    /// settlement that got no answer is asked again.
+    /// The monotonic moment its timer is set for: when an order of its own runs out, when a
+    /// settlement that got no answer is asked again, or the join that owes the whole list.
     expiry_ms: Option(Int),
     /// The count left of each own order the client's list shows, by order id, as the client was
     /// last told.
     shown: Dict(Int, Int),
-    /// A settlement got no answer, so the client's list may be wrong until it is sent whole.
-    list_due: Bool,
+    list_due: ListDue,
   )
 }
 
 /// The exchange before the character has asked anything.
 pub fn new() -> State {
-  State(expiry_ms: None, shown: dict.new(), list_due: False)
+  State(expiry_ms: None, shown: dict.new(), list_due: NothingDue)
+}
+
+/// The exchange of a stay that began from inside the world. The client asks for its own orders
+/// after a play from character select only, so the whole list is due at once.
+pub fn joined_from_a_world(now_ms now_ms: Int) -> State {
+  State(expiry_ms: Some(now_ms), shown: dict.new(), list_due: JoinedFromAWorld)
 }
 
 /// The start of the expiry timer of a player whose next expiry is known: when the claim is made
@@ -157,7 +176,7 @@ pub type Asking {
   )
   Cancelling
   ReadingPrices(item_id: Int)
-  /// The whole list of own orders: the client asked for it, or a settlement got no answer.
+  /// The whole list of own orders: the client asked for it, or it was due (`ListDue`).
   SettlingAsked
   /// The orders the timer says ran out.
   SettlingDue
@@ -244,7 +263,7 @@ pub fn asked(
 }
 
 /// The ask the expiry timer makes, and the state without the timer that rang: the orders that
-/// ran out, or the whole list after a settlement that got no answer.
+/// ran out, or the whole list when it is due.
 pub fn due(
   state state: State,
   account_id account_id: store.AccountId,
@@ -252,8 +271,8 @@ pub fn due(
   session_epoch session_epoch: store.SessionEpoch,
 ) -> #(State, store.MarketRequest, Asking) {
   let asking = case state.list_due {
-    True -> SettlingAsked
-    False -> SettlingDue
+    JoinedFromAWorld | SettlementUnanswered -> SettlingAsked
+    NothingDue -> SettlingDue
   }
   #(
     State(..state, expiry_ms: None),
@@ -442,10 +461,11 @@ pub fn answered(
   // `market` is the state with what the answer changed; its timer is set from the answer here.
   let left = fn(market: State, held, next, effects) {
     let after = option.map(next, fn(in_ms) { now_ms + in_ms })
-    // A settlement's retry is not pushed later by another answer's next expiry.
+    // A list that is due is not pushed later by another answer's next expiry.
     let after = case market.list_due {
-      True -> item_expiry.earlier(first: state.expiry_ms, second: after)
-      False -> after
+      JoinedFromAWorld | SettlementUnanswered ->
+        item_expiry.earlier(first: state.expiry_ms, second: after)
+      NothingDue -> after
     }
     Ok(Left(
       state: State(..market, expiry_ms: after),
@@ -532,38 +552,15 @@ pub fn answered(
         ReadingPrices(item_id:) -> same([Send(prices(item_id:, buys:, sells:))])
         Posting(..) | Cancelling | SettlingAsked | SettlingDue -> Error(Nil)
       }
-    store.OrdersSettled(expired:, orders:, next_expiry_in_ms:) ->
-      case asking {
-        SettlingAsked -> {
-          // A settlement that got no answer may have committed and left letters.
-          let mail = case state.list_due {
-            True -> [ListMail]
-            False -> listed(expired:)
-          }
-          left(
-            State(..showing(state:, orders:), list_due: False),
-            held,
-            next_expiry_in_ms,
-            [Send(own_list(orders:)), ..mail],
-          )
-        }
-        SettlingDue ->
-          left(
-            without(state:, orders: expired),
-            held,
-            next_expiry_in_ms,
-            list.append(
-              list.map(expired, fn(order) {
-                Send(removed(
-                  order: record(order:),
-                  event_type: auction_event_type.Expired,
-                ))
-              }),
-              listed(expired:),
-            ),
-          )
-        Posting(..) | Cancelling | ReadingPrices(..) -> Error(Nil)
-      }
+    store.OrdersSettled(expired:, orders:, next_expiry_in_ms:) -> {
+      use #(market, effects) <- result.try(settled(
+        asking:,
+        state:,
+        expired:,
+        orders:,
+      ))
+      left(market, held, next_expiry_in_ms, effects)
+    }
     // A later login is an expected case; a broken constraint is not.
     store.MarketNotHeld ->
       failed(
@@ -581,6 +578,50 @@ pub fn answered(
         level: LogError,
         why: "broke " <> constraint,
       )
+  }
+}
+
+/// What a settlement's answer leaves of the exchange and has carried out: the whole list and
+/// what is left of it for an ask for the list, and for the timer's, the orders that ran out.
+/// `Error(Nil)` for an ask no settlement answers.
+fn settled(
+  asking asking: Asking,
+  state state: State,
+  expired expired: List(store.MarketOrder),
+  orders orders: List(store.MarketOrder),
+) -> Result(#(State, List(Effect)), Nil) {
+  let unseen = traded_unseen(state:, expired:, orders:)
+  // A trade the client was not told of left a letter.
+  let mail = case unseen {
+    [] -> listed(expired:)
+    _ -> [ListMail]
+  }
+  case asking {
+    SettlingAsked -> {
+      // A settlement that got no answer may have committed and left letters.
+      let mail = case state.list_due {
+        SettlementUnanswered -> [ListMail]
+        NothingDue | JoinedFromAWorld -> mail
+      }
+      let market = State(..showing(state:, orders:), list_due: NothingDue)
+      Ok(#(market, [Send(own_list(orders:)), ..mail]))
+    }
+    SettlingDue -> {
+      // An order traded whole leaves the client's list only when the list is sent.
+      let #(market, list_again) = case list.contains(unseen, 0) {
+        True -> #(showing(state:, orders:), [Send(own_list(orders:))])
+        False -> #(without(state:, orders: expired), [])
+      }
+      let ran_out =
+        list.map(expired, fn(order) {
+          Send(removed(
+            order: record(order:),
+            event_type: auction_event_type.Expired,
+          ))
+        })
+      Ok(#(market, list.flatten([ran_out, list_again, mail])))
+    }
+    Posting(..) | Cancelling | ReadingPrices(..) -> Error(Nil)
   }
 }
 
@@ -622,6 +663,25 @@ fn without(
 ) -> State {
   let ids = list.map(orders, fn(order) { order.order_id })
   State(..state, shown: dict.drop(state.shown, ids))
+}
+
+/// The count left of each order the client lists that a settlement's answer holds fewer of,
+/// 0 for one it no longer holds, without naming it as run out: another player traded with it,
+/// and the client has not been told.
+fn traded_unseen(
+  state state: State,
+  expired expired: List(store.MarketOrder),
+  orders orders: List(store.MarketOrder),
+) -> List(Int) {
+  let held = showing(state:, orders:).shown
+  use #(order_id, count) <- list.filter_map(dict.to_list(
+    without(state:, orders: expired).shown,
+  ))
+  let left = dict.get(held, order_id) |> result.unwrap(0)
+  case left < count {
+    True -> Ok(left)
+    False -> Error(Nil)
+  }
 }
 
 /// The purse's new total, when the post changed it.
@@ -833,7 +893,9 @@ pub fn unanswered(
   case asking {
     SettlingAsked | SettlingDue -> {
       let #(after, timer) = retried(before: state.expiry_ms, now_ms:)
-      #(State(..state, expiry_ms: after, list_due: True), [log, ..timer])
+      let state =
+        State(..state, expiry_ms: after, list_due: SettlementUnanswered)
+      #(state, [log, ..timer])
     }
     ReadingPrices(..) | Posting(..) | Cancelling -> #(state, [log])
   }

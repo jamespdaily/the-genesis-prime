@@ -743,6 +743,16 @@ pub fn saves(outs outs: List(Out)) -> Bool {
   })
 }
 
+/// Whether the outs ask the store anything of the mail, such as the inbox's list.
+pub fn asks_the_mail(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      Ask(request: store.Mail(..), ..) -> True
+      _ -> False
+    }
+  })
+}
+
 /// Each 0x05A8 the outs write, as the mail, the result and the position, in order.
 pub fn item_results(outs outs: List(Out)) -> List(#(Int, Int, Int)) {
   list.map(

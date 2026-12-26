@@ -33,6 +33,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction.{Auctioneer, Opens}
 import genesis_prime/character/item/currency
+import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
@@ -353,6 +354,7 @@ pub fn auction_bid_refusals_test() -> Nil {
   use <- owned_test.run(60_000)
   let unled = terms.Standing(..standing(), bidder: 0, current_bid: 0)
   let ended = terms.Standing(..standing(), ends_in_ms: 0)
+  let orphan = terms.Standing(..standing(), seller: 0)
   let accepted = fn(buys, cost, returned) {
     Ok(terms.Accepted(buys:, cost:, returned:))
   }
@@ -418,6 +420,16 @@ pub fn auction_bid_refusals_test() -> Nil {
       ),
       #("no cash", standing(), 1, 201, 200, 0, Error(terms.NotEnoughCash)),
       #("ran out", ended, 1, 300, 1000, 0, Error(terms.NotFound)),
+      #("the seller deleted", orphan, 1, 300, 1000, 0, Error(terms.NotFound)),
+      #(
+        "the leader buys, the seller deleted",
+        orphan,
+        3,
+        1000,
+        800,
+        0,
+        Error(terms.NotFound),
+      ),
     ],
     fn(row) {
       let #(what, standing, bidder, amount, credits, led, expected) = row
@@ -859,16 +871,99 @@ pub fn auction_answers_send_the_clients_frames_in_order_test() -> Nil {
     == [item_auction_won.message_id]
   // An auction the list holds that a settlement no longer names was told of by a push the
   // player missed: the list is sent whole, and the mail.
-  let left =
+  list.each(
+    [
+      #("the timer's settlement", auction.SettlingDue),
+      #("the client's own request", auction.Listing),
+    ],
+    fn(row) {
+      let #(what, asking) = row
+      let left =
+        house.answered(
+          state:,
+          asking:,
+          answer: store.AuctionsSettled(
+            ended: [],
+            auctions: [],
+            next_end_in_ms: None,
+          ),
+        )
+      assert house.ids(left.effects) == [owned_item_auctions.message_id] as what
+      assert list.contains(left.effects, commodity.ListMail) as what
+    },
+  )
+}
+
+pub fn a_join_from_inside_the_world_settles_and_sends_the_whole_auction_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, _) = driver.a_medic_at(level: 3)
+  // A play from character select: the client asks its own auctions, so the server does not.
+  assert auction.timer_started(state: player.character.auction, now_ms: 0) == []
+  let number = store.character_id_number(player.character.character_id)
+  let running =
+    house.auction(
+      auction_id: 4,
+      seller: Some(house.party(number, "Al")),
+      bidder: None,
+      current_bid: 0,
+    )
+  let before =
     house.answered(
-      state:,
-      asking: auction.SettlingDue,
+      state: auction.new(),
+      asking: auction.Listing,
       answer: store.AuctionsSettled(
         ended: [],
-        auctions: [],
-        next_end_in_ms: None,
+        auctions: [running],
+        next_end_in_ms: Some(5000),
       ),
+    ).state
+  let #(joined, _, _) =
+    world_entry_support.rejoined(
+      character: character.State(..player.character, auction: before),
+      entered: player.unit,
     )
-  assert house.ids(left.effects) == [owned_item_auctions.message_id]
-  assert list.contains(left.effects, commodity.ListMail)
+  assert auction.timer_started(state: joined.auction, now_ms: 0)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 0)]
+    as "no 0x03ED comes, so the settlement is due at once"
+  let rules =
+    world_entry_support.character_rules(
+      character: joined,
+      tables: house.tables(),
+    )
+  let mail_listed =
+    character.State(
+      ..joined,
+      mail: mail.Listed(own_realm: mail_support.realm(), mails: []),
+    )
+  let #(state, outs) = step(mail_listed, rules, timer())
+  let assert [
+    Ask(
+      request: store.AuctionHouse(request: store.SettleAuctions(..)),
+      kind: character_ask.Auctioning(asking: auction.Listing, intent: None),
+    ),
+  ] = outs
+    as "the whole list is asked"
+  let #(state, outs) =
+    step(
+      state,
+      rules,
+      store_says(store.AuctionsSettled(
+        ended: [],
+        auctions: [running],
+        next_end_in_ms: Some(5000),
+      )),
+    )
+  assert written(outs) == [owned_item_auctions.message_id]
+  assert moves(outs) == [deadline_timer.StartDeadlineTimer(after_ms: 5000)]
+  assert !mail_support.asks_the_mail(outs:) as "the entry lists the mail itself"
+  let #(_, outs) =
+    step(
+      state,
+      rules,
+      character_message.Told(tell: chat_tell.Auctioned(
+        chat_tell.BidPosted,
+        auction.record(auction: led(running, 300), tables: house.tables()),
+      )),
+    )
+  assert written(outs) == [item_auction_bid_posted.message_id]
 }

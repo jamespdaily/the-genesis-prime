@@ -107,12 +107,12 @@
 ////   is spawned as a creature or as a static object.
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
-////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.commodity`). A post is taken
+////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
 ////   only while the window is held and its unit passes the same check (`broker_held`); a
 ////   cancel, the prices and the player's own orders need no window.
 //// - **An auctioneer's click** (kind 76) is as the broker's: the client opens its own window and
 ////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
-////   (`Creature2.activationFlags.auction`). A post and a bid are taken only while the window is
+////   (`Creature2.activationFlags.market`). A post and a bid are taken only while the window is
 ////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
 //// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
 ////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
@@ -394,7 +394,7 @@ const commodity_flag = 0x20000
 /// The kind of a request to open the auction house's window.
 pub const auction_kind = 76
 
-/// The Creature2 activationFlags bit of an auctioneer (`Creature2.activationFlags.auction`).
+/// The Creature2 activationFlags bit of an auctioneer (`Creature2.activationFlags.market`).
 const auction_flag = 0x40000
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).

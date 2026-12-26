@@ -12,6 +12,7 @@
 //// 0x03ED ─▶ SettleAuctions ─▶ 0x064D, then 0x0564 or 0x0561 for each that ran out
 //// the end timer ─▶ SettleAuctions ─▶ 0x0564 or 0x0561; 0x064D when one the client lists is
 ////                  gone in a way it was not told
+//// a join from inside the world ─▶ the end timer at once ─▶ as 0x03ED
 //// 0x0269 ─▶ 0x026A with no orders: the server holds no CREDD exchange
 //// another player's bid ─▶ told: 0x055F, 0x0562 or 0x0564
 //// ```
@@ -20,6 +21,8 @@
 ////   search and the own auctions from windows that need none.
 //// - **A push is sent only when it changes what the client's list shows**: each is told by the
 ////   process that made it, so a bid may come after a higher one.
+//// - **A settlement that finds an auction gone in a way the client was not told lists the
+////   mail**, which holds its letter.
 
 import genesis_prime/character/character_state
 import genesis_prime/character/item/currency
@@ -27,7 +30,8 @@ import genesis_prime/character/item/giving
 import genesis_prime/character/item/inventory
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity.{
-  type Effect, Chat, ListMail, Log, Send,
+  type Effect, type ListDue, Chat, JoinedFromAWorld, ListMail, Log, NothingDue,
+  Send, SettlementUnanswered,
 }
 import genesis_prime/character/vendor/item_price
 import genesis_prime/data/gap
@@ -126,19 +130,25 @@ const most_int8 = 9_223_372_036_854_775_807
 pub type State {
   State(
     /// The monotonic moment its timer is set for: when an auction it sells or leads runs out,
-    /// or when a settlement that got no answer is asked again.
+    /// when a settlement that got no answer is asked again, or the join that owes the whole
+    /// list.
     ends_ms: Option(Int),
     /// The current bid of each auction the client's lists show, by auction id, as the client
     /// was last told.
     shown: Dict(Int, Int),
-    /// A settlement got no answer, so the client's lists may be wrong until they are sent whole.
-    list_due: Bool,
+    list_due: ListDue,
   )
 }
 
 /// The auction house before the character has asked anything.
 pub fn new() -> State {
-  State(ends_ms: None, shown: dict.new(), list_due: False)
+  State(ends_ms: None, shown: dict.new(), list_due: NothingDue)
+}
+
+/// The auction house of a stay that began from inside the world. The client asks for its own
+/// auctions after a play from character select only, so the whole list is due at once.
+pub fn joined_from_a_world(now_ms now_ms: Int) -> State {
+  State(ends_ms: Some(now_ms), shown: dict.new(), list_due: JoinedFromAWorld)
 }
 
 /// The start of the end timer of a player whose next end is known: when the claim is made
@@ -157,7 +167,8 @@ pub type Asking {
   Bidding(auction_id: Int, item_id: Int)
   Cancelling(auction_id: Int, item_id: Int)
   Searching(page: Int)
-  /// The whole list of own auctions: the client asked for it, or a settlement got no answer.
+  /// The whole list of own auctions: the client asked for it, or it was due
+  /// (`commodity.ListDue`).
   Listing
   /// The auctions the timer says ran out.
   SettlingDue
@@ -235,7 +246,7 @@ pub fn asked(
 }
 
 /// The ask the end timer makes, and the state without the timer that rang: the auctions that
-/// ran out, or the whole list after a settlement that got no answer.
+/// ran out, or the whole list when it is due.
 pub fn due(
   state state: State,
   account_id account_id: store.AccountId,
@@ -244,8 +255,8 @@ pub fn due(
   tables tables: table_store.Tables,
 ) -> #(State, store.AuctionRequest, Asking) {
   let asking = case state.list_due {
-    True -> Listing
-    False -> SettlingDue
+    JoinedFromAWorld | SettlementUnanswered -> Listing
+    NothingDue -> SettlingDue
   }
   #(
     State(..state, ends_ms: None),
@@ -312,6 +323,7 @@ fn post(
         return: refuse(auction_post_result.ItemBadId),
       )
       let cap = currency.credits_cap(tables:)
+      // A guess: a price over what a purse holds is refused.
       use <- bool.guard(
         when: sent.min_bid > cap || sent.buyout > cap,
         return: refuse(auction_post_result.BidTooHigh),
@@ -425,6 +437,7 @@ fn facts(
       item2_id: item2_id.value,
       random_stats: words.random_stats,
       crafted: words.crafted,
+      // A guess: the properties a search reads are those at the required level.
       level: required_level,
     )
     |> result.map(fn(properties) { item_property.by_property_id(properties:) })
@@ -434,6 +447,7 @@ fn facts(
     category: row.item2_category_id,
     item_type: row.item2_type_id,
     quality: row.item_quality_id,
+    // A guess: a search's level filter compares the item's power level.
     item_level: source.power_level,
     race_mask: required.race_mask,
     class_mask: required.class_mask,
@@ -476,6 +490,7 @@ fn bid(
     when: !player.auctioneer,
     return: refuse(auction_post_result.NotReady),
   )
+  // A guess, as for a posted price.
   use <- bool.guard(
     when: sent.bid > currency.credits_cap(tables:),
     return: refuse(auction_post_result.BidTooHigh),
@@ -743,10 +758,11 @@ pub fn answered(
   // `house` is the state with what the answer changed; its timer is set from the answer here.
   let left = fn(house: State, held, next, effects) {
     let after = option.map(next, fn(in_ms) { now_ms + in_ms })
-    // A settlement's retry is not pushed later by another answer's next end.
+    // A list that is due is not pushed later by another answer's next end.
     let after = case house.list_due {
-      True -> item_expiry.earlier(first: state.ends_ms, second: after)
-      False -> after
+      JoinedFromAWorld | SettlementUnanswered ->
+        item_expiry.earlier(first: state.ends_ms, second: after)
+      NothingDue -> after
     }
     Ok(Left(
       state: State(..house, ends_ms: after),
@@ -838,7 +854,11 @@ pub fn answered(
       )
     store.AuctionsSettled(ended:, auctions:, next_end_in_ms:), Listing -> {
       // A settlement that got no answer may have committed and left letters.
-      let mail = case ended, state.list_due {
+      let mail = case
+        ended,
+        state.list_due == SettlementUnanswered
+        || gone(state:, ended:, auctions:)
+      {
         [], False -> []
         _, _ -> [ListMail]
       }
@@ -854,12 +874,7 @@ pub fn answered(
       )
     }
     store.AuctionsSettled(ended:, auctions:, next_end_in_ms:), SettlingDue -> {
-      let still =
-        list.append(ended, auctions)
-        |> list.map(fn(auction) { auction.auction_id })
-      // One the client lists that another player bought or settled first.
-      let gone =
-        list.any(dict.keys(state.shown), fn(id) { !list.contains(still, id) })
+      let gone = gone(state:, ended:, auctions:)
       let #(house, list_again) = case gone {
         True -> #(showing(state: new(), auctions:), [
           Send(own_list(auctions:, tables:)),
@@ -952,6 +967,19 @@ pub fn answered(
   }
 }
 
+/// Whether an auction the client lists is in neither list of a settlement's answer: another
+/// player bought, outbid or settled it, and the client has not been told.
+fn gone(
+  state state: State,
+  ended ended: List(store.ItemAuction),
+  auctions auctions: List(store.ItemAuction),
+) -> Bool {
+  let named =
+    list.append(ended, auctions)
+    |> list.map(fn(auction) { auction.auction_id })
+  list.any(dict.keys(state.shown), fn(id) { !list.contains(named, id) })
+}
+
 /// A write the store did not make, logged at `level` and answered as failed. A search is
 /// refused no write.
 fn failed(
@@ -1000,7 +1028,8 @@ pub fn unanswered(
   case asking {
     Listing | SettlingDue -> {
       let #(after, timer) = commodity.retried(before: state.ends_ms, now_ms:)
-      #(State(..state, ends_ms: after, list_due: True), [log, ..timer])
+      let state = State(..state, ends_ms: after, list_due: SettlementUnanswered)
+      #(state, [log, ..timer])
     }
     Searching(page:) -> #(state, [
       log,
@@ -1011,7 +1040,8 @@ pub fn unanswered(
 }
 
 /// What another player's bid or buyout tells this one. A bid is sent only when it raises what
-/// the client's list shows.
+/// the client's list shows: after a leader's deletion the seller is told of no bid at or below
+/// the old one until its list is asked again.
 pub fn told(
   state state: State,
   push push: chat_tell.AuctionPush,
@@ -1333,6 +1363,18 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Auction house",
       missing: "proof that the server charges the listing cost the client shows, and that it keeps it after a cancel or an end with no bid: the server does both, a guess",
+    ),
+    gap.Entry(
+      area: "Auction house",
+      missing: "evidence for the level a search's level filter compares and the level a searched item's properties are taken at: the server takes the item's power level and its required level, both guesses",
+    ),
+    gap.Entry(
+      area: "Auction house",
+      missing: "evidence for a search's order: the minimum bid sorted as the larger of the minimum and the current bid, no buyout last in both directions, equal ones by id and a missing property as 0 are all guesses",
+    ),
+    gap.Entry(
+      area: "Auction house",
+      missing: "evidence for what the server does with a price over the purse's cap and how it rounds the seller's fee: it refuses the price and rounds the fee down, both guesses",
     ),
     gap.Entry(
       area: "Auction house",

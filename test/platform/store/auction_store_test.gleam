@@ -584,12 +584,14 @@ pub fn deletes_and_a_bid_on_shared_auctions_do_not_deadlock_test() -> Nil {
   assert auctions(cast) == []
   account_store_support.stop(cast.store)
 
-  // A third bids while the seller's deletion holds the auction.
+  // A third's bid waits for the auction's lock while the seller is deleted: it then reads an
+  // auction with no seller, which takes no bid.
   let cast = db.cast_with(pool_size: 8)
   let other = db.third(cast)
   let id = house.listed(cast, db.mine(cast), 0, 100, 0)
   let assert store.AuctionBidTaken(..) =
     house.ask(cast, house.bidding(cast, db.theirs(cast), id, 100))
+  let held = db.credits(cast, other)
   let gate = holding_auction(cast, id)
   let bid =
     db.asked_waiting(
@@ -605,8 +607,9 @@ pub fn deletes_and_a_bid_on_shared_auctions_do_not_deadlock_test() -> Nil {
   )
   assert account_race_support.answered(deleted) == db.deleted()
   table_lock_support.release_lock(gate)
-  let assert store.AuctionBidTaken(..) = answered(bid)
-  assert auctions(cast) == [#(id, 0, other.number, 200)]
+  let assert store.AuctionRefused(refusal: auction.NotFound, ..) = answered(bid)
+  assert db.credits(cast, other) == held
+  assert auctions(cast) == [#(id, 0, cast.theirs, 100)]
   account_store_support.stop(cast.store)
 
   // The bid meets the deletion of the leader it outbids.

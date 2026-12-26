@@ -8,9 +8,10 @@
 ////   property.
 //// - `0x140761170`: a page holds 30 results (kAuctionSearchPageSize), and the answer gives how
 ////   many match in all.
-//// - The design: an auction that ran out is not found; an auction with no buyout sorts last by
-////   buyout in both directions; a property an item does not give counts as 0; equal ones go by
-////   id.
+//// - The design: an auction that ran out, or whose seller was deleted, is not found; a
+////   deleted seller's auction stays in its leader's own list.
+//// - A guess of the server's: an auction with no buyout sorts last by buyout in both
+////   directions, a property an item does not give counts as 0 and equal ones go by id.
 //// The store reads no table, so each item's Item2 id and search facts are what the test sends.
 
 import genesis_prime/platform/store/store
@@ -113,6 +114,25 @@ pub fn auction_search_selects_by_family_category_type_or_items_test() -> Nil {
   let weapon = make(2, 13_411, 2, 8, 51)
   let ran_out = make(3, 1139, 1, 3, 19)
   house.run_out(cast, ran_out)
+  // Its seller is deleted, and it runs on for its leader.
+  let orphan =
+    listed(
+      cast,
+      db.theirs(cast),
+      slot: 0,
+      item2_id: 1139,
+      min_bid: 100,
+      buyout: 0,
+      lifetime: week,
+      facts: house.facts(),
+    )
+  let assert store.AuctionBidTaken(..) =
+    house.ask(cast, house.bidding(cast, db.mine(cast), orphan, 100))
+  assert account_store_support.ask(
+      store: cast.store,
+      request: db.deletion(account: cast.account, character_id: cast.theirs),
+    )
+    == db.deleted()
   let by = fn(select) {
     found(cast, store.AuctionSearch(..everything(), select:))
   }
@@ -121,6 +141,10 @@ pub fn auction_search_selects_by_family_category_type_or_items_test() -> Nil {
   assert by(store.ByType(item_type: 16)) == #(1, [gloves])
   assert by(store.ByItems(item2_ids: [13_411, 1139])) == #(2, [armor, weapon])
   assert by(store.ByItems(item2_ids: [999])) == #(0, [])
+  let assert store.AuctionsSettled(auctions:, ..) =
+    house.ask(cast, house.settling(db.mine(cast)))
+  assert list.any(auctions, fn(auction) { auction.auction_id == orphan })
+    as "its leader's own list holds it"
   account_store_support.stop(cast.store)
 }
 
