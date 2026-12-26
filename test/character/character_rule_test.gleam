@@ -1577,12 +1577,12 @@ pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
           }
         })
       let rest = list.filter(outs, fn(out) { !is_log(out) })
-      // A refusal of a periodic or an end save also says the place was not saved
-      // (`save_retry.decide` gives up); a camp's save goes on to the map's leave and says
-      // only the fault.
+      // A refusal of a periodic, an end or a camp save also says the place was not saved
+      // (`save_retry.decide` gives up).
       let lines = case answer, then {
         store.PlaceRefused(..), after_save.Playing
         | store.PlaceRefused(..), after_save.Leaving(..)
+        | store.PlaceRefused(..), after_save.Camped
         -> list.append(lines, [LogWarning])
         _, _ -> lines
       }

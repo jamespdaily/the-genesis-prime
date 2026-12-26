@@ -25,6 +25,9 @@
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                        RemovalUnanswered   instead, for the delete of an item that
+////                                                ran out (a `MovingItem` with no `seq`): it is asked
+////                                                again as `save_retry.decide` says, and the player stays
 ////                                                (a spend: the store may have committed the spend and
 ////                                                its recipes together, so the next entry reads both;
 ////                                                no copy and no 0x085F is sent)
@@ -845,6 +848,9 @@ pub type Next {
   /// to say whether the same request is asked again, and `saved` what a warning says of the place
   /// when it is not.
   SaveUnanswered(outcome: save_retry.Outcome, saved: Saved)
+  /// The delete of an item that ran out got no answer: it is asked again as `save_retry.decide`
+  /// says, and the player stays.
+  RemovalUnanswered(facts: unit_facts.Facts, outcome: save_retry.Outcome)
   /// The connection ends with reason 8 and the ask's pending work is discarded. The end saves
   /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
   /// the log from before it, and the store may be committing it).
@@ -1128,8 +1134,9 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             saved: NotSaved,
             outcome: save_retry.Unavailable,
           )
-        store.ForItems(answer:), ExpectsItems(read:) ->
-          ReadStore(reading: read(answer))
+        store.ForItems(answer:), ExpectsItems(read:)
+        | store.ForItems(answer:), ExpectsRemoval(read:, ..)
+        -> ReadStore(reading: read(answer))
         store.ForMove(answer:), ExpectsMove(read:) ->
           ReadStore(reading: read(answer))
         store.ForSchematics(answer:), ExpectsSchematics(read:) ->
@@ -1225,6 +1232,11 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// that group: an answer of any other group is none the kind asked for.
 type Expects {
   ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
+  /// The items' answer to the delete of an item that ran out, asked with `facts`.
+  ExpectsRemoval(
+    facts: unit_facts.Facts,
+    read: fn(store.ItemsAnswer) -> Reading,
+  )
   /// The items' answer to a swap, or none: the trades service is told of either.
   ExpectsSwap(read: fn(Result(store.ItemsAnswer, Nil)) -> Reading)
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
@@ -1264,8 +1276,13 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadResettingAmps(saved:, frames:, seq:, answer:)
       })
-    MovingItem(moving:, facts:, seq:) ->
+    MovingItem(moving:, facts:, seq: Some(_) as seq) ->
       ExpectsItems(fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) })
+    // No intent of the client behind it: the item ran out (`character_rule` `expiring`).
+    MovingItem(moving:, facts:, seq: None) ->
+      ExpectsRemoval(facts:, read: fn(answer) {
+        ReadMovingItem(moving:, facts:, seq: None, answer:)
+      })
     MovingSatchel(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
         ReadMovingSatchel(moving:, facts:, seq:, answer:)
@@ -1669,6 +1686,7 @@ fn without_answer(
   case expects(kind:) {
     // Nobody knows whether the swap is stored, which the trades service is told before the end.
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
+    ExpectsRemoval(facts:, ..) -> RemovalUnanswered(facts:, outcome:)
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
     ExpectsMarket(asking:, intent:, ..) -> {

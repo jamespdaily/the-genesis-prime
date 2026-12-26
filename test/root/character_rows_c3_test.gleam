@@ -1187,19 +1187,16 @@ pub fn item_expiry_rows_1_test() -> Nil {
       assert item.item_guid == 101
     },
   )
-  // A store that cannot say what it did ends the connection and writes nothing.
+  // A store that cannot say what it did writes nothing: no 0x148, and the delete waits
+  // `save_retry.retry_wait_ms` to be asked again, the player staying.
   list.each(
     [
-      #(
-        character_ask.Answered(answer: store.Unavailable),
-        "the store is unavailable",
-      ),
-      #(character_ask.NotRunning, "the store was not running"),
-      #(character_ask.NoAnswerInTime, "the store gave no answer in time"),
-      #(character_ask.EndedBeforeAnswer, "the store ended before it answered"),
+      character_ask.Answered(answer: store.Unavailable),
+      character_ask.NotRunning,
+      character_ask.NoAnswerInTime,
+      character_ask.EndedBeforeAnswer,
     ],
-    fn(row) {
-      let #(outcome, why) = row
+    fn(outcome) {
       let #(_, outs) =
         at(
           state: asking_for_101,
@@ -1209,12 +1206,10 @@ pub fn item_expiry_rows_1_test() -> Nil {
         )
       assert outs
         == [
-          character_rule.Ends(
-            level: LogError,
-            text: "the item was not deleted: " <> why,
-          ),
+          character_rule.CancelsSaveRetry,
+          character_rule.StartsSaveRetry(after_ms: 1000),
         ]
-        as "an error line and the end, no 0x148: nothing says the store deleted the item"
+        as "a wait and nothing else: nothing says the store deleted the item"
     },
   )
 }

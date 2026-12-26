@@ -840,10 +840,10 @@ pub fn an_item_that_runs_out_in_an_outage_is_asked_again_and_the_player_stays_te
     let waiting = answered_at(from: first, ms: 1000, outcome:)
     assert !support.stops(waiting.1) && waits_to_ask_again(waiting.1)
       as { name <> ": the player stays and the delete waits to be asked again" }
-    let #(state, heard) = game.read(state: waiting.0, bytes: support.ping(4))
+    let #(_, heard) = game.read(state: waiting.0, bytes: support.ping(4))
     assert support.writes(heard) == []
       as { name <> ": a frame in the wait is held" }
-    let again = retry_timer_at(from: #(state, heard), ms: 2000)
+    let again = retry_timer_at(from: waiting, ms: 2000)
     assert game.ask_request(again.1) == request
       as { name <> ": the delete of the same item is asked again" }
     let done =

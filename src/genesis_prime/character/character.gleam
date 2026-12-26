@@ -365,6 +365,21 @@ pub type Retry {
     tries: Int,
     saved: character_ask.Saved,
   )
+  /// The delete of an item that ran out, which got no answer. It is made again from the items
+  /// held, with the `facts` of its first ask, after the same wait a save gets.
+  RemovalRetry(facts: unit_facts.Facts, tries: Int)
+}
+
+/// Whether what is held for a retry keeps the player waiting: a camp's save or the delete of an
+/// item that ran out. No frame of the client is taken and no periodic save is made meanwhile.
+pub fn holds_the_player(retry retry: Option(Retry)) -> Bool {
+  case retry {
+    Some(Retry(then: after_save.Camped, ..)) | Some(RemovalRetry(..)) -> True
+    Some(Retry(then: after_save.Playing, ..))
+    | Some(Retry(then: after_save.Leaving(..), ..))
+    | Some(Retry(then: after_save.Rejoining(..), ..))
+    | None -> False
+  }
 }
 
 /// A probe the character sent the unit for `trigger`, numbered `probe`.

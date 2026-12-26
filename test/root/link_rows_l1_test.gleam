@@ -925,13 +925,25 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
       health: Some(90),
     )
   let answered = fn(outcome) { character_message.Answered(outcome:) }
+  // A save with no answer is asked again, five asks in all (`save_retry.periodic_tries`), and
+  // the camp leaves once the fifth has none either.
+  let unanswered = answered(character_ask.NoAnswerInTime)
+  let asked_again = [character_message.SaveRetry, unanswered]
   list.each(
     [
+      #("the store answered", [
+        answered(character_ask.Answered(answer: ForMove(answer: PlaceSaved))),
+      ]),
       #(
-        "the store answered",
-        character_ask.Answered(answer: ForMove(answer: PlaceSaved)),
+        "the store gave no answer",
+        list.flatten([
+          [unanswered],
+          asked_again,
+          asked_again,
+          asked_again,
+          asked_again,
+        ]),
       ),
-      #("the store gave no answer", character_ask.NoAnswerInTime),
     ],
     fn(save) {
       let #(camping, _) =
@@ -944,7 +956,7 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
           character_message.Reported(from: unit, request:, report:),
         ])
       let #(leaving, outs) =
-        driver.steps(state: saving, rules:, messages: [answered(save.1)])
+        driver.steps(state: saving, rules:, messages: save.1)
       let assert [AskMap(message: map_message.Leave(..), ..)] =
         list.filter(outs, fn(out) {
           case out {

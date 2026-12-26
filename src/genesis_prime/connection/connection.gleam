@@ -411,10 +411,12 @@ fn input_settled(
 /// Whether an ask is in flight, so the frames after the one that asked wait: the link's
 /// (`game_link.asking`) or the rest's. A connection whose end has begun takes no more frames,
 /// whether its save waits for the unit's report, for the store or for its retry timer: what the
-/// client sends then is not heard.
+/// client sends then is not heard. The frames wait too while the player is held for a camp's save
+/// or an item's delete that waits to be asked again (`state.held_for_a_retry`).
 fn asking(session: Session) -> Bool {
   game_link.asking(session.linking)
   || session.ending != None
+  || connection_state.held_for_a_retry(session:)
   || case session.status {
     Waiting(..) -> True
     InWorld(..) | NotPlaying -> False
