@@ -463,10 +463,12 @@ const retail_levels = [
   #(534, 56_807, 47, 49),
   #(534, 56_806, 47, 49),
   #(535, 56_963, 50, 50),
+  // Its Creature2 row holds level 20 alone.
   #(537, 56_425, 19, 19),
   #(538, 56_299, 15, 15),
   #(539, 56_385, 36, 36),
   #(539, 56_384, 31, 32),
+  // A creature the world stores: it stands at its row's lowest level.
   #(540, 56_386, 40, 40),
   #(542, 56_376, 46, 46),
   #(546, 56_358, 10, 11),
@@ -496,16 +498,13 @@ const stated_level_reach = 2
 /// The units `every_event_unit_can_be_met_and_fought_test` refuses whose values stand
 /// all the same, each as `#(event, creature, reason)`.
 const standing_disagreements = [
-  #(147, 9633, "level 6, the retail record saw 7 to 10"),
-  #(147, 23_588, "level 6, the retail record saw 9 to 10"),
-  #(147, 23_589, "level 6, the retail record saw 7 to 10"),
-  #(147, 9634, "level 6, the retail record saw 7 to 10"),
   // The client files the place, WorldLocation2 29373, under WorldZone 1054, though the
   // event's zone 1983 names that row as its exit (WorldZone.worldLocation2IdExit).
   #(265, 19_349, "no location row of its zone is near"),
+  // Its Creature2 row holds level 20 alone.
   #(537, 56_425, "level 20, the retail record saw 19 to 19"),
+  // A creature the world stores: it stands at its row's lowest level.
   #(540, 56_386, "level 39, the retail record saw 40 to 40"),
-  #(548, 56_325, "level 7, the retail record saw 8 to 8"),
 ]
 
 pub fn every_event_unit_can_be_met_and_fought_test() -> Nil {
