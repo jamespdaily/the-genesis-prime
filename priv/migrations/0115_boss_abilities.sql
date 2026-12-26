@@ -77,9 +77,9 @@ values
   (33049, 51965, 'special', 1, 3000, 6000, 0, 100, 'server_choice');
 
 -- Darkwitch Gurka (Creature2 33049), the optional boss, on WorldLocation2 25403. Faction and
--- display are its Creature2 row's, with no outfit (its outfit group is 0). Guess: a boss
--- stands on its anchor, faces rotation 0, and the anchor of its kill marker (38 units wide)
--- is where she stood.
+-- display are its Creature2 row's, with no outfit (its outfit group is 0). Guesses: she
+-- stands at the x and z of the anchor of her kill marker, 38 units wide, and faces rotation
+-- 0. y is the client's ground there: the anchor's own, -858.71, is 3.75 above it.
 insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values
-  ('client', 0, 33049, 1336, 1660, 718.45, -858.71, 719.6, 0, 0, 0, 23352, 0, 691, 691, 0, 0, null, null, false);
+  ('client', 0, 33049, 1336, 1660, 718.45, -862.46, 719.6, 0, 0, 0, 23352, 0, 691, 691, 0, 0, null, null, false);

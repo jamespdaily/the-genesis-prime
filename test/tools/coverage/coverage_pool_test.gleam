@@ -7,8 +7,8 @@
 ////   `tools/coverage/*`); a section given a pool that failed says the play database is needed, in its own
 ////   words.
 //// - The seeded rows are the migrations': 27 spawns of creature 73465 in world 3460 (0008) and the Coldburrow
-////   Xenobreeder 36884 in world 426 with its drop list (0072), and the 96 rows of World 1336 (0102) and its 11 doors (0107),
-////   and the exit pad of a plot in World 1229 (0103).
+////   Xenobreeder 36884 in world 426 with its drop list (0072), and the 96 rows of World 1336 (0102), its 11 doors (0107)
+////   and Darkwitch Gurka (0115), and the exit pad of a plot in World 1229 (0103).
 //// - The virtual-item line counts type 32 slots of the quests in the committed rows
 ////   (`character_tables.content_tables`), not of the client's whole tables, so a new committed
 ////   quest with such a slot moves it: QuestObjective 17978 (quest 6241, pane 8838) and
@@ -57,7 +57,7 @@ fn sections() -> List(Section) {
     Section(
       name: "route",
       needs: "The route coverage needs the play database: ",
-      reads: "Routes: 1 of 137 spawns have a route, 1 of them walk, 0 are left out",
+      reads: "Routes: 1 of 138 spawns have a route, 1 of them walk, 0 are left out",
       run: fn(pool, _) { route.report(pool:) },
     ),
     Section(

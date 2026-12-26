@@ -11,6 +11,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/service/service
 import genesis_prime/shared/creature/boss_ability.{Auto, Row, Special}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_news.{CastStarted, PeerNews}
 import genesis_prime/unit/exchange.{SentByPeer}
 import gleam/list
@@ -26,7 +27,7 @@ import support/world_watch_support
 import tools/owned_test
 
 /// Grond as the load starts him with his kit, standing at the origin of World 3460.
-fn grond() {
+fn grond() -> creature_spawn.Spawn {
   let tables = character_tables.content_tables()
   let row = fn(spell4_id, slot, order_index, first_ms, every_ms) {
     Row(

@@ -8,7 +8,9 @@
 //// - The migration's header: the source of each row.
 //// - PublicEventObjective 453 of Kel Voreth's event (PublicEvent 161): its WorldLocation2
 ////   25403, and its TargetGroup 3850, which names Darkwitch Gurka (Creature2 33049), whom
-////   migration 0115 stands there. That the boss stands on the objective's anchor is a guess.
+////   migration 0115 stands there. That the boss stands at the anchor's x and z is a guess.
+//// - The client's ground at that x and z is at -862.46, 3.75 below the anchor's own height,
+////   -858.71 (the ground files of world 1336); she stands on the ground.
 
 import genesis_prime/data/table/id.{
   Creature2Id, PublicEventObjectiveId, TargetGroupId, WorldLocation2Id,
@@ -110,10 +112,10 @@ pub fn darkwitch_gurka_stands_in_kel_voreth_test() -> Nil {
     as "Gurka has one spawn"
   let near = fn(a, b) { float.loosely_equals(a, b, tolerating: 0.01) }
   assert near(start_place.x(spawned.place), anchor.position0)
-    && near(start_place.y(spawned.place), anchor.position1)
+    && near(start_place.y(spawned.place), -862.46)
     && near(start_place.z(spawned.place), anchor.position2)
     && spawned.level == 25
-    as "she stands on the anchor at her creature's level"
+    as "she stands on the ground under the anchor at her creature's level"
 }
 
 pub fn the_kel_voreth_rows_name_their_source_and_hold_a_height_test() -> Nil {

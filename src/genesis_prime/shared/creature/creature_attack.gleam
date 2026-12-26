@@ -625,7 +625,7 @@ fn omitted(effect effect: Spell4Effects, reading reading: Reading) -> Bool {
   && {
     kind == effect_kind.RavelSignal
     || kind == effect_kind.ForceRemove
-    || effect.effect_type == facility_modification_type
+    || kind == effect_kind.Unread(facility_modification_type)
     || { kind == effect_kind.CrowdControl && effect.duration_time == 0 }
   }
 }
