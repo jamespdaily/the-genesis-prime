@@ -5,6 +5,7 @@ import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, PublicEventId, UnitRaceId,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/public_event.{
@@ -45,7 +46,7 @@ import tools/owned_test
 import unitest
 
 /// The records a migrated database gives.
-fn migrated_records(tables) -> List(Record) {
+fn migrated_records(tables: table_store.Tables) -> List(Record) {
   let database = database_support.new_database(on: database_support.shared())
   let db = content_support.connect(database:)
   let assert Ok(runs) = content_public_event.runs(db:) as "the runs query ran"
@@ -58,14 +59,14 @@ fn migrated_records(tables) -> List(Record) {
   records
 }
 
-fn event_of(tables, record: Record) -> Event {
+fn event_of(tables: table_store.Tables, record: Record) -> Event {
   let assert [event] = public_event.of_ids(tables:, ids: [record.event_id])
     as "the client's tables hold the event"
   event
 }
 
 /// The rules the records' refusals name.
-fn refused(tables, record: Record) -> List(String) {
+fn refused(tables: table_store.Tables, record: Record) -> List(String) {
   public_event.refusals(tables:, records: [record])
   |> list.map(fn(refusal) {
     let Refusal(table:, row:, rule:) = refusal
@@ -77,9 +78,7 @@ fn refused(tables, record: Record) -> List(String) {
 
 pub fn every_event_record_agrees_with_the_client_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   let records = migrated_records(tables)
   // The 44 events the server runs, by their PublicEvent ids.
   assert list.map(records, fn(record) { record.event_id.value })
@@ -91,7 +90,6 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
   assert public_event.refusals(tables:, records:) == []
   // A broken record of each kind is refused, on the fixture's rows of event 262 and of
   // event 864.
-  let rows = fixture_tables.shared()
   let cave =
     record_of.record(
       event_id: 262,
@@ -99,16 +97,16 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
       goals: [record_of.goal(1020, step: 1)],
       units: record_of.brought(1020, creature: 34_966, from: 1, count: 6),
     )
-  assert refused(rows, cave) == []
-  assert refused(rows, Record(..cave, event_id: PublicEventId(99_999)))
+  assert refused(tables, cave) == []
+  assert refused(tables, Record(..cave, event_id: PublicEventId(99_999)))
     == ["the client's tables hold no such event"]
   assert refused(
-      rows,
+      tables,
       Record(..cave, start: Zone(world_zone_id: 4063, zones: set.new())),
     )
     == ["its zone is not the event's WorldZone"]
   assert refused(
-      rows,
+      tables,
       Record(
         ..cave,
         units: list.append(
@@ -119,7 +117,7 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
     )
     == ["unit 7 is a creature with no Creature2 row"]
   assert refused(
-      rows,
+      tables,
       Record(
         ..cave,
         units: list.map(cave.units, fn(unit) {
@@ -133,11 +131,11 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
     == ["unit 1 takes a faction with no Faction2 row"]
   // A goal of another event, and the units asked for with it.
   assert refused(
-      rows,
+      tables,
       Record(..cave, goals: [record_of.goal(1665, step: 1)], units: []),
     )
     == ["objective 1665 is not the event's"]
-  assert refused(rows, Record(..cave, units: []))
+  assert refused(tables, Record(..cave, units: []))
     == ["objective 1020 has no unit that counts for it"]
   // A kill of a group whose unit is no member of it.
   let sarod =
@@ -147,9 +145,9 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
       goals: [record_of.goal(5087, step: 1)],
       units: record_of.brought(5087, creature: 72_240, from: 1, count: 1),
     )
-  assert refused(rows, sarod) == []
+  assert refused(tables, sarod) == []
   assert refused(
-      rows,
+      tables,
       Record(
         ..sarod,
         units: record_of.brought(5087, creature: 10_788, from: 1, count: 1),
@@ -161,7 +159,7 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
     ]
   // More units than the goal's count.
   assert refused(
-      rows,
+      tables,
       Record(
         ..sarod,
         units: record_of.brought(5087, creature: 72_240, from: 1, count: 2),
@@ -272,7 +270,7 @@ pub fn every_event_creature_starts_test() -> Nil {
 }
 
 /// The World a record's event is of, from its PublicEvent row.
-fn world_of(tables, record: Record) -> Int {
+fn world_of(tables: table_store.Tables, record: Record) -> Int {
   let assert Ok(row) = event_table.get(tables:, id: record.event_id)
     as "the client's tables hold the event"
   row.world_id
@@ -296,7 +294,7 @@ fn stands(record: Record) -> start_place.Place {
 
 /// How a run of the record ends when one player kills all it brings and waits out its timed
 /// goals: whether it was won, or `Error` for a run that does not end.
-fn plays(tables, record: Record) -> Result(Bool, Nil) {
+fn plays(tables: table_store.Tables, record: Record) -> Result(Bool, Nil) {
   let state =
     events.new(
       tables:,
@@ -394,9 +392,7 @@ fn zombie() -> target_group.Unit {
 
 pub fn every_recorded_event_can_be_won_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   let records = migrated_records(tables)
   assert list.length(records) == 44
   let lost =
@@ -411,8 +407,8 @@ pub fn every_recorded_event_can_be_won_test() -> Nil {
 
 pub fn every_goal_type_is_handled_or_a_named_gap_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let held =
     public_event_objective.all(client_tables.shared())
     |> list.map(fn(row) { row.public_event_objective_type_enum })

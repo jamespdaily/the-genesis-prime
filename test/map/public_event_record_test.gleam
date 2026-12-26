@@ -6,7 +6,10 @@
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Failed, Succeeded,
 }
-import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
+import genesis_prime/data/table/id.{
+  type PublicEventId, type PublicEventObjectiveId, PublicEventId,
+  PublicEventObjectiveId,
+}
 import genesis_prime/data/world/public_event.{
   type Event, type Record, Area, Clock, Record, Stored, StoredElseBrought,
   UnitRecord,
@@ -16,7 +19,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
   type Effect, type Input, type Key, type State, Began, Camped, Due, Key, Killed,
   Loaded, Moved, RemoveUnit, Removed, RunDropped, SpawnUnit, Tell, UnitLost,
-  UnitRefused, UnitSlain, UseStored,
+  UnitNotStarted, UnitSlain, UseStored,
 } as events
 import genesis_prime/shared/public_event/news.{
   type News, Ended, Joined, ObjectiveChanged,
@@ -468,7 +471,10 @@ pub fn each_goal_type_counts_its_own_units_test() -> Nil {
 }
 
 /// Whether the unit's marks name no objective, or the unit was never asked for.
-fn marks_nothing(marks, event_id: Int) -> Bool {
+fn marks_nothing(
+  marks: Result(#(PublicEventId, List(PublicEventObjectiveId)), Nil),
+  event_id: Int,
+) -> Bool {
   case marks {
     Ok(#(id, objectives)) -> id == PublicEventId(event_id) && objectives == []
     Error(Nil) -> True
@@ -706,7 +712,7 @@ pub fn a_lost_event_creature_comes_back_once_test() -> Nil {
 pub fn a_refused_event_creature_drops_the_run_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) = step(cave_map(), 0, arrived())
-  let #(state, refused) = step(state, 100, UnitRefused(key(262, 1, 3)))
+  let #(state, refused) = step(state, 100, UnitNotStarted(key(262, 1, 3)))
   assert dropped(refused)
   assert let_go(refused) == [1, 2, 3, 4, 5, 6]
   // The event rests before it is tried again.
@@ -719,14 +725,14 @@ pub fn a_refused_event_creature_drops_the_run_test() -> Nil {
 pub fn an_old_runs_creature_changes_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) = step(cave_map(), 0, arrived())
-  let state = after(state, [#(100, UnitRefused(key(262, 1, 1)))])
+  let state = after(state, [#(100, UnitNotStarted(key(262, 1, 1)))])
   let #(state, anew) = step(state, 400_000, arrives(2, at(0.0), Exile))
   assert run_of(anew, 0) == 2 as "a new run's creatures are asked for"
   list.each(
     [
       #("slain", UnitSlain(key(262, 1, 1))),
       #("lost", UnitLost(key(262, 1, 2))),
-      #("refused", UnitRefused(key(262, 1, 3))),
+      #("refused", UnitNotStarted(key(262, 1, 3))),
       #(
         "struck",
         Killed(
@@ -761,7 +767,7 @@ fn input_of(number: Int, run: Int) -> Input {
     6 -> UnitSlain(key(262, run - 1, unit))
     _ ->
       case unit {
-        1 -> UnitRefused(key(262, run, unit))
+        1 -> UnitNotStarted(key(262, run, unit))
         _ -> Due([#(record_of.address(1), at(0.0))])
       }
   }

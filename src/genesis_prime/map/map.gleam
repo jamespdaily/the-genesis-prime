@@ -2055,7 +2055,10 @@ fn events_carried(
         let joined = case news {
           public_event_news.Joined(snapshot:) ->
             list.append(joined, [#(to, snapshot.event_id)])
-          _ -> joined
+          public_event_news.Left(..)
+          | public_event_news.ObjectiveChanged(..)
+          | public_event_news.Ended(..)
+          | public_event_news.Marked(..) -> joined
         }
         let sent =
           notice_to(address: to, notice: map_message.PublicEvent(news:))
@@ -2064,11 +2067,11 @@ fn events_carried(
       public_event.SpawnUnit(key:, unit:, world_zone_id:) -> {
         case event_creature(state:, key:, unit:, world_zone_id:) {
           Ok(#(state, started)) -> #(state, list.append(done, started), joined)
-          Error(refusal) -> {
+          Error(why) -> {
             let #(state, more, also) =
               events_carried(
                 state:,
-                input: public_event.UnitRefused(key:),
+                input: public_event.UnitNotStarted(key:),
                 now_ms:,
               )
             let line =
@@ -2078,7 +2081,10 @@ fn events_carried(
                 text: "a creature of public event "
                   <> int.to_string(key.event_id.value)
                   <> " could not be made: "
-                  <> spawn.describe_refusal(refusal:),
+                  <> case why {
+                  MapOfNoWorld -> "the map is of no world"
+                  SummonRefused(refusal:) -> spawn.describe_refusal(refusal:)
+                },
               )
             #(
               state,
@@ -2122,6 +2128,12 @@ fn keyed_to(state: State, key: public_event.Key, spawn: SpawnId) -> State {
   )
 }
 
+/// Why an event's creature is not made.
+type NotMade {
+  MapOfNoWorld
+  SummonRefused(refusal: spawn.SummonRefusal)
+}
+
 /// A creature an event brings: a run-only spawn made and started as a summon's is, under the
 /// next run-only id, at the unit's place, for the players who see it, or for none.
 fn event_creature(
@@ -2129,12 +2141,9 @@ fn event_creature(
   key key: public_event.Key,
   unit unit: event_rows.UnitRecord,
   world_zone_id world_zone_id: Int,
-) -> Result(
-  #(State, List(Effect(ServiceEffect(Outgoing)))),
-  spawn.SummonRefusal,
-) {
+) -> Result(#(State, List(Effect(ServiceEffect(Outgoing)))), NotMade) {
   let id = state.next_run_only_id
-  let assert Ok(place) =
+  use place <- result.try(
     start_place.place(
       world_id: state.settings.map.world_id,
       world_zone_id:,
@@ -2143,17 +2152,21 @@ fn event_creature(
       z: unit.z,
       facing: start_place.Facing(yaw: unit.facing, pitch: 0.0, roll: 0.0),
     )
-    as "a map is of a world"
-  use #(state, run_spawn) <- result.map(run_spawn_made(
-    state:,
-    summoned: spawn_source.Summoned(
-      id:,
-      creature_id: unit.creature_id,
-      level: None,
-      faction_id: unit.faction_id,
-      place:,
-    ),
-  ))
+    |> result.replace_error(MapOfNoWorld),
+  )
+  use #(state, run_spawn) <- result.map(
+    run_spawn_made(
+      state:,
+      summoned: spawn_source.Summoned(
+        id:,
+        creature_id: unit.creature_id,
+        level: None,
+        faction_id: unit.faction_id,
+        place:,
+      ),
+    )
+    |> result.map_error(SummonRefused),
+  )
   let state = keyed_to(state, key, id)
   let state = standing_for_players(state:, spawn: id, run_spawn:)
   let #(state, start) =
@@ -2919,7 +2932,7 @@ fn event_creature_not_started(
     )
   let #(state, refused) = case key {
     Ok(key) ->
-      events_step(state:, input: public_event.UnitRefused(key:), now_ms:)
+      events_step(state:, input: public_event.UnitNotStarted(key:), now_ms:)
     Error(Nil) -> #(state, [])
   }
   #(state, Effects([line, ..refused]))
@@ -4314,33 +4327,35 @@ fn ready(
             seq: int.max(player.seq, seq),
           ),
         )
-      let #(state, told) =
-        events_step(
-          state: State(
-            ..state,
-            players: dict.insert(state.players, unit, player),
+      let state =
+        State(..state, players: dict.insert(state.players, unit, player))
+      let #(state, told) = case
+        player_faction.faction_of(player_unit.faction_id(player.unit))
+      {
+        Ok(faction) ->
+          events_step(
+            state:,
+            input: public_event.Loaded(
+              player: unit,
+              place: player_unit.place(player.unit),
+              faction:,
+            ),
+            now_ms:,
+          )
+        Error(Nil) -> #(state, [
+          log_error(
+            state:,
+            about: step.no_one,
+            text: "a player's unit of no player faction takes part in no public event",
           ),
-          input: public_event.Loaded(
-            player: unit,
-            place: player_unit.place(player.unit),
-            faction: faction_of(player.unit),
-          ),
-          now_ms:,
-        )
+        ])
+      }
       // A run this player starts counts the kills made before it was ready.
       let #(state, counted) = dead_told(state:, now_ms:)
       #(state, Effects(list.flatten([effects, told, counted])))
     }
     Ok(Player(readiness: Loaded, ..)) | Error(Nil) -> #(state, Effects([]))
   }
-}
-
-/// The faction of a player's unit.
-fn faction_of(unit: PlayerUnit) -> player_faction.PlayerFaction {
-  let assert Ok(faction) =
-    player_faction.faction_of(player_unit.faction_id(unit))
-    as "a character's faction is Exile or Dominion (start_place)"
-  faction
 }
 
 /// The player of the unit `unit` entered stealth or left it. An address that is no unit of the

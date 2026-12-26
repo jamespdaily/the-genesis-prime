@@ -116,7 +116,7 @@ pub type Input {
   /// An event's creature ended without being killed.
   UnitLost(key: Key)
   /// An event's creature did not start.
-  UnitRefused(key: Key)
+  UnitNotStarted(key: Key)
   /// The spawns that stay dead in a dungeon's copy changed: the unit of each one.
   Dead(units: List(target_group.Unit))
   /// A dungeon's copy became fresh.
@@ -321,10 +321,14 @@ fn plans(
     list.find(record.goals, fn(goal) { goal.objective_id == objective.id }),
   )
   let counted = public_event.counting(tables:, objective:, units: record.units)
-  let needed = case objective.objective_type, objective.needed {
-    TimedWin, needed -> int.max(needed, 1)
-    _, 0 -> list.length(counted)
-    _, needed -> needed
+  let needed = case objective.needed {
+    0 ->
+      case objective.objective_type {
+        TimedWin -> 1
+        KillTargetGroup(..) | KillOwnUnits | Exterminate | OtherObjective(..) ->
+          list.length(counted)
+      }
+    needed -> needed
   }
   Plan(
     objective: Objective(..objective, needed:),
@@ -475,7 +479,7 @@ fn noted(state: State, input: Input) -> State {
     | Killed(..)
     | UnitSlain(..)
     | UnitLost(..)
-    | UnitRefused(..)
+    | UnitNotStarted(..)
     | Dead(..)
     | Reset
     | Due(..) -> state
@@ -519,9 +523,11 @@ pub fn marks(
   use tracked <- result.try(
     list.find(state.events, fn(tracked) { tracked.event.id == key.event_id }),
   )
-  case tracked.rules, tracked.run {
-    OpenWorld(plans:, ..), Running(live) if live.number == key.run ->
-      Ok(#(
+  case tracked.rules {
+    DungeonRun(..) -> Error(Nil)
+    OpenWorld(plans:, ..) -> {
+      use _live <- result.map(run_of(tracked, key))
+      #(
         key.event_id,
         list.filter_map(plans, fn(plan) {
           case list.contains(plan.counted, key.unit) {
@@ -529,8 +535,8 @@ pub fn marks(
             False -> Error(Nil)
           }
         }),
-      ))
-    _, _ -> Error(Nil)
+      )
+    }
   }
 }
 
@@ -644,7 +650,10 @@ fn change(
               True ->
                 case progress.objective.objective_type {
                   TimedWin -> at_count(progress, progress.objective.needed)
-                  _ -> Progress(..progress, status: Failed)
+                  KillTargetGroup(..)
+                  | KillOwnUnits
+                  | Exterminate
+                  | OtherObjective(..) -> Progress(..progress, status: Failed)
                 }
               False -> progress
             }
@@ -678,13 +687,14 @@ fn apply(
       let #(tracked, gathered) = gather(state, tracked, standing, now_ms)
       #(tracked, list.append(struck, gathered))
     }
-    Moved(player:, place:), OpenWorld(..) ->
-      move(state, tracked, player, place, now_ms)
-    Killed(by:, unit:, key:), OpenWorld(..) ->
-      kill(state, tracked, by, unit, key, now_ms)
+    Moved(player:, place:), OpenWorld(record:, ..) ->
+      move(state, tracked, record, player, place, now_ms)
+    Killed(by:, unit:, key:), OpenWorld(plans:, ..) ->
+      kill(state, tracked, plans, by, unit, key, now_ms)
     UnitSlain(key:), OpenWorld(..) -> slain(state, tracked, key, now_ms)
-    UnitLost(key:), OpenWorld(..) -> lost(state, tracked, key, now_ms)
-    UnitRefused(key:), OpenWorld(..) ->
+    UnitLost(key:), OpenWorld(record:, ..) ->
+      lost(state, tracked, record, key, now_ms)
+    UnitNotStarted(key:), OpenWorld(..) ->
       case run_of(tracked, key) {
         Ok(live) ->
           drop(state, tracked, live, "a creature did not start", now_ms)
@@ -708,7 +718,7 @@ fn apply(
     | Killed(..), DungeonRun(..)
     | UnitSlain(..), DungeonRun(..)
     | UnitLost(..), DungeonRun(..)
-    | UnitRefused(..), DungeonRun(..)
+    | UnitNotStarted(..), DungeonRun(..)
     | Dead(..), OpenWorld(..)
     | Reset, OpenWorld(..)
     -> #(tracked, [])
@@ -781,12 +791,11 @@ fn arrive(
 fn move(
   state: State,
   tracked: Tracked,
+  record: Record,
   player: UnitAddress,
   place: Place,
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  let assert OpenWorld(record:, ..) = tracked.rules
-    as "only an open-world event is moved in and out of"
   case run_with(tracked, player) {
     Ok(live) ->
       case within(record.start, place, radii: leave_radii) {
@@ -832,31 +841,35 @@ fn strike(
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
   case tracked.rules, tracked.clock_ms {
-    OpenWorld(record:, ..), Some(at_ms) if at_ms <= now_ms -> {
-      let assert Clock(every_ms:, ..) = record.start
-        as "only a clock's event has a clock"
-      let missed = { now_ms - at_ms } / every_ms + 1
-      let tracked =
-        Tracked(..tracked, clock_ms: Some(at_ms + missed * every_ms))
-      case tracked.run, standing, startable(state, tracked) {
-        Idle, [_, ..], True -> {
-          let #(tracked, live, asked) = begin(state, tracked, [], now_ms)
+    OpenWorld(record:, ..), Some(at_ms) if at_ms <= now_ms ->
+      case record.start {
+        Area(..) | Zone(..) -> #(tracked, [])
+        Clock(every_ms:, ..) -> {
+          let missed = { now_ms - at_ms } / every_ms + 1
           let tracked =
-            Tracked(
-              ..tracked,
-              run: Running(Live(..live, empty_since: Some(now_ms))),
-            )
-          list.fold(standing, #(tracked, asked), fn(taken, stands) {
-            let #(tracked, done) = taken
-            let #(tracked, more) =
-              move(state, tracked, stands.0, stands.1, now_ms)
-            #(tracked, list.append(done, more))
-          })
+            Tracked(..tracked, clock_ms: Some(at_ms + missed * every_ms))
+          let starts =
+            tracked.run == Idle && standing != [] && startable(state, tracked)
+          case starts {
+            True -> {
+              let #(tracked, live, asked) = begin(state, tracked, [], now_ms)
+              let tracked =
+                Tracked(
+                  ..tracked,
+                  run: Running(Live(..live, empty_since: Some(now_ms))),
+                )
+              list.fold(standing, #(tracked, asked), fn(taken, stands) {
+                let #(tracked, done) = taken
+                let #(tracked, more) =
+                  move(state, tracked, record, stands.0, stands.1, now_ms)
+                #(tracked, list.append(done, more))
+              })
+            }
+            False -> #(tracked, [])
+          }
         }
-        _, _, _ -> #(tracked, [])
       }
-    }
-    _, _ -> #(tracked, [])
+    OpenWorld(..), _ | DungeonRun(..), _ -> #(tracked, [])
   }
 }
 
@@ -865,13 +878,12 @@ fn strike(
 fn kill(
   state: State,
   tracked: Tracked,
+  plans: List(Plan),
   by: UnitAddress,
   unit: target_group.Unit,
   key: Option(Key),
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  let assert OpenWorld(plans:, ..) = tracked.rules
-    as "only an open-world event is counted kill by kill"
   case run_with(tracked, by) {
     Ok(live) -> {
       let live = case key {
@@ -887,13 +899,16 @@ fn kill(
       advance(state, tracked, live, now_ms, fn(progress) {
         case plan_of(plans, progress) {
           Ok(Plan(counted: [], objective:, ..)) ->
-            case objective.objective_type, progress.status {
-              KillTargetGroup(targets:), Active ->
-                case target_group.holds(targets, unit) {
+            case objective.objective_type {
+              KillTargetGroup(targets:) ->
+                case
+                  progress.status == Active && target_group.holds(targets, unit)
+                {
                   True -> at_count(progress, progress.count + 1)
                   False -> progress
                 }
-              _, _ -> progress
+              KillOwnUnits | Exterminate | TimedWin | OtherObjective(..) ->
+                progress
             }
           _ -> progress
         }
@@ -939,28 +954,27 @@ fn mark_slain(live: Live, number: Int, held: UnitState) -> Live {
 fn lost(
   state: State,
   tracked: Tracked,
+  record: Record,
   key: Key,
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  let assert OpenWorld(record:, ..) = tracked.rules
-    as "only an open-world event has units"
   case run_of(tracked, key) {
     Ok(live) ->
       case dict.get(live.units, key.unit) {
         Ok(held) if !held.borrowed && !held.slain ->
-          case held.lost {
-            True ->
-              drop(state, tracked, live, "a creature was lost twice", now_ms)
-            False -> {
-              let assert Ok(unit) =
-                list.find(record.units, fn(unit) { unit.number == key.unit })
-                as "a unit asked for is one of the record's"
+          case
+            held.lost,
+            list.find(record.units, fn(unit) { unit.number == key.unit })
+          {
+            False, Ok(unit) -> {
               let units =
                 dict.insert(live.units, key.unit, UnitState(..held, lost: True))
               #(Tracked(..tracked, run: Running(Live(..live, units:))), [
                 SpawnUnit(key, unit, tracked.event.world_zone_id),
               ])
             }
+            _, _ ->
+              drop(state, tracked, live, "a creature was lost twice", now_ms)
           }
         _ -> #(tracked, [])
       }
@@ -1043,9 +1057,9 @@ fn gather(
     fn(taken, stands) {
       let #(tracked, done) = taken
       case tracked.rules {
-        OpenWorld(..) -> {
+        OpenWorld(record:, ..) -> {
           let #(tracked, more) =
-            move(state, tracked, stands.0, stands.1, now_ms)
+            move(state, tracked, record, stands.0, stands.1, now_ms)
           #(tracked, list.append(done, more))
         }
         DungeonRun(..) -> taken
@@ -1086,7 +1100,7 @@ fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
     Running(live)
       if live.number == key.run && tracked.event.id == key.event_id
     -> Ok(live)
-    _ -> Error(Nil)
+    Running(..) | Idle | Resting(..) | Done -> Error(Nil)
   }
 }
 
@@ -1238,7 +1252,12 @@ fn opened(
           False -> Progress(..progress, status: Active, opened_ms: at_ms)
         }
       }
-      _, _ -> progress
+      Inactive, Error(Nil)
+      | Active, _
+      | Succeeded, _
+      | Failed, _
+      | public_event_objective_status.Other(..), _
+      -> progress
     }
   })
 }
@@ -1265,7 +1284,13 @@ fn recounted(
           })
         at_count(progress, slain)
       }
-      _, _ -> progress
+      Active, Ok(Plan(counted: [], ..))
+      | Active, Error(Nil)
+      | Inactive, _
+      | Succeeded, _
+      | Failed, _
+      | public_event_objective_status.Other(..), _
+      -> progress
     }
   })
 }
@@ -1284,7 +1309,10 @@ fn ask(
         list.filter_map(goals, fn(progress) {
           case progress.status {
             Active -> Ok(progress.objective.id)
-            _ -> Error(Nil)
+            Inactive
+            | Succeeded
+            | Failed
+            | public_event_objective_status.Other(..) -> Error(Nil)
           }
         })
       let wanted =
@@ -1474,13 +1502,18 @@ fn objective_news(
             KillOwnUnits | Exterminate ->
               case
                 int.bitwise_and(progress.objective.type_flags, server_counts),
-                plan.row_count,
-                progress.objective.objective_type
+                plan.row_count
               {
-                0, 0, Exterminate -> #(left, 0)
-                0, 0, _ -> #(progress.count, needed)
-                0, _, _ -> plain
-                _, _, _ -> #(left, needed)
+                0, 0 ->
+                  case progress.objective.objective_type {
+                    Exterminate -> #(left, 0)
+                    KillTargetGroup(..)
+                    | KillOwnUnits
+                    | TimedWin
+                    | OtherObjective(..) -> #(progress.count, needed)
+                  }
+                0, _ -> plain
+                _, _ -> #(left, needed)
               }
             KillTargetGroup(..) | TimedWin | OtherObjective(..) -> plain
           }
@@ -1506,11 +1539,11 @@ pub fn handled_types() -> List(Int) {
 /// The kinds of objective the rule does not run, each with the name the client registers for
 /// it and why it is not run.
 pub fn unrun_types() -> List(#(Int, String, String)) {
-  let use_it = "no player's use or talk counts yet"
-  let place = "no place or zone a player stands in counts yet"
+  let use_it = "a player's use or talk counts for no event"
+  let place = "a place or zone a player stands in counts for no event"
   let scripted = "a script of the server's counts it, and none is written"
   [
-    #(2, "CollectItem", "no item gathered counts for an event yet"),
+    #(2, "CollectItem", "an item gathered counts for no event"),
     #(3, "ActivateTargetGroup", use_it),
     #(4, "ActivateTargetGroupChecklist", use_it),
     #(5, "Script", scripted),
@@ -1518,16 +1551,16 @@ pub fn unrun_types() -> List(#(Int, String, String)) {
     #(7, "InteractDepot", use_it),
     #(10, "KillOtherTeam", "a match of two teams is not run"),
     #(11, "ControlPointDefend", place),
-    #(12, "DefendObjectiveUnits", "no creature is defended yet"),
+    #(12, "DefendObjectiveUnits", "no creature is defended"),
     #(16, "KillClusterEventObjectiveUnit", "no record uses it"),
     #(17, "TalkTo", use_it),
     #(18, "TalkToChecklist", use_it),
     #(19, "Turnstile", place),
     #(21, "ResourcePool", scripted),
-    #(22, "VirtualCollect", "no virtual item counts yet"),
+    #(22, "VirtualCollect", "a virtual item counts for no event"),
     #(23, "ContestedArea", place),
     #(24, "State", scripted),
-    #(26, "GatherResource", "no gathering counts for an event yet"),
+    #(26, "GatherResource", "gathering counts for no event"),
     #(27, "CapturePointDefend", place),
     #(28, "no registered name", "its depot rows are not run"),
     #(30, "CapturePoint", place),

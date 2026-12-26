@@ -117,7 +117,7 @@ fn start(tables: table_store.Tables, run: RunRow) -> Start {
       every_ms: Some(every_ms),
       ..,
     ) -> Clock(Circle(x:, z:, radius:), first_after_ms:, every_ms:)
-    _ -> panic as "a public_event_run row breaks its table's checks"
+    RunRow(..) -> panic as "a public_event_run row breaks its table's checks"
   }
 }
 
