@@ -24,6 +24,10 @@
 ////                                   bank or realm bank flag, within reach and not Hostile: the
 ////                                   bank's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 75}               ─▶ a shown, alive creature or static object whose row holds the
+////                                   commodity exchange flag, within reach and not Hostile: the
+////                                   broker's window is held on the unit and nothing is written
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 68}               ─▶ nothing: the client opens its mail window itself
 //// 0x7EA {0, 0x65}                ─▶ nothing: the client's own end of an interaction
 //// 0x356 {}                       ─▶ nothing: the client shows a dialog with more than one response
@@ -96,6 +100,11 @@
 ////   0x10000000 (`Creature2.activationFlags.bank`). The window opens a bank only while its
 ////   unit passes the same check at the move (`bank_held`), with the reach of 9.0. A banker
 ////   is spawned as a creature or as a static object.
+//// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
+////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
+////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.commodity`). A post is taken
+////   only while the window is held and its unit passes the same check (`broker_held`); a
+////   cancel, the prices and the player's own orders need no window.
 //// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
 ////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
 ////   another kind, of a creature with no node or of a node the client keeps out of its taxi graph
@@ -284,6 +293,7 @@ type Declined {
   NotAStation(unit_id: Int, creature_id: Creature2Id)
   NotABanker(unit_id: Int, creature_id: Creature2Id, kind: bank.Kind)
   NotARegistrar(unit_id: Int, creature_id: Creature2Id)
+  NotABroker(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -360,6 +370,12 @@ pub const registrar_kind = 70
 
 /// The Creature2 activationFlags bit of a guild registrar.
 const registrar_flag = 0x100
+
+/// The kind of a request to open the commodity exchange's window (`0x1403a71f0`).
+pub const commodity_kind = 75
+
+/// The Creature2 activationFlags bit of a commodity broker (`Creature2.activationFlags.market`).
+const commodity_flag = 0x20000
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
 const bank_flag = 0x1
@@ -544,6 +560,18 @@ pub fn take(
               )
             Error(declined) -> declined_with(declined:, logged:)
           }
+        kind, _ if kind == commodity_kind ->
+          case
+            broker_checked(unit_id: request.unit_id, player:, facts:, tables:)
+          {
+            Ok(Nil) ->
+              Taken(
+                effects: [],
+                window: Opens(opened: Broker(unit_id: request.unit_id)),
+                logged:,
+              )
+            Error(declined) -> declined_with(declined:, logged:)
+          }
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
@@ -615,6 +643,25 @@ fn registrar_checked(
   )
 }
 
+/// Whether the unit is a commodity broker the player may use now: shown, alive, not Hostile to
+/// the player, with the exchange's activation flag and within reach.
+fn broker_checked(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, Declined) {
+  flagged_checked(
+    click: BrokerClick,
+    flag: commodity_flag,
+    refusal: NotABroker(unit_id:, creature_id: _),
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+  )
+}
+
 /// The click's check with reach, then that the unit's Creature2 row has the activationFlags
 /// bit `flag`; `refusal` names a row without it.
 fn flagged_checked(
@@ -667,8 +714,17 @@ pub fn broker_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  let _ = #(window, player, facts, tables)
-  False
+  case window {
+    Some(Broker(unit_id:)) ->
+      result.is_ok(broker_checked(unit_id:, player:, facts:, tables:))
+    None
+    | Some(Vendor(..))
+    | Some(Trainer(..))
+    | Some(Station(..))
+    | Some(Banker(..))
+    | Some(RealmBanker(..))
+    | Some(Registrar(..)) -> False
+  }
 }
 
 /// What a click on a flight path creature does: the node is saved when the client marked it as
@@ -836,6 +892,7 @@ pub type Click {
   /// A banker or realm banker, a creature or a static object.
   BankClick
   RegistrarClick
+  BrokerClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -854,7 +911,7 @@ pub type ClickRefused(own) {
 /// the order of the rest and in whether a static object may be clicked:
 /// - the vendor's order is the client's CheckInteractionTarget (`opcode.0x7ea`): a creature
 ///   only, then the row (`own`), alive, the reach, not Hostile;
-/// - the quest, trainer, station, chair, bank and guild registrar kinds, which the client
+/// - the quest, trainer, station, chair, bank, guild registrar and broker kinds, which the client
 ///   sends only for a unit that passes each check (`0x1403e85d0.interaction_check`), are
 ///   checked alive, not Hostile, the row, the reach, for a creature or a static object.
 /// `reach` says whether the distance is checked: a trade with a range of its own skips it.
@@ -879,6 +936,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), ChairClick
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
+    | unit_facts.Object(talkable:), BrokerClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
@@ -925,7 +983,8 @@ pub fn click_check(
     | TaxiClick
     | ChairClick
     | BankClick
-    | RegistrarClick -> {
+    | RegistrarClick
+    | BrokerClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -1325,6 +1384,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotATrainer(..) -> "not a trainer"
     NotABanker(..) -> "not a banker"
     NotARegistrar(..) -> "not a guild registrar"
+    NotABroker(..) -> "not a commodity broker"
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1433,6 +1493,14 @@ fn describe(declined declined: Declined) -> String {
       <> ", whose Creature2 row "
       <> int.to_string(creature_id.value)
       <> " has no activationFlags bit 0x100"
+    NotABroker(unit_id:, creature_id:) ->
+      "0x07EA kind "
+      <> int.to_string(commodity_kind)
+      <> " names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " has no activationFlags bit 0x20000"
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")

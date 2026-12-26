@@ -2559,6 +2559,7 @@ fn market_answered(
   case
     commodity.answered(
       asking:,
+      character_id: state.character_id,
       state: state.market,
       held:,
       tables: rules.tables,

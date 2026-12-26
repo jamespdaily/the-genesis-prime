@@ -155,7 +155,8 @@ import genesis_prime/platform/store/store.{
   UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import genesis_prime/platform/store/unit_of_work.{
-  type Failure, type Pool, Pool, Refused, Unexpected, Unreachable,
+  type Failure, type Pool, type RolledBack, Failed, Pool, Refused, Unchanged,
+  Unexpected, Unreachable,
 }
 import gleam/bool
 import gleam/dict
@@ -978,7 +979,7 @@ fn locked_pair(
     Result(pog.Returned(before), pog.QueryError),
   then then: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
-  attempt_transaction(fn() {
+  unit_of_work.attempt_transaction(fn() {
     unit_of_work.in_unit(pool, fn(connection) {
       use _ <- result.try(
         sql.lock_character_for_save(connection, character_id, account_id)
@@ -1585,7 +1586,7 @@ fn mail(
       let recipient_id = store.character_id_number(recipient_id)
       use _ <- result.try(lock_inbox(owner:, character_id: recipient_id))
       use made <- result.try(
-        changed(sql.send_mail(
+        unit_of_work.changed(sql.send_mail(
           connection,
           character_id,
           account_id,
@@ -1672,7 +1673,7 @@ fn mail(
     store.PayMail(mail_id:, cod_credits:, credits_held:, ..) -> {
       use _ <- result.try(named_others_locked(owner:, mail_id:))
       use paid <- result.try(
-        changed(sql.pay_mail(
+        unit_of_work.changed(sql.pay_mail(
           connection,
           character_id,
           account_id,
@@ -1691,7 +1692,7 @@ fn mail(
             to: credits_held - cod_credits,
           ))
           use made <- result.map(
-            changed(sql.send_payment_mail(
+            unit_of_work.changed(sql.send_payment_mail(
               connection,
               seller_id,
               character_id,
@@ -1705,7 +1706,7 @@ fn mail(
     store.ReturnMail(mail_id:, ..) -> {
       use _ <- result.try(named_others_locked(owner:, mail_id:))
       use back <- result.map(
-        changed(sql.return_mail(
+        unit_of_work.changed(sql.return_mail(
           connection,
           character_id,
           account_id,
@@ -1718,7 +1719,7 @@ fn mail(
     store.MarkMailRead(mail_ids:, ..) -> {
       use _ <- result.try(lock_mail(owner:, mail_ids:))
       use marked <- result.try(
-        changed(sql.mark_mail_read(
+        unit_of_work.changed(sql.mark_mail_read(
           connection,
           character_id,
           account_id,
@@ -1734,7 +1735,7 @@ fn mail(
     store.DeleteMail(mail_ids:, ..) -> {
       use _ <- result.try(lock_mail(owner:, mail_ids:))
       use removed <- result.try(
-        changed(sql.delete_mail(
+        unit_of_work.changed(sql.delete_mail(
           connection,
           character_id,
           account_id,
@@ -1795,7 +1796,7 @@ fn taken_item(
   owner owner: MailOwner,
   slot slot: store.MailSlot,
 ) -> Result(Nil, RolledBack) {
-  changed(sql.take_mail_item(
+  unit_of_work.changed(sql.take_mail_item(
     owner.connection,
     owner.character_id,
     owner.account_id,
@@ -1814,7 +1815,7 @@ fn purse_set(
   from from: Int,
   to to: Int,
 ) -> Result(Int, RolledBack) {
-  changed(sql.set_currency(
+  unit_of_work.changed(sql.set_currency(
     owner.connection,
     owner.character_id,
     owner.account_id,
@@ -1831,7 +1832,7 @@ fn emptied_gift(
   owner owner: MailOwner,
   gift gift: store.MailGift,
 ) -> Result(Nil, RolledBack) {
-  changed(sql.empty_mail_gift(
+  unit_of_work.changed(sql.empty_mail_gift(
     owner.connection,
     owner.character_id,
     gift.mail_id,
@@ -1840,8 +1841,8 @@ fn emptied_gift(
   |> result.replace(Nil)
 }
 
-/// One mail request as one transaction on the character's row lock: `work` runs after the lock
-/// and its error rolls all of it back. `Unchanged` answers `MailNotHeld`, a refusing check or key
+/// One mail request as one transaction on the character's row lock
+/// (`unit_of_work.on_character_lock`). `Unchanged` answers `MailNotHeld`, a refusing check or key
 /// `MailRefused`, and `Error(Nil)` is the database away.
 fn mail_transaction(
   pool pool: Pool,
@@ -1849,34 +1850,15 @@ fn mail_transaction(
   character_id character_id: Int,
   work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
 ) -> Result(store.MailAnswer, Nil) {
-  let transaction = fn() {
-    unit_of_work.in_unit(pool, fn(connection) {
-      use _ <- result.try(
-        sql.lock_character_for_save(connection, character_id, account_id)
-        |> result.map_error(Failed),
-      )
-      result.map(work(connection), unit_of_work.one)
-    })
-  }
-  case attempt_transaction(transaction) {
+  case
+    unit_of_work.on_character_lock(pool:, account_id:, character_id:, work:)
+  {
     Ok([answer]) -> Ok(answer)
     Ok([]) -> Ok(store.MailNotHeld)
     Ok(_) -> panic as "a mail request gives one answer"
     Error(Unreachable) -> Error(Nil)
     Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
     Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
-  }
-}
-
-/// The one row a statement of a transaction returns; no row is a statement that changed nothing.
-fn changed(
-  returned: Result(pog.Returned(row), pog.QueryError),
-) -> Result(row, RolledBack) {
-  case returned {
-    Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
-    Ok(pog.Returned(rows: [row], ..)) -> Ok(row)
-    Ok(_) -> panic as "the statement returns one row at most"
-    Error(error) -> Error(Failed(error))
   }
 }
 
@@ -1900,7 +1882,12 @@ fn settled_mail(
 ) -> Result(store.MailAnswer, RolledBack) {
   let MailOwner(connection:, account_id:, character_id:, epoch:) = owner
   use home <- result.try(
-    changed(sql.bring_mail_home(connection, character_id, account_id, epoch)),
+    unit_of_work.changed(sql.bring_mail_home(
+      connection,
+      character_id,
+      account_id,
+      epoch,
+    )),
   )
   use <- bool.guard(home.held == 0, Error(Unchanged))
   use destroyed <- result.try(ended_mail(owner:))
@@ -1917,7 +1904,7 @@ fn settled_mail(
       |> result.map_error(Failed)
   })
   use changes <- result.map(
-    changed(sql.mail_changes(connection, character_id, held)),
+    unit_of_work.changed(sql.mail_changes(connection, character_id, held)),
   )
   // The rows come by the mail's id, so each mail's items are one run, in their order.
   let attached =
@@ -1938,7 +1925,7 @@ fn settled_mail(
         gift_credits:,
         cod_credits:,
         returnable:,
-        payment:,
+        kind:,
         expires_in_ms:,
       ) = row
       store.StoredMail(
@@ -1953,10 +1940,7 @@ fn settled_mail(
         gift_credits:,
         cod_credits:,
         returnable:,
-        kind: case payment {
-          True -> store.Payment
-          False -> store.Written
-        },
+        kind: market_requests.mail_kind(number: kind),
         expires_in_ms: moment(expires_in_ms),
         items: result.unwrap(dict.get(attached, mail_id), []),
       )
@@ -1989,7 +1973,7 @@ fn ended_mail(owner owner: MailOwner) -> Result(List(Int), RolledBack) {
         |> result.map_error(Failed),
       )
       use ended <- result.map(
-        changed(sql.end_run_out_mail(
+        unit_of_work.changed(sql.end_run_out_mail(
           owner.connection,
           owner.character_id,
           mail_ids,
@@ -3239,7 +3223,7 @@ fn turn_in_quest(
       )
     })
   }
-  attempt_transaction(transaction)
+  unit_of_work.attempt_transaction(transaction)
   |> items_answer(saved: fn(rows) {
     let assert [TurnedInRows(rewards: [first, ..] as rewards, account_totals:)] =
       rows
@@ -3300,7 +3284,7 @@ fn reset_amps(
       Ok(set)
     })
   }
-  attempt_transaction(transaction)
+  unit_of_work.attempt_transaction(transaction)
   |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
 }
 
@@ -3372,7 +3356,7 @@ fn swap_trade(
       }
     })
   }
-  attempt_transaction(transaction)
+  unit_of_work.attempt_transaction(transaction)
   |> items_answer(saved: fn(_) { store.ItemsSaved })
 }
 
@@ -3397,23 +3381,6 @@ fn locked_place_save(
   )
   use <- bool.guard(saved.rows == [], Error(Unchanged))
   Ok(Nil)
-}
-
-/// `attempt` of a transaction that a statement may roll back for changing nothing: it gives no
-/// row, as a statement of its own that matched none does.
-fn attempt_transaction(
-  transaction: fn() ->
-    Result(pog.Returned(row), pog.TransactionError(RolledBack)),
-) -> Result(List(row), Failure) {
-  unit_of_work.attempt(fn() {
-    case transaction() {
-      Ok(returned) -> Ok(returned)
-      Error(pog.TransactionQueryError(error))
-      | Error(pog.TransactionRolledBack(Failed(error))) -> Error(error)
-      Error(pog.TransactionRolledBack(Unchanged)) ->
-        Ok(pog.Returned(count: 0, rows: []))
-    }
-  })
 }
 
 /// The tradeskill entries a turn-in saves, whole, in the turn-in's transaction: none when there
@@ -3484,13 +3451,6 @@ type TurnedInRows {
     rewards: List(sql.TurnInRewardsRow),
     account_totals: List(sql.AddAccountCurrencyRow),
   )
-}
-
-/// Why a transaction of more than one write rolled back: the database failed a statement, or a
-/// statement changed nothing.
-type RolledBack {
-  Failed(pog.QueryError)
-  Unchanged
 }
 
 /// What the claim's statement leaves: the rows of claim_daily_login.sql when it changed the

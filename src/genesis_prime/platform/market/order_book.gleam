@@ -1,13 +1,29 @@
 //// The commodity order book's rules: which waiting orders a new order trades with, at what
 //// price, the letters that carry the goods and the money, and the average prices the window
 //// shows. A pure rule: the store reads the rows under the commodity's lock, calls it and writes
-//// what it gives (genesis_prime/platform/store/market_requests).
+//// what it gives (genesis_prime/platform/store/market_requests). It sits in `platform` because
+//// the store may not import `shared`.
 ////
 //// ```
 //// waiting orders of the other side, a new order ─▶ match ─▶ fills at the waiting prices + rest
 //// fills ─▶ fill_letters ─▶ one letter for each owner and price
 //// one order cancelled or run out ─▶ return_letters
 //// ```
+////
+//// - **The order of a match:** the best price first, and among equal prices the oldest order,
+////   which holds the lowest id. A trade is at the waiting order's price.
+//// - **At once** (Buy Now, Sell Now) an order fills whole or not at all, and its price bounds its
+////   total, count x price, and not each unit: the client's window offers the average of the best
+////   units (`averages`), which some of them are dearer than. A player never pays more, or gets
+////   less, than the window showed (worked out from the window).
+//// - **One letter holds one price**, for the client works out count x price itself
+////   (`0x1406b1300`).
+
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/order
+import gleam/string
 
 /// Which side of the market an order is on.
 pub type Side {
@@ -17,7 +33,13 @@ pub type Side {
 
 /// A waiting order as matching reads it. `expires_in_ms` is what is left of its time.
 pub type Order {
-  Order(order_id: Int, owner: Int, count: Int, price: Int, expires_in_ms: Int)
+  Order(
+    order_id: Int,
+    owner: Int,
+    count: Int,
+    price: Int,
+    expires_in_ms: Int,
+  )
 }
 
 /// A new order: `at_once` is Buy Now or Sell Now, which never waits.
@@ -84,56 +106,290 @@ pub type Limits {
 /// The most stacks one mail holds (`mail_item` positions).
 pub const stacks_to_a_letter = 10
 
-/// What `taker` trades with the waiting orders `book` of the other side.
+/// The units the window's three prices average over (the stock commodity window).
+const depths = #(1, 10, 50)
+
+/// What `taker` trades with the waiting orders `book` of the other side. An order whose time is
+/// over takes no part.
 pub fn match(
   book book: List(Order),
   taker taker: Taker,
 ) -> Result(Match, Refusal) {
-  let _ = book
-  Ok(Match(fills: [], rest: taker.count))
+  let other = case taker.side {
+    Buy -> Sell
+    Sell -> Buy
+  }
+  let offered = best_first(orders: book, side: other)
+  let offered = case taker.at_once {
+    True -> offered
+    False ->
+      list.filter(offered, fn(waiting) {
+        case taker.side {
+          Buy -> waiting.price <= taker.price
+          Sell -> waiting.price >= taker.price
+        }
+      })
+  }
+  let matched = fill(offered:, wanted: taker.count, fills: [])
+  use <- bool.guard(!taker.at_once, Ok(matched))
+  let total = total(fills: matched.fills)
+  let bound = taker.count * taker.price
+  let beyond = case taker.side {
+    Buy -> total > bound
+    Sell -> total < bound
+  }
+  case matched.fills, matched.rest > 0 || beyond {
+    [], _ -> Error(NothingOnOffer)
+    _, True -> Error(PartOnly)
+    _, False -> Ok(matched)
+  }
+}
+
+/// The orders of `side` with time left, the one a taker trades with first ahead.
+fn best_first(orders orders: List(Order), side side: Side) -> List(Order) {
+  orders
+  |> list.filter(fn(waiting) { waiting.expires_in_ms > 0 })
+  |> list.sort(fn(one, two) {
+    case side {
+      Sell -> int.compare(one.price, two.price)
+      Buy -> int.compare(two.price, one.price)
+    }
+    |> order.break_tie(int.compare(one.order_id, two.order_id))
+  })
+}
+
+fn fill(
+  offered offered: List(Order),
+  wanted wanted: Int,
+  fills fills: List(Fill),
+) -> Match {
+  case offered {
+    [order, ..rest] if wanted > 0 -> {
+      let count = int.min(wanted, order.count)
+      fill(offered: rest, wanted: wanted - count, fills: [
+        Fill(order:, count:),
+        ..fills
+      ])
+    }
+    _ -> Match(fills: list.reverse(fills), rest: wanted)
+  }
+}
+
+/// Each fill's count x price, together.
+fn total(fills fills: List(Fill)) -> Int {
+  list.fold(fills, 0, fn(sum, fill) { sum + fill.count * fill.order.price })
+}
+
+/// What `taker` pays into the market besides the tax: a buyer's fills at their prices, and its
+/// own price for each item that waits. A seller pays nothing.
+pub fn buy_cost(taker taker: Taker, match match: Match) -> Int {
+  case taker.side {
+    Sell -> 0
+    Buy ->
+      total(fills: match.fills)
+      + case taker.at_once {
+        True -> 0
+        False -> match.rest * taker.price
+      }
+  }
 }
 
 /// The letters of the fills of `taker`, whose waiting rest has the order id `taker_order_id`
-/// (0 when nothing waits).
+/// (0 when nothing waits): the taker's own first, one for each price, then the other owners',
+/// one for each owner and price. A letter of two orders of one owner names the first.
 pub fn fill_letters(
   taker taker: Taker,
   taker_order_id taker_order_id: Int,
   fills fills: List(Fill),
   limits limits: Limits,
 ) -> List(Letter) {
-  let _ = #(taker, taker_order_id, fills, limits)
-  []
+  let own =
+    fills
+    |> grouped(by: fn(fill) { fill.order.price })
+    |> list.flat_map(fn(group) {
+      let #(first, count) = group
+      let price = first.order.price
+      let letter =
+        Letter(
+          recipient: taker.owner,
+          kind: Bought,
+          order_id: taker_order_id,
+          item2_id: taker.item2_id,
+          count:,
+          price:,
+          fifth: taker.price,
+          credits: 0,
+          stacks: [],
+        )
+      case taker.side {
+        Buy -> goods(letter:, stack_size: limits.stack_size)
+        Sell -> money(letter: Letter(..letter, kind: Sold), limits:)
+      }
+    })
+  let others =
+    fills
+    |> grouped(by: fn(fill) { #(fill.order.owner, fill.order.price) })
+    |> list.flat_map(fn(group) {
+      let #(first, count) = group
+      let price = first.order.price
+      let letter =
+        Letter(
+          recipient: first.order.owner,
+          kind: Sold,
+          order_id: first.order.order_id,
+          item2_id: taker.item2_id,
+          count:,
+          price:,
+          fifth: price,
+          credits: 0,
+          stacks: [],
+        )
+      case taker.side {
+        Buy -> money(letter:, limits:)
+        Sell ->
+          goods(
+            letter: Letter(..letter, kind: Bought),
+            stack_size: limits.stack_size,
+          )
+      }
+    })
+  list.append(own, others)
 }
 
-/// The letters that give back what is left of the order `order` of `side` for `kind`.
+/// The fills that share `by`, as the first of them and the count of all, in the order the first
+/// of each came.
+fn grouped(fills: List(Fill), by key: fn(Fill) -> key) -> List(#(Fill, Int)) {
+  case fills {
+    [] -> []
+    [first, ..] -> {
+      let #(same, others) =
+        list.partition(fills, fn(fill) { key(fill) == key(first) })
+      let count = list.fold(same, 0, fn(sum, fill) { sum + fill.count })
+      [#(first, count), ..grouped(others, by: key)]
+    }
+  }
+}
+
+/// The letters that carry `letter.count` items: stacks of the item's size, ten to a letter.
+fn goods(letter letter: Letter, stack_size stack_size: Int) -> List(Letter) {
+  pieces(letter.count, stack_size)
+  |> list.sized_chunk(stacks_to_a_letter)
+  |> list.map(fn(stacks) { Letter(..letter, count: int.sum(stacks), stacks:) })
+}
+
+/// `count` as pieces of at most `size`, the whole ones first.
+fn pieces(count: Int, size: Int) -> List(Int) {
+  case count > size {
+    True -> [size, ..pieces(count - size, size)]
+    False -> [count]
+  }
+}
+
+/// The letters that carry the money of `letter.count` items sold at `letter.price`, less the fee:
+/// split into whole units so that no letter's credits pass the purse's cap, since mail refuses a
+/// letter the purse cannot hold. Each letter's fee is the whole part of its own count x price,
+/// and the letter carries it as its fifth number (`0x1406b1300`, the "rake").
+fn money(letter letter: Letter, limits limits: Limits) -> List(Letter) {
+  let net = fn(count) {
+    count * letter.price - fee(count:, price: letter.price, limits:)
+  }
+  let most = most_under(net:, count: letter.count, limits:, price: letter.price)
+  pieces(letter.count, most)
+  |> list.map(fn(count) {
+    Letter(
+      ..letter,
+      count:,
+      fifth: fee(count:, price: letter.price, limits:),
+      credits: net(count),
+    )
+  })
+}
+
+fn fee(count count: Int, price price: Int, limits limits: Limits) -> Int {
+  count * price * limits.fee_percent / 100
+}
+
+/// The most units, at least 1 and at most `count`, whose money after the fee is within the cap.
+/// The estimate without the fee's rounding is at or under it, and the steps up from it are few.
+fn most_under(
+  net net: fn(Int) -> Int,
+  count count: Int,
+  limits limits: Limits,
+  price price: Int,
+) -> Int {
+  let estimate =
+    limits.credits_cap * 100 / { price * { 100 - limits.fee_percent } }
+  climb(net:, from: int.clamp(estimate, min: 1, max: count), count:, limits:)
+}
+
+fn climb(
+  net net: fn(Int) -> Int,
+  from from: Int,
+  count count: Int,
+  limits limits: Limits,
+) -> Int {
+  case from < count && net(from + 1) <= limits.credits_cap {
+    True -> climb(net:, from: from + 1, count:, limits:)
+    False -> from
+  }
+}
+
+/// The letters that give back what is left of the order `order` for `kind`: a sell's items in
+/// stacks of `stack_size`, a buy's count x price in credits, which the purse held when the order
+/// took them.
 pub fn return_letters(
   kind kind: LetterKind,
   order order: Order,
   item2_id item2_id: Int,
   stack_size stack_size: Int,
 ) -> List(Letter) {
-  let _ = #(kind, order, item2_id, stack_size)
-  []
+  let letter =
+    Letter(
+      recipient: order.owner,
+      kind:,
+      order_id: order.order_id,
+      item2_id:,
+      count: order.count,
+      price: order.price,
+      fifth: order.price,
+      credits: 0,
+      stacks: [],
+    )
+  case kind {
+    Bought | SellCancelled | SellExpired -> goods(letter:, stack_size:)
+    Sold | BuyCancelled | BuyExpired -> [
+      Letter(..letter, credits: order.count * order.price),
+    ]
+  }
 }
 
-/// The average prices of the best 1, 10 and 50 units of the orders of `side`, 0 with none.
-pub fn averages(
-  orders orders: List(Order),
-  side side: Side,
-) -> #(Int, Int, Int) {
-  let _ = #(orders, side)
-  #(0, 0, 0)
-}
-
-/// What `taker` pays into the market besides the tax: its fills at their prices, and the price
-/// of each item that waits.
-pub fn buy_cost(taker taker: Taker, match match: Match) -> Int {
-  let _ = #(taker, match)
-  0
+/// The average prices of the best 1, 10 and 50 units of the orders of `side` with time left, 0
+/// with none: of the sell orders rounded up and of the buy orders rounded down, so the window's
+/// offer for up to 50 units fills while the book is unchanged.
+pub fn averages(orders orders: List(Order), side side: Side) -> #(Int, Int, Int) {
+  let best = best_first(orders:, side:)
+  let average = fn(depth) {
+    let matched = fill(offered: best, wanted: depth, fills: [])
+    let units = depth - matched.rest
+    let sum = total(fills: matched.fills)
+    case units, side {
+      0, _ -> 0
+      _, Sell -> { sum + units - 1 } / units
+      _, Buy -> sum / units
+    }
+  }
+  #(average(depths.0), average(depths.1), average(depths.2))
 }
 
 /// The body of a letter: `order id:item id:count:price:fifth` (`0x1406b1300`).
 pub fn body(letter letter: Letter) -> String {
-  let _ = letter
-  ""
+  [
+    letter.order_id,
+    letter.item2_id,
+    letter.count,
+    letter.price,
+    letter.fifth,
+  ]
+  |> list.map(int.to_string)
+  |> string.join(":")
 }

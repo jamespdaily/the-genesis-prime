@@ -221,11 +221,12 @@ fn orders(cast: Cast) -> List(#(Int, Int, Bool, Int, Int)) {
   returned.rows
 }
 
-/// The count of each stack the character holds, by guid.
+/// The count of each stack in the character's bags, by guid: the cast wears a starting gear,
+/// which is no stack of the bags.
 fn holds(cast: Cast, who: Who) -> List(Int) {
   let assert Ok(returned) =
     pog.query(
-      "select stack_count from character_item where character_id = $1 order by item_guid",
+      "select stack_count from character_item where character_id = $1 and location = 1 order by item_guid",
     )
     |> pog.parameter(pog.int(who.number))
     |> pog.returning(decode.at([0], decode.int))

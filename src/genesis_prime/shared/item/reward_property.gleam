@@ -232,9 +232,12 @@ pub fn commodity_order_limit(
   system system: Int,
   tier tier: Int,
 ) -> Int {
-  let _ = #(tables, system, tier)
-  0
+  value_of(tables:, system:, tier:, property_id: commodity_orders_property)
 }
+
+/// The reward property CommodityOrders (the client's window counts the orders of each side
+/// against it).
+const commodity_orders_property = 15
 
 /// The sum of the property's values among these, 0 when it has none.
 fn sum_of(values values: List(Value), property_id property_id: Int) -> Int {

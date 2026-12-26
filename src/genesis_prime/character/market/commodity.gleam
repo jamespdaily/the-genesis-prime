@@ -2,19 +2,88 @@
 //// (0x03E6) and own-order request (0x03EC) are checked, then the store is asked, and its
 //// answers become the client's frames. A pure rule: the character's rule asks the store and
 //// carries the effects out.
+////
+//// ```
+//// 0x06DA ─▶ asked: the client's checks, the broker's window, the goods ─▶ PostOrder ─▶ 0x06DB,
+////           the goods and credits that left, 0x024A/0x024B for own fills, each owner's tell
+//// 0x0093 ─▶ CancelOrder ─▶ 0x024B, or the own orders (0x064C) when it names none
+//// 0x03E6 ─▶ ReadPrices ─▶ 0x024C
+//// 0x03EC, the expiry timer ─▶ SettleOrders ─▶ 0x064C, or 0x024B for each order that ran out
+//// another player's post ─▶ told: 0x024A or 0x024B
+//// ```
+////
+//// - **The broker's window is needed to post only**: the client sends a cancel, the prices and
+////   the own orders from windows that need no broker.
+//// - **Only plain stacks are sold** (a server choice): not soulbound, full charges, no random
+////   stats and no time limit, so an order keeps no item words. The bags give first, in slot
+////   order, then the supply satchel.
 
+import genesis_prime/character/character_frame
 import genesis_prime/character/chat/chat
-import genesis_prime/data/message/commodity_order.{type CommodityOrder}
+import genesis_prime/character/item/currency
+import genesis_prime/character/item/giving
+import genesis_prime/character/item/inventory
+import genesis_prime/character/item/supply_satchel
+import genesis_prime/character/mail/mail
+import genesis_prime/data/gap
+import genesis_prime/data/message/auction_event_type.{type AuctionEventType}
+import genesis_prime/data/message/auction_post_result.{type AuctionPostResult}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/commodity_info
+import genesis_prime/data/message/commodity_order.{
+  type CommodityOrder, CommodityOrder,
+}
+import genesis_prime/data/message/commodity_order_filled
+import genesis_prime/data/message/commodity_order_removed
+import genesis_prime/data/message/commodity_order_result
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/market_asked.{type MarketAsked}
+import genesis_prime/data/message/own_commodity_orders
+import genesis_prime/data/table/game_formula.{type GameFormula}
+import genesis_prime/data/table/id.{GameFormulaId, Item2Id}
+import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{type LogLevel}
+import genesis_prime/platform/market/order_book
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/reward_property
-import gleam/option.{type Option, None}
+import gleam/bool
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
+
+/// The GameFormula row whose datafloat01 is the days an order lasts (`0x140761170`).
+const lifetime_formula = 1074
+
+/// The GameFormula row whose dataint01 is the seller's fee in percent (`0x140761170`).
+const fee_formula = 1075
+
+/// The GameFormula row whose dataint02 is the most units of one order (`0x140761170`).
+const units_formula = 1081
+
+/// The GameFormula row of the buy order's tax: datafloat0 of the order's total, at least
+/// dataint0 (`0x1403e0290`).
+const tax_formula = 1130
+
+/// The most one unit is priced at: 2^53 / 200, so that the total of the largest order stays
+/// exact in the client, which reads money as a double. A server choice.
+const price_limit = 45_035_996_273_704
+
+/// How long a settlement that got no answer waits for the next try. A guess of the server's.
+const retry_ms = 60_000
+
+/// The FILETIME of unix time 0 in milliseconds, and the FILETIME units of a millisecond.
+const unix_epoch_filetime_ms = 11_644_473_600_000
+
+const filetime_per_ms = 10_000
 
 /// What the character holds of the exchange: the monotonic moment its timer is set for, when an
 /// order of its own runs out.
@@ -121,8 +190,41 @@ pub fn asked(
   player player: Player,
   tables tables: table_store.Tables,
 ) -> Planned {
-  let _ = #(asked, player, tables)
-  Settled(effects: [])
+  case asked {
+    market_asked.CommodityOrderPost(message:) ->
+      post(sent: message.order, player:, tables:)
+    market_asked.CommodityOrderCancel(message:) ->
+      Ask(
+        request: store.CancelOrder(
+          account_id: player.account_id,
+          character_id: player.character_id,
+          session_epoch: player.session_epoch,
+          order_id: message.order_id,
+          item2_id: Item2Id(message.item_id),
+          side: side(is_buy: message.is_buy),
+        ),
+        asking: Cancelling,
+      )
+    market_asked.CommodityInfoRequest(message:) ->
+      case item_property.is_commodity(tables:, item2_id: message.item_id) {
+        True ->
+          Ask(
+            request: store.ReadPrices(item2_id: Item2Id(message.item_id)),
+            asking: ReadingPrices(item_id: message.item_id),
+          )
+        False ->
+          Settled(effects: [
+            Log(
+              level: LogWarning,
+              text: "0x03E6 asks the prices of Item2 "
+                <> int.to_string(message.item_id)
+                <> ", which is no commodity: nothing is answered",
+            ),
+          ])
+      }
+    market_asked.OwnCommodityOrdersRequest(..) ->
+      settle(player:, asking: SettlingAsked)
+  }
 }
 
 /// The ask the expiry timer makes.
@@ -130,22 +232,505 @@ pub fn due(
   player player: Player,
   tables tables: table_store.Tables,
 ) -> Planned {
-  let _ = #(player, tables)
-  Settled(effects: [])
+  let _ = tables
+  settle(player:, asking: SettlingDue)
 }
 
-/// The store's answer to the ask made for `asking`. `Error(Nil)` for an answer that ask has
-/// none of.
+fn settle(player player: Player, asking asking: Asking) -> Planned {
+  Ask(
+    request: store.SettleOrders(
+      account_id: player.account_id,
+      character_id: player.character_id,
+      session_epoch: player.session_epoch,
+    ),
+    asking:,
+  )
+}
+
+fn side(is_buy is_buy: Int) -> order_book.Side {
+  case is_buy {
+    1 -> order_book.Buy
+    _ -> order_book.Sell
+  }
+}
+
+/// A post: what the client would not send, then what it would refuse itself, then what only
+/// the server holds; the book decides the rest under its lock.
+fn post(
+  sent sent: CommodityOrder,
+  player player: Player,
+  tables tables: table_store.Tables,
+) -> Planned {
+  let refuse = fn(result) { Settled(effects: [refused(result:, sent:)]) }
+  let unsendable = fn(why) {
+    Settled(effects: [
+      Log(
+        level: LogWarning,
+        text: "0x06DA " <> why <> ", which the client does not send",
+      ),
+      refused(result: auction_post_result.DbFailure, sent:),
+    ])
+  }
+  use <- bool.guard(
+    when: sent.order_id != 0
+      || sent.count < 1
+      || sent.price_per_unit < 1
+      || sent.price_per_unit != sent.price_per_unit_again
+      || sent.list_time != 0
+      || sent.expiration_time != 0,
+    return: unsendable(
+      "carries an order id, no count, no price, two prices or a time",
+    ),
+  )
+  use <- bool.guard(
+    when: !item_property.is_commodity(tables:, item2_id: sent.item_id),
+    return: refuse(auction_post_result.ItemBadId),
+  )
+  use <- bool.guard(
+    when: !player.broker,
+    return: refuse(auction_post_result.NotReady),
+  )
+  use <- bool.guard(
+    when: sent.count > formula(tables:, id: units_formula).dataint02,
+    return: refuse(auction_post_result.OrderTooBig),
+  )
+  use <- bool.guard(
+    when: sent.price_per_unit > price_limit,
+    return: unsendable("has a price over the server's limit"),
+  )
+  let side = side(is_buy: sent.is_buy)
+  let goods = case side {
+    order_book.Buy -> Ok(#([], []))
+    order_book.Sell -> goods(sent:, player:, tables:)
+  }
+  case goods {
+    Error(Nil) -> refuse(auction_post_result.ItemBadId)
+    Ok(#(taken, satchel)) -> {
+      let at_once = sent.force_immediate == 1
+      let charged = charged(tables:, sent:)
+      Ask(
+        request: store.PostOrder(
+          account_id: player.account_id,
+          character_id: player.character_id,
+          session_epoch: player.session_epoch,
+          taker: order_book.Taker(
+            owner: store.character_id_number(player.character_id),
+            side:,
+            item2_id: sent.item_id,
+            count: sent.count,
+            price: sent.price_per_unit,
+            at_once:,
+          ),
+          credits_held: player.credits,
+          tax: charged,
+          order_limit: player.order_limit,
+          taken:,
+          satchel:,
+          limits: limits(tables:, item2_id: sent.item_id),
+          lifetime_seconds: float.round(
+            formula(tables:, id: lifetime_formula).datafloat01 *. 86_400.0,
+          ),
+        ),
+        asking: Posting(sent:, taken:, satchel:),
+      )
+    }
+  }
+}
+
+/// What the letters of an item's trades are limited by.
+fn limits(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> order_book.Limits {
+  let assert Ok(stack) = item_property.stack_limit(tables:, item2_id:)
+    as "a commodity has an Item2 row"
+  order_book.Limits(
+    stack_size: option.unwrap(stack, 1),
+    fee_percent: formula(tables:, id: fee_formula).dataint01,
+    credits_cap: currency.credits_cap(tables:),
+  )
+}
+
+/// The stacks and the satchel's row a sell takes, `Error(Nil)` when the plain stacks of the bags
+/// and the satchel together hold fewer than the order's count.
+fn goods(
+  sent sent: CommodityOrder,
+  player player: Player,
+  tables tables: table_store.Tables,
+) -> Result(#(List(store.SoldStack), List(store.MaterialChange)), Nil) {
+  let item2_id = Item2Id(sent.item_id)
+  let may = fn(item_flags) {
+    giving.may_give(
+      tables:,
+      allowed: player.allowed,
+      item2_id:,
+      item_flags:,
+      worn_bag: False,
+      same_account: False,
+    )
+    == Ok(True)
+  }
+  let assert Ok(charges) =
+    item_property.max_charges(tables:, item2_id: sent.item_id)
+    as "a commodity has an Item2 row"
+  let #(taken, wanted) =
+    player.items
+    |> list.filter(fn(item) {
+      item.location == inventory.in_bags
+      && item.item2_id == item2_id
+      && !set.contains(player.offered, item.item_guid)
+      && may(item.words.item_flags)
+      && item.words.random_stats == 0
+      && item.words.charges == charges
+      && item.words.expires_at_unix_ms == None
+    })
+    |> list.sort(fn(one, two) { int.compare(one.bag_index, two.bag_index) })
+    |> list.fold(#([], sent.count), fn(so_far, item) {
+      let #(taken, wanted) = so_far
+      case int.min(wanted, item.stack_count) {
+        0 -> so_far
+        count -> #(
+          [
+            store.SoldStack(
+              item_guid: item.item_guid,
+              location: item.location,
+              held_count: item.stack_count,
+              sold_count: count,
+            ),
+            ..taken
+          ],
+          wanted - count,
+        )
+      }
+    })
+  let taken = list.reverse(taken)
+  case wanted {
+    0 -> Ok(#(taken, []))
+    _ -> {
+      use material_id <- result.try(supply_satchel.material_of(
+        tables:,
+        item2_id:,
+      ))
+      let held = supply_satchel.held_of(held: player.materials, material_id:)
+      use <- bool.guard(when: held < wanted || !may(0), return: Error(Nil))
+      Ok(
+        #(taken, [
+          store.MaterialChange(material_id:, held:, after: held - wanted),
+        ]),
+      )
+    }
+  }
+}
+
+/// The store's answer to the ask `character_id` made for `asking`. `Error(Nil)` for an answer
+/// that ask has none of.
 pub fn answered(
   asking asking: Asking,
+  character_id character_id: store.CharacterId,
   state state: State,
   held held: Held,
   tables tables: table_store.Tables,
   now_ms now_ms: Int,
   answer answer: store.MarketAnswer,
 ) -> Result(Left, Nil) {
-  let _ = #(asking, tables, now_ms, answer)
-  Ok(Left(state:, held:, effects: []))
+  let same = fn(effects) { Ok(Left(state:, held:, effects:)) }
+  let timed = fn(next, effects) {
+    let after = option.map(next, fn(in_ms) { now_ms + in_ms })
+    #(
+      State(expiry_ms: after),
+      list.append(effects, moved(before: state.expiry_ms, after:, now_ms:)),
+    )
+  }
+  let left = fn(held, next, effects) {
+    let #(state, effects) = timed(next, effects)
+    Ok(Left(state:, held:, effects:))
+  }
+  case asking, answer {
+    Posting(sent:, taken:, satchel:),
+      store.Posted(credits:, order:, fills:, next_expiry_in_ms:)
+    ->
+      left(
+        Held(
+          items: inventory.lowered(items: held.items, taken:),
+          materials: supply_satchel.after(
+            held: held.materials,
+            changes: satchel,
+          ),
+          credits:,
+        ),
+        next_expiry_in_ms,
+        list.flatten([
+          list.map(taken, fn(stack) {
+            Send(inventory.lowered_frame(stack:, reason: item_frame.auction))
+          }),
+          list.map(
+            character_frame.supply_satchel_frames(changes: satchel),
+            Send,
+          ),
+          credits_effects(before: held.credits, after: credits),
+          [posted_result(sent:, order:, tables:)],
+          fill_effects(fills:, character_id:),
+        ]),
+      )
+    Posting(sent:, ..), store.PostRefused(refusal:) ->
+      same([refused(result: code(refusal:), sent:)])
+    Posting(sent:, ..), store.MarketNotHeld ->
+      same([
+        Log(level: LogError, text: "the post found another state stored"),
+        refused(result: auction_post_result.DbFailure, sent:),
+      ])
+    Posting(sent:, ..), store.MarketRefused(constraint:) ->
+      same([
+        Log(level: LogError, text: "the post broke " <> constraint),
+        refused(result: auction_post_result.DbFailure, sent:),
+      ])
+    Cancelling, store.Cancelled(order:, next_expiry_in_ms:) ->
+      left(held, next_expiry_in_ms, [
+        Send(removed(
+          order: record(order:),
+          event_type: auction_event_type.Cancelled,
+        )),
+        ListMail,
+      ])
+    Cancelling, store.NoSuchOrder(orders:, next_expiry_in_ms:) ->
+      left(held, next_expiry_in_ms, [Send(own_list(orders:))])
+    ReadingPrices(item_id:), store.PricesRead(buys:, sells:) ->
+      same([Send(prices(item_id:, buys:, sells:))])
+    SettlingAsked, store.OrdersSettled(expired:, orders:, next_expiry_in_ms:) ->
+      left(held, next_expiry_in_ms, [
+        Send(own_list(orders:)),
+        ..listed(expired:)
+      ])
+    SettlingDue, store.OrdersSettled(expired:, next_expiry_in_ms:, ..) ->
+      left(
+        held,
+        next_expiry_in_ms,
+        list.append(
+          list.map(expired, fn(order) {
+            Send(removed(
+              order: record(order:),
+              event_type: auction_event_type.Expired,
+            ))
+          }),
+          listed(expired:),
+        ),
+      )
+    Cancelling, store.MarketNotHeld
+    | SettlingAsked, store.MarketNotHeld
+    | SettlingDue, store.MarketNotHeld
+    ->
+      same([
+        Log(level: LogError, text: "the exchange found another login stored"),
+      ])
+    Cancelling, store.MarketRefused(constraint:)
+    | SettlingAsked, store.MarketRefused(constraint:)
+    | SettlingDue, store.MarketRefused(constraint:)
+    -> same([Log(level: LogError, text: "the exchange broke " <> constraint)])
+    _, _ -> Error(Nil)
+  }
+}
+
+/// The purse's new total, when the post changed it.
+fn credits_effects(before before: Int, after after: Int) -> List(Effect) {
+  use <- bool.guard(when: before == after, return: [])
+  [
+    Send(currency.changed_frame(
+      currency_type_id: currency.credits_type,
+      total: after,
+    )),
+  ]
+}
+
+/// The tax a post is charged: a buy order's that waits, and none for an at-once one.
+fn charged(
+  tables tables: table_store.Tables,
+  sent sent: CommodityOrder,
+) -> Int {
+  case side(is_buy: sent.is_buy), sent.force_immediate {
+    order_book.Buy, 0 ->
+      tax(tables:, count: sent.count, price: sent.price_per_unit)
+    _, _ -> 0
+  }
+}
+
+/// The 0x06DB of a post that stood: the order that waits with its id, or, when all traded, the
+/// order as sent, whose id of 0 the client does not count against its limit. The cost is what
+/// the post itself cost: the tax.
+fn posted_result(
+  sent sent: CommodityOrder,
+  order order: Option(store.MarketOrder),
+  tables tables: table_store.Tables,
+) -> Effect {
+  result_frame(
+    result: auction_post_result.PostOk,
+    order: option.map(order, record) |> option.unwrap(sent),
+    cost: charged(tables:, sent:),
+  )
+}
+
+fn refused(
+  result result: AuctionPostResult,
+  sent sent: CommodityOrder,
+) -> Effect {
+  result_frame(result:, order: sent, cost: 0)
+}
+
+fn result_frame(
+  result result: AuctionPostResult,
+  order order: CommodityOrder,
+  cost cost: Int,
+) -> Effect {
+  Send(Frame(
+    message_id: commodity_order_result.message_id,
+    body: bit_stream.must(
+      commodity_order_result.CommodityOrderResult(result:, order:, cost:),
+      commodity_order_result.encode,
+    ),
+  ))
+}
+
+/// The client's code for what only the locked book decides.
+fn code(refusal refusal: store.PostRefusal) -> AuctionPostResult {
+  case refusal {
+    store.NoOrderToFill -> auction_post_result.CannotFillOrder
+    store.OnlyPartToFill -> auction_post_result.NotEnoughToFillQuantity
+    store.OrderLimitReached -> auction_post_result.TooManyOrders
+    store.NotEnoughCredits -> auction_post_result.NotEnoughCash
+  }
+}
+
+/// What the trades of a post tell: the poster's own orders to its client, each other owner's
+/// orders to the owner's process, then that mail came, and the poster's mail is listed again.
+fn fill_effects(
+  fills fills: List(store.OrderFill),
+  character_id character_id: store.CharacterId,
+) -> List(Effect) {
+  use <- bool.guard(when: list.is_empty(fills), return: [])
+  let #(own, others) =
+    list.partition(fills, fn(fill) { fill.owner == character_id })
+  list.flatten([
+    list.flat_map(own, fn(fill) { told(tell: tell_of(fill:)) }),
+    others
+      |> list.map(fn(fill) { fill.owner })
+      |> list.unique
+      |> list.flat_map(fn(owner) {
+        let theirs = list.filter(others, fn(fill) { fill.owner == owner })
+        let assert [first, ..] = theirs
+          as "the owner came from one of these fills"
+        mail.arrival_effects(
+          name: first.owner_name,
+          tells: list.append(list.map(theirs, fn(fill) { tell_of(fill:) }), [
+            chat_tell.MailWaiting,
+          ]),
+        )
+        |> list.map(Chat)
+      }),
+    [ListMail],
+  ])
+}
+
+/// What a fill tells the owner of the waiting order: it traded whole, or in part.
+fn tell_of(fill fill: store.OrderFill) -> chat_tell.Tell {
+  case fill.order.count_left {
+    0 ->
+      chat_tell.OrderFilledWhole(
+        order: CommodityOrder(..record(order: fill.order), count: fill.filled),
+      )
+    _ ->
+      chat_tell.OrderPartlyFilled(
+        order: record(order: fill.order),
+        filled: fill.filled,
+      )
+  }
+}
+
+/// The order as the client's messages carry it.
+fn record(order order: store.MarketOrder) -> CommodityOrder {
+  let filetime = fn(unix_ms) {
+    { unix_ms + unix_epoch_filetime_ms } * filetime_per_ms
+  }
+  CommodityOrder(
+    order_id: order.order_id,
+    item_id: order.item2_id.value,
+    count: order.count_left,
+    price_per_unit: order.price_per_unit,
+    price_per_unit_again: order.price_per_unit,
+    is_buy: case order.side {
+      order_book.Buy -> 1
+      order_book.Sell -> 0
+    },
+    force_immediate: 0,
+    list_time: filetime(order.listed_at_unix_ms),
+    expiration_time: filetime(order.expires_at_unix_ms),
+  )
+}
+
+/// The 0x024B that takes an order out of the client's list.
+fn removed(
+  order order: CommodityOrder,
+  event_type event_type: AuctionEventType,
+) -> Frame {
+  Frame(
+    message_id: commodity_order_removed.message_id,
+    body: bit_stream.must(
+      commodity_order_removed.CommodityOrderRemoved(order:, event_type:),
+      commodity_order_removed.encode,
+    ),
+  )
+}
+
+/// The 0x064C of the player's own orders.
+fn own_list(orders orders: List(store.MarketOrder)) -> Frame {
+  Frame(
+    message_id: own_commodity_orders.message_id,
+    body: bit_stream.must(
+      own_commodity_orders.OwnCommodityOrders(orders: list.map(orders, record)),
+      own_commodity_orders.encode,
+    ),
+  )
+}
+
+/// The 0x024C of one commodity. Its order list is sent empty: the client's window reads the
+/// counts and the prices only.
+fn prices(
+  item_id item_id: Int,
+  buys buys: store.MarketSide,
+  sells sells: store.MarketSide,
+) -> Frame {
+  Frame(
+    message_id: commodity_info.message_id,
+    body: bit_stream.must(
+      commodity_info.CommodityInfo(
+        item_id:,
+        buy_order_count: buys.orders,
+        buy_price_top_1: buys.prices.0,
+        buy_price_top_10: buys.prices.1,
+        buy_price_top_50: buys.prices.2,
+        sell_order_count: sells.orders,
+        sell_price_top_1: sells.prices.0,
+        sell_price_top_10: sells.prices.1,
+        sell_price_top_50: sells.prices.2,
+        orders: [],
+      ),
+      commodity_info.encode,
+    ),
+  )
+}
+
+/// The letters of the orders that ran out are listed.
+fn listed(expired expired: List(store.MarketOrder)) -> List(Effect) {
+  case expired {
+    [] -> []
+    _ -> [ListMail]
+  }
+}
+
+fn moved(
+  before before: Option(Int),
+  after after: Option(Int),
+  now_ms now_ms: Int,
+) -> List(Effect) {
+  deadline_timer.moved(before:, after:, now_ms:) |> list.map(Timer)
 }
 
 /// A read or a settlement that got no answer: the player plays on, and the timer asks again.
@@ -155,22 +740,95 @@ pub fn unanswered(
   text text: String,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let _ = #(asking, text, now_ms)
-  #(state, [])
+  let log = Log(level: LogWarning, text: "the commodity exchange: " <> text)
+  case asking {
+    SettlingAsked | SettlingDue -> {
+      let retry = now_ms + retry_ms
+      let after = case state.expiry_ms {
+        Some(expiry) -> int.min(expiry, retry)
+        None -> retry
+      }
+      #(State(expiry_ms: Some(after)), [
+        log,
+        ..moved(before: state.expiry_ms, after: Some(after), now_ms:)
+      ])
+    }
+    ReadingPrices(..) | Posting(..) | Cancelling -> #(state, [log])
+  }
 }
 
 /// What another player's post tells the owner of a waiting order it traded with.
 pub fn told(tell tell: chat_tell.Tell) -> List(Effect) {
-  let _ = tell
-  []
+  case tell {
+    chat_tell.OrderPartlyFilled(order:, filled:) -> [
+      Send(Frame(
+        message_id: commodity_order_filled.message_id,
+        body: bit_stream.must(
+          commodity_order_filled.CommodityOrderFilled(
+            order:,
+            filled_count: filled,
+          ),
+          commodity_order_filled.encode,
+        ),
+      )),
+    ]
+    chat_tell.OrderFilledWhole(order:) -> [
+      Send(removed(order:, event_type: auction_event_type.Filled)),
+    ]
+    _ -> []
+  }
 }
 
-/// The tax of a buy order (`0x1403e0290`).
+/// The tax of a buy order (`0x1403e0290`): the order's total as a 32-bit float times the rate,
+/// cut to a whole number, and at least the least tax.
 pub fn tax(
   tables tables: table_store.Tables,
   count count: Int,
   price price: Int,
 ) -> Int {
-  let _ = #(tables, count, price)
-  0
+  let row = formula(tables:, id: tax_formula)
+  float32.product(
+    left: float32.rounded(value: int.to_float(count * price)),
+    right: float32.rounded(value: row.datafloat0),
+  )
+  |> float.truncate
+  |> int.max(row.dataint0, _)
+}
+
+fn formula(tables tables: table_store.Tables, id id: Int) -> GameFormula {
+  let assert Ok(row) = game_formula.get(tables:, id: GameFormulaId(id))
+    as "the exchange's GameFormula rows are required at load (requirements)"
+  row
+}
+
+/// What the tables must hold at load for the exchange.
+pub fn requirements() -> List(table_store.Requirement) {
+  list.map([lifetime_formula, fee_formula, units_formula, tax_formula], fn(id) {
+    formula_requirement.row_present(
+      from_table: "the server's commodity exchange",
+      id:,
+    )
+  })
+}
+
+/// What the exchange does not do that the client offers, or does by the server's own choice.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Commodity exchange",
+      missing: "the order list of the price answer (0x024C): it is sent empty, since the stock window reads the counts and the prices only",
+    ),
+    gap.Entry(
+      area: "Commodity exchange",
+      missing: "a result of the client's own for a sell of more than the player holds: it is answered ItemBadId, the server's choice",
+    ),
+    gap.Entry(
+      area: "Commodity exchange",
+      missing: "the sale of a stack that is soulbound, has used charges, random stats or a time limit: only plain stacks are sold, a choice of the server's",
+    ),
+    gap.Entry(
+      area: "Commodity exchange",
+      missing: "evidence for which of a letter's numbers is cancelled and which expired, and for the sender shown: both are guesses",
+    ),
+  ]
 }

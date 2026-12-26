@@ -145,23 +145,30 @@ pub fn a_commodity_is_what_the_client_says_test() -> Nil {
         as what
     },
   )
-  // Each mark alone, on the row of 3908 (type 221, category 104, family 27; the family's flags
-  // 0x80E4 are the only joined flags).
+  // Each mark alone, on the rows of 3908 (type 221, category 104, family 27). The type's and the
+  // family's flags are both 0x80E4 and the category's 0, so a joined flag is taken off both rows.
+  let item = fn(column, value) {
+    [#("Item2", 3908, [#(column, Integer(value))])]
+  }
+  let joined = fn(flags) {
+    [
+      #("Item2Type", 221, [#("flags", Integer(flags))]),
+      #("Item2Family", 27, [#("flags", Integer(flags))]),
+    ]
+  }
   list.each(
     [
-      #("Item2.flags 0x40", "Item2", 3908, "flags", 0x41),
-      #("Item2.flags 0x80", "Item2", 3908, "flags", 0x81),
-      #("a proxy", "Item2", 3908, "flags", 0x4001),
-      #("bindFlags bit 3", "Item2", 3908, "bindFlags", 8),
-      #("an expiry time", "Item2", 3908, "expirationTimeMinutes", 60),
-      #("no flag 0x8000", "Item2Family", 27, "flags", 0x00E4),
-      #("no flag 0x80", "Item2Family", 27, "flags", 0x8064),
+      #("Item2.flags 0x40", item("flags", 0x41)),
+      #("Item2.flags 0x80", item("flags", 0x81)),
+      #("a proxy", item("flags", 0x4001)),
+      #("bindFlags bit 3", item("bindFlags", 8)),
+      #("an expiry time", item("expirationTimeMinutes", 60)),
+      #("no flag 0x8000", joined(0x00E4)),
+      #("no flag 0x80", joined(0x8064)),
     ],
     fn(row) {
-      let #(what, table, id, column, value) = row
-      use edited <- fixture_tables.changed(table:, id:, with: [
-        #(column, Integer(value)),
-      ])
+      let #(what, edits) = row
+      use edited <- fixture_tables.changes(edits:)
       assert !item_property.is_commodity(tables: edited, item2_id: 3908) as what
     },
   )

@@ -465,6 +465,7 @@ fn answered(
   let assert Ok(left) =
     commodity.answered(
       asking:,
+      character_id: store.character_id(number: character_number),
       state: commodity.new(),
       held:,
       tables: tables(),
