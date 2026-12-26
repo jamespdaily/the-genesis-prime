@@ -12,7 +12,7 @@ import gleam/string
 import simplifile
 import support/content_support
 import support/database_support
-import tools/import_world_data
+import support/route_world_data
 import tools/owned_test
 import unit/movement/pad_support
 
@@ -32,16 +32,6 @@ type Floor {
   )
 }
 
-fn number(text: String) -> Float {
-  let assert Ok(value) = import_world_data.number(text) as "a number"
-  value
-}
-
-fn whole(text: String) -> Int {
-  let assert Ok(value) = int.parse(text) as "a whole number"
-  value
-}
-
 /// The stored creatures of the caves' events, by event and number.
 fn stored(database database: String) -> List(Unit) {
   let events =
@@ -56,7 +46,14 @@ fn stored(database database: String) -> List(Unit) {
   |> string.split("\n")
   |> list.map(fn(line) {
     let assert [event, unit, x, y, z, source] = string.split(line, "|") as line
-    Unit(whole(event), whole(unit), number(x), number(y), number(z), source)
+    Unit(
+      route_world_data.whole(event),
+      route_world_data.whole(unit),
+      route_world_data.number(x),
+      route_world_data.number(y),
+      route_world_data.number(z),
+      source,
+    )
   })
 }
 
@@ -70,11 +67,11 @@ fn floors() -> List(Floor) {
       string.split(line, "\t")
       as line
     Floor(
-      whole(event),
-      whole(unit),
-      number(x),
-      number(z),
-      number(height),
+      route_world_data.whole(event),
+      route_world_data.whole(unit),
+      route_world_data.number(x),
+      route_world_data.number(z),
+      route_world_data.number(height),
       reached == "yes",
     )
   })
