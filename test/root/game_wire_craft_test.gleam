@@ -193,8 +193,9 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
   assert #(result.pass, result.schematic_id, result.item2_id, result.experience)
     == #(1, schematic, output_item, 10)
     as "pass 1, for the recipe, the output Item2 14892 and the tier 1 row's experience 10"
-  assert list.last(ids(frames: crafted)) == Ok(0x0853)
-    as "the 0x0853 is the last of the craft's frames"
+  assert list.drop_while(ids(frames: crafted), fn(id) { id != 0x0853 })
+    == [0x0853, achievement_update.message_id]
+    as "the 0x0853 is the last of the craft's frames: only the achievement of the tradeskill's first tier, which the experience completes, is told after it"
   assert list.contains(ids(frames: crafted), tradeskill_update.message_id)
     as "the experience is told in the tradeskill's 0x0860"
   assert craft_store_support.bags(pool:, character:) == [#(output_item, 5)]

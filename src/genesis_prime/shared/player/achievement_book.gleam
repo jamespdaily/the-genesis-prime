@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 7 (a checklist of achievements, ticked by one of them completing in the same batch), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 9 (a checklist of items, ticked by the character gaining one), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one), 54 (the character's level) and 80 (a checklist of items, ticked by the character consuming one): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
+      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 3 (a counter of the quests completed that cannot be taken again), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 7 (a checklist of achievements, ticked by one of them completing in the same batch), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 9 (a checklist of items, ticked by the character gaining one), 15 (a counter of the uses of a creature), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 35 (a counter of crafts that made an item), 37 (a tradeskill tier that an active tradeskill holds), 40 (a checklist of items, ticked by the character crafting one), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one), 45 (a counter of the quests of a list that are completed), 54 (the character's level), 76 (a counter of crafts that made one of a list's items), 80 (a checklist of items, ticked by the character consuming one) and 82 (a counter of the uses of a creature): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
     ),
     gap.Entry(
       area: "Achievements",
@@ -171,6 +171,14 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
+      missing: "type 37 progress of an inactive tradeskill: it is not judged, since the client shows a tier only for an active tradeskill; the experience it keeps is judged when the skill is learned again",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 35 progress of the 25 rows that name no item: their objectId is 0, so no craft counts for them",
+    ),
+    gap.Entry(
+      area: "Achievements",
       missing: "type 75 progress of the 3 rows (Achievements 4260, 4276 and 4277, \"Earn N platinum\", counted in copper): there is no single event of credits earned, so no rule counts them",
     ),
     gap.Entry(
@@ -183,7 +191,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 44 progress of a recipe no item teaches: a character gains a recipe only by learning it from an item (a learn or the spend of an item's charge), so a slot that names a recipe no item teaches is never ticked, and a type 44 achievement all of whose slots are such recipes never completes",
+      missing: "type 44 progress of a recipe no item teaches and no achievement reward names: a character gains a recipe by learning it from an item (a learn or the spend of an item's charge) or as the reward of a completed achievement, so a slot that names a recipe no item teaches and no reward names is never ticked, and a type 44 achievement all of whose slots are such recipes never completes",
     ),
     gap.Entry(
       area: "Achievements",
@@ -195,7 +203,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes, the items a gain and a use owe and the slots a learn or a spend of a recipe owes and the metas an achievement completing owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
+      missing: "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes (types 16, 15 and 82), the crafts of an item (types 35, 40 and 76), the tiers a tradeskill reaches (type 37), the items a gain and a use owe and the slots a learn or a spend of a recipe owes and the metas an achievement completing owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; a count of kills, uses or crafts lost this way stays lost, while a type 37 row is judged again by the next tradeskill experience or skill learned; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",
