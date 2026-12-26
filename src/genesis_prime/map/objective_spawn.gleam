@@ -2872,6 +2872,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
+      missing: "the units of checklist objectives with a circle of their own that a stored spawn of their group is taken to serve, though the stored spawns cannot finish them: 4847, 5361, 6170, 9195 and 15356 have fewer stored units than their count, and the stored units of 16144 and 16152 are in another world than their circle; nothing is placed for them",
+    ),
+    gap.Entry(
+      area: "Objective creature placement",
       missing: "a click on a placed checklist unit whose creature has no activate spell and no quest link, so the client offers none and sends nothing: objectives 6540 and 14176 (type 14) wait for the action bar sets 320 (spell 36177) and 365 (spell 41003), which the server does not send (record ActionBarShortcutSet.quest_sets), and which spell or item of the client credits 7038, 16337, 16476 and 19132 (type 10) is unknown",
     ),
     gap.Entry(
