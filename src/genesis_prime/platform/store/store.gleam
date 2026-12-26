@@ -1078,6 +1078,14 @@ pub type Party {
   Party(character_id: CharacterId, name: String)
 }
 
+/// The number of the party's character, 0 for no one.
+pub fn party_number(party party: Option(Party)) -> Int {
+  case party {
+    Some(party) -> character_id_number(party.character_id)
+    None -> 0
+  }
+}
+
 /// An auction as the store holds it: its seller and its leader (each `None` when there is none
 /// or it was deleted), its prices with a `buyout` of 0 for none, the milliseconds left (0 or
 /// less for one that ran out) and the item.

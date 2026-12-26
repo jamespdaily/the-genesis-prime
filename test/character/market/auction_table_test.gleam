@@ -8,11 +8,8 @@
 ////   0x4000) is read as bound on pickup (`0x1404445d0.proxy`).
 
 import genesis_prime/character/interaction.{Auctioneer, Opens}
-import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/player_faction.{Exile}
-import genesis_prime/unit/sight/shown
-import gleam/dict
 import gleam/list
 import gleam/set
 import support/character_tables
@@ -27,29 +24,19 @@ const auctioneers = [
   59_288, 59_290, 59_452, 71_191,
 ]
 
-/// The auctioneer as unit 40, friendly to both factions and a yard from the player's edge.
-fn picture(creature_id creature_id: Int) -> shown.Picture {
-  let creatures = trainers.picture(creature_id:, gap: 1.0, alive: True)
-  let assert Ok(shown.ShownCreature(..) as creature) =
-    dict.get(creatures, trainers.unit)
-    as "the picture holds the auctioneer"
-  dict.insert(
-    creatures,
-    trainers.unit,
-    shown.ShownCreature(
-      ..creature,
-      hostile_to: Hostile(exile: False, dominion: False),
-    ),
-  )
-}
-
 pub fn every_creature_with_the_auction_flag_gives_kind_76_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(auctioneers, fn(creature_id) {
     let taken =
       trainers.taken(
         player: trainers.player(faction: Exile, level: 10),
-        picture: picture(creature_id:),
+        // Friendly to both factions and a yard from the player's edge.
+        picture: trainers.picture_hostile(
+          creature_id:,
+          gap: 1.0,
+          alive: True,
+          hostile: trainers.friendly,
+        ),
         unit_id: trainers.unit,
         kind: auction_kind,
         logged: set.new(),

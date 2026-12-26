@@ -76,7 +76,7 @@ import genesis_prime/data/message/trade_result.{TradeResult as ResultMessage}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, type WatchId, LogError, LogWarning,
   WatchId,
@@ -1032,5 +1032,5 @@ fn written(
   message: a,
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
-  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
+  Send(frame.of(message_id:, message:, encode:))
 }

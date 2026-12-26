@@ -33,7 +33,6 @@ import gleam/string
 import platform/store/account_store_support
 import pog
 import support/account_race_support
-import support/character_support
 import support/character_tables
 import support/chat_store_support
 import support/database_support
@@ -51,40 +50,9 @@ const lifetime_seconds = 604_800
 /// The least tax of a buy order (GameFormula 1130).
 const tax = 500
 
-/// A character that posts, with what its requests carry.
-type Who {
-  Who(account: store.AccountId, number: Int, epoch: store.SessionEpoch)
-}
-
-fn mine(cast: Cast) -> Who {
-  Who(cast.account, cast.mine, cast.epoch)
-}
-
-fn theirs(cast: Cast) -> Who {
-  Who(cast.account, cast.theirs, cast.their_epoch)
-}
-
-/// A third character of the account, holding the cast's credits.
-fn third(cast: Cast) -> Who {
-  let number =
-    character_support.insert(
-      pool: cast.store.pool,
-      account: cast.account,
-      name: "Cy Dell",
-      class_id: 1,
-      path: 2,
-    )
-  db.set_credits(
-    store: cast.store,
-    character_id: number,
-    amount: db.cast_credits,
-  )
-  Who(cast.account, number, db.login(cast, number))
-}
-
 /// A stack of `count` of the item in the bag slot `slot` of the character, as what a sell takes
 /// whole.
-fn stack(cast: Cast, who: Who, slot: Int, count: Int) -> store.SoldStack {
+fn stack(cast: Cast, who: db.Who, slot: Int, count: Int) -> store.SoldStack {
   let held =
     db.give_item(
       store: cast.store,
@@ -104,7 +72,7 @@ fn stack(cast: Cast, who: Who, slot: Int, count: Int) -> store.SoldStack {
 /// The post of an order by the character, which holds what the database holds now.
 fn post(
   cast cast: Cast,
-  who who: Who,
+  who who: db.Who,
   side side: order_book.Side,
   count count: Int,
   price price: Int,
@@ -146,7 +114,7 @@ fn post(
 /// A waiting sell of a new stack of `count` in the bag slot `slot`.
 fn selling(
   cast: Cast,
-  who: Who,
+  who: db.Who,
   slot: Int,
   count: Int,
   price: Int,
@@ -155,7 +123,12 @@ fn selling(
   post(cast:, who:, side: Sell, count:, price:, at_once: False, taken:)
 }
 
-fn buying(cast: Cast, who: Who, count: Int, price: Int) -> store.MarketRequest {
+fn buying(
+  cast: Cast,
+  who: db.Who,
+  count: Int,
+  price: Int,
+) -> store.MarketRequest {
   post(cast:, who:, side: Buy, count:, price:, at_once: False, taken: [])
 }
 
@@ -177,7 +150,7 @@ fn waits(cast: Cast, request: store.MarketRequest) -> Int {
 }
 
 fn cancel(
-  who: Who,
+  who: db.Who,
   order_id: Int,
   item_id: Int,
   side: order_book.Side,
@@ -192,7 +165,7 @@ fn cancel(
   )
 }
 
-fn settle(who: Who) -> store.MarketRequest {
+fn settle(who: db.Who) -> store.MarketRequest {
   store.SettleOrders(
     account_id: who.account,
     character_id: store.character_id(who.number),
@@ -221,7 +194,7 @@ fn orders(cast: Cast) -> List(#(Int, Int, Bool, Int, Int)) {
 
 /// The count of each stack in the character's bags, by guid: the cast wears a starting gear,
 /// which is no stack of the bags.
-fn holds(cast: Cast, who: Who) -> List(Int) {
+fn holds(cast: Cast, who: db.Who) -> List(Int) {
   let assert Ok(returned) =
     pog.query(
       "select stack_count from character_item where character_id = $1 and location = 1 order by item_guid",
@@ -233,19 +206,12 @@ fn holds(cast: Cast, who: Who) -> List(Int) {
   returned.rows
 }
 
-/// The character's mail as the store lists it.
-fn mails(cast: Cast, who: Who) -> List(store.StoredMail) {
-  db.settle(
-    store: cast.store,
-    account: who.account,
-    character_id: who.number,
-    epoch: who.epoch,
-  )
-}
-
 /// Each letter's kind, body, credits and the count of each of its stacks.
-fn letters(cast: Cast, who: Who) -> List(#(MailKind, String, Int, List(Int))) {
-  list.map(mails(cast, who), fn(sent) {
+fn letters(
+  cast: Cast,
+  who: db.Who,
+) -> List(#(MailKind, String, Int, List(Int))) {
+  list.map(db.mails(cast, who), fn(sent) {
     #(
       sent.kind,
       sent.body,
@@ -261,10 +227,6 @@ fn letters(cast: Cast, who: Who) -> List(#(MailKind, String, Int, List(Int))) {
 fn body(order_id: Int, count: Int, price: Int, fifth: Int) -> String {
   list.map([order_id, item, count, price, fifth], int.to_string)
   |> string.join(":")
-}
-
-fn credits(cast: Cast, who: Who) -> Int {
-  db.credits_of(store: cast.store, character_id: who.number)
 }
 
 /// The order's time made a day past.
@@ -284,7 +246,7 @@ pub fn a_sell_order_takes_the_items_and_a_buy_order_the_credits_test() -> Nil {
     order: Some(sell),
     fills: [],
     next_expiry_in_ms: Some(next),
-  ) = ask(cast, selling(cast, mine(cast), 0, 10, 100))
+  ) = ask(cast, selling(cast, db.mine(cast), 0, 10, 100))
   assert sell.item2_id == Item2Id(item)
     && sell.side == Sell
     && sell.count_left == 10
@@ -292,21 +254,21 @@ pub fn a_sell_order_takes_the_items_and_a_buy_order_the_credits_test() -> Nil {
   assert sell.expires_at_unix_ms - sell.listed_at_unix_ms
     == lifetime_seconds * 1000
   assert next > 604_700_000 && next <= 604_800_000
-  assert holds(cast, mine(cast)) == []
+  assert holds(cast, db.mine(cast)) == []
   // A buy takes count x price and the tax from the purse.
   let assert store.Posted(credits: 4440, order: Some(buy), fills: [], ..) =
-    ask(cast, buying(cast, theirs(cast), 3, 20))
-  assert credits(cast, theirs(cast)) == 4440
+    ask(cast, buying(cast, db.theirs(cast), 3, 20))
+  assert db.credits(cast, db.theirs(cast)) == 4440
   // Part of a stack leaves the rest in its place.
   let taken = [
-    store.SoldStack(..stack(cast, mine(cast), 1, 10), sold_count: 4),
+    store.SoldStack(..stack(cast, db.mine(cast), 1, 10), sold_count: 4),
   ]
   let second =
     waits(
       cast,
       post(
         cast:,
-        who: mine(cast),
+        who: db.mine(cast),
         side: Sell,
         count: 4,
         price: 100,
@@ -314,7 +276,7 @@ pub fn a_sell_order_takes_the_items_and_a_buy_order_the_credits_test() -> Nil {
         taken:,
       ),
     )
-  assert holds(cast, mine(cast)) == [6]
+  assert holds(cast, db.mine(cast)) == [6]
   assert orders(cast)
     == [
       #(sell.order_id, cast.mine, False, 10, 100),
@@ -334,34 +296,34 @@ pub fn a_fill_pays_both_sides_by_letter_test() -> Nil {
 
 fn the_buyer_posts() -> Nil {
   let cast = db.cast()
-  let oid = waits(cast, selling(cast, mine(cast), 0, 10, 100))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 10, 100))
   // 4 at 100 from the waiting order, under the buyer's own 120; the tax on 4 x 120 is the least.
   let assert store.Posted(credits: 4100, order: None, fills: [fill], ..) =
-    ask(cast, buying(cast, theirs(cast), 4, 120))
+    ask(cast, buying(cast, db.theirs(cast), 4, 120))
   assert fill.filled == 4
     && fill.order.order_id == oid
     && fill.order.count_left == 6
     && fill.owner == store.character_id(cast.mine)
     && fill.owner_name == db.name_of(store: cast.store, character_id: cast.mine)
-  assert letters(cast, theirs(cast))
+  assert letters(cast, db.theirs(cast))
     == [#(Exchange(Bought), body(0, 4, 100, 120), 0, [4])]
-  assert letters(cast, mine(cast))
+  assert letters(cast, db.mine(cast))
     == [#(Exchange(Sold), body(oid, 4, 100, 48), 352, [])]
-  assert credits(cast, mine(cast)) == 5000 as "paid by mail"
+  assert db.credits(cast, db.mine(cast)) == 5000 as "paid by mail"
   assert orders(cast) == [#(oid, cast.mine, False, 6, 100)]
   account_store_support.stop(cast.store)
 }
 
 fn the_seller_posts() -> Nil {
   let cast = db.cast()
-  let oid = waits(cast, buying(cast, theirs(cast), 5, 50))
-  assert credits(cast, theirs(cast)) == 5000 - 250 - tax
+  let oid = waits(cast, buying(cast, db.theirs(cast), 5, 50))
+  assert db.credits(cast, db.theirs(cast)) == 5000 - 250 - tax
   let assert store.Posted(credits: 5000, order: None, fills: [fill], ..) =
-    ask(cast, selling(cast, mine(cast), 0, 5, 40))
+    ask(cast, selling(cast, db.mine(cast), 0, 5, 40))
   assert fill.filled == 5 && fill.order.count_left == 0
-  assert letters(cast, mine(cast))
+  assert letters(cast, db.mine(cast))
     == [#(Exchange(Sold), body(0, 5, 50, 30), 220, [])]
-  assert letters(cast, theirs(cast))
+  assert letters(cast, db.theirs(cast))
     == [#(Exchange(Bought), body(oid, 5, 50, 50), 0, [5])]
   assert orders(cast) == []
   account_store_support.stop(cast.store)
@@ -369,15 +331,15 @@ fn the_seller_posts() -> Nil {
 
 fn several_owners() -> Nil {
   let cast = db.cast()
-  let other = third(cast)
-  let first = waits(cast, selling(cast, mine(cast), 0, 2, 10))
+  let other = db.third(cast)
+  let first = waits(cast, selling(cast, db.mine(cast), 0, 2, 10))
   let second = waits(cast, selling(cast, other, 0, 3, 10))
   let assert store.Posted(order: None, fills: [_, _], ..) =
     ask(
       cast,
       post(
         cast:,
-        who: theirs(cast),
+        who: db.theirs(cast),
         side: Buy,
         count: 5,
         price: 10,
@@ -385,10 +347,10 @@ fn several_owners() -> Nil {
         taken: [],
       ),
     )
-  assert credits(cast, theirs(cast)) == 4950 as "Buy Now has no tax"
-  assert letters(cast, theirs(cast))
+  assert db.credits(cast, db.theirs(cast)) == 4950 as "Buy Now has no tax"
+  assert letters(cast, db.theirs(cast))
     == [#(Exchange(Bought), body(0, 5, 10, 10), 0, [5])]
-  assert letters(cast, mine(cast))
+  assert letters(cast, db.mine(cast))
     == [#(Exchange(Sold), body(first, 2, 10, 2), 18, [])]
   assert letters(cast, other)
     == [#(Exchange(Sold), body(second, 3, 10, 3), 27, [])]
@@ -397,10 +359,10 @@ fn several_owners() -> Nil {
 
 fn an_own_order() -> Nil {
   let cast = db.cast()
-  let oid = waits(cast, selling(cast, mine(cast), 0, 4, 10))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 4, 10))
   let assert store.Posted(order: None, fills: [_], ..) =
-    ask(cast, buying(cast, mine(cast), 4, 10))
-  assert letters(cast, mine(cast))
+    ask(cast, buying(cast, db.mine(cast), 4, 10))
+  assert letters(cast, db.mine(cast))
     == [
       #(Exchange(Bought), body(0, 4, 10, 10), 0, [4]),
       #(Exchange(Sold), body(oid, 4, 10, 4), 36, []),
@@ -411,11 +373,11 @@ fn an_own_order() -> Nil {
 pub fn a_fill_reaches_an_owner_who_is_offline_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let oid = waits(cast, selling(cast, mine(cast), 0, 5, 10))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 5, 10))
   let assert store.Posted(fills: [_], ..) =
-    ask(cast, buying(cast, theirs(cast), 5, 10))
+    ask(cast, buying(cast, db.theirs(cast), 5, 10))
   // The next login of the owner reads the letter.
-  let later = Who(..mine(cast), epoch: db.login(cast, cast.mine))
+  let later = db.Who(..db.mine(cast), epoch: db.login(cast, cast.mine))
   assert letters(cast, later)
     == [#(Exchange(Sold), body(oid, 5, 10, 6), 44, [])]
   account_store_support.stop(cast.store)
@@ -425,29 +387,29 @@ pub fn a_cancel_returns_what_is_left_and_keeps_the_tax_test() -> Nil {
   use <- owned_test.run(60_000)
   // A buy: the credits come back by letter, the tax does not.
   let cast = db.cast()
-  let oid = waits(cast, buying(cast, theirs(cast), 3, 20))
+  let oid = waits(cast, buying(cast, db.theirs(cast), 3, 20))
   let assert store.Cancelled(order:, next_expiry_in_ms: None) =
-    ask(cast, cancel(theirs(cast), oid, item, Buy))
+    ask(cast, cancel(db.theirs(cast), oid, item, Buy))
   assert order.order_id == oid && order.count_left == 3
-  assert letters(cast, theirs(cast))
+  assert letters(cast, db.theirs(cast))
     == [#(Exchange(BuyCancelled), body(oid, 3, 20, 20), 60, [])]
-  assert credits(cast, theirs(cast)) == 4440
+  assert db.credits(cast, db.theirs(cast)) == 4440
   assert orders(cast) == []
   // A sell: the items come back.
-  let sell = waits(cast, selling(cast, mine(cast), 0, 10, 100))
+  let sell = waits(cast, selling(cast, db.mine(cast), 0, 10, 100))
   let assert store.Cancelled(..) =
-    ask(cast, cancel(mine(cast), sell, item, Sell))
-  assert letters(cast, mine(cast))
+    ask(cast, cancel(db.mine(cast), sell, item, Sell))
+  assert letters(cast, db.mine(cast))
     == [#(Exchange(SellCancelled), body(sell, 10, 100, 100), 0, [10])]
   account_store_support.stop(cast.store)
   // Part filled: what is left comes back.
   let cast = db.cast()
-  let sell = waits(cast, selling(cast, mine(cast), 0, 10, 10))
-  let assert store.Posted(..) = ask(cast, buying(cast, theirs(cast), 4, 10))
+  let sell = waits(cast, selling(cast, db.mine(cast), 0, 10, 10))
+  let assert store.Posted(..) = ask(cast, buying(cast, db.theirs(cast), 4, 10))
   let assert store.Cancelled(order:, ..) =
-    ask(cast, cancel(mine(cast), sell, item, Sell))
+    ask(cast, cancel(db.mine(cast), sell, item, Sell))
   assert order.count_left == 6
-  let assert [_sold, returned] = letters(cast, mine(cast))
+  let assert [_sold, returned] = letters(cast, db.mine(cast))
   assert returned == #(Exchange(SellCancelled), body(sell, 6, 10, 10), 0, [6])
   account_store_support.stop(cast.store)
 }
@@ -455,14 +417,14 @@ pub fn a_cancel_returns_what_is_left_and_keeps_the_tax_test() -> Nil {
 pub fn a_cancel_that_names_no_order_of_the_player_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let oid = waits(cast, selling(cast, mine(cast), 0, 10, 100))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 10, 100))
   let rows = orders(cast)
   list.each(
     [
-      #("another's", cancel(theirs(cast), oid, item, Sell), []),
-      #("gone", cancel(mine(cast), oid + 1000, item, Sell), [oid]),
-      #("the wrong item", cancel(mine(cast), oid, 4685, Sell), [oid]),
-      #("the wrong side", cancel(mine(cast), oid, item, Buy), [oid]),
+      #("another's", cancel(db.theirs(cast), oid, item, Sell), []),
+      #("gone", cancel(db.mine(cast), oid + 1000, item, Sell), [oid]),
+      #("the wrong item", cancel(db.mine(cast), oid, 4685, Sell), [oid]),
+      #("the wrong side", cancel(db.mine(cast), oid, item, Buy), [oid]),
     ],
     fn(row) {
       let #(what, request, own) = row
@@ -472,28 +434,28 @@ pub fn a_cancel_that_names_no_order_of_the_player_changes_nothing_test() -> Nil 
       assert orders(cast) == rows as what
     },
   )
-  assert letters(cast, mine(cast)) == []
-  assert letters(cast, theirs(cast)) == []
+  assert letters(cast, db.mine(cast)) == []
+  assert letters(cast, db.theirs(cast)) == []
   account_store_support.stop(cast.store)
 }
 
 pub fn expired_orders_are_settled_at_world_entry_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let sell = waits(cast, selling(cast, mine(cast), 0, 5, 10))
-  let buy = waits(cast, buying(cast, mine(cast), 2, 5))
-  let fresh = waits(cast, selling(cast, mine(cast), 1, 1, 50))
+  let sell = waits(cast, selling(cast, db.mine(cast), 0, 5, 10))
+  let buy = waits(cast, buying(cast, db.mine(cast), 2, 5))
+  let fresh = waits(cast, selling(cast, db.mine(cast), 1, 1, 50))
   run_out(cast, sell)
   run_out(cast, buy)
   let assert store.OrdersSettled(
     expired:,
     orders: left,
     next_expiry_in_ms: Some(next),
-  ) = ask(cast, settle(mine(cast)))
+  ) = ask(cast, settle(db.mine(cast)))
   assert list.map(expired, fn(order) { order.order_id }) == [sell, buy]
   assert list.map(left, fn(order) { order.order_id }) == [fresh]
   assert next > 604_000_000
-  assert letters(cast, mine(cast))
+  assert letters(cast, db.mine(cast))
     == [
       #(Exchange(SellExpired), body(sell, 5, 10, 10), 0, [5]),
       #(Exchange(BuyExpired), body(buy, 2, 5, 5), 10, []),
@@ -501,8 +463,8 @@ pub fn expired_orders_are_settled_at_world_entry_test() -> Nil {
   assert orders(cast) == [#(fresh, cast.mine, False, 1, 50)]
   // Asked again, nothing runs out twice.
   let assert store.OrdersSettled(expired: [], ..) =
-    ask(cast, settle(mine(cast)))
-  assert list.length(letters(cast, mine(cast))) == 2
+    ask(cast, settle(db.mine(cast)))
+  assert list.length(letters(cast, db.mine(cast))) == 2
   account_store_support.stop(cast.store)
 }
 
@@ -512,11 +474,11 @@ pub fn prices_average_the_best_1_10_and_50_units_test() -> Nil {
   let prices = fn() { ask(cast, store.ReadPrices(item2_id: Item2Id(item))) }
   let none = store.MarketSide(orders: 0, prices: #(0, 0, 0))
   assert prices() == store.PricesRead(buys: none, sells: none)
-  let cheapest = waits(cast, selling(cast, mine(cast), 0, 1, 10))
-  let _order = waits(cast, selling(cast, mine(cast), 1, 9, 20))
-  let _order = waits(cast, selling(cast, mine(cast), 2, 5, 30))
-  let _order = waits(cast, buying(cast, theirs(cast), 1, 5))
-  let _order = waits(cast, buying(cast, theirs(cast), 2, 4))
+  let cheapest = waits(cast, selling(cast, db.mine(cast), 0, 1, 10))
+  let _order = waits(cast, selling(cast, db.mine(cast), 1, 9, 20))
+  let _order = waits(cast, selling(cast, db.mine(cast), 2, 5, 30))
+  let _order = waits(cast, buying(cast, db.theirs(cast), 1, 5))
+  let _order = waits(cast, buying(cast, db.theirs(cast), 2, 4))
   // The counts are of orders. Sells round up (the best 50 are all 15 units: 340/15), buys down
   // (13/3).
   let buys = store.MarketSide(orders: 2, prices: #(5, 4, 4))
@@ -538,13 +500,13 @@ pub fn prices_average_the_best_1_10_and_50_units_test() -> Nil {
 pub fn own_orders_are_listed_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  assert ask(cast, settle(mine(cast)))
+  assert ask(cast, settle(db.mine(cast)))
     == store.OrdersSettled(expired: [], orders: [], next_expiry_in_ms: None)
-  let sell = waits(cast, selling(cast, mine(cast), 0, 2, 30))
-  let buy = waits(cast, buying(cast, mine(cast), 3, 4))
-  let _order = waits(cast, buying(cast, theirs(cast), 1, 2))
+  let sell = waits(cast, selling(cast, db.mine(cast), 0, 2, 30))
+  let buy = waits(cast, buying(cast, db.mine(cast), 3, 4))
+  let _order = waits(cast, buying(cast, db.theirs(cast), 1, 2))
   let assert store.OrdersSettled(expired: [], orders: listed, ..) =
-    ask(cast, settle(mine(cast)))
+    ask(cast, settle(db.mine(cast)))
   assert list.map(listed, fn(order) {
       #(order.order_id, order.side, order.count_left, order.price_per_unit)
     })
@@ -555,11 +517,11 @@ pub fn own_orders_are_listed_test() -> Nil {
 /// What the inbox lists of a commodity letter.
 fn entry(
   cast: Cast,
-  who: Who,
+  who: db.Who,
   kind: order_book.LetterKind,
 ) -> mail_entry.MailEntry {
   let assert Ok(stored) =
-    list.find(mails(cast, who), fn(sent) { sent.kind == Exchange(kind) })
+    list.find(db.mails(cast, who), fn(sent) { sent.kind == Exchange(kind) })
     as "the letter is listed"
   mail.entry_of(tables: character_tables.shared(), stored:, own_realm: 1)
 }
@@ -568,27 +530,27 @@ pub fn a_letter_is_sent_as_the_client_composes_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
   // A trade of 4 at 10 makes a bought letter and a sold one.
-  let traded = waits(cast, selling(cast, mine(cast), 0, 4, 10))
-  let assert store.Posted(..) = ask(cast, buying(cast, theirs(cast), 4, 10))
+  let traded = waits(cast, selling(cast, db.mine(cast), 0, 4, 10))
+  let assert store.Posted(..) = ask(cast, buying(cast, db.theirs(cast), 4, 10))
   // A sell and a buy cancelled.
-  let sell_cancelled = waits(cast, selling(cast, mine(cast), 1, 2, 30))
+  let sell_cancelled = waits(cast, selling(cast, db.mine(cast), 1, 2, 30))
   let assert store.Cancelled(..) =
-    ask(cast, cancel(mine(cast), sell_cancelled, item, Sell))
-  let buy_cancelled = waits(cast, buying(cast, theirs(cast), 3, 4))
+    ask(cast, cancel(db.mine(cast), sell_cancelled, item, Sell))
+  let buy_cancelled = waits(cast, buying(cast, db.theirs(cast), 3, 4))
   let assert store.Cancelled(..) =
-    ask(cast, cancel(theirs(cast), buy_cancelled, item, Buy))
+    ask(cast, cancel(db.theirs(cast), buy_cancelled, item, Buy))
   // A sell and a buy run out.
-  let sell_expired = waits(cast, selling(cast, mine(cast), 2, 5, 30))
-  let buy_expired = waits(cast, buying(cast, theirs(cast), 6, 7))
+  let sell_expired = waits(cast, selling(cast, db.mine(cast), 2, 5, 30))
+  let buy_expired = waits(cast, buying(cast, db.theirs(cast), 6, 7))
   run_out(cast, sell_expired)
   run_out(cast, buy_expired)
-  let assert store.OrdersSettled(..) = ask(cast, settle(mine(cast)))
-  let assert store.OrdersSettled(..) = ask(cast, settle(theirs(cast)))
+  let assert store.OrdersSettled(..) = ask(cast, settle(db.mine(cast)))
+  let assert store.OrdersSettled(..) = ask(cast, settle(db.theirs(cast)))
   list.each(
     [
-      #(theirs(cast), Bought, 1, 396_520, 396_521, body(0, 4, 10, 10), 0, 1),
+      #(db.theirs(cast), Bought, 1, 396_520, 396_521, body(0, 4, 10, 10), 0, 1),
       #(
-        theirs(cast),
+        db.theirs(cast),
         BuyCancelled,
         2,
         396_524,
@@ -598,7 +560,7 @@ pub fn a_letter_is_sent_as_the_client_composes_it_test() -> Nil {
         0,
       ),
       #(
-        theirs(cast),
+        db.theirs(cast),
         BuyExpired,
         3,
         396_526,
@@ -607,9 +569,18 @@ pub fn a_letter_is_sent_as_the_client_composes_it_test() -> Nil {
         42,
         0,
       ),
-      #(mine(cast), Sold, 27, 543_644, 543_646, body(traded, 4, 10, 4), 36, 0),
       #(
-        mine(cast),
+        db.mine(cast),
+        Sold,
+        27,
+        543_644,
+        543_646,
+        body(traded, 4, 10, 4),
+        36,
+        0,
+      ),
+      #(
+        db.mine(cast),
         SellCancelled,
         28,
         543_649,
@@ -619,7 +590,7 @@ pub fn a_letter_is_sent_as_the_client_composes_it_test() -> Nil {
         1,
       ),
       #(
-        mine(cast),
+        db.mine(cast),
         SellExpired,
         29,
         543_655,
@@ -651,7 +622,7 @@ pub fn a_letter_is_sent_as_the_client_composes_it_test() -> Nil {
 pub fn a_letter_passes_a_full_inbox_and_cannot_be_returned_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let _order = waits(cast, selling(cast, mine(cast), 0, 5, 10))
+  let _order = waits(cast, selling(cast, db.mine(cast), 0, 5, 10))
   chat_store_support.run(
     store: cast.store,
     sql: "insert into \"character\".character_mail (recipient_id, sender_id, subject, body, sent_at, deliver_at, expires_at) select "
@@ -661,9 +632,11 @@ pub fn a_letter_passes_a_full_inbox_and_cannot_be_returned_test() -> Nil {
       <> ", 'x', 'y', now(), now(), now() + interval '30 days' from generate_series(1, 200)",
   )
   let assert store.Posted(fills: [_], ..) =
-    ask(cast, buying(cast, theirs(cast), 5, 10))
+    ask(cast, buying(cast, db.theirs(cast), 5, 10))
   let assert Ok(letter) =
-    list.find(mails(cast, mine(cast)), fn(sent) { sent.kind == Exchange(Sold) })
+    list.find(db.mails(cast, db.mine(cast)), fn(sent) {
+      sent.kind == Exchange(Sold)
+    })
     as "the letter is stored and listed past the cap"
   assert !letter.returnable
     && letter.sender_id == None
@@ -691,14 +664,6 @@ fn holding_commodity(cast: Cast) -> table_lock_support.Lock {
   )
 }
 
-fn holding_character(cast: Cast, who: Who) -> table_lock_support.Lock {
-  db.holding_rows(
-    store: cast.store,
-    query: "select 1 from character where character_id = $1 for update",
-    id: who.number,
-  )
-}
-
 /// Both asked while the commodity is held, so each has read nothing when the other waits too.
 fn at_once(
   cast: Cast,
@@ -717,8 +682,8 @@ fn at_once(
 pub fn two_crossing_posts_at_once_trade_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast_with(pool_size: 4)
-  let sell = selling(cast, mine(cast), 0, 5, 10)
-  let buy = buying(cast, theirs(cast), 5, 10)
+  let sell = selling(cast, db.mine(cast), 0, 5, 10)
+  let buy = buying(cast, db.theirs(cast), 5, 10)
   let #(one, two) = at_once(cast, sell, buy)
   let fills = fn(answer) {
     let assert store.Posted(fills:, ..) = answer
@@ -727,9 +692,9 @@ pub fn two_crossing_posts_at_once_trade_once_test() -> Nil {
   assert fills(one) + fills(two) == 1
     as "the later of the two finds the earlier"
   assert orders(cast) == []
-  let assert [#(Exchange(Sold), _, 44, [])] = letters(cast, mine(cast))
-  let assert [#(Exchange(Bought), _, 0, [5])] = letters(cast, theirs(cast))
-  assert credits(cast, theirs(cast)) == 5000 - 50 - tax
+  let assert [#(Exchange(Sold), _, 44, [])] = letters(cast, db.mine(cast))
+  let assert [#(Exchange(Bought), _, 0, [5])] = letters(cast, db.theirs(cast))
+  assert db.credits(cast, db.theirs(cast)) == 5000 - 50 - tax
   account_store_support.stop(cast.store)
 }
 
@@ -737,7 +702,7 @@ pub fn two_crossing_posts_at_once_trade_once_test() -> Nil {
 fn buy_now(cast: Cast) -> store.MarketRequest {
   post(
     cast:,
-    who: theirs(cast),
+    who: db.theirs(cast),
     side: Buy,
     count: 10,
     price: 10,
@@ -749,21 +714,21 @@ fn buy_now(cast: Cast) -> store.MarketRequest {
 pub fn a_cancel_and_a_fill_at_once_leave_one_owner_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast_with(pool_size: 4)
-  let oid = waits(cast, selling(cast, mine(cast), 0, 10, 10))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 10, 10))
   let #(cancelled, filled) =
-    at_once(cast, cancel(mine(cast), oid, item, Sell), buy_now(cast))
+    at_once(cast, cancel(db.mine(cast), oid, item, Sell), buy_now(cast))
   let items_of = fn(who) {
     list.flat_map(letters(cast, who), fn(letter) { letter.3 }) |> int.sum
   }
   case cancelled, filled {
     store.Cancelled(..), store.PostRefused(refusal: order_book.NothingOnOffer)
     -> {
-      assert items_of(mine(cast)) == 10 && items_of(theirs(cast)) == 0
-      assert credits(cast, theirs(cast)) == 5000
+      assert items_of(db.mine(cast)) == 10 && items_of(db.theirs(cast)) == 0
+      assert db.credits(cast, db.theirs(cast)) == 5000
     }
     store.NoSuchOrder(..), store.Posted(..) -> {
-      assert items_of(mine(cast)) == 0 && items_of(theirs(cast)) == 10
-      assert credits(cast, theirs(cast)) == 4900
+      assert items_of(db.mine(cast)) == 0 && items_of(db.theirs(cast)) == 10
+      assert db.credits(cast, db.theirs(cast)) == 4900
     }
     _, _ -> panic as "one of the two took the order"
   }
@@ -771,14 +736,14 @@ pub fn a_cancel_and_a_fill_at_once_leave_one_owner_test() -> Nil {
   account_store_support.stop(cast.store)
   // An expiry and a fill.
   let cast = db.cast_with(pool_size: 4)
-  let oid = waits(cast, selling(cast, mine(cast), 0, 10, 10))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 10, 10))
   run_out(cast, oid)
-  let #(settled, filled) = at_once(cast, settle(mine(cast)), buy_now(cast))
+  let #(settled, filled) = at_once(cast, settle(db.mine(cast)), buy_now(cast))
   let assert store.OrdersSettled(expired: [_], ..) = settled
   assert filled == store.PostRefused(refusal: order_book.NothingOnOffer)
-  assert letters(cast, mine(cast))
+  assert letters(cast, db.mine(cast))
     == [#(Exchange(SellExpired), body(oid, 10, 10, 10), 0, [10])]
-  assert letters(cast, theirs(cast)) == []
+  assert letters(cast, db.theirs(cast)) == []
   account_store_support.stop(cast.store)
 }
 
@@ -787,9 +752,9 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   // Another player's fill meets the deletion of the order's owner: whichever runs first, both
   // are answered.
   let cast = db.cast_with(pool_size: 4)
-  let _order = waits(cast, selling(cast, mine(cast), 0, 10, 10))
+  let _order = waits(cast, selling(cast, db.mine(cast), 0, 10, 10))
   let fill = buy_now(cast)
-  let gate = holding_character(cast, mine(cast))
+  let gate = db.holding_character(cast, db.mine(cast))
   let deleted =
     db.asked_waiting(
       cast,
@@ -801,12 +766,14 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   assert account_race_support.answered(deleted) == db.deleted()
   case account_race_support.answered(filled) {
     store.ForMarket(store.Posted(..)) -> {
-      assert list.flat_map(letters(cast, theirs(cast)), fn(letter) { letter.3 })
+      assert list.flat_map(letters(cast, db.theirs(cast)), fn(letter) {
+          letter.3
+        })
         == [10]
     }
     store.ForMarket(store.PostRefused(refusal: order_book.NothingOnOffer)) -> {
-      assert letters(cast, theirs(cast)) == []
-      assert credits(cast, theirs(cast)) == 5000
+      assert letters(cast, db.theirs(cast)) == []
+      assert db.credits(cast, db.theirs(cast)) == 5000
     }
     _ -> panic as "the fill traded or found nothing"
   }
@@ -814,8 +781,8 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   account_store_support.stop(cast.store)
   // The deleted character's own post, the deletion first: the post finds no character.
   let cast = db.cast_with(pool_size: 4)
-  let own = selling(cast, mine(cast), 0, 5, 10)
-  let gate = holding_character(cast, mine(cast))
+  let own = selling(cast, db.mine(cast), 0, 5, 10)
+  let gate = db.holding_character(cast, db.mine(cast))
   let deleted =
     db.asked_waiting(
       cast,
@@ -831,8 +798,8 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   account_store_support.stop(cast.store)
   // The post first: its order goes with the character.
   let cast = db.cast_with(pool_size: 4)
-  let own = selling(cast, mine(cast), 0, 5, 10)
-  let gate = holding_character(cast, mine(cast))
+  let own = selling(cast, db.mine(cast), 0, 5, 10)
+  let gate = db.holding_character(cast, db.mine(cast))
   let posted = db.asked_waiting(cast, store.Market(own), waiting: 1)
   let deleted =
     db.asked_waiting(
@@ -878,8 +845,8 @@ fn waiting_behind_a_waiter(cast: Cast) -> Nil {
 /// taken its row and not yet its order.
 fn two_owners_deleted() -> Nil {
   let cast = db.cast_with(pool_size: 8)
-  let other = third(cast)
-  let _order = waits(cast, selling(cast, mine(cast), 0, 1, 10))
+  let other = db.third(cast)
+  let _order = waits(cast, selling(cast, db.mine(cast), 0, 1, 10))
   let _order = waits(cast, selling(cast, other, 0, 1, 11))
   // A held mail to the second owner stops its deletion between the two.
   let mail =
@@ -897,14 +864,14 @@ fn two_owners_deleted() -> Nil {
       query: "select 1 from \"character\".character_mail where mail_id = $1 for update",
       id: mail,
     )
-  let post = buying(cast, theirs(cast), 1, 20)
+  let post = buying(cast, db.theirs(cast), 1, 20)
   let second =
     started(
       cast,
       db.deletion(account: cast.account, character_id: other.number),
     )
   db.waiting_for(store: cast.store, count: 1, what: "the second deletion")
-  let gate = holding_character(cast, mine(cast))
+  let gate = db.holding_character(cast, db.mine(cast))
   let first =
     started(cast, db.deletion(account: cast.account, character_id: cast.mine))
   db.waiting_for(store: cast.store, count: 2, what: "the first deletion")
@@ -927,24 +894,24 @@ fn two_owners_deleted() -> Nil {
     as "the post is answered, and waits, as both owners' orders went"
   assert list.map(orders(cast), fn(row) { #(row.1, row.2, row.3, row.4) })
     == [#(cast.theirs, True, 1, 20)]
-  assert credits(cast, theirs(cast)) == 4480
-  assert letters(cast, theirs(cast)) == []
+  assert db.credits(cast, db.theirs(cast)) == 4480
+  assert letters(cast, db.theirs(cast)) == []
   account_store_support.stop(cast.store)
 }
 
 pub fn a_post_that_fails_midway_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let oid = waits(cast, selling(cast, mine(cast), 0, 5, 10))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 5, 10))
   // The seller's letter, which comes after the buyer's, is refused.
   chat_store_support.run(
     store: cast.store,
     sql: "alter table \"character\".character_mail add constraint test_refuses_sales check (kind <> 5)",
   )
-  assert ask(cast, buying(cast, theirs(cast), 5, 10))
+  assert ask(cast, buying(cast, db.theirs(cast), 5, 10))
     == store.MarketRefused(constraint: "test_refuses_sales")
   assert orders(cast) == [#(oid, cast.mine, False, 5, 10)]
-  assert credits(cast, theirs(cast)) == 5000
+  assert db.credits(cast, db.theirs(cast)) == 5000
   assert db.rows(store: cast.store) == []
   assert db.mailed_items(store: cast.store) == []
   account_store_support.stop(cast.store)
@@ -957,7 +924,7 @@ pub fn a_post_is_refused_with_the_clients_code_test() -> Nil {
   let now = fn(side, count, price) {
     post(
       cast:,
-      who: theirs(cast),
+      who: db.theirs(cast),
       side:,
       count:,
       price:,
@@ -968,15 +935,15 @@ pub fn a_post_is_refused_with_the_clients_code_test() -> Nil {
   assert ask(cast, now(Buy, 1, 10))
     == store.PostRefused(refusal: order_book.NothingOnOffer)
     as "nothing on offer"
-  let oid = waits(cast, selling(cast, mine(cast), 0, 1, 10))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 1, 10))
   assert ask(cast, now(Buy, 2, 10))
     == store.PostRefused(refusal: order_book.PartOnly)
     as "only part on offer"
-  assert ask(cast, buying(cast, theirs(cast), 100, 50))
+  assert ask(cast, buying(cast, db.theirs(cast), 100, 50))
     == store.PostRefused(refusal: order_book.NotEnoughCredits)
     as "the purse holds less than the order and its tax"
   // The limit is of the orders that wait on one side.
-  let second = selling(cast, mine(cast), 1, 1, 20)
+  let second = selling(cast, db.mine(cast), 1, 1, 20)
   let assert store.PostOrder(..) = second
   assert ask(
       cast,
@@ -987,7 +954,8 @@ pub fn a_post_is_refused_with_the_clients_code_test() -> Nil {
     )
     == store.PostRefused(refusal: order_book.OrderLimitReached)
   assert orders(cast) == [#(oid, cast.mine, False, 1, 10)]
-  assert holds(cast, mine(cast)) == [1] && credits(cast, theirs(cast)) == 5000
+  assert holds(cast, db.mine(cast)) == [1]
+    && db.credits(cast, db.theirs(cast)) == 5000
   assert db.rows(store: cast.store) == []
   account_store_support.stop(cast.store)
 }
@@ -996,27 +964,27 @@ pub fn a_post_is_refused_with_the_clients_code_test() -> Nil {
 pub fn a_settlement_without_an_answer_lets_the_player_play_on_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let oid = waits(cast, selling(cast, mine(cast), 0, 5, 10))
+  let oid = waits(cast, selling(cast, db.mine(cast), 0, 5, 10))
   run_out(cast, oid)
   db.asked(
     store: cast.store,
-    request: store.Market(settle(mine(cast))),
+    request: store.Market(settle(db.mine(cast))),
     replies: process.new_subject(),
   )
   event_wait.until("the order ran out", fn() { orders(cast) == [] })
-  assert ask(cast, settle(mine(cast)))
+  assert ask(cast, settle(db.mine(cast)))
     == store.OrdersSettled(expired: [], orders: [], next_expiry_in_ms: None)
-  assert list.length(letters(cast, mine(cast))) == 1
+  assert list.length(letters(cast, db.mine(cast))) == 1
   account_store_support.stop(cast.store)
 }
 
 pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let sell = selling(cast, mine(cast), 0, 5, 10)
+  let sell = selling(cast, db.mine(cast), 0, 5, 10)
   let assert store.PostOrder(order: store.NewOrder(taken: [held], ..), ..) =
     sell
-  let assert store.PostOrder(..) as buy = buying(cast, mine(cast), 5, 10)
+  let assert store.PostOrder(..) as buy = buying(cast, db.mine(cast), 5, 10)
   let stale = store.PostOrder(..sell, session_epoch: cast.epoch)
   let _superseded = db.login(cast, cast.mine)
   let fresh = db.login(cast, cast.mine)
@@ -1056,8 +1024,8 @@ pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
       let #(what, request) = row
       assert ask(cast, request) == store.MarketNotHeld as what
       assert orders(cast) == [] as what
-      assert holds(cast, mine(cast)) == [5] as what
-      assert credits(cast, mine(cast)) == 5000 as what
+      assert holds(cast, db.mine(cast)) == [5] as what
+      assert db.credits(cast, db.mine(cast)) == 5000 as what
       assert db.rows(store: cast.store) == [] as what
     },
   )
@@ -1067,8 +1035,8 @@ pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
 pub fn a_post_committed_but_unanswered_counts_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let _order = waits(cast, selling(cast, mine(cast), 0, 3, 10))
-  let request = buying(cast, theirs(cast), 5, 10)
+  let _order = waits(cast, selling(cast, db.mine(cast), 0, 3, 10))
+  let request = buying(cast, db.theirs(cast), 5, 10)
   // The answer is never read.
   db.asked(
     store: cast.store,
@@ -1080,13 +1048,13 @@ pub fn a_post_committed_but_unanswered_counts_once_test() -> Nil {
   })
   // The same request again finds the purse moved.
   assert ask(cast, request) == store.MarketNotHeld
-  let later = Who(..theirs(cast), epoch: db.login(cast, cast.theirs))
+  let later = db.Who(..db.theirs(cast), epoch: db.login(cast, cast.theirs))
   let assert store.OrdersSettled(expired: [], orders: [left], ..) =
     ask(cast, settle(later))
   assert left.count_left == 2
-  assert credits(cast, later) == 5000 - 50 - tax
+  assert db.credits(cast, later) == 5000 - 50 - tax
   assert list.length(letters(cast, later)) == 1
-  assert list.length(letters(cast, mine(cast))) == 1
+  assert list.length(letters(cast, db.mine(cast))) == 1
   account_store_support.stop(cast.store)
 }
 

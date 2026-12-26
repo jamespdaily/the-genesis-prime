@@ -637,7 +637,7 @@ fn registrar_window(unit_id unit_id: Int) -> FlaggedWindow {
 fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
-    click: BrokerClick,
+    click: MarketClick,
     flag: commodity_flag,
     refusal: NotABroker(unit_id:, creature_id: _),
     opened: Broker(unit_id:),
@@ -647,8 +647,7 @@ fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
 fn auctioneer_window(unit_id unit_id: Int) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
-    // Both market windows' clicks are checked alike.
-    click: BrokerClick,
+    click: MarketClick,
     flag: auction_flag,
     refusal: NotAnAuctioneer(unit_id:, creature_id: _),
     opened: Auctioneer(unit_id:),
@@ -927,7 +926,7 @@ pub type Click {
   /// A banker or realm banker, a creature or a static object.
   BankClick
   RegistrarClick
-  BrokerClick
+  MarketClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -971,7 +970,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), ChairClick
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
-    | unit_facts.Object(talkable:), BrokerClick
+    | unit_facts.Object(talkable:), MarketClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
@@ -1019,7 +1018,7 @@ pub fn click_check(
     | ChairClick
     | BankClick
     | RegistrarClick
-    | BrokerClick -> {
+    | MarketClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -1529,42 +1528,17 @@ fn describe(declined declined: Declined) -> String {
       <> int.to_string(station)
       <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
     NotARegistrar(unit_id:, creature_id:) ->
-      "0x07EA kind "
-      <> int.to_string(registrar_kind)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x100"
+      unflagged(kind: registrar_kind, unit_id:, creature_id:, bit: "0x100")
     NotABroker(unit_id:, creature_id:) ->
-      "0x07EA kind "
-      <> int.to_string(commodity_kind)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x20000"
+      unflagged(kind: commodity_kind, unit_id:, creature_id:, bit: "0x20000")
     NotAnAuctioneer(unit_id:, creature_id:) ->
-      "0x07EA kind "
-      <> int.to_string(auction_kind)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x40000"
+      unflagged(kind: auction_kind, unit_id:, creature_id:, bit: "0x40000")
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")
         bank.RealmBank -> #(realm_bank_kind, "0x10000000")
       }
-      "0x07EA kind "
-      <> int.to_string(sent)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit "
-      <> flag
+      unflagged(kind: sent, unit_id:, creature_id:, bit: flag)
       <> ": the client marks no such unit with that kind"
     }
     NotAFlightPath(unit_id:, creature_id:) ->
@@ -1655,4 +1629,21 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the item location 5 (96 slots, 0x1403faa60) has no name and no step builds it",
     ),
   ]
+}
+
+/// What is logged of a click whose creature's row lacks the activationFlags bit its kind asks.
+fn unflagged(
+  kind kind: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Creature2Id,
+  bit bit: String,
+) -> String {
+  "0x07EA kind "
+  <> int.to_string(kind)
+  <> " names unit "
+  <> int.to_string(unit_id)
+  <> ", whose Creature2 row "
+  <> int.to_string(creature_id.value)
+  <> " has no activationFlags bit "
+  <> bit
 }

@@ -1740,10 +1740,11 @@ fn shown_of(kind kind: store.MailKind) -> Shown {
 /// The mail of a stored row, as the client's inbox lists it: a character's mail (sender type 0,
 /// no creature), its gift in credits, what it asks for its goods, the days left as a float and its
 /// items in their order, the sender's realm the server's own. A payment's mail names the client's
-/// two texts in place of its own. A letter of the commodity exchange is of sender type 4 and one
-/// of the auction house of sender type 5, each with a letter number as its text value, its
-/// creature the broker's and the client's two texts for it (`0x1406b1300`). The flags are 0x8 when it cannot go back (a mail from nobody
-/// cannot), 0x20 when it never runs out and 0x2 when it was opened.
+/// two texts in place of its own. A letter of the commodity exchange is of sender type 4, its
+/// creature the broker's, and one of the auction house of sender type 5, its creature the
+/// auctioneer's; each has a letter number as its text value and the client's two texts for it
+/// (`0x1406b1300`). The flags are 0x8 when it cannot go back (a mail from nobody cannot), 0x20
+/// when it never runs out and 0x2 when it was opened.
 pub fn entry_of(
   tables tables: table_store.Tables,
   stored stored: store.StoredMail,

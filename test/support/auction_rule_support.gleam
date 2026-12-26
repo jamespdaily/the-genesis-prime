@@ -4,7 +4,6 @@ import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/reward_property
 import gleam/list
@@ -13,6 +12,7 @@ import gleam/set
 import support/character_support
 import support/character_tables
 import support/item_builder
+import support/market_support
 
 pub const me = 5
 
@@ -102,9 +102,20 @@ pub fn held_nothing() -> auction.Held {
   auction.Held(items: [], credits:)
 }
 
-/// What the rule makes of the store's answer, at the moment 1,000 ms.
+/// What the rule makes of the store's answer, at the moment 1,000 ms, of a player who holds
+/// no item.
 pub fn answered(
   state state: auction.State,
+  asking asking: auction.Asking,
+  answer answer: store.AuctionAnswer,
+) -> auction.Left {
+  answered_holding(state:, held: held_nothing(), asking:, answer:)
+}
+
+/// `answered` for a player who holds `held`.
+pub fn answered_holding(
+  state state: auction.State,
+  held held: auction.Held,
   asking asking: auction.Asking,
   answer answer: store.AuctionAnswer,
 ) -> auction.Left {
@@ -113,7 +124,7 @@ pub fn answered(
       asking:,
       character_id: store.character_id(number: me),
       state:,
-      held: held_nothing(),
+      held:,
       tables: tables(),
       now_ms: 1000,
       answer:,
@@ -121,16 +132,6 @@ pub fn answered(
   left
 }
 
-/// The frames these effects send, in order.
-pub fn frames(effects effects: List(commodity.Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      commodity.Send(frame:) -> Ok(frame)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 pub fn ids(effects effects: List(commodity.Effect)) -> List(Int) {
-  list.map(frames(effects:), fn(sent) { sent.message_id })
+  list.map(market_support.sent_frames(effects:), fn(sent) { sent.message_id })
 }

@@ -28,7 +28,6 @@ import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/data/gap
 import genesis_prime/data/kind/currency_kind
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
 import genesis_prime/data/message/housing_plots.{HousingPlots}
 import genesis_prime/data/message/housing_plug_update.{type HousingPlugUpdate}
@@ -38,7 +37,7 @@ import genesis_prime/data/message/housing_vendor_entry.{HousingVendorEntry}
 import genesis_prime/data/message/housing_vendor_list.{HousingVendorList}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldResidence}
 import genesis_prime/shared/creature/static_object.{type Plug}
 import gleam/bool
@@ -173,14 +172,6 @@ fn contribution(price: Int) -> BitArray {
   <<price:size(32)-little, 0:size(128)>>
 }
 
-fn frame_of(
-  message_id message_id: Int,
-  message message: message,
-  encode encode: fn(message) -> Result(BitArray, bit_stream.EncodeError),
-) -> Frame {
-  Frame(message_id:, body: bit_stream.must(message, encode))
-}
-
 /// The 0x0508 that answers a 0x0525 of this list kind: the listed designs for the plug list, of
 /// which the client reads the plug id alone, and an empty list for any other, a marked guess.
 pub fn list_frame(tables tables: table_store.Tables, kind kind: Int) -> Frame {
@@ -196,7 +187,7 @@ pub fn list_frame(tables tables: table_store.Tables, kind kind: Int) -> Frame {
       })
     False -> []
   }
-  frame_of(
+  frame.of(
     message_id: housing_vendor_list.message_id,
     message: HousingVendorList(entries:, kind:),
     encode: housing_vendor_list.encode,
@@ -237,7 +228,7 @@ fn residence_frame(
   residence residence: HeldResidence,
 ) -> Frame {
   let parts = house_design.standing(tables:, residence:).parts
-  frame_of(
+  frame.of(
     message_id: housing_residences.message_id,
     message: HousingResidences(residences: [
       HousingResidence(
@@ -285,7 +276,7 @@ fn plots_frame(
         False -> plot_sent(plot)
       }
     })
-  frame_of(
+  frame.of(
     message_id: housing_plots.message_id,
     message: HousingPlots(
       realm: realm_id,

@@ -14,19 +14,6 @@ pub const lifetime_seconds = 604_800
 
 pub const fee = 100
 
-/// A character of the auction, with what its requests carry.
-pub type Who {
-  Who(account: store.AccountId, number: Int, epoch: store.SessionEpoch)
-}
-
-pub fn mine(cast: Cast) -> Who {
-  Who(cast.account, cast.mine, cast.epoch)
-}
-
-pub fn theirs(cast: Cast) -> Who {
-  Who(cast.account, cast.theirs, cast.their_epoch)
-}
-
 pub fn facts() -> store.AuctionFacts {
   store.AuctionFacts(
     family: 1,
@@ -44,12 +31,8 @@ pub fn facts() -> store.AuctionFacts {
   )
 }
 
-pub fn credits(cast: Cast, who: Who) -> Int {
-  db.credits_of(store: cast.store, character_id: who.number)
-}
-
 /// A stack of one of the item in the character's bag slot `slot`.
-pub fn held(cast: Cast, who: Who, slot: Int) -> store.HeldItem {
+pub fn held(cast: Cast, who: db.Who, slot: Int) -> store.HeldItem {
   db.give_item(
     store: cast.store,
     character_id: who.number,
@@ -62,7 +45,7 @@ pub fn held(cast: Cast, who: Who, slot: Int) -> store.HeldItem {
 /// The post of the held stack at the prices, by a character holding what the database holds.
 pub fn posting(
   cast: Cast,
-  who: Who,
+  who: db.Who,
   item item: store.HeldItem,
   min_bid min_bid: Int,
   buyout buyout: Int,
@@ -76,7 +59,7 @@ pub fn posting(
       min_bid:,
       buyout:,
       fee:,
-      credits_held: credits(cast, who),
+      credits_held: db.credits(cast, who),
       listing_limit: 30,
       lifetime_seconds:,
       facts: facts(),
@@ -86,7 +69,7 @@ pub fn posting(
 
 pub fn bidding(
   cast: Cast,
-  who: Who,
+  who: db.Who,
   auction_id: Int,
   bid: Int,
 ) -> store.AuctionRequest {
@@ -96,13 +79,13 @@ pub fn bidding(
     session_epoch: who.epoch,
     auction_id:,
     bid:,
-    credits_held: credits(cast, who),
+    credits_held: db.credits(cast, who),
     bid_limit: 30,
     rake_percent: 12,
   )
 }
 
-pub fn cancelling(who: Who, auction_id: Int) -> store.AuctionRequest {
+pub fn cancelling(who: db.Who, auction_id: Int) -> store.AuctionRequest {
   store.CancelAuction(
     account_id: who.account,
     character_id: store.character_id(who.number),
@@ -111,7 +94,7 @@ pub fn cancelling(who: Who, auction_id: Int) -> store.AuctionRequest {
   )
 }
 
-pub fn settling(who: Who) -> store.AuctionRequest {
+pub fn settling(who: db.Who) -> store.AuctionRequest {
   store.SettleAuctions(
     account_id: who.account,
     character_id: store.character_id(who.number),
@@ -133,7 +116,7 @@ pub fn ask(cast: Cast, request: store.AuctionRequest) -> store.AuctionAnswer {
 /// The id of the auction of a new stack in the bag slot `slot`, posted by the character.
 pub fn listed(
   cast: Cast,
-  who: Who,
+  who: db.Who,
   slot: Int,
   min_bid: Int,
   buyout: Int,

@@ -62,11 +62,8 @@ import genesis_prime/platform/market/auction as terms
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
-import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/unit/player_faction.{Exile}
-import genesis_prime/unit/sight/shown
-import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
@@ -74,6 +71,7 @@ import support/auction_rule_support as house
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/mail_support
+import support/market_support
 import support/trainer_support as trainers
 import tools/owned_test
 
@@ -89,18 +87,14 @@ fn plain(guid: Int, item: Int, count: Int) -> store.HeldItem {
 }
 
 fn click(creature_id creature_id: Int) -> interaction.Taken {
-  let creatures = trainers.picture(creature_id:, gap: 1.0, alive: True)
-  let assert Ok(shown.ShownCreature(..) as creature) =
-    dict.get(creatures, trainers.unit)
-    as "the picture holds the creature"
-  let friendly =
-    shown.ShownCreature(
-      ..creature,
-      hostile_to: Hostile(exile: False, dominion: False),
-    )
   trainers.taken(
     player: trainers.player(faction: Exile, level: 10),
-    picture: dict.insert(creatures, trainers.unit, friendly),
+    picture: trainers.picture_hostile(
+      creature_id:,
+      gap: 1.0,
+      alive: True,
+      hostile: trainers.friendly,
+    ),
     unit_id: trainers.unit,
     kind: auction_kind,
     logged: set.new(),
@@ -143,31 +137,43 @@ fn settled(planned: auction.Planned) -> List(commodity.Effect) {
   effects
 }
 
+/// What `read` takes of each frame of the message among these effects.
+fn results(
+  effects: List(commodity.Effect),
+  message_id: Int,
+  decode: fn(BitArray) -> Result(message, error),
+  read: fn(message) -> result,
+) -> List(result) {
+  market_support.sent_frames(effects:)
+  |> bot_frames.decoded(message_id, decode)
+  |> list.map(read)
+}
+
 fn post_results(effects: List(commodity.Effect)) {
-  bot_frames.decoded(
-    house.frames(effects:),
+  results(
+    effects,
     item_auction_post_result.message_id,
     item_auction_post_result.decode,
+    fn(sent) { sent.result },
   )
-  |> list.map(fn(sent) { sent.result })
 }
 
 fn bid_results(effects: List(commodity.Effect)) {
-  bot_frames.decoded(
-    house.frames(effects:),
+  results(
+    effects,
     item_auction_bid_result.message_id,
     item_auction_bid_result.decode,
+    fn(sent) { sent.result },
   )
-  |> list.map(fn(sent) { sent.result })
 }
 
 fn cancel_results(effects: List(commodity.Effect)) {
-  bot_frames.decoded(
-    house.frames(effects:),
+  results(
+    effects,
     item_auction_cancel_result.message_id,
     item_auction_cancel_result.decode,
+    fn(sent) { sent.result },
   )
-  |> list.map(fn(sent) { sent.result })
 }
 
 pub fn auction_post_refusals_test() -> Nil {
@@ -535,7 +541,7 @@ pub fn auction_search_refuses_more_than_6_filters_or_10_ids_test() -> Nil {
         as what
       let assert [found] =
         bot_frames.decoded(
-          house.frames(effects:),
+          market_support.sent_frames(effects:),
           item_auction_search_results.message_id,
           item_auction_search_results.decode,
         )
@@ -800,7 +806,8 @@ pub fn auction_answers_send_the_clients_frames_in_order_test() -> Nil {
   // A post: the item leaves, the fee is paid, then the result.
   let item = plain(11, house.armor, 1)
   let left =
-    answered_holding(
+    house.answered_holding(
+      state: auction.new(),
       held: auction.Held(items: [item], credits: 100_000),
       asking: auction.Posting(item:, min_bid: 100, buyout: 1000),
       answer: store.AuctionPosted(
@@ -864,22 +871,4 @@ pub fn auction_answers_send_the_clients_frames_in_order_test() -> Nil {
     )
   assert house.ids(left.effects) == [owned_item_auctions.message_id]
   assert list.contains(left.effects, commodity.ListMail)
-}
-
-fn answered_holding(
-  held held: auction.Held,
-  asking asking: auction.Asking,
-  answer answer: store.AuctionAnswer,
-) -> auction.Left {
-  let assert Ok(left) =
-    auction.answered(
-      asking:,
-      character_id: store.character_id(number: house.me),
-      state: auction.new(),
-      held:,
-      tables: house.tables(),
-      now_ms: 1000,
-      answer:,
-    )
-  left
 }

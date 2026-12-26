@@ -18,14 +18,14 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import platform/store/account_store_support
-import support/auction_store_support.{type Who} as house
+import support/auction_store_support as house
 import support/mail_store_support.{type Cast} as db
 import tools/owned_test
 
 /// An auction of a stack of one of `item2_id` in the bag slot `slot`, with these search facts.
 fn listed(
   cast: Cast,
-  who: Who,
+  who: db.Who,
   slot slot: Int,
   item2_id item2_id: Int,
   min_bid min_bid: Int,
@@ -41,28 +41,19 @@ fn listed(
       bag_index: slot,
       stack_count: 1,
     )
-  let assert store.AuctionPosted(auction:, ..) =
-    house.ask(
-      cast,
-      store.PostAuction(
-        account_id: who.account,
-        character_id: store.character_id(who.number),
-        session_epoch: who.epoch,
-        listing: store.NewAuction(
-          item:,
-          min_bid:,
-          buyout:,
-          fee: 1,
-          credits_held: db.credits_of(
-            store: cast.store,
-            character_id: who.number,
-          ),
-          listing_limit: 100,
-          lifetime_seconds: lifetime,
-          facts:,
-        ),
-      ),
+  let assert store.PostAuction(listing:, ..) as request =
+    house.posting(cast, who, item:, min_bid:, buyout:)
+  // A small fee and a high limit, so that a page's worth of posts stands.
+  let listing =
+    store.NewAuction(
+      ..listing,
+      fee: 1,
+      listing_limit: 100,
+      lifetime_seconds: lifetime,
+      facts:,
     )
+  let assert store.AuctionPosted(auction:, ..) =
+    house.ask(cast, store.PostAuction(..request, listing:))
     as "the post stands"
   auction.auction_id
 }
@@ -108,7 +99,7 @@ pub fn auction_search_selects_by_family_category_type_or_items_test() -> Nil {
   let make = fn(slot, item2_id, family, category, item_type) {
     listed(
       cast,
-      house.mine(cast),
+      db.mine(cast),
       slot:,
       item2_id:,
       min_bid: 10 + slot,
@@ -139,7 +130,7 @@ pub fn auction_search_filters_test() -> Nil {
   let plain =
     listed(
       cast,
-      house.mine(cast),
+      db.mine(cast),
       slot: 0,
       item2_id: 1139,
       min_bid: 10,
@@ -155,7 +146,7 @@ pub fn auction_search_filters_test() -> Nil {
   let special =
     listed(
       cast,
-      house.mine(cast),
+      db.mine(cast),
       slot: 1,
       item2_id: 1139,
       min_bid: 20,
@@ -177,7 +168,7 @@ pub fn auction_search_filters_test() -> Nil {
   let unbuyable =
     listed(
       cast,
-      house.mine(cast),
+      db.mine(cast),
       slot: 2,
       item2_id: 1139,
       min_bid: 30,
@@ -262,7 +253,7 @@ pub fn auction_search_sorts_and_caps_a_page_at_30_results_test() -> Nil {
   let make = fn(slot, min_bid, buyout, lifetime, value) {
     listed(
       cast,
-      house.mine(cast),
+      db.mine(cast),
       slot:,
       item2_id: 1139,
       min_bid:,
@@ -276,7 +267,7 @@ pub fn auction_search_sorts_and_caps_a_page_at_30_results_test() -> Nil {
   let c = make(2, 20, 400, 1000, [])
   // A bid over the minimum is what a minimum bid sorts by.
   let assert store.AuctionBidTaken(..) =
-    house.ask(cast, house.bidding(cast, house.theirs(cast), b, 40))
+    house.ask(cast, house.bidding(cast, db.theirs(cast), b, 40))
   let by = fn(order, reverse) {
     found(cast, store.AuctionSearch(..everything(), order:, reverse:)).1
   }
@@ -319,16 +310,16 @@ pub fn own_auction_list_holds_listings_and_led_bids_test() -> Nil {
       facts: house.facts(),
     )
   }
-  let first = make(house.mine(cast), 0)
-  let _second = make(house.theirs(cast), 0)
-  let third = make(house.theirs(cast), 1)
+  let first = make(db.mine(cast), 0)
+  let _second = make(db.theirs(cast), 0)
+  let third = make(db.theirs(cast), 1)
   let assert store.AuctionBidTaken(..) =
-    house.ask(cast, house.bidding(cast, house.mine(cast), third, 100))
+    house.ask(cast, house.bidding(cast, db.mine(cast), third, 100))
   let assert store.AuctionsSettled(
     ended: [],
     auctions:,
     next_end_in_ms: option_next,
-  ) = house.ask(cast, house.settling(house.mine(cast)))
+  ) = house.ask(cast, house.settling(db.mine(cast)))
   assert list.map(auctions, fn(auction) { auction.auction_id })
     == [first, third]
   assert option_next != None

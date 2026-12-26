@@ -29,6 +29,7 @@ import support/game_wire_support.{new_player_at_level, read_settled, send_play}
 import support/login_support
 import support/mail_store_support
 import support/mail_support
+import support/market_support
 import tools/owned_test
 
 /// The world database's spawn 19064, a commodity broker of World 51, area 122.
@@ -52,15 +53,6 @@ fn beside(pool pool: pog.Connection, character character: Int) -> Nil {
   )
 }
 
-/// The broker's unit id among the units the frames create.
-fn broker_unit(frames: List(Frame)) -> Int {
-  let assert [unit] =
-    game_client.creatures_created_in(frames:)
-    |> list.filter(fn(creature) { creature.creature_id == broker })
-    as "opcode.0x262: the entry creates the broker"
-  unit.unit_id
-}
-
 /// Plays the character and reads until the world has settled.
 fn entered(
   time: driven_time.Time,
@@ -71,29 +63,6 @@ fn entered(
   let #(entry, have) = game_client.read_entry_kept(game:, have: <<>>)
   let #(settled, have) = read_settled(time:, game:, have:)
   #(list.append(entry, settled), have)
-}
-
-/// The frames seen with, when they hold no mail, those of the settled read, which holds one.
-fn mailed(
-  time: driven_time.Time,
-  game: game_client.Game,
-  have: BitArray,
-  seen: List(Frame),
-) -> #(market_bot.Answer, BitArray) {
-  case market_bot.answer_in(frames: seen).mails {
-    [] -> {
-      let #(frames, have) =
-        game_wire_support.await_settled(
-          time:,
-          game:,
-          have:,
-          what: "the letter",
-          found: fn(frames) { market_bot.answer_in(frames:).mails != [] },
-        )
-      #(market_bot.answer_in(frames: list.append(seen, frames)), have)
-    }
-    _ -> #(market_bot.answer_in(frames: seen), have)
-  }
 }
 
 // Whole server: the commodity exchange: no layer below holds the sockets, the broker the content load places, the store's transactions, the watch that tells the seller and both players' mail together
@@ -149,7 +118,10 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   // The seller posts 10 at 100 at the broker.
   game_client.click(
     game: seller,
-    unit_id: broker_unit(seller_seen),
+    unit_id: market_support.creature_unit(
+      frames: seller_seen,
+      creature_id: broker,
+    ),
     kind: interaction.commodity_kind,
   )
   let #(posted, seller_have) =
@@ -177,7 +149,10 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   // The buyer sees the price and buys 4 at once.
   game_client.click(
     game: buyer,
-    unit_id: broker_unit(buyer_seen),
+    unit_id: market_support.creature_unit(
+      frames: buyer_seen,
+      creature_id: broker,
+    ),
     kind: interaction.commodity_kind,
   )
   let #(offered, buyer_have) =
@@ -205,7 +180,9 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   assert result.result == auction_post_result.PostOk
     && result.order.order_id == 0
   assert mail_support.credit_totals_in(frames: bought.frames) == [4600]
-  let #(goods, _) = mailed(time, buyer, buyer_have, bought.frames)
+  let #(goods, _) =
+    market_support.mailed(time, buyer, buyer_have, bought.frames)
+  let goods = market_bot.answer_in(frames: goods)
   let assert [letter] = goods.mails
   assert letter.sender_type == 4
     && letter.text_value == 1
@@ -215,7 +192,9 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
     })
     == [#(item, 4)]
   // The seller, in the world, is told of the part fill and gets the money by letter.
-  let #(told, seller_have) = mailed(time, seller, seller_have, [])
+  let #(told, seller_have) =
+    market_support.mailed(time, seller, seller_have, [])
+  let told = market_bot.answer_in(frames: told)
   assert list.map(told.filled, fn(sent) {
       #(sent.order.order_id, sent.order.count, sent.filled_count)
     })
@@ -239,7 +218,9 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
       #(sent.order.order_id, sent.order.count, sent.event_type)
     })
     == [#(order_id, 6, auction_event_type.Cancelled)]
-  let #(returned, _) = mailed(time, seller, seller_have, cancelled.frames)
+  let #(returned, _) =
+    market_support.mailed(time, seller, seller_have, cancelled.frames)
+  let returned = market_bot.answer_in(frames: returned)
   let assert [letter] = returned.mails
   assert letter.text_value == 28
   assert list.map(letter.attachments, fn(held) { held.stack_count }) == [6]

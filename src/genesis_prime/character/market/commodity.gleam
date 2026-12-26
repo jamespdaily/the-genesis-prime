@@ -832,18 +832,22 @@ pub fn unanswered(
   let log = Log(level: LogWarning, text: "the commodity exchange: " <> text)
   case asking {
     SettlingAsked | SettlingDue -> {
-      let after =
-        item_expiry.earlier(
-          first: state.expiry_ms,
-          second: Some(now_ms + retry_ms),
-        )
-      #(State(..state, expiry_ms: after, list_due: True), [
-        log,
-        ..moved(before: state.expiry_ms, after:, now_ms:)
-      ])
+      let #(after, timer) = retried(before: state.expiry_ms, now_ms:)
+      #(State(..state, expiry_ms: after, list_due: True), [log, ..timer])
     }
     ReadingPrices(..) | Posting(..) | Cancelling -> #(state, [log])
   }
+}
+
+/// When a settlement that got no answer is asked again, no later than the deadline held
+/// before it, and the move of the timer to it.
+pub fn retried(
+  before before: Option(Int),
+  now_ms now_ms: Int,
+) -> #(Option(Int), List(Effect)) {
+  let after =
+    item_expiry.earlier(first: before, second: Some(now_ms + retry_ms))
+  #(after, moved(before:, after:, now_ms:))
 }
 
 /// What a trade tells the owner of the waiting order: `order` as it stands after, its count 0

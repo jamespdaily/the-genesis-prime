@@ -35,7 +35,6 @@ import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/auction_filter.{type AuctionFilter}
 import genesis_prime/data/message/auction_item.{type AuctionItem, AuctionItem}
 import genesis_prime/data/message/auction_post_result.{type AuctionPostResult}
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/credd_exchange_info
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_auction_bid.{type ItemAuctionBid}
@@ -59,7 +58,7 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/race
 import genesis_prime/platform/market/auction as terms
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
@@ -87,9 +86,6 @@ const lifetime_formula = 1074
 
 /// The GameFormula row whose dataint0 is the seller's fee in percent (`0x140761170`).
 const rake_formula = 1075
-
-/// How long a settlement that got no answer waits for the next try. A guess of the server's.
-const retry_ms = 60_000
 
 /// The highest auction id the server can hold a lock on: the advisory lock's key is 32 bits.
 const last_auction_id = 2_147_483_647
@@ -283,12 +279,17 @@ fn post(
     list.find(player.items, fn(item) {
       item.item_guid == sent.item_guid && item.location == inventory.in_bags
     })
-  let held_item = option.from_result(found)
-  let refuse = fn(result) {
-    Settled(effects: [
-      post_result(result:, auction: unmade(sent:, item: held_item)),
-    ])
+  let answer = fn(result) {
+    post_result(
+      result:,
+      auction: unmade(
+        min_bid: sent.min_bid,
+        buyout: sent.buyout,
+        item: option.from_result(found),
+      ),
+    )
   }
+  let refuse = fn(result) { Settled(effects: [answer(result)]) }
   use <- bool.guard(
     when: sent.min_bid < 1 || { sent.buyout != 0 && sent.buyout < sent.min_bid },
     return: Settled(effects: [
@@ -296,10 +297,7 @@ fn post(
         level: LogWarning,
         text: "0x06DC carries no minimum bid or a buyout below it, which the client does not send",
       ),
-      post_result(
-        result: auction_post_result.DbFailure,
-        auction: unmade(sent:, item: held_item),
-      ),
+      answer(auction_post_result.DbFailure),
     ]),
   )
   use <- bool.guard(
@@ -453,14 +451,13 @@ fn bid(
   player player: Player,
   tables tables: table_store.Tables,
 ) -> Planned {
-  let refuse = fn(result) {
-    Settled(effects: [
-      bid_result(
-        result:,
-        auction: unread(auction_id: sent.auction_id, item_id: sent.item_id),
-      ),
-    ])
+  let answer = fn(result) {
+    bid_result(
+      result:,
+      auction: unread(auction_id: sent.auction_id, item_id: sent.item_id),
+    )
   }
+  let refuse = fn(result) { Settled(effects: [answer(result)]) }
   use <- bool.guard(
     when: sent.auction_id > last_auction_id,
     return: refuse(auction_post_result.NotFound),
@@ -472,10 +469,7 @@ fn bid(
         level: LogWarning,
         text: "0x055E bids nothing, which the client does not send",
       ),
-      bid_result(
-        result: auction_post_result.DbFailure,
-        auction: unread(auction_id: sent.auction_id, item_id: sent.item_id),
-      ),
+      answer(auction_post_result.DbFailure),
     ]),
   )
   use <- bool.guard(
@@ -810,10 +804,10 @@ pub fn answered(
           arrival(seller, [chat_tell.Auctioned(chat_tell.BidPosted, sent)])
       }
       let #(house, won) = case bought {
-        True -> #(
-          State(..state, shown: dict.delete(state.shown, auction.auction_id)),
-          [Send(won(sent)), ListMail],
-        )
+        True -> #(hiding(state:, auction_ids: [auction.auction_id]), [
+          Send(won(sent)),
+          ListMail,
+        ])
         False -> #(showing(state:, auctions: [auction]), [])
       }
       left(
@@ -831,7 +825,7 @@ pub fn answered(
     }
     store.AuctionCancelled(auction:, next_end_in_ms:), Cancelling(..) ->
       left(
-        State(..state, shown: dict.delete(state.shown, auction.auction_id)),
+        hiding(state:, auction_ids: [auction.auction_id]),
         held,
         next_end_in_ms,
         [
@@ -871,12 +865,9 @@ pub fn answered(
           Send(own_list(auctions:, tables:)),
         ])
         False -> #(
-          State(
-            ..state,
-            shown: dict.drop(
-              state.shown,
-              list.map(ended, fn(auction) { auction.auction_id }),
-            ),
+          hiding(
+            state:,
+            auction_ids: list.map(ended, fn(auction) { auction.auction_id }),
           ),
           [],
         )
@@ -907,14 +898,7 @@ pub fn answered(
       let sent =
         option.map(auction, record(auction: _, tables:))
         |> option.lazy_unwrap(fn() {
-          unmade(
-            sent: item_auction_post.ItemAuctionPost(
-              item_guid: item.item_guid,
-              min_bid:,
-              buyout:,
-            ),
-            item: Some(item),
-          )
+          unmade(min_bid:, buyout:, item: Some(item))
         })
       Ok(
         Left(state:, held:, effects: [
@@ -986,14 +970,7 @@ fn failed(
         log,
         post_result(
           result:,
-          auction: unmade(
-            sent: item_auction_post.ItemAuctionPost(
-              item_guid: item.item_guid,
-              min_bid:,
-              buyout:,
-            ),
-            item: Some(item),
-          ),
+          auction: unmade(min_bid:, buyout:, item: Some(item)),
         ),
       ])
     Bidding(auction_id:, item_id:) ->
@@ -1022,15 +999,8 @@ pub fn unanswered(
   let log = Log(level: LogWarning, text: "the auction house: " <> text)
   case asking {
     Listing | SettlingDue -> {
-      let after =
-        item_expiry.earlier(
-          first: state.ends_ms,
-          second: Some(now_ms + retry_ms),
-        )
-      #(State(..state, ends_ms: after, list_due: True), [
-        log,
-        ..commodity.moved(before: state.ends_ms, after:, now_ms:)
-      ])
+      let #(after, timer) = commodity.retried(before: state.ends_ms, now_ms:)
+      #(State(..state, ends_ms: after, list_due: True), [log, ..timer])
     }
     Searching(page:) -> #(state, [
       log,
@@ -1047,9 +1017,7 @@ pub fn told(
   push push: chat_tell.AuctionPush,
   auction auction: AuctionItem,
 ) -> #(State, List(Effect)) {
-  let gone = fn() {
-    State(..state, shown: dict.delete(state.shown, auction.auction_id))
-  }
+  let gone = fn() { hiding(state:, auction_ids: [auction.auction_id]) }
   case push {
     chat_tell.BidPosted ->
       case dict.get(state.shown, auction.auction_id) {
@@ -1081,6 +1049,11 @@ fn showing(
       dict.insert(shown, auction.auction_id, auction.current_bid)
     })
   State(..state, shown:)
+}
+
+/// The state after the client's lists stopped showing these auctions.
+fn hiding(state state: State, auction_ids auction_ids: List(Int)) -> State {
+  State(..state, shown: dict.drop(state.shown, auction_ids))
 }
 
 /// What each auction that ran out tells: this player, and the other party of a sale.
@@ -1130,19 +1103,13 @@ pub fn record(
       item_guid: item.item_guid,
       words: item.words,
     )
-  let number = fn(party: Option(store.Party)) {
-    option.map(party, fn(party) {
-      store.character_id_number(party.character_id)
-    })
-    |> option.unwrap(0)
-  }
   AuctionItem(
     auction_id: auction.auction_id,
-    seller_character_id: number(seller),
+    seller_character_id: store.party_number(seller),
     min_bid: auction.min_bid,
     buyout: auction.buyout,
     current_bid: auction.current_bid,
-    top_bidder_character_id: number(bidder),
+    top_bidder_character_id: store.party_number(bidder),
     seconds_left: int.max(0, auction.ends_in_ms / 1000),
     item_id: item.item2_id.value,
     stack_count: item.stack_count,
@@ -1179,14 +1146,15 @@ fn unread(auction_id auction_id: Int, item_id item_id: Int) -> AuctionItem {
 
 /// The record of a post that made no auction: its prices and its item.
 fn unmade(
-  sent sent: ItemAuctionPost,
+  min_bid min_bid: Int,
+  buyout buyout: Int,
   item item: Option(store.HeldItem),
 ) -> AuctionItem {
   let item2_id = option.map(item, fn(item) { item.item2_id.value })
   AuctionItem(
     ..unread(auction_id: 0, item_id: option.unwrap(item2_id, 0)),
-    min_bid: sent.min_bid,
-    buyout: sent.buyout,
+    min_bid:,
+    buyout:,
   )
 }
 
@@ -1216,19 +1184,11 @@ fn code(refusal refusal: terms.Refusal) -> AuctionPostResult {
   }
 }
 
-fn sent_frame(
-  message_id message_id: Int,
-  message message: a,
-  encode encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
-) -> Frame {
-  Frame(message_id:, body: bit_stream.must(message, encode))
-}
-
 fn post_result(
   result result: AuctionPostResult,
   auction auction: AuctionItem,
 ) -> Effect {
-  Send(sent_frame(
+  Send(frame.of(
     message_id: item_auction_post_result.message_id,
     message: item_auction_post_result.ItemAuctionPostResult(result:, auction:),
     encode: item_auction_post_result.encode,
@@ -1239,7 +1199,7 @@ fn bid_result(
   result result: AuctionPostResult,
   auction auction: AuctionItem,
 ) -> Effect {
-  Send(sent_frame(
+  Send(frame.of(
     message_id: item_auction_bid_result.message_id,
     message: item_auction_bid_result.ItemAuctionBidResult(result:, auction:),
     encode: item_auction_bid_result.encode,
@@ -1250,7 +1210,7 @@ fn cancel_result(
   result result: AuctionPostResult,
   auction auction: AuctionItem,
 ) -> Effect {
-  Send(sent_frame(
+  Send(frame.of(
     message_id: item_auction_cancel_result.message_id,
     message: item_auction_cancel_result.ItemAuctionCancelResult(
       auction:,
@@ -1261,7 +1221,7 @@ fn cancel_result(
 }
 
 fn bid_posted(auction: AuctionItem) -> Frame {
-  sent_frame(
+  frame.of(
     message_id: item_auction_bid_posted.message_id,
     message: item_auction_bid_posted.ItemAuctionBidPosted(auction:),
     encode: item_auction_bid_posted.encode,
@@ -1269,7 +1229,7 @@ fn bid_posted(auction: AuctionItem) -> Frame {
 }
 
 fn outbid(auction: AuctionItem) -> Frame {
-  sent_frame(
+  frame.of(
     message_id: item_auction_outbid.message_id,
     message: item_auction_outbid.ItemAuctionOutbid(auction:),
     encode: item_auction_outbid.encode,
@@ -1277,7 +1237,7 @@ fn outbid(auction: AuctionItem) -> Frame {
 }
 
 fn won(auction: AuctionItem) -> Frame {
-  sent_frame(
+  frame.of(
     message_id: item_auction_won.message_id,
     message: item_auction_won.ItemAuctionWon(auction:),
     encode: item_auction_won.encode,
@@ -1285,7 +1245,7 @@ fn won(auction: AuctionItem) -> Frame {
 }
 
 fn expired(auction: AuctionItem) -> Frame {
-  sent_frame(
+  frame.of(
     message_id: item_auction_expired.message_id,
     message: item_auction_expired.ItemAuctionExpired(auction:),
     encode: item_auction_expired.encode,
@@ -1296,7 +1256,7 @@ fn own_list(
   auctions auctions: List(store.ItemAuction),
   tables tables: table_store.Tables,
 ) -> Frame {
-  sent_frame(
+  frame.of(
     message_id: owned_item_auctions.message_id,
     message: owned_item_auctions.OwnedItemAuctions(
       auctions: list.map(auctions, record(auction: _, tables:)),
@@ -1310,7 +1270,7 @@ fn found(
   page page: Int,
   auctions auctions: List(AuctionItem),
 ) -> Frame {
-  sent_frame(
+  frame.of(
     message_id: item_auction_search_results.message_id,
     message: item_auction_search_results.ItemAuctionSearchResults(
       total:,
@@ -1324,7 +1284,7 @@ fn found(
 /// The 0x026A of a CREDD exchange with no orders, which the client asks of on opening the
 /// auction house.
 fn no_credd_orders() -> Frame {
-  sent_frame(
+  frame.of(
     message_id: credd_exchange_info.message_id,
     message: credd_exchange_info.CreddExchangeInfo(
       buy_order_count: 0,

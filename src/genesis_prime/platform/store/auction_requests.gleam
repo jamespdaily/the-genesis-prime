@@ -165,18 +165,10 @@ fn party(id id: Option(Int), name name: Option(String)) -> Option(store.Party) {
   }
 }
 
-/// A character's number, 0 for none.
-fn number(party: Option(store.Party)) -> Int {
-  case party {
-    Some(party) -> store.character_id_number(party.character_id)
-    None -> 0
-  }
-}
-
 fn standing(auction: store.ItemAuction) -> auction.Standing {
   auction.Standing(
-    seller: number(auction.seller),
-    bidder: number(auction.bidder),
+    seller: store.party_number(auction.seller),
+    bidder: store.party_number(auction.bidder),
     min_bid: auction.min_bid,
     buyout: auction.buyout,
     current_bid: auction.current_bid,
@@ -228,7 +220,7 @@ fn post(
   use before <- result.try(own(connection:, owner:))
   let listed =
     list.count(before, fn(held) {
-      number(held.seller) == owner && held.ends_in_ms > 0
+      store.party_number(held.seller) == owner && held.ends_in_ms > 0
     })
   case auction.post(listed:, limit: listing_limit) {
     Error(refusal) -> Ok(store.AuctionRefused(refusal:, auction: None))
@@ -307,7 +299,7 @@ fn locked(
   let others =
     seen
     |> list.flat_map(fn(auction) {
-      [number(auction.seller), number(auction.bidder)]
+      [store.party_number(auction.seller), store.party_number(auction.bidder)]
     })
     |> list.filter(fn(other) { other != 0 && other != owner })
     |> list.unique
@@ -376,7 +368,7 @@ fn bid_on(
       let led =
         list.count(mine, fn(other) {
           other.auction_id != auction_id
-          && number(other.bidder) == owner
+          && store.party_number(other.bidder) == owner
           && other.ends_in_ms > 0
         })
       case
@@ -524,7 +516,10 @@ fn settle(
   let ended =
     list.filter(found, fn(held) {
       held.ends_in_ms <= 0
-      && { number(held.seller) == owner || number(held.bidder) == owner }
+      && {
+        store.party_number(held.seller) == owner
+        || store.party_number(held.bidder) == owner
+      }
     })
   use _ <- result.try(
     list.try_each(ended, fn(held) {

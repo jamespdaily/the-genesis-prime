@@ -8489,9 +8489,9 @@ pub type LockMarketOwnersRow {
 }
 
 /// Takes a key share lock on each character of `$1`, in ascending id, until the transaction ends:
-/// the owners of the orders a post may trade with, which a deletion of one of them then waits
-/// for. A character deleted while this waited gives no row, and its orders went with it, so the
-/// orders are read again after this.
+/// the owners of the orders a post may trade with, or the sellers and leaders of auctions, which
+/// a deletion of one of them then waits for. A character deleted while this waited gives no row,
+/// so the orders or the auctions are read again after this.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -8506,9 +8506,9 @@ pub fn lock_market_owners(
   }
 
   "-- Takes a key share lock on each character of `$1`, in ascending id, until the transaction ends:
--- the owners of the orders a post may trade with, which a deletion of one of them then waits
--- for. A character deleted while this waited gives no row, and its orders went with it, so the
--- orders are read again after this.
+-- the owners of the orders a post may trade with, or the sellers and leaders of auctions, which
+-- a deletion of one of them then waits for. A character deleted while this waited gives no row,
+-- so the orders or the auctions are read again after this.
 select character_id
 from character
 where character_id = any($1::bigint[])
@@ -12705,9 +12705,10 @@ pub type SendExchangeLetterRow {
   SendExchangeLetterRow(mail_id: Int)
 }
 
-/// A letter of the commodity exchange to the character `$1`: the body `$2`, the credits `$3` and
-/// the kind `$4`, with no sender and no subject, due at once, not returnable and never running
-/// out, however much mail the character holds. It returns the mail's id.
+/// A letter of the commodity exchange or of the auction house to the character `$1`: the body
+/// `$2`, the credits `$3` and the kind `$4`, with no sender and no subject, due at once, not
+/// returnable and never running out, however much mail the character holds. It returns the
+/// mail's id.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -12724,9 +12725,10 @@ pub fn send_exchange_letter(
     decode.success(SendExchangeLetterRow(mail_id:))
   }
 
-  "-- A letter of the commodity exchange to the character `$1`: the body `$2`, the credits `$3` and
--- the kind `$4`, with no sender and no subject, due at once, not returnable and never running
--- out, however much mail the character holds. It returns the mail's id.
+  "-- A letter of the commodity exchange or of the auction house to the character `$1`: the body
+-- `$2`, the credits `$3` and the kind `$4`, with no sender and no subject, due at once, not
+-- returnable and never running out, however much mail the character holds. It returns the
+-- mail's id.
 insert into character_mail (recipient_id, subject, body, gift_credits, kind, returnable)
 values ($1, '', $2, $3, $4, false)
 returning mail_id;

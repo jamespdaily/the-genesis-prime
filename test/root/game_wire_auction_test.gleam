@@ -40,6 +40,7 @@ import support/game_wire_support.{new_player_at_level, read_settled, send_play}
 import support/login_support
 import support/mail_store_support
 import support/mail_support
+import support/market_support
 import tools/owned_test
 
 /// The world database's spawn 19062, an auctioneer of World 51, area 122.
@@ -63,15 +64,6 @@ fn beside(pool pool: pog.Connection, character character: Int) -> Nil {
   )
 }
 
-/// The auctioneer's unit id among the units the frames create.
-fn auctioneer_unit(frames: List(Frame)) -> Int {
-  let assert [unit] =
-    game_client.creatures_created_in(frames:)
-    |> list.filter(fn(creature) { creature.creature_id == auctioneer })
-    as "opcode.0x262: the entry creates the auctioneer"
-  unit.unit_id
-}
-
 /// Plays the character, reads until the world has settled and opens the auctioneer's window.
 fn entered(
   time: driven_time.Time,
@@ -83,7 +75,10 @@ fn entered(
   let #(settled, have) = read_settled(time:, game:, have:)
   game_client.click(
     game:,
-    unit_id: auctioneer_unit(list.append(entry, settled)),
+    unit_id: market_support.creature_unit(
+      frames: list.append(entry, settled),
+      creature_id: auctioneer,
+    ),
     kind: interaction.auction_kind,
   )
   have
@@ -100,29 +95,6 @@ fn asked(
 ) -> #(List(Frame), BitArray) {
   game_client.send_encoded(game:, message_id:, encoded: body)
   pushed(time, game, have, answer)
-}
-
-/// The frames seen with, when they hold no mail, those of the settled read, which holds one.
-fn mailed(
-  time: driven_time.Time,
-  game: game_client.Game,
-  have: BitArray,
-  seen: List(Frame),
-) -> #(List(Frame), BitArray) {
-  case market_bot.answer_in(frames: seen).mails {
-    [] -> {
-      let #(frames, have) =
-        game_wire_support.await_settled(
-          time:,
-          game:,
-          have:,
-          what: "the letter",
-          found: fn(frames) { market_bot.answer_in(frames:).mails != [] },
-        )
-      #(list.append(seen, frames), have)
-    }
-    _ -> #(seen, have)
-  }
 }
 
 /// Reads until the frame of the message has come, pushed by another's request or answering one.
@@ -319,7 +291,7 @@ pub fn two_players_run_an_auction_test() -> Nil {
   assert mail_support.credit_totals_in(frames: bought) == [4000]
   assert one(bought, item_auction_won.message_id, item_auction_won.decode).auction.auction_id
     == first.auction_id
-  let #(goods, _) = mailed(time, buyer, buyer_have, bought)
+  let #(goods, _) = market_support.mailed(time, buyer, buyer_have, bought)
   let letters = market_bot.answer_in(frames: goods).mails
   let assert [won] = list.take(letters, 1)
   assert won.sender_type == 5
@@ -328,7 +300,8 @@ pub fn two_players_run_an_auction_test() -> Nil {
   assert list.map(won.attachments, fn(held) { held.item_id }) == [item]
   let #(sale, seller_have) =
     pushed(time, seller, seller_have, item_auction_won.message_id)
-  let #(sale, seller_have) = mailed(time, seller, seller_have, sale)
+  let #(sale, seller_have) =
+    market_support.mailed(time, seller, seller_have, sale)
   let assert [money] = market_bot.answer_in(frames: sale).mails
   assert money.sender_type == 5
     && money.text_value == 4
@@ -353,7 +326,8 @@ pub fn two_players_run_an_auction_test() -> Nil {
       item_auction_cancel_result.decode,
     ).result
     == auction_post_result.PostOk
-  let #(returned, _) = mailed(time, seller, seller_have, cancelled)
+  let #(returned, _) =
+    market_support.mailed(time, seller, seller_have, cancelled)
   let assert Ok(back) =
     market_bot.answer_in(frames: returned).mails
     |> list.find(fn(mail) { mail.text_value == 8 })

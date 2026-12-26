@@ -23,18 +23,18 @@ import genesis_prime/data/message/chat_channel_members.{ChatChannelMembers}
 import genesis_prime/data/message/chat_channel_result.{
   type ChatChannelResult, DoesntExist, Muted, Throttled,
 }
+import genesis_prime/data/name_fold
 import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type Addressed, type Channel, type Command, type Outcome,
 }
 import genesis_prime/platform/client_connection.{type Allowance}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
 import genesis_prime/platform/store/store.{type CharacterId}
 import genesis_prime/shared/chat/chat_channel
-import genesis_prime/data/name_fold
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -308,15 +308,7 @@ fn sent(
   message: a,
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
-  Send(framed(message_id, message, encode))
-}
-
-fn framed(
-  message_id: Int,
-  message: a,
-  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
-) -> Frame {
-  Frame(message_id:, body: bit_stream.must(message, encode))
+  Send(frame.of(message_id, message, encode))
 }
 
 /// The service or a channel's group sent something. What names another entry, or comes while the
@@ -378,8 +370,7 @@ fn deliver(
     channels_rule.FullList(channels:) -> listed(state, channels)
     channels_rule.Kicked(channel_id:) ->
       case held(state, channel_id) {
-        Ok(_) ->
-          taken_away(state, channel_id, channel_rule.left_kicked)
+        Ok(_) -> taken_away(state, channel_id, channel_rule.left_kicked)
         Error(Nil) -> #(state, [])
       }
     channels_rule.Flags(channel_id:, flags:) ->
@@ -547,7 +538,7 @@ fn joined_frame(channel: Channel) -> Frame {
 }
 
 fn left_frame(channel_id: Int, reason: Int) -> Frame {
-  framed(
+  frame.of(
     chat_channel_left.message_id,
     ChatChannelLeft(
       channel_type: channel_rule.custom_channel_type,
@@ -559,7 +550,7 @@ fn left_frame(channel_id: Int, reason: Int) -> Frame {
 }
 
 fn flags_frame(channel_id: Int, flags: Int) -> Frame {
-  framed(
+  frame.of(
     chat_channel_flags.message_id,
     ChatChannelFlags(
       channel_type: channel_rule.custom_channel_type,
