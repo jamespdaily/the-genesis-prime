@@ -1,7 +1,8 @@
 //// The quest walk on a world database: `scripts/workflow/with_env sh -c
 //// 'GENESIS_TEST_NAME=quest_walk_world GENESIS_WORLD_DATA=<folder> gleam run -m
 //// tools/quest_walk_world -- --all'` starts the server over the folder's spawn rows (the world
-//// database's own TSV files), the client's tables and the real ground (`GENESIS_TERRAIN_DIR`,
+//// database's own TSV files) and, where `GENESIS_JABBITHOLE_DIR` names the retail record, the
+//// rows the retail giver import writes over them, the client's tables and the real ground (`GENESIS_TERRAIN_DIR`,
 //// or the terrain folder the setup extracts), walks the quests the arguments
 //// name one at a time, and prints each quest's line (`bots/quest_walk/gate`) as soon as its walk
 //// ends, then the count of each word. The arguments are `--all`, or `--quest ID` once for each
@@ -23,6 +24,7 @@ import gleam/list
 import gleam/string
 import support/client_tables
 import support/quest_walk_support
+import support/retail_giver_support
 
 pub fn main() -> Nil {
   let request = case quest_walk.parse(arguments: argv.load().arguments) {
@@ -41,7 +43,19 @@ pub fn main() -> Nil {
     True -> Nil
     False -> refuse("the real ground is not extracted")
   }
-  let world = quest_walk_support.start_whole(folder:)
+  let world = case retail_giver_support.jabbithole_present() {
+    True ->
+      quest_walk_support.start_whole_with(
+        folder:,
+        add: retail_giver_support.write_the_real_record_on,
+      )
+    False -> {
+      io.println_error(
+        "quest_walk_world: no retail record, so no retail stand is walked",
+      )
+      quest_walk_support.start_whole(folder:)
+    }
+  }
   let chosen = case
     quest_walk.chosen(request:, from: quest_walk_support.expectations(world:))
   {
