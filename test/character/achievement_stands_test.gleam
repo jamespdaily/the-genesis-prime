@@ -141,7 +141,10 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
   let #(state, rules, entered) = played(tables:)
   assert character.owes_completion(state:)
     as "the connection fires the end of an input for the play"
-  let #(judged, outs) = end(state:, rules:)
+  // Five seconds later, as the first boundary comes when the unit has settled: the entries are
+  // complete from the play, whose own input a recording holds.
+  let #(judged, outs) =
+    driver.steps_at(state:, rules:, ms: 5000, messages: [loot.end_of_input()])
   assert saves(outs:)
     == [
       list.map(
@@ -271,7 +274,7 @@ pub fn a_turn_in_after_a_judging_with_no_answer_judges_again_test() -> Nil {
   assert turned_in(character.StandsAsked)
     == #([of_the_quest, of_the_recipe], character.StandsJudged)
     as "the turn-in's save holds the judged rows too, so it takes none of them away, and its answer ends the judging"
-  assert turned_in(character.StandsOwed)
-    == #([of_the_quest], character.StandsOwed)
+  assert turned_in(entered.character.stands)
+    == #([of_the_quest], entered.character.stands)
     as "a judging still owed keeps its own save"
 }

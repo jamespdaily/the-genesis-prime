@@ -5984,14 +5984,14 @@ fn achievements_started(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.stands, state.achievements_owed {
-    character.StandsOwed, _ -> {
+    character.StandsOwed(played_filetime:), _ -> {
       let judged = State(..state, stands: character.StandsJudged)
       let #(judged, outs) =
         achievements_asked(
           state: judged,
           rules:,
-          now:,
           facts:,
+          now_filetime: played_filetime,
           subjects: achievement_stands.subjects(state:, tables: rules.tables),
           kind: character_ask.JudgingAchievements,
         )
@@ -6013,8 +6013,8 @@ fn achievements_started(
         achievements_asked(
           state: State(..state, achievements_owed: []),
           rules:,
-          now:,
           facts:,
+          now_filetime: now.filetime,
           subjects:,
           kind: character_ask.SavingAchievements,
         )
@@ -6039,17 +6039,17 @@ fn judged_again(
   case state.stands {
     character.StandsAsked ->
       achievement_stands.subjects(state:, tables: rules.tables)
-    character.StandsOwed | character.StandsJudged -> []
+    character.StandsOwed(..) | character.StandsJudged -> []
   }
 }
 
 /// The save of the entries these subjects change, as the ask `kind` makes, or none when they
-/// change nothing.
+/// change nothing: those they complete are complete from `now_filetime`.
 fn achievements_asked(
   state state: State,
   rules rules: Rules,
-  now now: Now,
   facts facts: unit_facts.Facts,
+  now_filetime now_filetime: Int,
   subjects subjects: List(achievement_earn.Subject),
   kind kind: fn(List(store.HeldAchievement)) -> character_ask.Kind,
 ) -> #(State, List(Out)) {
@@ -6059,7 +6059,7 @@ fn achievements_asked(
       held: state.achievements,
       subjects:,
       asker: asker_of(state:, rules:, place: facts.place),
-      now_filetime: now.filetime,
+      now_filetime:,
     )
   let #(logs, logged) = achievements_unread(state:, earned:)
   let state = State(..state, logged:)
@@ -7663,7 +7663,7 @@ fn turn_in_answered(
           ),
           // Its save held the judged rows too when the judging's own had no answer.
           stands: case state.stands {
-            character.StandsOwed -> character.StandsOwed
+            character.StandsOwed(..) as owed -> owed
             character.StandsAsked | character.StandsJudged ->
               character.StandsJudged
           },

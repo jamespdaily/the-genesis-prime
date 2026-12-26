@@ -394,8 +394,9 @@ pub type Waiting {
 
 /// How far a play's judging of the saved state is, which a join from inside the world carries.
 pub type Stands {
-  /// A play owes it: the end of the first input judges.
-  StandsOwed
+  /// A play owes it: the end of the first input judges. What it proves is complete from the play,
+  /// `played_filetime`, the moment the character entered.
+  StandsOwed(played_filetime: Int)
   /// Its save was asked and no answer has come. Should none come, the next event's batch or
   /// turn-in judges again: a save replaces a row whole, so the event's alone could take away what
   /// the store holds of the lost one.
@@ -418,7 +419,11 @@ pub fn owes_completion(state state: State) -> Bool {
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [], [] -> state.stands == StandsOwed || owes_home(state:)
+    [], [], [], [], [], [] ->
+      case state.stands {
+        StandsOwed(..) -> True
+        StandsAsked | StandsJudged -> owes_home(state:)
+      }
     _, _, _, _, _, _ -> True
   }
 }

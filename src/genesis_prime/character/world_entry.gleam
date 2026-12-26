@@ -1936,7 +1936,7 @@ pub fn joined(
                 achievements:,
                 known: schematics,
               ),
-              stands: stands_at(entry:),
+              stands: stands_at(entry:, now:),
               logged: set.new(),
               challenges: challenged.book,
               reported_zone: 0,
@@ -2434,9 +2434,9 @@ fn recipes_owed_at(
 
 /// How far the judging of the saved state is: owed at a play, and at a join from inside the world
 /// what the stay it leaves had done.
-fn stands_at(entry entry: Entry) -> character.Stands {
+fn stands_at(entry entry: Entry, now now: Now) -> character.Stands {
   case entry {
-    PlayEntry(..) -> character.StandsOwed
+    PlayEntry(..) -> character.StandsOwed(played_filetime: now.filetime)
     InWorldEntry(stands:, ..) -> stands
   }
 }
