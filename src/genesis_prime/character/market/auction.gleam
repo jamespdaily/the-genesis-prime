@@ -25,7 +25,6 @@
 ////   mail**, which holds its letter.
 
 import genesis_prime/character/character_state
-import genesis_prime/character/item/currency
 import genesis_prime/character/item/giving
 import genesis_prime/character/item/inventory
 import genesis_prime/character/mail/mail
@@ -93,6 +92,10 @@ const rake_formula = 1075
 
 /// The highest auction id the server can hold a lock on: the advisory lock's key is 32 bits.
 const last_auction_id = 2_147_483_647
+
+/// The highest minimum bid, buyout or bid, 2^53 - 1: the largest whole number the client's
+/// Lua, whose numbers are doubles, holds exactly. The limit is this server's choice.
+const most_price = 9_007_199_254_740_991
 
 /// The most Item2 ids one search names, the most filters it holds and the highest sort
 /// (`opcode.0x7dc`, `0x14075f140`).
@@ -322,10 +325,8 @@ fn post(
         when: !auctionable(item:, player:, tables:),
         return: refuse(auction_post_result.ItemBadId),
       )
-      let cap = currency.credits_cap(tables:)
-      // A guess: a price over what a purse holds is refused.
       use <- bool.guard(
-        when: sent.min_bid > cap || sent.buyout > cap,
+        when: sent.min_bid > most_price || sent.buyout > most_price,
         return: refuse(auction_post_result.BidTooHigh),
       )
       let fee = listing_cost(tables:, item:)
@@ -490,9 +491,8 @@ fn bid(
     when: !player.auctioneer,
     return: refuse(auction_post_result.NotReady),
   )
-  // A guess, as for a posted price.
   use <- bool.guard(
-    when: sent.bid > currency.credits_cap(tables:),
+    when: sent.bid > most_price,
     return: refuse(auction_post_result.BidTooHigh),
   )
   Ask(
@@ -1374,7 +1374,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Auction house",
-      missing: "evidence for what the server does with a price over the purse's cap and how it rounds the seller's fee: it refuses the price and rounds the fee down, both guesses",
+      missing: "evidence for the highest price and for how the seller's fee is rounded: the server refuses a price over 2^53 - 1 and rounds the fee down, both its own choice",
     ),
     gap.Entry(
       area: "Auction house",

@@ -33,7 +33,6 @@ import genesis_prime/character/character_rule.{Ask, MovesDeadline, OfAuction}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction.{Auctioneer, Opens}
-import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
@@ -178,10 +177,13 @@ fn cancel_results(effects: List(commodity.Effect)) {
   )
 }
 
+/// The highest price the auction house takes, 2^53 - 1: the server's choice, the largest whole
+/// number the client's Lua holds exactly.
+const most_price = 9_007_199_254_740_991
+
 pub fn auction_post_refusals_test() -> Nil {
   use <- owned_test.run(60_000)
   let item = plain(11, house.armor, 1)
-  let cap = currency.credits_cap(tables: house.tables())
   let holding = fn(held) { house.player(items: [held]) }
   let rows = [
     #(
@@ -246,15 +248,15 @@ pub fn auction_post_refusals_test() -> Nil {
       auction_post_result.ItemBadId,
     ),
     #(
-      "a minimum over what a purse holds",
+      "a minimum over the highest price",
       holding(item),
-      post(11, cap + 1, 0),
+      post(11, most_price + 1, 0),
       auction_post_result.BidTooHigh,
     ),
     #(
-      "a buyout over what a purse holds",
+      "a buyout over the highest price",
       holding(item),
-      post(11, 100, cap + 1),
+      post(11, 100, most_price + 1),
       auction_post_result.BidTooHigh,
     ),
     #(
@@ -304,6 +306,16 @@ pub fn auction_post_refusals_test() -> Nil {
     ..,
   ) = planned(asked: post(11, 100, 1000), player: holding(item))
   assert fee == auction.listing_cost(tables: house.tables(), item:)
+  // The highest price stands, whatever a purse holds.
+  let assert auction.Ask(
+    request: store.PostAuction(
+      listing: store.NewAuction(min_bid:, buyout:, ..),
+      ..,
+    ),
+    ..,
+  ) = planned(asked: post(11, most_price, most_price), player: holding(item))
+    as "a post at the highest price is asked of the store"
+  assert min_bid == most_price && buyout == most_price
 }
 
 pub fn listing_cost_is_a_quarter_of_the_value_at_least_100_per_item_test() -> Nil {
@@ -447,7 +459,6 @@ pub fn auction_bid_refusals_test() -> Nil {
     },
   )
   // What the rule answers itself, and the codes of what the store decides.
-  let cap = currency.credits_cap(tables: house.tables())
   let someone = house.player(items: [])
   list.each(
     [
@@ -464,9 +475,9 @@ pub fn auction_bid_refusals_test() -> Nil {
         auction_post_result.NotReady,
       ),
       #(
-        "more than a purse holds",
+        "more than the highest price",
         someone,
-        bid_asked(4, cap + 1),
+        bid_asked(4, most_price + 1),
         auction_post_result.BidTooHigh,
       ),
       #("nothing", someone, bid_asked(4, 0), auction_post_result.DbFailure),
@@ -476,6 +487,10 @@ pub fn auction_bid_refusals_test() -> Nil {
       assert bid_results(settled(planned(asked:, player:))) == [result] as what
     },
   )
+  let assert auction.Ask(request: store.BidOnAuction(bid:, ..), ..) =
+    planned(asked: bid_asked(4, most_price), player: someone)
+    as "a bid at the highest price is asked of the store"
+  assert bid == most_price
   list.each(
     [
       #(terms.NotFound, auction_post_result.NotFound),
