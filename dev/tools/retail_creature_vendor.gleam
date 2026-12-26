@@ -31,6 +31,7 @@
 import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/gap
+import genesis_prime/data/kind/creation_type
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
@@ -43,7 +44,7 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_vendors.{
-  type Page, type Row, InCredits, NoCost, OtherCost,
+  type Cost, type Page, type Row, InCredits, NoCost, OtherCost,
 }
 import tools/retail_creature_drops.{type Spawned}
 import tools/retail_zone_match.{type Geography}
@@ -58,9 +59,16 @@ pub type Mark {
   Crafting
 }
 
-/// A creature of the client's Creature2 table: its id, the text of its name and its mark.
+/// A creature of the client's Creature2 table: its id, the text of its name, its mark, and
+/// the two columns that say whether a click on it opens a window of its own.
 pub type Creature {
-  Creature(id: Int, name: String, mark: Mark)
+  Creature(
+    id: Int,
+    name: String,
+    mark: Mark,
+    activation_flags: Int,
+    creation_type: creation_type.Kind,
+  )
 }
 
 /// What the rule reads besides the spawns: the pages with a Sells tab, every Creature2 row with
@@ -107,6 +115,8 @@ pub type NoWindow {
   NotMarked
   /// The client marks it for crafting.
   CraftingMark
+  /// The client marks it a shop, and it has a bank or mail window of its own.
+  OwnWindow
 }
 
 /// What the rule did with one creature. `taken` of `Sells` is the page its list is taken from,
@@ -294,6 +304,11 @@ fn check_row(
   }
 }
 
+/// Whether the record's cost cell disagrees with the client's price of the item row.
+pub fn priced_otherwise(item _item: item2.Item2, cost cost: Cost) -> Bool {
+  cost == OtherCost
+}
+
 /// Whether the row the load refused for its currency names one buy currency or two.
 fn currencies_of(
   tables tables: store.Tables,
@@ -457,7 +472,8 @@ pub fn lines(
         ))
       EmptyShop(why:, ..) -> Ok(line("an empty window: " <> describe(why:)))
       Unsold(because: NotMarked, ..) -> Error(Nil)
-      Unsold(because: CraftingMark, why:, ..) ->
+      Unsold(because: CraftingMark, why:, ..)
+      | Unsold(because: OwnWindow, why:, ..) ->
         Ok(line("no window: " <> describe(why:)))
     }
   })

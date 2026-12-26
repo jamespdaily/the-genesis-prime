@@ -12,6 +12,9 @@
 //// - A MiniMapMarker row whose Lua name starts `Vendor` marks a vendor. That the crafting
 ////   vendors (`VendorTradeskill`) get no empty window is the server's guess.
 
+import genesis_prime/data/kind/creation_type
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
 import gleam/list
 import support/character_tables
 import support/fixture_tables
@@ -24,8 +27,8 @@ import tools/owned_test
 import tools/retail_creature_vendor.{
   type Mark, Crafting, CraftingMark, Creature, DifferentLists, EmptyShop,
   NoBuyLot, NoPageInTheZones, NoPageOfTheName, NoPrice, NotAVendor, NotMarked,
-  OneCurrency, RecordPricedOtherwise, Sells, Shop, SpawnOutsideTheZones, Stock,
-  TwoCurrencies, Unsold,
+  OneCurrency, OwnWindow, RecordPricedOtherwise, Sells, Shop,
+  SpawnOutsideTheZones, Stock, TwoCurrencies, Unsold,
 }
 
 fn page(name name: String, url url: String, items items: List(Int)) -> Page {
@@ -38,6 +41,21 @@ fn page(name name: String, url url: String, items items: List(Int)) -> Page {
   )
 }
 
+/// A creature with no window of its own.
+fn plain_creature(
+  id id: Int,
+  name name: String,
+  mark mark: Mark,
+) -> retail_creature_vendor.Creature {
+  Creature(
+    id:,
+    name:,
+    mark:,
+    activation_flags: 0,
+    creation_type: creation_type.NonPlayer,
+  )
+}
+
 fn inputs(
   creatures creatures: List(#(Int, String, Mark)),
   pages pages: List(Page),
@@ -45,7 +63,7 @@ fn inputs(
   retail_creature_vendor.Inputs(
     pages:,
     creatures: list.map(creatures, fn(creature) {
-      Creature(id: creature.0, name: creature.1, mark: creature.2)
+      plain_creature(id: creature.0, name: creature.1, mark: creature.2)
     }),
     geography: support.geography(),
     tables: character_tables.shared(),
@@ -209,6 +227,22 @@ pub fn a_credit_item_the_record_prices_outside_credits_is_left_out_test() -> Nil
     ]
     as "a cell with no cost says nothing against the client's price, and a deprecated item has none to disagree with"
   assert left_out == [RecordPricedOtherwise]
+  list.each(
+    [
+      #(17_201, OtherCost, False, "the client prices it in another currency"),
+      #(12_044, OtherCost, True, "the client prices it in credits"),
+      #(12_044, InCredits, False, "both say coin"),
+      #(12_044, NoCost, False, "the record says nothing"),
+    ],
+    fn(row) {
+      let #(item2_id, cost, expected, reason) = row
+      let assert Ok(item) =
+        item2.get(tables: character_tables.shared(), id: Item2Id(item2_id))
+        as "the committed table holds the item"
+      assert retail_creature_vendor.priced_otherwise(item:, cost:) == expected
+        as reason
+    },
+  )
 }
 
 pub fn a_marked_vendor_without_a_list_gets_an_empty_vendor_unless_its_marker_is_tradeskill_test() -> Nil {
@@ -249,4 +283,32 @@ pub fn a_marked_vendor_without_a_list_gets_an_empty_vendor_unless_its_marker_is_
       Unsold(creature_id: 3, because: NotMarked, why: NoPageOfTheName),
     ]
     as "only the spawned shop gets an empty window"
+  let shop = plain_creature(id: 1, name: "Ann", mark: Shop)
+  list.each(
+    [
+      #(Creature(..shop, activation_flags: 0x1), "a bank"),
+      #(Creature(..shop, activation_flags: 0x10000000), "a realm bank"),
+      #(Creature(..shop, creation_type: creation_type.Mailbox), "a mailbox"),
+    ],
+    fn(row) {
+      let #(creature, window) = row
+      let outcomes_over = fn(pages) {
+        retail_creature_vendor.plan(
+          inputs: retail_creature_vendor.Inputs(
+            ..inputs(creatures: [], pages:),
+            creatures: [creature],
+          ),
+          spawned: [support.spawn(creature_id: 1, area: 100)],
+        )
+      }
+      assert outcomes_over([])
+        == Ok([
+          Unsold(creature_id: 1, because: OwnWindow, why: NoPageOfTheName),
+        ])
+        as { window <> " of a shop's mark keeps its own window" }
+      let listed = page(name: "Ann", url: "page/ann", items: [12_044])
+      let assert Ok([Sells(stock: [_], ..)]) = outcomes_over([listed])
+        as { window <> " with a retail list sells it" }
+    },
+  )
 }

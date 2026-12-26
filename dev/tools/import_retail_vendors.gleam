@@ -25,6 +25,7 @@
 import argv
 import envoy
 import genesis_prime/data/client_folder
+import genesis_prime/data/kind/creation_type
 import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_affiliation
@@ -159,7 +160,13 @@ fn creature_of(
       retail_creature_vendor.mark_of(lua_name: marker.lua_name)
     })
     |> result.unwrap(retail_creature_vendor.NotAVendor)
-  Creature(id: row.id, name:, mark:)
+  Creature(
+    id: row.id,
+    name:,
+    mark:,
+    activation_flags: row.activation_flags,
+    creation_type: creation_type.kind_of(row.creation_type_enum),
+  )
 }
 
 fn describe(failure failure: Failure) -> String {

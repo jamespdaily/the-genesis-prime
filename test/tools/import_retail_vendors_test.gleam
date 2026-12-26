@@ -10,6 +10,7 @@
 ////   (Item2.flags 0x4000), which the content load leaves out of a stock.
 
 import genesis_prime/character/vendor/vendor
+import genesis_prime/data/kind/creation_type
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/root/content/vendor as content_vendor
 import gleam/int
@@ -37,12 +38,27 @@ fn context() -> retail_creature_vendor.Inputs {
   retail_creature_vendor.Inputs(
     pages: [],
     creatures: [
-      Creature(id: windward, name: "Windward", mark: NotAVendor),
-      Creature(id: ann, name: "Ann", mark: NotAVendor),
-      Creature(id: cid, name: "Cid", mark: Shop),
+      creature(id: windward, name: "Windward", mark: NotAVendor),
+      creature(id: ann, name: "Ann", mark: NotAVendor),
+      creature(id: cid, name: "Cid", mark: Shop),
     ],
     geography: support.geography(),
     tables: character_tables.shared(),
+  )
+}
+
+/// A creature with no window of its own.
+fn creature(
+  id id: Int,
+  name name: String,
+  mark mark: retail_creature_vendor.Mark,
+) -> retail_creature_vendor.Creature {
+  Creature(
+    id:,
+    name:,
+    mark:,
+    activation_flags: 0,
+    creation_type: creation_type.NonPlayer,
   )
 }
 

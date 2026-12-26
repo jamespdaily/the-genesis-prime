@@ -41,7 +41,8 @@ pub type Sold {
 
 /// A page of the file. `drops` is `None` for a page with no Drops tab; `abilities` is
 /// `True` for a page with an Abilities tab holding one spell; a page with no `sells` row has
-/// no Sells tab.
+/// no Sells tab, and one with no `sells_items` row none of the older "Sells items" tab, whose
+/// cost column is "Price".
 pub type Page {
   Page(
     zone: Int,
@@ -54,6 +55,7 @@ pub type Page {
     drops: Option(List(Table)),
     abilities: Bool,
     sells: List(Sold),
+    sells_items: List(Sold),
   )
 }
 
@@ -72,6 +74,7 @@ pub fn page(name name: String) -> Page {
     drops: None,
     abilities: False,
     sells: [],
+    sells_items: [],
   )
 }
 
@@ -139,7 +142,7 @@ fn table_json(table: Table) -> Json {
   )
 }
 
-fn sold_json(sold: Sold) -> Json {
+fn sold_json(sold: Sold, cost_column cost_column: String) -> Json {
   json.object([
     #(
       "Name",
@@ -150,7 +153,7 @@ fn sold_json(sold: Sold) -> Json {
       ]),
     ),
     #("Family", json.string("Miscellaneous")),
-    #("Cost", case sold.cost {
+    #(cost_column, case sold.cost {
       Coin(copper:) ->
         json.object([
           #("text", json.string("1c")),
@@ -225,8 +228,22 @@ pub fn line(page: Page) -> String {
             json.array([rows], fn(rows) {
               json.object([
                 #("columns", json.array(["Name", "Cost"], json.string)),
-                #("rows", json.array(rows, sold_json)),
+                #("rows", json.array(rows, sold_json(_, cost_column: "Cost"))),
                 #("version", json.string("launch")),
+              ])
+            }),
+          ),
+        ]
+      },
+      case page.sells_items {
+        [] -> []
+        rows -> [
+          #(
+            "Sells items",
+            json.array([rows], fn(rows) {
+              json.object([
+                #("columns", json.array(["Name", "Price"], json.string)),
+                #("rows", json.array(rows, sold_json(_, cost_column: "Price"))),
               ])
             }),
           ),
