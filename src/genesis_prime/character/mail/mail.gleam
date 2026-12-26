@@ -81,6 +81,7 @@ import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts
+import gleam/bit_array
 import gleam/bool
 import gleam/dict
 import gleam/float
@@ -1714,9 +1715,9 @@ pub fn entry_of(
   )
 }
 
-/// An item of a mail as 0x05A3 carries it: its words as the client's other item messages have
-/// them, and five stat multipliers of 1.0 with no list B, which leave the item's stats as its
-/// row gives them (`opcode.0x5a3.attachment_properties`).
+/// An item of a mail as 0x05A3 carries it: its words, core and five stat multipliers as the
+/// client's other item messages have them (1.0 each for an item no one crafted), and no list
+/// B (`opcode.0x5a3.attachment_properties`).
 fn attachment_of(
   tables tables: table_store.Tables,
   item item: store.MailedItem,
@@ -1728,7 +1729,10 @@ fn attachment_of(
       item_guid: item.item_guid,
       words: item.words,
     )
-  let one = <<1.0:float-size(32)-little>>
+  let multipliers =
+    sent_words.five_multipliers(sent:)
+    |> list.map(fn(bits) { <<bits:size(32)-little>> })
+    |> bit_array.concat
   MailAttachment(
     item_id: item.item2_id.value,
     stack_count: item.stack_count,
@@ -1736,8 +1740,8 @@ fn attachment_of(
     random_stat_word: sent.random_stats,
     rune_slots: sent.rune_slots,
     rune_value: 0,
-    category_id: 0,
-    multipliers: <<one:bits, one:bits, one:bits, one:bits, one:bits>>,
+    category_id: sent.core_item2_id,
+    multipliers:,
     list_b: <<0:size(256)>>,
   )
 }

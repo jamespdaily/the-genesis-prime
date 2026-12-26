@@ -52,7 +52,7 @@ import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/float
 import gleam/int
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The GameFormula row of the price curve (ItemPriceLevelCurve 0x14041d200).
@@ -99,7 +99,7 @@ pub fn base(
       additive_id: item.tradeskill_additive_id,
     )),
   )
-  computed_buy(tables:, item:)
+  computed_buy(tables:, item:, level: item.power_level)
 }
 
 /// What adding the additive of the row to a grid craft costs in credits: the price the client
@@ -109,7 +109,7 @@ pub fn additive(
   item item: item2.Item2,
 ) -> Result(Int, PriceError) {
   use _ <- result.try(credit_row(item:))
-  computed_buy(tables:, item:)
+  computed_buy(tables:, item:, level: item.power_level)
 }
 
 /// A row whose buy columns name a currency has no buy price in credits.
@@ -128,6 +128,7 @@ fn credit_row(item item: item2.Item2) -> Result(Nil, PriceError) {
 fn computed_buy(
   tables tables: table_store.Tables,
   item item: item2.Item2,
+  level level: Int,
 ) -> Result(Int, PriceError) {
   use category <- result.try(
     item2_category.get(tables:, id: Item2CategoryId(item.item2_category_id))
@@ -159,11 +160,8 @@ fn computed_buy(
     )),
   )
   use curve <- result.try(
-    item_property.curve(row: curve_row, level: item.power_level)
-    |> result.replace_error(NoCurveValue(
-      formula: price_curve_formula,
-      level: item.power_level,
-    )),
+    item_property.curve(row: curve_row, level:)
+    |> result.replace_error(NoCurveValue(formula: price_curve_formula, level:)),
   )
   let multiplier =
     float32.product(
@@ -219,10 +217,11 @@ pub fn sell_price(
 /// The item's two sell amounts as the client fills them (`0x14040d160`): when neither of the
 /// row's SellToVendor currency types is set, the computed buy price times GameFormula 1026's
 /// fraction, at least 1, in credits, and nothing second; else the row's two SellToVendor slots.
+/// A crafted item's computed price reads its power core's level (`item_property.built_levels`).
 pub fn sell_amounts(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
-  crafted _crafted: Option(circuit.Crafted),
+  crafted crafted: Option(circuit.Crafted),
 ) -> Result(#(SellPrice, SellPrice), PriceError) {
   let Item2Id(raw_id) = item2_id
   use item <- result.try(
@@ -245,7 +244,21 @@ pub fn sell_amounts(
   {
     True -> Ok(#(first, second))
     False -> {
-      use computed <- result.map(computed_sell(tables:, item:))
+      // The item's row is read above, so a row missing here is the core's.
+      use levels <- result.try(
+        item_property.built_levels(tables:, item2_id: raw_id, crafted:)
+        |> result.replace_error(
+          MissingRow(table: "Item2", id: case crafted {
+            Some(made) -> made.core_item2_id.value
+            None -> raw_id
+          }),
+        ),
+      )
+      use computed <- result.map(computed_sell(
+        tables:,
+        item:,
+        level: levels.power_level,
+      ))
       #(computed, SellPrice(currency_type_id: 0, amount: 0))
     }
   }
@@ -256,8 +269,9 @@ pub fn sell_amounts(
 fn computed_sell(
   tables tables: table_store.Tables,
   item item: item2.Item2,
+  level level: Int,
 ) -> Result(SellPrice, PriceError) {
-  use buy <- result.try(computed_buy(tables:, item:))
+  use buy <- result.try(computed_buy(tables:, item:, level:))
   use fraction_row <- result.try(
     game_formula.get(tables:, id: GameFormulaId(sell_fraction_formula))
     |> result.replace_error(MissingRow(

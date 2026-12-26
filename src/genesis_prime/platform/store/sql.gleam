@@ -691,6 +691,12 @@ pub type BuyFromVendorRow {
     refund_until_unix_ms: Option(Int),
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -720,7 +726,8 @@ pub type BuyFromVendorRow {
 /// `character_item_pkey`, and the statement changes nothing.
 ///
 /// The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
-/// runs out and refund it was made with; one row with
+/// runs out and refund it was made with, and the crafted_item row of its id, all NULL for an item
+/// no one crafted, which a buy back of a crafted item finds there; one row with
 /// no stack when none is made. A place that holds an item breaks the table's
 /// `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 /// the currency and the raised stacks included. Whether a stack may hold its new count is the
@@ -771,6 +778,18 @@ pub fn buy_from_vendor(
     use refund_until_unix_ms <- decode.field(9, decode.optional(decode.int))
     use refund_unit_price <- decode.field(10, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(11, decode.optional(decode.int))
+    use core_item2_id <- decode.field(12, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      13,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      14,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(15, decode.optional(decode.int))
+    use split <- decode.field(16, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(17, decode.optional(decode.int))
     decode.success(BuyFromVendorRow(
       amount:,
       item_guid:,
@@ -784,6 +803,12 @@ pub fn buy_from_vendor(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -813,7 +838,8 @@ pub fn buy_from_vendor(
 -- `character_item_pkey`, and the statement changes nothing.
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
--- runs out and refund it was made with; one row with
+-- runs out and refund it was made with, and the crafted_item row of its id, all NULL for an item
+-- no one crafted, which a buy back of a crafted item finds there; one row with
 -- no stack when none is made. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 -- the currency and the raised stacks included. Whether a stack may hold its new count is the
@@ -910,9 +936,16 @@ select
   made.expires_at_unix_ms,
   made.refund_until_unix_ms,
   made.refund_unit_price,
-  made.refund_currency_type_id
+  made.refund_currency_type_id,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from spent
 left join made on true
+left join crafted_item as crafted on crafted.item_guid = made.item_guid
 order by made.item_guid;
 "
   |> pog.query
@@ -1844,6 +1877,12 @@ pub type CraftItemRow {
     charges: Option(Int),
     item_flags: Option(Int),
     expires_at_unix_ms: Option(Int),
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -1857,8 +1896,11 @@ pub type CraftItemRow {
 /// `$14` to `$17` (an item's guid, its Item2, the count it is held with, the count it holds
 /// after) is raised, and a stack is inserted for each position of the lists `$18` to `$25` (an
 /// Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
-/// byte and the Unix milliseconds it runs out, -1 for never). The experience of the character's
-/// row for the tradeskill `$4` is set to `$6`.
+/// byte and the Unix milliseconds it runs out, -1 for never). A crafted_item row is inserted for
+/// the stack made at each place of the lists `$26` to `$33` (a location, a bag index, the power
+/// core's Item2, five properties and five charges for each place one after the other in `$29` and
+/// `$30`, what one click of charge was worth, the split and the maker). The experience of the
+/// character's row for the tradeskill `$4` is set to `$6`.
 ///
 /// It changes only while the character is still held by the login that asks, that is while its
 /// `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
@@ -1873,8 +1915,8 @@ pub type CraftItemRow {
 /// maxStackCount, which the rule checks.
 ///
 /// The rows it returns are one for each stack made, each with its Item2, its word, charges,
-/// flags byte and the moment it runs out, in the order of the lists; one row with no stack when
-/// none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
+/// flags byte, the moment it runs out and its crafted_item row, all NULL for a stack with none,
+/// in the order of the lists; one row with no stack when none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
 /// waits for a login that is raising the epoch and then reads the epoch that login stored.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -1907,6 +1949,14 @@ pub fn craft_item(
   arg_23: List(Int),
   arg_24: List(Int),
   arg_25: List(Int),
+  arg_26: List(Int),
+  arg_27: List(Int),
+  arg_28: List(Int),
+  arg_29: List(Int),
+  arg_30: List(Int),
+  arg_31: List(Int),
+  arg_32: List(Int),
+  arg_33: List(Int),
 ) -> Result(pog.Returned(CraftItemRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -1919,6 +1969,18 @@ pub fn craft_item(
     use charges <- decode.field(7, decode.optional(decode.int))
     use item_flags <- decode.field(8, decode.optional(decode.int))
     use expires_at_unix_ms <- decode.field(9, decode.optional(decode.int))
+    use core_item2_id <- decode.field(10, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      11,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      12,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(13, decode.optional(decode.int))
+    use split <- decode.field(14, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(15, decode.optional(decode.int))
     decode.success(CraftItemRow(
       character_id:,
       item_guid:,
@@ -1930,6 +1992,12 @@ pub fn craft_item(
       charges:,
       item_flags:,
       expires_at_unix_ms:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -1943,8 +2011,11 @@ pub fn craft_item(
 -- `$14` to `$17` (an item's guid, its Item2, the count it is held with, the count it holds
 -- after) is raised, and a stack is inserted for each position of the lists `$18` to `$25` (an
 -- Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
--- byte and the Unix milliseconds it runs out, -1 for never). The experience of the character's
--- row for the tradeskill `$4` is set to `$6`.
+-- byte and the Unix milliseconds it runs out, -1 for never). A crafted_item row is inserted for
+-- the stack made at each place of the lists `$26` to `$33` (a location, a bag index, the power
+-- core's Item2, five properties and five charges for each place one after the other in `$29` and
+-- `$30`, what one click of charge was worth, the split and the maker). The experience of the
+-- character's row for the tradeskill `$4` is set to `$6`.
 --
 -- It changes only while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
@@ -1959,8 +2030,8 @@ pub fn craft_item(
 -- maxStackCount, which the rule checks.
 --
 -- The rows it returns are one for each stack made, each with its Item2, its word, charges,
--- flags byte and the moment it runs out, in the order of the lists; one row with no stack when
--- none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
+-- flags byte, the moment it runs out and its crafted_item row, all NULL for a stack with none,
+-- in the order of the lists; one row with no stack when none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
 -- waits for a login that is raising the epoch and then reads the epoch that login stored.
 with taken as (
   select take.item_guid, take.location, take.held_count, take.taken_count
@@ -2073,6 +2144,21 @@ made as (
   where exists (select 1 from allowed)
   order by new_stack.position
   returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
+),
+kept as (
+  insert into crafted_item (item_guid, core_item2_id, property_ids, charges, charge_step, split, crafter_character_id)
+  select
+    made.item_guid,
+    craft.core_item2_id,
+    ($29::int[])[craft.position::int * 5 - 4 : craft.position::int * 5],
+    ($30::int[])[craft.position::int * 5 - 4 : craft.position::int * 5]::smallint[],
+    craft.charge_step::smallint,
+    craft.split::smallint,
+    craft.crafter_character_id
+  from unnest($26::int[], $27::int[], $28::int[], $31::int[], $32::int[], $33::bigint[])
+    with ordinality as craft (location, bag_index, core_item2_id, charge_step, split, crafter_character_id, position)
+  join made on made.location = craft.location and made.bag_index = craft.bag_index
+  returning item_guid, core_item2_id, property_ids, charges, charge_step, split, crafter_character_id
 )
 select
   allowed.character_id,
@@ -2084,9 +2170,16 @@ select
   made.random_stats,
   made.charges,
   made.item_flags,
-  made.expires_at_unix_ms
+  made.expires_at_unix_ms,
+  kept.core_item2_id,
+  kept.property_ids,
+  kept.charges as socket_charges,
+  kept.charge_step,
+  kept.split,
+  kept.crafter_character_id
 from allowed
 left join made on true
+left join kept on kept.item_guid = made.item_guid
 order by made.item_guid;
 "
   |> pog.query
@@ -2115,6 +2208,14 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_23))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_24))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_25))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_26))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_27))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_28))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_29))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_30))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_31))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_32))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_33))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -4231,12 +4332,19 @@ pub type ListDueMailItemsRow {
     random_stats: Int,
     charges: Int,
     item_flags: Int,
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
 /// The items of the mail list_due_mail.sql lists for the character `$1` and the list `$2`, by the
 /// mail's id and then by position. It changes nothing and takes no lock. A mail that came since that list has
-/// items here that no listed mail holds; the caller leaves them out.
+/// items here that no listed mail holds; the caller leaves them out. The columns after the item's
+/// own are its crafted_item row, all NULL for an item no one crafted.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -4254,6 +4362,18 @@ pub fn list_due_mail_items(
     use random_stats <- decode.field(4, decode.int)
     use charges <- decode.field(5, decode.int)
     use item_flags <- decode.field(6, decode.int)
+    use core_item2_id <- decode.field(7, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      8,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      9,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(10, decode.optional(decode.int))
+    use split <- decode.field(11, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(12, decode.optional(decode.int))
     decode.success(ListDueMailItemsRow(
       mail_id:,
       item_guid:,
@@ -4262,12 +4382,19 @@ pub fn list_due_mail_items(
       random_stats:,
       charges:,
       item_flags:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
   "-- The items of the mail list_due_mail.sql lists for the character `$1` and the list `$2`, by the
 -- mail's id and then by position. It changes nothing and takes no lock. A mail that came since that list has
--- items here that no listed mail holds; the caller leaves them out.
+-- items here that no listed mail holds; the caller leaves them out. The columns after the item's
+-- own are its crafted_item row, all NULL for an item no one crafted.
 select
   item.mail_id,
   item.item_guid,
@@ -4275,9 +4402,16 @@ select
   item.stack_count,
   item.random_stats,
   item.charges,
-  item.item_flags
+  item.item_flags,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from mail_item as item
 join character_mail as mail on mail.mail_id = item.mail_id
+left join crafted_item as crafted on crafted.item_guid = item.item_guid
 where mail.recipient_id = $1
   and mail.deliver_at <= now()
   and (mail.expires_at is null or mail.expires_at > now())
@@ -5306,6 +5440,12 @@ pub type LoadCharacterItemsRow {
     refund_until_unix_ms: Option(Int),
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -5316,13 +5456,14 @@ pub type LoadCharacterItemsRow {
 /// item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out
 /// (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 /// `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
+/// The columns after them are the item's crafted_item row, all NULL for an item no one crafted.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn load_character_items(
   db: pog.Connection,
-  character_id: Int,
+  item_character_id: Int,
 ) -> Result(pog.Returned(LoadCharacterItemsRow), pog.QueryError) {
   let decoder = {
     use item_guid <- decode.field(0, decode.int)
@@ -5337,6 +5478,18 @@ pub fn load_character_items(
     use refund_until_unix_ms <- decode.field(9, decode.optional(decode.int))
     use refund_unit_price <- decode.field(10, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(11, decode.optional(decode.int))
+    use core_item2_id <- decode.field(12, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      13,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      14,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(15, decode.optional(decode.int))
+    use split <- decode.field(16, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(17, decode.optional(decode.int))
     decode.success(LoadCharacterItemsRow(
       item_guid:,
       item2_id:,
@@ -5350,6 +5503,12 @@ pub fn load_character_items(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -5360,25 +5519,33 @@ pub fn load_character_items(
 -- item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out
 -- (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 -- `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
+-- The columns after them are the item's crafted_item row, all NULL for an item no one crafted.
 select
-  item_guid,
-  item2_id,
-  location::int as location,
-  bag_index,
-  stack_count,
-  random_stats,
-  charges,
-  item_flags::int as item_flags,
-  expires_at_unix_ms,
-  refund_until_unix_ms,
-  refund_unit_price,
-  refund_currency_type_id
-from character_item
-where character_id = $1
-order by location, bag_index;
+  item.item_guid,
+  item.item2_id,
+  item.location::int as location,
+  item.bag_index,
+  item.stack_count,
+  item.random_stats,
+  item.charges,
+  item.item_flags::int as item_flags,
+  item.expires_at_unix_ms,
+  item.refund_until_unix_ms,
+  item.refund_unit_price,
+  item.refund_currency_type_id,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
+from character_item as item
+left join crafted_item as crafted on crafted.item_guid = item.item_guid
+where item.character_id = $1
+order by item.location, item.bag_index;
 "
   |> pog.query
-  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(item_character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -10743,6 +10910,12 @@ pub type SellToVendorRow {
     refund_until_unix_ms: Int,
     refund_unit_price: Int,
     refund_currency_type_id: Int,
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -10762,6 +10935,8 @@ pub type SellToVendorRow {
 /// each with the amount after the sale and the stack's random-stat word, charges, flags byte, moment it runs
 /// out and refund as the database held them (-1 for an item that does not run out, which the union's
 /// column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
+/// The columns after them are the stack's crafted_item row, all NULL for an item no one crafted;
+/// the row itself stays, for the buy back that names the item's id again.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 /// a login that is raising the epoch and then reads the epoch that login stored.
@@ -10792,6 +10967,18 @@ pub fn sell_to_vendor(
     use refund_until_unix_ms <- decode.field(6, decode.int)
     use refund_unit_price <- decode.field(7, decode.int)
     use refund_currency_type_id <- decode.field(8, decode.int)
+    use core_item2_id <- decode.field(9, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      10,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      11,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(12, decode.optional(decode.int))
+    use split <- decode.field(13, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(14, decode.optional(decode.int))
     decode.success(SellToVendorRow(
       amount:,
       item_guid:,
@@ -10802,6 +10989,12 @@ pub fn sell_to_vendor(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -10821,6 +11014,8 @@ pub fn sell_to_vendor(
 -- each with the amount after the sale and the stack's random-stat word, charges, flags byte, moment it runs
 -- out and refund as the database held them (-1 for an item that does not run out, which the union's
 -- column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
+-- The columns after them are the stack's crafted_item row, all NULL for an item no one crafted;
+-- the row itself stays, for the buy back that names the item's id again.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
@@ -10889,13 +11084,20 @@ select
   coalesce(gone.expires_at_unix_ms, -1) as expires_at_unix_ms,
   coalesce(gone.refund_until_unix_ms, -1) as refund_until_unix_ms,
   coalesce(gone.refund_unit_price, -1) as refund_unit_price,
-  coalesce(gone.refund_currency_type_id, -1) as refund_currency_type_id
+  coalesce(gone.refund_currency_type_id, -1) as refund_currency_type_id,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from paid
 join (
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id from removed
   union all
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id from lowered
 ) as gone on true
+left join crafted_item as crafted on crafted.item_guid = gone.item_guid
 order by gone.item_guid;
 "
   |> pog.query

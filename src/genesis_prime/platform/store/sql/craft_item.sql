@@ -8,8 +8,11 @@
 -- `$14` to `$17` (an item's guid, its Item2, the count it is held with, the count it holds
 -- after) is raised, and a stack is inserted for each position of the lists `$18` to `$25` (an
 -- Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
--- byte and the Unix milliseconds it runs out, -1 for never). The experience of the character's
--- row for the tradeskill `$4` is set to `$6`.
+-- byte and the Unix milliseconds it runs out, -1 for never). A crafted_item row is inserted for
+-- the stack made at each place of the lists `$26` to `$33` (a location, a bag index, the power
+-- core's Item2, five properties and five charges for each place one after the other in `$29` and
+-- `$30`, what one click of charge was worth, the split and the maker). The experience of the
+-- character's row for the tradeskill `$4` is set to `$6`.
 --
 -- It changes only while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
@@ -24,8 +27,8 @@
 -- maxStackCount, which the rule checks.
 --
 -- The rows it returns are one for each stack made, each with its Item2, its word, charges,
--- flags byte and the moment it runs out, in the order of the lists; one row with no stack when
--- none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
+-- flags byte, the moment it runs out and its crafted_item row, all NULL for a stack with none,
+-- in the order of the lists; one row with no stack when none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
 -- waits for a login that is raising the epoch and then reads the epoch that login stored.
 with taken as (
   select take.item_guid, take.location, take.held_count, take.taken_count
@@ -138,6 +141,21 @@ made as (
   where exists (select 1 from allowed)
   order by new_stack.position
   returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
+),
+kept as (
+  insert into crafted_item (item_guid, core_item2_id, property_ids, charges, charge_step, split, crafter_character_id)
+  select
+    made.item_guid,
+    craft.core_item2_id,
+    ($29::int[])[craft.position::int * 5 - 4 : craft.position::int * 5],
+    ($30::int[])[craft.position::int * 5 - 4 : craft.position::int * 5]::smallint[],
+    craft.charge_step::smallint,
+    craft.split::smallint,
+    craft.crafter_character_id
+  from unnest($26::int[], $27::int[], $28::int[], $31::int[], $32::int[], $33::bigint[])
+    with ordinality as craft (location, bag_index, core_item2_id, charge_step, split, crafter_character_id, position)
+  join made on made.location = craft.location and made.bag_index = craft.bag_index
+  returning item_guid, core_item2_id, property_ids, charges, charge_step, split, crafter_character_id
 )
 select
   allowed.character_id,
@@ -149,7 +167,14 @@ select
   made.random_stats,
   made.charges,
   made.item_flags,
-  made.expires_at_unix_ms
+  made.expires_at_unix_ms,
+  kept.core_item2_id,
+  kept.property_ids,
+  kept.charges as socket_charges,
+  kept.charge_step,
+  kept.split,
+  kept.crafter_character_id
 from allowed
 left join made on true
+left join kept on kept.item_guid = made.item_guid
 order by made.item_guid;

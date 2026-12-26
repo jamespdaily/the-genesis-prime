@@ -1,0 +1,217 @@
+//// The store's rows of items as the items they hold, for the statements of
+//// `genesis_prime/platform/store/worker`: a stack a statement made, its refund, and what a
+//// crafted item keeps (the crafted_item table).
+
+import genesis_prime/data/table/id.{type Item2Id, Item2Id}
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
+import genesis_prime/shared/tradeskill/circuit
+import gleam/list
+import gleam/option.{type Option, None, Some}
+
+/// The stack with what it keeps as a crafted item.
+pub fn with_crafted(
+  item item: HeldItem,
+  crafted crafted: Option(circuit.Crafted),
+) -> HeldItem {
+  HeldItem(..item, words: ItemWords(..item.words, crafted:))
+}
+
+/// What a row holds of a crafted item: the columns of its crafted_item row, which are all set,
+/// or all NULL for an item no one crafted, as the left join gives them.
+pub fn crafted(
+  core_item2_id core_item2_id: Option(Int),
+  property_ids property_ids: Option(List(Int)),
+  charges charges: Option(List(Int)),
+  charge_step charge_step: Option(Int),
+  split split: Option(Int),
+  crafter_character_id crafter_character_id: Option(Int),
+) -> Option(circuit.Crafted) {
+  case
+    core_item2_id,
+    property_ids,
+    charges,
+    charge_step,
+    split,
+    crafter_character_id
+  {
+    Some(core),
+      Some(property_ids),
+      Some(charges),
+      Some(charge_step),
+      Some(split),
+      Some(crafter_character_id)
+    ->
+      Some(circuit.Crafted(
+        core_item2_id: Item2Id(core),
+        property_ids:,
+        charges:,
+        charge_step:,
+        split:,
+        crafter_character_id:,
+      ))
+    _, _, _, _, _, _ -> None
+  }
+}
+
+/// The crafted_item rows of the stacks a statement makes, as one list for each column in the
+/// stacks' order, which its parallel `unnest` lists take. `property_ids` and `charges` hold
+/// five values for each stack, one stack's after the other's. A row is matched to its stack by
+/// the stack's place.
+pub type CraftedLists {
+  CraftedLists(
+    locations: List(Int),
+    bag_indexes: List(Int),
+    core_item2_ids: List(Int),
+    property_ids: List(Int),
+    charges: List(Int),
+    charge_steps: List(Int),
+    splits: List(Int),
+    crafter_character_ids: List(Int),
+  )
+}
+
+/// The crafted stacks among those `placed` makes.
+pub fn crafted_lists(placed placed: List(store.Placed)) -> CraftedLists {
+  let made =
+    list.flat_map(placed, fn(one) {
+      list.filter_map(one.make, fn(stack) {
+        stack.words.crafted
+        |> option.map(fn(crafted) { #(stack, crafted) })
+        |> option.to_result(Nil)
+      })
+    })
+  CraftedLists(
+    locations: list.map(made, fn(one) { { one.0 }.location }),
+    bag_indexes: list.map(made, fn(one) { { one.0 }.bag_index }),
+    core_item2_ids: list.map(made, fn(one) { { one.1 }.core_item2_id.value }),
+    property_ids: list.flat_map(made, fn(one) { { one.1 }.property_ids }),
+    charges: list.flat_map(made, fn(one) { { one.1 }.charges }),
+    charge_steps: list.map(made, fn(one) { { one.1 }.charge_step }),
+    splits: list.map(made, fn(one) { { one.1 }.split }),
+    crafter_character_ids: list.map(made, fn(one) {
+      { one.1 }.crafter_character_id
+    }),
+  )
+}
+
+/// The stack a statement made, from the columns it returns (a row of a statement that made none
+/// has them all `None`, and is no stack).
+pub fn made_item(
+  item_guid item_guid: Option(Int),
+  item2_id item2_id: Option(Int),
+  location location: Option(Int),
+  bag_index bag_index: Option(Int),
+  stack_count stack_count: Option(Int),
+  random_stats random_stats: Option(Int),
+  charges charges: Option(Int),
+  item_flags item_flags: Option(Int),
+  expires_at_unix_ms expires_at_unix_ms: Option(Int),
+) -> Result(HeldItem, Nil) {
+  case
+    item_guid,
+    item2_id,
+    location,
+    bag_index,
+    stack_count,
+    random_stats,
+    charges,
+    item_flags
+  {
+    Some(item_guid),
+      Some(item2_id),
+      Some(location),
+      Some(bag_index),
+      Some(stack_count),
+      Some(random_stats),
+      Some(charges),
+      Some(item_flags)
+    ->
+      Ok(HeldItem(
+        item_guid:,
+        item2_id: Item2Id(item2_id),
+        location:,
+        bag_index:,
+        stack_count:,
+        words: ItemWords(
+          random_stats:,
+          charges:,
+          item_flags:,
+          expires_at_unix_ms:,
+          refund: None,
+          crafted: None,
+        ),
+      ))
+    _, _, _, _, _, _, _, _ -> Error(Nil)
+  }
+}
+
+/// The stack of the Item2 `item2_id` a purchase or a move out made, with its refund, from the
+/// columns of the row the statement returned for it; no stack when the row is the one with none
+/// made. (`made_item` is for the statements whose stacks carry no refund.)
+pub fn made_with_refund(
+  item2_id item2_id: Item2Id,
+  item_guid item_guid: Option(Int),
+  location location: Option(Int),
+  bag_index bag_index: Option(Int),
+  stack_count stack_count: Option(Int),
+  random_stats random_stats: Option(Int),
+  charges charges: Option(Int),
+  item_flags item_flags: Option(Int),
+  expires_at_unix_ms expires_at_unix_ms: Option(Int),
+  refund_until_unix_ms refund_until_unix_ms: Option(Int),
+  refund_unit_price refund_unit_price: Option(Int),
+  refund_currency_type_id refund_currency_type_id: Option(Int),
+) -> Result(HeldItem, Nil) {
+  case
+    item_guid,
+    location,
+    bag_index,
+    stack_count,
+    random_stats,
+    charges,
+    item_flags
+  {
+    Some(item_guid),
+      Some(location),
+      Some(bag_index),
+      Some(stack_count),
+      Some(random_stats),
+      Some(charges),
+      Some(item_flags)
+    ->
+      Ok(HeldItem(
+        item_guid:,
+        item2_id:,
+        location:,
+        bag_index:,
+        stack_count:,
+        words: ItemWords(
+          random_stats:,
+          charges:,
+          item_flags:,
+          expires_at_unix_ms:,
+          refund: refund_of(
+            until_unix_ms: refund_until_unix_ms,
+            unit_price: refund_unit_price,
+            currency_type_id: refund_currency_type_id,
+          ),
+          crafted: None,
+        ),
+      ))
+    _, _, _, _, _, _, _ -> Error(Nil)
+  }
+}
+
+/// The refund a row holds: the three columns are all set or all empty (the table's
+/// `character_item_refund_is_whole`), and a stack with none has no refund.
+pub fn refund_of(
+  until_unix_ms until_unix_ms: Option(Int),
+  unit_price unit_price: Option(Int),
+  currency_type_id currency_type_id: Option(Int),
+) -> Option(store.Refund) {
+  case until_unix_ms, unit_price, currency_type_id {
+    Some(until_unix_ms), Some(unit_price), Some(currency_type_id) ->
+      Some(store.Refund(until_unix_ms:, unit_price:, currency_type_id:))
+    _, _, _ -> None
+  }
+}

@@ -118,6 +118,7 @@ import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
+import genesis_prime/platform/store/item_rows
 import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
@@ -164,6 +165,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/store/unit_of_work.{
   type Failure, type Pool, Pool, Refused, Unexpected, Unreachable,
 }
+import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
@@ -2070,6 +2072,14 @@ fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
       random_stats: row.random_stats,
       charges: row.charges,
       item_flags: row.item_flags,
+      crafted: item_rows.crafted(
+        core_item2_id: row.core_item2_id,
+        property_ids: row.property_ids,
+        charges: row.socket_charges,
+        charge_step: row.charge_step,
+        split: row.split,
+        crafter_character_id: row.crafter_character_id,
+      ),
     ),
   )
 }
@@ -3728,7 +3738,7 @@ fn turn_in_quest(
         )
       }),
       made: list.filter_map(rewards, fn(row) {
-        made_item(
+        item_rows.made_item(
           item_guid: row.item_guid,
           item2_id: row.item2_id,
           location: row.location,
@@ -4049,7 +4059,7 @@ fn claim_daily_login(
       [ClaimMade(rows: [first, ..] as rows, currencies:)] ->
         store.DailyLoginClaimed(
           made: list.filter_map(rows, fn(row) {
-            made_item(
+            item_rows.made_item(
               item_guid: row.item_guid,
               item2_id: row.item2_id,
               location: row.location,
@@ -4197,7 +4207,7 @@ fn claim_reward_track(
       [TrackClaimMade(rows: [first, ..] as rows, currencies:)] ->
         store.RewardTrackClaimed(
           made: list.filter_map(rows, fn(made) {
-            made_item(
+            item_rows.made_item(
               item_guid: made.item_guid,
               item2_id: made.item2_id,
               location: made.location,
@@ -4436,7 +4446,7 @@ fn take_account_item(
     Ok([Took(rows: [first, ..] as rows)]) ->
       Ok(store.AccountItemTaken(
         made: list.filter_map(rows, fn(row) {
-          made_item(
+          item_rows.made_item(
             item_guid: row.item_guid,
             item2_id: row.item2_id,
             location: row.location,
@@ -4512,12 +4522,19 @@ fn sell_to_vendor(
             charges: row.charges,
             item_flags: row.item_flags,
             expires_at_unix_ms: minus_one_as_never(row.expires_at_unix_ms),
-            refund: refund_of(
+            refund: item_rows.refund_of(
               until_unix_ms: minus_one_as_never(row.refund_until_unix_ms),
               unit_price: minus_one_as_never(row.refund_unit_price),
               currency_type_id: minus_one_as_never(row.refund_currency_type_id),
             ),
-            crafted: None,
+            crafted: item_rows.crafted(
+              core_item2_id: row.core_item2_id,
+              property_ids: row.property_ids,
+              charges: row.socket_charges,
+              charge_step: row.charge_step,
+              split: row.split,
+              crafter_character_id: row.crafter_character_id,
+            ),
           ),
         )
       }),
@@ -4790,6 +4807,7 @@ fn craft_statement(
   placed placed: List(store.Placed),
 ) -> Result(pog.Returned(sql.CraftItemRow), pog.QueryError) {
   let columns = stack_columns(placed:)
+  let crafted = item_rows.crafted_lists(placed:)
   sql.craft_item(
     connection,
     character_id,
@@ -4817,13 +4835,21 @@ fn craft_statement(
     columns.made_words.charges,
     columns.made_words.item_flags,
     columns.made_words.expires_at_unix_ms,
+    crafted.locations,
+    crafted.bag_indexes,
+    crafted.core_item2_ids,
+    crafted.property_ids,
+    crafted.charges,
+    crafted.charge_steps,
+    crafted.splits,
+    crafted.crafter_character_ids,
   )
 }
 
 /// The stacks craft_item.sql made, as the rows it returned give them.
 fn made_items(rows: List(sql.CraftItemRow)) -> List(HeldItem) {
   list.filter_map(rows, fn(row) {
-    made_item(
+    item_rows.made_item(
       item_guid: row.item_guid,
       item2_id: row.item2_id,
       location: row.location,
@@ -4834,6 +4860,17 @@ fn made_items(rows: List(sql.CraftItemRow)) -> List(HeldItem) {
       item_flags: row.item_flags,
       expires_at_unix_ms: row.expires_at_unix_ms,
     )
+    |> result.map(item_rows.with_crafted(
+      _,
+      item_rows.crafted(
+        core_item2_id: row.core_item2_id,
+        property_ids: row.property_ids,
+        charges: row.socket_charges,
+        charge_step: row.charge_step,
+        split: row.split,
+        crafter_character_id: row.crafter_character_id,
+      ),
+    ))
   })
 }
 
@@ -4979,7 +5016,7 @@ fn buy_from_vendor(
     Bought(
       amount: first.amount,
       made: list.filter_map(rows, fn(row) {
-        made_with_refund(
+        item_rows.made_with_refund(
           item2_id:,
           item_guid: row.item_guid,
           location: row.location,
@@ -4993,66 +5030,20 @@ fn buy_from_vendor(
           refund_unit_price: row.refund_unit_price,
           refund_currency_type_id: row.refund_currency_type_id,
         )
+        |> result.map(item_rows.with_crafted(
+          _,
+          item_rows.crafted(
+            core_item2_id: row.core_item2_id,
+            property_ids: row.property_ids,
+            charges: row.socket_charges,
+            charge_step: row.charge_step,
+            split: row.split,
+            crafter_character_id: row.crafter_character_id,
+          ),
+        ))
       }),
     )
   })
-}
-
-/// The stack of the Item2 `item2_id` a purchase or a move out made, with its refund, from the
-/// columns of the row the statement returned for it; no stack when the row is the one with none
-/// made. (`made_item` is for the statements whose stacks carry no refund.)
-fn made_with_refund(
-  item2_id item2_id: Item2Id,
-  item_guid item_guid: Option(Int),
-  location location: Option(Int),
-  bag_index bag_index: Option(Int),
-  stack_count stack_count: Option(Int),
-  random_stats random_stats: Option(Int),
-  charges charges: Option(Int),
-  item_flags item_flags: Option(Int),
-  expires_at_unix_ms expires_at_unix_ms: Option(Int),
-  refund_until_unix_ms refund_until_unix_ms: Option(Int),
-  refund_unit_price refund_unit_price: Option(Int),
-  refund_currency_type_id refund_currency_type_id: Option(Int),
-) -> Result(HeldItem, Nil) {
-  case
-    item_guid,
-    location,
-    bag_index,
-    stack_count,
-    random_stats,
-    charges,
-    item_flags
-  {
-    Some(item_guid),
-      Some(location),
-      Some(bag_index),
-      Some(stack_count),
-      Some(random_stats),
-      Some(charges),
-      Some(item_flags)
-    ->
-      Ok(HeldItem(
-        item_guid:,
-        item2_id:,
-        location:,
-        bag_index:,
-        stack_count:,
-        words: ItemWords(
-          random_stats:,
-          charges:,
-          item_flags:,
-          expires_at_unix_ms:,
-          refund: refund_of(
-            until_unix_ms: refund_until_unix_ms,
-            unit_price: refund_unit_price,
-            currency_type_id: refund_currency_type_id,
-          ),
-          crafted: None,
-        ),
-      ))
-    _, _, _, _, _, _, _ -> Error(Nil)
-  }
 }
 
 /// A move into the supply satchel: move_to_satchel.sql, answered with `ItemsSaved` when it
@@ -5139,7 +5130,7 @@ fn move_from_satchel(
         Bought(
           amount: first.amount,
           made: list.filter_map(rows, fn(row) {
-            made_with_refund(
+            item_rows.made_with_refund(
               item2_id:,
               item_guid: row.item_guid,
               location: row.location,
@@ -6455,6 +6446,18 @@ fn quests_json(quests: List(QuestRow)) -> Json {
   })
 }
 
+/// What a loaded row holds of a crafted item.
+fn loaded_crafted(row: sql.LoadCharacterItemsRow) -> Option(circuit.Crafted) {
+  item_rows.crafted(
+    core_item2_id: row.core_item2_id,
+    property_ids: row.property_ids,
+    charges: row.socket_charges,
+    charge_step: row.charge_step,
+    split: row.split,
+    crafter_character_id: row.crafter_character_id,
+  )
+}
+
 /// The rows of a character's items as the items they hold, in the order the query gave
 /// them, and apart from those the rows that hold no charges (`UnsetItem`). A moment is read
 /// as the row holds it: a timed row saved before the column has none and never runs out.
@@ -6477,12 +6480,12 @@ fn held_items(
               charges:,
               item_flags: row.item_flags,
               expires_at_unix_ms: row.expires_at_unix_ms,
-              refund: refund_of(
+              refund: item_rows.refund_of(
                 until_unix_ms: row.refund_until_unix_ms,
                 unit_price: row.refund_unit_price,
                 currency_type_id: row.refund_currency_type_id,
               ),
-              crafted: None,
+              crafted: loaded_crafted(row),
             ),
           ),
           ..set
@@ -6499,12 +6502,12 @@ fn held_items(
           random_stats: row.random_stats,
           item_flags: row.item_flags,
           expires_at_unix_ms: row.expires_at_unix_ms,
-          refund: refund_of(
+          refund: item_rows.refund_of(
             until_unix_ms: row.refund_until_unix_ms,
             unit_price: row.refund_unit_price,
             currency_type_id: row.refund_currency_type_id,
           ),
-          crafted: None,
+          crafted: loaded_crafted(row),
         ),
         ..unset
       ])
@@ -6528,57 +6531,6 @@ pub fn store_items(
     list.map(items, fn(item) { item.charges }),
   )
   |> result.replace(Nil)
-}
-
-/// The stack a statement made, from the columns it returns (a row of a statement that made none
-/// has them all `None`, and is no stack).
-fn made_item(
-  item_guid item_guid: Option(Int),
-  item2_id item2_id: Option(Int),
-  location location: Option(Int),
-  bag_index bag_index: Option(Int),
-  stack_count stack_count: Option(Int),
-  random_stats random_stats: Option(Int),
-  charges charges: Option(Int),
-  item_flags item_flags: Option(Int),
-  expires_at_unix_ms expires_at_unix_ms: Option(Int),
-) -> Result(HeldItem, Nil) {
-  case
-    item_guid,
-    item2_id,
-    location,
-    bag_index,
-    stack_count,
-    random_stats,
-    charges,
-    item_flags
-  {
-    Some(item_guid),
-      Some(item2_id),
-      Some(location),
-      Some(bag_index),
-      Some(stack_count),
-      Some(random_stats),
-      Some(charges),
-      Some(item_flags)
-    ->
-      Ok(HeldItem(
-        item_guid:,
-        item2_id: Item2Id(item2_id),
-        location:,
-        bag_index:,
-        stack_count:,
-        words: ItemWords(
-          random_stats:,
-          charges:,
-          item_flags:,
-          expires_at_unix_ms:,
-          refund: None,
-          crafted: None,
-        ),
-      ))
-    _, _, _, _, _, _, _, _ -> Error(Nil)
-  }
 }
 
 /// The stacks of a statement's `grow` and `make` lists, column by column.
@@ -6650,20 +6602,6 @@ fn refund_column(
   list.map(words, fn(word) {
     word.refund |> option.map(column) |> option.unwrap(-1)
   })
-}
-
-/// The refund a row holds: the three columns are all set or all empty (the table's
-/// `character_item_refund_is_whole`), and a stack with none has no refund.
-fn refund_of(
-  until_unix_ms until_unix_ms: Option(Int),
-  unit_price unit_price: Option(Int),
-  currency_type_id currency_type_id: Option(Int),
-) -> Option(store.Refund) {
-  case until_unix_ms, unit_price, currency_type_id {
-    Some(until_unix_ms), Some(unit_price), Some(currency_type_id) ->
-      Some(store.Refund(until_unix_ms:, unit_price:, currency_type_id:))
-    _, _, _ -> None
-  }
 }
 
 /// One list for each of the words of the stacks a statement makes (the refund's three

@@ -2,7 +2,9 @@
 //// slot word. Only armor and weapons have rune slots (0x14040efb0), and the client builds no
 //// rune data for one whose random-stat word is of version 0 (0x14040bd50,
 //// `opcode.0x111.rune_words`), so those two families are always sent version 1. Version 1
-//// with no choice still counts as no random stats (0x14040e6d0).
+//// with no choice still counts as no random stats (0x14040e6d0). A crafted item is sent
+//// the word of its chosen properties, its power core, the multipliers of its sockets'
+//// charges and its maker, and has the rune slots of its core's power level.
 ////
 //// ```
 //// random-stat word, u64    the stored word; armor or a weapon with none stored is sent
@@ -23,19 +25,22 @@
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/id.{type Item2Id, GameFormulaId}
+import genesis_prime/data/table/id.{type Item2Id, GameFormulaId, UnitProperty2Id}
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/unit_property2
 import genesis_prime/platform/digest
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/random_stat_word
+import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 
 /// The GameFormula row whose dataint01 is the lowest power level with rune slots (0x14040efb0).
@@ -117,37 +122,84 @@ pub fn of(
   item_guid item_guid: Int,
   words words: store.ItemWords,
 ) -> SentWords {
-  let random_stats = words.random_stats
   let item = case item2.get(tables:, id: item2_id) {
     Ok(item) -> item
     // The load cannot check this: the id comes from the character's saved items. One without
     // a row is broken saved data, and it stops the player's process.
     Error(Nil) -> panic as "a held item's Item2 row is missing"
   }
+  let sent = case words.crafted {
+    None -> SentWords(..none, random_stats: words.random_stats)
+    Some(crafted) -> of_crafted(tables:, crafted:)
+  }
   use <- bool.guard(
     when: !item_property.is_armor_or_weapon(family: item.item2_family_id),
-    return: SentWords(..none, random_stats:),
+    return: sent,
   )
+  let level = case
+    item_property.built_levels(
+      tables:,
+      item2_id: item2_id.value,
+      crafted: words.crafted,
+    )
+  {
+    Ok(levels) -> levels.power_level
+    // The item's row is read above, so the row missing is its core's: saved data again.
+    Error(_) -> panic as "a crafted item's power core has no Item2 row"
+  }
+  SentWords(
+    ..sent,
+    random_stats: random_stat_word.versioned(word: sent.random_stats),
+    rune_slots: rune_slots(tables:, item:, level:, item_guid:),
+  )
+}
+
+/// What a crafted item's own values give the messages. The load cannot check the ids, which
+/// come from the character's saved items: a property with no row is broken saved data, and it
+/// stops the player's process.
+fn of_crafted(
+  tables tables: table_store.Tables,
+  crafted crafted: circuit.Crafted,
+) -> SentWords {
+  let named =
+    list.all(crafted.property_ids, fn(property_id) {
+      property_id == 0
+      || result.is_ok(unit_property2.get(
+        tables:,
+        id: UnitProperty2Id(property_id),
+      ))
+    })
+  case named {
+    True -> Nil
+    False -> panic as "a crafted item's property has no UnitProperty2 row"
+  }
   SentWords(
     ..none,
-    random_stats: random_stat_word.versioned(word: random_stats),
-    rune_slots: rune_slots(tables:, item:, item_guid:),
+    random_stats: circuit.property_word(
+      property_ids: crafted.property_ids,
+      split: crafted.split,
+    ),
+    core_item2_id: crafted.core_item2_id.value,
+    multipliers: circuit.multipliers(tables:, crafted:)
+      |> list.map(float32.to_bits),
+    crafter_character_id: crafted.crafter_character_id,
   )
 }
 
 fn rune_slots(
   tables tables: table_store.Tables,
   item item: Item2,
+  level power_level: Int,
   item_guid item_guid: Int,
 ) -> Int {
-  let level = case
+  let lowest = case
     game_formula.get(tables:, id: GameFormulaId(rune_level_formula))
   {
-    Ok(level) -> level
+    Ok(lowest) -> lowest
     Error(Nil) ->
       panic as "the load requires the GameFormula row of the rune level"
   }
-  use <- bool.guard(when: item.power_level < level.dataint01, return: 0)
+  use <- bool.guard(when: power_level < lowest.dataint01, return: 0)
   let quality = case
     item_quality.get(tables:, id: item2.item_quality_id(item))
   {

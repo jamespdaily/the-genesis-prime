@@ -121,7 +121,7 @@ pub fn item_added_frame(
       ItemAdded(held_item: held_item.HeldItem(
         item: SharedItem(
           item_guid:,
-          crafter_character_id: 0,
+          crafter_character_id: sent.crafter_character_id,
           item_id:,
           location:,
           bag_index:,
@@ -142,8 +142,8 @@ pub fn item_added_frame(
           refund_cost_1_kind: 0,
           refund_cost_1_value_a: 0,
           refund_cost_1_value_b: 0,
-          budget_item_id: 0,
-          stat_multipliers: [],
+          budget_item_id: sent.core_item2_id,
+          stat_multipliers: sent.multipliers,
           socketed_rune_item_ids: [],
           field_27: 0,
         ),
