@@ -10,7 +10,7 @@
 //// the store's answer ─▶ answered(items, moving, answer)
 ////   ├─ ItemsSaved:     the change's replies, items updated
 ////   ├─ ItemMade(guid): a split's replies, the new stack held
-////   ├─ ItemsNotSaved:  Warning, 0x56A code 5, items unchanged
+////   ├─ ItemsNotSaved:  Warning, 0x56A code 5, items unchanged; an expired item leaves
 ////   └─ SaveRefused(c): Fault naming c, 0x56A code 5
 //// ```
 ////
@@ -1521,7 +1521,10 @@ pub fn request(
 /// The held items and the effects the store's answer to the change leaves: the
 /// items of `moving` and its replies for `ItemsSaved`, or for `ItemMade` the
 /// split's, and the items as they were with a log line and 0x56A code 5 for any
-/// other answer.
+/// other answer (a removal of an item that ran out gets no 0x56A). Such a removal
+/// answered `ItemsNotSaved` found no row, so the item is gone: an earlier ask whose
+/// answer was lost deleted it, or a newer login holds the character, whose load
+/// deletes it (`delete_expired_character_items.sql`); it leaves with a warning.
 pub fn answered(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
@@ -1553,12 +1556,7 @@ pub fn answered(
               )
           }),
         ])
-        Deleted(item:, by:) -> #(moving.items, [
-          Send(item_frame.item_removed_frame(
-            guid: item.item_guid,
-            reason: removal_reason(by:),
-          )),
-        ])
+        Deleted(item:, by:) -> #(moving.items, [removed(item:, by:)])
         Split(..) -> panic as "the store answers a split with ItemMade"
       }
     ItemMade(item_guid:) ->
@@ -1602,17 +1600,29 @@ pub fn answered(
       panic as "the store answers a daily login claim only to a daily login claim"
     store.RewardTrackClaimed(..) | store.RewardTrackAlreadyClaimed(..) ->
       panic as "the store answers a reward track claim only to a reward track claim"
-    ItemsNotSaved -> #(
-      items,
-      refused(
-        moving:,
-        log: Log(
-          level: LogWarning,
-          text: not_done(moving.change)
-            <> ": a later login holds the character, or the items are not where the client has them",
-        ),
-      ),
-    )
+    ItemsNotSaved ->
+      case moving.change {
+        Deleted(item:, by: RemovedByExpiry) -> #(moving.items, [
+          Log(
+            level: LogWarning,
+            text: "the store deleted no row of the item "
+              <> int.to_string(item.item_guid)
+              <> " that ran out, so it leaves the client",
+          ),
+          removed(item:, by: RemovedByExpiry),
+        ])
+        Moved(..) | Merged(..) | Split(..) | Deleted(by: RemovedByPlayer, ..) -> #(
+          items,
+          refused(
+            moving:,
+            log: Log(
+              level: LogWarning,
+              text: not_done(moving.change)
+                <> ": a later login holds the character, or the items are not where the client has them",
+            ),
+          ),
+        )
+      }
     SaveRefused(constraint:) -> #(
       items,
       refused(
@@ -1641,6 +1651,14 @@ fn refused(moving moving: Moving, log log: Effect) -> List(Effect) {
   }
 }
 
+/// The 0x148 that takes a deleted item from the client.
+fn removed(item item: HeldItem, by by: Removal) -> Effect {
+  Send(item_frame.item_removed_frame(
+    guid: item.item_guid,
+    reason: removal_reason(by:),
+  ))
+}
+
 /// The reason 0x148 carries for a removal.
 fn removal_reason(by by: Removal) -> Int {
   case by {
@@ -1658,6 +1676,16 @@ pub fn expiring(items items: List(HeldItem), item item: HeldItem) -> Moving {
     change: Deleted(item:, by: RemovedByExpiry),
     items: without(items:, guid: item.item_guid),
   )
+}
+
+/// Whether the change is the removal of an item that ran out, which no action of the player's
+/// asked for.
+pub fn removes_expired(change change: Change) -> Bool {
+  case change {
+    Deleted(by: RemovedByExpiry, ..) -> True
+    Deleted(by: RemovedByPlayer, ..) | Moved(..) | Split(..) | Merged(..) ->
+      False
+  }
 }
 
 /// What a change that was not saved did not do, for the log.

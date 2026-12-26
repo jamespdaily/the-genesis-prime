@@ -11,6 +11,7 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
@@ -129,6 +130,7 @@ pub fn character_rules(
     numbers: spawn_support.numbers,
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    store_catalog: store_catalog.none(),
     harvest: harvest_yield.none(),
     loadout: character.loadout,
     account_id: AccountId(7),
