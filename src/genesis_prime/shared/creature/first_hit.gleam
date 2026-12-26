@@ -54,7 +54,7 @@ pub fn rule_of(
     }
     || creation_type.kind_of(row.creation_type_enum) == creation_type.Harvest
   // The client shows no tag on a creature of this bit, so nobody can see that it is another
-  // player's: it is open, which is a choice Jim has yet to confirm.
+  // player's: it is open, a guess of this server.
   case first_hit && int.bitwise_and(row.flags, tag_ignored_flag) == 0 {
     True -> FirstHit
     False -> OpenToAll

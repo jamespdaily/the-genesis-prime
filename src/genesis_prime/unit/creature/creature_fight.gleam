@@ -4317,6 +4317,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature fights",
+      missing: "the tag names the group the first hitter was in at its last strike, so until it strikes again a player who has since joined that hitter's group is shown another's creature (0x140482450), though the kill pays it, and one who has left the group is shown its own, though the kill does not",
+    ),
+    gap.Entry(
+      area: "Creature fights",
       missing: "a later hitter of a creature open to everyone that the creature stops seeing is forgotten, so the members of its party that struck nothing get nothing for the kill",
     ),
     gap.Entry(

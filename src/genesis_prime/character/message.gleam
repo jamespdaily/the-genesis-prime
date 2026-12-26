@@ -433,8 +433,8 @@ pub type Message {
 
 /// What the unit tells the character happened, in the order the unit made it.
 pub type Event {
-  /// A creature the player's blow killed gave `credit` (a kill's experience, and the
-  /// objectives that count it).
+  /// The player is owed a kill, by `credit` (its experience, and the objectives that count
+  /// it): its own, its party's, or one it only shares the quests of.
   Killed(credit: Credit)
   /// The player's blow broke a harvest node: the node's items and experience are owed
   /// (genesis_prime/character/tradeskill/gather).

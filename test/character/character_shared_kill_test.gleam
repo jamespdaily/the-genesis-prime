@@ -7,7 +7,6 @@
 import character/character_loot_support as loot
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Rules}
-import genesis_prime/character/experience
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/experience_gained
@@ -362,32 +361,21 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
         loot.end_of_input(),
         loot.drawn(entropy),
       ])
-    let expected =
-      experience.credited(
-        progress: experience.Progress(
-          experience: entered.character.experience,
-          level: entered.character.loaded.level,
-          rest_experience: entered.character.rest_experience,
-        ),
-        credit: credit_of(creature: beast, share:, index: 0),
-        tables:,
-        numbers: rules.numbers,
-      )
     #(
       list.map(done.loot_holder.drops, fn(drop) { drop.item2_id }),
       gains(on_kill),
-      expected.progress.experience - entered.character.experience,
     )
   }
   let assert [#(_, first_share), #(_, second_share)] = owed_to
-  let #(first_drops, first_gains, first_expected) =
-    rolled(first, first_share, <<0:32>>)
-  let #(second_drops, second_gains, second_expected) =
+  let #(first_drops, first_gains) = rolled(first, first_share, <<0:32>>)
+  let #(second_drops, second_gains) =
     rolled(second, second_share, <<0xFFFFFFFF:32>>)
   assert first_drops == [Item2Id(stimpack)]
     && second_drops == [Item2Id(other_drop)]
     as "each member rolls with its own entropy"
-  assert first_gains == [first_expected] && second_gains == [second_expected]
+  // The server's formula (`experience_test`) on XpPerLevel row 1 (baseQuestXpPerLevel 100) and
+  // Creature2Difficulty 1 (0.2): 100 x 0.25 x 0.2 is 5 at the creature's level 1, and x 0.5 for
+  // a player two levels above it, 2.5, rounded to 3.
+  assert #(first_gains, second_gains) == #([5], [3])
     as "each member earns by its own level"
-  assert first_expected != second_expected
 }

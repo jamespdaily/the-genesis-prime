@@ -6,8 +6,8 @@
 ////   batch in one frame, in the order of `achievement_earn.earned_by` (ascending achievement id).
 //// - `opcode.0xae`, reader 0x14008c4d0: the entry's layout, which the frame test decodes.
 //// - `0x14048c320`: a type 5 slot's creature is the object the client names, so a kill of it ticks
-////   the slot. That a kill is what ticks it is the server's marked guess, as is the credit going to
-////   the killing blow's player only.
+////   the slot. That a kill is what ticks it is the server's marked guess, as is a
+////   quest-only credit ticking none (`character_shared_kill_test`).
 //// - The batch is taken at the end of an input (`Completing`), after the quests the server owes and
 ////   before the loot: a unit event may not ask, and the draw of a drop's pick is answered inside
 ////   one step, so a batch behind the loot could be left for an input that never comes.

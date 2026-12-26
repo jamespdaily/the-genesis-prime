@@ -167,6 +167,20 @@ pub fn a_kill_is_owed_to_the_hitters_and_their_party_test() -> Nil {
     ),
     #("a dead killer is paid", [hit(1, 0)], [dead(1, 1.0, 0)], FirstHit, [1]),
     #(
+      "a member that struck second and lies dead is not paid for a first-hit creature",
+      [hit(1, 7), hit(2, 7)],
+      [member(1, 1.0, 7), dead(2, 2.0, 7)],
+      FirstHit,
+      [1],
+    ),
+    #(
+      "a first hitter that lies dead keeps the kill from the player who finished it",
+      [hit(1, 0), hit(3, 0)],
+      [dead(1, 1.0, 0), member(3, 3.0, 0)],
+      FirstHit,
+      [1],
+    ),
+    #(
       // The map passes a creature that does not fight as open.
       "a creature that does not fight pays every hitter",
       [hit(1, 0), hit(3, 0)],

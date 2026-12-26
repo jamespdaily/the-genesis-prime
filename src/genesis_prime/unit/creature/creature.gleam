@@ -267,7 +267,7 @@
 //// | a gated strike reaches a dead creature | it is answered `Refused(Dead)` with no gate read (`dead_creature_refuses_a_gated_strike_test`) |
 //// | two strikes reach it one after the other | each is answered in turn on the health the one before left; the second finds a corpse if the first killed |
 //// | the caster's connection has ended when the creature answers | the send is dropped by the registry; the hit and its news stand |
-//// | the killing blow's caster has left the world, or its stay has changed, when the credit arrives | the map drops the credit, which names a unit that is no unit of its run, or the connection drops it (`stay_sent`): no experience is given, the death and its news stand |
+//// | the killing blow's caster has left the map when the kill is shared | the map pays the others the kill is owed to (genesis_prime/shared/combat/kill_share); a credit sent to a player whose stay has changed since is dropped by its connection (`stay_sent`), and the death and its news stand |
 //// | a second strike reaches the creature after the killing one | it finds a corpse and is answered `Refused(Dead)`; it sends no credit, so a kill is credited once |
 //// | a viewer arrives while the creature is dead | its 0x262 carries health 0, which the client creates dead |
 //// | the creature crashes while retiring | the same watch end: the map takes it as a clean stop, since no client shows the unit |

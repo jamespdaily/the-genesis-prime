@@ -12,7 +12,7 @@
 ////        no rise ─▶ ToLink(Frames([0x1ac]))   (held while a Level is unapplied)
 ////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
 ////                   and the character's own frames are held until `Applied`
-////        a kill of a creature with a drop list also owes the killer one pick of it (`loot_owed`),
+////        a kill of a creature with a drop list also owes the player one pick of it (`loot_owed`),
 ////        which `Completing` starts; a kill of a creature of an open collect objective's reward
 ////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
 ////        (`collect_source.owed`), queued after the drop; a kill also owes the creature to the
@@ -107,10 +107,10 @@
 ////   the level its experience reaches when it rose, and the reputation level of each faction it
 ////   gave reputation to, against the standing the turn-in leaves (`faction_level.of_reputation`).
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
-////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
+////   waits for it: a creature with a list owes the player one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
 ////   waits (`Completing`: no ask out, no draw being answered). The pick takes 4 bytes of the
-////   connection's stream (`creature_drop.pick`); the picked item is put in the killer's holder
+////   connection's stream (`creature_drop.pick`); the picked item is put in the player's holder
 ////   (`loot_holder`), which sends the loot notify and the pickup unit and asks nothing of the
 ////   bags, a full bag included. The holder's one timer ends the drops of a corpse when the corpse
 ////   ends, and a map change, a camp or a logout gives them up. The creature's list is a retail
@@ -6922,7 +6922,7 @@ fn missing_title_logs(titled titled: achievement_earn.Titled) -> List(Out) {
   })
 }
 
-/// The drops a kill owes the killer: one pick of the creature's list for each item a kill
+/// The drops a kill owed in full gives the player: one pick of the creature's list for each item a kill
 /// drops (`GameNumbers.loot_items_per_kill`), none for a creature with no list. The pick is
 /// started at the end of the input (`completing`), as an ask is not the unit's event's to make.
 fn loot_owed_by(

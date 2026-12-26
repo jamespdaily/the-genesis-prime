@@ -1,13 +1,16 @@
 //// How a map shares a kill a creature tells it (`KillShared`): which of its players are sent
 //// a credit. The rule of who is owed is `shared/combat/kill_share_test`'s; here are the players'
-//// places, lives and groups as the map holds them. The map is World 3460, no dungeon.
+//// places, lives and groups as the map holds them. World 3460 is no dungeon; World 1336, the Ruins
+//// of Kel Voreth, is one (World type 11).
 
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/step/step.{OwnEvent, Told}
-import genesis_prime/shared/combat/kill_credit.{type Credit, Full}
+import genesis_prime/platform/step/step.{OwnEvent, Started, Told}
+import genesis_prime/shared/combat/kill_credit.{type Credit, Full, QuestOnly}
 import genesis_prime/shared/combat/kill_share.{type Hit, Hit}
+import gleam/int
 import gleam/list
 import map/map_support
 import shared/creature/spawn_support
@@ -21,13 +24,17 @@ const first_hit_creature = 32_531
 /// The Virtual Battle Beast, open to everyone.
 const open_creature = 73_464
 
-/// A map with one spawn, and these players, each by its connection, x and group, joined and
-/// ready.
-fn map_with(players: List(#(Int, Float, Int))) -> State {
-  let state =
-    spawns.started_with_spawns(spawns: [
-      spawn_support.battle_beast(number: 1, x: 0.0),
-    ])
+/// The map `map` with one spawn, and these players, each by its connection, x and group,
+/// joined and ready.
+fn map_with(map: MapId, players: List(#(Int, Float, Int))) -> State {
+  let #(state, _) =
+    spawns.feed(
+      state: map_support.in_map(map:, spawns: [
+        spawn_support.battle_beast(number: 1, x: 0.0),
+      ]),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
   list.fold(players, state, fn(state, player) {
     let #(connection, x, group_id) = player
     let #(state, _) = spawns.join(state:, at_ms: 6000, connection:, x:)
@@ -90,7 +97,12 @@ pub fn the_map_sends_each_player_owed_its_own_credit_once_test() -> Nil {
   // Player 1 struck first and left the map. Players 2 and 3 are of its group, 3 far from the
   // corpse; player 4 struck too and is in no group.
   let state =
-    map_with([#(1, 1.0, 7), #(2, 2.0, 7), #(3, 500.0, 7), #(4, 3.0, 0)])
+    map_with(MapId(world_id: 3460, instance: 0), [
+      #(1, 1.0, 7),
+      #(2, 2.0, 7),
+      #(3, 500.0, 7),
+      #(4, 3.0, 0),
+    ])
   let first = map_support.unit(state:, connection: 1)
   let member = map_support.unit(state:, connection: 2)
   let stranger = map_support.unit(state:, connection: 4)
@@ -146,4 +158,43 @@ pub fn the_map_sends_each_player_owed_its_own_credit_once_test() -> Nil {
       life_offset: 0,
     )
   assert #(sent.share, sent.checklist_index) == #(Full, 3)
+  the_shares_by_world()
+}
+
+/// Player 1 struck. Player 2 of its group lies dead beside the corpse, player 3 is far off and
+/// player 4 is near.
+fn the_shares_by_world() -> Nil {
+  let rows = [
+    #(1336, [#(1, Full), #(2, QuestOnly), #(3, QuestOnly), #(4, Full)]),
+    #(3460, [#(1, Full), #(4, Full)]),
+  ]
+  list.each(rows, fn(row) {
+    let #(world_id, expected) = row
+    let state =
+      map_with(MapId(world_id:, instance: 7), [
+        #(1, 1.0, 7),
+        #(2, 2.0, 7),
+        #(3, 500.0, 7),
+        #(4, 3.0, 7),
+      ])
+    let #(state, _) =
+      spawns.life(state:, at_ms: 6500, connection: 2, alive: False)
+    let sent =
+      shared(
+        state,
+        creature_id: first_hit_creature,
+        hits: [hit(map_support.unit(state:, connection: 1), 7)],
+        fights: True,
+        life_offset: 0,
+      )
+    assert list.map(sent, fn(one) { #(one.0, { one.1 }.share) })
+      == list.map(expected, fn(one) {
+        #(step.Unit(map_support.unit(state:, connection: one.0)), one.1)
+      })
+      as {
+        "World "
+        <> int.to_string(world_id)
+        <> ": the dead member and the far one are owed the quest in a dungeon and nothing elsewhere"
+      }
+  })
 }

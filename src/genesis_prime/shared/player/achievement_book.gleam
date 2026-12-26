@@ -199,7 +199,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 1, type 2 and type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
+      missing: "type 1, type 2 and type 5 progress of a kill owed for quests only: a member of a dungeon copy who is dead or far from the kill gets nothing, a server guess",
     ),
     gap.Entry(
       area: "Achievements",

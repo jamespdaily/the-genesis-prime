@@ -2,7 +2,7 @@
 //// client's `IsFirstHitTagged` (`0x14045bd30`): flags bit 0x400, or a creature2DifficultyId
 //// above GameFormula 957's first number (6) and below 25, or CreationTypeEnum 5 (a row with
 //// difficulty 0 counts as 25). A creature whose flags have bit 0x40000000 is open to all,
-//// since the client ignores its tag (`0x1406612c0`): a decision Jim has not yet confirmed.
+//// since the client ignores its tag (`0x1406612c0`): a marked guess of this server.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}

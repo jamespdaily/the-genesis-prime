@@ -233,7 +233,10 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
       "achievement progress of every type but",
       "80 (a checklist of items, ticked by the character consuming one)",
     ),
-    #("type 1, type 2 and type 5 progress of a group", "gets nothing"),
+    #(
+      "type 1, type 2 and type 5 progress of a kill owed for quests only",
+      "gets nothing",
+    ),
     #("type 8 and type 16 progress of a group", "gets nothing"),
     #(
       "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
