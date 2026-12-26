@@ -569,6 +569,10 @@ pub const character_id_makers = [
     "a report about a player names the reported character by its number on the wire",
   ),
   #(
+    "dev/load/load_channels.gleam",
+    "a load run seeds its characters and reads their numbers back",
+  ),
+  #(
     "dev/load/load_walk.gleam",
     "a load run's character has a number it picked itself",
   ),
