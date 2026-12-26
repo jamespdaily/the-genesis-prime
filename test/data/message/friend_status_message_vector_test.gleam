@@ -84,18 +84,14 @@ fn a_text() -> qcheck.Generator(String) {
   )
 }
 
-fn a_few(item: qcheck.Generator(a)) -> qcheck.Generator(List(a)) {
-  qcheck.generic_list(
-    elements_from: item,
-    length_from: qcheck.bounded_int(from: 0, to: 6),
-  )
-}
-
 pub fn friend_status_messages_round_trip_test() -> Nil {
   use <- owned_test.run(60_000)
   qcheck.run(
     qcheck.default_config() |> qcheck.with_test_count(200),
-    qcheck.tuple2(a_few(an_identity()), a_few(an_id())),
+    qcheck.tuple2(
+      message_support.few(an_identity()),
+      message_support.few(an_id()),
+    ),
     fn(drawn) {
       let #(account_identities, friendship_ids) = drawn
       let body =
