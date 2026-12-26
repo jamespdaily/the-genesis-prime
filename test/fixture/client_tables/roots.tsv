@@ -3589,3 +3589,6 @@ WorldLocation2	44782	the arrival marker of a hidden cave	cave_pads_test
 WorldZone	4746	the zone of a pad above a hidden cave	cave_pads_test
 WorldZone	1547	the zone of a pad above a hidden cave	cave_pads_test
 WorldZone	1959	the zone of a pad above a hidden cave	cave_pads_test
+Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
+Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
+Item2	84107	a power core of level 18 that asks level 15	crafted_item_test

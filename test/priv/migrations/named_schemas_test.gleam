@@ -55,6 +55,7 @@ const table_schemas = [
   #("character_taxi_node", "character"),
   #("character_title", "character"),
   #("character_tradeskill", "character"),
+  #("crafted_item", "character"),
   #("guild", "character"),
   #("guild_member", "character"),
   #("guild_rank", "character"),

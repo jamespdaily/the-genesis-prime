@@ -1056,7 +1056,14 @@ pub fn wearable_at(
     when: int.bitwise_and(flags, bit) == 0,
     return: Error(Code(not_valid_for_slot)),
   )
-  case equip_requirement.check(tables:, item2_id: item.item2_id, wearer:) {
+  case
+    equip_requirement.check(
+      tables:,
+      item2_id: item.item2_id,
+      crafted: item.words.crafted,
+      wearer:,
+    )
+  {
     Error(error) ->
       Error(Broken(EquipCheckBroken(item2_id: item.item2_id, error:)))
     Ok(equip_requirement.Wearable) -> Ok(Nil)

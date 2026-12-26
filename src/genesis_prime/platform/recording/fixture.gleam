@@ -1,14 +1,14 @@
 //// The rows a recorded session starts from, saved beside its recordings as a
 //// file of data-only SQL (`INSERT` statements for the account, character,
-//// character item, character currency, character quest and character action slot
-//// tables, no schema), so a replay applies every migration and then the fixture,
+//// character item, crafted item, character currency, character quest and character
+//// action slot tables, no schema), so a replay applies every migration and then the fixture,
 //// and the session finds the same account, characters, held items, currencies,
 //// quests and saved action bars it found live.
 ////
 //// - **What is kept.** The accounts the session names by login name, their
 ////   characters and the items, currencies, quests and action slots those
-////   characters hold, never the rest of the database, and every column of the six
-////   tables but
+////   characters hold, with what each held item that was crafted keeps, never the
+////   rest of the database, and every column of the seven tables but
 ////   `created_at`, which no flow reads. A character's `last_saved_at` is kept to the
 ////   millisecond (the precision its load answers it at), so a replay counts the
 ////   time away from the recorded clock and the saved time, and not from the apply
@@ -23,8 +23,8 @@
 ////   the mail id sequence is set too, so a mail sent in a replay gets the id it got live
 ////   and the client's recorded messages about it name it.
 //// - **The order.** Accounts first, then the characters that reference them,
-////   then the items, currencies, quests and action slots that reference the
-////   characters.
+////   then the items, what the crafted ones keep, currencies, quests and action
+////   slots that reference the characters.
 //// - **The file.** One statement for each row, each ending in a semicolon and a
 ////   line feed. A text is quoted by doubling its quotes and a byte string is
 ////   written in hexadecimal, so no value is read as SQL; the tables' columns
@@ -122,6 +122,11 @@ pub fn write(
     database,
     login_names,
   ))
+  use crafted_items <- result.try(read(
+    sql.crafted_items_of_accounts_named,
+    database,
+    login_names,
+  ))
   use currencies <- result.try(read(
     sql.currencies_of_characters_of_accounts_named,
     database,
@@ -170,6 +175,7 @@ pub fn write(
         is_called: character_sequence.is_called,
       ),
       items: items.rows,
+      crafted_items: crafted_items.rows,
       item_sequence: Sequence(
         last_value: item_sequence.last_value,
         is_called: item_sequence.is_called,
@@ -220,6 +226,7 @@ fn render(
   characters characters: List(sql.CharactersOfAccountsNamedRow),
   character_sequence character_sequence: Sequence,
   items items: List(sql.ItemsOfCharactersOfAccountsNamedRow),
+  crafted_items crafted_items: List(sql.CraftedItemsOfAccountsNamedRow),
   item_sequence item_sequence: Sequence,
   currencies currencies: List(sql.CurrenciesOfCharactersOfAccountsNamedRow),
   quests quests: List(sql.QuestsOfCharactersOfAccountsNamedRow),
@@ -252,6 +259,7 @@ fn render(
           state: item_sequence,
         ),
       ],
+      list.map(crafted_items, crafted_item_statement),
       list.map(currencies, currency_statement),
       list.map(quests, quest_statement),
       list.map(action_slots, action_slot_statement),
@@ -431,6 +439,26 @@ fn item_statement(row: sql.ItemsOfCharactersOfAccountsNamedRow) -> String {
       nullable(row.refund_until_unix_ms, int.to_string),
       nullable(row.refund_unit_price, int.to_string),
       nullable(row.refund_currency_type_id, int.to_string),
+    ],
+  )
+}
+
+fn crafted_item_statement(row: sql.CraftedItemsOfAccountsNamedRow) -> String {
+  insert_statement(
+    table: "crafted_item",
+    identity: False,
+    columns: [
+      "item_guid", "core_item2_id", "property_ids", "charges", "charge_step",
+      "split", "crafter_character_id",
+    ],
+    values: [
+      int.to_string(row.item_guid),
+      int.to_string(row.core_item2_id),
+      integers(row.property_ids),
+      integers(row.charges),
+      int.to_string(row.charge_step),
+      int.to_string(row.split),
+      int.to_string(row.crafter_character_id),
     ],
   )
 }
