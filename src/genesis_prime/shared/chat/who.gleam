@@ -31,7 +31,7 @@ import genesis_prime/data/message/who_term_word.{type WhoTermWord}
 import genesis_prime/data/message/who_term_zone
 import genesis_prime/data/table/loader/store.{type Tables}
 import genesis_prime/platform/who_index
-import genesis_prime/shared/player/name_fold
+import genesis_prime/data/name_fold
 import genesis_prime/shared/player/top_zone
 import gleam/int
 import gleam/list

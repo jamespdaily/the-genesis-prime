@@ -24,10 +24,14 @@ pub type ChatChannelResult {
   AlreadyMember
   /// The value 13, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   BadName
+  /// The value 14, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
+  NotMember
   /// The value 17, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   InvalidMessageText
   /// The value 18, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   InvalidPasswordText
+  /// The value 20, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
+  InvalidCharacterName
   /// The value 23, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   TooManyCustomChannels
   /// A value the schema does not name.
@@ -46,8 +50,10 @@ pub fn to_value(value: ChatChannelResult) -> Int {
     NotGuildOfficer -> 11
     AlreadyMember -> 12
     BadName -> 13
+    NotMember -> 14
     InvalidMessageText -> 17
     InvalidPasswordText -> 18
+    InvalidCharacterName -> 20
     TooManyCustomChannels -> 23
     Other(number) -> number
   }
@@ -65,8 +71,10 @@ pub fn from_value(number: Int) -> ChatChannelResult {
     11 -> NotGuildOfficer
     12 -> AlreadyMember
     13 -> BadName
+    14 -> NotMember
     17 -> InvalidMessageText
     18 -> InvalidPasswordText
+    20 -> InvalidCharacterName
     23 -> TooManyCustomChannels
     other -> Other(other)
   }

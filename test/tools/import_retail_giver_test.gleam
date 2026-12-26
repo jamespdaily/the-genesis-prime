@@ -1163,7 +1163,7 @@ pub fn a_run_over_a_table_with_no_stored_row_stops_and_says_why_the_giver_would_
 
 // ---------------------------------------------------------------- the real record
 
-pub fn the_join_stands_286_quests_of_123_giver_creatures_test() -> Nil {
+pub fn the_join_stands_288_quests_of_124_giver_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1409,7 +1409,7 @@ fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
   |> result.map(fn(square) { #(row.world_id, square) })
 }
 
-pub fn the_real_record_marks_174_quests_and_leaves_112_unmarked_test() -> Nil {
+pub fn the_real_record_marks_176_quests_and_leaves_112_unmarked_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1501,11 +1501,11 @@ pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open
   let served = dict.drop(placed_before, dict.keys(placed_after))
   assert dict.size(served) == support.first_position_served_stands
     as "the written rows serve the counted stands, which are no longer placed"
-  let worlds_of = fn(rows: List(spawn.Row)) {
-    set.from_list(list.map(rows, fn(row) { row.world_id }))
-  }
   let opened_worlds =
-    set.difference(from: worlds_of(givers), minus: worlds_of(before))
+    set.difference(
+      from: spawn_support.creature_worlds(rows: givers),
+      minus: spawn_support.creature_worlds(rows: before),
+    )
   assert opened_worlds == set.from_list(support.first_position_opened_worlds)
     as "the written rows are the first stored spawns of the counted worlds"
   let opened = dict.drop(placed_after, dict.keys(placed_before))

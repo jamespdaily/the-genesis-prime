@@ -19,6 +19,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain
 import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -73,6 +74,7 @@ import support/owned_key
 import support/place_support
 import support/planted_table
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// Warfare Woods, WorldZone 5967 (Quest2.10518).
@@ -1177,6 +1179,7 @@ fn put_worlds(
     objective_set.put(key:, table:, objectives: set.new())
   })
   content_projector_landing.put(key:, landings: projector_support.none())
+  content_cave_entrance.put(key:, pads: pad_support.none())
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
@@ -1473,3 +1476,11 @@ pub const default_kind_row =
     attack_interval_ms: 1500,
     guard: option.None,
   )
+
+/// The worlds these rows stand creatures in. A pad of a hidden cave is a way between two places,
+/// so it makes no world served (`objective_spawn.place`).
+pub fn creature_worlds(rows rows: List(Row)) -> set.Set(Int) {
+  list.filter(rows, fn(row) { row.creature_id != spawn.cave_pad_creature })
+  |> list.map(fn(row) { row.world_id })
+  |> set.from_list
+}

@@ -16,9 +16,8 @@
 //// the store is asked.
 
 import genesis_prime/data/ascii
-import genesis_prime/shared/player/name_fold
-import gleam/list
-import gleam/string
+import genesis_prime/data/name_fold
+import genesis_prime/data/text_rule
 
 /// The Latin-1 and Latin Extended letters of the client's list, beyond A to Z
 /// and a to z (IsTextRuleLetter 0x1403e09d0).
@@ -32,19 +31,8 @@ pub fn fold(name name: String) -> String {
   name_fold.fold(name:)
 }
 
-/// Whether a name follows text rule 0 (CheckTextRule 0x1403e1170): 5 to 30 characters, each a
-/// letter of A to Z, a to z or `listed_letters` or the one space, which is neither first nor
-/// last. The table's check holds the same rule.
+/// Whether a name follows text rule 0 (`text_rule.character_name_fits`). The table's check
+/// holds the same rule.
 pub fn follows_rule_0(name name: String) -> Bool {
-  let characters = string.to_graphemes(name)
-  let count = list.length(characters)
-  let spaces = list.count(characters, fn(character) { character == " " })
-  count >= 5
-  && count <= 30
-  && spaces == 1
-  && !string.starts_with(name, " ")
-  && !string.ends_with(name, " ")
-  && list.all(characters, fn(character) {
-    character == " " || ascii.is_text_rule_letter(character)
-  })
+  text_rule.character_name_fits(name)
 }

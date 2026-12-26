@@ -1,8 +1,9 @@
 //// Who a kill is owed to (`genesis_prime/shared/combat/kill_share`). The rows come from
-//// Jim's decisions on the party's kills (2026-12-22 and 2026-12-25) and bezgelor's
-//// `group/zone_hooks.ex` `credited` and `quest_credited`; that a paid hitter counts near or
-//// far, dead or alive, and that a dead first hitter with no living member near gives a first-hit
-//// creature to the next hitter, are marked guesses. The corpse is at the origin of the test place.
+//// Jim's decisions on the party's kills (2026-12-22, 2026-12-25 and, for the dead hitters of a
+//// first-hit creature, 2026-12-26) and bezgelor's `group/zone_hooks.ex` `credited` and
+//// `quest_credited`. Marked guesses: a hitter of an open creature is paid near or far, dead or
+//// alive, and a dead first hitter keeps the kill when no later hitter can take it. The corpse is
+//// at the origin of the test place.
 
 import genesis_prime/platform/address/unit_address
 import genesis_prime/shared/combat/kill_credit.{Full, QuestOnly}

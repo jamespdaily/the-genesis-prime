@@ -427,8 +427,14 @@ pub fn routing_table_test() -> Nil {
       ),
       // opcode.0x481 and opcode.0x4b1: the founding and the guild operations.
       #([0x0481, 0x0490, 0x04B1], routing.Guild, "guild"),
-      // opcode.0x1ba, opcode.0x1be and opcode.0x1d2: a custom channel's join, leave and list.
-      #([0x01BA, 0x01BE, 0x01D2], routing.Channel, "channel"),
+      // opcode.0x1ba, opcode.0x1be and opcode.0x1d2: a custom channel's join, leave
+      // and list. opcode.0x1bd, opcode.0x1cd, opcode.0x1ce, opcode.0x1cf and
+      // opcode.0x1d0: its kick, moderator, silence, new owner and password.
+      #(
+        [0x01BA, 0x01BD, 0x01BE, 0x01CD, 0x01CE, 0x01CF, 0x01D0, 0x01D2],
+        routing.Channel,
+        "channel",
+      ),
     ],
     fn(row) {
       let #(message_ids, taken_by, name) = row
@@ -675,6 +681,11 @@ const owners = [
   #(InsideWorldMessage, 0x01BA, Character, []),
   #(InsideWorldMessage, 0x01BE, Character, []),
   #(InsideWorldMessage, 0x01D2, Character, []),
+  #(InsideWorldMessage, 0x01BD, Character, []),
+  #(InsideWorldMessage, 0x01CD, Character, []),
+  #(InsideWorldMessage, 0x01CE, Character, []),
+  #(InsideWorldMessage, 0x01CF, Character, []),
+  #(InsideWorldMessage, 0x01D0, Character, []),
   #(InsideWorldMessage, 0x035A, Character, []),
   #(InsideWorldMessage, 0x0360, Character, []),
   #(InsideWorldMessage, 0x0364, Character, []),

@@ -1565,7 +1565,7 @@ fn what(kind kind: Kind) -> String {
     Accepting(..) -> "the write of an accepted friend invite"
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
-    Decorating(..) -> "a change of decor"
+    Decorating(save:) -> decor.save_named(save:)
     Visiting(..) -> "the entrance's question about a dungeon copy"
     Resetting(..) -> "the reset of a dungeon copy"
   }
@@ -1780,7 +1780,7 @@ fn not_asked(kind kind: Kind) -> Next {
       asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling(..) -> asked_for(kind:, asked: "a settle")
-    Decorating(..) -> asked_for(kind:, asked: "a change of decor")
+    Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

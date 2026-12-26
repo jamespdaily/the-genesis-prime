@@ -203,8 +203,9 @@ import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/house
+import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/residence_map
-import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/reward/contract_track.{
   type TrackOwner, TrackOwner,
 }
@@ -226,10 +227,6 @@ import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/message/housing_basics.{HousingBasics}
-import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
-import genesis_prime/data/message/housing_plots.{HousingPlots}
-import genesis_prime/data/message/housing_residence.{HousingResidence}
-import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
@@ -250,6 +247,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/ability_charges.{type Book}
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/item_frame
@@ -1427,8 +1425,10 @@ fn lost_spawns_warned(
   }
 }
 
-/// The play of a character at its saved place, or at a departures terminal's landing when
-/// the save lies between the terminal's count and its move (`departures.recovered`): the
+/// The play of a character at its saved place, at the plot's arrival place when the saved one
+/// is on a plot and no longer exists (`house_door.entry_place`), or at a departures terminal's
+/// landing when the save lies between the terminal's count and its move
+/// (`departures.recovered`): the
 /// map is asked to take it with its 0x25E ready, or the play is refused for a level with no
 /// XpPerLevel row.
 /// The entry's effects begin with the warning that names the used objects dropped at the load
@@ -1489,7 +1489,7 @@ fn joining_a_play(
     departures.recovered(
       tables:,
       quests: quest_log.view(log: quests),
-      place: saved_place,
+      place: house_door.entry_place(tables:, residence:, saved: saved_place),
     )
   case
     experience.entering(
@@ -2916,7 +2916,7 @@ fn joining(
         stamp: origin.stamp,
         writer: None,
         plugs: case residence, residence_map.on_a_plot(place:) {
-          Some(_), True -> [skyplot_plots.building(tables:)]
+          Some(held), True -> [house.building(tables:, residence: held)]
           Some(_), False | None, _ -> []
         },
       ),
@@ -2967,6 +2967,8 @@ const housing_shortcut_set = 1553
 /// with the residence and the 0x04E1 list of its plots, in that order, after the 0x00AD that
 /// wipes the client's residences (`housing.entry_order`). The 0x04DE frames of its decor
 /// follow, none for a residence with no decor (`opcode.0x4de.count_zero`).
+/// - The 0x262 of each of the plot's buildings goes ahead of the residence and its plots, so
+///   the client has the unit before the loading screen ends (`opcode.0x61`, `opcode.0x262.plug`).
 /// - 0x016C puts the housing bar up at every entry into the Skyplot, for a visitor too: its
 ///   Escape button puts a player back at the plot's arrival place, a visitor as an owner
 ///   (`opcode.0x16c`, `ActionBarShortcutSet.1553.send`). The 0x00AD of the next world change
@@ -2975,14 +2977,11 @@ const housing_shortcut_set = 1553
 ///   residence can be settled after the play (`opcode.0x10e`).
 /// - The 0x04DF record names the player as the owner (the client's own residence is the one
 ///   whose owner id and realm are the player's, `0x1405b0f50`) of the held property, with the
-///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`. A
-///   field no client reader settles is a marked guess of 0 (the name empty, the 64 raw bytes
-///   zero): the neighbourhood, the community owner, the tile and the eleven values bezgelor
-///   names residence info to garden split.
-/// - The 0x04E1 list is the plots of the tables' Skyplot property (`skyplot_plots`) with the
-///   residence's realm and id, so the client finds the residence 0x04DF filled. A plot's
-///   upkeep, bonus and build time are 0, and its two blocks of 20 raw bytes are zero, marked
-///   guesses of the same kind.
+///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`, and
+///   the parts of the house that stands (`house.frames`).
+/// - The 0x04E1 list is the plots of the tables' Skyplot property with the residence's realm
+///   and id, so the client finds the residence 0x04DF filled, the house plot with its standing
+///   plug (`house.frames`).
 fn housing_sent(
   owner owner: Int,
   realm_id realm_id: Int,
@@ -3004,70 +3003,21 @@ fn housing_sent(
       case on_a_plot {
         False -> [basics]
         True -> {
-          let listed =
-            decor.entry_frames(realm_id:, residence: held, decor: held_decor)
-            |> list.map(Send)
-          [
-            basics,
-            Send(Frame(
-              message_id: housing_residences.message_id,
-              body: bit_stream.must(
-                HousingResidences(residences: [
-                  HousingResidence(
-                    realm: realm_id,
-                    residence_id: held.residence_id,
-                    field_3: 0,
-                    owner_character_id: owner,
-                    community_owner_id: 0,
-                    residence_type: residence_map.own_residence_type,
-                    tile: 0,
-                    name: "",
-                    property_info_id: held.housing_property_info_id,
-                    field_10: 0,
-                    field_11: 0,
-                    field_12: 0,
-                    field_13: 0,
-                    field_14: 0,
-                    field_15: 0,
-                    field_16: 0,
-                    field_17: 0,
-                    field_18: 0,
-                    field_19: 0,
-                    field_20: 0,
-                    field_21: <<0:size(512)>>,
-                    remove: 0,
-                  ),
-                ]),
-                housing_residences.encode,
-              ),
-            )),
-            Send(Frame(
-              message_id: housing_plots.message_id,
-              body: bit_stream.must(
-                HousingPlots(
-                  realm: realm_id,
-                  residence_id: held.residence_id,
-                  plots: list.map(skyplot_plots.plots(tables:), plot_sent),
-                ),
-                housing_plots.encode,
-              ),
-            )),
-            ..listed
-          ]
+          let frames =
+            list.append(
+              house.frames(tables:, realm_id:, owner:, residence: held),
+              decor.entry_frames(realm_id:, residence: held, decor: held_decor),
+            )
+          [basics, ..list.map(frames, Send)]
         }
       }
     }
   }
-  list.flatten([list.map(buildings, building_frame), messages, bar])
-}
-
-/// The 0x262 of a plot's building, ahead of the residence and its plots, so the client has
-/// the unit before the loading screen ends (`opcode.0x61`, `opcode.0x262.plug`).
-fn building_frame(building: UnitCreatePlug) -> Effect {
-  Send(Frame(
-    message_id: unit_create_plug.message_id,
-    body: bit_stream.must(building, unit_create_plug.encode),
-  ))
+  let buildings =
+    list.map(buildings, fn(building) {
+      Send(static_object.plug_frame(building:))
+    })
+  list.flatten([buildings, messages, bar])
 }
 
 /// The 0x016C that puts the housing bar on bar 7 (`ActionBarShortcutSet.1553.send`). Every
@@ -3083,25 +3033,6 @@ fn housing_bar_frame() -> Frame {
       ),
       action_bar_shortcuts.encode,
     ),
-  )
-}
-
-/// A plot as the 0x04E1 record lists it: the tables' index, plug and build, and the guesses of 0
-/// for what no client reader settles.
-fn plot_sent(plot: skyplot_plots.Plot) -> HousingPlot {
-  HousingPlot(
-    index: plot.index,
-    plug_item_id: plot.plug_item_id,
-    plug_facing: 0,
-    plot_info_id: plot.plot_info_id,
-    field_5: <<0:size(160)>>,
-    field_6: <<0:size(160)>>,
-    upkeep_charges: 0,
-    upkeep_time: 0,
-    build_state: plot.build_state,
-    build_stage: plot.build_stage,
-    build_bonus: 0,
-    build_start_time: 0,
   )
 }
 
@@ -3243,15 +3174,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the 0x04DF residence record's fields no client reader settles (the name, the neighbourhood, the community owner, the tile, the eleven values after the property and the 64 raw bytes): the server sends each as 0 or empty, a marked guess",
+      missing: "the 0x04DF residence record's fields no client reader settles (the name, the neighbourhood, the community owner, the tile, the six values after the house's parts and the 64 raw bytes): the server sends each as 0 or empty, a marked guess",
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the 0x04E1 plot fields no client reader settles (the plug facing, the two 20-byte blocks, the upkeep charges and time, the build bonus and the build start time): the server sends each as 0, a marked guess",
+      missing: "the 0x04E1 plot fields no client reader settles (the two 20-byte blocks, the upkeep charges and time, the build bonus and the build start time): the server sends each as 0, a marked guess",
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the house plot's own plug and build progress: the server stores neither, so every house plot is sent as plug 531, build state 4 and stage 0",
+      missing: "the house plot's build progress: a house stands at once, sent as build state 4 and stage 0 with no build animation",
     ),
     gap.Entry(
       area: "Housing entry",
