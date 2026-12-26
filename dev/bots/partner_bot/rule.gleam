@@ -9,14 +9,26 @@
 //// Tick past a wait    ──▶ Print("<command>: no answer")
 //// an invite of --near ──▶ Do(accept), Print
 //// --near's moves      ──▶ Do(Move) 2 s later (`bots/sitting_bot/follow`)
+//// 0x00AD, then 0x0636 ──▶ Do(EchoControl), Do(ReportTerrain)
 //// ```
+////
+//// - **One command of a family waits at a time** (party, trade, mail, channel membership), as
+////   their answers do not say which command they answer; a cancel goes past an offer or a
+////   commit. Lines and `!` commands are answered by number or in order.
+//// - **A result that ends the trade** (`trades_rule.ends`) answers every trade command.
+//// - **`passed` is said only for what the command did:** a send when the bot's credits fall by
+////   the gift (0x025E, 0x0919), a channel made when the bot owns it (0x01BC), a party left for
+////   the reason Left or Disband (0x042D), a mail answer of the command's own action (0x05A2).
+//// - **The server drops the bot's 0x0637** after it places the bot until the 0x0636 is echoed
+////   (`unit/movement/in_world_move`), and after a change of world until the terrain is
+////   reported (`unit/readiness`, 0x00F2).
 
+import bots/game_client
 import bots/sitting_bot/follow.{type Following}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/mail/mail as mail_rule
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/chat_channel_result.{type ChatChannelResult}
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_invite.{type FriendshipInvite}
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_invite_result.{type GroupInviteResult}
@@ -25,7 +37,7 @@ import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/group_result
 import genesis_prime/data/message/guild_data.{type GuildData}
 import genesis_prime/data/message/guild_invite.{type GuildInvite}
-import genesis_prime/data/message/mail_entry.{type MailEntry}
+import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_item_result.{type MailItemResult}
 import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/movement_command.{type MovementCommand}
@@ -149,8 +161,26 @@ pub type Waits {
   Waits(answer_ms: Int, accept_ms: Int)
 }
 
-/// The waits the tool runs with: its own choices.
-pub const default_waits = Waits(answer_ms: 10_000, accept_ms: 60_000)
+/// The waits the tool runs with, its own choices. The server ends a trade invite nobody
+/// answered after 30 s (`trades_rule` `invite_ms`), so the wait to accept runs out only when the
+/// server says nothing.
+pub const default_waits = Waits(answer_ms: 10_000, accept_ms: 40_000)
+
+/// The action numbers of a 0x05A2 for a take of a mail's credits, a payment and a return, which
+/// `character/mail/mail` holds private (`take_credits_action`, `pay_action`, `return_action`);
+/// a send's is `mail.send_action`.
+const take_credits_action = 2
+
+const pay_action = 3
+
+const return_action = 4
+
+/// The bit of the 0x01BC flag word that says the member owns the channel (`channel_rule`
+/// `flag_owner`).
+const owner_flag = 1
+
+/// The 0x0919 kind of credits, their currency type (1) less 1 (`opcode.0x919`).
+pub const credits_kind = 0
 
 /// The bot's trade: the side it is on, which names the results that are its own commit, and
 /// whether the person has accepted.
@@ -166,6 +196,8 @@ type Await {
   /// A development command is answered by a line of the System channel.
   DevAnswer(chat_message_id: Int)
   JoinAnswer(name: String)
+  /// A join meant to make the channel, which only the owner's flag says it did.
+  MakeAnswer(name: String)
   ChannelLeftAnswer(channel_id: Int)
   /// The trade's open, after which the bot offers these.
   TradeOpened(item_guid: Option(Int), credits: Int)
@@ -173,11 +205,12 @@ type Await {
   TradeShown(item_guid: Option(Int), credits: Option(Int))
   Committed
   Cancelled
-  Sent
+  /// A send of `gift` credits, which the bot's credits falling by that much answers.
+  Sent(gift: Int)
   Paid(mail_id: Int)
   Returned(mail_id: Int)
-  /// The answers left: one for each item of the mail and one for its credits.
-  Taken(mail_id: Int, left: Int)
+  /// The answers left: one for each item of the mail, and one for its credits while due.
+  Taken(mail_id: Int, items: Int, credits_due: Bool)
   CampCounting
   CampOver
 }
@@ -185,6 +218,14 @@ type Await {
 /// A command that has no answer yet, with the word the person used and when it gives up.
 type Waiting {
   Waiting(command: String, await: Await, deadline_ms: Int)
+}
+
+/// The commands whose answers do not say which command they answer, by what they answer.
+type Family {
+  PartyCommand
+  TradeCommand
+  MailCommand
+  ChannelCommand
 }
 
 /// What a thing heard says to a waiting command.
@@ -207,8 +248,16 @@ pub opaque type State {
     near_unit: Option(Int),
     near_character: Option(Int),
     place: #(Float, Float, Float),
+    /// The world of the last 0x00AD, none before the login's.
+    world: Option(Int),
     /// The WorldZone the bot last reported its terrain for.
     zone: Int,
+    /// The World and WorldZone of the last `!go` that named both.
+    named: Option(#(Int, Int)),
+    /// What the next 0x0636 is answered with beside its echo, after a change of world.
+    owed: List(Effect),
+    /// The credits the bot holds, as 0x025E and 0x0919 gave them.
+    credits: Option(Int),
     waits: Waits,
     following: Following,
     party: Option(Int),
@@ -240,7 +289,11 @@ pub fn new(
     near_unit: None,
     near_character: None,
     place:,
+    world: None,
     zone:,
+    named: None,
+    owed: [],
+    credits: None,
     waits:,
     following: follow.new(near:, delay_ms: follow_delay_ms),
     party: None,
@@ -257,15 +310,38 @@ pub fn new(
 }
 
 /// The bot after what it heard at `now_ms` on its clock, and what it does. A waiting command is
-/// answered first, by what the bot held before this was heard, and then what was heard is taken.
+/// answered first, by what the bot held before this was heard; what no command waits for is then
+/// said, and what was heard is taken.
 pub fn heard(
   state: State,
   heard: Heard,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, answered) = answer_waiting(state:, heard:, now_ms:)
+  let unasked = case answered {
+    [] -> unasked(state:, heard:)
+    _ -> []
+  }
   let #(state, effects) = take(state:, heard:, now_ms:)
-  #(state, list.append(answered, effects))
+  #(state, list.flatten([answered, unasked, effects]))
+}
+
+/// The lines for what happened to the bot that no command waits for. A character select nobody
+/// asked for ends the run, as the bot can do nothing there.
+fn unasked(state state: State, heard heard: Heard) -> List(Effect) {
+  case heard {
+    PartyLeft(reason:) -> [Print("party: left, " <> group_left(reason))]
+    TradeResulted(result:, ended: True) ->
+      case state.trade {
+        Some(_) -> [Print("trade: ended, " <> numbered("trade_result", result))]
+        None -> []
+      }
+    AtCharacterSelect -> [
+      Print("the server put the bot in character select"),
+      Stop,
+    ]
+    _ -> []
+  }
 }
 
 fn take(
@@ -285,27 +361,11 @@ fn take(
     UnitShown(unit_id:, name:) -> #(shown(state:, unit_id:, name:), [])
     UnitRemoved(unit_id:) -> #(removed(state:, unit_id:), [])
     UnitMoved(unit_id:, server_time:, commands:) -> #(
-      State(
-        ..state,
-        following: follow.moved(
-          following: state.following,
-          unit_id:,
-          server_time:,
-          commands:,
-          elapsed_ms: now_ms,
-        ),
-      ),
+      moved(state:, unit_id:, server_time:, commands:, now_ms:),
       [],
     )
-    WorldChanged(..) -> #(
-      State(
-        ..state,
-        near_unit: None,
-        mailboxes: dict.new(),
-        following: follow.new(near: state.near, delay_ms: follow_delay_ms),
-      ),
-      [],
-    )
+    WorldChanged(world_id:, place:) -> #(entered(state:, world_id:, place:), [])
+    ControlGranted(echo_value:) -> granted(state:, echo_value:)
     MailboxShown(unit_id:, place:) -> #(
       State(..state, mailboxes: dict.insert(state.mailboxes, unit_id, place)),
       [],
@@ -330,6 +390,8 @@ fn take(
     }
     TradeInvited(inviter_unit_id:) -> {
       use <- bool.guard(state.near_unit != Some(inviter_unit_id), #(state, []))
+      // 0x018C names no invite, so an accept that crosses the person's withdrawal takes the
+      // invite the server holds by then, as the client's would (`character/trade/trade`).
       let trade = Trade(side: trades_rule.Invited, open: False)
       #(State(..state, trade: Some(trade)), accepted(AcceptTrade, "trade"))
     }
@@ -345,7 +407,7 @@ fn take(
     )
     PartyJoined(group_id:) -> #(State(..state, party: Some(group_id)), [])
     PartyLeft(..) -> #(State(..state, party: None), [])
-    GuildHeld(guild:) -> #(State(..state, guild: Some(guild.guild_id)), [])
+    GuildHeld(guild:) -> #(listed(state:, guilds: [guild]), [])
     GuildsListed(guilds:) -> #(listed(state:, guilds:), [])
     GuildGone(guild_id:) -> #(
       State(..state, guild: unless(state.guild, guild_id)),
@@ -384,6 +446,35 @@ fn take(
       State(..state, mails: dict.delete(state.mails, mail_id)),
       [],
     )
+    CreditsChanged(kind:, total:) if kind == credits_kind -> #(
+      State(..state, credits: Some(total)),
+      [],
+    )
+    MailAnswered(answer:) if answer.result == 0 && answer.action == pay_action -> #(
+      changed_mail(state:, mail_id: answer.mail_id, change: fn(mail) {
+        MailEntry(..mail, cash_on_delivery_amount: 0)
+      }),
+      [],
+    )
+    MailAnswered(answer:)
+      if answer.result == 0 && answer.action == take_credits_action
+    -> #(
+      changed_mail(state:, mail_id: answer.mail_id, change: fn(mail) {
+        MailEntry(..mail, gift_amount: 0)
+      }),
+      [],
+    )
+    MailItemAnswered(answer:) if answer.result == 0 -> #(
+      changed_mail(state:, mail_id: answer.mail_id, change: fn(mail) {
+        let #(before, from) = list.split(mail.attachments, at: answer.position)
+        MailEntry(..mail, attachments: list.append(before, list.drop(from, 1)))
+      }),
+      [],
+    )
+    ConnectionEnded -> #(
+      State(..state, waiting: []),
+      list.map(state.waiting, unanswered),
+    )
     Tick -> tick(state:, now_ms:)
     PartyInviteAnswered(..)
     | PartyRefused(..)
@@ -394,8 +485,6 @@ fn take(
     | SystemLine(..)
     | ChannelJoinRefused(..)
     | CreditsChanged(..)
-    | ControlGranted(..)
-    | ConnectionEnded
     | MailAnswered(..)
     | MailItemAnswered(..)
     | CampStarted
@@ -410,7 +499,7 @@ fn is_near(state state: State, name name: String) -> Bool {
 
 /// Accepts an invite of the named character and says so.
 fn accepted(accept: Action, kind: String) -> List(Effect) {
-  [Do(accept), Print(kind <> " invite: accepted")]
+  [Do(accept), Print(kind <> " invite: accepting")]
 }
 
 /// Holds the guild among those the bot is listed in; its circles and teams are passed over.
@@ -446,6 +535,97 @@ fn removed(state state: State, unit_id unit_id: Int) -> State {
   )
 }
 
+/// The followed unit's moves wait to be walked; the bot's own say where the server has it.
+fn moved(
+  state state: State,
+  unit_id unit_id: Int,
+  server_time server_time: Int,
+  commands commands: List(RelayedMovement),
+  now_ms now_ms: Int,
+) -> State {
+  let place = case state.own_unit == Some(unit_id) {
+    True -> list.fold(commands, state.place, game_client.last_position)
+    False -> state.place
+  }
+  let following =
+    follow.moved(
+      following: state.following,
+      unit_id:,
+      server_time:,
+      commands:,
+      elapsed_ms: now_ms,
+    )
+  State(..state, place:, following:)
+}
+
+/// The bot after a 0x00AD: the units, mailboxes and walk of the world before are gone, and it
+/// stands at `place`. The entry's code reports the login's terrain; every later world owes its
+/// report to the next 0x0636, without which the server drops the bot's moves. No message carries
+/// the zone, so it is the one a `!go` named for the world, or else the last one reported.
+fn entered(
+  state state: State,
+  world_id world_id: Int,
+  place place: #(Float, Float, Float),
+) -> State {
+  let #(zone, owed) = case state.world, state.named {
+    None, _ -> #(state.zone, [])
+    Some(_), Some(#(world, zone)) if world == world_id -> #(zone, [
+      Do(ReportTerrain(zone)),
+    ])
+    Some(_), _ -> #(state.zone, [
+      Do(ReportTerrain(state.zone)),
+      Print(
+        "world "
+        <> int.to_string(world_id)
+        <> ": the zone is not known, so zone "
+        <> int.to_string(state.zone)
+        <> " is reported; !go with five numbers (world, zone, x, y, z) names the zone",
+      ),
+    ])
+  }
+  State(
+    ..state,
+    world: Some(world_id),
+    zone:,
+    owed:,
+    place:,
+    near_unit: None,
+    mailboxes: dict.new(),
+    following: follow.new(near: state.near, delay_ms: follow_delay_ms),
+  )
+}
+
+/// The answer to a 0x0636, which gives the bot control after the server has placed it. What
+/// waits to be walked was for where it stood before, so it is dropped and the same unit followed.
+fn granted(
+  state state: State,
+  echo_value echo_value: Int,
+) -> #(State, List(Effect)) {
+  let following = case state.following.unit_id {
+    Some(unit_id) ->
+      follow.shown(following: state.following, unit_id:, name: state.near)
+    None -> state.following
+  }
+  #(State(..state, owed: [], following:), [
+    Do(EchoControl(echo_value)),
+    ..state.owed
+  ])
+}
+
+/// The bot's copy of a mail after an answer of success, which the server follows with no new
+/// entry, so the next `pay` or `take` picks what is left.
+fn changed_mail(
+  state state: State,
+  mail_id mail_id: Int,
+  change change: fn(MailEntry) -> MailEntry,
+) -> State {
+  case dict.get(state.mails, mail_id) {
+    Ok(mail) ->
+      State(..state, mails: dict.insert(state.mails, mail_id, change(mail)))
+    Error(Nil) -> state
+  }
+}
+
 /// What is held, none when it is the one that went.
 fn unless(held: Option(Int), gone: Int) -> Option(Int) {
   use <- bool.guard(held == Some(gone), None)
@@ -471,9 +651,11 @@ fn tick(state state: State, now_ms now_ms: Int) -> #(State, List(Effect)) {
   let #(state, moves) = walked(state:, now_ms:, moves: [])
   let #(late, waiting) =
     list.partition(state.waiting, fn(waiting) { now_ms >= waiting.deadline_ms })
-  let lines =
-    list.map(late, fn(waiting) { Print(waiting.command <> ": no answer") })
-  #(State(..state, waiting:), list.append(moves, lines))
+  #(State(..state, waiting:), list.append(moves, list.map(late, unanswered)))
+}
+
+fn unanswered(waiting: Waiting) -> Effect {
+  Print(waiting.command <> ": no answer")
 }
 
 fn walked(
@@ -503,13 +685,7 @@ fn stood_after(
 ) -> #(Float, Float, Float) {
   list.fold(commands, place, fn(place, command) {
     case command {
-      movement_command.Position(at) -> {
-        let read = fn(bits) { float32.bits(bits) |> result.try(float32.value) }
-        case read(at.x), read(at.y), read(at.z) {
-          Ok(x), Ok(y), Ok(z) -> #(x, y, z)
-          _, _, _ -> place
-        }
-      }
+      movement_command.Position(at) -> game_client.standing(at)
       _ -> place
     }
   })
@@ -575,7 +751,7 @@ fn command(
         word:,
         takes: fn(mail) { mail.cash_on_delivery_amount > 0 },
         sends: fn(mail) {
-          #(PayMail(mail.mail_id, mailbox(state)), Paid(mail.mail_id))
+          Ok(#(PayMail(mail.mail_id, mailbox(state)), Paid(mail.mail_id)))
         },
         now_ms:,
       )
@@ -584,19 +760,29 @@ fn command(
         state:,
         word:,
         takes: fn(_) { True },
-        sends: fn(mail) { #(ReturnMail(mail.mail_id), Returned(mail.mail_id)) },
+        sends: fn(mail) {
+          Ok(#(ReturnMail(mail.mail_id), Returned(mail.mail_id)))
+        },
         now_ms:,
       )
     "take", [] ->
       held_mail(
         state:,
         word:,
-        takes: fn(mail) { goods(mail) > 0 },
+        takes: fn(mail) { mail.attachments != [] || mail.gift_amount > 0 },
         sends: fn(mail) {
-          #(
-            TakeMail(mail.mail_id, mailbox(state)),
-            Taken(mail.mail_id, left: goods(mail)),
+          use <- bool.guard(
+            mail.cash_on_delivery_amount > 0,
+            Error("not paid yet"),
           )
+          Ok(#(
+            TakeMail(mail.mail_id, mailbox(state)),
+            Taken(
+              mail.mail_id,
+              items: list.length(mail.attachments),
+              credits_due: mail.gift_amount > 0,
+            ),
+          ))
         },
         now_ms:,
       )
@@ -641,22 +827,60 @@ fn started(
   await await: Await,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  #(waiting_for(state:, command:, await:, now_ms:), [Do(action)])
+  awaited(state:, command:, await:, effects: [Do(action)], now_ms:)
 }
 
-fn waiting_for(
+/// Sends what the command sends and waits for its answer, or says why it is not sent: one
+/// command of a family waits at a time, so no command takes another's answer.
+fn awaited(
   state state: State,
   command command: String,
   await await: Await,
+  effects effects: List(Effect),
   now_ms now_ms: Int,
-) -> State {
-  let waiting =
-    Waiting(
-      command:,
-      await:,
-      deadline_ms: deadline(waits: state.waits, await:, now_ms:),
-    )
-  State(..state, waiting: list.append(state.waiting, [waiting]))
+) -> #(State, List(Effect)) {
+  case list.find(state.waiting, blocks(_, await:)) {
+    Ok(earlier) ->
+      say(
+        state,
+        command,
+        "not sent, " <> earlier.command <> " has no answer yet",
+      )
+    Error(Nil) -> {
+      let deadline_ms = deadline(waits: state.waits, await:, now_ms:)
+      let waiting = Waiting(command:, await:, deadline_ms:)
+      #(State(..state, waiting: list.append(state.waiting, [waiting])), effects)
+    }
+  }
+}
+
+/// Whether the waiting command holds back one that would wait for `await`. A cancel goes past
+/// an offer or a commit: the end of the trade answers them all.
+fn blocks(waiting: Waiting, await await: Await) -> Bool {
+  case await, waiting.await {
+    Cancelled, TradeOpened(..)
+    | Cancelled, TradeShown(..)
+    | Cancelled, Committed
+    -> False
+    _, _ -> {
+      let family_of = family(await)
+      option.is_some(family_of) && family_of == family(waiting.await)
+    }
+  }
+}
+
+/// The family of the commands that wait for this; none for one whose answer names it, or that
+/// is answered in order.
+fn family(await: Await) -> Option(Family) {
+  case await {
+    InviteAnswer | LeaveAnswer -> Some(PartyCommand)
+    TradeOpened(..) | TradeShown(..) | Committed | Cancelled ->
+      Some(TradeCommand)
+    Sent(..) | Paid(..) | Returned(..) | Taken(..) -> Some(MailCommand)
+    JoinAnswer(..) | MakeAnswer(..) | ChannelLeftAnswer(..) ->
+      Some(ChannelCommand)
+    LineAnswer(..) | DevAnswer(..) | CampCounting | CampOver -> None
+  }
 }
 
 fn deadline(waits waits: Waits, await await: Await, now_ms now_ms: Int) -> Int {
@@ -688,20 +912,24 @@ fn spoken(
 }
 
 /// A development command is said on Say as it was whispered, which the server answers with a
-/// System line when its development commands are on.
+/// System line when its development commands are on. A `!go` of five numbers names the zone of
+/// the world it goes to, which `entered` reports when the server takes the bot there.
 fn development(
   state state: State,
   word word: String,
   text text: String,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  // A move by command leaves the walk behind, which would pull the bot back.
-  let following = case word {
-    "!go" -> follow.new(near: state.near, delay_ms: follow_delay_ms)
-    _ -> state.following
+  let named = case word, words(text) {
+    "!go", [_, world, zone, _, _, _] ->
+      case whole(world), whole(zone) {
+        Ok(world), Ok(zone) -> Some(#(world, zone))
+        _, _ -> state.named
+      }
+    _, _ -> state.named
   }
   spoken(
-    state: State(..state, following:),
+    state: State(..state, named:),
     word:,
     channel: chat_channel.Say,
     id: 0,
@@ -719,11 +947,15 @@ fn channel_command(
   let #(sub, rest) = first_word(rest)
   let sub = string.lowercase(sub)
   let command = "channel " <> sub
+  let meant = case sub {
+    "make" -> MakeAnswer
+    _ -> JoinAnswer
+  }
   case sub, words(rest) {
     "make", [name] | "join", [name] ->
-      join(state:, command:, name:, password: "", now_ms:)
+      join(state:, command:, name:, password: "", meant:, now_ms:)
     "make", [name, password] | "join", [name, password] ->
-      join(state:, command:, name:, password:, now_ms:)
+      join(state:, command:, name:, password:, meant:, now_ms:)
     "make", _ | "join", _ ->
       usage(state, command, command <> " <name> [password]")
     "say", [_, ..] ->
@@ -763,6 +995,7 @@ fn join(
   command command: String,
   name name: String,
   password password: String,
+  meant meant: fn(String) -> Await,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let number = state.joins + 1
@@ -770,7 +1003,7 @@ fn join(
     state: State(..state, joins: number),
     command:,
     action: JoinChannel(name, password, number),
-    await: JoinAnswer(name),
+    await: meant(name),
     now_ms:,
   )
 }
@@ -799,19 +1032,20 @@ fn offer(
   let word = "offer"
   case stack(state:, item_id:), state.trade, state.near_unit {
     Error(Nil), _, _ -> no_item(state, word, item_id)
-    Ok(item_guid), Some(Trade(open: True, ..)), _ -> {
-      let #(await, effects) = offered(item_guid:, credits:)
-      #(waiting_for(state:, command: word, await:, now_ms:), effects)
-    }
-    Ok(item_guid), Some(Trade(open: False, ..)), _ -> #(
-      waiting_for(
+    Ok(item_guid), Some(Trade(open: True, ..)), _ ->
+      case offered(item_guid:, credits:) {
+        #(_, []) -> say(state, word, "nothing to offer")
+        #(await, effects) ->
+          awaited(state:, command: word, await:, effects:, now_ms:)
+      }
+    Ok(item_guid), Some(Trade(open: False, ..)), _ ->
+      awaited(
         state:,
         command: word,
         await: TradeOpened(item_guid:, credits:),
+        effects: [],
         now_ms:,
-      ),
-      [],
-    )
+      )
     Ok(item_guid), None, Some(unit_id) ->
       started(
         state: State(
@@ -851,13 +1085,18 @@ fn mail(
   item_id item_id: Int,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  // A swap that ends lowers the credits too, which would read as the send's payment.
+  use <- bool.guard(
+    option.is_some(state.trade),
+    say(state, "mail", "a trade is open"),
+  )
   case stack(state:, item_id:) {
     Ok(item_guid) ->
       started(
         state:,
         command: "mail",
         action: SendMail(state.near, gift, cod, item_guid, mailbox(state)),
-        await: Sent,
+        await: Sent(gift),
         now_ms:,
       )
     Error(Nil) -> no_item(state, "mail", item_id)
@@ -889,21 +1128,12 @@ fn squared_distance(
   across *. across +. up *. up +. along *. along
 }
 
-/// The credits and items a mail holds, counted as the answers a take of it gets.
-fn goods(mail: MailEntry) -> Int {
-  list.length(mail.attachments)
-  + case mail.gift_amount > 0 {
-    True -> 1
-    False -> 0
-  }
-}
-
 /// Sends what `sends` makes of the newest mail of the named character that `takes` takes.
 fn held_mail(
   state state: State,
   word word: String,
   takes takes: fn(MailEntry) -> Bool,
-  sends sends: fn(MailEntry) -> #(Action, Await),
+  sends sends: fn(MailEntry) -> Result(#(Action, Await), String),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let newest =
@@ -914,18 +1144,58 @@ fn held_mail(
     |> list.sort(fn(a, b) { int.compare(b.mail_id, a.mail_id) })
     |> list.first
   case newest {
-    Ok(mail) -> {
-      let #(action, await) = sends(mail)
-      started(state:, command: word, action:, await:, now_ms:)
-    }
+    Ok(mail) ->
+      case sends(mail) {
+        Ok(#(action, await)) ->
+          started(state:, command: word, action:, await:, now_ms:)
+        Error(why) -> say(state, word, why)
+      }
     Error(Nil) -> say(state, word, "no such mail from " <> state.near)
   }
 }
 
 // ---- the answers ----
 
-/// Ends, or moves on, the first waiting command that what was heard answers.
+/// Ends, or moves on, the waiting commands that what was heard answers: all the trade's when it
+/// ends the trade, and else the first.
 fn answer_waiting(
+  state state: State,
+  heard heard: Heard,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case heard {
+    TradeResulted(result:, ended: True) -> trade_over(state:, result:)
+    _ -> answer_first(state:, heard:, now_ms:)
+  }
+}
+
+/// A result that ends the trade answers every trade command that waits, as none of them gets
+/// another answer.
+fn trade_over(
+  state state: State,
+  result result: Int,
+) -> #(State, List(Effect)) {
+  let #(of_trade, waiting) =
+    list.partition(state.waiting, fn(waiting) {
+      family(waiting.await) == Some(TradeCommand)
+    })
+  let lines =
+    list.map(of_trade, fn(waiting) {
+      let meant = case waiting.await {
+        Cancelled -> Some(trades_rule.PlayerCanceled)
+        Committed -> Some(trades_rule.FinishedSuccess)
+        _ -> None
+      }
+      let text = case option.map(meant, trades_rule.code) == Some(result) {
+        True -> "passed"
+        False -> numbered("trade_result", result)
+      }
+      Print(waiting.command <> ": " <> text)
+    })
+  #(State(..state, waiting:), lines)
+}
+
+fn answer_first(
   state state: State,
   heard heard: Heard,
   now_ms now_ms: Int,
@@ -990,7 +1260,11 @@ fn answer(
           )
         False, _ -> Error(Nil)
       }
-    LeaveAnswer, PartyLeft(..) -> Ok(passed)
+    LeaveAnswer, PartyLeft(reason:) ->
+      case reason {
+        group_remove_reason.Left | group_remove_reason.Disband -> Ok(passed)
+        _ -> Ok(Done(group_left(reason)))
+      }
     LeaveAnswer, PartyRefused(result: group_action_result.LeaveSuccess) ->
       Error(Nil)
     LeaveAnswer, PartyRefused(result:) ->
@@ -1010,7 +1284,16 @@ fn answer(
     DevAnswer(..), SystemLine(text:) -> Ok(Done(text))
     JoinAnswer(wanted), ChannelJoined(name:, ..) ->
       same_channel(wanted, name, passed)
-    JoinAnswer(wanted), ChannelJoinRefused(name:, result:) ->
+    MakeAnswer(wanted), ChannelJoined(name:, flags:, ..) -> {
+      let made = case int.bitwise_and(flags, owner_flag) {
+        0 -> Done("joined, not made")
+        _ -> passed
+      }
+      same_channel(wanted, name, made)
+    }
+    JoinAnswer(wanted), ChannelJoinRefused(name:, result:)
+    | MakeAnswer(wanted), ChannelJoinRefused(name:, result:)
+    ->
       same_channel(
         wanted,
         name,
@@ -1042,35 +1325,44 @@ fn answer(
     -> own_shown(state:, owner_unit_id:, item_guid:, credits: None)
     TradeShown(..), TradeResulted(result:, ..) -> trade_refused(state, result)
     Committed, TradeResulted(result:, ..) ->
-      case
-        result == committed(own_side(state))
-        || result == trades_rule.code(trades_rule.FinishedSuccess)
-      {
+      case result == committed(own_side(state)) {
         True -> Ok(passed)
         False -> trade_refused(state, result)
       }
-    Cancelled, TradeResulted(result:, ..) ->
-      case result == trades_rule.code(trades_rule.PlayerCanceled) {
-        True -> Ok(passed)
-        False -> trade_refused(state, result)
+    Sent(gift), CreditsChanged(kind:, total:) if kind == credits_kind ->
+      case state.credits {
+        Some(held) if total < held && held - total >= gift -> Ok(passed)
+        Some(_) | None -> Error(Nil)
       }
-    Sent, CreditsChanged(..) -> Ok(passed)
-    Sent, MailAnswered(answer:) if answer.action == mail_rule.send_action ->
+    Sent(..), MailAnswered(answer:) if answer.action == mail_rule.send_action ->
       Ok(Done(numbered("mail_result", answer.result)))
-    Paid(mail_id), MailAnswered(answer:) if answer.mail_id == mail_id ->
+    Paid(mail_id), MailAnswered(answer:)
+      if answer.action == pay_action && answer.mail_id == mail_id
+    ->
       case answer.result {
         0 -> Ok(passed)
         result -> Ok(Done(numbered("mail_result", result)))
       }
     Returned(mail_id), MailGone(mail_id: gone) if mail_id == gone -> Ok(passed)
     Returned(mail_id), MailAnswered(answer:)
-      if answer.mail_id == mail_id && answer.result != 0
+      if answer.action == return_action
+      && answer.mail_id == mail_id
+      && answer.result != 0
     -> Ok(Done(numbered("mail_result", answer.result)))
-    Taken(mail_id, left), MailAnswered(answer:) if answer.mail_id == mail_id ->
-      taken(mail_id:, left:, result: answer.result, named: "mail_result")
-    Taken(mail_id, left), MailItemAnswered(answer:)
+    Taken(mail_id, items, _), MailAnswered(answer:)
+      if answer.action == take_credits_action && answer.mail_id == mail_id
+    ->
+      case answer.result {
+        0 -> Ok(taken(mail_id:, items:, credits_due: False))
+        result -> Ok(Done(numbered("mail_result", result)))
+      }
+    Taken(mail_id, items, credits_due), MailItemAnswered(answer:)
       if answer.mail_id == mail_id
-    -> taken(mail_id:, left:, result: answer.result, named: "mail_item_result")
+    ->
+      case answer.result {
+        0 -> Ok(taken(mail_id:, items: items - 1, credits_due:))
+        result -> Ok(Done(numbered("mail_item_result", result)))
+      }
     CampCounting, CampStarted ->
       Ok(Still(await: CampOver, effects: [Do(FinishCamp)]))
     CampOver, AtCharacterSelect -> Ok(passed)
@@ -1125,8 +1417,9 @@ fn committed(side: trades_rule.Party) -> Int {
   }
 }
 
-/// A trade result that refuses what the bot did. The partner's own commit and its taking back
-/// say nothing of it.
+/// A trade result that does not end the trade and refuses what the bot did. The partner's own
+/// commit and its taking back say nothing of it, and the invite's acceptance answers only an
+/// offer that waits for it.
 fn trade_refused(state: State, result: Int) -> Result(Answer, Nil) {
   let partner = case own_side(state) {
     trades_rule.Inviter -> trades_rule.Invited
@@ -1134,21 +1427,26 @@ fn trade_refused(state: State, result: Int) -> Result(Answer, Nil) {
   }
   use <- bool.guard(
     result == committed(partner)
-      || result == trades_rule.code(trades_rule.uncommitted_code(partner)),
+      || result == trades_rule.code(trades_rule.uncommitted_code(partner))
+      || result == trades_rule.code(trades_rule.PlayerAcceptedInvite),
     Error(Nil),
   )
   Ok(Done(numbered("trade_result", result)))
 }
 
+/// What a take waits for after one more answer of success.
 fn taken(
   mail_id mail_id: Int,
-  left left: Int,
-  result result: Int,
-  named named: String,
-) -> Result(Answer, Nil) {
-  case result, left {
-    0, 1 -> Ok(passed)
-    0, _ -> Ok(Still(await: Taken(mail_id, left: left - 1), effects: []))
-    _, _ -> Ok(Done(numbered(named, result)))
+  items items: Int,
+  credits_due credits_due: Bool,
+) -> Answer {
+  case items > 0 || credits_due {
+    True -> Still(await: Taken(mail_id:, items:, credits_due:), effects: [])
+    False -> passed
   }
+}
+
+/// Why the server says the bot left its party, by the 0x042D's reason.
+fn group_left(reason: GroupRemoveReason) -> String {
+  numbered("group_left", group_remove_reason.to_value(reason))
 }

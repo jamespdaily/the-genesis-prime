@@ -2154,7 +2154,7 @@ fn moved(others others: Others, body body: BitArray) -> Others {
 
 /// Where a unit stands after one more command: a kind 2 puts it there, any
 /// other kind leaves it.
-fn last_position(
+pub fn last_position(
   at: #(Float, Float, Float),
   command: relayed_movement.RelayedMovement,
 ) -> #(Float, Float, Float) {

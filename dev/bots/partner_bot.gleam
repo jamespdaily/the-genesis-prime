@@ -12,8 +12,14 @@
 //// Dominion, or 167, the Exiles; 167 for a new bot); it reads the client's tables. It walks
 //// where the named character walks, 2 s behind, so it stays in reach to trade and at the
 //// mailbox. Until that character first moves it stands at the saved place, which can be 60 s
-//// old: take a few steps once it is in. It runs until it is told to camp or is killed, and
-//// prints one line for each command: `passed`, what the server sent instead, or `no answer`.
+//// old: take a few steps once it is in.
+////
+//// It runs until it is told to camp, the server puts it in character select, its connection
+//// ends (a failure, with the reason) or it is killed. It prints one line for each command:
+//// `passed`, what the server sent instead, `not sent` while an earlier command of the same
+//// kind has no answer (a party, trade, mail or channel membership one; `cancel` goes past
+//// `offer` and `confirm`), or `no answer`. A party or a trade that ends with no command
+//// waiting is printed too.
 ////
 //// The person whispers it one of these:
 //// - `invite`: invites you to a party.
@@ -22,19 +28,25 @@
 //// - `psay <text>`: says it to the party.
 //// - `gsay <text>`: says it to the guild.
 //// - `osay <text>`: says it to the guild's officers.
-//// - `channel make <name> [password]`: makes a custom channel (a join of a name no one holds).
+//// - `channel make <name> [password]`: makes a custom channel; of a name someone holds it
+////   prints `joined, not made`.
 //// - `channel join <name> [password]`: joins a custom channel.
 //// - `channel say <text>`: speaks in the channel it joined last.
 //// - `channel leave`: leaves that channel.
 //// - `offer <item id> <credits>`: invites you to trade, if no trade is open, and offers both (0 for none).
-//// - `confirm`: commits to the trade.
+//// - `confirm`: commits to the trade; `passed` says the commit was taken, not that the goods moved.
 //// - `cancel`: cancels the trade.
-//// - `mail <credits> <item id> [cod]`: mails you both (0 for no item); with `cod` the credits are the price on delivery.
+//// - `mail <credits> <item id> [cod]`: mails you both (0 for no item); with `cod` the credits
+////   are the price on delivery. Not while a trade is open.
 //// - `pay`: pays your newest mail with a price on delivery (stand at a mailbox).
 //// - `return`: returns your newest mail.
-//// - `take`: takes what your newest mail with goods holds (stand at a mailbox).
+//// - `take`: takes what your newest mail with goods holds (stand at a mailbox); `pay` its
+////   price on delivery first.
 //// - `camp`: camps, and the run ends.
-//// - `!<command> ...`: says a development command as its own (`!item`, `!currency`, `!go`, after which it walks with you only once it sees you anew).
+//// - `!<command> ...`: says a development command as its own (`!item`, `!currency`, `!go`).
+////   After a `!go` it walks again at your next move. Give `!go` five numbers (World,
+////   WorldZone, x, y, z) to take it to another world: by a WorldLocation2 id it does not
+////   learn the zone, reports the one it had and says so.
 ////
 //// Your party, guild, trade and friend invites are accepted with no whisper. Everyone else is
 //// ignored.
@@ -60,7 +72,6 @@ import bots/sitting_bot
 import bots/sitting_bot/ability
 import bots/sitting_bot/seat_rule
 import bots/trade_bot
-import genesis_prime/character/item/currency
 import genesis_prime/data/message/camp_countdown
 import genesis_prime/data/message/camp_finished.{CampFinished}
 import genesis_prime/data/message/camp_request.{CampRequest}
@@ -130,6 +141,7 @@ type Failure {
   TablesNotLoaded(failure: ability.LoadFailure)
   FactionRefused(refusal: seat_rule.Refusal)
   NotWritten(failure: dev_database.Failure)
+  ConnectionEnded(error: mug.Error)
 }
 
 /// The options the arguments make: `--near`, which is needed, and optionally `--as`,
@@ -209,7 +221,7 @@ fn run() -> Result(String, Failure) {
     )
     |> result.map_error(NotSeated),
   )
-  use Nil <- result.map(
+  use Nil <- result.try(
     sitting_bot.change_faction_and_level(
       pool:,
       seat:,
@@ -218,14 +230,17 @@ fn run() -> Result(String, Failure) {
     )
     |> result.map_error(NotWritten),
   )
-  play(
-    ports: options.ports,
-    seat:,
-    near: options.near,
-    waits: rule.default_waits,
-    report: io.println,
+  use Nil <- result.try(
+    play(
+      ports: options.ports,
+      seat:,
+      near: options.near,
+      waits: rule.default_waits,
+      report: io.println,
+    )
+    |> result.map_error(ConnectionEnded),
   )
-  "partner bot left"
+  Ok("partner bot left")
 }
 
 fn describe(failure: Failure) -> String {
@@ -240,6 +255,8 @@ fn describe(failure: Failure) -> String {
         failure:,
         change: "give the partner bot its faction",
       )
+    ConnectionEnded(error:) ->
+      "the connection ended: " <> mug.describe_error(error)
   }
 }
 
@@ -259,14 +276,15 @@ type Run {
 }
 
 /// Logs in as the seated bot's account, plays its character into the world and serves the
-/// character `near` until it is told to camp or the server closes the connection.
+/// character `near` until it is told to camp or the server puts it in character select. A
+/// connection that ends first is a failure, after each waiting command is said to have no answer.
 pub fn play(
   ports ports: Ports,
   seat seat: sitting_bot.Seat,
   near near: String,
   waits waits: rule.Waits,
   report report: fn(String) -> Nil,
-) -> Nil {
+) -> Result(Nil, mug.Error) {
   let #(game, auth, burst, have) = sitting_bot.enter_seat(ports:, seat:)
   let name = seat.account.character_name
   let run =
@@ -286,21 +304,23 @@ pub fn play(
     )
   let run = list.fold(burst, run, taken)
   report("in the world as " <> name <> ", beside " <> near)
-  serve(run)
+  let served = serve(run)
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
-  Nil
+  served
 }
 
-fn serve(run: Run) -> Nil {
-  use <- bool.guard(run.stopped, Nil)
+fn serve(run: Run) -> Result(Nil, mug.Error) {
+  use <- bool.guard(run.stopped, Ok(Nil))
   case game_client.poll(game: run.game, have: run.have, wait_ms: look_ms) {
     Ok(#(frames, have)) ->
       list.fold(frames, Run(..run, have:), taken)
       |> hear(rule.Tick)
       |> serve
-    Error(error) ->
-      run.report("the connection ended: " <> mug.describe_error(error))
+    Error(error) -> {
+      let _ended = hear(run, rule.ConnectionEnded)
+      Error(error)
+    }
   }
 }
 
@@ -497,7 +517,7 @@ fn heard_in(frame: Frame) -> List(Heard) {
       read(player_character_state.decode, fn(m) {
         let assert <<credits:unsigned-little-size(64), _:bytes>> = m.currencies
           as "0x025E holds its amounts of 64 bits, credits first (opcode.0x25e)"
-        rule.CreditsChanged(currency.credits_type - 1, credits)
+        rule.CreditsChanged(rule.credits_kind, credits)
       })
     id if id == mail_inbox.message_id ->
       read(mail_inbox.decode, fn(m) { rule.MailsListed(m.mails) })

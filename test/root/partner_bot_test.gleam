@@ -268,7 +268,7 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
 
   // The party: the person invites, the bot accepts, and speaks in it.
   group_bot.invite(game: pair.game, name: bot, realm_name: "")
-  printed(pair, "party invite: accepted")
+  printed(pair, "party invite: accepting")
   let #(joined, pair) =
     message(pair, group_join.message_id, group_join.decode, fn(_) { True })
   assert list.length(joined.group.members) == 2
@@ -299,7 +299,7 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
     operation: guild_operation.Invite,
     name: bot,
   )
-  printed(pair, "guild invite: accepted")
+  printed(pair, "guild invite: accepting")
   let #(accepted, pair) =
     message(
       pair,
@@ -338,6 +338,9 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
   assert list.contains(members.names, bot)
   let pair = tell(pair, "channel leave")
   printed(pair, "channel leave: passed")
+  // A channel the bot makes has it as owner, which the server's flag word says.
+  let pair = tell(pair, "channel make Beta")
+  printed(pair, "channel make: passed")
 
   // The bot leaves the party, and camps out of the world.
   let pair = tell(pair, "leave")
