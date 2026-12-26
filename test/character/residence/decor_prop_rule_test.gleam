@@ -3,7 +3,8 @@
 //// made (0x053A) and takes it down when the decor goes. A report it refuses leaves one info line
 //// for each reason in a stay. Expected values come from these places.
 //// - `opcode.0x4e6`: the report's fields and its states, 0 loaded, 1 unloaded, 2 removed;
-////   `opcode.0x4e6.door` and `opcode.0x4e6.decor_id_0`: the ids no decor has.
+////   `opcode.0x4e6.door` and `opcode.0x4e6.decor_id_0`: the ids no decor has. A door's report
+////   is the house's (test/character/character_house_door_test.gleam).
 //// - The pairs of a stored and a reported place are those a real client reported for decor the
 ////   store held: off plot 0 the report is (1472 + z, -715 + y, 1440 - x), and on plot 0 the
 ////   building's map moves that origin by its own amount, so a report within 5 units is taken
@@ -467,6 +468,7 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
   let door = Some(unserved <> "house door")
   let another_spell = Some(unserved <> "another activate spell")
   let dummy = Some(unserved <> "target dummy")
+  let no_house = Some("a door of a house, where none stands")
   let outside_door =
     HousingDecorPropReport(
       ..good,
@@ -506,9 +508,10 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
     #(at(25, 1819), "a prop with an activate spell of its own", another_spell),
     #(at(26, 1778), "a target dummy", dummy),
     #(HousingDecorPropReport(..good, decor_id: 0), "decor id 0", None),
-    #(outside_door, "the outside door", None),
-    #(inside_door, "the inside door", None),
-    #(HousingDecorPropReport(..inside_door, state: 2), "a door unloaded", None),
+    // The yard stands, which has no door.
+    #(outside_door, "the outside door", no_house),
+    #(inside_door, "the inside door", no_house),
+    #(HousingDecorPropReport(..inside_door, state: 2), "a door removed", None),
     #(
       HousingDecorPropReport(..good, housing_decor_info_id: 50),
       "another info",

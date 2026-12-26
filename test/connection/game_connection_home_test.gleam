@@ -203,14 +203,14 @@ pub fn a_hologram_use_while_the_settle_is_out_waits_and_then_visits_test() -> Ni
     as "and the use takes the player to their plot"
 }
 
-/// Where the player stands on its plot, 2.5 west of the pad `departures_support` puts in
-/// sight.
+/// Where the player stands on its plot: at the height of the plot's arrival place, since a
+/// place below the plot is inside a house, and a login there with none arrives on the plot.
 fn the_plot_place() -> Place {
   place_support.at(
     world_id: 1229,
     world_zone_id: 1136,
     x: 29.128599166870117,
-    y: -853.87158203125,
+    y: -708.0,
     z: -560.18798828125,
   )
 }
@@ -231,7 +231,19 @@ fn on_the_plot() -> game_connection.State {
 fn pad_used(
   state state: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let state = departures_support.seeing(state:, creature_id: exit_pad)
+  // The pad stands 2.5 east of the player.
+  let on_plot = the_plot_place()
+  let state =
+    departures_support.seeing_at(
+      state:,
+      creature_id: exit_pad,
+      place: start_place.moved(
+        place: on_plot,
+        x: start_place.x(on_plot) +. 2.5,
+        y: start_place.y(on_plot),
+        z: start_place.z(on_plot),
+      ),
+    )
   let #(state, pressed) = departures_support.press_at(state:, ms: 0)
   let #(state, _, steps) =
     support.casts_left(

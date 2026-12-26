@@ -17,6 +17,7 @@
 //// - `0x1404b72b0`: what the client checks before it sends a placement.
 //// - A replace or a removal returns every decor of the house plot, and every one inside the
 ////   house, to the crate (client text 581200).
+//// - The house is entered and left by its doors (genesis_prime/character/residence/house_door).
 //// - No 0x053B is sent: a build state of 4 on a standing house makes the client refuse every
 ////   later placement.
 //// - A removal gives no money back and leaves the Construction Yard, marked guesses.
@@ -67,7 +68,12 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "the change of a house's parts (Remodel) and of a residence's name (Rename): neither is served",
-      "the way into and out of a house: its door is named to the client and using it does nothing",
+      "the way into and out of a house: that a door moves the player to the table's other place is inferred, since the client gives the two places and no other way in",
+      "the way a player faces after a door: the WorldLocation2 row's, a marked guess",
+      "a door's report within 2 units of the table's place of its column is taken: a marked guess",
+      "a login inside a house where none stands, or below -1050 (bezgelor's value), arrives on the plot: marked guesses",
+      "a Holocrypt on a plot goes to the plot's arrival place: a marked guess",
+      "whether the client takes the inside of a house, 100 to 273 metres below the plot, for a fall (0x00FC) is not settled",
       "a payment into a plug (operation 4 of 0x0510): refused with HousingResult 35",
       "the plugs of the plots of 1 by 1 and 1 by 2: none is listed or placed",
       "the Remodel button stays grey after a change of plug until the next login: the server sends no 0x053B",

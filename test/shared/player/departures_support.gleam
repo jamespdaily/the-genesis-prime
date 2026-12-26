@@ -58,12 +58,16 @@ pub fn east_of_the_player(east east: Float) -> Place {
 
 /// The terminal Creature2 `creature_id` as a unit 2.5 east of the player.
 pub fn terminal(creature_id creature_id: Int) -> #(SpawnId, Created) {
+  terminal_at(creature_id:, place: east_of_the_player(east: 2.5))
+}
+
+fn terminal_at(
+  creature_id creature_id: Int,
+  place place: Place,
+) -> #(SpawnId, Created) {
   spawn_support.seen(
     object: StaticObject(
-      ..spawn_support.holoring(
-        number: terminal_unit,
-        place: east_of_the_player(east: 2.5),
-      ),
+      ..spawn_support.holoring(number: terminal_unit, place:),
       creature_id: Creature2Id(creature_id),
       display_info_id: display,
     ),
@@ -110,10 +114,19 @@ pub fn seeing(
   state state: game_connection.State,
   creature_id creature_id: Int,
 ) -> game_connection.State {
+  seeing_at(state:, creature_id:, place: east_of_the_player(east: 2.5))
+}
+
+/// `seeing` with the terminal at `place`, for a player who stands elsewhere.
+pub fn seeing_at(
+  state state: game_connection.State,
+  creature_id creature_id: Int,
+  place place: Place,
+) -> game_connection.State {
   connection_support.feed(
     state:,
     event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [terminal(creature_id:)]),
+      ObjectsSeen(units: [terminal_at(creature_id:, place:)]),
     ),
   ).0
 }

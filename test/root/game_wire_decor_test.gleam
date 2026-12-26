@@ -762,7 +762,7 @@ pub fn a_home_owner_walks_into_the_house_and_out_again_test() -> Nil {
   }
   let have = use_door(game, have, house.inside)
   let have = use_door(game, have, house.outside)
-  let _ = use_door(game, have, house.inside)
+  let _inside = use_door(game, have, house.inside)
 
   game_client.close(game:)
   login_support.await_no_game_connection(started)
@@ -789,7 +789,7 @@ pub fn a_home_owner_walks_into_the_house_and_out_again_test() -> Nil {
       what: "the inside door's unit",
       found: fn(frames) { doors_of(frames:) != [] },
     )
-  let _ = use_door(next, have, house.outside)
+  let _outside = use_door(next, have, house.outside)
   game_client.close(game: next)
   login_support.stop(started)
 }

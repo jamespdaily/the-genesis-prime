@@ -429,8 +429,8 @@ fn arrived(
   }
 }
 
-/// The player placed at `place` by a development command's `!go`: the current cast stopped as the
-/// client's 0x83c stops it, then the placement's frames and tells.
+/// The player placed at `place` by a development command's `!go` or a house door: the current
+/// cast stopped as the client's 0x83c stops it, then the placement's frames and tells.
 fn placed(
   state state: unit_state.State,
   unit_settings unit_settings: UnitSettings,

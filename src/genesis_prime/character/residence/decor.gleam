@@ -296,7 +296,7 @@ pub fn gaps() -> List(gap.Entry) {
       "the client's tests that a place overlaps nothing and lies on the property's ground (0x1404c2a60): they need its models, and the server takes any place within its bounds",
       "the plot a decor stands on: it is taken as the client sends it, since where the house stands is not known; a wrong index misplaces only the player's own decor",
       "the lowest a decor stands (-300) and the farthest sideways from the plot's middle (1,024): marked guesses",
-      "the unit of a house door: none stands for the 51 decor whose active prop is one, and a report of a door's place (0x04E6) changes nothing, so the house is not entered by it",
+      "the unit of a house door placed as a decor: none stands for the 51 decor whose active prop is one; only the two doors of the standing house get a unit",
       "the unit of a prop whose creature is locked to a path: none stands for those 35 decor",
       "the unit of a prop with another activate spell of its own than 1817: none stands for those 5 decor",
       "the unit of a mannequin: none stands for those 2 decor",

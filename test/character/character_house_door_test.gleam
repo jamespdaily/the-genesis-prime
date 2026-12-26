@@ -44,9 +44,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/decor_rule_support
 import support/facts_support
-import support/house_door_support.{
-  type Door, type House, house_295, house_296, plain_id, top_bit_id,
-}
+import support/house_door_support.{type Door, type House}
 import tools/owned_test
 
 const residence_id = 9
@@ -160,8 +158,8 @@ fn removal_of(
 /// Both doors of the house reported and stood.
 fn with_both_doors(house house: House) -> #(State, Rules) {
   let #(state, rules) = living_in(house:)
-  let plain = plain_id(residence_id:)
-  let top = top_bit_id(residence_id:)
+  let plain = house_door_support.plain_id(residence_id:)
+  let top = house_door_support.top_bit_id(residence_id:)
   let #(state, first) =
     reports(state:, rules:, report: loaded(house, plain, house.outside))
   let #(state, second) =
@@ -175,14 +173,25 @@ fn with_both_doors(house house: House) -> #(State, Rules) {
 
 pub fn each_house_door_report_stands_a_door_linked_to_that_door_test() {
   use <- owned_test.run(60_000)
-  let plain = plain_id(residence_id:)
-  let top = top_bit_id(residence_id:)
+  let plain = house_door_support.plain_id(residence_id:)
+  let top = house_door_support.top_bit_id(residence_id:)
   [
-    #(house_295(), [#(plain, house_295().outside)], "the plain id"),
-    #(house_295(), [#(top, house_295().inside)], "the top-bit id"),
     #(
-      house_296(),
-      [#(plain, house_296().outside), #(top, house_296().inside)],
+      house_door_support.house_295(),
+      [#(plain, house_door_support.house_295().outside)],
+      "the plain id",
+    ),
+    #(
+      house_door_support.house_295(),
+      [#(top, house_door_support.house_295().inside)],
+      "the top-bit id",
+    ),
+    #(
+      house_door_support.house_296(),
+      [
+        #(plain, house_door_support.house_296().outside),
+        #(top, house_door_support.house_296().inside),
+      ],
       "a design with swapped columns",
     ),
   ]
@@ -224,8 +233,8 @@ fn refused_as(lines: List(#(step.LogLevel, String)), why why: String) -> Bool {
 
 pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
   use <- owned_test.run(60_000)
-  let house = house_295()
-  let plain = plain_id(residence_id:)
+  let house = house_door_support.house_295()
+  let plain = house_door_support.plain_id(residence_id:)
   let good = loaded(house, plain, house.outside)
   let other_home =
     HousingDecorPropReport(..good, residence_id: 10, decor_id: 10)
@@ -249,7 +258,7 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
     // does not.
     #(
       home,
-      loaded(house, plain, house_296().outside),
+      loaded(house, plain, house_door_support.house_296().outside),
       "a place that is not the door's, ",
       "the old house's place",
     ),
@@ -296,7 +305,7 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
     #(removal(0, house.door_decor), "decor id 0 removed"),
     #(removal(plain, 178), "the old house's removal"),
     #(
-      removal(top_bit_id(residence_id:), house.door_decor),
+      removal(house_door_support.top_bit_id(residence_id:), house.door_decor),
       "a removal of a door that does not stand",
     ),
     #(good, "the door stands on"),
@@ -312,8 +321,8 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
 
 pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
   use <- owned_test.run(60_000)
-  let house = house_295()
-  let plain = plain_id(residence_id:)
+  let house = house_door_support.house_295()
+  let plain = house_door_support.plain_id(residence_id:)
   let #(state, rules) = living_in(house:)
   let good = loaded(house, plain, house.outside)
   let nearby =
@@ -359,7 +368,7 @@ fn saved() -> character_ask.Outcome {
 
 pub fn changing_the_house_takes_both_doors_down_test() {
   use <- owned_test.run(60_000)
-  let house = house_295()
+  let house = house_door_support.house_295()
   let place =
     decor_rule_support.plug_placement(
       realm:,
@@ -397,8 +406,11 @@ pub fn changing_the_house_takes_both_doors_down_test() {
       as { reason <> ": both doors go before the new building" }
     assert [first, second]
       == [
-        removal_of(state:, decor_id: plain_id(residence_id:)),
-        removal_of(state:, decor_id: top_bit_id(residence_id:)),
+        removal_of(state:, decor_id: house_door_support.plain_id(residence_id:)),
+        removal_of(
+          state:,
+          decor_id: house_door_support.top_bit_id(residence_id:),
+        ),
       ]
       as reason
     // The old house's late removal finds nothing to take.
@@ -409,7 +421,7 @@ pub fn changing_the_house_takes_both_doors_down_test() {
         report: house_door_support.removal(
           realm:,
           residence_id:,
-          decor_id: plain_id(residence_id:),
+          decor_id: house_door_support.plain_id(residence_id:),
           info: house.door_decor,
         ),
       )
@@ -464,8 +476,8 @@ fn beside(door: Door) -> Place {
 
 pub fn using_the_door_moves_the_player_to_the_other_side_test() {
   use <- owned_test.run(60_000)
-  let low = house_295()
-  let swapped = house_296()
+  let low = house_door_support.house_295()
+  let swapped = house_door_support.house_296()
   // Each row: the house, where the player stands and the door on the other side.
   [
     #(low, beside(low.outside), low.inside, "in"),
@@ -497,7 +509,7 @@ pub fn using_the_door_moves_the_player_to_the_other_side_test() {
 
 pub fn a_door_press_the_client_could_not_send_moves_nobody_test() {
   use <- owned_test.run(60_000)
-  let house = house_295()
+  let house = house_door_support.house_295()
   let race =
     hit_radius.of_playing(tables: character_tables.shared(), race_id: RaceId(1))
   let #(state, rules) = with_both_doors(house:)
