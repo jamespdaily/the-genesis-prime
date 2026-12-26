@@ -46,17 +46,6 @@ import support/quest_plan_support
 import support/unit_driver
 import tools/owned_test
 
-/// A place far inside the dungeon.
-fn deep_inside() -> Place {
-  place_support.at(
-    world_id: 1336,
-    world_zone_id: 1662,
-    x: 116.5,
-    y: -873.8,
-    z: 64.9,
-  )
-}
-
 fn return_place() -> Place {
   quest_plan_support.place_of(location_id: 24_997)
 }
@@ -77,7 +66,7 @@ fn login(
     in_character_select: support.in_select(),
     character: store.Character(
       ..support.world_character(),
-      place: Some(deep_inside()),
+      place: Some(place_support.in_kel_voreth()),
     ),
     copy:,
   )
@@ -114,7 +103,8 @@ pub fn a_login_enters_the_saved_copy_in_use_or_stands_outside_test() -> Nil {
       as "the saved copy is asked about before a map is chosen"
     assert #(why, map) == #(why, copy)
     let entering = answered(asking, from_map(CopyUse(in_use: True)))
-    assert join_asked(entering.1) == #(copy, deep_inside()) as why
+    assert join_asked(entering.1) == #(copy, place_support.in_kel_voreth())
+      as why
   })
   list.each(
     [
@@ -176,14 +166,10 @@ fn counted_out() -> #(game_connection.State, TimerId) {
   let #(state, _) =
     delivered(
       inside(),
-      groups_rule.Joined(
-        roster: groups_rule.Roster(
-          group: GroupId(3),
-          leader: support.groups_identity(),
-          max_size: 5,
-          members: [groups.leader(1), groups.member(2)],
-        ),
-      ),
+      groups.joined(number: 3, leader: support.groups_identity(), members: [
+        groups.leader(1),
+        groups.member(2),
+      ]),
     )
   let #(state, left) =
     delivered(
@@ -248,7 +234,7 @@ fn start_move() -> fn(unit_address.UnitAddress) -> character_message.Message {
     character_message.MapChange(
       from:,
       move: character_message.Move(
-        place: deep_inside(),
+        place: place_support.in_kel_voreth(),
         health: Some(100),
         told: None,
         kind: character_message.Ordered,
@@ -274,7 +260,7 @@ fn map_lost(state: game_connection.State) -> State {
         ),
         report: unit_report.Report(
           revision: 1000,
-          place: deep_inside(),
+          place: place_support.in_kel_voreth(),
           health: Some(100),
         ),
       )

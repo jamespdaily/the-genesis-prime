@@ -516,8 +516,6 @@ pub type MoveKind {
   /// The Holocrypt's move or a development command's: sent again as it was, the player dead or
   /// alive.
   Ordered
-  /// 'Sync to Group': the only move that names the copy it ends in, sent again as it was.
-  Synced(copy: MapId)
 }
 
 /// What the character itself starts that reads the unit's facts, each taken as the input of that

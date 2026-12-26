@@ -1565,13 +1565,7 @@ pub fn two_members_who_enter_at_once_meet_in_one_copy_test() -> Nil {
   let copy_of = fn(number: Int) {
     residence_map.map_of(
       tables: fixture_tables.shared(),
-      place: place_support.at(
-        world_id: 1336,
-        world_zone_id: 1662,
-        x: 116.5,
-        y: -873.8,
-        z: 64.9,
-      ),
+      place: place_support.in_kel_voreth(),
       residence: None,
       character_id: store.character_id(number),
       group_id: 5,

@@ -54,14 +54,11 @@ fn delivered(state: State, delivery: Delivery) -> #(State, List(Effect)) {
 
 /// The service's word that the player is in the group `number`, which it leads.
 fn joined(number: Int) -> Delivery {
-  groups_rule.Joined(
-    roster: groups_rule.Roster(
-      group: GroupId(number),
-      leader: groups.id(1),
-      max_size: 5,
-      members: [groups.leader(1), groups.member(2), groups.member(3)],
-    ),
-  )
+  groups.joined(number:, leader: groups.id(1), members: [
+    groups.leader(1),
+    groups.member(2),
+    groups.member(3),
+  ])
 }
 
 fn left(

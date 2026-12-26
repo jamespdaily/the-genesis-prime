@@ -77,7 +77,11 @@ fn synced(
         residence_map.OwnCopy | residence_map.GroupCopy(..) ->
           case dead {
             True -> Refuses("a sync to the group by a dead player")
-            False -> SyncsTo(MapId(world_id: map.world_id, instance: -group_id))
+            False ->
+              SyncsTo(MapId(
+                world_id: map.world_id,
+                instance: residence_map.group_instance(group_id:),
+              ))
           }
       }
   }

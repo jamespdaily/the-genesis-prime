@@ -23,7 +23,6 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/character/world_entry
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/group_action_result.{
   AlreadyInGroupInstance, NotInGroup,
@@ -120,14 +119,7 @@ fn joined(scene: Scene, number: Int, leader: Identity) -> Delivery {
       ..groups.leader(1),
       card: groups_rule.Card(..groups.card(1), identity: scene.me),
     )
-  groups_rule.Joined(
-    roster: groups_rule.Roster(
-      group: GroupId(number),
-      leader:,
-      max_size: 5,
-      members: [me, groups.member(2)],
-    ),
-  )
+  groups.joined(number:, leader:, members: [me, groups.member(2)])
 }
 
 /// The other member of the groups of these tests.
@@ -423,20 +415,10 @@ pub fn an_old_answer_opens_no_dialog_test() -> Nil {
   assert told_unit(outs) == [] as "a new unit"
 
   // The unit's half: it shows the dialog only for the visit that is still going on.
-  let start = portal_support.player(level: 22)
-  let entrance = portal_support.along_x(unit: start, metres: 100.0)
-  let unit =
-    portal_support.seeing(
-      unit: start,
-      creature_id: portal_support.entrance_creature,
-      place: entrance,
-    )
+  let #(start, inside, first) = portal_support.walked_in()
   let at = fn(unit: unit_state.State, metres: Float) {
     portal_support.walked(unit:, to: portal_support.along_x(start, metres))
   }
-  let #(near, _) = at(unit, 90.0)
-  let #(inside, outs) = at(near, 99.0)
-  let assert Ok(first) = portal_support.visit(outs) as "the entrance asks"
   let shows = fn(unit: unit_state.State) {
     portal_support.shown_existing(
       portal_support.answered(unit:, visit: first, in_use: True).1,
@@ -560,22 +542,6 @@ fn results(
   })
 }
 
-/// The map the join after the move to `place` asks for.
-fn joins_in(scene: Scene, place: Place) -> List(MapId) {
-  let #(_, effects) =
-    world_entry_support.rejoin_asked(
-      character: scene.state,
-      entered: scene.player.unit,
-      landing: place,
-    )
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      world_entry.AskMap(map:, ..) -> Ok(map)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 pub fn sync_to_group_moves_the_player_to_the_groups_copy_test() -> Nil {
   use <- owned_test.run(60_000)
   let scene = arrives(new_scene(), own_copy(new_scene()))
@@ -586,7 +552,12 @@ pub fn sync_to_group_moves_the_player_to_the_groups_copy_test() -> Nil {
     as "a copy that is not running is started by the join, asked nothing first"
   let #(left, places) = ended(leaving)
   assert places == [start_place()] as "the start of the dungeon"
-  assert joins_in(left, start_place()) == [group_copy(3)]
+  assert world_entry_support.rejoin_maps(
+      character: left.state,
+      entered: left.player.unit,
+      landing: start_place(),
+    )
+    == [group_copy(3)]
     as "of the group's copy"
 
   let refused = fn(scene: Scene, group_id: Int) {

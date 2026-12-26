@@ -82,15 +82,12 @@ fn sent_again(
         ),
       )),
     ])
-    character_message.Ordered, _ | character_message.Synced(..), _ -> #(
-      cleared,
-      [
-        out.ToCharacter(message: character_message.MapChange(
-          from: cleared.address,
-          move:,
-        )),
-      ],
-    )
+    character_message.Ordered, _ -> #(cleared, [
+      out.ToCharacter(message: character_message.MapChange(
+        from: cleared.address,
+        move:,
+      )),
+    ])
   }
 }
 

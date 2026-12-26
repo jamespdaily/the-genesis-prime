@@ -139,8 +139,8 @@ pub fn walked(
   from from: Place,
   to to: Place,
 ) -> #(unit_state.State, List(Out)) {
-  use #(entered, outs), #(unit_id, picture) <- list.fold(
-    dict.to_list(entered.shown),
+  use #(entered, outs), unit_id, picture <- dict.fold(
+    entered.shown,
     #(entered, []),
   )
   case entrance(unit_id:, shown: picture) {
@@ -213,16 +213,22 @@ pub fn dialog_closed(entered entered: unit_state.State) -> unit_state.State {
   )
 }
 
+/// The entrance the player is shown as the unit `unit_id`.
+fn shown_entrance(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+) -> Result(Entrance, Nil) {
+  dict.get(entered.shown, unit_id)
+  |> result.try(entrance(unit_id:, shown: _))
+}
+
 /// 0x0153, the dialog's Reset: the character is asked to reset the copy, when the dialog of
 /// that portal is open.
 pub fn reset_chosen(
   entered entered: unit_state.State,
   choice choice: InstanceResetRequest,
 ) -> #(unit_state.State, List(Out)) {
-  let shown_entrance =
-    dict.get(entered.shown, choice.unit_id)
-    |> result.try(entrance(unit_id: choice.unit_id, shown: _))
-  case entered.visit, shown_entrance {
+  case entered.visit, shown_entrance(entered:, unit_id: choice.unit_id) {
     Some(unit_state.Visit(number:, unit_id:, open: True)), Ok(entrance)
       if unit_id == choice.unit_id
     -> #(entered, [
@@ -401,8 +407,7 @@ fn destination(
   )
   use <- bool.guard(entered.departing != None, Error(AlreadyLeaving))
   use entrance <- result.try(
-    dict.get(entered.shown, choice.unit_id)
-    |> result.try(entrance(unit_id: choice.unit_id, shown: _))
+    shown_entrance(entered:, unit_id: choice.unit_id)
     |> result.replace_error(NoShownEntrance),
   )
   use <- bool.guard(

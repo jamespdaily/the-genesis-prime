@@ -1111,7 +1111,6 @@ fn heard(
   )
 }
 
-/// The frame of one delivery, and what the feature keeps of it.
 /// `deliver`, then who may stay: the first answer to an entry's `Present`, a join and a leave
 /// change it. A join also sends the record of the player's own place.
 fn delivery_judged(
@@ -1120,48 +1119,34 @@ fn delivery_judged(
   delivery delivery: groups_rule.Delivery,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let asks = case delivery {
-    groups_rule.NoGroup -> group.awaiting_entry
-    groups_rule.Joined(..) | groups_rule.Left(..) -> True
-    groups_rule.Invited(..)
-    | groups_rule.InviteResult(..)
-    | groups_rule.JoinRequested(..)
-    | groups_rule.RequestResult(..)
-    | groups_rule.Added(..)
-    | groups_rule.Removed(..)
-    | groups_rule.Promoted(..)
-    | groups_rule.ActionResult(..)
-    | groups_rule.FlagsChanged(..)
-    | groups_rule.SayAnswered(..)
-    | groups_rule.Heard(..)
-    | groups_rule.ReportTaken(..)
-    | groups_rule.MemberNews(..) -> False
-  }
   let #(group, effects) = deliver(group:, me:, delivery:)
-  use <- bool.guard(when: !asks, return: #(group, effects))
-  let group = State(..group, awaiting_entry: False)
-  let place = case delivery {
-    groups_rule.Joined(..) -> own_place(group)
-    groups_rule.Invited(..)
+  let judging = fn(place: List(Effect)) {
+    let #(group, countdown) =
+      judged(group: State(..group, awaiting_entry: False), now_ms:)
+    #(group, list.flatten([effects, place, countdown]))
+  }
+  case delivery {
+    groups_rule.Joined(..) -> judging(own_place(group))
+    groups_rule.Left(..) -> judging([])
+    groups_rule.NoGroup if group.awaiting_entry -> judging([])
+    groups_rule.NoGroup
+    | groups_rule.Invited(..)
     | groups_rule.InviteResult(..)
     | groups_rule.JoinRequested(..)
     | groups_rule.RequestResult(..)
     | groups_rule.Added(..)
     | groups_rule.Removed(..)
-    | groups_rule.Left(..)
     | groups_rule.Promoted(..)
     | groups_rule.ActionResult(..)
     | groups_rule.FlagsChanged(..)
     | groups_rule.SayAnswered(..)
     | groups_rule.Heard(..)
-    | groups_rule.NoGroup
     | groups_rule.ReportTaken(..)
-    | groups_rule.MemberNews(..) -> []
+    | groups_rule.MemberNews(..) -> #(group, effects)
   }
-  let #(group, countdown) = judged(group:, now_ms:)
-  #(group, list.flatten([effects, place, countdown]))
 }
 
+/// The frame of one delivery, and what the feature keeps of it.
 fn deliver(
   group group: State,
   me me: Identity,

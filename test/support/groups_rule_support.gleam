@@ -65,6 +65,21 @@ pub fn member(number: Int) -> Member {
   Member(card: card(number), flags: 0)
 }
 
+/// The service's word that its player is in the group `number` that `leader` leads, of five
+/// places, with these members.
+pub fn joined(
+  number number: Int,
+  leader leader: Identity,
+  members members: List(Member),
+) -> Delivery {
+  groups_rule.Joined(roster: groups_rule.Roster(
+    group: groups_rule.GroupId(number),
+    leader:,
+    max_size: 5,
+    members:,
+  ))
+}
+
 /// The rule with the settings it ships, and no one in the world.
 pub fn empty() -> State {
   groups_rule.new(groups_rule.rule(start: 0).settings)

@@ -453,25 +453,7 @@ fn square(value: Float) -> Float {
 fn at_the_dialog(
   in_use in_use: Bool,
 ) -> #(unit_state.State, Int, Result(Int, Nil)) {
-  let start = portal_support.player(level: 22)
-  let entrance = portal_support.along_x(unit: start, metres: 100.0)
-  let unit =
-    portal_support.seeing(
-      unit: start,
-      creature_id: portal_support.entrance_creature,
-      place: entrance,
-    )
-  let #(near, _) =
-    portal_support.walked(
-      unit:,
-      to: portal_support.along_x(unit: start, metres: 90.0),
-    )
-  let #(inside, outs) =
-    portal_support.walked(
-      unit: near,
-      to: portal_support.along_x(unit: start, metres: 99.0),
-    )
-  let assert Ok(number) = portal_support.visit(outs) as "the entrance asks"
+  let #(_, inside, number) = portal_support.walked_in()
   let #(shown, outs) =
     portal_support.answered(unit: inside, visit: number, in_use:)
   #(shown, number, portal_support.shown_existing(outs))

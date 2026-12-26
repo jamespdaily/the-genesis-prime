@@ -934,51 +934,14 @@ pub fn joining_holding_account_totals(
     rest_experience: 0,
     seconds_away: 0,
     return_place: None,
-  )
-}
-
-/// `joining_holding_currencies` for a character whose store holds these ignore and rival
-/// entries, this residence (`None` for none) and this rested pool, and saved it this many
-/// seconds before the entry.
-pub fn joining_holding_rested(
-  in_character_select in_character_select: game_connection.State,
-  character character: store.Character,
-  saved_health saved_health: Option(Int),
-  saved_experience saved_experience: Option(Int),
-  quests quests: List(store.QuestRow),
-  items items: List(store.HeldItem),
-  currencies currencies: List(store.HeldCurrency),
-  action_sets action_sets: store.ActionSets,
-  reputations reputations: List(store.HeldReputation),
-  friendships friendships: List(store.HeldFriendship),
-  account_currencies account_currencies: List(store.HeldAccountCurrency),
-  residence residence: Option(store.HeldResidence),
-  rest_experience rest_experience: Int,
-  seconds_away seconds_away: Int,
-  return_place return_place: Option(Place),
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  joining_loaded(
-    in_character_select:,
-    character:,
-    saved_health:,
-    saved_experience:,
-    quests:,
-    items:,
-    currencies:,
-    action_sets:,
-    reputations:,
-    friendships:,
-    account_currencies:,
-    residence:,
-    rest_experience:,
-    seconds_away:,
-    return_place:,
     copy: None,
   )
 }
 
-/// `joining_holding_rested` for a character whose saved place lies in the dungeon copy `copy`.
-fn joining_loaded(
+/// `joining_holding_currencies` for a character whose store holds these ignore and rival
+/// entries, this residence (`None` for none) and this rested pool, saved it this many seconds
+/// before the entry, and whose saved place lies in the dungeon copy `copy` (`None` for none).
+pub fn joining_holding_rested(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
   saved_health saved_health: Option(Int),
@@ -1054,7 +1017,7 @@ pub fn joining_in_copy(
   character character: store.Character,
   copy copy: Option(Int),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  joining_loaded(
+  joining_holding_rested(
     in_character_select:,
     character:,
     saved_health: None,
@@ -1318,6 +1281,7 @@ fn entered_after_the_load(
       rest_experience:,
       seconds_away:,
       return_place: None,
+      copy: None,
     )
   let answer_of = mapped(map_state: map_with_four_players(), taken:).1
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
@@ -1393,6 +1357,7 @@ fn residing(
       rest_experience: 0,
       seconds_away: 0,
       return_place:,
+      copy: None,
     )
   map_joined(state:, taken:)
 }

@@ -19,7 +19,6 @@ import genesis_prime/character/group/group
 import genesis_prime/character/residence/residence_map.{
   GroupCopy, Leaves, NoDungeonCopy, OwnCopy, Refused, Stays,
 }
-import genesis_prime/character/world_entry
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/groups_rule
@@ -93,7 +92,7 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       ),
       Row(
         current: MapId(world_id: 1336, instance: 7),
-        place: kel_voreth_place(),
+        place: place_support.in_kel_voreth(),
         holding: None,
         outcome: Stays,
         why: "a place in the character's own copy of the dungeon is in the map it is in",
@@ -110,17 +109,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
         == row.outcome
         as row.why
     },
-  )
-}
-
-/// The dungeon's start, WorldLocation2 40297 to the metre.
-fn kel_voreth_place() -> Place {
-  place_support.at(
-    world_id: 1336,
-    world_zone_id: 1662,
-    x: 116.5,
-    y: -873.8,
-    z: 64.9,
   )
 }
 
@@ -149,9 +137,11 @@ pub fn a_dungeon_gives_each_character_its_own_copy_and_other_worlds_give_the_sha
       held: None,
     )
   }
-  assert map(kel_voreth_place(), 7) == MapId(world_id: 1336, instance: 7)
+  assert map(place_support.in_kel_voreth(), 7)
+    == MapId(world_id: 1336, instance: 7)
     as "a stored place inside the dungeon is in the character's own copy"
-  assert map(kel_voreth_place(), 8) == MapId(world_id: 1336, instance: 8)
+  assert map(place_support.in_kel_voreth(), 8)
+    == MapId(world_id: 1336, instance: 8)
     as "another character has another copy"
   assert map(entrance_side_place(), 7) == MapId(world_id: 22, instance: 0)
     as "an open world is the one shared map"
@@ -166,11 +156,14 @@ pub fn a_dungeon_gives_each_character_its_own_copy_and_other_worlds_give_the_sha
       character_id: store.character_id(7),
     )
   }
-  assert go(MapId(world_id: 1336, instance: 7), kel_voreth_place()) == Stays
+  assert go(MapId(world_id: 1336, instance: 7), place_support.in_kel_voreth())
+    == Stays
     as "`!go` inside one's own copy stays in it"
-  assert go(MapId(world_id: 22, instance: 0), kel_voreth_place()) == Leaves
+  assert go(MapId(world_id: 22, instance: 0), place_support.in_kel_voreth())
+    == Leaves
     as "`!go` from outside leaves for one's own copy"
-  assert go(MapId(world_id: 1336, instance: 8), kel_voreth_place()) == Stays
+  assert go(MapId(world_id: 1336, instance: 8), place_support.in_kel_voreth())
+    == Stays
     as "a move inside a dungeon stays in the copy it is in, whosever it is"
   assert go(MapId(world_id: 1336, instance: 7), entrance_side_place()) == Leaves
     as "a place outside the dungeon leaves it"
@@ -197,14 +190,14 @@ pub fn a_dungeon_copy_belongs_to_the_group_or_to_the_player_alone_test() -> Nil 
   list.each(
     [
       Owned(
-        place: kel_voreth_place(),
+        place: place_support.in_kel_voreth(),
         group_id: 0,
         map: MapId(world_id: 1336, instance: 7),
         stand: OwnCopy,
         why: "alone: its own copy",
       ),
       Owned(
-        place: kel_voreth_place(),
+        place: place_support.in_kel_voreth(),
         group_id: 5,
         map: MapId(world_id: 1336, instance: -5),
         stand: GroupCopy(group_id: 5),
@@ -294,19 +287,12 @@ fn rejoins(map map: MapId, group_id group_id: Int) -> MapId {
   }
   let played =
     character.State(..played, group: group.State(..feature, group: held))
-  let #(_, effects) =
-    support.rejoin_asked(
+  let assert [asked] =
+    support.rejoin_maps(
       character: played,
       entered: unit,
-      landing: kel_voreth_place(),
+      landing: place_support.in_kel_voreth(),
     )
-  let assert [asked] =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        world_entry.AskMap(map:, ..) -> Ok(map)
-        _ -> Error(Nil)
-      }
-    })
     as "one map is asked"
   asked
 }
@@ -332,7 +318,7 @@ pub fn a_move_inside_a_dungeon_stays_in_its_copy_test() -> Nil {
     assert residence_map.go_outcome(
         tables: fixture_tables.shared(),
         current:,
-        place: kel_voreth_place(),
+        place: place_support.in_kel_voreth(),
         residence: None,
         character_id: store.character_id(7),
       )

@@ -399,28 +399,17 @@ pub fn reenter_copy(
       copy: Some(map.instance),
     )
   // The login asks whether its saved copy is in use before it asks a map.
-  let #(state, joining) = case support.ask_request(loaded) {
-    AskGame(exchange.AskRunning(..)) ->
-      support.answer(
-        state:,
-        taken: loaded,
-        outcome: step.Answer(
-          FromGame(exchange.FromMap(map_message.CopyUse(in_use: True))),
-        ),
-      )
-    _ -> #(state, loaded)
-  }
-  let #(_, answer) =
-    support.mapped(
-      map_state: support.map_of_world_with_four_players(map:, run: 6),
-      taken: joining,
-    )
-  let #(state, taken) =
+  let assert AskGame(exchange.AskRunning(..)) = support.ask_request(loaded)
+    as "the login asks about its saved copy"
+  let #(state, joining) =
     support.answer(
       state:,
-      taken: joining,
-      outcome: step.Answer(FromGame(exchange.FromMap(answer))),
+      taken: loaded,
+      outcome: step.Answer(
+        FromGame(exchange.FromMap(map_message.CopyUse(in_use: True))),
+      ),
     )
+  let #(state, taken) = departures_support.joined_in_map(state:, joining:, map:)
   desk
   |> changed(number:, change: fn(player) { Player(..player, state:) })
   |> carry(number:, taken:)

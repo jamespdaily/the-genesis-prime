@@ -39,6 +39,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, ConnectionId, Now}
@@ -901,6 +902,21 @@ pub fn rejoin_asked(
     )
     as "the character entered this world once, so the tables hold the rows its unit starts from"
   asked
+}
+
+/// The maps a move of this player on the committed rows to `landing` asks to take it.
+pub fn rejoin_maps(
+  character played: character.State,
+  entered entered: unit_state.State,
+  landing landing: Place,
+) -> List(MapId) {
+  let #(_, effects) = rejoin_asked(character: played, entered:, landing:)
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      world_entry.AskMap(map:, ..) -> Ok(map)
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The player and the effects of a move of this player on the committed rows to `landing`.

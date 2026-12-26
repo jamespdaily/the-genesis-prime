@@ -45,7 +45,6 @@ import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
@@ -68,6 +67,7 @@ import support/login_support
 import support/path_unlock_support
 import support/place_support
 import support/quest_plan_support
+import support/stand_in_support
 import tools/open_wait
 import tools/owned_test
 
@@ -203,14 +203,13 @@ fn saved_in_its_copy_in_use(
       )
     })
     as "the copy's map runs"
-  let ready = process.new_subject()
-  process.spawn_unlinked(fn() {
-    registry.join(started.settings.registry, connection: ConnectionId(999))
-    process.send(ready, Nil)
-    process.sleep_forever()
-  })
-  let Nil =
-    open_wait.received(from: ready, what: "the connection to join the registry")
+  let _stand_in =
+    stand_in_support.connect(
+      registry: started.settings.registry,
+      number: 999,
+      deliveries: process.new_subject(),
+      kept: fn(_) { Error(Nil) },
+    )
   let ask = fn(message) {
     ask_support.ask_and_wait(send: fn(reply) {
       service.call_subject(map.subject, message, reply)

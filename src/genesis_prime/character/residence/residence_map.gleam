@@ -104,8 +104,13 @@ pub fn copy_instance(
 ) -> Int {
   case group_id {
     0 -> store.character_id_number(character_id)
-    _ -> -group_id
+    _ -> group_instance(group_id:)
   }
+}
+
+/// The instance of the copy of a built dungeon that the group `group_id` shares.
+pub fn group_instance(group_id group_id: Int) -> Int {
+  -group_id
 }
 
 /// The map a character joins at `place`: the built dungeon's copy `held` that it is in or was
@@ -121,25 +126,13 @@ pub fn map_of(
   held held: Option(MapId),
 ) -> MapId {
   let world_id = start_place.world_id(place)
+  let built = is_built_dungeon(world_id)
   case held {
-    Some(held) if held.world_id == world_id ->
-      case is_built_dungeon(world_id) {
-        True -> held
-        False -> placed(tables:, world_id:, residence:, character_id:, group_id:)
-      }
-    _ -> placed(tables:, world_id:, residence:, character_id:, group_id:)
+    Some(held) if built && held.world_id == world_id -> held
+    Some(_) | None ->
+      map_in(tables:, world_id:, residence:, character_id:, group_id:)
+      |> option.unwrap(MapId(world_id:, instance: 0))
   }
-}
-
-fn placed(
-  tables tables: table_store.Tables,
-  world_id world_id: Int,
-  residence residence: Option(store.HeldResidence),
-  character_id character_id: store.CharacterId,
-  group_id group_id: Int,
-) -> MapId {
-  map_in(tables:, world_id:, residence:, character_id:, group_id:)
-  |> option.unwrap(MapId(world_id:, instance: 0))
 }
 
 /// What a `!go` to a place does for a character in a map.

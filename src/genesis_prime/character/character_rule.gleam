@@ -1604,14 +1604,11 @@ fn map_change_taken(
 ) -> #(State, List(Out)) {
   // A move to another world leaves the dungeon copy the player stands in, which closes the
   // countdown's window before the client changes world.
+  let world_id = start_place.world_id(place)
   let #(state, departed) = case state.group.stands {
-    Some(map) ->
-      case start_place.world_id(place) == map.world_id {
-        True -> #(state, [])
-        False ->
-          group_decided(state:, decided: group.departs(group: state.group))
-      }
-    None -> #(state, [])
+    Some(map) if map.world_id != world_id ->
+      group_decided(state:, decided: group.departs(group: state.group))
+    Some(_) | None -> #(state, [])
   }
   let #(state, left_behind) = left_behind(state:, unit_told: True)
   let #(state, asked) =

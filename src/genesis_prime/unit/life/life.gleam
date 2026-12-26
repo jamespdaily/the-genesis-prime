@@ -252,12 +252,12 @@ pub fn moved_out(
 ) -> #(unit_state.State, List(Out)) {
   case player_life.state(life: entered.life) {
     player_life.Dead -> {
-      let #(life, effects) = player_life.came_back(life: entered.life)
+      let #(life, effects) = resurrection.exit_instance(life: entered.life)
       life_carried(
         entered: unit_state.State(..entered, life:),
         unit_settings:,
         now:,
-        effects: list.append(effects, [player_life.GoOutside]),
+        effects:,
       )
     }
     player_life.Alive ->

@@ -118,6 +118,24 @@ pub fn visit(outs: List(Out)) -> Result(Int, Nil) {
   })
 }
 
+/// A level 22 player that walked from 10 m away into the entrance, which stands 100 m along
+/// x from where it started: the unit it started as, the unit inside, and the visit it asked
+/// about.
+pub fn walked_in() -> #(unit_state.State, unit_state.State, Int) {
+  let start = player(level: 22)
+  let unit =
+    seeing(
+      unit: start,
+      creature_id: entrance_creature,
+      place: along_x(unit: start, metres: 100.0),
+    )
+  let #(near, _) = walked(unit:, to: along_x(unit: start, metres: 90.0))
+  let #(inside, outs) =
+    walked(unit: near, to: along_x(unit: start, metres: 99.0))
+  let assert Ok(number) = visit(outs) as "the entrance asks"
+  #(start, inside, number)
+}
+
 /// The character's answer about the visit `visit`: the copy is in use or not.
 pub fn answered(
   unit unit: unit_state.State,
