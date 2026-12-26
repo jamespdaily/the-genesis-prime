@@ -171,8 +171,8 @@ pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test
   let both_in_eight =
     set.insert(in_eight, #(support.second_world, support.second_anchor))
   let stands = fn(quest_id, creature_id) { Stands(quest_id:, creature_id:) }
-  let yields = fn(quest_id, creature_id) {
-    AtItsCircle(quest_id:, creature_id:)
+  let yields = fn(quest_id, creature_id, world_id) {
+    AtItsCircle(quest_id:, creature_id:, world_id:)
   }
   let first = stands(support.quest_id, support.giver)
   // #(what, the inputs, the outcome of each quest)
@@ -180,7 +180,7 @@ pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test
     #(
       "a circle places the giver in its page's world",
       Inputs(..one, standing: in_seven),
-      [yields(support.quest_id, support.giver)],
+      [yields(support.quest_id, support.giver, support.world)],
     ),
     #(
       "a circle places it in another world only",
@@ -190,7 +190,7 @@ pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test
     #(
       "a circle would place it in a world that holds a stored row",
       Inputs(..one, openable: in_seven),
-      [yields(support.quest_id, support.giver)],
+      [yields(support.quest_id, support.giver, support.world)],
     ),
     #(
       "every candidate row of a world with no stored row would yield: they stay",
@@ -206,14 +206,14 @@ pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test
       Inputs(..three, openable: in_eight),
       [
         first,
-        yields(support.second_quest_id, support.giver),
+        yields(support.second_quest_id, support.giver, support.second_world),
         stands(support.third_quest_id, support.second_anchor),
       ],
     ),
     #(
       "a circle places the giver where no ground is read",
       Inputs(..one, standing: in_seven, grounds: dict.new()),
-      [yields(support.quest_id, support.giver)],
+      [yields(support.quest_id, support.giver, support.world)],
     ),
   ]
   list.each(rows, fn(row) {

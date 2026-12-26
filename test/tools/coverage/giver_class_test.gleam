@@ -31,10 +31,10 @@ fn outcomes() -> List(retail_giver_spawn.Outcome) {
       Stands(quest_id: 2, creature_id: 9611),
     ],
     [
-      AtItsCircle(quest_id: 14, creature_id: 9611),
-      AtItsCircle(quest_id: 15, creature_id: 9611),
-      AtItsCircle(quest_id: 16, creature_id: 9611),
-      AtItsCircle(quest_id: 17, creature_id: 9611),
+      AtItsCircle(quest_id: 14, creature_id: 9611, world_id: 7),
+      AtItsCircle(quest_id: 15, creature_id: 9611, world_id: 7),
+      AtItsCircle(quest_id: 16, creature_id: 9611, world_id: 7),
+      AtItsCircle(quest_id: 17, creature_id: 9611, world_id: 7),
     ],
     [LeftOut(quest_id: 3, why: NoZoneName)],
     [

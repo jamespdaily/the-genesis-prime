@@ -521,12 +521,6 @@ pub const first_position_stands_in_read_squares = 145
 
 pub const first_position_stands_in_added_squares = 39
 
-/// The units `objective_spawn.place` would stand in the worlds the import opens and does not
-/// stand beside its rows, as (world, creature), over the pinned spawn file: the turn-in units of
-/// Creature2 29951 and 29953 in World 1421. Quest2 6433 and 7946 are received by 29951 or 44222,
-/// 6443 and 8012 by 29953 or 44223, and the written rows of 44222 and 44223 serve those quests.
-pub const first_position_displaced_units = [#(1421, 29_951), #(1421, 29_953)]
-
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
 /// placement stands kill, click, collect and receiver units only in a world that holds a stored
 /// spawn (`objective_spawn.served_worlds`), so it now fills these.

@@ -42,6 +42,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/set
 import gleam/string
@@ -895,7 +896,7 @@ pub fn real_givers_of_farside_and_whitevale_stand_test() -> Nil {
       list.find_map(outcomes, fn(outcome) {
         case outcome {
           Stands(quest_id: found, creature_id:)
-            | AtItsCircle(quest_id: found, creature_id:)
+            | AtItsCircle(quest_id: found, creature_id:, ..)
             if found == quest_id
           -> Ok(creature_id)
           _ -> Error(Nil)
@@ -1623,16 +1624,65 @@ fn placed_units(stored: List(spawn.Row)) -> List(spawn.Row) {
   |> objective_spawn.rows_of
 }
 
-/// `placed_units` by id, as the world and creature of each.
-fn units_by_id(
-  stored: List(spawn.Row),
-) -> dict.Dict(spawn_id.SpawnId, #(Int, Int)) {
-  placed_units(stored)
-  |> list.map(fn(row) { #(row.id, #(row.world_id, row.creature_id)) })
-  |> dict.from_list
+/// The world and creature of each of these spawn rows.
+fn creatures_in(rows: List(spawn.Row)) -> set.Set(#(Int, Int)) {
+  set.from_list(list.map(rows, fn(row) { #(row.world_id, row.creature_id) }))
 }
 
-pub fn the_written_rows_displace_only_two_turn_in_units_and_fill_the_worlds_they_open_test() -> Nil {
+/// The (world, creature) pairs that have a unit over these spawn rows: the rows' own and the
+/// ones the load's placement stands beside them.
+fn units_over(rows: List(spawn.Row)) -> set.Set(#(Int, Int)) {
+  creatures_in(list.append(rows, placed_units(rows)))
+}
+
+pub fn every_giver_at_its_circle_and_every_served_need_has_a_unit_after_the_import_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let units =
+    units_over(content_support.stored_spawns(database: support.real_written()))
+  // Quest2 6433 is given by Creature2 29951 and 6443 by 29953 (questIdGiven), both in World
+  // 1421. A sibling creature receives the same quests (44222, 44223) and gets a retail row.
+  list.each([#(6433, 29_951), #(6443, 29_953)], fn(quest) {
+    assert set.contains(units, #(1421, quest.1))
+      as { "the giver of quest " <> int.to_string(quest.0) <> " has a unit" }
+  })
+  let without_a_giver =
+    list.filter_map(real.plan.outcomes, fn(outcome) {
+      case outcome {
+        AtItsCircle(quest_id:, creature_id:, world_id:) ->
+          case set.contains(units, #(world_id, creature_id)) {
+            True -> Error(Nil)
+            False -> Ok(#(quest_id, creature_id))
+          }
+        Stands(..) | LeftOut(..) -> Error(Nil)
+      }
+    })
+  assert without_a_giver == []
+    as "each giver left to its circle has a unit in its page's world"
+  // a need the plan has no outcome for is one it calls served
+  let judged =
+    set.from_list(
+      list.map(real.plan.needs, fn(need) { #(need.outcome.quest_id, need.role) }),
+    )
+  let creatures = set.map(units, pair.second)
+  let without_a_creature =
+    list.filter_map(real.inputs.needs, fn(need) {
+      let served = !set.contains(judged, #(need.quest.id, need.role))
+      let has_unit = list.any(need.quest.creatures, set.contains(creatures, _))
+      case served && !has_unit {
+        True -> Ok(#(need.quest.id, need.role))
+        False -> Error(Nil)
+      }
+    })
+  assert without_a_creature == []
+    as "each need the import calls served has a creature with a unit"
+}
+
+pub fn the_written_rows_take_no_circle_creature_out_of_its_world_and_fill_the_worlds_they_open_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1643,31 +1693,27 @@ pub fn the_written_rows_displace_only_two_turn_in_units_and_fill_the_worlds_they
   let after = content_support.stored_spawns(database:)
   let #(givers, before) =
     list.partition(after, fn(row) { set.contains(written, row.id) })
-  let placed_before = units_by_id(before)
-  let placed_after = units_by_id(after)
   // What the circles would place in the worlds the rows open, with no row of the import's: a
   // row of no creature in each serves the world and stands nothing.
   let assert [any, ..] = before as "the world database stands rows"
   let without =
-    units_by_id(list.append(
-      before,
-      list.map(support.first_position_opened_worlds, fn(world_id) {
-        spawn.Row(..any, id: SpawnId(0), creature_id: 0, world_id:)
-      }),
-    ))
-  // What leaves and what comes are counted apart. A creature a client circle places gets no row,
-  // so a written row takes a circle's unit only where the two creatures receive the same quest;
-  // and a written row opens a world no stored spawn was in to the units the placement stands
-  // only beside a stored one.
-  let displaced =
-    dict.drop(without, dict.keys(placed_after))
-    |> dict.values
+    creatures_in(
+      placed_units(list.append(
+        before,
+        list.map(support.first_position_opened_worlds, fn(world_id) {
+          spawn.Row(..any, id: SpawnId(0), creature_id: 0, world_id:)
+        }),
+      )),
+    )
+  let taken =
+    set.difference(from: without, minus: units_over(after))
+    |> set.to_list
     |> list.sort(fn(one, other) {
       int.compare(one.0, other.0)
       |> order.break_tie(int.compare(one.1, other.1))
     })
-  assert displaced == support.first_position_displaced_units
-    as "the written rows take no unit a circle places but the two of World 1421"
+  assert taken == []
+    as "a creature a circle places in a world still has a unit there"
   let worlds_of = fn(rows: List(spawn.Row)) {
     set.from_list(list.map(rows, fn(row) { row.world_id }))
   }
@@ -1675,13 +1721,17 @@ pub fn the_written_rows_displace_only_two_turn_in_units_and_fill_the_worlds_they
     set.difference(from: worlds_of(givers), minus: worlds_of(before))
   assert opened_worlds == set.from_list(support.first_position_opened_worlds)
     as "the written rows are the first stored spawns of the counted worlds"
-  let opened = dict.drop(placed_after, dict.keys(placed_before))
+  // A written row opens a world no stored spawn was in to the units the placement stands only
+  // beside a stored one.
+  let by_id = fn(rows: List(spawn.Row)) {
+    placed_units(rows)
+    |> list.map(fn(row) { #(row.id, row.world_id) })
+    |> dict.from_list
+  }
+  let opened = dict.drop(by_id(after), dict.keys(by_id(before)))
   assert dict.size(opened) == support.first_position_opened_units
     as "the counted units are placed that were not before the import"
-  assert set.is_subset(
-    set.from_list(list.map(dict.values(opened), fn(unit) { unit.0 })),
-    of: opened_worlds,
-  )
+  assert set.is_subset(set.from_list(dict.values(opened)), of: opened_worlds)
     as "each of them in one of those worlds, so no other world gains a unit"
 }
 

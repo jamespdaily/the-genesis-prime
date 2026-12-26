@@ -159,9 +159,9 @@ pub type Why {
 pub type Outcome {
   /// The entry's creature stands, as the `Stand` of the creature, world and place says.
   Stands(quest_id: Int, creature_id: Int)
-  /// The giver's creature is one a client circle places in the world of its page, so no retail
-  /// row is written for it.
-  AtItsCircle(quest_id: Int, creature_id: Int)
+  /// The giver's creature is one a client circle places in the world of its page (`world_id`),
+  /// so no retail row is written for it.
+  AtItsCircle(quest_id: Int, creature_id: Int, world_id: Int)
   LeftOut(quest_id: Int, why: Why)
 }
 
@@ -331,6 +331,7 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
               AtItsCircle(
                 quest_id: quest.id,
                 creature_id: candidate.hit.creature_id,
+                world_id: candidate.world_id,
               ),
               Error(Nil),
             )
