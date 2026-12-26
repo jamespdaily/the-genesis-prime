@@ -36,6 +36,7 @@
 pub type Why {
   End
   Periodic
+  Camp
 }
 
 /// What an ask of the place save came back with.
@@ -103,7 +104,7 @@ pub fn decide(
       asked_again(why:, time_left_ms:, tries:, outcome:)
     StoppedWaiting ->
       case why {
-        Periodic -> Done
+        Periodic | Camp -> Done
         End -> asked_again(why:, time_left_ms:, tries:, outcome:)
       }
   }
@@ -118,6 +119,7 @@ fn asked_again(
   let more = case why {
     End -> time_left_ms > retry_wait_ms
     Periodic -> tries < periodic_tries
+    Camp -> False
   }
   case more {
     True -> Retry(after_ms: retry_wait_ms)

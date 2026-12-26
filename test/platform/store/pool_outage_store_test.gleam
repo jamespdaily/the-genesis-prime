@@ -95,6 +95,29 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
   account_store_support.stop(store)
 }
 
+pub fn after_three_outages_of_a_pool_of_ten_within_ten_seconds_every_ask_is_answered_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each outage ends more connections than pgo's connection supervisor restarts in its 10 s
+  // (`vendor/pgo/src/pgo_connection_sup.erl`, 5), so the pool's own supervisor starts it again.
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let store = account_store_support.start_store_in(database:, pool_size: 10)
+  assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
+    as "the pool answers before its backends end"
+  let began_ms = ask_support.monotonic_ms()
+  list.each([1, 2, 3], fn(_) {
+    let ended = database_support.backends(on: shared, database:)
+    end_backends(shared:, database:)
+    await_new_backends(shared:, database:, ended:, count: 10)
+  })
+  // The outages are the test's only when they fell within the supervisors' 10 s.
+  assert ask_support.monotonic_ms() - began_ms < 10_000
+    as "three outages fell within the ten seconds of the restart limits"
+  assert unanswered(store, asks_after_the_outage, pause_ms: 0) == 0
+    as "asks after the pool's ten backends ended three times within ten seconds"
+  account_store_support.stop(store)
+}
+
 /// Starts a pool of `pool_size`, ends every backend it holds, waits for as many new ones and
 /// asserts that every ask after that is answered.
 fn asks_answer_after_the_backends_end(

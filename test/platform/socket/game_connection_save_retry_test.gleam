@@ -10,27 +10,44 @@
 ////   save lands or the budget ends (`state.end_with`), and writes it once, for the first cause.
 //// - The same request is asked again: the same epoch and the same save number, so a request that
 ////   committed answers `NothingSaved` and one that did not commits now (`place_save`).
-//// - 0x036A's reasons: opcode 0x1400168a0, 19 is 'This account has been disconnected'.
+//// - 0x036A's reasons: opcode 0x1400168a0, 19 is 'This account has been disconnected', 8
+////   the lost user server.
+//// - A camp's save and the delete of an item that ran out are asked again five times in all
+////   with the player held: the client's frames wait, as during the ask itself.
+//// - An end the unit's last message brings gets the settings' ask deadline as its budget, from
+////   the input that asked its save.
 
+import character/world_entry_support
 import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
-import genesis_prime/data/message/disconnect_reason.{AccountDisconnected}
+import genesis_prime/data/message/disconnect_reason.{
+  AccountDisconnected, LostUserServer,
+}
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, CancelTimer, LogInfo,
   LogWarning, OwnEffect, OwnEvent, StartTimer, TimerFired, TimerId, WatchEnded,
   WatchId,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
-import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
+import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_report
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, SentToCharacter,
+}
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
 import support/game_connection_support as game
 import tools/owned_test
+import unit/life/player_life_support
 
 type Taken =
   #(game_connection.State, ConnectionStep(Request))
@@ -657,4 +674,208 @@ pub fn a_second_cause_with_an_earlier_deadline_while_the_end_save_is_out_writes_
   let stopped =
     at(state: first.0, ms: 1500, event: step.Stopping(deadline_ms: 3000))
   ended_with_notice(stopped.1, True)
+}
+
+// ---- a camp's save that got no answer ----
+
+/// A message of the tests' unit for the player's character, taken at `ms`.
+fn from_the_unit(
+  state state: game_connection.State,
+  ms ms: Int,
+  message message: character_message.Message,
+) -> Taken {
+  at(
+    state:,
+    ms:,
+    event: OwnEvent(
+      step.Woken(message: SentToCharacter(
+        stamp: step.Now(monotonic_ms: ms, filetime: game.filetime),
+        from: game.own_address(),
+        message:,
+      )),
+    ),
+  )
+}
+
+pub fn a_camp_save_that_waits_holds_the_clients_frames_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let camping =
+    from_the_unit(
+      state: game.in_world(),
+      ms: 1000,
+      message: character_message.Save(then: after_save.Camped),
+    )
+  let request = game.ask_request(camping.1)
+  let waiting = answered_at(from: camping, ms: 1000, outcome: unavailable())
+  assert waits_to_ask_again(waiting.1) && !support.stops(waiting.1)
+    as "the camp's save waits to be asked again and the player stays"
+  let #(state, heard) = game.read(state: waiting.0, bytes: support.ping(4))
+  assert support.writes(heard) == []
+    as "a frame sent in the wait is held, not answered"
+  let again = retry_timer_at(from: #(state, heard), ms: 2000)
+  assert game.ask_request(again.1) == request
+    as "the same request is asked again"
+  // The retry gets no answer either: the connection waits once more, and does not crash.
+  let waiting = answered_at(from: again, ms: 2000, outcome: unavailable())
+  assert waits_to_ask_again(waiting.1) && !support.stops(waiting.1)
+  assert support.writes(waiting.1) == [] as "the frame is still held"
+  let again = retry_timer_at(from: waiting, ms: 3000)
+  let leaving = answered_at(from: again, ms: 3000, outcome: game.place_saved())
+  let assert Some(ask) = support.asked(leaving.1)
+    as "the save that lands is followed by the map's leave"
+  assert ask.request != request && !support.stops(leaving.1)
+}
+
+// ---- the save of an end the unit's last message brings ----
+
+fn the_units_last_message() -> Taken {
+  from_the_unit(
+    state: game.in_world(),
+    ms: 1000,
+    message: character_message.UnitEnded(
+      from: game.own_address(),
+      carried: unit_carried.Carried(
+        move_seq: 0,
+        report_seq: 0,
+        unrelayed_logged: set.new(),
+        sprint_setting: sprint_rule.sprint_setting,
+        charges: ability_charges.new(),
+        moving: False,
+      ),
+      report: Some(unit_report.Report(
+        revision: 1_000_000,
+        place: player_life_support.place(),
+        health: Some(100),
+      )),
+    ),
+  )
+}
+
+fn not_saved_warnings(taken: ConnectionStep(Request)) -> Int {
+  support.logs_of(step: taken, level: LogWarning)
+  |> list.count(fn(line) { support.says(line:, words: "was not saved") })
+}
+
+pub fn a_save_the_units_last_message_brought_is_asked_again_before_the_notice_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let first = the_units_last_message()
+  let request = game.ask_request(first.1)
+  assert list.contains(
+    support.timers_started(first.1),
+    connection_state.end_deadline_timer,
+  )
+    as "the save begins the end, with its deadline's timer"
+  let waiting = answered_at(from: first, ms: 1000, outcome: unavailable())
+  assert waits_to_ask_again(waiting.1)
+  assert support.writes(waiting.1) == [] && !support.stops(waiting.1)
+    as "no notice before the save lands"
+  let again = retry_timer_at(from: waiting, ms: 2000)
+  assert game.ask_request(again.1) == request as "the same request"
+  let done = answered_at(from: again, ms: 2000, outcome: game.place_saved())
+  assert game.disconnect(done.1, game.keyed()) == LostUserServer
+    as "the notice follows the save that lands"
+  assert not_saved_warnings(done.1) == 0
+  // The budget spent: the answer leaves no more time than the wait between asks.
+  let waiting =
+    answered_at(
+      from: the_units_last_message(),
+      ms: 1000,
+      outcome: unavailable(),
+    )
+  let again = retry_timer_at(from: waiting, ms: 2000)
+  let spent = answered_at(from: again, ms: 4500, outcome: unavailable())
+  assert game.disconnect(spent.1, game.keyed()) == LostUserServer
+    as "one notice"
+  assert not_saved_warnings(spent.1) == 1 as "one warning"
+}
+
+// ---- an item that runs out while the store does not answer ----
+
+/// The connection in the world with the Novice set, one item of which ran out long ago, and the
+/// step its item timer's firing ends in.
+fn an_item_runs_out() -> Taken {
+  let character = game.world_character()
+  let assert [first, ..rest] = world_entry_support.novice_items(character:)
+  let expired =
+    store.HeldItem(
+      ..first,
+      words: store.ItemWords(..first.words, expires_at_unix_ms: Some(1)),
+    )
+  let state =
+    game.entered_with_items(character:, saved_experience: None, items: [
+      expired,
+      ..rest
+    ])
+  at(
+    state:,
+    ms: 1000,
+    event: OwnEvent(TimerFired(connection_state.item_expiry_timer)),
+  )
+}
+
+fn items_answered(answer: store.ItemsAnswer) -> step.Outcome(Answer) {
+  step.Answer(connection_exchange.FromStore(store.ForItems(answer)))
+}
+
+fn removes_the_item(taken: Taken) -> Bool {
+  list.contains(game.written_ids(taken.1), 0x0148)
+}
+
+pub fn an_item_that_runs_out_in_an_outage_is_asked_again_and_the_player_stays_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The store is away and then back: the delete is asked again, and the player stays. A
+  // second ask whose first committed finds no row, which is the item removed.
+  let rows = [
+    #("the delete that lands", unavailable(), store.ItemsSaved),
+    #(
+      "a delete that had landed when no answer came",
+      step.NoAnswerInTime,
+      store.ItemsNotSaved,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, outcome, answer) = row
+    let first = an_item_runs_out()
+    let request = game.ask_request(first.1)
+    let waiting = answered_at(from: first, ms: 1000, outcome:)
+    assert !support.stops(waiting.1) && waits_to_ask_again(waiting.1)
+      as { name <> ": the player stays and the delete waits to be asked again" }
+    let #(state, heard) = game.read(state: waiting.0, bytes: support.ping(4))
+    assert support.writes(heard) == []
+      as { name <> ": a frame in the wait is held" }
+    let again = retry_timer_at(from: #(state, heard), ms: 2000)
+    assert game.ask_request(again.1) == request
+      as { name <> ": the delete of the same item is asked again" }
+    let done =
+      answered_at(from: again, ms: 2000, outcome: items_answered(answer))
+    assert removes_the_item(done) && !support.stops(done.1)
+      as { name <> ": the client is told the item is gone" }
+  })
+  // Five asks with no answer: a warning, the player stays, and the item's timer is started to
+  // try again later.
+  let first = an_item_runs_out()
+  let last =
+    list.fold([2, 3, 4, 5], first, fn(asked, ask) {
+      let waiting =
+        answered_at(from: asked, ms: ask * 1000, outcome: unavailable())
+      assert waits_to_ask_again(waiting.1)
+      retry_timer_at(from: waiting, ms: ask * 1000)
+    })
+  let given_up = answered_at(from: last, ms: 6000, outcome: unavailable())
+  assert !support.stops(given_up.1) && support.asked(given_up.1) == None
+    as "the player stays"
+  assert warned(given_up.1, "was not deleted")
+  assert list.contains(
+    support.timers_started(given_up.1),
+    connection_state.item_expiry_timer,
+  )
+    as "the item's timer runs again"
+  // A store that answered the first ask saying nothing was saved removes nothing.
+  let refused =
+    answered_at(
+      from: an_item_runs_out(),
+      ms: 1000,
+      outcome: items_answered(store.ItemsNotSaved),
+    )
+  assert !removes_the_item(refused) as "an answered first ask is as it was"
 }
