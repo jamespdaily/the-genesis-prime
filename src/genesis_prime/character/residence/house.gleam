@@ -110,8 +110,7 @@ pub fn judge(
     return: Error(not_for_sale),
   )
   let standing = store.house_plug(residence:)
-  let inside =
-    decor.inside(tables:, height: start_place.y(place) -. decor.plot_height)
+  let inside = decor.inside_at(tables:, place:)
   let crated =
     decor.crated(at.decor, fn(placement) {
       placement.plot_index == house_plot_index

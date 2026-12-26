@@ -42,9 +42,27 @@ const reach = Limits(min: 0.0, max: 11.0, vertical: -1.0)
 const below_every_house = -1050.0
 
 /// The ids of a residence's two doors: of the Outside column, then of the Inside column.
-pub fn ids(residence_id residence_id: Int) -> #(Int, Int) {
+fn ids(residence_id residence_id: Int) -> #(Int, Int) {
   let outside = int.bitwise_and(residence_id, 0x0fffffffffffffff)
   #(outside, int.bitwise_or(outside, 0x8000000000000000))
+}
+
+/// Whether `decor_id` is the id of one of the residence's two doors.
+pub fn is_door(residence_id residence_id: Int, decor_id decor_id: Int) -> Bool {
+  let #(outside_id, inside_id) = ids(residence_id:)
+  decor_id == outside_id || decor_id == inside_id
+}
+
+/// The place of the column the residence's door `door_id` reports under.
+pub fn column(
+  doors doors: Doors,
+  residence_id residence_id: Int,
+  door_id door_id: Int,
+) -> Place {
+  case door_id == ids(residence_id:).0 {
+    True -> doors.outside_column
+    False -> doors.inside_column
+  }
 }
 
 /// Why a press of a door moves nobody.
@@ -66,11 +84,6 @@ pub fn why(refusal refusal: Refusal) -> String {
     NoDoor -> "no door stands on the player's side"
     TooFar -> "the player is too far from the door"
   }
-}
-
-/// Whether a place is inside a house: the height the decor and the purchase take for inside.
-fn inside(tables tables: table_store.Tables, place place: Place) -> Bool {
-  decor.inside(tables:, height: start_place.y(place) -. decor.plot_height)
 }
 
 /// Where a press of a door at `place` puts the player, or why it moves nobody. `standing` is
@@ -127,17 +140,12 @@ fn sides(
   place place: Place,
 ) -> #(Int, Place) {
   let #(outside_id, inside_id) = ids(residence_id:)
-  let outside_column = #(outside_id, doors.outside_column)
-  let inside_column = #(inside_id, doors.inside_column)
-  let #(low, high) = case
+  let outside_column_is_lower =
     start_place.y(doors.outside_column) <. start_place.y(doors.inside_column)
-  {
-    True -> #(outside_column, inside_column)
-    False -> #(inside_column, outside_column)
-  }
-  case inside(tables:, place:) {
-    True -> #(low.0, high.1)
-    False -> #(high.0, low.1)
+  // The player is at the Outside column's door when its side of the line is that column's.
+  case decor.inside_at(tables:, place:) == outside_column_is_lower {
+    True -> #(outside_id, doors.inside_column)
+    False -> #(inside_id, doors.outside_column)
   }
 }
 
@@ -153,7 +161,7 @@ pub fn entry_place(
   let house = option.then(residence, store.house_plug(residence: _))
   let gone =
     start_place.y(saved) <. below_every_house
-    || { inside(tables:, place: saved) && option.is_none(house) }
+    || { decor.inside_at(tables:, place: saved) && option.is_none(house) }
   case gone {
     True -> skyplot_property.skyplot(tables:).entry
     False -> saved

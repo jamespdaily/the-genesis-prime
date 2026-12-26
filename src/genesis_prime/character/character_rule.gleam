@@ -4790,8 +4790,9 @@ fn forwarded(
   }
 }
 
-/// What the client asks of the house plot's plug: its plug list, or a change judged against the
-/// character as it is now (`house`). An accepted change is saved before the client is told.
+/// What the client asks of the house plot's plug and its house: the plug list, a press of one
+/// of the house's doors (`house_door`), or a change judged against the character as it is now
+/// (`house`). An accepted change is saved before the client is told.
 fn plug_asked(
   state state: State,
   rules rules: Rules,

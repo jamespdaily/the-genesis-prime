@@ -55,6 +55,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   type CurrencyChange, type DecorRotation, type HeldDecor, type HeldItem,
@@ -870,6 +871,14 @@ fn side_of(tables tables: table_store.Tables, height height: Float) -> Side {
 /// the player.
 pub fn inside(tables tables: table_store.Tables, height height: Float) -> Bool {
   height <. side_line(tables:)
+}
+
+/// Whether a place on the plot is inside the house (`inside`).
+pub fn inside_at(
+  tables tables: table_store.Tables,
+  place place: Place,
+) -> Bool {
+  inside(tables:, height: start_place.y(place) -. plot_height)
 }
 
 /// The height below which a decor is inside the house.

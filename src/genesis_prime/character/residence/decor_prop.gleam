@@ -198,19 +198,18 @@ fn words(refusal refusal: Refusal) -> String {
       "a class the server does not stand: " <> class_words(class:)
     NoPlaceOrTurn -> "a place or turn that is no finite number or has no length"
     WrongPlace(off:, plot_index:) ->
-      wrong_place_words
-      <> ", "
-      <> float.to_string(float.to_precision(off, 2))
-      <> " units off on plot index "
+      off_by(words: wrong_place_words, off:)
+      <> " on plot index "
       <> int.to_string(plot_index)
     DoorWithNoHouse -> "a door of a house, where none stands"
     AnotherDoorInfo -> "an info id that is not the house door's"
-    WrongDoorPlace(off:) ->
-      wrong_door_place_words
-      <> ", "
-      <> float.to_string(float.to_precision(off, 2))
-      <> " units off"
+    WrongDoorPlace(off:) -> off_by(words: wrong_door_place_words, off:)
   }
+}
+
+/// A wrong place's words with how far off it is, to two places.
+fn off_by(words words: String, off off: Float) -> String {
+  words <> ", " <> float.to_string(float.to_precision(off, 2)) <> " units off"
 }
 
 /// What a refusal is logged once under: its words, without how far off a wrong place is.
@@ -268,26 +267,27 @@ pub fn reported(
           )
           |> result.replace_error(Some(AnotherResidence)),
         )
-        let #(outside_id, inside_id) =
-          house_door.ids(residence_id: home.residence_id)
-        case report.decor_id == outside_id || report.decor_id == inside_id {
-          True ->
-            door_reported(tables:, doors:, report:, unit:, home:)
-            |> result.map(fn(taken) {
-              #(OnPlot(standing:, doors: taken.0, logged:), taken.1)
-            })
-          False ->
-            case report.state {
-              0 ->
-                loaded(tables:, standing:, report:, unit:, home:, held_decor:)
-              1 -> Error(None)
-              2 -> removed(standing:, report:, unit:, held_decor:)
-              _ -> Error(Some(UnknownState))
-            }
-            |> result.map(fn(taken) {
-              #(OnPlot(standing: taken.0, doors:, logged:), taken.1)
-            })
+        let is_door =
+          house_door.is_door(
+            residence_id: home.residence_id,
+            decor_id: report.decor_id,
+          )
+        case report.state, is_door {
+          0, True -> door_loaded(tables:, doors:, report:, unit:, home:)
+          0, False ->
+            loaded(tables:, standing:, report:, unit:, home:, held_decor:)
+          1, _ -> Error(None)
+          2, True -> door_removed(tables:, doors:, report:, unit:, home:)
+          2, False -> removed(standing:, report:, unit:, held_decor:)
+          _, _ -> Error(Some(UnknownState))
         }
+        |> result.map(fn(taken) {
+          let #(units, told) = taken
+          case is_door {
+            True -> #(OnPlot(standing:, doors: units, logged:), told)
+            False -> #(OnPlot(standing: units, doors:, logged:), told)
+          }
+        })
       }
       case asked {
         Ok(#(held, told)) -> #(held, told, None)
@@ -316,9 +316,9 @@ fn refused(
 /// How far a door's report may be from the table's place of its column: a marked guess.
 const door_margin = 2.0
 
-/// A report of a house door: loaded stands its unit, or puts it where it now is, and removed
-/// takes it down. The client sends no other state for a door.
-fn door_reported(
+/// A report of a loaded house door: its unit stands where the client has it, which must agree
+/// with the table's place of its id's column.
+fn door_loaded(
   tables tables: table_store.Tables,
   doors doors: Dict(Int, Place),
   report report: HousingDecorPropReport,
@@ -329,62 +329,86 @@ fn door_reported(
   Option(Refusal),
 ) {
   let design = house_design.standing(tables:, residence: home)
+  use house <- result.try(option.to_result(design.doors, Some(DoorWithNoHouse)))
+  use <- bool.guard(
+    when: report.housing_decor_info_id != design.parts.door_decor_info_id,
+    return: Error(Some(AnotherDoorInfo)),
+  )
+  use place <- result.try(
+    reported_place(tables:, report:) |> result.map_error(Some),
+  )
   let door_id = report.decor_id
-  let this_house =
-    report.housing_decor_info_id == design.parts.door_decor_info_id
-  case report.state {
-    0 -> {
-      use house <- result.try(option.to_result(
-        design.doors,
-        Some(DoorWithNoHouse),
-      ))
-      use <- bool.guard(when: !this_house, return: Error(Some(AnotherDoorInfo)))
-      use place <- result.try(
-        reported_place(tables:, report:) |> result.map_error(Some),
-      )
-      let column = case
-        door_id == house_door.ids(residence_id: home.residence_id).0
-      {
-        True -> house.outside_column
-        False -> house.inside_column
-      }
-      let off = creature_path.distance(from: place, to: column)
-      use <- bool.guard(
-        when: off >. door_margin,
-        return: Error(Some(WrongDoorPlace(off:))),
-      )
-      use <- bool.guard(
-        when: dict.get(doors, door_id) == Ok(place),
-        return: Error(None),
-      )
-      Ok(
-        #(dict.insert(doors, door_id, place), [
-          map_message.StandProp(
-            unit:,
-            prop: map_message.Prop(
-              decor_id: door_id,
-              creature_id: house.creature_id,
-              place:,
-              link: Some(model_link(tables:, object_id: door_id)),
-            ),
-          ),
-        ]),
-      )
-    }
-    1 -> Error(None)
-    2 -> {
-      use <- bool.guard(
-        when: !this_house || !dict.has_key(doors, door_id),
-        return: Error(None),
-      )
-      Ok(
-        #(dict.delete(doors, door_id), [
-          map_message.RemoveProp(unit:, decor_id: door_id),
-        ]),
-      )
-    }
-    _ -> Error(Some(UnknownState))
-  }
+  let column =
+    house_door.column(doors: house, residence_id: home.residence_id, door_id:)
+  let off = creature_path.distance(from: place, to: column)
+  use <- bool.guard(
+    when: off >. door_margin,
+    return: Error(Some(WrongDoorPlace(off:))),
+  )
+  stood(
+    units: doors,
+    unit:,
+    prop: map_message.Prop(
+      decor_id: door_id,
+      creature_id: house.creature_id,
+      place:,
+      link: Some(model_link(tables:, object_id: door_id)),
+    ),
+  )
+}
+
+/// A report of a removed house door takes its unit down. One of the replaced house, or of a
+/// door that does not stand, is quiet.
+fn door_removed(
+  tables tables: table_store.Tables,
+  doors doors: Dict(Int, Place),
+  report report: HousingDecorPropReport,
+  unit unit: UnitAddress,
+  home home: HeldResidence,
+) -> Result(
+  #(Dict(Int, Place), List(map_message.CharacterTold)),
+  Option(Refusal),
+) {
+  let design = house_design.standing(tables:, residence: home)
+  use <- bool.guard(
+    when: report.housing_decor_info_id != design.parts.door_decor_info_id
+      || !dict.has_key(doors, report.decor_id),
+    return: Error(None),
+  )
+  Ok(taken_down(units: doors, unit:, ids: [report.decor_id]))
+}
+
+/// The units after `prop` stands, and the ask that stands it. A unit already at the prop's
+/// place is left as it is, quietly.
+fn stood(
+  units units: Dict(Int, Place),
+  unit unit: UnitAddress,
+  prop prop: map_message.Prop,
+) -> Result(
+  #(Dict(Int, Place), List(map_message.CharacterTold)),
+  Option(Refusal),
+) {
+  use <- bool.guard(
+    when: dict.get(units, prop.decor_id) == Ok(prop.place),
+    return: Error(None),
+  )
+  Ok(
+    #(dict.insert(units, prop.decor_id, prop.place), [
+      map_message.StandProp(unit:, prop:),
+    ]),
+  )
+}
+
+/// The units without those of `ids`, and the asks that take them down in that order.
+fn taken_down(
+  units units: Dict(Int, Place),
+  unit unit: UnitAddress,
+  ids ids: List(Int),
+) -> #(Dict(Int, Place), List(map_message.CharacterTold)) {
+  #(
+    dict.drop(units, ids),
+    list.map(ids, fn(decor_id) { map_message.RemoveProp(unit:, decor_id:) }),
+  )
 }
 
 /// The place the client reports, in the plot's world and area, facing as its turn does, or why
@@ -435,12 +459,8 @@ pub fn house_changed(
     Away -> #(held, [])
     OnPlot(standing:, doors:, logged:) -> {
       let gone = dict.keys(doors) |> list.sort(int.compare)
-      #(
-        OnPlot(standing:, doors: dict.new(), logged:),
-        list.map(gone, fn(door_id) {
-          map_message.RemoveProp(unit:, decor_id: door_id)
-        }),
-      )
+      let #(doors, told) = taken_down(units: doors, unit:, ids: gone)
+      #(OnPlot(standing:, doors:, logged:), told)
     }
   }
 }
@@ -484,32 +504,18 @@ fn loaded(
     reported_place(tables:, report:) |> result.map_error(Some),
   )
   use Nil <- result.try(
-    at_stored_place(
-      tables:,
-      home:,
-      placement:,
-      x: start_place.x(place),
-      y: start_place.y(place),
-      z: start_place.z(place),
-    )
+    at_stored_place(tables:, home:, placement:, place:)
     |> result.map_error(Some),
   )
-  use <- bool.guard(
-    when: dict.get(standing, one.decor_id) == Ok(place),
-    return: Error(None),
-  )
-  Ok(
-    #(dict.insert(standing, one.decor_id, place), [
-      map_message.StandProp(
-        unit:,
-        prop: map_message.Prop(
-          decor_id: one.decor_id,
-          creature_id: Creature2Id(row.creature2_id_active_prop),
-          place:,
-          link: link(tables:, row:, decor_id: one.decor_id),
-        ),
-      ),
-    ]),
+  stood(
+    units: standing,
+    unit:,
+    prop: map_message.Prop(
+      decor_id: one.decor_id,
+      creature_id: Creature2Id(row.creature2_id_active_prop),
+      place:,
+      link: link(tables:, row:, decor_id: one.decor_id),
+    ),
   )
 }
 
@@ -534,9 +540,7 @@ fn at_stored_place(
   tables tables: table_store.Tables,
   home home: HeldResidence,
   placement placement: Placement,
-  x x: Float,
-  y y: Float,
-  z z: Float,
+  place place: Place,
 ) -> Result(Nil, Refusal) {
   let #(frame, margin) = case placement.plot_index {
     0 -> #(house_design.standing(tables:, residence: home).frame, house_margin)
@@ -555,9 +559,9 @@ fn at_stored_place(
     QuarterTurn -> #(stored.z, 0.0 -. stored.x)
     Unturned -> #(stored.x, stored.z)
   }
-  let off_x = x -. { frame.x +. along_x }
-  let off_y = y -. { frame.y +. stored.y }
-  let off_z = z -. { frame.z +. along_z }
+  let off_x = start_place.x(place) -. { frame.x +. along_x }
+  let off_y = start_place.y(place) -. { frame.y +. stored.y }
+  let off_z = start_place.z(place) -. { frame.z +. along_z }
   let squared = off_x *. off_x +. off_y *. off_y +. off_z *. off_z
   case squared <=. margin *. margin {
     True -> Ok(Nil)
@@ -620,11 +624,7 @@ fn removed(
     when: !backed || !dict.has_key(standing, decor_id),
     return: Error(None),
   )
-  Ok(
-    #(dict.delete(standing, decor_id), [
-      map_message.RemoveProp(unit:, decor_id:),
-    ]),
-  )
+  Ok(taken_down(units: standing, unit:, ids: [decor_id]))
 }
 
 /// The store saved a change of the decor, which leaves `decor_after`: each unit that stands for
@@ -645,10 +645,8 @@ pub fn saved(
         dict.keys(standing)
         |> list.filter(fn(decor_id) { !set.contains(placed, decor_id) })
         |> list.sort(int.compare)
-      #(
-        OnPlot(standing: dict.drop(standing, gone), doors:, logged:),
-        list.map(gone, fn(decor_id) { map_message.RemoveProp(unit:, decor_id:) }),
-      )
+      let #(standing, told) = taken_down(units: standing, unit:, ids: gone)
+      #(OnPlot(standing:, doors:, logged:), told)
     }
   }
 }
