@@ -49,11 +49,15 @@ import genesis_prime/data/message/public_event_end
 import genesis_prime/data/message/public_event_join
 import genesis_prime/data/message/public_event_objective
 import genesis_prime/data/message/public_event_objective_status
+import genesis_prime/data/message/public_event_unit_mark
+import genesis_prime/data/message/public_event_unit_mark_kind
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_public_events
 import genesis_prime/data/table/id
+import genesis_prime/data/world/public_event
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -64,6 +68,7 @@ import genesis_prime/shared/unit/unit_fields
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import pog
@@ -72,6 +77,7 @@ import shared/creature/spawn_support
 import support/character_support
 import support/connection_rule_support as support
 import support/driven_time
+import support/event_record_support as event_records
 import support/event_wait
 import support/fixture_tables
 import support/game_wire_support.{
@@ -79,7 +85,7 @@ import support/game_wire_support.{
   create_request, created_result, health_in, hold_session_key, in_select,
   listed_entries, new_player_at_level, press_until_dead_reading, read_settled,
   send_move, send_play, session_key, start, without_paralytic_surges_recharge,
-  world_with_spawns_respawning,
+  world_with_events_in,
 }
 import support/login_support
 import support/mailbox_support
@@ -385,10 +391,11 @@ fn public_event_ids(frames: List(Frame)) -> List(Int) {
 /// frames.
 fn joined_objectives(
   frames: List(Frame),
+  event event: Int,
 ) -> List(#(Int, public_event_objective_status.PublicEventObjectiveStatus, Int)) {
   bot_frames.decoded(frames, 0x0112, public_event_join.decode)
   |> list.flat_map(fn(join) {
-    assert join.event_id == 401
+    assert join.event_id == event
     list.map(join.objectives, fn(update) {
       #(update.objective_id, update.status, update.count)
     })
@@ -467,8 +474,10 @@ pub fn a_player_ends_an_event_by_kills_and_is_told_it_anew_after_a_map_crash_tes
   ])
   let time = driven_time.new()
   let started =
-    world_with_spawns_respawning(
+    world_with_events_in(
+      world_id: 1387,
       spawns: [squirg_at(number: 1, z: 0.5), squirg_at(number: 2, z: -40.0)],
+      events: [event_records.zombie_invasion_at_origin()],
       respawn_ms: 600_000,
       tables:,
       time:,
@@ -499,7 +508,7 @@ pub fn a_player_ends_an_event_by_kills_and_is_told_it_anew_after_a_map_crash_tes
 
   let #(joined, have) = terrain_is_loaded(time:, game:, have:)
   assert public_event_ids(joined) == [0x0113, 0x0112]
-  assert joined_objectives(joined)
+  assert joined_objectives(joined, event: 401)
     == [
       #(1665, public_event_objective_status.Active, 0),
       #(1666, public_event_objective_status.Active, 0),
@@ -535,7 +544,7 @@ pub fn a_player_ends_an_event_by_kills_and_is_told_it_anew_after_a_map_crash_tes
   let #(_, have) = game_client.read_entry_kept(game:, have:)
   let #(anew, _have) = terrain_is_loaded(time:, game:, have:)
   assert public_event_ids(anew) == [0x0113, 0x0112]
-  assert joined_objectives(anew)
+  assert joined_objectives(anew, event: 401)
     == [
       #(1665, public_event_objective_status.Active, 0),
       #(1666, public_event_objective_status.Active, 0),
@@ -826,4 +835,152 @@ pub fn a_player_camps_returns_to_character_select_and_plays_the_same_character_a
     as "the place the player camped at, saved before 0x594: the camp's save is done before the client can pick the character again"
   game_client.close(game:)
   login_support.stop(started)
+}
+
+/// The status and the count of each update of the hidden cave's kill objective (1020)
+/// among the frames.
+fn cave_updates(
+  frames: List(Frame),
+) -> List(#(public_event_objective_status.PublicEventObjectiveStatus, Int)) {
+  bot_frames.decoded(frames, 0x0132, public_event_objective.decode)
+  |> list.map(fn(message) {
+    assert message.objective.objective_id == 1020
+    #(message.objective.status, message.objective.count)
+  })
+}
+
+/// The unit and the marks of each 0x8BB that follows its unit's 0x262 among the frames.
+fn marks_after_creation(
+  frames: List(Frame),
+) -> List(#(Int, List(public_event_unit_mark.PublicEventUnitMark))) {
+  case frames {
+    [] -> []
+    [frame, ..rest] -> {
+      let marked =
+        game_client.creatures_created_in(frames: [frame])
+        |> list.flat_map(fn(created) {
+          bot_frames.decoded(rest, 0x08BB, unit_public_events.decode)
+          |> list.filter_map(fn(message) {
+            case message.unit_id == created.unit_id {
+              True -> Ok(#(created.unit_id, message.marks))
+              False -> Error(Nil)
+            }
+          })
+        })
+      list.append(marked, marks_after_creation(rest))
+    }
+  }
+}
+
+// Whole server: a new message (0x8BB) and a new flow, an event that brings its own creatures: the map starts their processes, the player's unit is sent each with its mark, their deaths reach the event and its end removes them
+pub fn a_player_wins_a_hidden_cave_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // PublicEvent 262 (a hidden cave, objective 1020: PublicEventObjective type 20 with no
+  // count, so the tracker reads how many are left) in the test character's world, with two
+  // of its record's six marauders (Creature2 12740, at level 8) at the test's places.
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+    #("PublicEvent", 262, [#("worldId", planted_table.Integer(1387))]),
+  ])
+  let marauder = fn(number: Int, z: Float) {
+    public_event.UnitRecord(
+      number:,
+      objective_id: id.PublicEventObjectiveId(1020),
+      creature_id: id.Creature2Id(12_740),
+      origin: public_event.Brought,
+      x: 1.5,
+      y: 2.5,
+      z:,
+      facing: 0.0,
+      level: Some(8),
+    )
+  }
+  let cave =
+    event_records.record(
+      event_id: 262,
+      start: public_event.Area(event_records.here()),
+      goals: [event_records.goal(1020, step: 1)],
+      units: [marauder(1, 0.5), marauder(2, -40.0)],
+    )
+  let time = driven_time.new()
+  let started =
+    world_with_events_in(
+      world_id: 1387,
+      spawns: [],
+      events: [cave],
+      respawn_ms: 60_000,
+      tables:,
+      time:,
+    )
+  let #(game, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 8,
+    )
+  send_play(game:, character_id: character)
+  let #(_, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let #(_, have) = read_settled(time:, game:, have:)
+
+  let #(joined, have) = terrain_is_loaded(time:, game:, have:)
+  assert public_event_ids(joined) == [0x0113, 0x0112]
+  assert joined_objectives(joined, event: 262)
+    == [#(1020, public_event_objective_status.Active, 2)]
+  let creature = fn(z: Float) {
+    let assert Ok(created) =
+      list.find(game_client.creatures_created_in(frames: joined), fn(created) {
+        game_client.placed_by_tail(tail: created.tail).2 == z
+      })
+      as "the player is sent the event's marauder"
+    created.unit_id
+  }
+  let #(near, far) = #(creature(0.5), creature(-40.0))
+  let marks = [
+    public_event_unit_mark.PublicEventUnitMark(
+      id: 262,
+      kind: public_event_unit_mark_kind.PublicEventMark,
+    ),
+    public_event_unit_mark.PublicEventUnitMark(
+      id: 1020,
+      kind: public_event_unit_mark_kind.PublicEventObjectiveMark,
+    ),
+  ]
+  assert list.sort(marks_after_creation(joined), fn(left, right) {
+      int.compare(left.0, right.0)
+    })
+    == list.sort([#(near, marks), #(far, marks)], fn(left, right) {
+      int.compare(left.0, right.0)
+    })
+    as "opcode.0x8bb: each unit is marked once, after its 0x262"
+
+  game_client.face(
+    game:,
+    yaw: game_client.yaw_toward(from: #(1.5, 3.5), target: #(1.5, 0.5)),
+    clock: 100,
+  )
+  let #(first, have) = killed(time:, game:, have:, unit: near, cast_id: 1)
+  assert cave_updates(first) == [#(public_event_objective_status.Active, 1)]
+  assert bot_frames.decoded(first, 0x00D6, public_event_end.decode) == []
+
+  send_move(game:, position: #(1.5, 2.5, -37.0), rotation: #(0.0, 0.0, 0.0))
+  let #(_, have) = read_settled(time:, game:, have:)
+  game_client.face(
+    game:,
+    yaw: game_client.yaw_toward(from: #(1.5, -37.0), target: #(1.5, -40.0)),
+    clock: 20_000,
+  )
+  let #(second, have) = killed(time:, game:, have:, unit: far, cast_id: 101)
+  assert cave_updates(second) == [#(public_event_objective_status.Succeeded, 0)]
+  assert list.length(bot_frames.decoded(second, 0x00D6, public_event_end.decode))
+    == 1
+  // Each corpse goes at its time, and the ended event starts no creature anew.
+  driven_time.advance(time:, ms: 60_000)
+  let #(after, _) =
+    game_client.read_until(game:, have:, found: fn(frames) {
+      let gone = game_wire_support.destroyed_units(list.append(second, frames))
+      list.contains(gone, near) && list.contains(gone, far)
+    })
+  assert game_client.creatures_created_in(frames: after) == []
 }
