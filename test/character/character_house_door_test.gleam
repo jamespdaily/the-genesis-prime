@@ -31,6 +31,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{type HeldResidence}
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/list
@@ -376,9 +377,15 @@ pub fn changing_the_house_takes_both_doors_down_test() {
         rules:,
         outcome: decor_rule_support.saved(),
       )
-    let assert [first, second, map_message.StandPlugs(..)] =
+    let assert [changed, first, second, map_message.StandPlugs(..)] =
       decor_rule_support.told(outs)
       as { reason <> ": both doors go before the new building" }
+    assert changed
+      == map_message.PlotChanged(
+        unit: state.unit,
+        change: map_answer.PlotChange(placed: [], gone: [], house: True),
+      )
+      as { reason <> ": and the map is told of the house first" }
     assert [first, second]
       == [
         map_message.RemoveProp(

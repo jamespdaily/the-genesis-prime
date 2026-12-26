@@ -4941,7 +4941,11 @@ fn visit_asked(
         request: store.Homes(store.FindHome(by:, reader: state.character_id)),
         kind: character_ask.FindingHome(by:, name:, seq:, facts:),
       )
-    judged -> home_judged(state:, rules:, seq:, facts:, judged:)
+    visit.Refused(..) as judged
+    | visit.GoesHome as judged
+    | visit.Stays(..) as judged
+    | visit.Joins(..) as judged ->
+      home_judged(state:, rules:, seq:, facts:, judged:)
   }
 }
 
