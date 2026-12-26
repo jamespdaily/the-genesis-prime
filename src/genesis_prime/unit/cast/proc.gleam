@@ -823,6 +823,19 @@ pub fn procs_held(
   )
 }
 
+/// Whether the cast left with `nodes` is over: it lingers, no node is left and it is no
+/// field, which lives until its aura ends.
+fn over_with_no_node(
+  cast cast: State,
+  cast_id cast_id: Int,
+  holder holder: Holder,
+  nodes nodes: Dict(Int, lasting.Node),
+) -> Bool {
+  holder.phase == cast_state.LastGoGone
+  && dict.is_empty(nodes)
+  && !dict.has_key(cast.fields, cast_id)
+}
+
 /// The cast's nodes after some left: a lingering cast with none left is dropped unless it is
 /// a field, which lives until its aura ends; any other keeps the nodes it has, with its
 /// `NodesEnd` timer started again for them.
@@ -833,11 +846,7 @@ pub fn nodes_left(
   nodes nodes: Dict(Int, lasting.Node),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case
-    holder.phase == cast_state.LastGoGone
-    && dict.is_empty(nodes)
-    && !dict.has_key(cast.fields, cast_id)
-  {
+  case over_with_no_node(cast:, cast_id:, holder:, nodes:) {
     True -> {
       let #(cast, cancels) = cast_tick.cancel_nodes_end(cast:, cast_id:)
       #(
@@ -912,11 +921,7 @@ pub fn unit_removed(
         nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
       )
     let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
-    let ends = case
-      holder.phase == cast_state.LastGoGone
-      && dict.is_empty(nodes)
-      && !dict.has_key(cast.fields, cast_id)
-    {
+    let ends = case over_with_no_node(cast:, cast_id:, holder:, nodes:) {
       True -> cast_tick.finished_effects(cast_id:)
       False -> []
     }
@@ -1591,10 +1596,7 @@ fn unit_node_off(
         )
       let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
       let ends = case
-        holder.phase == cast_state.LastGoGone
-        && emptied
-        && kept
-        && !dict.has_key(cast.fields, cast_id)
+        kept && over_with_no_node(cast:, cast_id:, holder:, nodes:)
       {
         True -> cast_tick.finished_effects(cast_id:)
         False -> []

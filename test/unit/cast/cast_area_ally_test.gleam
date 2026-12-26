@@ -124,14 +124,7 @@ fn grid() -> Spell {
 }
 
 fn hit(unit_id: Int, unit: cast_state.HitUnit) -> cast_state.Struck {
-  cast_state.Hit(
-    unit_id:,
-    unit:,
-    descriptions: [],
-    controls: [],
-    armor_removed: 0,
-    ticking: [],
-  )
+  support.hit_with(unit_id:, unit:, descriptions: [], controls: [], ticking: [])
 }
 
 /// The units a go's round holds: the caster where the area counts it, and each ally.
@@ -445,32 +438,11 @@ fn planned(spell4_id spell4_id: Int) -> Spell {
       dict.values(spell_plan.plans_with_later(tables:)),
       dict.values(spell_plan.tier_plans(tables:)),
     ])
-  let assert Ok(spell) = find_in(spells: roots, spell4_id:)
+  let assert Ok(spell) =
+    list.flat_map(roots, spell_plan.tree(_, started: fn(_) { True }))
+    |> list.find(fn(spell) { spell.spell4_id == Spell4Id(spell4_id) })
     as "the spell is planned"
   spell
-}
-
-fn find_in(
-  spells spells: List(Spell),
-  spell4_id spell4_id: Int,
-) -> Result(Spell, Nil) {
-  case spells {
-    [] -> Error(Nil)
-    [spell, ..rest] ->
-      case spell.spell4_id == Spell4Id(spell4_id) {
-        True -> Ok(spell)
-        False -> {
-          let children =
-            list.filter_map(spell.effects, fn(planned) {
-              case planned.kind {
-                spell_plan.ProxyEffect(proxy:) -> Ok(proxy.spell)
-                _ -> Error(Nil)
-              }
-            })
-          find_in(spells: list.append(children, rest), spell4_id:)
-        }
-      }
-  }
 }
 
 /// The ticks of the cast's heal rows from the go at 1000 to the last: each as the time and

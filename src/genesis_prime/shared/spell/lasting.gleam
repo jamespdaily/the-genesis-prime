@@ -501,6 +501,16 @@ pub type StackedCast {
   StackedCast(cast_id: Int, spell4_id: Spell4Id, stack: Stack, started_ms: Int)
 }
 
+/// The hold as the stack rule counts it.
+pub fn stacked(hold hold: Hold) -> StackedCast {
+  StackedCast(
+    cast_id: hold.cast_id,
+    spell4_id: hold.spell4_id,
+    stack: hold.stack,
+    started_ms: hold.started_ms,
+  )
+}
+
 /// What a new cast of `spell4_id` with `stack` pushes off the unit `unit_id` from the caster's
 /// own casts there, the rule of a player target and of the unit an activate cast uses: the node of each cast of `holds` (the caster's
 /// live and lingering holds on that unit) it names is taken off (`NodeOff`), and each cast of
@@ -519,18 +529,7 @@ pub fn own_pushed_off(
 ) -> #(List(Removal), List(Int)) {
   let on_the_unit =
     list.filter(holds, fn(hold) { hold.node.unit_id == unit_id })
-  let own =
-    list.append(
-      list.map(on_the_unit, fn(hold) {
-        StackedCast(
-          cast_id: hold.cast_id,
-          spell4_id: hold.spell4_id,
-          stack: hold.stack,
-          started_ms: hold.started_ms,
-        )
-      }),
-      kept,
-    )
+  let own = list.append(list.map(on_the_unit, stacked), kept)
   let named = case
     stack_verdict(
       casts: list.map(own, CasterCast(caster: 0, cast: _)),

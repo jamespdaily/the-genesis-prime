@@ -1228,7 +1228,7 @@ pub fn nodes_ended_frames(
 }
 
 /// Whether a node's life is over at the time: it ended, or it never had one.
-fn life_over(life life: lasting.Life, now_ms now_ms: Int) -> Bool {
+pub fn life_over(life life: lasting.Life, now_ms now_ms: Int) -> Bool {
   case life {
     lasting.EndsAt(ms:) -> ms <= now_ms
     lasting.NoLife -> True

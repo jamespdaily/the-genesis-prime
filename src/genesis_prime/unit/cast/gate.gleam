@@ -645,27 +645,25 @@ pub fn proc_applies(
   aura_ends_ms aura_ends_ms: Option(Int),
   go_ms go_ms: Int,
 ) -> Bool {
+  let lands = fn() {
+    proc_hold(
+      row:,
+      unit_id:,
+      caster:,
+      struck:,
+      press_target:,
+      aura_ends_ms:,
+      go_ms:,
+    )
+    == Lands
+  }
   case row.holder {
     spell_plan.HeldByCaster -> unit_id == caster.unit_id
-    spell_plan.HeldByPrimaryTarget | spell_plan.HeldByAreaAllies ->
-      proc_hold(
-        row:,
-        unit_id:,
-        caster:,
-        struck:,
-        press_target:,
-        aura_ends_ms:,
-        go_ms:,
-      )
-      == Lands
-      || {
-        unit_id == caster.unit_id
-        && case row.holder {
-          spell_plan.HeldByPrimaryTarget -> press_target == Some(caster.unit_id)
-          spell_plan.HeldByAreaAllies -> caster_counted(struck:)
-          spell_plan.HeldByCaster -> True
-        }
-      }
+    spell_plan.HeldByPrimaryTarget ->
+      lands()
+      || { unit_id == caster.unit_id && press_target == Some(caster.unit_id) }
+    spell_plan.HeldByAreaAllies ->
+      lands() || { unit_id == caster.unit_id && caster_counted(struck:) }
   }
 }
 
@@ -1295,7 +1293,7 @@ pub fn clears_current(
 }
 
 /// The units a round Hit, in the round's order; a deflect is none of them, and neither is the
-/// caster the area took as a candidate of a heal (`caster_took`), which is no unit struck.
+/// caster the area counted (`caster_counted`), which is no unit struck.
 pub fn hit_units(struck struck: List(Struck)) -> List(Int) {
   list.filter_map(struck, fn(one) {
     case one {

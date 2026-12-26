@@ -44,11 +44,21 @@ pub fn opened(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let cast = State(..cast, fields: dict.insert(cast.fields, cast_id, field))
+  look_armed(cast:, cast_id:, ends_ms: field.ends_ms, now_ms:)
+}
+
+/// The next look of the field of the cast `cast_id` started, no later than its aura's end.
+pub fn look_armed(
+  cast cast: State,
+  cast_id cast_id: Int,
+  ends_ms ends_ms: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
   let #(cast, _, started) =
     cast_state.armed(
       cast:,
       due: FieldLook(cast_id:),
-      after_ms: int.max(int.min(look_ms, field.ends_ms - now_ms), 0),
+      after_ms: int.max(int.min(look_ms, ends_ms - now_ms), 0),
     )
   #(cast, [started])
 }
@@ -95,16 +105,7 @@ pub fn outranked(
   unit_id unit_id: Int,
 ) -> Bool {
   let #(holds, kept) = cast_control.others_on(cast:, cast_id:, unit_id:)
-  let others =
-    list.map(holds, fn(hold) {
-      lasting.StackedCast(
-        cast_id: hold.cast_id,
-        spell4_id: hold.spell4_id,
-        stack: hold.stack,
-        started_ms: hold.started_ms,
-      )
-    })
-    |> list.append(kept)
+  let others = list.map(holds, lasting.stacked) |> list.append(kept)
   lasting.outranked(
     casts: others,
     mine: lasting.StackedCast(
@@ -215,8 +216,8 @@ fn holds_another_row(
     )
   }
   let lives = fn(row: lasting.LastingRow) {
-    case
-      lasting.row_life(
+    !cast_tick.life_over(
+      life: lasting.row_life(
         row:,
         longer_of_delay_and_duration: spell.longer_of_delay_and_duration,
         aura_ends_ms: spell_plan.aura_ends_ms(
@@ -224,12 +225,9 @@ fn holds_another_row(
           started_ms: holder.started_ms,
         ),
         go_ms: holder.started_ms,
-      )
-    {
-      lasting.NoLife -> False
-      lasting.UntilRemoved -> True
-      lasting.EndsAt(ms:) -> ms > now_ms
-    }
+      ),
+      now_ms:,
+    )
   }
   let lasting_rows =
     spell_plan.payloads(spell:, as_kind: spell_plan.as_lasting)

@@ -552,8 +552,9 @@ pub type HitUnit {
   /// A player another player's cast healed (genesis_prime/unit/spell/strike `player_answered`):
   /// the heal rows it applied itself, each with the split of its amount (`HealLanded`).
   HitOtherPlayer(heals: List(strike_tell.HealLanded))
-  /// The caster itself, taken as a candidate by the area of a heal row aimed at the area alone
-  /// (genesis_prime/unit/spell/strike `select`): the heal rows the strike let through for it, past
+  /// The caster itself, counted by the go's area (genesis_prime/shared/spell/spell_area
+  /// `counts_caster`) or newly holding a field (genesis_prime/unit/cast/cast `field_given`): the
+  /// heal rows the area alone reaches it by, none for a field, which the strike let through past
   /// the caster gates and the caster's own target gates. The go works out and applies each
   /// itself (genesis_prime/unit/cast/heal `healed_on`) and gates none of them again.
   HitCaster(heals: List(Spell4EffectsId))

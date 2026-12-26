@@ -404,7 +404,7 @@ pub type ProxyTarget {
   OnEachOtherStruck
   /// Each ally the area selects: a Proxy aimed at the area of a spell whose area finds the
   /// caster's allies, with no tickTime, or with a tickTime and a beneficial named spell, at
-  /// each tick (`proxy_at_allies`). An ally is a player, so the child is planned for a player
+  /// each tick (`starts_on_allies`). An ally is a player, so the child is planned for a player
   /// and its primary target is that ally.
   OnEachAlly
 }
@@ -2227,19 +2227,15 @@ pub fn area_finds_allies(
 pub fn followed_rows(spell spell: Spell) -> List(Spell4EffectsId) {
   let changes =
     payloads(spell:, as_kind: as_modifier)
-    |> list.filter_map(fn(row) {
+    |> list.filter(fn(row) {
       case row.change {
         StruckChange(..) ->
-          case
-            reaches_area(aim: modifier_aim(modifier: row))
-            && lasts.is_until_removed(row.row.lasts)
-          {
-            True -> Ok(row.effect_id)
-            False -> Error(Nil)
-          }
-        PropertyChange(..) | AbsorbChange(..) | LookChange(..) -> Error(Nil)
+          reaches_area(aim: modifier_aim(modifier: row))
+          && lasts.is_until_removed(row.row.lasts)
+        PropertyChange(..) | AbsorbChange(..) | LookChange(..) -> False
       }
     })
+    |> list.map(fn(row) { row.effect_id })
   let procs =
     payloads(spell:, as_kind: as_proc)
     |> list.filter(fn(row) {
@@ -6267,7 +6263,7 @@ fn proc_filter_of(
 /// Proxy whose aim holds the area (`target_of`), each with the first such Proxy in
 /// `effects` order. A Proxy of a spell that hits no foes (`spell_hits_foes`) does so only
 /// when its aim has no caster's bit, since the area bit of the others is not read there. A
-/// Proxy that starts its child on each ally (`proxy_at_allies`) starts it on a player, not on
+/// Proxy that starts its child on each ally (`starts_on_allies`) starts it on a player, not on
 /// a struck unit.
 pub fn struck_unit_children(
   tables tables: table_store.Tables,
@@ -6300,8 +6296,11 @@ pub fn struck_unit_children(
       True, Ok(aim) ->
         reaches_area(aim:)
         && { !reaches_caster(aim:) || set.contains(hitting, effect.spell_id) }
-        && proxy_at_allies(tables:, finds_allies: finds_allies(effect), effect:)
-        != StartsOnAllies
+        && !starts_on_allies(
+          tables:,
+          finds_allies: finds_allies(effect),
+          effect:,
+        )
       True, Error(Nil) | False, _ -> False
     }
     case starts_on_struck_units, dict.has_key(found, named) {
@@ -7223,54 +7222,40 @@ fn row_aim_of(
   |> result.unwrap(AimsAtCaster)
 }
 
-/// How a Proxy row relates to the allies the area of its place finds.
-type ProxyAtAllies {
-  /// Aimed at the area of a place that finds the caster's allies, with no tickTime (the child
-  /// starts on each ally at the go) or with a tickTime and a beneficial named spell (at each
-  /// tick): `OnEachAlly`.
-  StartsOnAllies
-  /// Any other Proxy, among them one whose ticks name a hostile spell, which keeps its
-  /// aim at the caster.
-  NotAtAllies
-}
-
-/// Which `ProxyAtAllies` a Proxy row is in a place whose area finds allies or not. The one
-/// rule every reader of a Proxy's units asks: the aim (`proxy_aim_in_place`), the targets
-/// (`target_of`) and the coverage measure's place map (`struck_unit_children`).
-fn proxy_at_allies(
+/// Whether a Proxy row starts its child on each ally (`OnEachAlly`) in a place whose area
+/// finds allies or not: it is aimed at the area of a place that finds the caster's allies, with
+/// no tickTime (the child starts on each ally at the go) or with a tickTime and a beneficial
+/// named spell (at each tick). Any other Proxy, among them one whose ticks name a hostile
+/// spell, keeps its aim at the caster. The one rule every reader of a Proxy's units asks: the
+/// aim (`proxy_aim_in_place`), the targets (`target_of`) and the coverage measure's place map
+/// (`struck_unit_children`).
+fn starts_on_allies(
   tables tables: table_store.Tables,
   finds_allies finds_allies: Bool,
   effect effect: spell4_effects.Spell4Effects,
-) -> ProxyAtAllies {
+) -> Bool {
   case ally_area_aim(finds_allies:, effect:), effect.tick_time {
-    Error(Nil), _ -> NotAtAllies
-    Ok(_), 0 -> StartsOnAllies
+    Error(Nil), _ -> False
+    Ok(_), 0 -> True
     Ok(_), _ ->
-      case names_a_beneficial_spell(tables:, effect:) {
-        True -> StartsOnAllies
-        False -> NotAtAllies
-      }
+      // A missing row says no here, and `periodic_proxy_finds_foes` reports it.
+      named_is_beneficial(tables:, named: proxy_named(tables:, effect:))
+      |> result.unwrap(False)
   }
 }
 
-/// Whether the spell a Proxy names is beneficial (`Spell4TargetMechanics.flags` bit 0); a
-/// row the tables lack says no, and `periodic_proxy_finds_foes` reports it.
-fn names_a_beneficial_spell(
+/// Whether the spell `named` by a Proxy is beneficial (`Spell4TargetMechanics.flags`
+/// bit 0), or the table row of it that is missing.
+fn named_is_beneficial(
   tables tables: table_store.Tables,
-  effect effect: spell4_effects.Spell4Effects,
-) -> Bool {
-  let named = proxy_named(tables:, effect:)
-  spell4_row_of(tables:, id: Spell4Id(named))
-  |> result.try(fn(row) {
-    targeting_read(
-      tables:,
-      base_id: Spell4BaseId(row.spell4_base_id_base_spell),
-    )
-  })
-  |> result.map(fn(targeting) {
-    target_mechanic.is_beneficial(flags: targeting.mechanics_flags)
-  })
-  |> result.unwrap(False)
+  named named: Int,
+) -> Result(Bool, PlanError) {
+  use row <- result.try(spell4_row_of(tables:, id: Spell4Id(named)))
+  use targeting <- result.map(targeting_read(
+    tables:,
+    base_id: Spell4BaseId(row.spell4_base_id_base_spell),
+  ))
+  target_mechanic.is_beneficial(flags: targeting.mechanics_flags)
 }
 
 /// The aim of a row read for the allies the area of its place finds: the place finds allies
@@ -7300,9 +7285,9 @@ fn proxy_aim_in_place(
   aim aim: Aim,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Aim {
-  case proxy_at_allies(tables:, finds_allies: place.finds_allies, effect:) {
-    StartsOnAllies -> aim
-    NotAtAllies -> aim_in_place(place:, aim:)
+  case starts_on_allies(tables:, finds_allies: place.finds_allies, effect:) {
+    True -> aim
+    False -> aim_in_place(place:, aim:)
   }
 }
 
@@ -8281,12 +8266,12 @@ fn target_of(
   )
   let aim = proxy_aim_in_place(tables:, place:, aim:, effect:)
   let at_allies =
-    proxy_at_allies(tables:, finds_allies: place.finds_allies, effect:)
+    starts_on_allies(tables:, finds_allies: place.finds_allies, effect:)
   [
     #(OnCaster, reaches_caster(aim:)),
     #(OnPrimaryTarget, aim == AimsAtPrimaryTarget),
-    #(OnEachAlly, at_allies == StartsOnAllies),
-    #(OnEachStruck, reaches_area(aim:) && at_allies != StartsOnAllies),
+    #(OnEachAlly, at_allies),
+    #(OnEachStruck, reaches_area(aim:) && !at_allies),
   ]
   |> list.filter(fn(target) { target.1 })
   |> list.map(fn(target) { target.0 })
@@ -8592,12 +8577,8 @@ fn periodic_proxy_finds_foes(
   effect effect: spell4_effects.Spell4Effects,
   named named: Int,
 ) -> Result(Nil, PlanError) {
-  use row <- result.try(spell4_row_of(tables:, id: Spell4Id(named)))
-  use targeting <- result.try(targeting_read(
-    tables:,
-    base_id: Spell4BaseId(row.spell4_base_id_base_spell),
-  ))
-  case target_mechanic.is_beneficial(flags: targeting.mechanics_flags) {
+  use beneficial <- result.try(named_is_beneficial(tables:, named:))
+  case beneficial {
     True ->
       Error(PeriodicProxyAtAlliesNotRead(
         spell4_id:,

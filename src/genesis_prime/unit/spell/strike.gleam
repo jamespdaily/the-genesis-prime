@@ -277,10 +277,11 @@ pub type Aimed {
 /// checks (`gates`: damage, state and go rows alike, each told to the units its aim
 /// names). A spell with no damage effect, no state and no gate in the phase selects units
 /// and tells none of them. The players the heal rows are told to (`players`) are the primary
-/// target when it is a player in sight and an instant heal row aims at it, then the allies
-/// a friendly area selected when a row aims at the area (`heals`, the phase's rows when
-/// `players` is not empty, else none): a player is not among the units, since the picture
-/// gives it no life a creature's strike is told for, and the allies are among `area`.
+/// target when it is a player in sight and a heal row told at the go aims at it, then the
+/// allies a friendly area selected when a row aims at the area (`heals`, the phase's rows
+/// when `players` is not empty, else none): a player is not among the units, since the
+/// picture gives it no life a creature's strike is told for, and the allies are among
+/// `area`.
 pub type Selection {
   Selection(
     asked: GoAsked,
@@ -1298,48 +1299,37 @@ fn players_told(
     list.filter_map(selection.players, fn(address) {
       let unit_id = address.unit_id
       let selected_for_the_phase =
-        selection.acts_on_each_unit
-        && unit_id != attacker.unit_id
-        && list.contains(selection.area, unit_id)
+        selection.acts_on_each_unit && list.contains(selection.area, unit_id)
+      // A place that needs no answer: the player's own connection is told nothing.
+      let answered_at_once = fn(unit) {
+        Ok(#(
+          Answered(
+            struck: cast_state.Hit(
+              unit_id:,
+              unit:,
+              descriptions: [],
+              controls: [],
+              armor_removed: 0,
+              ticking: [],
+            ),
+            gates_passed: [],
+            node_left_out: None,
+            lodged: False,
+          ),
+          None,
+        ))
+      }
       case rows_reaching_unit(rows: reach.heals, unit_id:) {
         rows if unit_id == attacker.unit_id ->
-          Ok(#(
-            Answered(
-              struck: cast_state.Hit(
-                unit_id:,
-                unit: cast_state.HitCaster(heals: left_to_the_area(
-                  rows:,
-                  primary_target: selection.asked.primary_target,
-                  caster: unit_id,
-                )),
-                descriptions: [],
-                controls: [],
-                armor_removed: 0,
-                ticking: [],
-              ),
-              gates_passed: [],
-              node_left_out: None,
-              lodged: False,
-            ),
-            None,
-          ))
+          answered_at_once(
+            cast_state.HitCaster(heals: left_to_the_area(
+              rows:,
+              primary_target: selection.asked.primary_target,
+              caster: unit_id,
+            )),
+          )
         [] if selected_for_the_phase ->
-          Ok(#(
-            Answered(
-              struck: cast_state.Hit(
-                unit_id:,
-                unit: cast_state.HitOtherPlayer(heals: []),
-                descriptions: [],
-                controls: [],
-                armor_removed: 0,
-                ticking: [],
-              ),
-              gates_passed: [],
-              node_left_out: None,
-              lodged: False,
-            ),
-            None,
-          ))
+          answered_at_once(cast_state.HitOtherPlayer(heals: []))
         [] -> Error(Nil)
         rows ->
           Ok(#(
@@ -1393,13 +1383,14 @@ fn left_to_the_area(
   caster caster: Int,
 ) -> List(Spell4EffectsId) {
   list.filter_map(rows, fn(row) {
-    case
-      spell_plan.reaches_caster(aim: row.aim)
-      || {
-        primary_target == caster
-        && spell_plan.reaches_primary_target(aim: row.aim)
-      }
-    {
+    let by_name =
+      spell_plan.units_aimed_at(
+        aim: row.aim,
+        caster:,
+        primary_target:,
+        area: [],
+      )
+    case list.contains(by_name, caster) {
       True -> Error(Nil)
       False -> Ok(row.effect_id)
     }

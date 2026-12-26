@@ -60,6 +60,7 @@ import genesis_prime/data/message/rapid_transport_request.{
   type RapidTransportRequest,
 }
 import genesis_prime/data/message/recall_action
+import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_grid_finish
@@ -6583,8 +6584,7 @@ fn go(
       let missed = cast_frame.missed_message(cast_id:, struck:)
       let going =
         list.flatten([
-          [Send(frame: cast_frame.went_frame(go: go_message))],
-          [Broadcast(news: unit_news.CastWent(go: go_message))],
+          go_told(go: go_message),
           stack_refusals(cast_id:, spell4_id: spell.spell4_id, node_left_out:),
           case missed {
             Some(missed) -> [
@@ -8199,6 +8199,14 @@ type ProxyAim {
   )
 }
 
+/// The 0x7f4 of a go, told to the caster's client and to those that see the cast.
+fn go_told(go go: spell_go.SpellGo) -> List(Effect) {
+  [
+    Send(frame: cast_frame.went_frame(go:)),
+    Broadcast(news: unit_news.CastWent(go:)),
+  ]
+}
+
 /// The units a go starts the children of a Proxy on: the caster for a Proxy aimed at the
 /// caster, the player the press named for one aimed at the primary target (else the creature it
 /// named, else the caster) and each unit the round Hit for one aimed at the area
@@ -8618,18 +8626,22 @@ pub fn field_looked(
     Ok(field) -> {
       let holders = cast_field.holders(cast:, cast_id:, field:)
       let #(stay, gone) = list.partition(holders, list.contains(inside, _))
-      let newcomers =
-        list.filter(inside, fn(unit_id) {
-          !list.contains(holders, unit_id)
-          && !cast_field.outranked(
-            cast:,
-            cast_id:,
-            spell: field.live.spell,
-            started_ms: field.live.started_ms,
-            unit_id:,
-          )
-        })
-        |> list.take(int.max(places - list.length(stay), 0))
+      // The rank of each unit is read only when a place is free.
+      let newcomers = case int.max(places - list.length(stay), 0) {
+        0 -> []
+        free ->
+          list.filter(inside, fn(unit_id) {
+            !list.contains(holders, unit_id)
+            && !cast_field.outranked(
+              cast:,
+              cast_id:,
+              spell: field.live.spell,
+              started_ms: field.live.started_ms,
+              unit_id:,
+            )
+          })
+          |> list.take(free)
+      }
       let #(cast, left) =
         list.fold(gone, #(cast, []), fn(so_far, unit_id) {
           let #(cast, effects) = so_far
@@ -8643,7 +8655,12 @@ pub fn field_looked(
         Error(Nil) -> #(cast, list.append(left, given))
         Ok(field) -> {
           let #(cast, looks) =
-            cast_field.opened(cast:, cast_id:, field:, now_ms:)
+            cast_field.look_armed(
+              cast:,
+              cast_id:,
+              ends_ms: field.ends_ms,
+              now_ms:,
+            )
           #(cast, list.flatten([left, given, looks]))
         }
       }
@@ -8742,10 +8759,7 @@ fn field_given(
               ),
               listed: aimed.units,
             )
-          [
-            Send(frame: cast_frame.went_frame(go: went)),
-            Broadcast(news: unit_news.CastWent(go: went)),
-          ]
+          go_told(go: went)
         }
       }
       let #(cast, given) =

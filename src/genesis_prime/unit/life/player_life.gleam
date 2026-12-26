@@ -1477,28 +1477,17 @@ pub fn heals_taken(
       let #(life, landed, effects) =
         list.fold(strike.heals, #(life, [], []), fn(so_far, row) {
           let #(life, landed, effects) = so_far
-          let #(life, split, more) = case row.delay_ms > 0 {
-            False ->
-              healed_by(
-                life:,
-                vital: row.vital,
-                amount: row.amount,
-                outgoing: strike.outgoing,
-                properties:,
-              )
-            True -> {
-              let split =
-                measured(
-                  life:,
-                  vital: row.vital,
-                  amount: row.amount,
-                  outgoing: strike.outgoing,
-                  properties:,
-                )
-              let #(life, timers) =
-                heal_waited(life:, split:, after_ms: row.delay_ms)
-              #(life, split, timers)
-            }
+          let split =
+            measured(
+              life:,
+              vital: row.vital,
+              amount: row.amount,
+              outgoing: strike.outgoing,
+              properties:,
+            )
+          let #(life, more) = case row.delay_ms > 0 {
+            True -> heal_waited(life:, split:, after_ms: row.delay_ms)
+            False -> raised(life:, split:)
           }
           #(
             life,
