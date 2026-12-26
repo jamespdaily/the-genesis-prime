@@ -934,16 +934,10 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
       #("the store answered", [
         answered(character_ask.Answered(answer: ForMove(answer: PlaceSaved))),
       ]),
-      #(
-        "the store gave no answer",
-        list.flatten([
-          [unanswered],
-          asked_again,
-          asked_again,
-          asked_again,
-          asked_again,
-        ]),
-      ),
+      #("the store gave no answer", [
+        unanswered,
+        ..list.flatten(list.repeat(asked_again, 4))
+      ]),
     ],
     fn(save) {
       let #(camping, _) =

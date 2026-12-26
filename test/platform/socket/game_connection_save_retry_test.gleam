@@ -37,11 +37,8 @@ import genesis_prime/platform/step/step.{
   TimerId, WatchEnded, WatchId,
 }
 import genesis_prime/platform/store/store
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/place_save
-import genesis_prime/shared/spell/sprint as sprint_rule
-import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap, SentToCharacter,
@@ -49,6 +46,7 @@ import genesis_prime/unit/exchange.{
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import shared/item/item_expiry_support
 import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
 import support/facts_support
@@ -134,26 +132,21 @@ fn no_answer_in_time() -> step.Outcome(Answer) {
   step.NoAnswerInTime
 }
 
-/// Whether the step cancels `timer` and then starts it for `after_ms`: the shell ends a
+/// Whether the step cancels the retry timer and then starts it for the wait: the shell ends a
 /// connection that starts a timer id already running, so the start follows a cancel.
-fn restarts(
-  taken taken: ConnectionStep(Request),
-  timer timer: TimerId,
-  after_ms after_ms: Int,
-) -> Bool {
-  let cancel = OwnEffect(CancelTimer(timer:))
-  let start = OwnEffect(StartTimer(timer:, after_ms:))
+fn waits_to_ask_again(taken: ConnectionStep(Request)) -> Bool {
+  let cancel = OwnEffect(CancelTimer(timer: connection_state.save_retry_timer))
+  let start =
+    OwnEffect(StartTimer(
+      timer: connection_state.save_retry_timer,
+      after_ms: 1000,
+    ))
   let effects = support.effects_of(taken)
   list.contains(effects, start)
   && list.contains(
     list.take_while(effects, fn(effect) { effect != start }),
     cancel,
   )
-}
-
-/// Whether the step starts the retry timer for the wait between two asks of a save.
-fn waits_to_ask_again(taken: ConnectionStep(Request)) -> Bool {
-  restarts(taken:, timer: connection_state.save_retry_timer, after_ms: 1000)
 }
 
 fn starts_no_retry(taken: ConnectionStep(Request)) -> Bool {
@@ -747,25 +740,18 @@ pub fn a_camp_save_that_waits_holds_the_clients_frames_test() -> Nil {
 // ---- the save of an end the unit's last message brings ----
 
 fn the_units_last_message() -> Taken {
+  let assert character_message.UnitEnded(..) as ended =
+    driver.unit_ended(game.own_address())
+  let report =
+    unit_report.Report(
+      revision: 1_000_000,
+      place: player_life_support.place(),
+      health: Some(100),
+    )
   from_the_unit(
     state: game.in_world(),
     ms: 1000,
-    message: character_message.UnitEnded(
-      from: game.own_address(),
-      carried: unit_carried.Carried(
-        move_seq: 0,
-        report_seq: 0,
-        unrelayed_logged: set.new(),
-        sprint_setting: sprint_rule.sprint_setting,
-        charges: ability_charges.new(),
-        moving: False,
-      ),
-      report: Some(unit_report.Report(
-        revision: 1_000_000,
-        place: player_life_support.place(),
-        health: Some(100),
-      )),
-    ),
+    message: character_message.UnitEnded(..ended, report: Some(report)),
   )
 }
 
@@ -842,11 +828,8 @@ fn removes_the_item(taken: Taken) -> Bool {
 }
 
 fn asks_the_item_again_later(taken: ConnectionStep(Request)) -> Bool {
-  restarts(
-    taken:,
-    timer: connection_state.item_expiry_timer,
-    after_ms: place_save.save_period_ms,
-  )
+  item_expiry_support.timers(taken:)
+  == [#("cancel", 0), #("start", place_save.save_period_ms)]
 }
 
 pub fn an_item_that_runs_out_in_an_outage_is_asked_again_and_the_player_stays_test() -> Nil {

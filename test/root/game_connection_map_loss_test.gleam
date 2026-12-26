@@ -16,7 +16,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
-import genesis_prime/unit/exchange.{FromMap}
+import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option.{None, Some}
 import support/connection_rule_support as support
@@ -76,15 +76,12 @@ pub fn a_player_whose_map_keeps_crashing_ends_with_reason_8_after_the_budget_tes
     let #(name, outcome) = row
     let state = game_connection_support.in_world()
     let address = game_connection_support.own_address()
-    let assert map_loss_support.Rejoined(state:, address:) =
+    let #(state, address) =
       map_loss_support.recovered(state:, address:, ms: 1000)
-      as "the first loss is recovered"
-    let assert map_loss_support.Rejoined(state:, address:) =
+    let #(state, address) =
       map_loss_support.recovered(state:, address:, ms: 2000)
-      as "the second loss is recovered"
-    let assert map_loss_support.Rejoined(state:, address:) =
+    let #(state, address) =
       map_loss_support.recovered(state:, address:, ms: 3000)
-      as "the third loss is recovered"
     let report = map_loss_support.report_with(health: None)
     let #(state, saving) =
       map_loss_support.map_lost_at(state:, address:, ms: 4000, report:)
@@ -132,16 +129,7 @@ pub fn a_rejoin_whose_save_got_no_answer_saves_the_place_in_the_new_stay_test() 
       ms: 1000,
       outcome: step.Answer(connection_exchange.FromStore(store.Unavailable)),
     )
-  let assert map_message.Joined(..) as joined =
-    game_connection_support.map_answer(joining)
-    as "the player joins the place again"
-  let #(state, _) =
-    map_loss_support.answered_at(
-      state:,
-      taken: joining,
-      ms: 1000,
-      outcome: step.Answer(connection_exchange.FromGame(FromMap(joined))),
-    )
+  let #(state, _) = map_loss_support.rejoined(state:, joining:, ms: 1000)
   let #(_, ticked) =
     game_connection_support.fired_at(
       state:,
@@ -163,18 +151,12 @@ pub fn a_stay_of_a_minute_after_a_recovery_restores_the_budget_test() -> Nil {
   use <- owned_test.run(20_000)
   let state = game_connection_support.in_world()
   let address = game_connection_support.own_address()
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 1000)
-    as "the first loss is recovered"
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 2000)
-    as "the second loss is recovered"
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 3000)
-    as "the third loss is recovered"
-  let assert map_loss_support.Rejoined(..) =
-    map_loss_support.recovered(state:, address:, ms: 63_000)
-    as "a loss 60 s after the last recovery began is a first one again"
+  let #(state, address) = map_loss_support.recovered(state:, address:, ms: 1000)
+  let #(state, address) = map_loss_support.recovered(state:, address:, ms: 2000)
+  let #(state, address) = map_loss_support.recovered(state:, address:, ms: 3000)
+  // A loss 60 s after the last recovery began is a first one again: `recovered` asserts the
+  // join.
+  let #(_, _) = map_loss_support.recovered(state:, address:, ms: 63_000)
   Nil
 }
 
