@@ -3,8 +3,8 @@
 //// (genesis_prime/character/character_rule).
 ////
 //// ```
-//// creature: the killing blow ─▶ KillCredit(stay, unit, creature, faction, level) ─▶ the connection
-////                                (genesis_prime/unit/creature/creature)        (this stay's player, in the world)
+//// map: a creature's death ─▶ KillCredit(unit, creature, faction, level, share) ─▶ the connection
+////                            (genesis_prime/map/map, each player owed in full)   (in the world)
 //// credited(progress, credit, tables, numbers):
 ////   gain = round(XpPerLevel.baseQuestXpPerLevel[creature level, at most the highest level]
 ////                × kill_experience_fraction
@@ -56,9 +56,10 @@
 ////   into it stops at its minXpForLevel, so a saved experience stays inside the table's
 ////   levels (rows above it hold 2147483647, `opcode.0x25e.safe_body`).
 //// - **A quest's experience** is the same stop and level rise through `gained` with kind 3.
-//// - **Not here:** kill objectives, group sharing and
-////   tagging, the reward properties RestXpAccrual and RestXpCap (the client names them, and
-////   what they scale is not read), and the stats and points a level gives.
+//// - **Not here:** kill objectives, who a kill is owed to
+////   (genesis_prime/shared/combat/kill_share), the reward properties RestXpAccrual and
+////   RestXpCap (the client names them, and what they scale is not read), and the stats and
+////   points a level gives.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty

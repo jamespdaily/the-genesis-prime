@@ -143,7 +143,7 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
   // the rows the migrations seeded are not part of the case
   content_support.change(
     database: measured,
-    sql: "delete from spawn where creature_id = 73465",
+    sql: "delete from spawn where creature_id in (73465, 17153)",
   )
   without_the_xenobreeder(database: measured)
   content_support.change(
@@ -180,7 +180,6 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
       "stack counts",
       "creatures with no list",
       "quest items",
-      "groups and tagging",
       "loot rolls",
       "the holder's drops",
       "kinds 6 to 9",
@@ -270,7 +269,6 @@ pub fn the_coverage_measure_lists_the_loot_gaps_test() -> Nil {
       "stack counts",
       "creatures with no list",
       "quest items",
-      "groups and tagging",
       "loot rolls",
       "the holder's drops",
       "join",

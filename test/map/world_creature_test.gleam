@@ -833,6 +833,7 @@ fn struck_with_states(
         from: step.Unit(world_watch_support.address_of(run:, connection:)),
         striker: strike_tell.PlayerStriker(
           unit_id: connection * 10,
+          group_id: 0,
           place: place_support.at(
             world_id: 3460,
             world_zone_id: 5967,
