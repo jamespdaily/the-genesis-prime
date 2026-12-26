@@ -121,9 +121,16 @@ import genesis_prime/data/message/friendship_invite_removed.{
 import genesis_prime/data/message/friendship_invites_received.{
   type FriendshipInvitesReceived,
 }
+import genesis_prime/data/message/friendship_level_changed.{
+  type FriendshipLevelChanged,
+}
 import genesis_prime/data/message/friendship_list.{type FriendshipList}
+import genesis_prime/data/message/friendship_locations.{type FriendshipLocations}
 import genesis_prime/data/message/friendship_note_changed.{
   type FriendshipNoteChanged,
+}
+import genesis_prime/data/message/friendship_online_changed.{
+  type FriendshipOnlineChanged,
 }
 import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
@@ -315,6 +322,13 @@ import genesis_prime/data/message/spell_threshold_opened.{
   type SpellThresholdOpened,
 }
 import genesis_prime/data/message/spell_update.{type SpellUpdate}
+import genesis_prime/data/message/store_catalog_begin.{type StoreCatalogBegin}
+import genesis_prime/data/message/store_catalog_end.{type StoreCatalogEnd}
+import genesis_prime/data/message/store_catalog_offers.{type StoreCatalogOffers}
+import genesis_prime/data/message/store_error.{type StoreError}
+import genesis_prime/data/message/store_purchase_result.{
+  type StorePurchaseResult,
+}
 import genesis_prime/data/message/supply_satchel_update.{
   type SupplySatchelUpdate,
 }
@@ -543,6 +557,9 @@ pub type ServerMessage {
   FriendshipNoteChanged(message: FriendshipNoteChanged)
   FriendshipInvitesReceived(message: FriendshipInvitesReceived)
   FriendshipInviteRemoved(message: FriendshipInviteRemoved)
+  FriendshipLocations(message: FriendshipLocations)
+  FriendshipLevelChanged(message: FriendshipLevelChanged)
+  FriendshipOnlineChanged(message: FriendshipOnlineChanged)
   OwnedTitles(message: OwnedTitles)
   OwnedTitleUpdate(message: OwnedTitleUpdate)
   SupplySatchelUpdate(message: SupplySatchelUpdate)
@@ -639,6 +656,11 @@ pub type ServerMessage {
   FinderMatchEntered(message: FinderMatchEntered)
   FinderMatchExited(message: FinderMatchExited)
   FinderMatchLeft(message: FinderMatchLeft)
+  StoreCatalogBegin(message: StoreCatalogBegin)
+  StoreCatalogOffers(message: StoreCatalogOffers)
+  StoreCatalogEnd(message: StoreCatalogEnd)
+  StoreError(message: StoreError)
+  StorePurchaseResult(message: StorePurchaseResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -1103,6 +1125,27 @@ pub fn decode(
         friendship_invite_removed.decode,
         FriendshipInviteRemoved,
       )
+    0x03C0 ->
+      decoded(
+        body,
+        message_id,
+        friendship_locations.decode,
+        FriendshipLocations,
+      )
+    0x03C6 ->
+      decoded(
+        body,
+        message_id,
+        friendship_level_changed.decode,
+        FriendshipLevelChanged,
+      )
+    0x03CA ->
+      decoded(
+        body,
+        message_id,
+        friendship_online_changed.decode,
+        FriendshipOnlineChanged,
+      )
     0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
     0x018A ->
       decoded(body, message_id, owned_title_update.decode, OwnedTitleUpdate)
@@ -1383,6 +1426,20 @@ pub fn decode(
       decoded(body, message_id, finder_match_exited.decode, FinderMatchExited)
     0x05DC ->
       decoded(body, message_id, finder_match_left.decode, FinderMatchLeft)
+    0x0988 ->
+      decoded(body, message_id, store_catalog_begin.decode, StoreCatalogBegin)
+    0x098B ->
+      decoded(body, message_id, store_catalog_offers.decode, StoreCatalogOffers)
+    0x0987 ->
+      decoded(body, message_id, store_catalog_end.decode, StoreCatalogEnd)
+    0x098A -> decoded(body, message_id, store_error.decode, StoreError)
+    0x098C ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_result.decode,
+        StorePurchaseResult,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1548,6 +1605,9 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipNoteChanged(..) -> "friendship_note_changed"
     FriendshipInvitesReceived(..) -> "friendship_invites_received"
     FriendshipInviteRemoved(..) -> "friendship_invite_removed"
+    FriendshipLocations(..) -> "friendship_locations"
+    FriendshipLevelChanged(..) -> "friendship_level_changed"
+    FriendshipOnlineChanged(..) -> "friendship_online_changed"
     OwnedTitles(..) -> "owned_titles"
     OwnedTitleUpdate(..) -> "owned_title_update"
     SupplySatchelUpdate(..) -> "supply_satchel_update"
@@ -1644,6 +1704,11 @@ pub fn name(message: ServerMessage) -> String {
     FinderMatchEntered(..) -> "finder_match_entered"
     FinderMatchExited(..) -> "finder_match_exited"
     FinderMatchLeft(..) -> "finder_match_left"
+    StoreCatalogBegin(..) -> "store_catalog_begin"
+    StoreCatalogOffers(..) -> "store_catalog_offers"
+    StoreCatalogEnd(..) -> "store_catalog_end"
+    StoreError(..) -> "store_error"
+    StorePurchaseResult(..) -> "store_purchase_result"
   }
 }
 

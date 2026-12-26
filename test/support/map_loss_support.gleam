@@ -87,35 +87,33 @@ pub fn saved_loss(
   )
 }
 
-/// How a loss of the map went: the player joined the map again as the unit at `address`, or the
-/// step ended in what `taken` holds.
-pub type Recovery {
-  Rejoined(state: game_connection.State, address: UnitAddress)
-  Ended(taken: step.ConnectionStep(exchange.Request))
+/// The real map's answer to the join that `joining` asks at `ms`: the state, and the unit the
+/// player joined as.
+pub fn rejoined(
+  state state: game_connection.State,
+  joining joining: step.ConnectionStep(exchange.Request),
+  ms ms: Int,
+) -> #(game_connection.State, UnitAddress) {
+  let assert map_message.Joined(address:, ..) as joined =
+    game_connection_support.map_answer(joining)
+    as "the real map takes the player"
+  let #(state, _) =
+    answered_at(
+      state:,
+      taken: joining,
+      ms:,
+      outcome: step.Answer(connection_exchange.FromGame(FromMap(joined))),
+    )
+  #(state, address)
 }
 
-/// The loss of the map of the unit at `address` at `ms`, the save of its report answered, and, if
-/// the host joins the map again, the real map's answer to that join.
+/// The loss of the map of the unit at `address` at `ms`, the save of its report answered and the
+/// player joined to the map again.
 pub fn recovered(
   state state: game_connection.State,
   address address: UnitAddress,
   ms ms: Int,
-) -> Recovery {
-  let #(state, after) = saved_loss(state:, address:, ms:)
-  case support.asked(after) {
-    None -> Ended(taken: after)
-    Some(_) -> {
-      let assert map_message.Joined(address:, ..) as joined =
-        game_connection_support.map_answer(after)
-        as "the real map takes the player"
-      let #(state, _) =
-        answered_at(
-          state:,
-          taken: after,
-          ms:,
-          outcome: step.Answer(connection_exchange.FromGame(FromMap(joined))),
-        )
-      Rejoined(state:, address:)
-    }
-  }
+) -> #(game_connection.State, UnitAddress) {
+  let #(state, joining) = saved_loss(state:, address:, ms:)
+  rejoined(state:, joining:, ms:)
 }

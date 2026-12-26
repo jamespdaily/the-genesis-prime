@@ -3764,6 +3764,95 @@ where character_id = $1 and guild_type = 1;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `find_home` query
+/// defined in `./src/genesis_prime/platform/store/sql/find_home.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type FindHomeRow {
+  FindHomeRow(
+    character_id: Int,
+    name: String,
+    residence_id: Int,
+    housing_property_info_id: Int,
+    house_plug_item_id: Int,
+    ignored: Bool,
+  )
+}
+
+/// Whose home is named: by the owner's folded name ($1, '' for none), by the owner's character
+/// id ($2, 0 for none) or by the residence id ($3, 0 for none). One row for the character, with
+/// its residence and the house plot's plug (0 for no residence and for no plug) and whether it
+/// holds an ignore entry (friendship_type 1) for the character $4 who reads. No row means nobody is
+/// named. The name is compared by the expression of the unique index (migration 0005), and each
+/// other key has its own index. It changes nothing and takes no lock.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn find_home(
+  db: pog.Connection,
+  arg_1: String,
+  character_id: Int,
+  arg_3: Int,
+  character_friendship_other_character_id: Int,
+) -> Result(pog.Returned(FindHomeRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    use residence_id <- decode.field(2, decode.int)
+    use housing_property_info_id <- decode.field(3, decode.int)
+    use house_plug_item_id <- decode.field(4, decode.int)
+    use ignored <- decode.field(5, decode.bool)
+    decode.success(FindHomeRow(
+      character_id:,
+      name:,
+      residence_id:,
+      housing_property_info_id:,
+      house_plug_item_id:,
+      ignored:,
+    ))
+  }
+
+  "-- Whose home is named: by the owner's folded name ($1, '' for none), by the owner's character
+-- id ($2, 0 for none) or by the residence id ($3, 0 for none). One row for the character, with
+-- its residence and the house plot's plug (0 for no residence and for no plug) and whether it
+-- holds an ignore entry (friendship_type 1) for the character $4 who reads. No row means nobody is
+-- named. The name is compared by the expression of the unique index (migration 0005), and each
+-- other key has its own index. It changes nothing and takes no lock.
+select
+  character.character_id,
+  character.name,
+  coalesce(residence.residence_id, 0) as residence_id,
+  coalesce(residence.housing_property_info_id, 0) as housing_property_info_id,
+  coalesce(residence_plug.housing_plug_item_id, 0)::int as house_plug_item_id,
+  exists (
+    select 1
+    from character_friendship
+    where character_friendship.character_id = character.character_id
+      and character_friendship.other_character_id = $4
+      and character_friendship.friendship_type = 1
+  ) as ignored
+from character
+left join residence on residence.character_id = character.character_id
+left join residence_plug
+  on residence_plug.residence_id = residence.residence_id
+  and residence_plug.plot_index = 0
+where lower(character.name collate \"und-x-icu\") = $1
+  or character.character_id = $2
+  or character.character_id =
+    (select owned.character_id from residence as owned where owned.residence_id = $3);
+"
+  |> pog.query
+  |> pog.parameter(pog.text(arg_1))
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(character_friendship_other_character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `insert_current_craft` query
 /// defined in `./src/genesis_prime/platform/store/sql/insert_current_craft.sql`.
 ///
@@ -6045,39 +6134,72 @@ pub type LoadCharacterFriendshipsRow {
     other_character_id: Int,
     friendship_type: Int,
     note: String,
+    name: String,
+    faction_id: Int,
+    class_id: Int,
+    path: Int,
+    level: Int,
+    last_saved_ms: Int,
   )
 }
 
-/// The ignored and rival entries of one character, in id order, as the load hands them to world entry.
+/// The entries of one character about other characters, in id order, as the load hands them to
+/// world entry, each with the name, faction, class, path, level and last save of the character it
+/// is about.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn load_character_friendships(
   db: pog.Connection,
-  character_id: Int,
+  held_character_id: Int,
 ) -> Result(pog.Returned(LoadCharacterFriendshipsRow), pog.QueryError) {
   let decoder = {
     use friendship_id <- decode.field(0, decode.int)
     use other_character_id <- decode.field(1, decode.int)
     use friendship_type <- decode.field(2, decode.int)
     use note <- decode.field(3, decode.string)
+    use name <- decode.field(4, decode.string)
+    use faction_id <- decode.field(5, decode.int)
+    use class_id <- decode.field(6, decode.int)
+    use path <- decode.field(7, decode.int)
+    use level <- decode.field(8, decode.int)
+    use last_saved_ms <- decode.field(9, decode.int)
     decode.success(LoadCharacterFriendshipsRow(
       friendship_id:,
       other_character_id:,
       friendship_type:,
       note:,
+      name:,
+      faction_id:,
+      class_id:,
+      path:,
+      level:,
+      last_saved_ms:,
     ))
   }
 
-  "-- The ignored and rival entries of one character, in id order, as the load hands them to world entry.
-select friendship_id, other_character_id, friendship_type, note
-from character_friendship
-where character_id = $1
-order by friendship_id;
+  "-- The entries of one character about other characters, in id order, as the load hands them to
+-- world entry, each with the name, faction, class, path, level and last save of the character it
+-- is about.
+select
+  held.friendship_id,
+  held.other_character_id,
+  held.friendship_type,
+  held.note,
+  other.name,
+  other.faction_id,
+  other.class_id::int as class_id,
+  other.path::int as path,
+  other.level,
+  (extract(epoch from other.last_saved_at) * 1000)::bigint as last_saved_ms
+from character_friendship as held
+join character as other on other.character_id = held.other_character_id
+where held.character_id = $1
+order by held.friendship_id;
 "
   |> pog.query
-  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(held_character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -7189,6 +7311,180 @@ order by tradeskill_schematic2_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_home_decor` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_home_decor.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadHomeDecorRow {
+  LoadHomeDecorRow(
+    decor_id: Int,
+    housing_decor_info_id: Int,
+    color_shift_id: Int,
+    decor_type: Int,
+    mannequin_word: Int,
+    plot_index: Int,
+    scale: Float,
+    position_x: Float,
+    position_y: Float,
+    position_z: Float,
+    rotation_x: Float,
+    rotation_y: Float,
+    rotation_z: Float,
+    rotation_w: Float,
+    parent_decor_id: Int,
+  )
+}
+
+/// The placed decor of the residence $1, as a visitor is shown it: the crate (decor_type 0) is the
+/// owner's alone. A decor with no parent gives 0, which is no decor's id.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_home_decor(
+  db: pog.Connection,
+  d_residence_id: Int,
+) -> Result(pog.Returned(LoadHomeDecorRow), pog.QueryError) {
+  let decoder = {
+    use decor_id <- decode.field(0, decode.int)
+    use housing_decor_info_id <- decode.field(1, decode.int)
+    use color_shift_id <- decode.field(2, decode.int)
+    use decor_type <- decode.field(3, decode.int)
+    use mannequin_word <- decode.field(4, decode.int)
+    use plot_index <- decode.field(5, decode.int)
+    use scale <- decode.field(6, decode.float)
+    use position_x <- decode.field(7, decode.float)
+    use position_y <- decode.field(8, decode.float)
+    use position_z <- decode.field(9, decode.float)
+    use rotation_x <- decode.field(10, decode.float)
+    use rotation_y <- decode.field(11, decode.float)
+    use rotation_z <- decode.field(12, decode.float)
+    use rotation_w <- decode.field(13, decode.float)
+    use parent_decor_id <- decode.field(14, decode.int)
+    decode.success(LoadHomeDecorRow(
+      decor_id:,
+      housing_decor_info_id:,
+      color_shift_id:,
+      decor_type:,
+      mannequin_word:,
+      plot_index:,
+      scale:,
+      position_x:,
+      position_y:,
+      position_z:,
+      rotation_x:,
+      rotation_y:,
+      rotation_z:,
+      rotation_w:,
+      parent_decor_id:,
+    ))
+  }
+
+  "-- The placed decor of the residence $1, as a visitor is shown it: the crate (decor_type 0) is the
+-- owner's alone. A decor with no parent gives 0, which is no decor's id.
+select d.decor_id, d.housing_decor_info_id, d.color_shift_id, d.decor_type, d.mannequin_word,
+  d.plot_index, d.scale, d.position_x, d.position_y, d.position_z, d.rotation_x, d.rotation_y,
+  d.rotation_z, d.rotation_w, coalesce(d.parent_decor_id, 0) as parent_decor_id
+from residence_decor d
+where d.residence_id = $1 and d.decor_type <> 0
+order by d.decor_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(d_residence_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_home_decor_rows` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_home_decor_rows.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadHomeDecorRowsRow {
+  LoadHomeDecorRowsRow(
+    decor_id: Int,
+    housing_decor_info_id: Int,
+    color_shift_id: Int,
+    decor_type: Int,
+    mannequin_word: Int,
+    plot_index: Int,
+    scale: Float,
+    position_x: Float,
+    position_y: Float,
+    position_z: Float,
+    rotation_x: Float,
+    rotation_y: Float,
+    rotation_z: Float,
+    rotation_w: Float,
+    parent_decor_id: Int,
+  )
+}
+
+/// The placed ones among the decor ids $2 of the residence $1, as load_home_decor.sql gives them:
+/// an id that is in the crate, destroyed or of another residence gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_home_decor_rows(
+  db: pog.Connection,
+  d_residence_id: Int,
+  arg_2: List(Int),
+) -> Result(pog.Returned(LoadHomeDecorRowsRow), pog.QueryError) {
+  let decoder = {
+    use decor_id <- decode.field(0, decode.int)
+    use housing_decor_info_id <- decode.field(1, decode.int)
+    use color_shift_id <- decode.field(2, decode.int)
+    use decor_type <- decode.field(3, decode.int)
+    use mannequin_word <- decode.field(4, decode.int)
+    use plot_index <- decode.field(5, decode.int)
+    use scale <- decode.field(6, decode.float)
+    use position_x <- decode.field(7, decode.float)
+    use position_y <- decode.field(8, decode.float)
+    use position_z <- decode.field(9, decode.float)
+    use rotation_x <- decode.field(10, decode.float)
+    use rotation_y <- decode.field(11, decode.float)
+    use rotation_z <- decode.field(12, decode.float)
+    use rotation_w <- decode.field(13, decode.float)
+    use parent_decor_id <- decode.field(14, decode.int)
+    decode.success(LoadHomeDecorRowsRow(
+      decor_id:,
+      housing_decor_info_id:,
+      color_shift_id:,
+      decor_type:,
+      mannequin_word:,
+      plot_index:,
+      scale:,
+      position_x:,
+      position_y:,
+      position_z:,
+      rotation_x:,
+      rotation_y:,
+      rotation_z:,
+      rotation_w:,
+      parent_decor_id:,
+    ))
+  }
+
+  "-- The placed ones among the decor ids $2 of the residence $1, as load_home_decor.sql gives them:
+-- an id that is in the crate, destroyed or of another residence gives no row.
+select d.decor_id, d.housing_decor_info_id, d.color_shift_id, d.decor_type, d.mannequin_word,
+  d.plot_index, d.scale, d.position_x, d.position_y, d.position_z, d.rotation_x, d.rotation_y,
+  d.rotation_z, d.rotation_w, coalesce(d.parent_decor_id, 0) as parent_decor_id
+from residence_decor d
+where d.residence_id = $1 and d.decor_id = any($2) and d.decor_type <> 0
+order by d.decor_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(d_residence_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -9568,11 +9864,12 @@ pub type ReadCharacterInfoRow {
     class_id: Int,
     path: Int,
     level: Int,
+    last_saved_ms: Int,
   )
 }
 
-/// The name, faction, class, path and level of the character with this id, for the client's
-/// character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+/// The name, faction, class, path, level and last save of the character with this id, for the
+/// client's character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
 /// by primary key that takes no lock and changes nothing, so the owner's login, its
 /// `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
 /// lookup must not). No row means no character has the id, as after delete_character.sql.
@@ -9591,6 +9888,7 @@ pub fn read_character_info(
     use class_id <- decode.field(3, decode.int)
     use path <- decode.field(4, decode.int)
     use level <- decode.field(5, decode.int)
+    use last_saved_ms <- decode.field(6, decode.int)
     decode.success(ReadCharacterInfoRow(
       character_id:,
       name:,
@@ -9598,11 +9896,12 @@ pub fn read_character_info(
       class_id:,
       path:,
       level:,
+      last_saved_ms:,
     ))
   }
 
-  "-- The name, faction, class, path and level of the character with this id, for the client's
--- character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+  "-- The name, faction, class, path, level and last save of the character with this id, for the
+-- client's character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
 -- by primary key that takes no lock and changes nothing, so the owner's login, its
 -- `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
 -- lookup must not). No row means no character has the id, as after delete_character.sql.
@@ -9612,7 +9911,8 @@ select
   faction_id,
   class_id::int as class_id,
   path::int as path,
-  level
+  level,
+  (extract(epoch from last_saved_at) * 1000)::bigint as last_saved_ms
 from character
 where character_id = $1;
 "

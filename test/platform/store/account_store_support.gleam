@@ -900,6 +900,39 @@ pub fn character_int(
   value
 }
 
+/// The time the character's row holds as its last save, in milliseconds.
+pub fn saved_ms(store store: Store, character_id character_id: Int) -> Int {
+  character_int(
+    store:,
+    column: "(extract(epoch from last_saved_at) * 1000)::bigint",
+    character_id:,
+  )
+}
+
+/// A friendship row planted in the table: the id the database gave it, or the error it gave.
+pub fn plant_friendship(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  other_character_id other_character_id: Int,
+  friendship_type friendship_type: Int,
+  note note: String,
+) -> Result(Int, pog.QueryError) {
+  pog.query(
+    "insert into character_friendship (character_id, other_character_id, friendship_type, note) values ($1, $2, $3, $4) returning friendship_id",
+  )
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(other_character_id))
+  |> pog.parameter(pog.int(friendship_type))
+  |> pog.parameter(pog.text(note))
+  |> pog.returning(decode.at([0], decode.int))
+  |> pog.execute(pool)
+  |> result.map(fn(returned) {
+    let assert [friendship_id] = returned.rows
+      as "an insert returns its row's id"
+    friendship_id
+  })
+}
+
 /// The named column of the character's row set to `value`, as a test seeds a state the
 /// server reaches by a longer way. The table's checks still apply.
 pub fn set_character_int(

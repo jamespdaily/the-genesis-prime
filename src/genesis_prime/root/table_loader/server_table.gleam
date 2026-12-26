@@ -131,6 +131,7 @@ import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
+import genesis_prime/data/table/store_display_info
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/taxi_route
@@ -468,12 +469,16 @@ pub fn entries() -> List(store.Entry) {
 /// - Spline2 and Spline2Node: the splines the route book is built from, read once at the load
 ///   (genesis_prime/shared/creature/creature_route_book); the book is what play reads, so the
 ///   380,576 node rows are not held for the life of the VM.
+/// - StoreDisplayInfo: the display an item store tile names, which the load checks
+///   (genesis_prime/character/item_store/store_catalog). Kept apart so that a recording's
+///   table digest does not change.
 pub fn content_entries() -> List(store.Entry) {
   [
     creature2_outfit_info.entry(),
     spline2.entry(),
     spline2_node.entry(),
     tutorial.entry(),
+    store_display_info.entry(),
   ]
 }
 

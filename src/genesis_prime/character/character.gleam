@@ -25,6 +25,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite.{type Invites}
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
@@ -39,17 +40,20 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/visit
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
-import genesis_prime/data/table/id.{type Item2Id}
-import genesis_prime/data/world/dungeon
+import genesis_prime/data/table/id.{type Item2Id, type PublicEventId}
+import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/store/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
@@ -148,6 +152,10 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
+    /// What is held of the friends and of what the client was told of them; a map change keeps
+    /// it and a camp drops it with the character
+    /// (genesis_prime/character/friendship/friend_status).
+    friends: friend_status.State,
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,
@@ -163,6 +171,9 @@ pub type State {
     /// The trade record the client holds and the watch on the trades service; every end of a
     /// stay resets it (genesis_prime/character/trade/trade).
     trade: trade.State,
+    /// What is left of the item store's catalog requests, none while the stay made none; every
+    /// stay starts full (genesis_prime/character/item_store/item_store).
+    store_requests: Option(Allowance),
     /// The count of /who requests and the row the who index was last told
     /// (genesis_prime/character/who_list).
     who: who_list.State,
@@ -203,6 +214,8 @@ pub type State {
     /// The decor whose props stand in this stay, and the house doors
     /// (genesis_prime/character/residence/decor_prop).
     props: decor_prop.Held,
+    /// The home of another player the player is visiting on the Skyplot, if any.
+    visiting: visit.Visit,
     /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
     /// stay, which a map change keeps: it is asked once, so a refused settle is asked again only
     /// at the next login.
@@ -217,6 +230,10 @@ pub type State {
     market: commodity.State,
     buttons: Set(objective.Button),
     completing: List(Int),
+    /// The public events the player won that it is still owed the pay of, in the order they
+    /// ended. The end of an input starts the first, after the quests, when no ask is out and no
+    /// draw is being answered (`Completing`).
+    events_won: List(Won),
     gear: Gear,
     chat: chat.Chat,
     saves: Saves,
@@ -367,6 +384,18 @@ pub type Retry {
   )
 }
 
+/// Whether a camp's save is held: the player has given up the stay and leaves after it, so no
+/// frame of the client is taken and no periodic save is made meanwhile.
+pub fn camp_held(retry retry: Option(Retry)) -> Bool {
+  case retry {
+    Some(Retry(then: after_save.Camped, ..)) -> True
+    Some(Retry(then: after_save.Playing, ..))
+    | Some(Retry(then: after_save.Leaving(..), ..))
+    | Some(Retry(then: after_save.Rejoining(..), ..))
+    | None -> False
+  }
+}
+
 /// A probe the character sent the unit for `trigger`, numbered `probe`.
 pub type Probing {
   Probing(probe: Int, trigger: character_message.Trigger)
@@ -419,26 +448,32 @@ pub type Stands {
   StandsJudged
 }
 
+/// A public event the player was in when it was won, with what it rewards the player with.
+pub type Won {
+  Won(event_id: PublicEventId, reward: Reward)
+}
+
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, a home a housing quest owes, a title or a reward recipe the character lacks, the
-/// judging of the saved state a play owes, what it owes achievement credit for, the kills and
-/// uses not yet counted for the path missions, or an item a kill owes. The connection fires the
-/// completion only when this holds, so the facts are built only then.
+/// owes, the pay of a won public event, a home a housing quest owes, a title or a reward recipe
+/// the character lacks, the judging of the saved state a play owes, what it owes achievement
+/// credit for, the kills and uses not yet counted for the path missions, or an item a kill owes.
+/// The connection fires the completion only when this holds, so the facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
+    state.events_won,
     state.titles_owed,
     state.recipes_owed,
     state.achievements_owed,
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [], [] ->
+    [], [], [], [], [], [], [] ->
       case state.stands {
         StandsOwed(..) -> True
         StandsAsked(..) | StandsJudged -> owes_home(state:)
       }
-    _, _, _, _, _, _ -> True
+    _, _, _, _, _, _, _ -> True
   }
 }
 
@@ -482,21 +517,23 @@ pub type Saves {
   Saves(
     session_epoch: SessionEpoch,
     return_place: Option(Place),
-    /// The instance of the dungeon copy the stay's map is, `None` for any other map: a place save
-    /// writes it beside the place.
-    copy: Option(Int),
+    /// The stay's map when its instance says where a login goes back to, a dungeon copy or a
+    /// visited home, `None` for any other map: a place save writes the instance beside the
+    /// place.
+    copy: Option(MapId),
     save_sequence: Int,
     asked: Option(MoveRequest),
     acknowledged: Option(MoveRequest),
   )
 }
 
-/// The dungeon copy a save of `place` writes: the stay's, for a place in a dungeon. The
-/// stay's map is named at its join, so the save of a move out of the dungeon writes none.
+/// The instance a save of `place` writes: the stay's, for a place in the world of the stay's
+/// map. The map is named at its join, so the save of a move to another world writes none.
 pub fn copy_beside(saves saves: Saves, place place: Place) -> Option(Int) {
-  case dungeon.by_world(start_place.world_id(place)) {
-    Ok(_) -> saves.copy
-    Error(Nil) -> None
+  let world_id = start_place.world_id(place)
+  case saves.copy {
+    Some(map) if map.world_id == world_id -> Some(map.instance)
+    Some(_) | None -> None
   }
 }
 

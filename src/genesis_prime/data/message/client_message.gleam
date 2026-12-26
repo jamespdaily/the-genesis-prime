@@ -131,6 +131,9 @@ import genesis_prime/data/message/friendship_invite_response.{
 import genesis_prime/data/message/friendship_invites_seen.{
   type FriendshipInvitesSeen,
 }
+import genesis_prime/data/message/friendship_locations_request.{
+  type FriendshipLocationsRequest,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
 }
@@ -138,6 +141,9 @@ import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
+import genesis_prime/data/message/friendship_set_note_by_name.{
+  type FriendshipSetNoteByName,
+}
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
@@ -257,6 +263,13 @@ import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
+import genesis_prime/data/message/store_catalog_request.{
+  type StoreCatalogRequest,
+}
+import genesis_prime/data/message/store_purchase.{type StorePurchase}
+import genesis_prime/data/message/store_purchase_for_character.{
+  type StorePurchaseForCharacter,
+}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{
@@ -296,6 +309,7 @@ import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
+import genesis_prime/data/message/visit_home_request.{type VisitHomeRequest}
 import genesis_prime/data/message/watchdog_report.{type WatchdogReport}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
@@ -428,6 +442,8 @@ pub type ClientMessage {
   FriendshipInvitesSeen(message: FriendshipInvitesSeen)
   FriendshipSetNote(message: FriendshipSetNote)
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
+  FriendshipLocationsRequest(message: FriendshipLocationsRequest)
+  FriendshipSetNoteByName(message: FriendshipSetNoteByName)
   TitleShowRequest(message: TitleShowRequest)
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
@@ -440,6 +456,7 @@ pub type ClientMessage {
   HousingEditMode(message: HousingEditMode)
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
+  VisitHomeRequest(message: VisitHomeRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -487,6 +504,9 @@ pub type ClientMessage {
   FinderReadyAnswer(message: FinderReadyAnswer)
   FinderLeaveMatch(message: FinderLeaveMatch)
   FinderTeleport(message: FinderTeleport)
+  StoreCatalogRequest(message: StoreCatalogRequest)
+  StorePurchase(message: StorePurchase)
+  StorePurchaseForCharacter(message: StorePurchaseForCharacter)
 }
 
 /// Why a body is not a message the client sends.
@@ -857,6 +877,20 @@ pub fn decode(
         friendship_add_by_identity.decode,
         FriendshipAddByIdentity,
       )
+    0x03BF ->
+      decoded(
+        body,
+        message_id,
+        friendship_locations_request.decode,
+        FriendshipLocationsRequest,
+      )
+    0x03C8 ->
+      decoded(
+        body,
+        message_id,
+        friendship_set_note_by_name.decode,
+        FriendshipSetNoteByName,
+      )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
     0x07CE ->
@@ -915,6 +949,8 @@ pub fn decode(
         housing_decor_prop_report.decode,
         HousingDecorPropReport,
       )
+    0x0531 ->
+      decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -1074,6 +1110,21 @@ pub fn decode(
     0x05DA ->
       decoded(body, message_id, finder_leave_match.decode, FinderLeaveMatch)
     0x0606 -> decoded(body, message_id, finder_teleport.decode, FinderTeleport)
+    0x082D ->
+      decoded(
+        body,
+        message_id,
+        store_catalog_request.decode,
+        StoreCatalogRequest,
+      )
+    0x082A -> decoded(body, message_id, store_purchase.decode, StorePurchase)
+    0x0828 ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_for_character.decode,
+        StorePurchaseForCharacter,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1219,6 +1270,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FriendshipSetNote(message:) -> friendship_set_note.encode(message)
     FriendshipAddByIdentity(message:) ->
       friendship_add_by_identity.encode(message)
+    FriendshipLocationsRequest(message:) ->
+      friendship_locations_request.encode(message)
+    FriendshipSetNoteByName(message:) ->
+      friendship_set_note_by_name.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     RewardTrackClaimRequest(message:) ->
       reward_track_claim_request.encode(message)
@@ -1234,6 +1289,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorCrateAll(message:) -> housing_decor_crate_all.encode(message)
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
+    VisitHomeRequest(message:) -> visit_home_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1285,6 +1341,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FinderReadyAnswer(message:) -> finder_ready_answer.encode(message)
     FinderLeaveMatch(message:) -> finder_leave_match.encode(message)
     FinderTeleport(message:) -> finder_teleport.encode(message)
+    StoreCatalogRequest(message:) -> store_catalog_request.encode(message)
+    StorePurchase(message:) -> store_purchase.encode(message)
+    StorePurchaseForCharacter(message:) ->
+      store_purchase_for_character.encode(message)
   }
 }
 
@@ -1414,6 +1474,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipInvitesSeen(..) -> friendship_invites_seen.message_id
     FriendshipSetNote(..) -> friendship_set_note.message_id
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
+    FriendshipLocationsRequest(..) -> friendship_locations_request.message_id
+    FriendshipSetNoteByName(..) -> friendship_set_note_by_name.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
@@ -1426,6 +1488,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingEditMode(..) -> housing_edit_mode.message_id
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
+    VisitHomeRequest(..) -> visit_home_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1473,6 +1536,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     FinderReadyAnswer(..) -> finder_ready_answer.message_id
     FinderLeaveMatch(..) -> finder_leave_match.message_id
     FinderTeleport(..) -> finder_teleport.message_id
+    StoreCatalogRequest(..) -> store_catalog_request.message_id
+    StorePurchase(..) -> store_purchase.message_id
+    StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
   }
 }
 
@@ -1602,6 +1668,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FriendshipInvitesSeen(..)
     | FriendshipSetNote(..)
     | FriendshipAddByIdentity(..)
+    | FriendshipLocationsRequest(..)
+    | FriendshipSetNoteByName(..)
     | TitleShowRequest(..)
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
@@ -1614,6 +1682,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingEditMode(..)
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
+    | VisitHomeRequest(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1660,7 +1729,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FinderLeaveQueue(..)
     | FinderReadyAnswer(..)
     | FinderLeaveMatch(..)
-    | FinderTeleport(..) -> None
+    | FinderTeleport(..)
+    | StoreCatalogRequest(..)
+    | StorePurchase(..)
+    | StorePurchaseForCharacter(..) -> None
   }
 }
 
@@ -1790,6 +1862,8 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipInvitesSeen(..) -> "friendship_invites_seen"
     FriendshipSetNote(..) -> "friendship_set_note"
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
+    FriendshipLocationsRequest(..) -> "friendship_locations_request"
+    FriendshipSetNoteByName(..) -> "friendship_set_note_by_name"
     TitleShowRequest(..) -> "title_show_request"
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
@@ -1802,6 +1876,7 @@ pub fn name(message: ClientMessage) -> String {
     HousingEditMode(..) -> "housing_edit_mode"
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
+    VisitHomeRequest(..) -> "visit_home_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
@@ -1849,6 +1924,9 @@ pub fn name(message: ClientMessage) -> String {
     FinderReadyAnswer(..) -> "finder_ready_answer"
     FinderLeaveMatch(..) -> "finder_leave_match"
     FinderTeleport(..) -> "finder_teleport"
+    StoreCatalogRequest(..) -> "store_catalog_request"
+    StorePurchase(..) -> "store_purchase"
+    StorePurchaseForCharacter(..) -> "store_purchase_for_character"
   }
 }
 

@@ -2428,7 +2428,8 @@ pub fn nullifiers_field_asks_each_second_for_six_ticks_and_each_answer_starts_an
 /// until-removed Fluff on the caster. The committed fixture holds no method-10 spell with a
 /// cast time (120 of the 681 method-10 spells that have an aura and an until-removed row do,
 /// `table_rows -- Spell4`), so the spell is planted; it is pressed as a Normal spell because
-/// the rule builds no ability of method 10, and the rule reads the aura from `aura_ms` alone.
+/// a press starts a method 10 spell only when it is a field, and the rule reads the aura from
+/// `aura_ms` alone.
 fn aura_with_a_cast_time() -> Spell {
   spell_plan.Spell(
     ..buff(spell4_id: 77_117, base: 3, lasting: [

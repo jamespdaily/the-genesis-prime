@@ -6,6 +6,7 @@
 //// without the client's tables.
 
 import character/quest/tutorial_support
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest
 import genesis_prime/data/table/creature2
@@ -33,6 +34,7 @@ import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -1183,6 +1185,7 @@ fn put_worlds(
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
+  content_store_catalog.put(key:, catalog: store_catalog.none())
   content_creature_set.put(key:, sets: creature_set.none())
   content_harvest.put(key:, harvest: harvest_yield.none())
   content_public_event.put(key:, records: events)

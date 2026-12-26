@@ -100,7 +100,7 @@ pub fn achieved_quest_at_its_receiver_is_turned_in_test() -> Nil {
   let scene = support.scene(quest_id: tutorial_quest)
   let #(turn_in, effects) =
     support.asked(scene:, tables: character_tables.shared())
-  assert turn_in.quest_id == 10_520
+  assert turn_in.source == quest_turn_in.OfQuest(10_520)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 10_520, at: 1_700_000_000),
@@ -255,7 +255,7 @@ pub fn a_quest_is_turned_in_to_a_simple_receiver_in_reach_test() -> Nil {
       scene: receiver(8.9, friendly),
       tables: character_tables.shared(),
     )
-  assert turn_in.quest_id == 3689
+  assert turn_in.source == quest_turn_in.OfQuest(3689)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 3689, at: 1_700_000_000),
@@ -416,7 +416,7 @@ pub fn communicator_turn_in_needs_no_creature_near_test() -> Nil {
   let scene = by_communicator(scene: support.scene(quest_id: 10_519))
   assert dict.is_empty(scene.picture) as "no creature is shown"
   let #(turn_in, _) = support.asked(scene:, tables: character_tables.shared())
-  assert turn_in.quest_id == 10_519
+  assert turn_in.source == quest_turn_in.OfQuest(10_519)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 10_519, at: 1_700_000_000),
@@ -608,7 +608,7 @@ pub fn communicator_turn_in_with_a_delivering_row_is_accepted_test() -> Nil {
   // 426, quest00 3673 in state 2, creatureId 11063, which receives 3673) delivers it.
   let scene = choosing_3673()
   let #(turn_in, _) = support.asked(scene:, tables: character_tables.shared())
-  assert turn_in.quest_id == 3673
+  assert turn_in.source == quest_turn_in.OfQuest(3673)
 }
 
 pub fn communicator_turn_in_of_a_0x10000_quest_reads_no_receiver_faction_test() -> Nil {
@@ -1304,7 +1304,7 @@ pub fn a_quest_no_creature_receives_is_completed_by_the_server_test() -> Nil {
   use tables <- support.with_changes(changes: [support.unreceived_5859()])
   let scene = support.scene(quest_id: 5859)
   let #(turn_in, effects) = support.server_asked(scene:, tables:)
-  assert turn_in.quest_id == 5859
+  assert turn_in.source == quest_turn_in.OfQuest(5859)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 5859, at: 1_700_000_000),

@@ -656,7 +656,7 @@ fn map_message_rows() -> List(Row) {
       type_name: "CharacterTold",
       variants: ["StandProp"],
       cover: Order(
-        "map/map_prop_test.an_owner_who_leaves_takes_their_props_and_an_old_logins_leave_keeps_the_new_ones_test",
+        "map/map_prop_test.the_props_of_a_plot_stay_until_its_last_player_leaves_test",
       ),
     ),
     Row(
@@ -673,6 +673,14 @@ fn map_message_rows() -> List(Row) {
       variants: ["StandPlugs"],
       cover: Order(
         "map/map_plug_test.an_objects_removal_reaches_the_player_before_the_unit_that_replaces_it_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
+      variants: ["PlotChanged"],
+      cover: Order(
+        "map/map_prop_test.an_old_view_neither_takes_down_nor_brings_back_a_prop_test",
       ),
     ),
     Row(
@@ -938,6 +946,14 @@ pub fn family_rows() -> List(Row) {
       ),
     ),
     Row(
+      module: connection,
+      type_name: "GameAsk",
+      variants: ["AskFriends"],
+      cover: Independent(
+        "the directory only reads rows of the who table: it changes nothing and sends nothing to a unit, the connection holds every other input while the ask is out, and the answer is the table as it is when the directory reads it",
+      ),
+    ),
+    Row(
       module: fight,
       type_name: "Input",
       variants: [
@@ -1022,6 +1038,7 @@ pub fn family_rows() -> List(Row) {
         "guild_retry_timer",
         "channel_retry_timer",
         "who_resend_timer",
+        "friend_round_timer",
         "connection_world.deadline_due",
       ],
       cover: Independent(not_a_relation_fact),

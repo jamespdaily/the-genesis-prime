@@ -725,8 +725,10 @@ pub fn says(
     Some(id), Up(watch:, me:) -> {
       let throttled = #(group, [refused_line(line:, result: Throttled)])
       case
-        client_connection.spend(
-          allowance: line_allowance(group, now_ms),
+        client_connection.spend_fixed(
+          left: group.allowance,
+          burst: line_burst,
+          per_second: lines_a_second,
           now_ms:,
         )
       {
@@ -791,16 +793,6 @@ fn report_taken(
     }
     Awaiting(..) | Idle -> #(group, [])
   }
-}
-
-fn line_allowance(group: State, now_ms: Int) -> Allowance {
-  option.lazy_unwrap(group.allowance, fn() {
-    client_connection.fixed_allowance(
-      burst: line_burst,
-      per_second: lines_a_second,
-      now_ms:,
-    )
-  })
 }
 
 fn refused_line(

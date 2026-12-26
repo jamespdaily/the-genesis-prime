@@ -17,6 +17,8 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/residence_map
+import genesis_prime/character/residence/skyplot_property
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/pending_removal_cancel
@@ -26,9 +28,10 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{GroupId}
+import genesis_prime/shared/player/after_save
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/dungeon_scene_support.{type Scene, Scene}
 import support/finder_scene_support as scenes
@@ -323,17 +326,32 @@ pub fn a_move_the_unit_is_asked_about_is_kept_until_it_is_made_test() -> Nil {
     // The unit's own map change comes before its answer, which is then the leaving unit's.
     let #(asked, outs) = dungeon_scene_support.steps(scene, [start(scene)])
     assert #(why, list.length(probes(outs))) == #(why, 1)
-    let #(leaving, _) =
-      dungeon_scene_support.steps(asked, [
-        dungeon_scene_support.map_change(
-          asked,
-          dungeon_scene_support.return_place(),
-        ),
-      ])
-    let #(leaving, _) = answered(leaving, outs, dead: False)
-    let #(_, outs) = lands(leaving, open_world)
-    assert #(why, list.length(probes(outs)), resets(outs)) == #(why, 1, [])
-      as "the move is made at the arrival, whose step asks no map"
+    list.each([character_message.Ordered, character_message.ToHome], fn(kind) {
+      let #(place, map) = case kind {
+        character_message.ToHome -> #(
+          skyplot_property.skyplot(tables: scene.rules.tables).entry,
+          MapId(world_id: residence_map.skyplot_world_id, instance: 5),
+        )
+        _ -> #(dungeon_scene_support.return_place(), open_world)
+      }
+      let #(leaving, _) =
+        dungeon_scene_support.steps(asked, [
+          character_message.MapChange(
+            from: asked.state.unit,
+            move: character_message.Move(
+              place:,
+              health: Some(100),
+              told: None,
+              kind:,
+            ),
+          ),
+        ])
+      let #(leaving, _) = answered(leaving, outs, dead: False)
+      let #(_, outs) = lands(leaving, map)
+      assert #(why, kind, list.length(probes(outs)), resets(outs))
+        == #(why, kind, 1, [])
+        as "the move is made at the arrival, whose step asks no map"
+    })
 
     // The link claims the account again while the match starts.
     let #(paused, outs) =
@@ -355,14 +373,28 @@ pub fn a_move_the_unit_is_asked_about_is_kept_until_it_is_made_test() -> Nil {
   })
 
   // Leave Group pressed before the unit answered.
-  let #(asked, outs) = dungeon_scene_support.steps(pair, [start(pair)])
+  let #(asked, probe) = dungeon_scene_support.steps(pair, [start(pair)])
   let #(left, _) =
     dungeon_scene_support.steps(asked, [
       presses(scenes.leave_match(), dead: False),
     ])
-  let #(_, outs) = answered(left, outs, dead: False)
+  let #(_, outs) = answered(left, probe, dead: False)
   assert dungeon_scene_support.leaves(outs) == 0
     as "a player who left the match is not taken into its copy"
+
+  // A camp begun before the unit answered, whose save outlasts a pause.
+  let #(camping, _) =
+    dungeon_scene_support.steps(asked, [
+      character_message.Save(then: after_save.Camped),
+    ])
+  let #(camping, faced) = answered(camping, probe, dead: False)
+  let #(_, resumed) =
+    dungeon_scene_support.steps(camping, [
+      character_message.Pause,
+      character_message.Resume,
+    ])
+  assert dungeon_scene_support.leaves(faced) == 0 && probes(resumed) == []
+    as "a player who camps is not taken into the copy"
 }
 
 pub fn teleport_to_instance_takes_a_living_member_in_test() -> Nil {

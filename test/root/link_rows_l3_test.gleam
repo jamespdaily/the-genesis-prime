@@ -646,6 +646,7 @@ pub fn select_rows_3_test() -> Nil {
         account_items: [],
         account_entitlements: [],
         friendships: [],
+        friend_cards: [],
         residence: None,
         decor: [],
         rest_experience: 0,

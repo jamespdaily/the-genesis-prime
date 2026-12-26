@@ -173,6 +173,7 @@ fn to_character(
     | character_message.HeldChanged(..)
     | character_message.MatchMoved(..)
     | character_message.Expiring(..)
+    | character_message.VisitReading(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
@@ -242,6 +243,8 @@ fn to_character(
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)
+    | character_message.FriendsEntered
+    | character_message.FriendsRead(..)
     | character_message.WhoEntered
     | character_message.WhoAsked(..)
     | character_message.WhoFound(..)
