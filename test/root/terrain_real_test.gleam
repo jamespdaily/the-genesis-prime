@@ -31,8 +31,8 @@ import gleam/result
 import gleam/set
 import gleam/string
 import gleam_community/maths
-import simplifile
 import shared/creature/spawn_support
+import simplifile
 import support/client_tables
 import support/content_support
 import support/database_support
@@ -86,8 +86,7 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
     ground
   }
   landing_area_of_world_426(ground_of(426), creatures)
-  assert no_layer_by_world(ground_of:, creatures:)
-    == [#(382, 31), #(3460, 17)]
+  assert no_layer_by_world(ground_of:, creatures:) == [#(382, 31), #(3460, 17)]
     as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382) and 17 in World 3460 (the worlds with none are left out)"
   list.each([22, 51], fn(world_id) {
     chunk_borders_agree(ground_of(world_id), samples: 100)
@@ -391,11 +390,11 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
   assert list.length(no_file_in_the_index) == 46
     as "the extractor's state.json names 46 circle centre squares the client's index holds no area file for"
   assert list.all(squares_without_file, fn(place) {
-      let #(world_id, square) = place
-      let assert Ok(#(row, column)) = square
-        as "a placed row is in a ground square"
-      list.contains(no_file_in_the_index, #(world_id, row, column))
-    })
+    let #(world_id, square) = place
+    let assert Ok(#(row, column)) = square
+      as "a placed row is in a ground square"
+    list.contains(no_file_in_the_index, #(world_id, row, column))
+  })
     as "each stand with no area file in the folder is in a circle square the client's index holds no area file for, so the folder is not missing a file the index has"
   assert [
       list.length(rows),
@@ -642,10 +641,8 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
 /// height to the ground read at its place, so each stands within 0.001 of the read (the three
 /// decimals it writes, and the float32 column). A row of World 1229, the Skyplot, stands on a
 /// plot's deck, a model the terrain does not hold (the ground there is 7.5 m under the plot), so
-/// its height is held to the plot's own entry. A row of World 1271 is a teleport pad of
-/// 0127_dungeon_doors.sql, which stands on a platform, a structure the terrain does not hold,
-/// so its height is held to the client's floor there (`scripts/data/dungeon_scan.py floors`).
-/// Any other such row stands within the 2 m the client lifts a unit by.
+/// its height is held to the plot's own entry. Any other such row stands within the 2 m the
+/// client lifts a unit by.
 pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -680,13 +677,8 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
     })
   assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27
     as "the 27 Virtual Defense Daguns of World 3460 are server-choice rows"
-  let #(on_plots, elsewhere) =
+  let #(on_plots, on_ground) =
     list.partition(chosen, fn(row) { row.0 == residence_map.skyplot_world_id })
-  let #(on_platforms, on_ground) =
-    list.partition(elsewhere, fn(row) { row.0 == 1271 })
-  assert list.map(on_platforms, fn(row) { #(row.4, row.2) })
-    == [#(42_801, -727.43), #(42_803, -772.87), #(42_804, -757.96)]
-    as "the server-choice rows of the Sanctuary are its three pads, each on its platform's floor"
   assert list.all(on_plots, fn(row) {
     float.absolute_value(row.2 -. game_wire_support.skyplot_entry.1) <=. 2.0
   })

@@ -12,9 +12,10 @@
 -- another server's (bezgelor), for 39935, 36042, 39596, 43316, 63469 and 75935 those it
 -- gives the spell it casts in their place; the rest are this server's.
 --
--- Gap: the kits leave out each spell that needs a child cast or that the load refuses:
--- Stormtalon's Chomp (39580), an auto-attack with a cast time, and Selene's Shadow Whip
--- (42770).
+-- Gap: the kits leave out each spell that needs a child cast, Selene's Shadow Whip (63614,
+-- whose pull is its child cast 63598) among them; its single-target proxy 42770, whose one
+-- row the load refuses as a cast that does nothing; and Stormtalon's second auto-attack
+-- (39580), whose effects are the first's: the load refuses an auto-attack with a cast time.
 insert into content.boss_ability
   (creature_id, spell4_id, slot, order_index, first_ms, every_ms, health_above, health_at_most, source)
 values
