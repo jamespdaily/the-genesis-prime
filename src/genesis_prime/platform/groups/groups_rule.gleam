@@ -1007,8 +1007,9 @@ fn cancel_requests(state: State, which: fn(JoinRequest) -> Bool) -> Done {
   })
 }
 
-/// An invite and a join request are numbered from one counter and their timer has that
-/// number, so a fired timer names at most one of them; an answered one's names none.
+/// The news timer sends what is marked. Any other is an invite's or a join request's: both
+/// are numbered from the counter it shares and their timer has that number, so it names at
+/// most one of them; an answered one's names none.
 fn timer_fired(state state: State, timer timer: TimerId) -> Done {
   let TimerId(number) = timer
   case state.news_timer == Some(number) {
