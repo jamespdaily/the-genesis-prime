@@ -28,8 +28,8 @@ pub const formula = 559
 
 /// The most durability of the Item2 `item2_id`: for armor and weapons its power level plus
 /// GameFormula 559's dataint01, and 0 for any other item and for an id with no row
-/// (`0x1403b5400`). A proxy item's power level is its proxy row's
-/// (`0x1404445d0.proxy`), and a crafted item's its core's (`item_property.level_row`).
+/// (`0x1403b5400`). A proxy item keeps its own power level (`0x1404445d0.proxy`), and a
+/// crafted item's is its core's (`item_property.level_row`).
 pub fn most(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
@@ -42,14 +42,7 @@ pub fn most(
         !item_property.is_armor_or_weapon(family: item.item2_family_id),
         0,
       )
-      // The client builds no proxy item whose source row it cannot read, so such an item
-      // holds none (`0x1404445d0.proxy`).
-      item_property.proxy_source(tables:, item:)
-      |> result.replace_error(Nil)
-      |> result.try(fn(source) {
-        item_property.level_row(tables:, item: source, crafted:)
-        |> result.replace_error(Nil)
-      })
+      item_property.level_row(tables:, item:, crafted:)
       |> result.map(fn(source) {
         source.power_level + required(tables:).dataint01
       })

@@ -14,6 +14,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import support/character_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/owned_test
 
 /// GameFormula 559's dataint01, the points an item holds above its power level.
@@ -55,23 +57,32 @@ pub fn armor_and_weapons_hold_their_power_level_plus_20_and_other_items_hold_no_
     assert durability.most(tables:, item2_id:, crafted: None) == most
       as { "the most durability of Item2 " <> int.to_string(item2_id) }
   })
-  // A proxy item (Item2.flags 0x4000) takes its power level from Item2 74201, the row
-  // GameFormula 1214 names (`0x1404445d0.proxy`).
-  let assert Ok(proxy) = item2.get(tables:, id: Item2Id(74_201))
-    as "Item2 has row 74201"
   list.each(item2.all(tables), fn(row) {
     let Item2Id(item2_id) = item2.id(row)
-    let power_level = case int.bitwise_and(row.flags, 0x4000) {
-      0 -> row.power_level
-      _ -> proxy.power_level
-    }
     let expected = case row.item2_family_id {
-      1 | 2 -> power_level + points_above_the_power_level
+      1 | 2 -> row.power_level + points_above_the_power_level
       _ -> 0
     }
     assert durability.most(tables:, item2_id:, crafted: None) == expected
       as { "the most durability of Item2 " <> int.to_string(item2_id) }
   })
+}
+
+/// The client fills a proxy item's power level from the item's own row and not from Item2 74201
+/// (`0x1404445d0.proxy`, 0x1404447f6), and both its most durability and its price read that
+/// word.
+pub fn a_proxy_weapon_holds_its_own_power_level_plus_20_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let weapon = fixture_tables.root("Item2", 13_176)
+  let proxy = fixture_tables.root("Item2", 74_201)
+  use tables <- fixture_tables.changed(table: "Item2", id: weapon, with: [
+    #("flags", Integer(0x4000)),
+  ])
+  let assert Ok(source) = item2.get(tables:, id: Item2Id(proxy))
+    as "Item2 has row 74201"
+  assert source.power_level == 1
+    as "the row GameFormula 1214 names has another level than the weapon's 5"
+  assert durability.most(tables:, item2_id: weapon, crafted: None) == 25
 }
 
 pub fn the_client_shows_the_points_left_for_every_gear_item_and_every_loss_test() -> Nil {
