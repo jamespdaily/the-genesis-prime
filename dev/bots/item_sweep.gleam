@@ -476,9 +476,9 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item sweep",
-      missing: "an item earlier in the run taught the schematic that "
+      missing: "the character already knows the schematic that "
         <> int.to_string(agree.gap_count(gap: agree.SchematicTaught))
-        <> " item's GiveSchematic effect teaches (item 18701 with Spell4 36943), so the server refuses 180; the answer depends on the order of the run",
+        <> " items' GiveSchematic effects teach, so the server refuses 180: for item 18701 with Spell4 36943 an item earlier in the run taught it, so that answer depends on the order of the run; item 18702 with Spell4 36944 teaches schematic 148, which Cooking teaches by itself and every character holds",
     ),
     gap.Entry(
       area: "Item sweep",

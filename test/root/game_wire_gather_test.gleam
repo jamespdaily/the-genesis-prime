@@ -309,7 +309,10 @@ pub fn a_player_with_a_pickaxe_gathers_an_iron_node_and_it_returns_test() -> Nil
   assert #(progress.quest_id, progress.objective_index, progress.progress)
     == #(9031, 2, iron)
   assert account_store_support.tradeskills_of(pool:, character_id: breaker)
-    == [HeldTradeskill(tradeskill_id: mining, experience: 60, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: mining, experience: 60, active: True),
+    ]
   // The node returns to both.
   let #(back, _, back_watched, _) =
     list.fold(

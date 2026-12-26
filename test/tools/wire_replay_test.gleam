@@ -1441,8 +1441,8 @@ pub fn a_frame_after_the_session_key_read_is_decoded_under_the_session_key_test(
         _ -> True
       }
     })
-  assert list.length(enveloped) == 66
-    as "the game connection wrote 66 enveloped frames"
+  assert list.length(enveloped) == 67
+    as "the game connection wrote 67 enveloped frames"
   assert list.filter(enveloped, fn(frame) {
       case frame.1 {
         Typed(..) -> False
@@ -3077,6 +3077,76 @@ pub fn a_timer_a_shell_starts_fires_at_its_recorded_line_and_is_taken_as_that_ki
   assert open_wait.received(from: fired, what: "the timer's firing")
     == #(step.TimerId(9), support.now_at(4))
     as "the firing reached the stand-in, which took the time of line 4"
+}
+
+/// The replay's scripts, with the link's read of `first` telling a unit of the player something
+/// that writes no line, which the unit settles with a message to the link; the link then takes the
+/// answer to the ask that message let it make. The unit and the link's last two steps run in one
+/// process of their own, by the calls their shells would make.
+fn settling_after(
+  replay replay: wire_replay.Replay,
+  first first: BitArray,
+) -> script.Scripts {
+  fn() {
+    use issued <- result.map(replay.scripts())
+    let link = issued.script
+    let settle = fn(stamp) {
+      let assert Ok(unit) = replay.players(1)
+        as "the connection of ordinal 1 has its script handed out"
+      let _now = unit.caused(stamp)
+      unit.dispatched()
+      let _now = link.caused(stamp)
+      link.finished()
+      let _now = link.clock(answer())
+      link.finished()
+      unit.finished()
+    }
+    script.Issued(
+      ..issued,
+      script: script.Script(..link, clock: fn(input) {
+        let now = link.clock(input)
+        case input == Read(first) {
+          True -> {
+            link.dispatched()
+            let _unit = process.spawn_unlinked(fn() { settle(now) })
+            Nil
+          }
+          False -> Nil
+        }
+        now
+      }),
+    )
+  }
+}
+
+// Whole server: the order of the link's reads and its unit's message is one between real processes
+pub fn a_read_recorded_right_after_a_read_is_taken_before_what_the_first_ones_work_sends_the_link_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // Live, line 3 came while the unit still worked on line 2, so the ask the unit's message let the
+  // link make was answered (line 4) after both reads.
+  let first = command(letter: replay_rule.cancel_command, n: 1, milliseconds: 0)
+  let second =
+    command(letter: replay_rule.cancel_command, n: 2, milliseconds: 0)
+  support.write(folder:, connections: support.one_connection(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Read(first)),
+    support.In(0, support.now_at(3), Read(second)),
+    support.In(0, support.now_at(4), answer()),
+    support.In(0, support.now_at(5), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  assert support.run_scripted(
+      folder:,
+      rule: replay_rule.rule(),
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
+      with: fn(builder) { builder },
+      actions: wire_replay.plan,
+      scripts: settling_after(_, first:),
+      after_start: fn(_server, _replay) { Nil },
+    ).0
+    == Ok(Nil)
+    as "the client sent line 3 without waiting for the unit, and the unit's message came after it"
 }
 
 /// The replay's scripts, with the link's `schedule` also asking the table, once the timer is

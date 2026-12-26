@@ -200,7 +200,10 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
   assert craft_store_support.satchel(pool:, character:) == []
     as "the satchel's 6 metal and 2 cloth were taken first"
   assert account_store_support.tradeskills_of(pool:, character_id: character)
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+    ]
     as "the tradeskill holds the experience of the craft"
   game_client.close(game:)
   login_support.stop(started)

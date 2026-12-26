@@ -2214,7 +2214,8 @@ pub fn standing(
 /// opcode.0x25e.entry_order), the achievements list (0xAE, opcode.0xae: the server's place right
 /// after the character's own state, which seeds the entries it overwrites), the friends list and the
 /// player's own status (0x3BE and 0x3A6,
-/// opcode.0x3be and opcode.0x3a6: the server's place), the quest log (0x35F, opcode.0x35f.entry_order),
+/// opcode.0x3be and opcode.0x3a6: the server's place), the tradeskills (0x856: every character holds
+/// Cooking), the quest log (0x35F, opcode.0x35f.entry_order),
 /// the reward tracks of the Contracts window and the day's Good contract (0x7D3 and 0x252,
 /// opcode.0x7d3.body and opcode.0x252.body: the server's place right after the quest log, whose
 /// contracts they sit beside), the six armor items, the weapon, the three
@@ -2239,6 +2240,7 @@ pub const world_entry_ids = [
   0x00AE,
   0x03BE,
   0x03A6,
+  0x0856,
   0x035F,
   0x07D3,
   0x0252,
@@ -2307,7 +2309,7 @@ fn after_entered(items: List(a), id_of: fn(a) -> Int) -> List(a) {
 /// The ids of the messages of the Holocrypt's join: the entry's, but with no
 /// 0x25E, since the join is a 0xAD in the world on the client's same game object
 /// (0x1403b6de0), where a second copy would add its items and pets again
-/// (opcode.0x25e.entry_order), no 0x188, 0xAE, 0x3BE or 0x3A6, whose lists the object keeps, and no 0x35F, since the client's quest log
+/// (opcode.0x25e.entry_order), no 0x188, 0xAE, 0x3BE, 0x3A6 or 0x856, whose lists the object keeps, and no 0x35F, since the client's quest log
 /// belongs to that same object and the quests are unchanged by the join, and no 0x7D3 or 0x252
 /// either, which the server sends only at a play (the Holocrypt's own 0x252 is a question for a
 /// live sitting).
@@ -2318,6 +2320,7 @@ pub fn holocrypt_entry_ids() -> List(Int) {
     && id != 0x00AE
     && id != 0x03BE
     && id != 0x03A6
+    && id != 0x0856
     && id != 0x035F
     && id != 0x07D3
     && id != 0x0252

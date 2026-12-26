@@ -243,7 +243,10 @@ pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil
       pool:,
       character_id: first.character,
     )
-    == [HeldTradeskill(tradeskill_id: 13, experience: 0, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: 13, experience: 0, active: True),
+    ]
     as "the row is in the database"
   // The client's own close.
   click(visitor: first, unit_id: 0, kind: end_kind)
@@ -259,7 +262,10 @@ pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil
       pool:,
       character_id: first.character,
     )
-    == [HeldTradeskill(tradeskill_id: 13, experience: 0, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: 13, experience: 0, active: True),
+    ]
     as "and stores nothing: 14 is listed, so a server that did not check the window would have learned it"
   // A level 9 character: the client sends no click below level 10, and the server refuses one.
   let young =
@@ -280,7 +286,7 @@ pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil
       pool:,
       character_id: young.character,
     )
-    == []
+    == [account_store_support.cooking]
     as "the refused click opened no window, so the learn stored nothing"
   // A Dominion character: the trainer's faction 171 is Hostile to it.
   let hostile =
@@ -304,7 +310,7 @@ pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil
       pool:,
       character_id: hostile.character,
     )
-    == []
+    == [account_store_support.cooking]
     as "and stores nothing"
   game_client.close(game: first.game)
   game_client.close(game: young.game)
@@ -332,8 +338,8 @@ pub fn two_learns_in_one_buffered_input_are_taken_one_after_the_other_test() -> 
       pool:,
       character_id: first.character,
     )
-    == []
-    as "the book starts empty"
+    == [account_store_support.cooking]
+    as "the book starts with Cooking alone"
   click(visitor: first, unit_id: first.trainer, kind: trainer_kind)
   let #(opened, first) = settled(time:, visitor: first)
   assert opened == [] as "the client opens its own window"
@@ -352,6 +358,7 @@ pub fn two_learns_in_one_buffered_input_are_taken_one_after_the_other_test() -> 
       character_id: first.character,
     )
     == [
+      account_store_support.cooking,
       HeldTradeskill(tradeskill_id: 13, experience: 0, active: True),
       HeldTradeskill(tradeskill_id: 14, experience: 0, active: True),
     ]
@@ -370,7 +377,7 @@ pub fn two_learns_in_one_buffered_input_are_taken_one_after_the_other_test() -> 
       character_id: first.character,
     )
     |> list.map(fn(held) { held.tradeskill_id })
-    == [13, 14]
+    == [2, 13, 14]
     as "and no row for 15"
   game_client.close(game: first.game)
   login_support.stop(started)

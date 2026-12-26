@@ -7,6 +7,7 @@ import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, type Said, type Speaker}
+import genesis_prime/shared/item/reward_property
 import gleam/option.{type Option, None, Some}
 
 /// 0x1c8 for a line of another player, as this player's client shows it: the
@@ -38,7 +39,7 @@ pub fn line_frame(
         },
         field_14: 0,
         unit_id: speaker.unit_id,
-        premium_tier: 0,
+        premium_tier: reward_property.signature_tier,
       ),
       chat_line.encode,
     )

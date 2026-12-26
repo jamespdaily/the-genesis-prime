@@ -544,6 +544,12 @@ pub type CurrentCraft {
   )
 }
 
+/// Where the circle of one hidden variant lies for a character (`character_hidden_centre`):
+/// stored once, and the same ever after.
+pub type HiddenCentre {
+  HiddenCentre(tradeskill_schematic2_id: Int, centre: GridPoint)
+}
+
 /// What an account holds of its daily login (`account_daily_login`): the login days counted
 /// (`login_days`), the days in a row up to the last one counted (`streak`), the UTC day
 /// number of the last day counted (`last_login_day`, days since 1970-01-01; 0 for no day) and
@@ -1409,7 +1415,9 @@ pub type GridCraftRequest {
   /// The craft goes, and `placed`, `satchel_in` and the experience come as `CraftItem` gives
   /// them. The start took the materials, so a finish takes nothing: every change of
   /// `satchel_in` holds more after than before, and one that does not is a bug of the server's
-  /// that crashes the worker before it writes. Answered by `CraftFinished`.
+  /// that crashes the worker before it writes. Each centre of `centres` is stored unless the
+  /// character holds one for its variant already, and the recipe `found`, when there is one, is
+  /// learned. Answered by `CraftFinished`.
   FinishCraft(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1421,6 +1429,8 @@ pub type GridCraftRequest {
     experience_after: Int,
     satchel_in: List(MaterialChange),
     placed: List(Placed),
+    centres: List(HiddenCentre),
+    found: Option(Int),
   )
   /// The craft goes and nothing comes back. Answered by `CraftAbandoned`.
   AbandonCraft(
@@ -2559,6 +2569,7 @@ pub type WorldAnswer {
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
     current_craft: Option(CurrentCraft),
+    hidden_centres: List(HiddenCentre),
     achievements: List(HeldAchievement),
     path_missions: List(HeldPathMission),
     titles: List(HeldTitle),

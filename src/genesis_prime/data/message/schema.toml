@@ -4532,8 +4532,8 @@ summary = "a crafting recipe the character has learned: the client looks the rec
 fields = [
   { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
   { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
-  { name = "field_3", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the two floats of a recipe an item taught for? It stores them beside the recipe in the tradeskill's discovered list (0x1403b6760 at +0x58) and no reader of them was traced. The server writes the TradeskillSchematic2 row's vectorX: the client's Lua documentation of a schematic names vectorX and vectorY the schematic's position on the crafting map, only useful for a variant, and the table holds non-zero values on exactly the 507 rows with tradeskillSchematic2IdParent not 0 and 0.0 on every base row; the use of the value by the client is not read." },
-  { name = "field_4", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the second float of a recipe an item taught for? Stored with the first (see field_3); the server writes the row's vectorY; no reader of it was traced." },
+  { name = "centre_x", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
+  { name = "centre_y", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
 ]
 
 [[message]]
@@ -4562,11 +4562,11 @@ fields = [
 [[record]]
 name = "discovered_schematic"
 evidence = "opcode.0x856"
-summary = "one discovered recipe of the login list 0x0856: a TradeskillSchematic2 id and two floats (read by 0x140081df0); the server sends none"
+summary = "one discovered recipe of the login list 0x0856: a TradeskillSchematic2 id and the centre of its circle (read by 0x140081df0)"
 fields = [
   { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
-  { name = "field_2", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's first float for in the client? The reader 0x140081df0 reads it; 0x085F stores the row's vectorX in the same place and no reader of it was traced. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
-  { name = "field_3", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's second float for in the client? Read and stored with the first (see field_2), no reader traced; 0x085F stores the row's vectorY there. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
+  { name = "centre_x", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
+  { name = "centre_y", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
 ]
 
 [[message]]
@@ -4576,7 +4576,7 @@ direction = "server_to_client"
 evidence = "opcode.0x856"
 summary = "the character's tradeskills at login, replacing the whole list the client held: for each profession record the client makes an entry (id, experience, the active flag, and the tier it measures from the experience, 0x1405e4cd0) and learns for itself every recipe of that tradeskill with flags bit 0 and a tier up to the measured one, active or not; it then appends each listed learned id (an id with no TradeskillSchematic2 row is skipped, and an id it already learned is listed twice), takes the discovered entries and the bit array, and sets its relearn timer to the last value in seconds, or clears it at 0"
 gaps = [
-  { area = "Tradeskill login list", missing = "the discovered entries and the relearn time: the server sends no discovered entry and a time of 0, since the store holds neither" },
+  { area = "Tradeskill login list", missing = "the relearn time: the server sends a time of 0, since the store holds none" },
   { area = "Tradeskill login list", missing = "the bit array: what a set bit marks for the player is not read; the client reads one word of it for each 32 listed learned ids with no check of its length (0x1405e4cd0.flag_words), so the server sends ceil(m / 32) zero words for m listed ids" },
   { area = "Tradeskill login list", missing = "the client's failure on a body shorter than its reader expects: its own run of the reader, which read the 164-byte body back to every value, had 72 zero bytes after the stream and never reached that path" },
 ]
