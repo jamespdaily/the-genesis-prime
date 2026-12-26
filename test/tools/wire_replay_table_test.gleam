@@ -775,8 +775,7 @@ pub fn a_message_to_the_link_waits_while_the_recording_shows_only_what_needs_no_
     waits(sending.shell)
     already_there.nothing(
       on: sending.sent,
-      because: name
-        <> ": the unit waits until the read is taken, as the table has answered this process since it took the unit's call",
+      because: "the unit waits until the read is taken: the table has answered this process since it took the unit's call",
     )
     assert link.clock(Read(<<2>>)) == support.now_at(3) as name
     assert open_wait.received(from: sending.sent, what: name) == Nil as name

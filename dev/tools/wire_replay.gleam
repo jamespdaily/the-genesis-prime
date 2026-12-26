@@ -1063,10 +1063,9 @@ type Early {
 
 /// Whether the bytes are one whole frame of the message id.
 fn is_one(bytes: BitArray, message_id: Int) -> Bool {
-  case frame.parse(whole: bytes) {
-    Ok(parsed) -> parsed.message_id == message_id
-    Error(_) -> False
-  }
+  frame.parse(whole: bytes)
+  |> result.map(fn(parsed) { parsed.message_id == message_id })
+  |> result.unwrap(False)
 }
 
 /// One line of the session as `plan` sorts and acts on it.
