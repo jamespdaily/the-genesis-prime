@@ -32,8 +32,8 @@ fn recorded() -> GameHelloReply {
   let assert [
     Received(message: client_message.GameHelloReply(message:), ..),
     ..
-  ] = messages
-    as "the committed session's game connection starts with the hello reply"
+  ] = support.after_first_pings(messages)
+    as "the committed session's game connection starts with the hello reply, but for pings"
   message
 }
 

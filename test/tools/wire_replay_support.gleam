@@ -8,6 +8,7 @@ import envoy
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/client_message
+import genesis_prime/data/message/ping
 import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/table/loader/store.{type Key} as table_store
 import genesis_prime/platform/client_archive
@@ -46,7 +47,7 @@ import support/driven_time
 import support/login_support
 import support/world_content_support
 import tools/named_fields
-import tools/recorded_message.{type Received, type Unread, FramesRead}
+import tools/recorded_message.{type Received, type Unread, Bare, FramesRead}
 import tools/wire_replay.{type Action, type Failure, type Session}
 
 /// One connection of a session written by hand: the rule it ran, its seed and
@@ -451,6 +452,15 @@ pub fn committed_frames(rule: String) -> #(List(Received), List(Unread)) {
   let assert FramesRead(messages:, without_decoder:) = read_committed(rule)
     as { rule <> " is a connection of frames" }
   #(messages, without_decoder)
+}
+
+/// `messages` from the first that is no bare ping. The client's pings run on a timer of their
+/// own, so one may cross before its first message, as the real client's did in a recorded session.
+pub fn after_first_pings(messages: List(Received)) -> List(Received) {
+  list.drop_while(messages, fn(received) {
+    received.carried == Bare
+    && client_message.message_id(received.message) == ping.message_id
+  })
 }
 
 /// The folder every recorded session is kept in.
