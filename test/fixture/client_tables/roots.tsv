@@ -3578,6 +3578,8 @@ Creature2	28721	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	28727	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	28733	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	28735	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28736	the Veteran of 28735	objective_spawn_test
+WorldLocation2	43969	marker of QuestObjective 18654, 18656, 18830 and 18842	objective_spawn_test
 Creature2	28985	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	28992	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	28995	stands in World 1271	content_load_test, kel_voreth_spawn_test

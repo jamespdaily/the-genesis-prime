@@ -413,7 +413,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3671, 296, 872, 105, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
+    == [3670, 296, 872, 105, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
 }
 

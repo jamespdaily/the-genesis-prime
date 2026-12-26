@@ -43,7 +43,9 @@ import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/world/target_group
 import gleam/int
 import gleam/list
 import gleam/result
@@ -319,6 +321,8 @@ const swordmaiden =
       "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
       "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
       "23 of the 139 places of the Sanctuary where retail players saw creatures are on a hub platform or on no floor that a walk reaches, so no creature stands there",
+      "the quests Dungeon: Prime Sanctuary of the Swordmaiden (Quest2 9849 and 9850) cannot be finished, since they count the level 50 Veteran Selene, and only the Normal one stands",
+      "a player who left its group inside the Sanctuary gets its 30 seconds anew each time a pad or the pit moves it, so it can put off its removal",
       "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
       "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
     ],
@@ -377,6 +381,21 @@ pub fn requirements() -> List(table_store.Requirement) {
 /// The goals of the record's steps, in the steps' order.
 pub fn goals(record: DungeonEvent) -> List(Goal) {
   list.flatten(record.steps)
+}
+
+/// The creatures that count for each goal of the dungeons' steps, with the World of the
+/// goal's event: a named goal's creatures, or those its row's TargetGroup lists.
+pub fn goal_creatures(
+  tables tables: table_store.Tables,
+) -> List(#(Int, List(Int))) {
+  use record <- list.flat_map(all())
+  use goal <- list.filter_map(goals(record))
+  use event <- result.try(public_event.get(tables:, id: record.event_id))
+  use row <- result.map(public_event_objective.get(tables:, id: goal.objective))
+  #(event.world_id, case goal {
+    Named(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
+    Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
+  })
 }
 
 /// The creatures of the record's named goals and doors.

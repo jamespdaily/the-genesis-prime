@@ -27,6 +27,9 @@
 //// - The load refuses a stored row whose id is at or above `spawn_id.first_placed_id` (`refusals`).
 //// - A pair that is not placed is reported once at the start (`Skipped`).
 //// - Kill types 15 and 46 name no creature to place.
+//// - A dungeon's stored creatures decide who counts for its event's goals: a kill objective
+////   stands none that counts for a goal a stored creature counts for (`goal_doubles`). So the
+////   Veteran Selene, level 50, does not stand beside the Normal one.
 //// - Click objectives: QuestObjective types 5 and 32, whose creature `objective_link.links` ties.
 //// - The click table's rows place the pane's clickable creatures (`activate.offers_click`).
 //// - A stored row serves its creature's nearest marker in its world (tie: lower marker id).
@@ -93,6 +96,7 @@ import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/data/world/target_group
@@ -472,6 +476,8 @@ fn step_group_of(why why: Why) -> StepGroup {
     GroupNotCreatureList(..) | TestGroup(..) -> StepGroupNotRead
     TurretHasNoKind(..) ->
       panic as "a talk, use or choice pair is never left out as a turret"
+    GoalCreatureStored(..) ->
+      panic as "a talk, use or choice pair is never left out for a dungeon's goal"
   }
 }
 
@@ -546,6 +552,9 @@ pub type Why {
   /// The unit type the creature's CreationTypeEnum pairs with is one the server does
   /// not start (`spawn.select`).
   NotStarted(creature_id: Int, unit_type: Int)
+  /// The creature counts for a goal of the dungeon's event that a stored creature of its
+  /// world, `stored_id`, counts for already (`goal_doubles`).
+  GoalCreatureStored(creature_id: Int, stored_id: Int, world_id: Int)
   /// A checklist objective counts more units than a mask has bits.
   CountOverIndexes(count: Int)
   /// A checklist objective's TargetGroup is no list of creatures.
@@ -574,7 +583,8 @@ type Job {
 /// The rows to stand for the kill objectives, given the rows the stored spawn
 /// table holds: only a marker in a world one of them is in gets creatures, and a
 /// creature a stored spawn of that world already stands as a creature (`held_by`)
-/// is left to it. A creature stands with its chosen faction when it has one
+/// is left to it, as is one that counts for a dungeon goal a stored creature counts for
+/// (`goal_doubles`). A creature stands with its chosen faction when it has one
 /// (`factions`), and as the unit type its Creature2 row gives it; a turret creature
 /// with no kind of its own is left out (`TurretHasNoKind`), since no server fight
 /// would run it.
@@ -598,16 +608,21 @@ pub fn place(
 ) -> Placed {
   let worlds = served_worlds(stored:)
   let planned = planned_jobs(tables:, kills:, worlds:, kinds: Some(kinds))
-  let skipped =
-    planned
-    |> list.flat_map(fn(pair) { pair.1 })
-    |> list.unique
   let jobs =
     planned
     |> list.filter_map(fn(pair) { option.to_result(pair.0, Nil) })
   let held = held_by(stored:, kinds:)
+  let doubles = goal_doubles(tables:, held:)
+  let skipped =
+    list.flat_map(planned, fn(pair) { pair.1 })
+    |> list.append(
+      list.flat_map(jobs, doubles_left_out(job: _, held:, doubles:)),
+    )
+    |> list.unique
+  let served = set.union(held, set.from_list(dict.keys(doubles)))
   let looks = spawn.looks(tables:)
-  let job_stands = list.map(jobs, fn(job) { #(job, stands_of(job:, held:)) })
+  let job_stands =
+    list.map(jobs, fn(job) { #(job, stands_of(job:, held: served)) })
   let stands =
     job_stands
     |> list.flat_map(fn(pair) { pair.1 })
@@ -2466,6 +2481,45 @@ pub fn held_by(
   |> set.from_list
 }
 
+/// The (world, creature) pairs of no stored spawn that count for a goal a stored creature of
+/// the world counts for (`dungeon_event.goal_creatures`), each with that creature.
+fn goal_doubles(
+  tables tables: table_store.Tables,
+  held held: Set(#(Int, Int)),
+) -> Dict(#(Int, Int), Int) {
+  list.flat_map(dungeon_event.goal_creatures(tables:), fn(goal) {
+    let #(world_id, creatures) = goal
+    let #(stored, others) =
+      list.partition(creatures, fn(id) { set.contains(held, #(world_id, id)) })
+    case stored {
+      [] -> []
+      [first, ..] -> list.map(others, fn(id) { #(#(world_id, id), first) })
+    }
+  })
+  |> dict.from_list
+}
+
+/// The job's creatures that a stored creature of the same goal leaves out, in each world
+/// where no stored creature is the job's own: there nothing stands for its objective.
+fn doubles_left_out(
+  job job: Job,
+  held held: Set(#(Int, Int)),
+  doubles doubles: Dict(#(Int, Int), Int),
+) -> List(Skipped) {
+  use #(world_id, _) <- list.flat_map(markers_by_world(job:))
+  let is_served =
+    list.any(job.creatures, fn(creature) {
+      set.contains(held, #(world_id, creature.id))
+    })
+  use <- bool.guard(when: is_served, return: [])
+  use creature <- list.filter_map(job.creatures)
+  use stored_id <- result.map(dict.get(doubles, #(world_id, creature.id)))
+  Skipped(
+    job.objective_id,
+    GoalCreatureStored(creature_id: creature.id, stored_id:, world_id:),
+  )
+}
+
 /// The (world, creature) pairs a stored spawn has that the selection starts, as a creature or
 /// as a static object (`spawn.starts_entity_type`): a creature the world database stands as a
 /// static object (a departures terminal, unit type 32) is there as the client draws it, so
@@ -2700,6 +2754,15 @@ fn describe(noun noun: String, skipped skipped: Skipped) -> String {
       <> ", which stands as unit type "
       <> int.to_string(unit_type)
       <> ", one the server does not start"
+    GoalCreatureStored(creature_id:, stored_id:, world_id:) ->
+      objective
+      <> " names Creature2 "
+      <> int.to_string(creature_id)
+      <> ", which counts for the dungeon goal that Creature2 "
+      <> int.to_string(stored_id)
+      <> ", stored in World "
+      <> int.to_string(world_id)
+      <> ", counts for"
     CountOverIndexes(count:) ->
       objective
       <> " counts "
