@@ -15,7 +15,6 @@ import genesis_prime/character/residence/decor.{
   type At, type Judged, At, Judged, Refusal,
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport,
@@ -32,11 +31,11 @@ import genesis_prime/platform/store/store.{
   DecorPosition, DecorRotation, HeldAccountCurrency, HeldAchievement,
   HeldCurrency, HeldDecor, HeldResidence, HousedResidence, Placement,
 }
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import shared/spell/ability_book_support
 import support/character_rule_driver_support as driver
 import support/decor_entry_support
@@ -241,11 +240,33 @@ pub fn saved() -> Outcome {
   character_ask.Answered(store.ForDecor(store.DecorSaved(added: [])))
 }
 
-/// The number as a 32-bit float holds it, which is what the client sends.
-pub fn single(value: Float) -> Float {
-  let assert Ok(held) =
-    float32.bits(float32.to_bits(value)) |> result.try(float32.value)
-  held
+/// A removal of the house plot's plug as the client sends it: operation 2, with no plug, facing
+/// or cost (`opcode.0x510`).
+pub fn removal(
+  realm realm: Int,
+  residence_id residence_id: Int,
+) -> HousingPlugUpdate {
+  HousingPlugUpdate(
+    ..plug_placement(realm:, residence_id:, plug: 0, price: 0),
+    plug_facing: 0,
+    operation: 2,
+  )
+}
+
+/// The map's answer that the prop of `decor_id` stands as the unit `unit_id`.
+pub fn prop_stood(
+  state state: State,
+  decor_id decor_id: Int,
+  unit_id unit_id: Int,
+) -> character_message.Message {
+  character_message.Event(
+    from: state.unit,
+    facts: facts_support.none(),
+    event: character_message.MapAnswered(answer: map_answer.PropStood(
+      decor_id:,
+      unit_id:,
+    )),
+  )
 }
 
 /// The store's answer, and the unit's applying of every copy it brings.

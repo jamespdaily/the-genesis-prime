@@ -2391,18 +2391,30 @@ pub fn origin() -> world_entry.Origin {
   )
 }
 
-/// The plugs of the one join the effects ask the map for.
-pub fn joined_plugs(
+/// The place and the plugs of the one join the effects ask the map for.
+fn joined(
   effects: List(world_entry.Effect),
-) -> List(static_object.Plug) {
-  let assert [plugs] =
+) -> #(Place, List(static_object.Plug)) {
+  let assert [join] =
     list.filter_map(effects, fn(effect) {
       case effect {
-        world_entry.AskMap(message: map_message.Join(plugs:, ..), ..) ->
-          Ok(plugs)
+        world_entry.AskMap(message: map_message.Join(place:, plugs:, ..), ..) ->
+          Ok(#(place, plugs))
         _ -> Error(Nil)
       }
     })
     as "one join is asked"
-  plugs
+  join
+}
+
+/// The place of the one join the effects ask the map for.
+pub fn joined_place(effects: List(world_entry.Effect)) -> Place {
+  joined(effects).0
+}
+
+/// The plugs of the one join the effects ask the map for.
+pub fn joined_plugs(
+  effects: List(world_entry.Effect),
+) -> List(static_object.Plug) {
+  joined(effects).1
 }

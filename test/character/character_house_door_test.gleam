@@ -25,14 +25,12 @@ import genesis_prime/data/message/housing_decor_prop_report.{
 }
 import genesis_prime/data/message/housing_door_use.{HousingDoorUse}
 import genesis_prime/data/message/housing_plug_asked
-import genesis_prime/data/message/housing_plug_update.{HousingPlugUpdate}
 import genesis_prime/data/table/id.{Creature2Id, RaceId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{type HeldResidence}
 import genesis_prime/shared/combat/hit_radius
-import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/list
@@ -190,14 +188,7 @@ pub fn each_house_door_report_stands_a_door_linked_to_that_door_test() {
       // The map's answer is told the client by nothing: it needs no 0x053A for a door.
       let #(state, answered) =
         driver.steps(state:, rules:, messages: [
-          character_message.Event(
-            from: state.unit,
-            facts: facts_support.none(),
-            event: character_message.MapAnswered(answer: map_answer.PropStood(
-              decor_id:,
-              unit_id: 40,
-            )),
-          ),
+          decor_rule_support.prop_stood(state:, decor_id:, unit_id: 40),
         ])
       assert driver.all_frames(answered) == [] as reason
       state
@@ -362,17 +353,7 @@ pub fn changing_the_house_takes_both_doors_down_test() {
       plug: 367,
       price: 2500,
     )
-  let remove =
-    HousingPlugUpdate(
-      ..decor_rule_support.plug_placement(
-        realm:,
-        residence_id:,
-        plug: 0,
-        price: 0,
-      ),
-      plug_facing: 0,
-      operation: 2,
-    )
+  let remove = decor_rule_support.removal(realm:, residence_id:)
   [#(place, "replaced"), #(remove, "removed")]
   |> list.each(fn(row) {
     let #(order, reason) = row

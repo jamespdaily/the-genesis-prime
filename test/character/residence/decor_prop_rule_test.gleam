@@ -48,7 +48,6 @@ import genesis_prime/platform/store/store.{
   type HeldDecor, DecorPosition, DecorRotation, FreeDecor, HeldDecor, Placement,
 }
 import genesis_prime/shared/combat/ability_charges
-import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
@@ -59,7 +58,6 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/decor_entry_support
 import support/decor_rule_support
-import support/facts_support
 import tools/owned_test
 
 const residence_id = 9
@@ -208,15 +206,15 @@ fn stored(pair: Pair) -> HeldDecor {
         ..decor_rule_support.placement(placed_type: FreeDecor, x: 0.0, y: 0.0),
         plot_index: pair.plot,
         position: DecorPosition(
-          x: decor_rule_support.single(x),
-          y: decor_rule_support.single(y),
-          z: decor_rule_support.single(z),
+          x: float32.rounded(x),
+          y: float32.rounded(y),
+          z: float32.rounded(z),
         ),
         rotation: DecorRotation(
-          x: decor_rule_support.single(rx),
-          y: decor_rule_support.single(ry),
-          z: decor_rule_support.single(rz),
-          w: decor_rule_support.single(rw),
+          x: float32.rounded(rx),
+          y: float32.rounded(ry),
+          z: float32.rounded(rz),
+          w: float32.rounded(rw),
         ),
       ),
     ),
@@ -290,10 +288,10 @@ fn stand(
   let #(rx, ry, rz, rw) = pair.reported_turn
   let assert Ok(turn) =
     decor.normalised(
-      decor_rule_support.single(rx),
-      decor_rule_support.single(ry),
-      decor_rule_support.single(rz),
-      decor_rule_support.single(rw),
+      float32.rounded(rx),
+      float32.rounded(ry),
+      float32.rounded(rz),
+      float32.rounded(rw),
     )
     as "the reported turn has a length"
   map_message.StandProp(
@@ -303,9 +301,9 @@ fn stand(
       creature_id: Creature2Id(pair.creature),
       place: support.skyplot_place()
         |> start_place.moved(
-          x: decor_rule_support.single(x),
-          y: decor_rule_support.single(y),
-          z: decor_rule_support.single(z),
+          x: float32.rounded(x),
+          y: float32.rounded(y),
+          z: float32.rounded(z),
         )
         |> start_place.turned(start_place.facing_of_quaternion(
           x: turn.x,
@@ -844,18 +842,6 @@ pub fn a_saved_crate_or_destroy_takes_the_prop_down_test() {
   })
 }
 
-/// The map's answer that the prop of the first decor stands as unit 77.
-fn prop_stood(state: State) -> character_message.Message {
-  character_message.Event(
-    from: state.unit,
-    facts: facts_support.none(),
-    event: character_message.MapAnswered(answer: map_answer.PropStood(
-      decor_id: first_id,
-      unit_id: 77,
-    )),
-  )
-}
-
 fn attach_frame() -> Frame {
   Frame(
     message_id: housing_decor_unit.message_id,
@@ -874,7 +860,14 @@ fn attach_frame() -> Frame {
 pub fn the_character_attaches_the_unit_the_map_made_test() {
   use <- owned_test.run(60_000)
   let #(state, rules) = standing_first()
-  let #(_, outs) = driver.steps(state:, rules:, messages: [prop_stood(state)])
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [
+      decor_rule_support.prop_stood(
+        state: state,
+        decor_id: first_id,
+        unit_id: 77,
+      ),
+    ])
   assert driver.all_frames(outs) == [attach_frame()]
     as "the decor and its unit, in the player's residence"
   // The decor was removed before the map answered.
@@ -885,7 +878,13 @@ pub fn the_character_attaches_the_unit_the_map_made_test() {
       report: report_of(pair(0), status: 2),
     )
   let #(_, outs) =
-    driver.steps(state: removed, rules:, messages: [prop_stood(removed)])
+    driver.steps(state: removed, rules:, messages: [
+      decor_rule_support.prop_stood(
+        state: removed,
+        decor_id: first_id,
+        unit_id: 77,
+      ),
+    ])
   assert driver.all_frames(outs) == [] as "a unit of a prop that is gone"
 }
 
@@ -912,7 +911,13 @@ pub fn a_lost_map_clears_the_held_props_and_late_reports_are_quiet_test() {
       ),
     ])
   let #(_, outs) =
-    driver.steps(state: lost, rules:, messages: [prop_stood(lost)])
+    driver.steps(state: lost, rules:, messages: [
+      decor_rule_support.prop_stood(
+        state: lost,
+        decor_id: first_id,
+        unit_id: 77,
+      ),
+    ])
   assert driver.all_frames(outs) == [] as "no unit of the lost map is attached"
   [0, 2]
   |> list.each(fn(status) {

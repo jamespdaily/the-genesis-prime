@@ -10,9 +10,8 @@ import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport, HousingDecorPropReport,
 }
 import genesis_prime/data/world/start_place.{type Place}
-import gleam/float
 import support/decor_entry_support
-import support/decor_rule_support
+import support/game_wire_support
 
 /// A place of a door, and the quaternion its WorldLocation2 row faces.
 pub type Door {
@@ -120,9 +119,9 @@ pub fn removal(
 pub fn unit_place(plot plot: Place, door door: Door) -> Place {
   plot
   |> start_place.moved(
-    x: decor_rule_support.single(door.x),
-    y: decor_rule_support.single(door.y),
-    z: decor_rule_support.single(door.z),
+    x: float32.rounded(door.x),
+    y: float32.rounded(door.y),
+    z: float32.rounded(door.z),
   )
   |> start_place.turned(start_place.facing_of_quaternion(
     x: 0.0,
@@ -135,15 +134,13 @@ pub fn unit_place(plot plot: Place, door door: Door) -> Place {
 /// Whether `place` is where `door` stands, in the plot's world and area, facing as its
 /// WorldLocation2 row does.
 pub fn at_door(place place: Place, plot plot: Place, door door: Door) -> Bool {
-  let near = fn(left: Float, right: Float) {
-    float.absolute_value(left -. right) <. 0.01
-  }
   let #(x, y, z, w) = door.turn
   start_place.world_id(place) == start_place.world_id(plot)
   && start_place.world_zone_id(place) == start_place.world_zone_id(plot)
-  && near(start_place.x(place), door.x)
-  && near(start_place.y(place), door.y)
-  && near(start_place.z(place), door.z)
+  && game_wire_support.is_near(
+    left: #(start_place.x(place), start_place.y(place), start_place.z(place)),
+    right: #(door.x, door.y, door.z),
+  )
   && start_place.facing(place)
   == start_place.facing_of_quaternion(x:, y:, z:, w:)
 }

@@ -14,7 +14,6 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/housing_residence.{type HousingResidence}
 import genesis_prime/data/world/start_place
-import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{type HeldResidence}
@@ -166,16 +165,7 @@ fn entered_at(
       residence: Some(residence),
     )
   let assert world_entry.Join(effects:, ..) = loaded as "the play asks a join"
-  let assert [place] =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        world_entry.AskMap(message: map_message.Join(place:, ..), ..) ->
-          Ok(place)
-        _ -> Error(Nil)
-      }
-    })
-    as "one join is asked"
-  place
+  support.joined_place(effects)
 }
 
 pub fn a_character_saved_inside_enters_inside_the_house_test() {

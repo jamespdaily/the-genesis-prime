@@ -22,6 +22,7 @@ import genesis_prime/unit/state as unit_state
 import gleam/list
 import root/unit_take_support
 import support/game_wire_support
+import support/house_door_support
 import support/place_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -124,12 +125,12 @@ pub fn escape_house_outside_a_plot_or_dead_moves_nobody_test() -> Nil {
 
 /// Inside a house: the Inside place of plug 295's house, far below the plot's ground.
 fn inside_a_house() -> Place {
-  place_support.at(
-    world_id: 1229,
-    world_zone_id: 1136,
-    x: 1472.771484375,
-    y: -814.7530594531249,
-    z: 1444.41015625,
+  let door = house_door_support.house_295().inside
+  start_place.moved(
+    place: world_entry_support.skyplot_place(),
+    x: door.x,
+    y: door.y,
+    z: door.z,
   )
 }
 

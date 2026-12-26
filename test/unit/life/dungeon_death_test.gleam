@@ -33,6 +33,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import root/unit_take_support
+import support/house_door_support
 import support/place_support
 import support/quest_plan_support
 import tools/owned_test
@@ -203,15 +204,8 @@ fn dead_on_a_plot(body body: Place, began began: Place) -> unit_state.State {
 pub fn the_holocrypt_on_a_plot_goes_to_the_arrival_place_test() -> Nil {
   use <- owned_test.run(30_000)
   let arrival = world_entry_support.skyplot_place()
-  let at = fn(y) {
-    place_support.at(
-      world_id: 1229,
-      world_zone_id: 1136,
-      x: 1472.771484375,
-      y:,
-      z: 1444.41015625,
-    )
-  }
+  let door = house_door_support.house_295().inside
+  let at = fn(y) { start_place.moved(place: arrival, x: door.x, y:, z: door.z) }
   [
     #(at(-814.75), at(-814.75), "died inside"),
     #(at(-708.95), at(-867.7), "died after a replace"),
