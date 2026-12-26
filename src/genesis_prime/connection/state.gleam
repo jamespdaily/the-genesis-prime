@@ -8,6 +8,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
 import genesis_prime/character/character_rule
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/tutorial.{type Chain}
@@ -104,6 +105,8 @@ pub type Settings {
     /// (genesis_prime/character/character_rule).
     drops: DropLists,
     bag_contents: BagContents,
+    /// What the item store sells.
+    store_catalog: store_catalog.Catalog,
     /// What the harvest nodes give and the tools the quests hand out, from the content load
     /// (genesis_prime/root/content/harvest).
     harvest: Harvest,
@@ -808,6 +811,7 @@ pub fn character_rules(
     ),
     drops: session.settings.drops,
     bag_contents: session.settings.bag_contents,
+    store_catalog: session.settings.store_catalog,
     harvest: session.settings.harvest,
     bind_places: session.settings.bind_places,
     beaconed_missions: session.settings.loaded_spawns.beaconed,

@@ -51,6 +51,7 @@ import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/store/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
@@ -164,6 +165,9 @@ pub type State {
     /// The trade record the client holds and the watch on the trades service; every end of a
     /// stay resets it (genesis_prime/character/trade/trade).
     trade: trade.State,
+    /// What is left of the item store's catalog requests, none while the stay made none; every
+    /// stay starts full (genesis_prime/character/item_store/item_store).
+    store_requests: Option(Allowance),
     /// The count of /who requests and the row the who index was last told
     /// (genesis_prime/character/who_list).
     who: who_list.State,
