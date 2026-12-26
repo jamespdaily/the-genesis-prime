@@ -1,6 +1,7 @@
-//// A Warrior's Defense Grid, a field that lingers around the Warrior, on the whole server:
-//// the clients of the Warrior, of a Medic of its group and of a third player read what the
-//// field and the Medic's Shield Surge give the other. Every wait is settled on the driven
+//// What an area gives an ally, on the whole server: a Warrior's Defense Grid, a field that
+//// lingers around the Warrior, where the clients of the Warrior, of a Medic of its group and
+//// of a third player read what the field and the Medic's Shield Surge give the other; and an
+//// Esper's dash, Projected Spirit, that heals the Esper and the ally it passes. Every wait is settled on the driven
 //// clock; the tree, the logins and the players come from `game_wire_support`.
 
 import bots/game_client
@@ -216,6 +217,79 @@ fn taken(frames: List(Frame), cast_id: Int, unit: Int) -> Bool {
 fn close(pair: Pair) -> Nil {
   game_client.close(game: pair.medic.game)
   login_support.stop(pair.started)
+}
+
+/// Projected Spirit, Spell4Base 21812: its Proxy child 36696 dashes and starts the heal's
+/// child 37052, whose row 78454 heals, on the caster and on each ally it passes.
+const dash_base = 21_812
+
+const dash_heal = 78_454
+
+/// The level an Esper holds Projected Spirit's first tier at.
+const dash_level = 9
+
+// Whole server: the dash's gos, the heal's children and the ally's own healing, read by both clients
+pub fn a_dash_heals_its_caster_and_the_ally_it_passes_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let time = driven_time.new()
+  let started = started_on(tables: client_tables.shared(), time:)
+  let player = fn(number, name, class_id) {
+    let #(game, character) =
+      new_player_at_level(
+        started:,
+        number:,
+        character_name: name,
+        class_id:,
+        level: dash_level,
+      )
+    entered(time, game, character)
+  }
+  let esper = player(1, "Zed Qu", 3)
+  let ally = player(2, "Ann Qu", 4)
+  let #(_, esper) = read(time, esper)
+  let #(_, ally) = read(time, ally)
+
+  game_client.press_ability(
+    game: esper.game,
+    client_cast_id: 1,
+    bag_index: connection_support.bag_index_of(
+      tables: client_tables.shared(),
+      class_id: 3,
+      level: dash_level,
+      ability: dash_base,
+    ),
+    target: 0,
+  )
+  // The dash's five gos are 200 ms apart (SpellPhase of Spell4 36696): a read after each,
+  // and one more for the last heal to come back.
+  let #(esper_read, ally_read, esper, ally) =
+    list.fold(list.repeat(Nil, 6), #([], [], esper, ally), fn(so_far, _) {
+      let #(esper_read, ally_read, esper, ally) = so_far
+      driven_time.advance(time:, ms: 200)
+      let #(esper_more, esper) = read(time, esper)
+      let #(ally_more, ally) = read(time, ally)
+      #(
+        list.append(esper_read, esper_more),
+        list.append(ally_read, ally_more),
+        esper,
+        ally,
+      )
+    })
+  let heals_of = fn(frames, unit) {
+    list.count(goes_on(frames, unit), fn(go) { list.contains(go.1, dash_heal) })
+  }
+  list.each([#("the Esper", esper_read), #("the ally", ally_read)], fn(reader) {
+    let #(who, frames) = reader
+    assert heals_of(frames, esper.unit) == 1
+      as { "opcode.0x7f4: " <> who <> " reads the dash heal the Esper once" }
+    assert heals_of(frames, ally.unit) == 1
+      as { "opcode.0x7f4: " <> who <> " reads the dash heal the ally once" }
+  })
+
+  game_client.close(game: ally.game)
+  game_client.close(game: esper.game)
+  login_support.stop(started)
 }
 
 type Way {
