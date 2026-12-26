@@ -35,6 +35,8 @@
 ////   touched.
 //// - **It refuses a page file that changed size during the run:** the text it read and the
 ////   file's size when the write starts must have the same number of bytes.
+//// - **It refuses a database whose objective, faction or creature kind rows the load would
+////   refuse,** since what its circles place cannot be known.
 //// - **It refuses a read that is empty or much smaller:** no stored spawn row, or fewer rows to
 ////   write than `read_size.smallest_read_percent` of the active rows. `accept_smaller` lets a
 ////   smaller one through.

@@ -15,7 +15,8 @@
 ////   (`$GENESIS_TERRAIN_DIR`, else `GENESIS_HOME`/terrain, else `~/.genesis-prime/terrain`);
 //// - from the database the server uses (PGHOST, PGPORT, PGUSER, PGPASSWORD and
 ////   PGDATABASE): the spawn rows the import of the world database wrote (run
-////   `tools/import_world_data` first) and the rows it owns.
+////   `tools/import_world_data` first), the rows it owns and the content rows the load's
+////   placement takes (the objective, creature faction and creature kind tables).
 ////
 //// What it writes, retires and refuses is `tools/retail_giver_import`'s header. `--list` prints,
 //// with the namesake counts, a line for each creature written at a place with another creature
