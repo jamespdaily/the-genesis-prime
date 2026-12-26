@@ -10,14 +10,13 @@
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/shared/creature/boss_ability.{type Row, Auto, Row, Special}
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
-import gleam/int
 import gleam/list
-import gleam/option
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
@@ -32,27 +31,8 @@ const grond = 32_534
 
 const gurka = 33_049
 
-/// The default row as migration 0010 leaves it.
-const default_row =
-  creature_kind.Row(
-    creature_id: 0,
-    respawn_ms: 60_000,
-    attack_spell4_id: 5649,
-    attack_interval_ms: 1500,
-    guard: option.None,
-  )
-
 fn auto_row(creature_id: Int, spell4_id: Int, order_index: Int) -> Row {
-  Row(
-    creature_id:,
-    spell4_id:,
-    slot: Auto,
-    order_index:,
-    first_ms: 0,
-    every_ms: 0,
-    health_above: 0,
-    health_at_most: 100,
-  )
+  Row(creature_id:, spell4_id:, slot: Auto, order_index:)
 }
 
 fn special_row(
@@ -62,16 +42,8 @@ fn special_row(
   first_ms: Int,
   every_ms: Int,
 ) -> Row {
-  Row(
-    creature_id:,
-    spell4_id:,
-    slot: Special,
-    order_index:,
-    first_ms:,
-    every_ms:,
-    health_above: 0,
-    health_at_most: 100,
-  )
+  let slot = Special(first_ms:, every_ms:, health_above: 0, health_at_most: 100)
+  Row(creature_id:, spell4_id:, slot:, order_index:)
 }
 
 /// Grond's Buck, which the load takes.
@@ -85,7 +57,7 @@ fn selected(
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
 ) -> Result(creature_kind.Kinds, List(refusal.Refusal)) {
   creature_kind.select(
-    rows: [default_row],
+    rows: [spawn_support.default_kind_row],
     special_rows:,
     auto_attack_rows:,
     boss_rows:,
@@ -111,7 +83,7 @@ pub fn a_boss_ability_row_the_load_cannot_take_refuses_the_start_test() -> Nil {
         "order_index 0 of another special",
       ),
       #(
-        [Row(..buck(), health_above: 80, health_at_most: 80)],
+        [Row(..buck(), slot: Special(9000, 22_000, 80, 80))],
         grond,
         "health window",
       ),
@@ -192,37 +164,13 @@ pub fn a_creature_with_boss_abilities_attacks_with_them_alone_test() -> Nil {
   Nil
 }
 
-/// The rows of the migrated database's boss_ability table.
+/// The rows of the migrated database's boss_ability table, read as the load reads them.
 fn committed_rows() -> List(Row) {
   let database = database_support.new_database(on: database_support.shared())
-  content_support.psql(
-    database:,
-    sql: "select creature_id, spell4_id, slot, order_index, first_ms, every_ms, health_above, health_at_most from boss_ability order by creature_id, slot, order_index",
-  )
-  |> string.trim
-  |> string.split("\n")
-  |> list.map(fn(line) {
-    let assert [creature, spell, slot, order, first, every, above, at_most] =
-      string.split(line, "|")
-      as "a row of eight columns"
-    let number = fn(text) {
-      let assert Ok(value) = int.parse(text) as "a number"
-      value
-    }
-    Row(
-      creature_id: number(creature),
-      spell4_id: number(spell),
-      slot: case slot {
-        "auto" -> Auto
-        _ -> Special
-      },
-      order_index: number(order),
-      first_ms: number(first),
-      every_ms: number(every),
-      health_above: number(above),
-      health_at_most: number(at_most),
-    )
-  })
+  let assert Ok(rows) =
+    content_boss_ability.rows(db: content_support.connect(database:))
+    as "the query ran"
+  rows
 }
 
 pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
@@ -247,7 +195,7 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
   ]
   let assert Ok(kinds) =
     creature_kind.select(
-      rows: [default_row],
+      rows: [spawn_support.default_kind_row],
       special_rows: [],
       auto_attack_rows: [],
       boss_rows: rows,
@@ -287,5 +235,6 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       )
     })
   assert found == kits as "each boss starts with its kit and nothing else"
-  assert list.length(rows) == 11 as "no committed row is left out of the kits"
+  assert boss_ability.creature_ids(rows:) == list.map(kits, fn(kit) { kit.0 })
+    as "no committed row is of a creature left out of the kits"
 }

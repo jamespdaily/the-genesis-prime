@@ -32,14 +32,16 @@ pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
         spell4_id: row.spell4_id,
         slot: case row.slot {
           "auto" -> Auto
-          "special" -> Special
+          "special" ->
+            Special(
+              first_ms: row.first_ms,
+              every_ms: row.every_ms,
+              health_above: row.health_above,
+              health_at_most: row.health_at_most,
+            )
           other -> panic as { "boss_ability_slot_is_known holds, not " <> other }
         },
         order_index: row.order_index,
-        first_ms: row.first_ms,
-        every_ms: row.every_ms,
-        health_above: row.health_above,
-        health_at_most: row.health_at_most,
       )
     })
   })

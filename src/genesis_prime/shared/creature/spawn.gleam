@@ -1648,8 +1648,8 @@ type SpecialPlan {
 }
 
 /// The plan of each spell a kind lists as a special (`creature_attack.creature_spell`), by Spell4
-/// id and reading: the gos and the hold of a special come from it, and the states of each go. The plan's
-/// rows are grouped once, and only when a kind lists a special.
+/// id and reading: the gos and the hold of a special come from it, and the states of each go.
+/// The plan's rows are grouped once, and only when a kind lists a special.
 fn special_plans(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,

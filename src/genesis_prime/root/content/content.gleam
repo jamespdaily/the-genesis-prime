@@ -351,9 +351,6 @@ fn read(
       )
     }),
   )
-  // A boss with a kit holds its own attacks, so the guesses leave it as it is.
-  let armed_rows =
-    list.append(special_rows, boss_ability.armed_rows(rows: boss_rows))
   use auto_attack_rows <- result.try(
     content_creature_auto_attack.rows(db)
     |> result.map_error(fn(error) {
@@ -585,7 +582,7 @@ fn read(
       tables:,
       kills:,
       kind_rows:,
-      special_rows: armed_rows,
+      special_rows: boss_ability.with_armed(special_rows:, boss_rows:),
       auto_attack_rows:,
       retail_rows:,
       spawn_rows: rows,

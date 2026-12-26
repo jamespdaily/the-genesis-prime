@@ -724,10 +724,7 @@ fn kinds_selected(
           tables:,
           kills:,
           kind_rows:,
-          special_rows: list.append(
-            special_rows,
-            boss_ability.armed_rows(rows: boss_rows),
-          ),
+          special_rows: boss_ability.with_armed(special_rows:, boss_rows:),
           auto_attack_rows:,
           rows: spawn_rows,
           factions:,
@@ -762,10 +759,7 @@ pub fn kinds_of_rows(
       tables:,
       kills:,
       kind_rows:,
-      special_rows: list.append(
-        special_rows,
-        boss_ability.armed_rows(rows: boss_rows),
-      ),
+      special_rows: boss_ability.with_armed(special_rows:, boss_rows:),
       auto_attack_rows:,
       retail_rows:,
       spawn_rows:,

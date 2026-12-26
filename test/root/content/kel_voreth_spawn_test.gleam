@@ -66,6 +66,19 @@ pub fn every_kel_voreth_spawn_starts_and_none_is_left_out_test() -> Nil {
     as "each stored row of the world starts, as a creature or as a static object"
 }
 
+fn spawns_of(
+  world world: spawn.WorldSpawns,
+  creature creature: Int,
+) -> List(creature_spawn.Spawn) {
+  dict.values(world.by_id)
+  |> list.filter(fn(one) { one.creature_id == Creature2Id(creature) })
+}
+
+/// Whether two coordinates are within 0.01 of each other.
+fn near(a: Float, b: Float) -> Bool {
+  float.loosely_equals(a, b, tolerating: 0.01)
+}
+
 pub fn each_kel_voreth_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(_, world) = loaded_kel_voreth()
@@ -75,11 +88,8 @@ pub fn each_kel_voreth_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> N
     let assert Ok(anchor) =
       world_location2.get(tables:, id: WorldLocation2Id(location))
       as "the anchor has a WorldLocation2 row"
-    let assert [spawned] =
-      dict.values(world.by_id)
-      |> list.filter(fn(one) { one.creature_id == Creature2Id(creature) })
+    let assert [spawned] = spawns_of(world:, creature:)
       as "the boss has one spawn"
-    let near = fn(a, b) { float.loosely_equals(a, b, tolerating: 0.01) }
     assert near(start_place.x(spawned.place), anchor.position0)
       && near(start_place.y(spawned.place), anchor.position1)
       && near(start_place.z(spawned.place), anchor.position2)
@@ -106,11 +116,8 @@ pub fn darkwitch_gurka_stands_in_kel_voreth_test() -> Nil {
   let assert Ok(anchor) =
     world_location2.get(tables:, id: WorldLocation2Id(25_403))
     as "the anchor has a WorldLocation2 row"
-  let assert [spawned] =
-    dict.values(world.by_id)
-    |> list.filter(fn(one) { one.creature_id == Creature2Id(33_049) })
+  let assert [spawned] = spawns_of(world:, creature: 33_049)
     as "Gurka has one spawn"
-  let near = fn(a, b) { float.loosely_equals(a, b, tolerating: 0.01) }
   assert near(start_place.x(spawned.place), anchor.position0)
     && near(start_place.y(spawned.place), -862.46)
     && near(start_place.z(spawned.place), anchor.position2)

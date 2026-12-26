@@ -1401,3 +1401,13 @@ pub fn left_out_in_all(
   |> list.filter(fn(entry) { entry.0 == reason })
   |> list.fold(0, fn(total, entry) { total + entry.1 })
 }
+
+/// The default creature_kind row as migration 0010 leaves it.
+pub const default_kind_row =
+  creature_kind.Row(
+    creature_id: 0,
+    respawn_ms: 60_000,
+    attack_spell4_id: 5649,
+    attack_interval_ms: 1500,
+    guard: option.None,
+  )

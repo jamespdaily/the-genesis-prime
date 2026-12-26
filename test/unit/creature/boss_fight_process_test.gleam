@@ -15,7 +15,6 @@ import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_news.{CastStarted, PeerNews}
 import genesis_prime/unit/exchange.{SentByPeer}
 import gleam/list
-import gleam/option
 import gleam/set
 import map/map_support
 import shared/creature/spawn_support
@@ -29,35 +28,15 @@ import tools/owned_test
 /// Grond as the load starts him with his kit, standing at the origin of World 3460.
 fn grond() -> creature_spawn.Spawn {
   let tables = character_tables.content_tables()
-  let row = fn(spell4_id, slot, order_index, first_ms, every_ms) {
-    Row(
-      creature_id: 32_534,
-      spell4_id:,
-      slot:,
-      order_index:,
-      first_ms:,
-      every_ms:,
-      health_above: 0,
-      health_at_most: 100,
-    )
-  }
   let assert Ok(kinds) =
     creature_kind.select(
-      rows: [
-        creature_kind.Row(
-          creature_id: 0,
-          respawn_ms: 60_000,
-          attack_spell4_id: 5649,
-          attack_interval_ms: 1500,
-          guard: option.None,
-        ),
-      ],
+      rows: [spawn_support.default_kind_row],
       special_rows: [],
       auto_attack_rows: [],
       boss_rows: [
-        row(37_281, Auto, 0, 0, 0),
-        row(37_282, Auto, 1, 0, 0),
-        row(40_118, Special, 0, 9000, 22_000),
+        Row(32_534, 37_281, Auto, 0),
+        Row(32_534, 37_282, Auto, 1),
+        Row(32_534, 40_118, Special(9000, 22_000, 0, 100), 0),
       ],
       no_strike: set.new(),
       tables:,

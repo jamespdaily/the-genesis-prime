@@ -14289,28 +14289,11 @@ pub fn a_timer_from_before_a_reset_opens_no_cast_and_the_next_pull_waits_again_t
     tick_strikes(state:, at_ms: 1500, tick: timer_for(aggro, 1500))
   let stale = timer_for(first, 1500)
   // The player is gone at 2000 ms: the creature leashes home, and is pulled again at 7000.
-  let #(state, leashed) =
-    tell(
-      state:,
-      at_ms: 2000,
-      message: creature_news_support.unseen(by: ConnectionId(2)),
-    )
-  let #(state, _) = fire(state:, at_ms: 2000, timer: timer_for(leashed, 0))
+  let state = player_lost(state:, at_ms: 2000)
   let #(state, late) = fire(state:, at_ms: 3000, timer: stale)
   assert said(late) == [] && timers(late) == []
     as "the old tick finds no fight and opens nothing"
-  let #(state, _) =
-    tell(
-      state:,
-      at_ms: 6500,
-      message: creature_news_support.seen(by: ConnectionId(2)),
-    )
-  let #(state, again) =
-    tell(
-      state:,
-      at_ms: 7000,
-      message: approached_at(number: 2, x: 0.0, z: -4.0, seq: 5),
-    )
+  let #(state, again) = pulled_again(state:, at_ms: 6500)
   let #(state, punched, one) =
     tick_strikes(state:, at_ms: 8500, tick: timer_for(again, 1500))
   assert one == 5649 as "the new pull waits its 3000 ms again, to 10 000"
@@ -14319,6 +14302,36 @@ pub fn a_timer_from_before_a_reset_opens_no_cast_and_the_next_pull_waits_again_t
   let #(_, _, roar) =
     tick_casts(state:, at_ms: 10_000, tick: timer_for(punched, 1500))
   assert roar == 55_317
+}
+
+/// Player 2 is gone at `at_ms`, so the creature leashes home.
+fn player_lost(state state: State, at_ms at_ms: Int) -> State {
+  let #(state, leashed) =
+    tell(
+      state:,
+      at_ms:,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  fire(state:, at_ms:, timer: timer_for(leashed, 0)).0
+}
+
+/// Player 2 is seen again at `at_ms` and approaches 500 ms later: the state and the step that
+/// opens the new fight.
+fn pulled_again(
+  state state: State,
+  at_ms at_ms: Int,
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms:,
+      message: creature_news_support.seen(by: ConnectionId(2)),
+    )
+  tell(
+    state:,
+    at_ms: at_ms + 500,
+    message: approached_at(number: 2, x: 0.0, z: -4.0, seq: 5),
+  )
 }
 
 /// Player 2 strikes the creature for `damage` at `at_ms`: the state, its health then `left`.
@@ -14381,25 +14394,8 @@ pub fn a_special_follows_the_creatures_health_into_and_out_of_its_window_test() 
   let #(state, _, four) = tick_strikes(state:, at_ms: 11_200, tick:)
   assert four == 5649 as "50 percent is below the window"
   // The reset restores the health, so the next pull starts above the window.
-  let #(state, leashed) =
-    tell(
-      state:,
-      at_ms: 12_000,
-      message: creature_news_support.unseen(by: ConnectionId(2)),
-    )
-  let #(state, _) = fire(state:, at_ms: 12_000, timer: timer_for(leashed, 0))
-  let #(state, _) =
-    tell(
-      state:,
-      at_ms: 12_500,
-      message: creature_news_support.seen(by: ConnectionId(2)),
-    )
-  let #(state, again) =
-    tell(
-      state:,
-      at_ms: 13_000,
-      message: approached_at(number: 2, x: 0.0, z: -4.0, seq: 5),
-    )
+  let state = player_lost(state:, at_ms: 12_000)
+  let #(state, again) = pulled_again(state:, at_ms: 12_500)
   let #(state, punched, five) =
     tick_strikes(state:, at_ms: 14_500, tick: timer_for(again, 1500))
   assert five == 5649 as "full health is above the window"

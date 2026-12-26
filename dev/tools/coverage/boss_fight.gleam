@@ -22,6 +22,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
 import gleam/result
@@ -67,17 +68,21 @@ fn report(
   spawns spawns: List(spawn.Row),
 ) -> String {
   let bosses = boss_ability.creature_ids(rows: kits) |> list.sort(int.compare)
-  let by_dungeon =
-    list.map(dungeon_worlds(tables:), fn(world) {
+  let worlds = dungeon_worlds(tables:)
+  let with_kit =
+    list.filter_map(worlds, fn(world) {
       let stand =
         list.filter(bosses, fn(boss) {
           list.any(spawns, fn(row) {
             row.creature_id == boss && row.world_id == world
           })
         })
-      #(world, stand)
+      case stand {
+        [] -> Error(Nil)
+        _ -> Ok(#(world, stand))
+      }
     })
-  let with_kit = list.filter(by_dungeon, fn(dungeon) { dungeon.1 != [] })
+  let sources = spell_plan.sources_of(tables:)
   let spells =
     list.map(kits, fn(kit) { kit.spell4_id })
     |> list.unique
@@ -86,7 +91,7 @@ fn report(
       #(
         spell4_id,
         creature_attack.left_out(
-          tables:,
+          sources:,
           spell4_id:,
           reading: creature_attack.BossKit,
         ),
@@ -100,7 +105,7 @@ fn report(
         "- dungeons with a boss that has a kit: "
           <> int.to_string(list.length(with_kit))
           <> " of "
-          <> int.to_string(list.length(by_dungeon)),
+          <> int.to_string(list.length(worlds)),
       ],
       list.map(with_kit, fn(dungeon) {
         "- world "
