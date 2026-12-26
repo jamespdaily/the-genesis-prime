@@ -326,11 +326,7 @@ pub fn entered(
   let stands = State(..group, stands: Some(map))
   case group.service {
     Unwatched ->
-      present(
-        group: State(..stands, awaiting_entry: True),
-        connection:,
-        card:,
-      )
+      present(group: State(..stands, awaiting_entry: True), connection:, card:)
     Up(..) | Down(..) -> {
       let #(stands, over) = case stands.removal {
         Some(removal) if removal.copy != map -> countdown_ended(group: stands)
@@ -345,6 +341,13 @@ pub fn entered(
 /// The player leaves the copy it stands in: the countdown, if one runs, is void.
 pub fn departs(group group: State) -> #(State, List(Effect)) {
   countdown_ended(group: State(..group, stands: None))
+}
+
+/// Sync to Group: the player leaves the copy it stands in for the group's copy `copy`, which
+/// the join after the leave takes it into.
+pub fn syncs(group group: State, copy copy: MapId) -> #(State, List(Effect)) {
+  let #(group, effects) = departs(group:)
+  #(State(..group, stands: Some(copy)), effects)
 }
 
 /// The timer of the countdown numbered `number` ran out: the player is moved out, unless that
@@ -370,13 +373,17 @@ pub fn leave_asked(group group: State) -> #(State, List(Effect)) {
   }
 }
 
+/// The character the service was told of, `None` before the character entered the world.
+pub fn me(group group: State) -> Option(Identity) {
+  case group.service {
+    Up(me:, ..) | Down(me:) -> Some(me)
+    Unwatched -> None
+  }
+}
+
 /// Whether the player may reset its owner's copy: alone, or the group's leader.
 pub fn leads(group group: State) -> Bool {
-  case group.group, group.service {
-    None, _ -> True
-    Some(_), Up(me:, ..) | Some(_), Down(me:) -> group.leader == Some(me)
-    Some(_), Unwatched -> False
-  }
+  group.group == None || group.leader == me(group:)
 }
 
 fn countdown_ended(group group: State) -> #(State, List(Effect)) {

@@ -349,16 +349,18 @@ pub fn a_countdown_keeps_its_moment_through_a_new_map_and_ends_with_a_camp_test(
   let #(_, late) = fired(state, timer)
   assert rule_support.asked(late) == None && support.written(taken: late) == []
 
-  // The timer fired while the camp's save was out.
+  // The timer fired while the camp's save was out: the shell holds it until the save and the
+  // leave are answered, so the rule takes it at character select.
   let #(state, timer) = counted_out()
   let #(state, _) =
     support.read(state:, bytes: support.camp_request_message(True))
   let #(state, saving) =
     support.read(state:, bytes: support.camp_finished_message())
-  let #(_, late) = fired(state, timer)
-  assert support.written(taken: late) == [] && !rule_support.stops(late)
-  // The camp goes on as it would have.
-  let #(_, saved) =
+  let leaving =
     support.answer(state:, taken: saving, outcome: support.place_saved())
-  assert leaves(saved)
+  assert leaves(leaving.1)
+  let #(state, _) = answered(leaving, from_map(Left))
+  let #(_, late) = fired(state, timer)
+  assert rule_support.asked(late) == None && support.written(taken: late) == []
+  assert !rule_support.stops(late)
 }

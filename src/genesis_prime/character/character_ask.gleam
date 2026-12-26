@@ -188,6 +188,10 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
 ////                                                connection ends, the place saved
+//// Visiting, Resetting  an answer of a dungeon's copy ─▶ ReadMap   (CopyUse, CopyReset)
+////             not running, ended, no answer in time ─▶ ReadMap of the answer the copy would
+////                                        give: not in use; not reset, save that a copy no map
+////                                        runs is as new
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -901,8 +905,6 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ResettingAmps(..)
     | SavingPlace(..)
     | LeavingMap(..)
-    | Visiting(..)
-    | Resetting(..)
     | Loading
     | Joining -> False
     MovingItem(..)
@@ -953,7 +955,9 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Settling(..)
     | Readying
     | Swapping(..)
-    | Summoning(..) -> True
+    | Summoning(..)
+    | Visiting(..)
+    | Resetting(..) -> True
   }
 }
 
@@ -962,7 +966,21 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case kind {
     Summoning(..) -> next_of_the_map_or_entry(kind:, ask: Summon, outcome:)
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
-    Visiting(..) | Resetting(..) -> not_asked(kind:)
+    Visiting(..) ->
+      next_of_the_copy(
+        kind:,
+        outcome:,
+        unheard: map_message.CopyUse(False),
+        gone: map_message.CopyUse(False),
+      )
+    // A copy no map runs is as new as a reset makes it.
+    Resetting(..) ->
+      next_of_the_copy(
+        kind:,
+        outcome:,
+        unheard: map_message.CopyReset(False),
+        gone: map_message.CopyReset(True),
+      )
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
@@ -1372,6 +1390,26 @@ fn next_of_the_map_or_entry(
         -> ReadMap(answer:)
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
+  }
+}
+
+/// What an ask about a dungeon's copy does at `outcome`: none ends the connection. A copy no
+/// map runs answers `gone`, and one that did not answer `unheard`.
+fn next_of_the_copy(
+  kind kind: Kind,
+  outcome outcome: Outcome,
+  unheard unheard: map_message.Outgoing,
+  gone gone: map_message.Outgoing,
+) -> Next {
+  case kind, outcome {
+    _, StoppedWaiting -> Stopped
+    _, NotRunning -> ReadMap(answer: gone)
+    _, EndedBeforeAnswer | _, NoAnswerInTime -> ReadMap(answer: unheard)
+    Visiting(..), Mapped(answer: map_message.CopyUse(..) as answer)
+    | Resetting(..), Mapped(answer: map_message.CopyReset(..) as answer)
+    -> ReadMap(answer:)
+    _, Mapped(..) | _, Answered(..) | _, Readied(..) | _, Misdirected ->
+      not_asked(kind:)
   }
 }
 

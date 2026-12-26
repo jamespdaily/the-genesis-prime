@@ -59,6 +59,11 @@ pub fn is_dungeon(
 }
 
 /// The built dungeon that is the world, or `Error(Nil)` for any other.
+/// The worlds of the dungeons that are built.
+pub fn worlds() -> List(Int) {
+  list.map(dungeons, fn(dungeon) { dungeon.world_id })
+}
+
 pub fn by_world(world_id world_id: Int) -> Result(Dungeon, Nil) {
   list.find(dungeons, fn(dungeon) { dungeon.world_id == world_id })
 }

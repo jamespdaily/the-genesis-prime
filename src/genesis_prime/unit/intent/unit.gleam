@@ -115,7 +115,7 @@ pub type Intent {
   ToggledWeapons(toggle: ToggleWeapons)
   /// 0x0163, Enter in the dialog a dungeon's entrance showed.
   PortalChosen(choice: InstanceSettingsChosen)
-  /// 0x00D2, that dialog was closed. The server holds no open dialog, so it changes nothing.
+  /// 0x00D2, that dialog was closed: a Reset or a late answer no longer counts for it.
   PortalDialogClosed
   /// The Reset button of the instance dialog (0x0153).
   PortalReset(choice: InstanceResetRequest)

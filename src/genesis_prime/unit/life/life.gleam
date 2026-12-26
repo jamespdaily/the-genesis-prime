@@ -243,6 +243,34 @@ pub fn life_message(
   }
 }
 
+/// The player is moved out of the dungeon copy it stands in: a dead one comes back and goes as
+/// Exit Instance takes it, a living one goes with the health it has.
+pub fn moved_out(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  case player_life.state(life: entered.life) {
+    player_life.Dead -> {
+      let #(life, effects) = player_life.came_back(life: entered.life)
+      life_carried(
+        entered: unit_state.State(..entered, life:),
+        unit_settings:,
+        now:,
+        effects: list.append(effects, [player_life.GoOutside]),
+      )
+    }
+    player_life.Alive ->
+      leaving_for(
+        entered:,
+        unit_settings:,
+        destination: OutsideTheDungeon,
+        health: Some(player_life.saved_health(life: entered.life)),
+        before: [],
+      )
+  }
+}
+
 /// What player_life decided, carried out in order, then what its death, coming
 /// back and combat flag did to the class resource (`resource.life_effects`): the
 /// frames and news as `life_effects` makes them, `BlowTaken` as the cast rule's
@@ -260,7 +288,13 @@ fn life_carried(
     carried(entered:, unit_settings:, now:, effects:)
   case destination {
     Some(destination) ->
-      leaving_for(entered:, unit_settings:, destination:, before: written)
+      leaving_for(
+        entered:,
+        unit_settings:,
+        destination:,
+        health: None,
+        before: written,
+      )
     None -> #(entered, written)
   }
 }
@@ -548,6 +582,7 @@ fn leaving_for(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   destination destination: Destination,
+  health health: Option(Int),
   before before: List(Out),
 ) -> #(unit_state.State, List(Out)) {
   let world_id = start_place.world_id(movement.place(entered.movement))
@@ -578,7 +613,7 @@ fn leaving_for(
         from: entered.address,
         move: character_message.Move(
           place:,
-          health: None,
+          health:,
           told: None,
           kind: character_message.Ordered,
         ),

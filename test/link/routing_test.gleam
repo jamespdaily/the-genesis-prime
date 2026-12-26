@@ -663,6 +663,7 @@ const owners = [
   // The answer to the dialog of a dungeon's entrance, and its close.
   #(InsideWorldMessage, 0x0163, Unit, []),
   #(InsideWorldMessage, 0x00D2, Unit, []),
+  #(InsideWorldMessage, 0x0153, Unit, []),
   // The fanfare of a level reads only the level, the unit's stat 10: the unit's.
   #(InsideWorldMessage, 0x07A5, Unit, []),
   // The character, reading no unit fact: chat and four quest messages.

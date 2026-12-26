@@ -340,10 +340,24 @@ fn from_character(
           ])
         }
       })
-    unit_message.EntranceAnswered(from:, ..)
-    | unit_message.ResetAnswered(from:, ..)
-    | unit_message.MovedOut(from:) ->
-      attached(state:, from:, then: fn() { #(state, []) })
+    unit_message.EntranceAnswered(from:, visit:, in_use:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          portal.entrance_answered(entered: state, number: visit, in_use:)
+        })
+      })
+    unit_message.ResetAnswered(from:, visit:, world_id:, done:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          portal.reset_answered(entered: state, number: visit, world_id:, done:)
+        })
+      })
+    unit_message.MovedOut(from:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          connection_life.moved_out(entered: state, unit_settings:, now:)
+        })
+      })
     unit_message.BindHeld(from:) ->
       attached(state:, from:, then: fn() {
         while_alive(state:, then: fn() {
@@ -601,8 +615,12 @@ fn intended(
     intent_unit.ToggledWeapons(toggle:) -> weapons.took(entered: state, toggle:)
     intent_unit.PortalChosen(choice:) ->
       portal.answered(entered: state, tables: unit_settings.tables, choice:)
-    intent_unit.PortalDialogClosed -> #(state, [])
-    intent_unit.PortalReset(..) -> #(state, [])
+    intent_unit.PortalDialogClosed -> #(
+      portal.dialog_closed(entered: state),
+      [],
+    )
+    intent_unit.PortalReset(choice:) ->
+      portal.reset_chosen(entered: state, choice:)
     intent_unit.GridFinishing(press:) ->
       connection_casting.grid_finish_message(
         entered: state,

@@ -151,6 +151,7 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/info/info
+import genesis_prime/character/instance
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
@@ -230,11 +231,14 @@ import genesis_prime/data/message/friendship_add_by_identity.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_character
+import genesis_prime/data/message/group_operation_result.{GroupOperationResult}
 import genesis_prime/data/message/group_place
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_result.{HousingResult}
+import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
@@ -253,14 +257,15 @@ import genesis_prime/data/table/id.{
   type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/map_id.{type MapId}
-import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -1117,10 +1122,10 @@ fn taken(
           now_ms: now.monotonic_ms,
         ),
       )
-    character_message.EntranceAsked(..) | character_message.ResetAsked(..) -> #(
-      state,
-      [],
-    )
+    character_message.EntranceAsked(from:, visit:, world_id:) ->
+      entrance_asked(state:, from:, visit:, world_id:)
+    character_message.ResetAsked(from:, visit:, world_id:) ->
+      reset_asked(state:, from:, visit:, world_id:)
     character_message.GroupAsked(asked:, own_realm:) ->
       group_decided(
         state:,
@@ -1339,17 +1344,20 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
 }
 
 /// A move the unit asked for: a paused character hands it back whole to the unit, which sends
-/// it again; any other takes the player out of the map to enter at the move's place
-/// (`map_change_taken`).
+/// it again; one of a player already leaving its map is dropped, so the first move wins; any
+/// other takes the player out of the map to enter at the move's place (`map_change_taken`).
 fn move_taken(
   state state: State,
   move move: character_message.Move,
 ) -> #(State, List(Out)) {
-  case state.paused {
-    True -> #(state, [
+  case state.paused, state.leaving {
+    True, _ -> #(state, [
       ToUnit(unit_message.DepartureHeld(from: state.address, move:)),
     ])
-    False ->
+    False, Some(_) -> #(state, [
+      Log(level: LogInfo, text: "a move of a player already leaving its map"),
+    ])
+    False, None ->
       map_change_taken(
         state:,
         place: move.place,
@@ -1535,10 +1543,21 @@ fn map_change_taken(
   health health: Option(Int),
   told told: Option(String),
 ) -> #(State, List(Out)) {
+  // A move to another world leaves the dungeon copy the player stands in, which closes the
+  // countdown's window before the client changes world.
+  let #(state, departed) = case state.group.stands {
+    Some(map) ->
+      case start_place.world_id(place) == map.world_id {
+        True -> #(state, [])
+        False ->
+          group_decided(state:, decided: group.departs(group: state.group))
+      }
+    None -> #(state, [])
+  }
   let #(state, left_behind) = left_behind(state:, unit_told: True)
   let #(state, asked) =
     leave_asked(state:, then: character_ask.JoinAt(place:, health:, told:))
-  #(state, list.append(left_behind, asked))
+  #(state, list.flatten([departed, left_behind, asked]))
 }
 
 /// What the character gives up as the stay ends, in the order main's `world_left` gave it: its
@@ -2937,7 +2956,23 @@ fn read_map(
         | map_message.CopyReset(..) ->
           panic as "the table reads only a summon's own answers for a summon"
       }
-    character_ask.Visiting(..) | character_ask.Resetting(..) -> #(state, [])
+    character_ask.Visiting(unit:, visit:, group_id:) ->
+      visit_answered(
+        state:,
+        unit:,
+        visit:,
+        group_id:,
+        in_use: answer == map_message.CopyUse(in_use: True),
+      )
+    character_ask.Resetting(asker:, world_id:, rest:, kept:) ->
+      reset_answered(
+        state:,
+        asker:,
+        world_id:,
+        rest:,
+        kept:,
+        done: answer == map_message.CopyReset(reset: True),
+      )
     character_ask.Joining ->
       panic as "world entry reads a join's answer, not the character"
     character_ask.TurningIn(..)
@@ -3408,6 +3443,256 @@ fn group_player(
     realm_name: rules.realm_name,
     ignored: ignored_characters(state:),
   )
+}
+
+/// A message of the feature `instance` (`instance.take`), forwarded by the unit: it is settled
+/// first, for a move or an ask ends the step.
+fn instance_taken(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: InstanceAsked,
+) -> #(State, List(Out)) {
+  let settled = fn(frames) { ToLink(link_message.Settled(seq:, frames:)) }
+  let decision =
+    instance.take(
+      asked:,
+      facts:,
+      stands: state.group.stands,
+      group_id: group.held_id(group: state.group),
+      leads: group.leads(group: state.group),
+    )
+  case decision {
+    instance.Answers(frames:) -> #(state, [settled(frames)])
+    instance.Refuses(why:) -> #(state, [
+      Log(level: LogWarning, text: why <> " was refused"),
+      settled([]),
+    ])
+    instance.Tells(group_id:, result:) -> #(state, [
+      settled(operation_result(state:, group_id:, result:)),
+    ])
+    instance.RemovesNow -> {
+      let #(state, outs) =
+        group_decided(state:, decided: group.leave_asked(group: state.group))
+      #(state, [settled([]), ..outs])
+    }
+    instance.SyncsTo(copy:) -> {
+      let #(state, outs) = synced_to(state:, rules:, facts:, copy:)
+      #(state, [settled([]), ..outs])
+    }
+    instance.ResetsAll ->
+      reset_next(
+        state:,
+        asker: character_ask.ByCommand(seq:),
+        worlds: dungeon.worlds(),
+        kept: False,
+      )
+    instance.NotTheLeader -> #(state, [
+      settled([
+        chat.system_line_frame(
+          text: "only the leader of your group can reset its instances",
+        ),
+      ]),
+    ])
+  }
+}
+
+/// 0x443 about the player itself, none before it entered the world.
+fn operation_result(
+  state state: State,
+  group_id group_id: Int,
+  result result: GroupActionResult,
+) -> List(Frame) {
+  case group.me(group: state.group) {
+    None -> []
+    Some(me) -> [
+      Frame(
+        message_id: group_operation_result.message_id,
+        body: bit_stream.must(
+          GroupOperationResult(
+            group_id:,
+            realm_id: me.realm_id,
+            character_id: me.character_id,
+            result:,
+          ),
+          group_operation_result.encode,
+        ),
+      ),
+    ]
+  }
+}
+
+/// Sync to Group: the move to the start of the dungeon in the group's copy, which the join
+/// starts when it is not running.
+fn synced_to(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  copy copy: MapId,
+) -> #(State, List(Out)) {
+  let start = {
+    use built <- result.try(dungeon.by_world(world_id: copy.world_id))
+    dungeon.start(tables: rules.tables, dungeon: built)
+  }
+  case state.paused, state.leaving, start {
+    False, None, Ok(place) -> {
+      let #(state, departed) =
+        group_decided(state:, decided: group.syncs(group: state.group, copy:))
+      let #(state, moved) =
+        map_change_taken(
+          state:,
+          place:,
+          health: Some(facts.life.saved_health),
+          told: None,
+        )
+      #(state, list.append(departed, moved))
+    }
+    _, _, _ -> #(state, [
+      Log(
+        level: LogInfo,
+        text: "a sync to the group of a player that is moving",
+      ),
+    ])
+  }
+}
+
+/// The player walked into the entrance of the dungeon `world_id`: whether its owner's copy is
+/// in use is asked, for the dialog of the visit.
+fn entrance_asked(
+  state state: State,
+  from from: UnitAddress,
+  visit visit: Int,
+  world_id world_id: Int,
+) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(from != state.unit, fn() {
+    dropped(state:, what: "an entrance's question")
+  })
+  use <- bool.guard(state.leaving != None, #(state, []))
+  let group_id = group.held_id(group: state.group)
+  let kind = character_ask.Visiting(unit: from, visit:, group_id:)
+  #(State(..state, asking: Some(kind)), [
+    AskCopy(map: own_copy(state:, world_id:), message: map_message.InUse, kind:),
+  ])
+}
+
+/// The copy of the dungeon `world_id` that the player, or its group, would enter.
+fn own_copy(state state: State, world_id world_id: Int) -> MapId {
+  MapId(
+    world_id:,
+    instance: residence_map.copy_instance(
+      character_id: state.character_id,
+      group_id: group.held_id(group: state.group),
+    ),
+  )
+}
+
+/// The Reset button of the entrance's dialog: only the group's leader, or a player alone,
+/// resets the copy.
+fn reset_asked(
+  state state: State,
+  from from: UnitAddress,
+  visit visit: Int,
+  world_id world_id: Int,
+) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(from != state.unit, fn() {
+    dropped(state:, what: "a reset")
+  })
+  let asker = character_ask.ByDialog(unit: from, visit:)
+  case group.leads(group: state.group) {
+    True -> reset_next(state:, asker:, worlds: [world_id], kept: False)
+    False -> #(state, [
+      ToUnit(unit_message.ResetAnswered(
+        from: state.address,
+        visit:,
+        world_id:,
+        done: False,
+      )),
+    ])
+  }
+}
+
+/// The first of the dungeons `worlds` is asked to reset the player's copy. With none left the
+/// command is answered by one line, which says whether any copy was `kept`.
+fn reset_next(
+  state state: State,
+  asker asker: character_ask.ResetAsker,
+  worlds worlds: List(Int),
+  kept kept: Bool,
+) -> #(State, List(Out)) {
+  case worlds, asker {
+    [world_id, ..rest], _ -> {
+      let kind = character_ask.Resetting(asker:, world_id:, rest:, kept:)
+      #(State(..state, asking: Some(kind)), [
+        AskCopy(
+          map: own_copy(state:, world_id:),
+          message: map_message.ResetCopy,
+          kind:,
+        ),
+      ])
+    }
+    [], character_ask.ByCommand(seq:) -> {
+      let text = case kept {
+        True -> "an instance with players in it was not reset"
+        False -> "your instances were reset"
+      }
+      #(state, [
+        ToLink(
+          link_message.Settled(seq:, frames: [chat.system_line_frame(text:)]),
+        ),
+      ])
+    }
+    [], character_ask.ByDialog(..) -> #(state, [])
+  }
+}
+
+/// The copy's answer to the entrance's question: the unit that asked is told, unless the
+/// player left that unit's map or its group changed meanwhile.
+fn visit_answered(
+  state state: State,
+  unit unit: UnitAddress,
+  visit visit: Int,
+  group_id group_id: Int,
+  in_use in_use: Bool,
+) -> #(State, List(Out)) {
+  case
+    unit == state.unit
+    && group_id == group.held_id(group: state.group)
+    && state.leaving == None
+  {
+    True -> #(state, [
+      ToUnit(unit_message.EntranceAnswered(from: state.address, visit:, in_use:)),
+    ])
+    False -> #(state, [])
+  }
+}
+
+/// The copy's answer to a reset: the dialog that asked is told of it, and the command goes on to
+/// the next dungeon.
+fn reset_answered(
+  state state: State,
+  asker asker: character_ask.ResetAsker,
+  world_id world_id: Int,
+  rest rest: List(Int),
+  kept kept: Bool,
+  done done: Bool,
+) -> #(State, List(Out)) {
+  case asker {
+    character_ask.ByCommand(..) ->
+      reset_next(state:, asker:, worlds: rest, kept: kept || !done)
+    character_ask.ByDialog(unit:, visit:) ->
+      case unit == state.unit {
+        True -> #(state, [
+          ToUnit(unit_message.ResetAnswered(
+            from: state.address,
+            visit:,
+            world_id:,
+            done:,
+          )),
+        ])
+        False -> #(state, [])
+      }
+  }
 }
 
 /// The group feature's new state and what it decided, as outs in the order made.
@@ -4093,9 +4378,8 @@ fn forwarded(
       panic as "the guild request is the character's own and is not forwarded by the unit"
     intent_character.GuildRegister(register:) ->
       guild_registered(state:, rules:, seq:, facts:, register:)
-    intent_character.Instance(..) -> #(state, [
-      ToLink(link_message.Settled(seq:, frames: [])),
-    ])
+    intent_character.Instance(asked:) ->
+      instance_taken(state:, rules:, seq:, facts:, asked:)
     intent_character.GuildInviteResponse(..) ->
       panic as "the guild invite answer is the character's own and is not forwarded by the unit"
     intent_character.Mail(asked:) ->

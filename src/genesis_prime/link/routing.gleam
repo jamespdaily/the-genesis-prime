@@ -104,6 +104,7 @@ import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/input_key_set_select
+import genesis_prime/data/message/instance_reset_request
 import genesis_prime/data/message/instance_settings_chosen
 import genesis_prime/data/message/instance_settings_closed
 import genesis_prime/data/message/interaction_request
@@ -697,6 +698,14 @@ const table = [
   ),
   Row(
     instance_settings_closed.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    instance_reset_request.message_id,
     InsideWorldMessage,
     Portal,
     Unit,
