@@ -50,6 +50,7 @@ import simplifile
 import tools/dev_database
 import tools/import_store_catalog/sql
 import tools/jabbithole_location
+import tools/jabbithole_page
 import tools/table_folder
 
 /// The AccountCurrencyType ids the list prices in (`0x14044e0d0.prices`).
@@ -130,7 +131,9 @@ pub fn run(
 /// The rows of the three tables the file's text gives.
 fn parse(text text: String) -> Result(Rows, Failure) {
   json.parse(text, list_decoder())
-  |> result.map_error(fn(error) { Malformed(reason: string.inspect(error)) })
+  |> result.map_error(fn(error) {
+    Malformed(reason: jabbithole_page.why(error))
+  })
 }
 
 fn list_decoder() -> decode.Decoder(Rows) {

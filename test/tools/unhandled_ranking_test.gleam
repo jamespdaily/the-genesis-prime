@@ -5,8 +5,8 @@
 ////   (0x0244) are taken by every connection, and 0x038C is taken by the game
 ////   rule (`coverage/engine.handled_client_message_ids`); no rule names 0x0FFD,
 ////   0x0FFE or 0x0FFF (ids no rule takes).
-//// - 0x0825 is sent by the store's code (0x140450970), which no roadmap
-////   system holds.
+//// - No rule takes 0x0825, and it has no row in the tool's list of groups. Every
+////   id of that list is taken by a rule, so no line here shows a group.
 //// - The folder is a planted session of two game connections and one cut
 ////   connection, written into a folder of its own and read back, as
 ////   `wire_client_message_test`'s recordings are.
@@ -113,7 +113,7 @@ pub fn the_ranking_counts_each_unhandled_message_across_the_connections_most_fre
       ["3", "0x0FFF", "no group", "no decoder"],
       ["2", "0x0FFD", "no group", "no decoder"],
       ["2", "0x0FFE", "no group", "no decoder"],
-      ["1", "0x0825", "the store: no roadmap system", "no decoder"],
+      ["1", "0x0825", "no group", "no decoder"],
     ]
     as "0x0FFF 3 times, 0x0FFD twice (once inside the carrier 0x038C), and 0x0FFE twice, listed by opcode among equals; the ping, the wrapper and the carrier are handled, and the server's write is no message of the client"
 }
@@ -130,7 +130,7 @@ pub fn the_counts_of_two_folders_are_added_test() -> Nil {
       ["6", "0x0FFF", "no group", "no decoder"],
       ["4", "0x0FFD", "no group", "no decoder"],
       ["4", "0x0FFE", "no group", "no decoder"],
-      ["2", "0x0825", "the store: no roadmap system", "no decoder"],
+      ["2", "0x0825", "no group", "no decoder"],
     ]
     as "each folder's counts are added to the other's"
   assert list.length(ranking.problems) == 2

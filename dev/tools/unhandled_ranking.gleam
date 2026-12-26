@@ -185,6 +185,6 @@ const groups = [
   #(0x0635, "1 log in, enter world, move"),
   // Sent by the cast of a creature's activate spell (0x14039c430).
   #(0x0097, "7 quests, zones, prerequisites"),
-  // Sent by the store's code with the computer's time zone (0x140450970).
-  #(0x0825, "the store: no roadmap system"),
+  // The store-catalog request (opcode.0x82d).
+  #(0x082D, "the store: no roadmap system"),
 ]

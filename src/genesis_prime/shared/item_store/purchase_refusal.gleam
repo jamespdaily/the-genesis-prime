@@ -9,7 +9,7 @@ import genesis_prime/data/message/store_purchase_result.{StorePurchaseResult}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 
 /// The log line of a refused purchase.
-pub const text = "store purchase refused: the server takes no purchase yet"
+pub const text = "store purchase refused: the server takes no purchase"
 
 /// The refusal of a purchase.
 pub fn frame() -> Frame {

@@ -134,7 +134,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Item store",
-      missing: "no purchase is taken yet, in the world or at character select: each is refused",
+      missing: "no purchase is taken: each is refused, in the world and at character select",
     ),
     gap.Entry(
       area: "Item store",
