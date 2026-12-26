@@ -308,6 +308,13 @@ import genesis_prime/data/message/spell_threshold_opened.{
   type SpellThresholdOpened,
 }
 import genesis_prime/data/message/spell_update.{type SpellUpdate}
+import genesis_prime/data/message/store_catalog_begin.{type StoreCatalogBegin}
+import genesis_prime/data/message/store_catalog_end.{type StoreCatalogEnd}
+import genesis_prime/data/message/store_catalog_offers.{type StoreCatalogOffers}
+import genesis_prime/data/message/store_error.{type StoreError}
+import genesis_prime/data/message/store_purchase_result.{
+  type StorePurchaseResult,
+}
 import genesis_prime/data/message/supply_satchel_update.{
   type SupplySatchelUpdate,
 }
@@ -625,6 +632,11 @@ pub type ServerMessage {
   PublicEventObjective(message: PublicEventObjective)
   PublicEventEnd(message: PublicEventEnd)
   UnitPublicEvents(message: UnitPublicEvents)
+  StoreCatalogBegin(message: StoreCatalogBegin)
+  StoreCatalogOffers(message: StoreCatalogOffers)
+  StoreCatalogEnd(message: StoreCatalogEnd)
+  StoreError(message: StoreError)
+  StorePurchaseResult(message: StorePurchaseResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -1362,6 +1374,20 @@ pub fn decode(
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     0x08BB ->
       decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
+    0x0988 ->
+      decoded(body, message_id, store_catalog_begin.decode, StoreCatalogBegin)
+    0x098B ->
+      decoded(body, message_id, store_catalog_offers.decode, StoreCatalogOffers)
+    0x0987 ->
+      decoded(body, message_id, store_catalog_end.decode, StoreCatalogEnd)
+    0x098A -> decoded(body, message_id, store_error.decode, StoreError)
+    0x098C ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_result.decode,
+        StorePurchaseResult,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1616,6 +1642,11 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventObjective(..) -> "public_event_objective"
     PublicEventEnd(..) -> "public_event_end"
     UnitPublicEvents(..) -> "unit_public_events"
+    StoreCatalogBegin(..) -> "store_catalog_begin"
+    StoreCatalogOffers(..) -> "store_catalog_offers"
+    StoreCatalogEnd(..) -> "store_catalog_end"
+    StoreError(..) -> "store_error"
+    StorePurchaseResult(..) -> "store_purchase_result"
   }
 }
 

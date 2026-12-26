@@ -6,6 +6,7 @@
 //// without the client's tables.
 
 import character/quest/tutorial_support
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest
 import genesis_prime/data/table/creature2
@@ -19,6 +20,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain
 import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -27,12 +29,12 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
-import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -1183,6 +1185,7 @@ fn put_worlds(
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
+  content_store_catalog.put(key:, catalog: store_catalog.none())
   content_creature_set.put(key:, sets: creature_set.none())
   content_harvest.put(key:, harvest: harvest_yield.none())
   content_public_event.put(key:, records: events)
@@ -1476,3 +1479,11 @@ pub const default_kind_row =
     attack_interval_ms: 1500,
     guard: option.None,
   )
+
+/// The worlds these rows stand creatures in. A pad of a hidden cave is a way between two places,
+/// so it makes no world served (`objective_spawn.place`).
+pub fn creature_worlds(rows rows: List(Row)) -> set.Set(Int) {
+  list.filter(rows, fn(row) { row.creature_id != spawn.cave_pad_creature })
+  |> list.map(fn(row) { row.world_id })
+  |> set.from_list
+}

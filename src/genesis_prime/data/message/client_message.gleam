@@ -254,6 +254,13 @@ import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
+import genesis_prime/data/message/store_catalog_request.{
+  type StoreCatalogRequest,
+}
+import genesis_prime/data/message/store_purchase.{type StorePurchase}
+import genesis_prime/data/message/store_purchase_for_character.{
+  type StorePurchaseForCharacter,
+}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{
@@ -479,6 +486,9 @@ pub type ClientMessage {
   PendingRemovalLeave(message: PendingRemovalLeave)
   SavedInstancesRequest(message: SavedInstancesRequest)
   SavedInstancesResetRequest(message: SavedInstancesResetRequest)
+  StoreCatalogRequest(message: StoreCatalogRequest)
+  StorePurchase(message: StorePurchase)
+  StorePurchaseForCharacter(message: StorePurchaseForCharacter)
 }
 
 /// Why a body is not a message the client sends.
@@ -1058,6 +1068,21 @@ pub fn decode(
         saved_instances_reset_request.decode,
         SavedInstancesResetRequest,
       )
+    0x082D ->
+      decoded(
+        body,
+        message_id,
+        store_catalog_request.decode,
+        StoreCatalogRequest,
+      )
+    0x082A -> decoded(body, message_id, store_purchase.decode, StorePurchase)
+    0x0828 ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_for_character.decode,
+        StorePurchaseForCharacter,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1266,6 +1291,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SavedInstancesRequest(message:) -> saved_instances_request.encode(message)
     SavedInstancesResetRequest(message:) ->
       saved_instances_reset_request.encode(message)
+    StoreCatalogRequest(message:) -> store_catalog_request.encode(message)
+    StorePurchase(message:) -> store_purchase.encode(message)
+    StorePurchaseForCharacter(message:) ->
+      store_purchase_for_character.encode(message)
   }
 }
 
@@ -1449,6 +1478,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     PendingRemovalLeave(..) -> pending_removal_leave.message_id
     SavedInstancesRequest(..) -> saved_instances_request.message_id
     SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
+    StoreCatalogRequest(..) -> store_catalog_request.message_id
+    StorePurchase(..) -> store_purchase.message_id
+    StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
   }
 }
 
@@ -1631,7 +1663,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GroupInstanceGoto(..)
     | PendingRemovalLeave(..)
     | SavedInstancesRequest(..)
-    | SavedInstancesResetRequest(..) -> None
+    | SavedInstancesResetRequest(..)
+    | StoreCatalogRequest(..)
+    | StorePurchase(..)
+    | StorePurchaseForCharacter(..) -> None
   }
 }
 
@@ -1815,6 +1850,9 @@ pub fn name(message: ClientMessage) -> String {
     PendingRemovalLeave(..) -> "pending_removal_leave"
     SavedInstancesRequest(..) -> "saved_instances_request"
     SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
+    StoreCatalogRequest(..) -> "store_catalog_request"
+    StorePurchase(..) -> "store_purchase"
+    StorePurchaseForCharacter(..) -> "store_purchase_for_character"
   }
 }
 

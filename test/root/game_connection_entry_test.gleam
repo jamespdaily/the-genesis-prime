@@ -641,9 +641,9 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
   let #(state, taken) =
     game_connection_support.read(
       state,
-      game_connection_support.move_message(0x082D),
+      game_connection_support.move_message(0x0825),
     )
-  assert support.unhandled_ids(taken) == [Some(#("unhandled", 0x082D))]
+  assert support.unhandled_ids(taken) == [Some(#("unhandled", 0x0825))]
     as "the claim kept where the client is, the player in the world"
   let #(state, taken) =
     game_connection_support.feed(state, WatchEnded(WatchId(2), step.Crashed))

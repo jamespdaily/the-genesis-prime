@@ -53,7 +53,8 @@ import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/who_request.{type WhoRequest}
-import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/table/id.{type Item2Id, type PublicEventId}
+import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -443,8 +444,8 @@ pub type Message {
 
 /// What the unit tells the character happened, in the order the unit made it.
 pub type Event {
-  /// A creature the player's blow killed gave `credit` (a kill's experience, and the
-  /// objectives that count it).
+  /// The player is owed a kill, by `credit` (its experience, and the objectives that count
+  /// it): its own, its party's, or one it only shares the quests of.
   Killed(credit: Credit)
   /// The player's blow broke a harvest node: the node's items and experience are owed
   /// (genesis_prime/character/tradeskill/gather).
@@ -472,6 +473,9 @@ pub type Event {
   MapAnswered(answer: Answer)
   /// The connection of another player told this one about a trade.
   TradeTold(tell: trade_tell.Tell)
+  /// An open-world public event the player was in ended, won or not, with what its end
+  /// rewards the player with.
+  EventEnded(event_id: PublicEventId, won: Bool, reward: Reward)
 }
 
 /// The timers the character owns.

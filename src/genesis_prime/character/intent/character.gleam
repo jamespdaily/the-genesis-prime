@@ -49,6 +49,7 @@ import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
@@ -123,6 +124,8 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
+  /// The item store's catalog request and purchases.
+  ItemStore(asked: ItemStoreAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
   Decor(asked: HousingDecorAsked)
   /// 0x0510, the change of a plot's plug, or 0x0525, the ask for its list.

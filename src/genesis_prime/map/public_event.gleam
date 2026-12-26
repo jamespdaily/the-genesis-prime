@@ -16,8 +16,13 @@
 //// counts the units of the record that are slain, or, where the record holds none, the
 //// creatures of its group a participant kills (event 401). A unit the event **brought** counts
 //// once whoever struck it, since it does not come back; a **stored** unit counts only when a
-//// participant struck, and stays in the world after the run. A unit is named by its `Key`, so
-//// word of a creature of an earlier run changes nothing.
+//// participant shares in its kill, and stays in the world after the run. A unit is named by
+//// its `Key`, so word of a creature of an earlier run changes nothing.
+////
+//// An open-world run's end also says how each participant **stands**: the points the kills
+//// owed to it made, which leave with it, and the medal they earn by the event's reward type
+//// (genesis_prime/data/world/event_medal). A dungeon's end holds none. Whoever takes part as
+//// an event is won is paid for it, however little it did (a guess).
 ////
 //// When an event starts, how it is joined and left, when it fails and when it ends are the
 //// server's choices, marked as guesses where each is fixed: the client's rows give an event's
@@ -25,9 +30,11 @@
 ////
 //// A **dungeon's run** is one that genesis_prime/data/world/dungeon_event has a record of.
 //// Everyone in the map takes part, wherever they stand, and the run goes on with nobody
-//// inside (guesses). Its progress is not counted kill by kill: it is worked out from the
-//// units the copy holds as dead (`Dead`), so a kill told twice adds nothing and a kill
-//// made before its step opens counts when the step opens (this project's own guess).
+//// inside (guesses). The goals of one step are all open at once, finish in any order, and
+//// the next step opens when all are done. A door stands open once every goal of the step
+//// that opens it has succeeded. Its progress is not counted kill by kill: it is worked out
+//// from the units the copy holds as dead (`Dead`), so a kill told twice adds nothing and a
+//// kill made before its step opens counts when the step opens (this project's own guess).
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
@@ -38,7 +45,8 @@ import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/dungeon_event.{type DungeonEvent, type Step}
+import genesis_prime/data/world/dungeon_event.{type DungeonEvent}
+import genesis_prime/data/world/event_medal.{NoMedal, Reward, Showing}
 import genesis_prime/data/world/public_event.{
   type Event, type Objective, type Record, type Start, type UnitRecord, Area,
   Brought, Clock, Exterminate, KillOwnUnits, KillTargetGroup, Objective,
@@ -51,8 +59,9 @@ import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
 import genesis_prime/shared/public_event/news.{
-  type News, type ObjectiveNews, End, Ended as EventEnded, Joined, Left,
-  ObjectiveChanged, ObjectiveNews, Snapshot,
+  type News, type ObjectiveNews, type Standing, type Who, End,
+  Ended as EventEnded, Joined, Left, ObjectiveChanged, ObjectiveNews,
+  Participant, Snapshot, Standing,
 }
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/bool
@@ -98,14 +107,21 @@ pub type Input {
   /// The map started: the clocks are set.
   Began
   /// A player's client is ready in the map: once for each stay.
-  Loaded(player: UnitAddress, place: Place, faction: PlayerFaction)
+  Loaded(player: UnitAddress, place: Place, faction: PlayerFaction, who: Who)
   /// A `Loaded` player moved.
   Moved(player: UnitAddress, place: Place)
   /// A player left the map.
   Removed(player: UnitAddress, why: Removal)
-  /// A player struck the killing blow on `unit`; `key` names it when it is an event's unit.
-  Killed(by: UnitAddress, unit: target_group.Unit, key: Option(Key))
-  /// An event's unit was killed, by whomever.
+  /// The kill of `unit`, a creature a player hit; `key` names it when it is an event's unit.
+  /// The players `by` share in it, having hit it or being owed it in full, and `owed` are
+  /// those owed it in full (genesis_prime/shared/combat/kill_share).
+  Killed(
+    by: List(UnitAddress),
+    owed: List(UnitAddress),
+    unit: target_group.Unit,
+    key: Option(Key),
+  )
+  /// An event's unit was killed and no player had a part in it.
   UnitSlain(key: Key)
   /// An event's creature ended without being killed.
   UnitLost(key: Key)
@@ -138,14 +154,19 @@ pub type Stored {
   Stored(unit: target_group.Unit, spawns: Int)
 }
 
-/// The events of one map that can run, the team of each player, and the stored units that
-/// are killed.
+/// The events of one map that can run, each loaded player, and the stored units that are
+/// killed.
 pub opaque type State {
   State(
     events: List(Tracked),
-    teams: Dict(UnitAddress, Int),
+    players: Dict(UnitAddress, Stay),
     down: Set(#(PublicEventId, Int)),
   )
+}
+
+/// A loaded player: the team its faction takes part for, and who it is.
+type Stay {
+  Stay(team: Int, who: Who)
 }
 
 type Tracked {
@@ -165,9 +186,9 @@ type Tracked {
 /// How an event runs.
 type Rules {
   OpenWorld(record: Record, plans: List(Plan), found: Set(Int))
-  /// Its steps in order, its timer bonus and the time the bonus allows.
+  /// Its steps in order, each with its goals, its timer bonus and the time the bonus allows.
   DungeonRun(
-    goals: List(Goal),
+    steps: List(List(Goal)),
     timer: Objective,
     within_ms: Int,
     doors: List(dungeon_event.Door),
@@ -230,6 +251,8 @@ type Live {
     objectives: List(Progress),
     /// The units asked for, by their number.
     units: Dict(Int, UnitState),
+    /// The points of each participant that a kill has been owed to.
+    points: Dict(UnitAddress, Int),
     /// Since when nobody has taken part.
     empty_since: Option(Int),
   )
@@ -288,7 +311,7 @@ pub fn new(
         runs: 0,
       )
     }),
-    teams: dict.new(),
+    players: dict.new(),
     down: set.new(),
   )
 }
@@ -397,17 +420,20 @@ fn dungeon_rules(
       Error(Nil) -> panic as "the row a dungeon's event names is one of its rows"
     }
   }
-  let goals =
-    list.map(record.steps, fn(step) { goal(row(step.objective), step) })
+  let steps =
+    list.map(
+      record.steps,
+      list.map(_, fn(named) { goal(row(named.objective), named) }),
+    )
   let enough = fn(goal: Goal) {
     let counting = list.filter(stored, fn(kind) { goal.counts(kind.unit) })
     int.sum(list.map(counting, fn(kind) { kind.spawns }))
     >= goal.objective.needed
   }
-  case list.all(goals, enough) {
+  case list.all(list.flatten(steps), enough) {
     True ->
       Ok(DungeonRun(
-        goals:,
+        steps:,
         timer: Objective(..row(record.timer.objective), needed: 1),
         within_ms: record.timer.within_ms,
         doors: record.doors,
@@ -418,8 +444,8 @@ fn dungeon_rules(
 
 /// A step that names its creatures counts their deaths up to its row's count, and needs one
 /// where the row has none.
-fn goal(objective: Objective, step: Step) -> Goal {
-  case step {
+fn goal(objective: Objective, named: dungeon_event.Goal) -> Goal {
+  case named {
     dungeon_event.Named(creatures:, ..) ->
       Goal(
         objective: Objective(..objective, needed: int.max(objective.needed, 1)),
@@ -455,17 +481,18 @@ pub fn doors(state state: State) -> Dict(Creature2Id, DoorStand) {
   |> dict.from_list
 }
 
-/// How a door stands that the step `opened_by` opens, in a dungeon's run: open once the
-/// step has succeeded, which in a run that is done every step has.
-fn stand(run: Run, opened_by: Option(PublicEventObjectiveId)) -> DoorStand {
+/// How a door stands that the step of the goals `opened_by` opens, in a dungeon's run: open
+/// once each of them has succeeded, which in a run that is done every goal has, and from the
+/// start for a door with none.
+fn stand(run: Run, opened_by: List(PublicEventObjectiveId)) -> DoorStand {
   case opened_by, run {
-    None, _ | Some(_), Done -> DoorOpen
-    Some(id), Running(live) ->
-      case is_at(live, id, Succeeded) {
+    [], _ | _, Done -> DoorOpen
+    _, Running(live) ->
+      case list.all(opened_by, is_at(live, _, Succeeded)) {
         True -> DoorOpen
         False -> DoorClosed
       }
-    Some(_), Idle | Some(_), Resting(_) -> DoorClosed
+    _, Idle | _, Resting(_) -> DoorClosed
   }
 }
 
@@ -484,8 +511,8 @@ pub fn step(
       #(tracked, list.append(due, done))
     })
   // A player that left is loaded again before it takes part again.
-  let teams = case input {
-    Removed(player:, ..) -> dict.delete(state.teams, player)
+  let players = case input {
+    Removed(player:, ..) -> dict.delete(state.players, player)
     Began
     | Loaded(..)
     | Moved(..)
@@ -495,10 +522,10 @@ pub fn step(
     | UnitNotStarted(..)
     | Dead(..)
     | Reset
-    | Due(..) -> state.teams
+    | Due(..) -> state.players
   }
   #(
-    State(..state, teams:, events: list.map(stepped, pair.first)),
+    State(..state, players:, events: list.map(stepped, pair.first)),
     list.flat_map(stepped, pair.second),
   )
 }
@@ -518,17 +545,19 @@ pub fn stored(
   State(..state, down: held)
 }
 
-/// The team of the player the input loads, held for every event.
+/// The player the input loads, held for every event.
 fn noted(state: State, input: Input) -> State {
   case input {
-    Loaded(player:, faction:, ..) ->
+    Loaded(player:, faction:, who:, ..) -> {
+      let team = case faction {
+        player_faction.Exile -> public_event.exile_team
+        player_faction.Dominion -> public_event.dominion_team
+      }
       State(
         ..state,
-        teams: dict.insert(state.teams, player, case faction {
-          player_faction.Exile -> public_event.exile_team
-          player_faction.Dominion -> public_event.dominion_team
-        }),
+        players: dict.insert(state.players, player, Stay(team:, who:)),
       )
+    }
     Began
     | Moved(..)
     | Removed(..)
@@ -751,8 +780,8 @@ fn apply(
     }
     Moved(player:, place:), OpenWorld(record:, ..) ->
       move(state, tracked, record, player, place, now_ms)
-    Killed(by:, unit:, key:), OpenWorld(plans:, ..) ->
-      kill(state, tracked, plans, by, unit, key, now_ms)
+    Killed(by:, owed:, unit:, key:), OpenWorld(plans:, ..) ->
+      kill(state, tracked, plans, by, owed, unit, key, now_ms)
     UnitSlain(key:), OpenWorld(..) -> slain(state, tracked, key, now_ms)
     UnitLost(key:), OpenWorld(record:, ..) -> lost(tracked, record, key, now_ms)
     UnitNotStarted(key:), OpenWorld(..) ->
@@ -760,7 +789,7 @@ fn apply(
         Ok(live) -> drop(tracked, live, "a creature did not start", now_ms)
         Error(Nil) -> #(tracked, [])
       }
-    Dead(units:), DungeonRun(goals:, timer:, ..) ->
+    Dead(units:), DungeonRun(steps:, timer:, ..) ->
       case tracked.run {
         Running(live) ->
           advance(
@@ -768,7 +797,7 @@ fn apply(
             tracked,
             live,
             now_ms,
-            of_the_dead(goals:, timer:, dead: units, at_ms: now_ms),
+            of_the_dead(steps:, timer:, dead: units, at_ms: now_ms),
           )
         Idle | Resting(..) | Done -> #(tracked, [])
       }
@@ -785,21 +814,24 @@ fn apply(
   }
 }
 
-/// A dungeon's objective as the dead make it: a step opens when every step before it has
-/// its count, and counts the dead it takes; the timer bonus, still open, succeeds with the
-/// last step.
+/// A dungeon's objective as the dead make it: a step opens when every goal of every step
+/// before it has its count, and each of its goals counts the dead it takes; the timer bonus,
+/// still open, succeeds with the last step.
 fn of_the_dead(
-  goals goals: List(Goal),
+  steps steps: List(List(Goal)),
   timer timer: Objective,
   dead dead: List(target_group.Unit),
   at_ms at_ms: Int,
 ) -> fn(Progress) -> Progress {
   let #(met, unmet) =
-    list.split_while(goals, fn(goal) {
-      list.count(dead, goal.counts) >= goal.objective.needed
-    })
-  // The steps reached: each met one and the one after them.
-  let reached = list.append(met, list.take(unmet, 1))
+    list.split_while(
+      steps,
+      list.all(_, fn(goal) {
+        list.count(dead, goal.counts) >= goal.objective.needed
+      }),
+    )
+  // The goals reached: those of each met step and of the one after them.
+  let reached = list.flatten(list.append(met, list.take(unmet, 1)))
   fn(progress: Progress) {
     case progress.objective.id == timer.id {
       True ->
@@ -941,45 +973,87 @@ fn move_all(
   })
 }
 
-/// A participant's kill counts for each goal that counts the world's creatures of its group,
-/// and, for a stored unit of the run, for the goals that count the unit.
+/// A kill in an open-world run, taken in one step, so the kill that ends a run is in the end
+/// it makes. It scores on a unit the run holds, or on a creature an open goal counts in the
+/// world, and then each participant in `owed` earns a kill's points (that everyone the kill
+/// is owed to earns them is a guess). The run's unit is slain: a brought one whoever struck
+/// it, since it does not come back, a stored one only when a participant is in `by`. A goal
+/// of the world's creatures counts it when a participant is in `by`. A kill that scores on
+/// neither, and one of a unit the run already holds as slain, changes nothing.
 fn kill(
   state: State,
   tracked: Tracked,
   plans: List(Plan),
-  by: UnitAddress,
+  by: List(UnitAddress),
+  owed: List(UnitAddress),
   unit: target_group.Unit,
   key: Option(Key),
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  case run_with(tracked, by) {
-    Ok(live) -> {
-      let live = case key {
-        Some(key) ->
-          case held_unit(tracked, key) {
-            Ok(#(_, held)) if held.borrowed -> mark_slain(live, key.unit, held)
-            Ok(_) | Error(Nil) -> live
-          }
-        None -> live
+  let held = case key {
+    Some(key) ->
+      held_unit(tracked, key)
+      |> result.map(fn(found) { #(key.unit, found.1) })
+    None -> Error(Nil)
+  }
+  case tracked.run, held {
+    Idle, _ | Resting(..), _ | Done, _ -> #(tracked, [])
+    Running(..), Ok(#(_, UnitState(slain: True, ..))) -> #(tracked, [])
+    Running(live), _ -> {
+      let taken = list.any(by, list.contains(live.participants, _))
+      let scores =
+        result.is_ok(held)
+        || list.any(live.objectives, counts_in_the_world(plans, _, unit))
+      use <- bool.guard(when: !scores, return: #(tracked, []))
+      let live = scored(live, owed)
+      let live = case held {
+        Ok(#(number, held)) if !held.borrowed || taken ->
+          mark_slain(live, number, held)
+        Ok(_) | Error(Nil) -> live
       }
       advance(state, tracked, live, now_ms, fn(progress) {
-        case plan_of(plans, progress) {
-          Ok(Plan(counts: WorldCreatures(targets:), ..)) ->
-            case
-              progress.status == Active && target_group.holds(targets, unit)
-            {
-              True -> at_count(progress, progress.count + 1)
-              False -> progress
-            }
-          Ok(Plan(counts: RecordUnits(..), ..)) | Error(Nil) -> progress
+        case taken && counts_in_the_world(plans, progress, unit) {
+          True -> at_count(progress, progress.count + 1)
+          False -> progress
         }
       })
     }
-    Error(Nil) -> #(tracked, [])
   }
 }
 
-/// A brought unit counts once, whoever struck: it does not come back.
+/// Whether the goal is open, counts the world's creatures, and this is one of them.
+fn counts_in_the_world(
+  plans: List(Plan),
+  progress: Progress,
+  unit: target_group.Unit,
+) -> Bool {
+  case plan_of(plans, progress) {
+    Ok(Plan(counts: WorldCreatures(targets:), ..)) ->
+      progress.status == Active && target_group.holds(targets, unit)
+    Ok(Plan(counts: RecordUnits(..), ..)) | Error(Nil) -> False
+  }
+}
+
+/// The run with one kill's points more for each of `owed` that takes part.
+fn scored(live: Live, owed: List(UnitAddress)) -> Live {
+  let points =
+    list.filter(owed, list.contains(live.participants, _))
+    |> list.fold(live.points, fn(points, player) {
+      dict.insert(
+        points,
+        player,
+        points_of(live, player) + event_medal.points_a_kill,
+      )
+    })
+  Live(..live, points:)
+}
+
+fn points_of(live: Live, player: UnitAddress) -> Int {
+  dict.get(live.points, player) |> result.unwrap(0)
+}
+
+/// A kill no player had a part in: a brought unit counts all the same, once, since it does
+/// not come back.
 fn slain(
   state: State,
   tracked: Tracked,
@@ -1233,8 +1307,8 @@ fn team_of(state: State, tracked: Tracked, player: UnitAddress) -> Int {
     list.any(tracked.event.objectives, fn(objective) {
       list.contains(public_event.faction_teams, objective.team)
     })
-  case teamed, dict.get(state.teams, player) {
-    True, Ok(team) -> team
+  case teamed, dict.get(state.players, player) {
+    True, Ok(Stay(team:, ..)) -> team
     _, _ -> public_event.public_team
   }
 }
@@ -1253,6 +1327,7 @@ fn begin(
       participants:,
       objectives: opening(tracked, now_ms),
       units: dict.new(),
+      points: dict.new(),
       empty_since: empty_since(participants, now_ms),
     )
   let #(live, asked) = ask(state, tracked, live, live.objectives)
@@ -1269,10 +1344,11 @@ fn opening(tracked: Tracked, now_ms: Int) -> List(Progress) {
     OpenWorld(plans:, ..) ->
       list.map(plans, fn(plan) { as_it_opens(plan.objective, Inactive) })
       |> opened(plans, _, now_ms)
-    DungeonRun(goals:, timer:, ..) ->
-      list.map(goals, fn(goal) { as_it_opens(goal.objective, Inactive) })
+    DungeonRun(steps:, timer:, ..) ->
+      list.flatten(steps)
+      |> list.map(fn(goal) { as_it_opens(goal.objective, Inactive) })
       |> list.append([as_it_opens(timer, Active)])
-      |> list.map(of_the_dead(goals:, timer:, dead: [], at_ms: now_ms))
+      |> list.map(of_the_dead(steps:, timer:, dead: [], at_ms: now_ms))
   }
 }
 
@@ -1393,7 +1469,11 @@ fn without(
   let participants =
     list.filter(live.participants, fn(other) { other != player })
   let empty_since = empty_since(participants, now_ms)
-  Tracked(..tracked, run: Running(Live(..live, participants:, empty_since:)))
+  let points = dict.delete(live.points, player)
+  Tracked(
+    ..tracked,
+    run: Running(Live(..live, participants:, points:, empty_since:)),
+  )
 }
 
 /// Since when nobody has taken part: `now_ms` for a run with no participant.
@@ -1476,6 +1556,7 @@ fn end(
   won: Bool,
   told: List(Effect),
 ) -> #(Tracked, List(Effect)) {
+  let standing = standing_at(state, tracked, live, at_ms, won)
   let ended =
     list.map(live.participants, fn(player) {
       let team = team_of(state, tracked, player)
@@ -1491,29 +1572,85 @@ fn end(
               False -> Error(Nil)
             }
           }),
+          standing: standing(player),
         )),
       )
     })
   #(rested(tracked, at_ms), list.flatten([told, ended, removed(tracked, live)]))
 }
 
+/// How each participant of a run that ends at `at_ms` stands, `None` in a dungeon's. A
+/// failed run earns no medal.
+fn standing_at(
+  state: State,
+  tracked: Tracked,
+  live: Live,
+  at_ms: Int,
+  won: Bool,
+) -> fn(UnitAddress) -> Option(Standing) {
+  case tracked.rules {
+    DungeonRun(..) -> fn(_player) { None }
+    OpenWorld(record:, ..) -> {
+      // A participant no `Loaded` named, which only a `Due` for a player that left makes,
+      // is no one the results can name, so it has no entry.
+      let participants =
+        list.filter_map(live.participants, fn(player) {
+          use stay <- result.map(dict.get(state.players, player))
+          Participant(
+            who: stay.who,
+            team_id: team_of(state, tracked, player),
+            points: points_of(live, player),
+          )
+        })
+      let players = list.length(participants)
+      let total_points =
+        int.sum(list.map(participants, fn(taken) { taken.points }))
+      let all_succeeded = needed_succeeded(tracked, live.objectives)
+      fn(player) {
+        let points = points_of(live, player)
+        let showing =
+          Showing(
+            elapsed_ms: at_ms - live.started_ms,
+            limit_ms: tracked.event.failure_time_ms,
+            points:,
+            total_points:,
+            players:,
+            all_succeeded:,
+          )
+        let tier = case won {
+          True -> event_medal.tier(kind: record.reward, showing:)
+          False -> NoMedal
+        }
+        Some(Standing(
+          reward: Reward(kind: record.reward, tier:),
+          own_points: points,
+          participants:,
+        ))
+      }
+    }
+  }
+}
+
 /// An objective whose success ends the event has succeeded; with no such objective, every
 /// one the event needs has.
 fn won(tracked: Tracked, objectives: List(Progress)) -> Bool {
-  let succeeded = fn(progress: Progress) { progress.status == Succeeded }
   case list.filter(objectives, fn(progress) { has(progress.objective, wins) }) {
-    [] ->
-      list.all(objectives, fn(progress) {
-        let waited = case tracked.rules {
-          OpenWorld(plans:, ..) ->
-            result.map(plan_of(plans, progress), fn(plan) { plan.needed })
-            != Ok(False)
-          DungeonRun(..) -> True
-        }
-        !waited || has(progress.objective, optional) || succeeded(progress)
-      })
-    winning -> list.any(winning, succeeded)
+    [] -> needed_succeeded(tracked, objectives)
+    winning -> list.any(winning, fn(progress) { progress.status == Succeeded })
   }
+}
+
+/// Whether every objective the event needs has succeeded.
+fn needed_succeeded(tracked: Tracked, objectives: List(Progress)) -> Bool {
+  list.all(objectives, fn(progress) {
+    let waited = case tracked.rules {
+      OpenWorld(plans:, ..) ->
+        result.map(plan_of(plans, progress), fn(plan) { plan.needed })
+        != Ok(False)
+      DungeonRun(..) -> True
+    }
+    !waited || has(progress.objective, optional) || progress.status == Succeeded
+  })
 }
 
 fn has(objective: Objective, flag: Int) -> Bool {
@@ -1592,18 +1729,25 @@ pub fn unrun_types() -> List(#(Int, String, String)) {
   ]
 }
 
-/// What the rule does not do.
+/// What the rule does not do. The client's windows ask for a live scoreboard of no world
+/// event (`lua.PublicEvent.RequestScoreboard.callers`), and the results window names each
+/// participant only from the units the client was sent (`0x1405f1540`).
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     list.append(
       [
         "an open-world event runs only with a record of its start and creatures, so every other event never starts",
-        "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only Kel Voreth's starts",
+        "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only those of the built dungeons start",
         "a sub-event of a parent event, a live event's event and an objective with a parent are not run",
         "what a timed win's end starts, such as a new wave, is not run",
         "the countdowns to the return of the boss of The Ascendant (objective 949) and of Aggregor the Dust Eater (objective 2656) are not run, since no boss's return is",
         "52 of the 109 creatures of the hidden caves stand more than 2 above or below the floor of the client's model of their cave, or over no floor; they are in the caves of events 262 to 268, 532, 539, 542, 547, 549, 551 and 569",
-        "a won event pays no reward and there are no votes, stats, medal points, scoreboard or end lists",
+        "there are no votes, medal points or live scoreboard, and the end lists no team and no stat but each player's contribution, so the results window shows 0 for damage and healing",
+        "a kill gives the same points to every player it is owed to, whatever damage or healing each did",
+        "an event's join tells the client reward type 0, whatever the event's type; none of the client's own windows reads it during an event (`opcode.0x112`)",
+        "a participant's path in the results is the one it entered the map with, also after a path change; the results window shows no path",
+        "a player whose unit another was never sent shows as Loading... in that player's results window",
+        "a win pays no item, and a pay whose character stops or whose save fails is lost",
         "a bar goal's ratio is the number of units left over the total, not a unit's own health",
         "the goal of Maker Ward's event that a script counts (\"Use the Strain Cauterizer\") is not sent to anyone",
         "a run's progress is lost when its map stops or crashes",

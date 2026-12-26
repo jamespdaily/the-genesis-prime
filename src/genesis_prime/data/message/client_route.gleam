@@ -12,6 +12,7 @@ pub type Feature {
   HousingPlug
   HousingDecor
   Instance
+  ItemStore
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -61,4 +62,7 @@ pub const after_unit = [
   Route(0x057C, Instance, [LifeFact]),
   Route(0x0719, Instance, [LifeFact]),
   Route(0x07B4, Instance, [LifeFact]),
+  Route(0x082D, ItemStore, []),
+  Route(0x082A, ItemStore, []),
+  Route(0x0828, ItemStore, []),
 ]

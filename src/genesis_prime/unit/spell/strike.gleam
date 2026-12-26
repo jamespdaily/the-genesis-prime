@@ -1608,6 +1608,7 @@ fn tell_of(
     from: step.Unit(attacker.address),
     striker: strike_tell.PlayerStriker(
       unit_id: attacker.unit_id,
+      group_id: attacker.group_id,
       place: attacker.place,
       seq: attacker.move_seq,
       hit_radius: attacker.hit_radius,

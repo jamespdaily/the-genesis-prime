@@ -80,6 +80,7 @@ fn reads_own_facts_alone(intent intent: intent_character.Intent) -> Bool {
     | intent_character.Trade(..)
     | intent_character.Market(..)
     | intent_character.FriendWindow(..)
+    | intent_character.ItemStore(..)
     | intent_character.HousingPlug(..)
     | intent_character.Instance(..)
     | intent_character.Mail(..)
