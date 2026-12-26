@@ -32,17 +32,14 @@
 //// camp:    conn ── Absent ──▶ channels
 //// ```
 ////
-//// Each request taken gets exactly one `Done`. What fails, and what a client sees (the times are
-//// guesses the server makes):
-//// - **A settle gets no certain answer:** each owed character stays owed, a request meanwhile
-////   is `NotRun`, and only the retry timer (5 s) asks again.
+//// Each request taken gets exactly one `Done`. What fails, and what a client sees:
 //// - **A join or a leave that may or may not have committed** (no answer in 5 s, a worker that
 ////   ended, a store that is away, a writer epoch that is old): it is never repeated. The asker
 ////   is owed and settled in the same step, and after its list it gets `Done(n, Uncertain)`.
 ////   For a leave that settle also reads the channel's owner and sends it its flags, whether or
 ////   not the leaver is still there.
-//// - **A list gets no certain answer,** or the store is not running: `Done(n, NotRun)`.
-//// - **A request 5 s old** as the service takes it: `Done(n, NotRun)`, no ask.
+//// - **A settle or a list gets no certain answer, or a request comes too old:** see
+////   `settle_answered`, `request_answered` and `requested`.
 //// - **A connection ends:** its character is no longer online, and no one is told.
 //// - **The service crashes:** its supervisor restarts it holding nothing. Each connection's
 ////   watch ends, so each enters again and is sent its list.
@@ -290,7 +287,7 @@ fn of_present(
 ) -> Stepped {
   case present(state, entry) {
     Ok(presence) -> then(presence)
-    Error(Nil) -> dropped(state)
+    Error(Nil) -> dropped(state, entry)
   }
 }
 
@@ -305,17 +302,27 @@ fn present(state: State, entry: Entry) -> Result(Presence, Nil) {
   }
 }
 
-fn dropped(state: State) -> Stepped {
+fn dropped(state: State, entry: Entry) -> Stepped {
   done(state, [
     note(
+      about(entry),
       LogInfo,
       "the channels service dropped a message of an entry that is not the character's",
     ),
   ])
 }
 
-fn note(level: step.LogLevel, text: String) -> Out {
-  Log(LogLine(level:, text:, about: step.no_one))
+fn note(about: step.About, level: step.LogLevel, text: String) -> Out {
+  Log(LogLine(level:, text:, about:))
+}
+
+/// The character and the connection of an entry, for a log line.
+fn about(entry: Entry) -> step.About {
+  step.About(
+    ..step.no_one,
+    connection: Some(entry.connection),
+    character_id: Some(store.character_id_number(entry.character)),
+  )
 }
 
 fn forgotten(state: State, character: CharacterId) -> State {
@@ -341,7 +348,7 @@ fn enter(state state: State, entry entry: Entry, name name: String) -> Stepped {
     Error(Nil) -> False
   }
   case older {
-    True -> dropped(state)
+    True -> dropped(state, entry)
     False -> {
       let #(state, watch, effects) = case held {
         Ok(held) if held.connection == connection -> #(state, held.watch, [])
@@ -434,8 +441,9 @@ fn settle(
   )
 }
 
-/// A request of the entry: not run when it is old or nothing is settled for the character,
-/// else planned by the channel rule.
+/// A request of the entry: `NotRun` with no ask when it is over 5 s old as the service takes it
+/// (a guess the server makes) or nothing is settled for the character, else planned by the
+/// channel rule.
 fn requested(
   state state: State,
   entry entry: Entry,
@@ -468,6 +476,7 @@ fn requested(
         channel_rule.Unhandled(channel_type:) ->
           done(state, [
             note(
+              about(entry),
               LogInfo,
               "unhandled: a request of a chat channel of type "
                 <> int.to_string(channel_type),
@@ -515,6 +524,8 @@ fn answered(
   }
 }
 
+/// The end of the ask for a request. A list with no certain answer, or any request with no store
+/// running, is `NotRun`; a write with no certain answer is in doubt.
 fn request_answered(
   state state: State,
   entry entry: Entry,
@@ -525,7 +536,7 @@ fn request_answered(
 ) -> Stepped {
   let not_run = fn(warning) {
     done(state, [
-      note(LogWarning, warning),
+      note(about(entry), LogWarning, warning),
       deliver(entry, Done(number:, outcome: NotRun)),
     ])
   }
@@ -583,7 +594,7 @@ fn told_of(
   case settled.error, pending.wait {
     Some(error), channel_rule.Listing(..) ->
       done(state, [
-        note(LogWarning, error),
+        note(about(entry), LogWarning, error),
         deliver(entry, Done(number:, outcome: NotRun)),
       ])
     Some(error), channel_rule.Joining(..)
@@ -594,7 +605,7 @@ fn told_of(
         entry:,
         number:,
         pending:,
-        effects: [note(LogWarning, error)],
+        effects: [note(about(entry), LogWarning, error)],
         now:,
       )
     None, _ -> {
@@ -682,6 +693,7 @@ fn doubt(
   let effects =
     list.append(effects, [
       note(
+        about(entry),
         LogWarning,
         "the channels service does not know whether a write committed",
       ),
@@ -692,6 +704,9 @@ fn doubt(
   }
 }
 
+/// The end of a settle: each owed character's list, and the end of its uncertain requests. With
+/// no certain answer each stays owed, a request meanwhile is `NotRun`, and only the retry timer
+/// (5 s, a guess the server makes) asks again.
 fn settle_answered(
   state state: State,
   outcome outcome: step.Outcome(store.Answer),
@@ -759,7 +774,7 @@ fn settle_answered(
       let #(state, number) = numbered(state)
       let timer = TimerId(number)
       done(State(..state, retrying: Some(timer)), [
-        note(LogWarning, "the channels service could not settle"),
+        note(step.no_one, LogWarning, "the channels service could not settle"),
         OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.retry_ms)),
       ])
     }

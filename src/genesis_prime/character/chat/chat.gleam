@@ -1325,7 +1325,7 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         True -> #(chat, [
           Send(chat_frame.line_frame(
             own_faction_id: chat.speaker.faction_id,
-            // Nexus (flags 0x8AC) lacks 0x10, so no bubble reads its unit id.
+            // Nexus (flags 0x8AC) and Custom (0x84) lack 0x10, so no bubble reads its unit id.
             speaker: as_seen(chat:, speaker:),
             line:,
           )),

@@ -441,7 +441,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The client's join form also applies its Strict word filter to a channel name, and the server applies only text rule 10, so a name the filter would refuse is made, which is a guess.",
     ),
     channel(
-      "A character's joins, leaves and member lists are limited to ten at once, ten unanswered joins and then one a second: a join over that, or one made while the channels service cannot take it, is refused as Throttled and a leave or a list over it does nothing. The client states no rate, so the limit is a guess.",
+      "A character's joins, leaves and member lists are limited to ten at once, ten unanswered joins and then one a second: a join over that, or one made while the channels service cannot take it, is refused as Throttled, which the client prints as its undefined-message line since it has no text for that result, and a leave or a list over it does nothing. The client states no rate, so the limit is a guess.",
     ),
     channel(
       "A character's lines on its custom channels are limited to ten at once and then one a second over all of them, and one more is refused as Throttled: the client states no rate, so the limit is a guess.",
@@ -454,6 +454,9 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     channel(
       "Members in the world learn that a channel's owner was deleted at character select only at their next entry.",
+    ),
+    channel(
+      "Characters of both factions share a custom channel, since a channel is found by its name alone: no evidence was found for or against it, so it is a guess.",
     ),
     channel(
       "The client may give a channel another command number than the one the server asks for, when an add-on holds that command, and it reports no number back.",
