@@ -72,9 +72,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
-/// The player's latest stay inside a dungeon's entrance
-/// (genesis_prime/unit/movement/portal): its number, the portal's unit, and whether the dialog
-/// it was shown is open.
+/// The player's latest visit of a dungeon's entrance (genesis_prime/unit/movement/portal), a
+/// stay inside a walked one or a click of a clicked one: its number, the portal's unit, and
+/// whether the dialog it was shown is open.
 pub type Visit {
   Visit(number: Int, unit_id: Int, open: Bool)
 }
@@ -163,7 +163,7 @@ pub type State {
     /// The place the player's departures terminal lands it at, from the end of its cast until
     /// the move begins (genesis_prime/shared/player/departures); none otherwise.
     departing: Option(Place),
-    /// The entrance the player stands inside, `None` outside every entrance.
+    /// The latest visit of an entrance, `None` before the first and after a move ends one.
     visit: Option(Visit),
     /// The visits of this stay begun, the last one's number.
     visits: Int,

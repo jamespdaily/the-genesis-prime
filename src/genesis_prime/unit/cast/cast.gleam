@@ -2367,14 +2367,14 @@ fn activation_decided(
   }
 }
 
-/// The limits of a cast at a clicked dungeon entrance reach as far as its dialog does
-/// (genesis_prime/data/world/dungeon).
+/// A cast at a clicked dungeon entrance is held to the limits its dialog's answer is
+/// (genesis_prime/unit/movement/portal), any other to `limits`.
 fn entrance_limits(
   creature_id creature_id: Int,
   limits limits: spell_plan.Limits,
 ) -> spell_plan.Limits {
   case dungeon.click_reach(creature_id: Creature2Id(creature_id)) {
-    Ok(reach) -> spell_plan.Limits(..limits, max: reach)
+    Ok(reach) -> activate.reach_limits(max: reach)
     Error(Nil) -> limits
   }
 }

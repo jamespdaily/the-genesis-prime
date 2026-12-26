@@ -25,7 +25,7 @@ import bots/bot_frames
 import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/group_bot
-import genesis_prime/data/message/cast_activate.{CastActivate}
+import bots/quest_bot
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
@@ -38,7 +38,6 @@ import genesis_prime/data/message/instance_settings_closed.{
 import genesis_prime/data/message/instance_settings_show
 import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
-import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_portal
@@ -109,14 +108,24 @@ fn walk_in(
     z: entrance.2,
   )
   let #(asked, have) = read_settled(time:, game:, have:)
-  let assert [shown] =
-    game_wire_support.of_id(asked, instance_settings_show.message_id)
-    as "opcode.0x164: one dialog for the walk into the entrance"
-  let assert Ok(shown) = instance_settings_show.decode(shown.body)
+  let shown =
+    dialog_in(frames: asked, why: "one for the walk into the entrance")
   assert shown.existing_difficulty == existing
 
   choose_normal(game:, unit_id: shown.unit_id)
   changed_to(world_id: 1336, time:, game:, have:)
+}
+
+/// The one dialog (opcode.0x164) the frames show.
+fn dialog_in(
+  frames frames: List(Frame),
+  why why: String,
+) -> instance_settings_show.InstanceSettingsShow {
+  let assert [shown] =
+    game_wire_support.of_id(frames, instance_settings_show.message_id)
+    as why
+  let assert Ok(shown) = instance_settings_show.decode(shown.body)
+  shown
 }
 
 /// Chooses normal in the dialog of the portal `unit_id` and closes it.
@@ -172,6 +181,31 @@ fn at_the_entrance(
   number number: Int,
   name name: String,
 ) -> #(Game, Int, BitArray) {
+  let #(game, character, _, have) =
+    saved_at(
+      time:,
+      started:,
+      number:,
+      name:,
+      level: 22,
+      world_id: 22,
+      world_zone_id: 1551,
+      position: #(entrance.0 +. 6.0, stairs_floor_y, entrance.2),
+    )
+  #(game, character, have)
+}
+
+/// A player of `level` saved at the position, in the world: with the frames of its entry.
+fn saved_at(
+  time time: driven_time.Time,
+  started started: login_support.Started,
+  number number: Int,
+  name name: String,
+  level level: Int,
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
+  position position: #(Float, Float, Float),
+) -> #(Game, Int, List(Frame), BitArray) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
     game_wire_support.new_player_at_level(
@@ -179,17 +213,17 @@ fn at_the_entrance(
       number:,
       character_name: name,
       class_id: 4,
-      level: 22,
+      level:,
     )
   character_support.move_to(
     pool:,
     character_id: character,
-    world_id: 22,
-    world_zone_id: 1551,
-    position: #(entrance.0 +. 6.0, stairs_floor_y, entrance.2),
+    world_id:,
+    world_zone_id:,
+    position:,
   )
-  let #(_, have) = entered(time:, game:, character:)
-  #(game, character, have)
+  let #(entry, have) = entered(time:, game:, character:)
+  #(game, character, entry, have)
 }
 
 /// Waits until the map of the character's own copy holds no player, from which it counts the
@@ -749,23 +783,17 @@ pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
       time:,
       tutorial: False,
     )
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
+  let #(game, _, entry, have) =
+    saved_at(
+      time:,
       started:,
       number: 1,
-      character_name: "Zed Qu",
-      class_id: 4,
+      name: "Zed Qu",
       level: 32,
+      world_id: 51,
+      world_zone_id: 227,
+      position: #(3386.781, -949.5827, -390.7496),
     )
-  character_support.move_to(
-    pool:,
-    character_id: character,
-    world_id: 51,
-    world_zone_id: 227,
-    position: #(3386.781, -949.5827, -390.7496),
-  )
-  let #(entry, have) = entered(time:, game:, character:)
   let assert [boat] =
     list.filter_map(
       game_wire_support.of_id(entry, unit_create_portal.message_id),
@@ -774,27 +802,21 @@ pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
     |> list.filter(fn(portal) { portal.creature_id == 32_444 })
     as "the boat is in sight"
 
-  let assert Ok(press) =
-    cast_activate.encode(CastActivate(
+  let #(cast, have) =
+    quest_bot.activate(
+      game:,
+      have:,
+      read: fn(game, have) { read_settled(time:, game:, have:) },
       client_cast_id: 1,
-      target_unit_id: boat.unit_id,
-    ))
-  game_client.send_world(
-    game:,
-    message_id: cast_activate.message_id,
-    body: press,
-  )
-  let #(cast, have) = read_settled(time:, game:, have:)
-  assert game_wire_support.of_id(cast, spell_cast_confirmed.message_id) != []
-    as "the click casts the boat's spell"
-  assert game_wire_support.of_id(cast, instance_settings_show.message_id) == []
+      unit_id: boat.unit_id,
+    )
+  assert cast.confirmed != [] as "the click casts the boat's spell"
+  assert game_wire_support.of_id(cast.frames, instance_settings_show.message_id)
+    == []
     as "no dialog before the cast is over"
   driven_time.advance(time:, ms: 4000)
   let #(finished, have) = read_settled(time:, game:, have:)
-  let assert [shown] =
-    game_wire_support.of_id(finished, instance_settings_show.message_id)
-    as "opcode.0x164: one dialog at the cast's end"
-  let assert Ok(shown) = instance_settings_show.decode(shown.body)
+  let shown = dialog_in(frames: finished, why: "one at the cast's end")
   assert shown.unit_id == boat.unit_id
 
   choose_normal(game:, unit_id: shown.unit_id)

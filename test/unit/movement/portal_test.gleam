@@ -49,7 +49,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/platform/store/store
@@ -528,6 +528,48 @@ pub fn a_walk_in_entrance_asks_inside_its_own_circle_test() -> Nil {
   )
 }
 
+/// The departure of `leaving` asks the character for the map change to `landing`, which
+/// keeps a player, alone or grouped, in the copy it holds.
+fn departs_inside_the_copy(
+  leaving leaving: unit_state.State,
+  landing landing: Place,
+  copy copy: MapId,
+) -> Nil {
+  let #(_, outs) = fired(unit: leaving, timer: departures.timer)
+  let assert [out.ToCharacter(character_message.MapChange(move:, ..))] = outs
+    as "the departure asks the character for the map change"
+  assert move.place == landing
+  list.each([#("alone", 0), #("grouped", 7)], fn(row) {
+    let #(why, group_id) = row
+    assert residence_map.map_of(
+        tables: fixture_tables.shared(),
+        place: move.place,
+        residence: None,
+        character_id: store.character_id(7),
+        group_id:,
+        held: Some(copy),
+      )
+      == copy
+      as why
+  })
+}
+
+/// A cast that finishes while the unit is already leaving for `elsewhere` moves it nowhere
+/// else.
+fn stays_leaving_for(
+  casting casting: unit_state.State,
+  timer timer: TimerId,
+  elsewhere elsewhere: Place,
+) -> Nil {
+  let #(still, outs) =
+    fired(unit: unit_state.State(..casting, departing: Some(elsewhere)), timer:)
+  assert still.departing == Some(elsewhere) as "a unit already leaving stays so"
+  assert !list.contains(
+    outs,
+    out.StartTimer(timer: departures.timer, after_ms: 0),
+  )
+}
+
 /// `Creature2.42801`, 42803 and 42804: the teleport pads of the Sanctuary's wings, used for
 /// 2,500 ms with the exit portal's spell 1817. That each moves its user to WorldLocation2
 /// 22069, outside the sanctum door, inside the copy it is in, is this project's guess.
@@ -541,35 +583,12 @@ pub fn a_teleport_pad_moves_its_user_inside_the_copy_test() -> Nil {
     assert casting.departing == None as "the cast's start moves nobody"
     let #(leaving, _) = fired(unit: casting, timer:)
     assert leaving.departing == Some(landing) as "the finished cast moves it"
-    let #(_, outs) = fired(unit: leaving, timer: departures.timer)
-    let assert [out.ToCharacter(character_message.MapChange(move:, ..))] = outs
-      as "the departure asks the character for the map change"
-    assert move.place == landing
-    list.each([#("alone", 0), #("grouped", 7)], fn(row) {
-      let #(why, group_id) = row
-      assert residence_map.map_of(
-          tables: fixture_tables.shared(),
-          place: move.place,
-          residence: None,
-          character_id: store.character_id(7),
-          group_id:,
-          held: Some(copy),
-        )
-        == copy
-        as why
-    })
+    departs_inside_the_copy(leaving:, landing:, copy:)
   })
 
   let #(casting, timer, server_cast_id) =
     pressed(unit: user, creature: 42_801, cast_ms: 2500)
-  let elsewhere = Some(place_of_row(34_428))
-  let #(still, outs) =
-    fired(unit: unit_state.State(..casting, departing: elsewhere), timer:)
-  assert still.departing == elsewhere as "a unit already leaving stays so"
-  assert !list.contains(
-    outs,
-    out.StartTimer(timer: departures.timer, after_ms: 0),
-  )
+  stays_leaving_for(casting:, timer:, elsewhere: place_of_row(34_428))
 
   let #(after, _) = broken(unit: casting, server_cast_id:, timer:)
   assert after.departing == None as "a broken cast moves nobody"
@@ -693,20 +712,22 @@ pub fn the_entrance_shows_a_copy_in_use_as_an_existing_instance_test() -> Nil {
   })
 }
 
+/// The unit's 0x0153, the dialog's Reset of the portal shown to it.
+fn reset_pressed(unit: unit_state.State) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take(
+    state: unit,
+    input: unit_input.Intended(
+      intent: intent_unit.PortalReset(choice: InstanceResetRequest(
+        unit_id: portal_support.portal_unit,
+      )),
+    ),
+  )
+}
+
 pub fn a_reset_answer_is_told_only_to_the_dialog_that_asked_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(open, number, _) = at_the_dialog(in_use: True)
-  let press = fn(unit: unit_state.State) {
-    unit_take_support.take(
-      state: unit,
-      input: unit_input.Intended(
-        intent: intent_unit.PortalReset(choice: InstanceResetRequest(
-          unit_id: portal_support.portal_unit,
-        )),
-      ),
-    )
-  }
-  let #(asking, outs) = press(open)
+  let #(asking, outs) = reset_pressed(open)
   let assert [
     out.ToCharacter(character_message.ResetAsked(visit:, world_id: 1336, ..)),
   ] = outs
@@ -768,7 +789,7 @@ pub fn a_reset_answer_is_told_only_to_the_dialog_that_asked_test() -> Nil {
   })
 
   // With no dialog open the button asks nothing.
-  let #(_, outs) = press(taken(open, intent_unit.PortalDialogClosed))
+  let #(_, outs) = reset_pressed(taken(open, intent_unit.PortalDialogClosed))
   assert list.all(outs, fn(written) {
     case written {
       out.ToCharacter(..) -> False
@@ -834,6 +855,18 @@ fn broken(
   fired(unit: cancelled, timer:)
 }
 
+/// `unit` shown the boat `metres` along x from it.
+fn with_boat(
+  unit unit: unit_state.State,
+  metres metres: Float,
+) -> unit_state.State {
+  portal_support.seeing(
+    unit:,
+    creature_id: boat_creature,
+    place: portal_support.along_x(unit:, metres:),
+  )
+}
+
 /// The finished click of the boat by the player of `unit`, pressed at `at_ms`: the visit it
 /// asks about.
 fn clicked_by(
@@ -852,11 +885,7 @@ pub fn a_clicked_entrance_asks_after_its_cast_test() -> Nil {
   use <- owned_test.run(30_000)
   let player = portal_support.player(level: 32)
 
-  let #(casting, timer, _) =
-    pressed(unit: player, creature: boat_creature, cast_ms: 4000)
-  let #(clicked, outs) = fired(unit: casting, timer:)
-  let assert Ok(#(1263, visit)) = portal_support.asked(outs)
-    as "the finished cast asks about Skullcano"
+  let #(clicked, visit) = clicked_by(unit: player, at_ms: 0)
   let #(_, outs) = portal_support.answered(unit: clicked, visit:, in_use: False)
   assert portal_support.shown_existing(outs) == Ok(2)
     as "and the dialog at the answer"
@@ -872,24 +901,14 @@ pub fn a_clicked_entrance_asks_after_its_cast_test() -> Nil {
 
   // Below level 32 the boat's animation prerequisite fails, so the client offers no use of
   // it, and the server takes none.
-  let low =
-    portal_support.seeing(
-      unit: portal_support.player(level: 31),
-      creature_id: boat_creature,
-      place: portal_support.along_x(unit: player, metres: 3.0),
-    )
+  let low = with_boat(unit: portal_support.player(level: 31), metres: 3.0)
   let #(after, outs) = right_clicked(unit: low, at_ms: 0)
   assert list.map(out.frames(outs:), fn(frame) { frame.message_id })
     == [spell_cast_refused.message_id]
     as "level 31 is below the boat's 32: the click is refused"
   assert after.visit == None && portal_support.asked(outs) == Error(Nil)
 
-  let unit =
-    portal_support.seeing(
-      unit: player,
-      creature_id: boat_creature,
-      place: portal_support.along_x(unit: player, metres: 100.0),
-    )
+  let unit = with_boat(unit: player, metres: 100.0)
   list.fold([90.0, 99.0, 100.0, 110.0], unit, fn(unit, metres) {
     let #(unit, outs) =
       portal_support.walked(
@@ -950,26 +969,12 @@ pub fn a_clicked_entrance_is_entered_from_the_clicks_reach_test() -> Nil {
     portal_support.answered(unit: second, visit: again, in_use: False)
   assert portal_support.shown_existing(outs) == Ok(2)
 
-  let unclicked =
-    portal_support.seeing(
-      unit: player,
-      creature_id: boat_creature,
-      place: portal_support.along_x(unit: player, metres: 3.0),
-    )
+  let unclicked = with_boat(unit: player, metres: 3.0)
   assert chose(unit: unclicked, choice: normal()).0.departing == None
     as "Enter with no visit is refused"
 
   let reset = fn(unit) {
-    let #(_, outs) =
-      unit_take_support.take(
-        state: unit,
-        input: unit_input.Intended(
-          intent: intent_unit.PortalReset(choice: InstanceResetRequest(
-            unit_id: portal_support.portal_unit,
-          )),
-        ),
-      )
-    list.filter_map(outs, fn(written) {
+    list.filter_map(reset_pressed(unit).1, fn(written) {
       case written {
         out.ToCharacter(character_message.ResetAsked(world_id:, ..)) ->
           Ok(world_id)
@@ -984,13 +989,8 @@ pub fn a_clicked_entrance_is_entered_from_the_clicks_reach_test() -> Nil {
   // the spell's 3.0 and inside the reach, one from 14 m is past the reach.
   list.each([#(9.0, True), #(14.0, False)], fn(row) {
     let #(metres, accepted) = row
-    let unit =
-      portal_support.seeing(
-        unit: player,
-        creature_id: boat_creature,
-        place: portal_support.along_x(unit: player, metres:),
-      )
-    let #(_, outs) = right_clicked(unit:, at_ms: 0)
+    let #(_, outs) =
+      right_clicked(unit: with_boat(unit: player, metres:), at_ms: 0)
     assert list.contains(
         out.frames(outs:) |> list.map(fn(frame) { frame.message_id }),
         spell_cast_confirmed.message_id,
@@ -1070,23 +1070,11 @@ pub fn the_lift_works_only_after_its_goal_test() -> Nil {
   )
 
   let #(leaving, _) = used(told(user, 323, Succeeded))
-  let #(_, outs) = fired(unit: leaving, timer: departures.timer)
-  let assert [out.ToCharacter(character_message.MapChange(move:, ..))] = outs
-    as "the departure asks the character for the map change"
-  let copy = MapId(world_id: 1263, instance: 3)
-  list.each([#("alone", 0), #("grouped", 7)], fn(row) {
-    let #(why, group_id) = row
-    assert residence_map.map_of(
-        tables: fixture_tables.shared(),
-        place: move.place,
-        residence: None,
-        character_id: store.character_id(7),
-        group_id:,
-        held: Some(copy),
-      )
-      == copy
-      as why
-  })
+  departs_inside_the_copy(
+    leaving:,
+    landing:,
+    copy: MapId(world_id: 1263, instance: 3),
+  )
 
   let #(casting, timer, _) =
     pressed(
@@ -1094,12 +1082,5 @@ pub fn the_lift_works_only_after_its_goal_test() -> Nil {
       creature: console_creature,
       cast_ms: 500,
     )
-  let elsewhere = Some(place_of_row(17_870))
-  let #(still, outs) =
-    fired(unit: unit_state.State(..casting, departing: elsewhere), timer:)
-  assert still.departing == elsewhere as "a unit already leaving stays so"
-  assert !list.contains(
-    outs,
-    out.StartTimer(timer: departures.timer, after_ms: 0),
-  )
+  stays_leaving_for(casting:, timer:, elsewhere: place_of_row(17_870))
 }

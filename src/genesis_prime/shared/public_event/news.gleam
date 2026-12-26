@@ -6,7 +6,7 @@ import genesis_prime/data/message/public_event_leave_reason.{
   type PublicEventLeaveReason,
 }
 import genesis_prime/data/message/public_event_objective_status.{
-  type PublicEventObjectiveStatus, Active, Failed, Inactive, Other, Succeeded,
+  type PublicEventObjectiveStatus, Succeeded,
 }
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, type WorldLocation2Id,
@@ -14,6 +14,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/event_medal.{type Reward}
 import gleam/list
 import gleam/option.{type Option}
+import gleam/pair
 
 /// One piece of news.
 pub type News {
@@ -111,10 +112,6 @@ pub fn succeeded(news news: News) -> List(PublicEventObjectiveId) {
     Ended(end:) -> end.objectives
     Left(..) | Marked(..) -> []
   }
-  list.filter_map(told, fn(one) {
-    case one.1 {
-      Succeeded -> Ok(one.0)
-      Inactive | Active | Failed | Other(..) -> Error(Nil)
-    }
-  })
+  list.filter(told, fn(one) { one.1 == Succeeded })
+  |> list.map(pair.first)
 }

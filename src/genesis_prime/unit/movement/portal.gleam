@@ -21,17 +21,15 @@
 ////   at the same heights (genesis_prime/data/world/dungeon). The
 ////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
 ////   23 m below it.
-//// - **A clicked entrance** (Skullcano's boat) asks for no walk. Its click and its Enter
+//// - **A clicked entrance** (Skullcano's boat) asks for no walk: its click and its Enter
 ////   are taken within its reach of the player, edge to edge
 ////   (genesis_prime/data/world/dungeon). Below the boat's level of 32 the client offers no
-////   use of it (its `prerequisiteIdAnimState`, 19502), and the activate cast is refused
-////   before any visit. Its visit ends at a move out of that reach, and a
-////   second click replaces it. The client can close the dialog without a word, so an open
-////   visit alone bars nothing. The client's 0x07EA of kind 0x24, sent for a portal of type 1
-////   (`0x1403b9720`), is left unanswered.
-//// - **A visit** is one stay inside, or one click. An answer for another visit, or for a dialog that Enter,
-////   0x00D2 or a walk away closed, shows nothing: 0x0154 and 0x0155 with no dialog open
-////   raise a Lua error in the client (`opcode.0x154`, `opcode.0x155`).
+////   use of it (`prerequisiteIdAnimState` 19502). The client can close the dialog without a
+////   word, so an open visit alone bars nothing. The client's 0x07EA of kind 0x24, sent for a
+////   portal of type 1 (`0x1403b9720`), is left unanswered.
+//// - **A visit** is one stay inside, or one click. An answer for another visit, or for a
+////   dialog that Enter, 0x00D2 or a walk away closed, shows nothing: 0x0154 and 0x0155 with
+////   no dialog open raise a Lua error in the client (`opcode.0x154`, `opcode.0x155`).
 //// - **The level** is the minimum of the portal's InstancePortal row. A player above its
 ////   maximum may still enter, and nothing scales its level down (the dialog's scaling
 ////   level is 0): a marked guess.
@@ -66,7 +64,6 @@ import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/spell/activate
-import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/departures
 import genesis_prime/unit/movement/movement
@@ -156,7 +153,7 @@ fn inside(
     Reached(reach:, radius:) -> {
       let race_id = entered.identity.race_id
       activate.range_of(
-        limits: spell_plan.Limits(min: 0.0, max: reach, vertical: -1.0),
+        limits: activate.reach_limits(max: reach),
         caster: activate.Body(
           place:,
           radius: hit_radius.of_playing(tables:, race_id:),
@@ -262,22 +259,32 @@ fn crossed(
   from from: Place,
   to to: Place,
 ) -> #(unit_state.State, List(Out)) {
-  let was = inside(entered:, tables:, entrance:, place: from)
-  let is = inside(entered:, tables:, entrance:, place: to)
-  let ended = #(unit_state.State(..entered, visit: None), [hide()])
   case entrance.asks {
     InCircle(..) ->
-      case was, is {
+      case
+        inside(entered:, tables:, entrance:, place: from),
+        inside(entered:, tables:, entrance:, place: to)
+      {
         False, True -> visit_asked(entered:, tables:, entrance:)
-        True, False -> ended
+        True, False -> visit_ended(entered:)
         True, True | False, False -> #(entered, [])
       }
     Reached(..) ->
-      case visiting(entered:, entrance:) && !is {
-        True -> ended
+      case
+        visiting(entered:, entrance:)
+        && !inside(entered:, tables:, entrance:, place: to)
+      {
+        True -> visit_ended(entered:)
         False -> #(entered, [])
       }
   }
+}
+
+/// The visit ends, and the dialog is hidden.
+fn visit_ended(
+  entered entered: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  #(unit_state.State(..entered, visit: None), [hide()])
 }
 
 /// A new visit of the entrance, which asks the character, or for a player below its level
@@ -363,16 +370,31 @@ fn shown_entrance(
   |> result.try(entrance(unit_id:, shown: _))
 }
 
+/// The number of the visit whose dialog of the portal `unit_id` is open, `Error(Nil)` when
+/// none of it is.
+fn open_visit(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+) -> Result(Int, Nil) {
+  case entered.visit {
+    Some(unit_state.Visit(number:, unit_id: shown, open: True))
+      if shown == unit_id
+    -> Ok(number)
+    Some(_) | None -> Error(Nil)
+  }
+}
+
 /// 0x0153, the dialog's Reset: the character is asked to reset the copy, when the dialog of
 /// that portal is open.
 pub fn reset_chosen(
   entered entered: unit_state.State,
   choice choice: InstanceResetRequest,
 ) -> #(unit_state.State, List(Out)) {
-  case entered.visit, shown_entrance(entered:, unit_id: choice.unit_id) {
-    Some(unit_state.Visit(number:, unit_id:, open: True)), Ok(entrance)
-      if unit_id == choice.unit_id
-    -> #(entered, [
+  case
+    open_visit(entered:, unit_id: choice.unit_id),
+    shown_entrance(entered:, unit_id: choice.unit_id)
+  {
+    Ok(number), Ok(entrance) -> #(entered, [
       out.ToCharacter(message: character_message.ResetAsked(
         from: entered.address,
         visit: number,
@@ -567,13 +589,10 @@ fn destination(
     Error(OutsideTheEntrance),
   )
   use <- bool.guard(
-    case entrance.asks, entered.visit {
-      Reached(..), Some(unit_state.Visit(unit_id:, open: True, ..)) ->
-        unit_id != entrance.unit_id
-      Reached(..), Some(unit_state.Visit(open: False, ..))
-      | Reached(..), None
-      -> True
-      InCircle(..), _ -> False
+    case entrance.asks {
+      Reached(..) ->
+        result.is_error(open_visit(entered:, unit_id: entrance.unit_id))
+      InCircle(..) -> False
     },
     Error(NotClicked),
   )

@@ -91,7 +91,11 @@ pub type Dungeon {
 /// An object whose use moves its user to a WorldLocation2 row of the copy it is in: a
 /// teleport pad or a lift. `after` is the PublicEventObjective it waits for.
 type Pad {
-  Pad(creature_id: Int, landing_location_id: Int, after: Option(Int))
+  Pad(
+    creature_id: Int,
+    landing_location_id: Int,
+    after: Option(PublicEventObjectiveId),
+  )
 }
 
 /// The Sanctuary's teleport pads and Skullcano's lift (the module doc).
@@ -99,7 +103,7 @@ const pads = [
   Pad(42_801, 22_069, after: None),
   Pad(42_803, 22_069, after: None),
   Pad(42_804, 22_069, after: None),
-  Pad(25_368, 18_120, after: Some(323)),
+  Pad(25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
 ]
 
 /// The built dungeons (the module doc).
@@ -223,7 +227,7 @@ pub fn pad_place(
     list.find(pads, fn(pad) { pad.creature_id == creature_id.value }),
   )
   let open = case pad.after {
-    Some(objective) -> set.contains(done, PublicEventObjectiveId(objective))
+    Some(objective) -> set.contains(done, objective)
     None -> True
   }
   case open {
@@ -235,7 +239,7 @@ pub fn pad_place(
 
 /// Whether a lift waits for the objective.
 pub fn awaited(objective objective: PublicEventObjectiveId) -> Bool {
-  list.any(pads, fn(pad) { pad.after == Some(objective.value) })
+  list.any(pads, fn(pad) { pad.after == Some(objective) })
 }
 
 /// Where a player standing at `place` is moved for having fallen, `Error(Nil)` for a place
@@ -292,9 +296,9 @@ pub fn requirements() -> List(table_store.Requirement) {
       missing: fn(tables) {
         list.filter_map(pads, fn(pad) { option.to_result(pad.after, Nil) })
         |> list.filter(fn(id) {
-          let id = PublicEventObjectiveId(id)
           result.is_error(public_event_objective.get(tables:, id:))
         })
+        |> list.map(fn(id) { id.value })
       },
     ),
   ]

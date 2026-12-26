@@ -1135,6 +1135,12 @@ pub type Link {
 /// height limit (`0x1403ebe80`).
 pub const use_limits = Limits(min: 0.0, max: 5.0, vertical: -1.0)
 
+/// Up to `max` between the bodies' edges, with no minimum and no height limit: the reach of
+/// a clicked dungeon entrance (genesis_prime/data/world/dungeon).
+pub fn reach_limits(max max: Float) -> Limits {
+  Limits(min: 0.0, max:, vertical: -1.0)
+}
+
 /// A unit's body for the range test: where it stands (y is up) and its hit radius.
 pub type Body {
   Body(place: Place, radius: Float)
