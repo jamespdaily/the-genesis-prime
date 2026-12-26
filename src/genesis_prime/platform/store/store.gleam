@@ -1732,7 +1732,8 @@ pub type AchievementsRequest {
   /// `character_achievement` row, written whole): one statement, in the transaction that holds
   /// the character's row lock, that changes the rows, all or none, only while the character's
   /// `session_epoch` is still `session_epoch`, the one the login was told. An entry the row
-  /// already holds changes nothing, so a retry is safe. Answered by `ForAchievements`.
+  /// already holds changes nothing, so a retry is safe, and an entry that is not complete
+  /// changes no complete row. Answered by `ForAchievements`.
   SaveAchievements(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2712,8 +2713,9 @@ pub type AchievementsAnswer {
   /// The entries are stored: the character's `session_epoch` was the request's and at least one
   /// entry differed from its row.
   AchievementsSaved
-  /// The character's `session_epoch` was the request's and every entry already held its values,
-  /// by an earlier save whose answer was not seen.
+  /// The character's `session_epoch` was the request's and no row changed: each already held its
+  /// entry's values, or was complete where the entry was not, by an earlier save whose answer was
+  /// not seen.
   AchievementsAlreadyStored
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
