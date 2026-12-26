@@ -529,7 +529,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Focus",
-      missing: "The Focus final multiplier (FocusFinalMultiplier, effect type 172) and a group member's Focus on the raid frame are not read, since no granted ability's tree holds them and the server holds no group.",
+      missing: "The Focus final multiplier (FocusFinalMultiplier, effect type 172) and a group member's Focus on the raid frame are not read, since no granted ability's tree holds them and the server sends no member's Focus (0x0466).",
     ),
     gap.Entry(
       area: "Focus",

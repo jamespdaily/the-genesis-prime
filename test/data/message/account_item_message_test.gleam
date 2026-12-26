@@ -21,10 +21,8 @@ import genesis_prime/data/message/account_item_take_request.{
 }
 import gleam/list
 import gleam/option
-import simplifile
+import support/committed_schema
 import support/message_support
-import tools/message_generator
-import tools/message_schema
 import tools/owned_test
 
 const large_entry_id = 0x0123456789ABCDEF
@@ -117,10 +115,7 @@ pub fn the_account_item_messages_match_the_clients_layout_test() -> Nil {
     encode: account_item_removed.encode,
     decode: account_item_removed.decode,
   )
-  let assert Ok(text) = simplifile.read(message_generator.schema_path)
-    as "the schema file reads"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is a schema"
+  let schema = committed_schema.read()
   let assert Ok(entry) =
     list.find(schema.records, fn(record) { record.name == "account_item_entry" })
     as "the schema holds the entry record"

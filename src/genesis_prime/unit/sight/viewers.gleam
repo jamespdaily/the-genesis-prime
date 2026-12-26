@@ -622,6 +622,7 @@ pub fn viewer_takes(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> False
   }
@@ -1063,6 +1064,20 @@ pub fn viewer_takes(
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(entered, [
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
+      ])
+    }
+    unit_news.GroupChanged(group_id:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let entered =
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: fn(picture) {
+            shown.with_player_group(picture:, unit_id:, group_id:)
+          },
+        )
+      #(entered, [
+        out.Write(connection_frames.unit_group_frame(unit_id:, group_id:)),
       ])
     }
     unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:) -> {
@@ -1555,6 +1570,7 @@ fn creature_news(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> entered
   }
@@ -1649,6 +1665,7 @@ fn life_news(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> #(entered, [])
   }
@@ -1870,8 +1887,8 @@ fn creature_casts_kept(
 /// the Focus maximum, stays, a gear
 /// property like the rest that 0x93a keeps current; stamped from the map's clock,
 /// from the origin `Joined` carried (`map.server_time`). Its list holds the player's own
-/// casts and the casts other players' casts hold on it (`held_changes.cast_views`), in cast
-/// id order.
+/// casts and the casts other players' casts hold on it (`held_changes.cast_views`), in the
+/// order of `unit_casts.entries_of`.
 fn appearance(
   entered entered: unit_state.State,
   now now: Now,
