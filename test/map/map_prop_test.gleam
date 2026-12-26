@@ -167,7 +167,7 @@ fn prop_sends(
   })
 }
 
-/// The unit id the step's `PropStood` names.
+/// The unit id the step's `PropStood` names, to whoever is told.
 fn stood_as(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
   let assert [unit_id] =
     list.filter_map(spawns.player_sends(taken), fn(sent) {
@@ -176,6 +176,7 @@ fn stood_as(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         _ -> Error(Nil)
       }
     })
+    |> list.unique
     as "the map answers with the prop's unit"
   unit_id
 }
@@ -218,7 +219,8 @@ pub fn a_prop_that_stands_again_takes_its_old_unit_down_test() {
   let #(state, first) = stands(state:, at_ms: 7000, connection: 1)
   let old = stood_as(first)
   // The same decor, moved: a second report of the same placement keeps the unit.
-  let #(state, second) = reports(state:, at_ms: 8000, connection: 1, for: at(1.0))
+  let #(state, second) =
+    reports(state:, at_ms: 8000, connection: 1, for: at(1.0))
   let new = stood_as(second)
   assert prop_sends(second)
     == [#(1, unseen(old)), #(1, seen(new)), #(1, stood(new))]
@@ -342,7 +344,8 @@ fn replaced(old: Int, new: Int) -> List(#(Int, String)) {
 pub fn a_prop_of_a_plot_is_one_unit_that_every_player_is_told_test() {
   use <- owned_test.run(5000)
   let state = joined(started(), 6000, [1, 2])
-  let #(state, first) = reports(state:, at_ms: 7000, connection: 1, for: at(0.0))
+  let #(state, first) =
+    reports(state:, at_ms: 7000, connection: 1, for: at(0.0))
   let one = stood_as(first)
   assert prop_sends(first)
     == [
@@ -352,25 +355,29 @@ pub fn a_prop_of_a_plot_is_one_unit_that_every_player_is_told_test() {
       #(2, stood(one)),
     ]
     as "every player on the plot is told the unit"
-  let #(state, again) = reports(state:, at_ms: 8000, connection: 2, for: at(0.0))
+  let #(state, again) =
+    reports(state:, at_ms: 8000, connection: 2, for: at(0.0))
   assert prop_sends(again) == [#(2, stood(one))]
     as "a second report of the same placement keeps the unit, for the teller alone"
 
   let #(state, gone) = removed(state:, at_ms: 9000, connection: 1)
   assert prop_sends(gone) == [#(1, unseen(one)), #(2, unseen(one))]
-  let #(state, owner) = reports(state:, at_ms: 10_000, connection: 1, for: at(1.0))
+  let #(state, owner) =
+    reports(state:, at_ms: 10_000, connection: 1, for: at(1.0))
   let two = stood_as(owner)
   let #(state, visitor) =
     reports(state:, at_ms: 11_000, connection: 2, for: at(1.0))
   assert prop_sends(visitor) == [#(2, stood(two))]
     as "the owner's removal and new report, then the visitor's, leave one unit"
 
-  let #(state, moved) = reports(state:, at_ms: 12_000, connection: 1, for: at(2.0))
+  let #(state, moved) =
+    reports(state:, at_ms: 12_000, connection: 1, for: at(2.0))
   let three = stood_as(moved)
   assert prop_sends(moved) == replaced(two, three)
     as "another placement is another unit"
   let #(state, _) = spawns.leave(state:, at_ms: 13_000, connection: 1)
-  let #(state, late) = reports(state:, at_ms: 14_000, connection: 2, for: at(3.0))
+  let #(state, late) =
+    reports(state:, at_ms: 14_000, connection: 2, for: at(3.0))
   let four = stood_as(late)
   assert prop_sends(late)
     == [#(2, unseen(three)), #(2, seen(four)), #(2, stood(four))]
@@ -423,7 +430,8 @@ pub fn the_props_of_a_plot_stay_until_its_last_player_leaves_test() {
   let #(state, _) = spawns.join(state:, at_ms: 10_000, connection: 4, x: 0.0)
   let #(state, old_left) = spawns.leave(state:, at_ms: 11_000, connection: 3)
   assert sent_to(old_left, 2) == [] as "an old login takes nothing"
-  let #(state, visitor_left) = spawns.leave(state:, at_ms: 12_000, connection: 2)
+  let #(state, visitor_left) =
+    spawns.leave(state:, at_ms: 12_000, connection: 2)
   assert sent_to(visitor_left, 4) == [] as "a visitor takes nothing"
   let #(state, _) = spawns.leave(state:, at_ms: 13_000, connection: 4)
   let #(_, after) = spawns.join(state:, at_ms: 14_000, connection: 5, x: 0.0)
@@ -434,7 +442,8 @@ pub fn the_props_of_a_plot_stay_until_its_last_player_leaves_test() {
 pub fn an_old_view_neither_takes_down_nor_brings_back_a_prop_test() {
   use <- owned_test.run(5000)
   let state = joined(started(), 6000, [1, 2])
-  let #(state, first) = reports(state:, at_ms: 7000, connection: 1, for: at(0.0))
+  let #(state, first) =
+    reports(state:, at_ms: 7000, connection: 1, for: at(0.0))
   let one = stood_as(first)
   let #(crated, crate) =
     changed(state:, at_ms: 8000, connection: 1, placed: [], gone: [decor_id])
@@ -448,7 +457,13 @@ pub fn an_old_view_neither_takes_down_nor_brings_back_a_prop_test() {
   assert prop_sends(late) == [] as "a crated decor is not brought back"
 
   let #(placed, _) =
-    changed(state: crated, at_ms: 9000, connection: 1, placed: [decor_id], gone: [])
+    changed(
+      state: crated,
+      at_ms: 9000,
+      connection: 1,
+      placed: [decor_id],
+      gone: [],
+    )
   let #(placed, again) =
     reports(state: placed, at_ms: 10_000, connection: 1, for: at(1.0))
   let two = stood_as(again)
@@ -498,14 +513,16 @@ pub fn many_props_go_in_one_notice_for_each_player_test() {
     })
   let #(_, crated) =
     changed(state:, at_ms: 8000, connection: 1, placed: [], gone: ids)
-  let one_notice =
-    "Objects unseen " <> string.join(list.map(units, int.to_string), " ")
   list.each([1, 2], fn(connection) {
-    assert list.filter(sent_to(crated, connection), string.starts_with(
-        _,
-        "Objects ",
-      ))
-      == [one_notice]
+    let assert [notice] =
+      list.filter(sent_to(crated, connection), string.starts_with(_, "Objects "))
+      as "one notice for each player"
+    assert string.starts_with(notice, "Objects unseen ")
+    assert string.split(notice, " ")
+      |> list.filter_map(int.parse)
+      |> list.sort(int.compare)
+      == list.sort(units, int.compare)
+      as "with every unit"
   })
 }
 
