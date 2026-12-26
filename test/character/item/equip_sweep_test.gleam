@@ -54,6 +54,7 @@ import genesis_prime/shared/item/loadout
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import support/bank_support
 import support/client_tables
 import support/database_support
@@ -558,7 +559,12 @@ type Asked =
 fn server_verdict(tables tables: table_store.Tables) -> Asked {
   fn(item2_id, wearer) {
     case
-      equip_requirement.check(tables:, item2_id: Item2Id(item2_id), wearer:)
+      equip_requirement.check(
+        tables:,
+        item2_id: Item2Id(item2_id),
+        crafted: None,
+        wearer:,
+      )
     {
       Ok(verdict) -> Ok(outcome_of_verdict(verdict))
       Error(error) ->
