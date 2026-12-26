@@ -522,7 +522,7 @@ pub fn types_1_4_8_and_26_state_their_gap_test() -> Nil {
   [
     #(
       "the rows of the child a friendly area's Proxy starts on each ally that land nowhere",
-      ["each ally", "a Proc", "Triage's shield row 174070"],
+      ["each ally", "a Proc", "228254"],
     ),
     #("a Proxy that starts tiers with no choice is left out", [
       "several tiers",

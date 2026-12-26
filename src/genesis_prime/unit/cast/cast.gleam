@@ -8594,10 +8594,9 @@ fn field_over(
   cast_id cast_id: Int,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case dict.get(cast.casts, cast_id), dict.get(cast.lingering, cast_id) {
-    Ok(live), _ -> live_ended(cast:, cast_id:, live:, now_ms:)
-    Error(Nil), Ok(lingering) -> lingering_ended(cast:, cast_id:, lingering:)
-    Error(Nil), Error(Nil) -> cast_field.over(cast:, cast_id:)
+  case cast_ended_by_id(cast:, cast_id:, now_ms:) {
+    Ok(ended) -> ended
+    Error(Nil) -> cast_field.over(cast:, cast_id:)
   }
 }
 

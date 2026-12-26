@@ -30,7 +30,7 @@
 //// - An area row's targetSelection (Spell4AoeTargetConstraints): 1 Closest, 2 Furthest,
 ////   3 Random (`area.select_ordered`); 4 (lowest absolute health) and 5 (most health missing)
 ////   order by a unit's health and are built only for an ally-finding area whose phases select
-////   by its instant heals or by a Proxy with no tickTime, else refused (`SelectionNeedsHealth`).
+////   by its heals or by a Proxy with no tickTime, else refused (`SelectionNeedsHealth`).
 //// - Valid-target bits 8, 32 and 64 are refused (`ValidTargetsNotBuilt`)
 ////   (Spell4ValidTargets.targetBitmask, `FillSpellAoeConstraints` 0x1405698c0).
 //// - One anchor for the spell (`anchor_of`): the caster (`targetTypeFlags` 1), the cast's
@@ -855,7 +855,7 @@ fn area_of(
   // A phase that selects units at some n, every effect chosen being the widest, or ticks on
   // the units of the area, must have an area row, and one that selects units in an order the
   // server builds. An order by health is built only for a friendly area whose phases select
-  // units by nothing but its instant heals and the Proxies that start a child on each ally.
+  // units by nothing but its heals and the Proxies that start a child on each ally.
   let selects = phases_select(area:)
   case read, selects {
     None, True -> Error(NoAreaRow(spell4_id: id))
@@ -878,8 +878,8 @@ fn phases_select(area area: SpellArea) -> Bool {
 /// Whether some phase selects units from the area by anything the caster's picture cannot
 /// order by health: a row that strikes the area, a periodic Proxy that ticks on the
 /// units in it, or, where the area finds no allies, a Proxy that starts a child on each unit.
-/// An instant heal aimed at the area, and a Proxy that starts a child on each ally, select the
-/// allies the picture holds a health for.
+/// A heal aimed at the area, and a Proxy that starts a child on each ally, select the allies
+/// the picture holds a health for.
 fn phases_select_beyond_allies(area area: SpellArea) -> Bool {
   any_phase(area:, holds: fn(chosen) {
     chosen.strikes_area

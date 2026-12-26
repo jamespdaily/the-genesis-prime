@@ -409,7 +409,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
-      missing: "A change a caster tells a player whose connection does not yet count the caster among its viewers is dropped, and the caster is not told: a field's look holds the unit as given, so it is not told again while it stays inside.",
+      missing: "A change a caster tells a player whose connection does not count the caster among its viewers is dropped, and the caster is not told: a field's look holds the unit as given, so it is not told again while it stays inside.",
     ),
     gap.Entry(
       area: "Casting",

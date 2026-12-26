@@ -211,8 +211,6 @@ import genesis_prime/data/table/id.{
   Creature2DisplayInfoId, Creature2Id, RaceId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/spell4
-import genesis_prime/data/table/spell4_base
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -927,8 +925,18 @@ pub fn viewer_takes(
     unit_news.Died -> {
       let #(entered, seen) =
         creature_news(entered:, unit_id:, news: unit_news.Died)
+      // The player's fields end their hold on the dead unit.
       let #(entered, ended) =
-        fields_lose_the_dead(entered:, unit_settings:, now:, unit_id:)
+        casts_changed(
+          entered:,
+          unit_settings:,
+          now:,
+          changed: cast.ally_died(
+            cast: entered.cast,
+            unit_id:,
+            now_ms: now.monotonic_ms,
+          ),
+        )
       #(entered, list.append(seen, ended))
     }
     unit_news.CameBack | unit_news.DeathLogged | unit_news.CameBackLogged ->
@@ -1912,17 +1920,15 @@ fn casts_recorded(
 }
 
 /// Whether the client keeps a cast of Spell4 `spell4_id` that has no target left
-/// (`cast_tick.keeps_without_target`), so the server writes its finish.
+/// (`cast_tick.keeps_without_target`), so the server writes its finish. A spell the tables
+/// lack is none the client has either, so no finish is owed for it.
 fn kept_without_target(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
-  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(spell4_id))
-    as "a cast is of a Spell4 row of the tables"
-  let assert Ok(base) =
-    spell4_base.get(tables:, id: spell4.spell4_base_id_base_spell(row))
-    as "a Spell4 row names a Spell4Base row of the tables"
-  cast_tick.keeps_without_target(method: spell_plan.method_of(base.cast_method))
+  spell_plan.cast_method_of(tables:, spell4_id: Spell4Id(spell4_id))
+  |> result.map(fn(method) { cast_tick.keeps_without_target(method:) })
+  |> result.unwrap(False)
 }
 
 /// The creature's record with the casts its client was given: an entry of the list
@@ -2164,44 +2170,37 @@ fn unit_forgotten(
 }
 
 /// The player's casts told that a unit its client no longer shows is gone, so
-/// their nodes on it end (genesis_prime/unit/cast/proc `unit_removed`): the unit with
-/// the new cast state and what the cast rule asks written.
+/// their nodes on it end (genesis_prime/unit/cast/proc `unit_removed`).
 fn cast_loses_unit(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   unit_id unit_id: Int,
 ) -> #(unit_state.State, List(Out)) {
-  let #(updated, effects) =
-    cast_proc.unit_removed(
+  casts_changed(
+    entered:,
+    unit_settings:,
+    now:,
+    changed: cast_proc.unit_removed(
       cast: entered.cast,
       unit_id:,
       now_ms: now.monotonic_ms,
-    )
-  connection_casting.cast_effects(
-    entered: connection_casting.with_cast(entered:, cast: updated),
-    unit_settings:,
-    now:,
-    effects:,
+    ),
   )
 }
 
-/// The player's fields told that the unit `unit_id` died, so their hold on it ends
-/// (genesis_prime/unit/cast/cast `ally_died`): the unit with the new cast state and what the
-/// cast rule asks written.
-fn fields_lose_the_dead(
+/// The unit with the new cast state a unit's end left and what the cast rule asks written.
+fn casts_changed(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
-  unit_id unit_id: Int,
+  changed changed: #(cast_state.State, List(cast_state.Effect)),
 ) -> #(unit_state.State, List(Out)) {
-  let #(updated, effects) =
-    cast.ally_died(cast: entered.cast, unit_id:, now_ms: now.monotonic_ms)
   connection_casting.cast_effects(
-    entered: connection_casting.with_cast(entered:, cast: updated),
+    entered: connection_casting.with_cast(entered:, cast: changed.0),
     unit_settings:,
     now:,
-    effects:,
+    effects: changed.1,
   )
 }
 
