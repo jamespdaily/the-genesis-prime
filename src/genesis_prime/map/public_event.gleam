@@ -21,7 +21,8 @@
 ////
 //// An open-world run's end also says how each participant **stands**: the points its killing
 //// blows made, which leave with it, and the medal they earn by the event's reward type
-//// (genesis_prime/data/world/event_medal). A dungeon's end holds none.
+//// (genesis_prime/data/world/event_medal). A dungeon's end holds none. Whoever takes part as
+//// an event is won is paid for it, however little it did (a guess).
 ////
 //// When an event starts, how it is joined and left, when it fails and when it ends are the
 //// server's choices, marked as guesses where each is fixed: the client's rows give an event's
