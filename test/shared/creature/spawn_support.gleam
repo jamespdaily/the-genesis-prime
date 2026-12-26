@@ -14,6 +14,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers, GameNumbers}
+import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain
@@ -27,6 +28,7 @@ import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
@@ -1041,14 +1043,50 @@ pub fn key_in_with_objects(
   objects objects: List(StaticObject),
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
+  keyed(
+    spawns_world:,
+    spawns:,
+    objects:,
+    events: [],
+    respawn_ms:,
+    book: creature_route_book.empty(),
+  )
+}
+
+/// As `key_in`, the maps running the public events of these records.
+pub fn key_in_with_events(
+  world_id spawns_world: Int,
+  spawns spawns: List(Spawn),
+  events events: List(public_event.Record),
+  respawn_ms respawn_ms: Int,
+) -> table_store.Key {
+  keyed(
+    spawns_world:,
+    spawns:,
+    objects: [],
+    events:,
+    respawn_ms:,
+    book: creature_route_book.empty(),
+  )
+}
+
+fn keyed(
+  spawns_world spawns_world: Int,
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+  events events: List(public_event.Record),
+  respawn_ms respawn_ms: Int,
+  book book: creature_route_book.RouteBook,
+) -> table_store.Key {
   let key = owned_key.new_fixture_key()
   put_worlds(
     key:,
     spawns_world:,
     spawns:,
     objects:,
+    events:,
     respawn_ms:,
-    book: creature_route_book.empty(),
+    book:,
   )
   key
 }
@@ -1061,9 +1099,7 @@ pub fn key_in_routed(
   book book: creature_route_book.RouteBook,
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
-  let key = owned_key.new_fixture_key()
-  put_worlds(key:, spawns_world:, spawns:, objects: [], respawn_ms:, book:)
-  key
+  keyed(spawns_world:, spawns:, objects: [], events: [], respawn_ms:, book:)
 }
 
 /// The key every test with no spawns shares: the terms are put once per run and
@@ -1076,6 +1112,7 @@ pub fn key_without_spawns() -> table_store.Key {
       spawns_world: 3460,
       spawns: [],
       objects: [],
+      events: [],
       respawn_ms: 60_000,
       book: creature_route_book.empty(),
     )
@@ -1088,6 +1125,7 @@ fn put_worlds(
   spawns_world spawns_world: Int,
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
+  events events: List(public_event.Record),
   respawn_ms respawn_ms: Int,
   book book: creature_route_book.RouteBook,
 ) -> Nil {
@@ -1122,6 +1160,7 @@ fn put_worlds(
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
   content_creature_set.put(key:, sets: creature_set.none())
   content_harvest.put(key:, harvest: harvest_yield.none())
+  content_public_event.put(key:, records: events)
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),

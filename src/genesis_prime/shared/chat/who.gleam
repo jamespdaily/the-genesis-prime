@@ -30,7 +30,6 @@ import genesis_prime/data/message/who_term_race
 import genesis_prime/data/message/who_term_word.{type WhoTermWord}
 import genesis_prime/data/message/who_term_zone
 import genesis_prime/data/table/loader/store.{type Tables}
-import genesis_prime/data/table/world_zone
 import genesis_prime/platform/who_index
 import genesis_prime/shared/player/name_fold
 import genesis_prime/shared/player/top_zone
@@ -275,18 +274,7 @@ fn zone_under(
 ) -> who_index.Condition {
   who_index.OneOf(
     field: world_zone_field,
-    values: world_zone.all(tables)
-      |> list.filter_map(fn(zone) {
-        case
-          list.contains(
-            top_zone.chain(tables:, world_zone_id: zone.id),
-            world_zone_id,
-          )
-        {
-          True -> Ok(zone.id)
-          False -> Error(Nil)
-        }
-      }),
+    values: top_zone.zones_under(tables:, world_zone_id:),
   )
 }
 
