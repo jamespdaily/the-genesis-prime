@@ -8,7 +8,7 @@
 ////             └─▶ doors: creature ─▶ the goals of the step that opens it
 //// ```
 ////
-//// - **Three records:** Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145) and the
+//// - **Records:** Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145) and the
 ////   Sanctuary of the Swordmaiden's (166).
 //// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
 ////   no objective has a parent or a display order. The goals' texts agree: 445 says the
@@ -29,10 +29,10 @@
 ////   finished: a guess of what a player should see.
 //// - **The doors** are stored units (migrations 0107 and 0127), each claiming a prop of the
 ////   dungeon's area files. Which creature stands at which prop and which step opens it are
-////   bezgelor's in Kel Voreth. In the two later dungeons the four stone walls take the
-////   client's names of their Creature2 rows ("e312 - Stone wall - Blade-Wind Door"), and the
-////   temple's door and what stands open are this project's guesses. A door that no step
-////   opens stands open.
+////   bezgelor's in Kel Voreth. Stormtalon's Lair's four stone walls take the client's names
+////   of their Creature2 rows ("e312 - Stone wall - Blade-Wind Door"). The Sanctuary's temple
+////   door, and what stands open in the Lair and the Sanctuary, are this project's guesses. A
+////   door that no step opens stands open.
 //// - **The medals' points** are bezgelor's guess. With none, the client shows each medal
 ////   as reached (DungeonMedals.lua, `nPoints >= nBronze`).
 

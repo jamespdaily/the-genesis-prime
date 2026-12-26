@@ -318,20 +318,21 @@ fn body_moving(
         )
       let from = movement.place(state: entered.movement)
       let changed = changed_position(from:, to: place)
-      // A move that changed the position can walk into or out of a dungeon entrance.
-      let #(moved, walked) = case changed {
-        True ->
-          portal.walked(
-            entered: moved,
-            tables: unit_settings.tables,
-            from:,
-            to: place,
-          )
-        False -> #(moved, [])
-      }
-      // It can also take the player below a dungeon's fall height.
-      let #(moved, fallen) = case changed {
-        True -> fell(entered: moved, tables: unit_settings.tables, to: place)
+      // A move that changed the position can walk into or out of a dungeon entrance, and can
+      // take the player below a dungeon's fall height.
+      let #(moved, left) = case changed {
+        True -> {
+          let #(moved, walked) =
+            portal.walked(
+              entered: moved,
+              tables: unit_settings.tables,
+              from:,
+              to: place,
+            )
+          let #(moved, fallen) =
+            fell(entered: moved, tables: unit_settings.tables, to: place)
+          #(moved, list.append(walked, fallen))
+        }
         False -> #(moved, [])
       }
       Taken(
@@ -381,10 +382,8 @@ fn body_moving(
           // objectives are settled against it.
           case changed {
             True ->
-              list.flatten([
-                walked,
-                fallen,
-                [moved_event(entered: moved, unit_settings:, now:)],
+              list.append(left, [
+                moved_event(entered: moved, unit_settings:, now:),
               ])
             False -> []
           },

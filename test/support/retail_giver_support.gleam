@@ -560,7 +560,7 @@ pub const first_position_vetting_quests = 130
 /// Of the 288 standing quests, the ones whose stand is marked (a page that lists two or more
 /// locations) and the ones that are not (a page of one), the giver creatures of each (the
 /// creature 37872 stands at both kinds, so the two counts add to 125 for 124 creatures), and the
-/// least, the most and the median of the locations of the marked stands (4).
+/// least, the most and the median of the locations of the marked stands (the median is 4).
 pub const first_position_marked_quests = 176
 
 pub const first_position_unmarked_quests = 112

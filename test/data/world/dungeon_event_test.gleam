@@ -29,7 +29,6 @@ import genesis_prime/data/world/dungeon_event.{
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event as event_rule
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -43,6 +42,7 @@ import support/content_support
 import support/database_support
 import support/fixture_tables
 import support/planted_table
+import support/public_event_support
 import tools/coverage/gaps
 import tools/owned_test
 import unitest
@@ -383,26 +383,20 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let rows = content_support.stored_spawns(database:)
   let tables = character_tables.shared()
-  list.each([1336, 382, 1271], fn(world_id) {
-    let stored =
+  list.each(dungeon.worlds(), fn(world_id) {
+    let units =
       list.filter(rows, fn(row) {
         row.world_id == world_id && row.entity_type == 0
       })
-      |> list.group(fn(row) { #(row.creature_id, row.faction_id) })
-      |> dict.to_list
-      |> list.map(fn(kind) {
-        let #(#(creature_id, faction_id), spawns) = kind
+      |> list.map(fn(row) {
         let assert Ok(creature) =
-          creature2.get(tables:, id: Creature2Id(creature_id))
-          as int.to_string(creature_id)
-        event_rule.Stored(
-          unit: target_group.Unit(
-            creature_id: Creature2Id(creature_id),
-            faction_id: Faction2Id(faction_id),
-            unit_race_id: creature2.unit_race_id(creature),
-            set_id: 0,
-          ),
-          spawns: list.length(spawns),
+          creature2.get(tables:, id: Creature2Id(row.creature_id))
+          as int.to_string(row.creature_id)
+        target_group.Unit(
+          creature_id: Creature2Id(row.creature_id),
+          faction_id: Faction2Id(row.faction_id),
+          unit_race_id: creature2.unit_race_id(creature),
+          set_id: 0,
         )
       })
     let state =
@@ -410,7 +404,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
         tables:,
         events: event_rows.of_world(tables:, world_id:),
         records: [],
-        stored:,
+        stored: public_event_support.stored(units),
         found: set.new(),
       )
     assert !event_rule.is_empty(state) as int.to_string(world_id)

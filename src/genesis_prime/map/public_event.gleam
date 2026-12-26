@@ -27,9 +27,9 @@
 //// Everyone in the map takes part, wherever they stand, and the run goes on with nobody
 //// inside (guesses). The goals of one step are all open at once, finish in any order, and
 //// the next step opens when all are done. A door stands open once every goal of the step
-//// that opens it has succeeded. Its progress is not counted kill by kill: it is worked out from the
-//// units the copy holds as dead (`Dead`), so a kill told twice adds nothing and a kill
-//// made before its step opens counts when the step opens (this project's own guess).
+//// that opens it has succeeded. Its progress is not counted kill by kill: it is worked out
+//// from the units the copy holds as dead (`Dead`), so a kill told twice adds nothing and a
+//// kill made before its step opens counts when the step opens (this project's own guess).
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
@@ -1608,7 +1608,7 @@ pub fn gaps() -> List(gap.Entry) {
     list.append(
       [
         "an open-world event runs only with a record of its start and creatures, so every other event never starts",
-        "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only Kel Voreth's starts",
+        "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only those of the built dungeons start",
         "a sub-event of a parent event, a live event's event and an objective with a parent are not run",
         "what a timed win's end starts, such as a new wave, is not run",
         "the countdowns to the return of the boss of The Ascendant (objective 949) and of Aggregor the Dust Eater (objective 2656) are not run, since no boss's return is",

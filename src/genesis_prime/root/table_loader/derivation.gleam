@@ -69,8 +69,8 @@ import gleam/set.{type Set}
 ///   (a cycle among them) are left out and listed (genesis_prime/shared/spell/spell_plan `tier_derivation`).
 /// - Spell Surge's spell, GameFormula 913's dataint0, whose missing row fails the load
 ///   (genesis_prime/unit/spell/spell_surge).
-/// - The dungeon records' doors, checked to give each creature one rule, the load's refusal
-///   of records that give it two (genesis_prime/data/world/dungeon_event `derivation`).
+/// - The dungeon records' doors: records that give one creature two rules fail the load
+///   (genesis_prime/data/world/dungeon_event `derivation`).
 /// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
 ///   (genesis_prime/character/loot_take).
 /// - The activations: the spell each creature's right-click casts and the plans of those

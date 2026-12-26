@@ -6,8 +6,8 @@
 //// - WorldLocation2 40297 (another server's), 17697 and 34428: the starts. 24997, 12676
 ////   and 32913: the places beside the entrances, in the world each entrance stands in,
 ////   World 22 or 51 (this project's guesses).
-//// - WorldLocation2 51099 and 51100: the places of the two new exits. Kel Voreth's exit
-////   stands at a retail tester's place.
+//// - WorldLocation2 51099 and 51100: the places of Stormtalon's Lair's and the Sanctuary's
+////   exits. Kel Voreth's exit stands at a retail tester's place.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}

@@ -369,7 +369,8 @@ pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
   assert news == [#(map_support.address(3), news_of.kel_voreth_leave())]
 }
 
-/// A creature of one of the two later dungeons, which its goals count by its Creature2 id.
+/// A creature of Stormtalon's Lair or the Sanctuary, which its goals count by its
+/// Creature2 id.
 fn boss(creature_id: Int) -> target_group.Unit {
   target_group.Unit(
     creature_id: Creature2Id(creature_id),
@@ -435,9 +436,7 @@ pub fn goals_of_one_step_finish_in_any_order_and_the_next_waits_for_all_test() -
   assert statuses(news) == [#(second, Succeeded)] as "two wings done"
   let dead = [boss(third_boss), ..dead]
   let #(_, news) = news_of.run(state, [#(5000, Dead(dead))])
-  assert statuses(news)
-    == [#(third, Succeeded), #(492, Active)]
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  assert statuses(news) == [#(third, Succeeded), #(492, Active)]
     as "the last wing opens Selene's step"
 }
 

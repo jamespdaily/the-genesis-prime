@@ -21,9 +21,9 @@
 ////   entrances, is this project's marked guess.
 //// - **Return places:** WorldLocation2 24997, 12676 and 32913, beside each entrance and
 ////   outside it: this project's marked guesses, because no column names a row's purpose.
-//// - **The circles** in which the two later entrances ask are Stormtalon's Lair's from
-////   another server's testers and the Sanctuary's this project's guess; Kel Voreth's asks
-////   within its portal's own hit radius.
+//// - **Entrance circles:** Stormtalon's Lair's is from another server's testers, the
+////   Sanctuary's is this project's guess; Kel Voreth's entrance asks within its portal's
+////   own hit radius.
 //// - **The pads** are the client's "Teleportation Pad" objects (Creature2 42801, 42803 and
 ////   42804, `Creature2.42801`), one at the end of each wing of the Sanctuary. That a pad
 ////   moves its user to WorldLocation2 22069, outside the sanctum door, is this project's
@@ -38,15 +38,11 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id, WorldId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
+import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-
-/// The circle on the ground, centre and radius, in which a walk-in entrance asks.
-pub type Circle {
-  Circle(x: Float, z: Float, radius: Float)
-}
 
 /// One built dungeon.
 pub type Dungeon {
@@ -62,7 +58,7 @@ pub type Dungeon {
     /// The WorldLocation2 row the exit returns a player to.
     return_location_id: Int,
     /// Where its entrance asks, when not within the portal's own hit radius.
-    entrance_circle: Option(Circle),
+    entrance_circle: Option(public_event.Circle),
     /// The height below which a player is moved to the start, for a dungeon with a pit.
     fall_height: Option(Float),
   )
@@ -92,7 +88,9 @@ const dungeons: List(Dungeon) = [
     exit_creature_id: 40_770,
     start_location_id: 17_697,
     return_location_id: 12_676,
-    entrance_circle: Some(Circle(x: 5592.87, z: -1783.6, radius: 2.5)),
+    entrance_circle: Some(
+      public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5),
+    ),
     fall_height: None,
   ),
   Dungeon(
@@ -101,7 +99,9 @@ const dungeons: List(Dungeon) = [
     exit_creature_id: 41_148,
     start_location_id: 34_428,
     return_location_id: 32_913,
-    entrance_circle: Some(Circle(x: 549.6, z: -3801.0, radius: 4.0)),
+    entrance_circle: Some(
+      public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0),
+    ),
     fall_height: Some(-900.0),
   ),
 ]
@@ -180,13 +180,10 @@ pub fn fall_landing(
   place place: Place,
 ) -> Result(Place, Nil) {
   use built <- result.try(by_world(world_id: start_place.world_id(place)))
+  let y = start_place.y(place)
   case built.fall_height {
-    Some(height) ->
-      case start_place.y(place) <. height {
-        True -> start(tables:, dungeon: built)
-        False -> Error(Nil)
-      }
-    None -> Error(Nil)
+    Some(height) if y <. height -> start(tables:, dungeon: built)
+    Some(_) | None -> Error(Nil)
   }
 }
 

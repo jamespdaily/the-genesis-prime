@@ -2028,15 +2028,7 @@ pub fn the_measure_lists_a_boss_by_its_kit_and_not_by_a_guess_the_server_ignores
     let #(_, derived) =
       coverage.kinds_of_rows(
         tables:,
-        kind_rows: [
-          creature_kind.Row(
-            creature_id: 0,
-            respawn_ms: 60_000,
-            attack_spell4_id: 5649,
-            attack_interval_ms: 1500,
-            guard: None,
-          ),
-        ],
+        kind_rows: [kind_row_of(0)],
         special_rows: [],
         auto_attack_rows: [],
         retail_rows: [],
