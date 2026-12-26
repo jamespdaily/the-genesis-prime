@@ -944,7 +944,9 @@ fn at_the_saved_home(
             bind_places:,
           )
         {
-          Error(_) ->
+          Error(plot_exit.NowhereToGo)
+          | Error(plot_exit.NotOnAPlot)
+          | Error(plot_exit.Dead) ->
             Fault(
               text: "a play of character "
               <> int.to_string(store.character_id_number(character.character_id))

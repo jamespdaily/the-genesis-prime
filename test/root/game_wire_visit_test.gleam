@@ -35,7 +35,9 @@ import support/character_support
 import support/character_tables
 import support/decor_entry_support
 import support/driven_time
-import support/game_wire_support.{await_settled, destroyed_units, send_play}
+import support/game_wire_support.{
+  await_settled, destroyed_units, read_settled, send_play,
+}
 import support/login_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -250,7 +252,7 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
     y: chair_at.1,
     z: chair_at.2,
   )
-  driven_time.advance(time:, ms: 1000)
+  let #(_, have) = read_settled(time:, game: visitor, have:)
   let assert Ok(sit) =
     chair_sit_request.encode(ChairSitRequest(
       chair_unit_id: chair,

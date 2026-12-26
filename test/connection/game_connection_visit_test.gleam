@@ -7,7 +7,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/connection/state.{visit_timer}
+import genesis_prime/connection/state as connection_state
 import genesis_prime/map/message.{Join} as _
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore} as _
@@ -90,11 +90,14 @@ pub fn a_visited_map_that_is_lost_is_joined_again_test() -> Nil {
     departures_support.joined_in_map(state:, joining:, map: visited)
   assert list.contains(
     rule_support.effects_of(joined),
-    OwnEffect(StartTimer(timer: visit_timer, after_ms: 0)),
+    OwnEffect(StartTimer(timer: connection_state.visit_timer, after_ms: 0)),
   )
     as "the new stay reads the home at once"
   let #(_, reading) =
-    support.feed(state:, event: OwnEvent(TimerFired(visit_timer)))
+    support.feed(
+      state:,
+      event: OwnEvent(TimerFired(connection_state.visit_timer)),
+    )
   let assert AskStore(request: store.Homes(store.ReadHome(residence_id:, ..))) =
     support.ask_request(reading)
     as "the store is asked for the home"
