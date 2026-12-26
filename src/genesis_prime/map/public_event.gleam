@@ -103,8 +103,8 @@ pub type Input {
   Moved(player: UnitAddress, place: Place)
   /// A player left the map.
   Removed(player: UnitAddress, why: Removal)
-  /// A player struck the killing blow on `unit`; `key` names it when it is an event's unit.
-  Killed(by: UnitAddress, unit: target_group.Unit, key: Option(Key))
+  /// The players `by` share in the kill of `unit`; `key` names it when it is an event's unit.
+  Killed(by: List(UnitAddress), unit: target_group.Unit, key: Option(Key))
   /// An event's unit was killed, by whomever.
   UnitSlain(key: Key)
   /// An event's creature ended without being killed.
@@ -947,12 +947,12 @@ fn kill(
   state: State,
   tracked: Tracked,
   plans: List(Plan),
-  by: UnitAddress,
+  by: List(UnitAddress),
   unit: target_group.Unit,
   key: Option(Key),
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  case run_with(tracked, by) {
+  case list.find_map(by, run_with(tracked, _)) {
     Ok(live) -> {
       let live = case key {
         Some(key) ->

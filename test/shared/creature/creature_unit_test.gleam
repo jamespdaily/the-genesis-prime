@@ -245,7 +245,11 @@ pub fn a_creature_created_in_a_fight_carries_its_tagger_in_the_create_tail_test(
   list.each(rows, fn(row) {
     let #(tagger, reason) = row
     let tagged =
-      creature_unit.with_tagger(unit: untagged, tagger_unit_id: tagger)
+      creature_unit.with_tagger(
+        unit: untagged,
+        tagger_unit_id: tagger,
+        group_id: 0,
+      )
     let assert Ok(body) = unit_create_creature.encode(tagged)
       as "the creature's 0x262 encodes"
     let assert Ok(decoded) = unit_create_creature.decode(body) as "and decodes"

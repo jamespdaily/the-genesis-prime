@@ -738,7 +738,8 @@ fn told_name(told told: map_message.Told) -> String {
     | map_message.Broadcast(..)
     | map_message.Relay(..)
     | map_message.Expired(..)
-    | map_message.Slain(..) -> "TellMap"
+    | map_message.Slain(..)
+    | map_message.KillShared(..) -> "TellMap"
   }
 }
 

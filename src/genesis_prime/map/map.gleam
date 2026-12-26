@@ -1367,6 +1367,7 @@ fn told_by(
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
     map_message.Slain(unit_id:, life:) ->
       killed(state:, unit_id:, life:, now_ms:)
+    map_message.KillShared(..) -> #(state, Effects([]))
     TellCreature(from:, unit_id:, life:, payload:) ->
       told_creature(state:, from:, unit_id:, life:, payload:)
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
@@ -1953,7 +1954,7 @@ fn relayed(
           events_step(
             state:,
             input: public_event.Killed(
-              by: to,
+              by: [to],
               unit: target_unit(
                 settings: state.settings,
                 creature_id: credit.creature_id,

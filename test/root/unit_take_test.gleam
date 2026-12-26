@@ -375,6 +375,8 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       level: 3,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
+      share: kill_credit.Full,
+      checklist_index: 0,
     )
   let moved =
     movement_step.take(
@@ -1075,6 +1077,8 @@ fn the_matrix() -> List(
       level: 3,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
+      share: kill_credit.Full,
+      checklist_index: 0,
     )
   let camp_asked = intent_unit.CampAsked(request: CampRequest(start: 1))
   [

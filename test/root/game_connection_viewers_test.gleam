@@ -4836,7 +4836,7 @@ pub fn a_viewer_writes_the_0x93e_of_a_creature_only_while_it_shows_it_test() -> 
   let tag = fn(tagger) {
     game_connection_support.news_sent_by_a_peer(
       unit_id: 40,
-      news: unit_news.Tagged(tagger_unit_id: tagger),
+      news: unit_news.Tagged(tagger_unit_id: tagger, group_id: 0),
     )
   }
   let created_tagged = fn(tagger) {
@@ -4855,6 +4855,7 @@ pub fn a_viewer_writes_the_0x93e_of_a_creature_only_while_it_shows_it_test() -> 
         unit: creature_unit.with_tagger(
           unit: appeared.unit,
           tagger_unit_id: tagger,
+          group_id: 0,
         ),
       ),
     ))

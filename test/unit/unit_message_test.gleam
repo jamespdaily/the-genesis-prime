@@ -229,6 +229,8 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
+      share: kill_credit.Full,
+      checklist_index: 0,
     )
   // A kill taken while the unit is entering carries the units of the picture only when the view
   // it holds reads them.

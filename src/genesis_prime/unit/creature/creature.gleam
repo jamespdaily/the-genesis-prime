@@ -320,7 +320,8 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit
-import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Tell as StrikeTell, Answered, CreatureStriker,
   PlayerStriker, Refused,
@@ -634,6 +635,10 @@ pub type Outgoing {
   /// To the creature's map: a blow killed the creature of `unit_id` and `life`
   /// (`map_message.Slain`).
   Slain(unit_id: Int, life: Int)
+  /// To the creature's map: the creature of life `life` was killed, with who hit it, in the
+  /// order of each one's first blow, whether it fights, and the credit each player is told
+  /// (`map_message.KillShared`).
+  KillShared(life: Int, credit: Credit, hits: List(Hit), fights: Bool)
 }
 
 /// A creature's players in sight, each by its unit address with the generation of the
@@ -1974,6 +1979,8 @@ fn credit_for(
           level: state.settings.spawn.level,
           place: creature_fight.place_at(state: state.fight, now_ms:),
           corpse_for_ms:,
+          share: kill_credit.Full,
+          checklist_index: state.settings.spawn.checklist_index,
         )),
       ),
     ]
@@ -2838,6 +2845,7 @@ fn appeared(state state: State, now_ms now_ms: Int) -> PeerNews {
           ),
         ),
         tagger_unit_id: creature_fight.tagger_of(state: state.fight),
+        group_id: creature_fight.tag_group_of(state: state.fight),
       ),
       life: creature.life,
       place:,
@@ -2970,7 +2978,7 @@ fn told_by_a_player(
 }
 
 /// What a creature's `Outgoing` means to its map: `Snapshot`, `Broadcast`, `Relay`,
-/// `Expired` and `Slain`, each as the map's tell of the same name.
+/// `Expired`, `Slain` and `KillShared`, each as the map's tell of the same name.
 pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
   case outgoing {
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -2981,6 +2989,8 @@ pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
       map_message.Relay(unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> map_message.Expired(unit_id:, life:)
     Slain(unit_id:, life:) -> map_message.Slain(unit_id:, life:)
+    KillShared(life:, credit:, hits:, fights:) ->
+      map_message.KillShared(life:, credit:, hits:, fights:)
   }
 }
 

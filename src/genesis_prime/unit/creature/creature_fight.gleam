@@ -462,6 +462,7 @@ import genesis_prime/platform/step/step.{type Address, type RingMember}
 import genesis_prime/shared/combat/area.{type Inside, type Row}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{type Offence}
+import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight as Told, type Key, Attacks, CreatureStriker,
   Released, Threatened,
@@ -909,6 +910,16 @@ pub fn on_path(home home: Place, path path: Path) -> State {
 /// The creature's path, for the creature's rule (the route's timer follows it) and a test.
 pub fn path_of(state state: State) -> Path {
   state.path
+}
+
+/// The players that hit the creature in this fight, in the order of each one's first blow.
+pub fn hits_of(state _state: State) -> List(kill_share.Hit) {
+  []
+}
+
+/// The group of the player that tagged the creature, 0 for none.
+pub fn tag_group_of(state _state: State) -> Int {
+  0
 }
 
 /// The unit id of the player that tagged the creature, 0 for none.
@@ -1997,7 +2008,7 @@ fn threatened_by(
       #(
         State(..state, tagger: Some(unit_id)),
         list.append(effects, [
-          ToViewers(unit_news.Tagged(tagger_unit_id: unit_id)),
+          ToViewers(unit_news.Tagged(tagger_unit_id: unit_id, group_id: 0)),
         ]),
       )
     }
@@ -2010,7 +2021,7 @@ fn threatened_by(
 fn untagged(state state: State) -> #(State, List(Effect)) {
   case state.tagger {
     Some(_) -> #(State(..state, tagger: None), [
-      ToViewers(unit_news.Tagged(tagger_unit_id: 0)),
+      ToViewers(unit_news.Tagged(tagger_unit_id: 0, group_id: 0)),
     ])
     None -> #(state, [])
   }

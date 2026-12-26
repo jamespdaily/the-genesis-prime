@@ -205,6 +205,7 @@ pub fn created_creature_tagged(
     creature_unit.with_tagger(
       unit: UnitCreateCreature(..beast, unit_id:, creature_id:),
       tagger_unit_id:,
+      group_id: 0,
     )
   })
 }

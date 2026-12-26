@@ -134,7 +134,7 @@ pub type News {
   Targeting(target_unit_id: Int, threat: Int)
   /// The unit is tagged by the player of unit `tagger_unit_id`, 0 for none: 0x93e (opcode.0x93e),
   /// written when the viewer's client shows the unit. The group id it carries is 0.
-  Tagged(tagger_unit_id: Int)
+  Tagged(tagger_unit_id: Int, group_id: Int)
   /// The unit holds `threat` toward `other_unit_id`, 0 for none: 0x90a
   /// (opcode.0x90a).
   Threat(other_unit_id: Int, threat: Int)

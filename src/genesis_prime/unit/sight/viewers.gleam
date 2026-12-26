@@ -977,12 +977,12 @@ pub fn viewer_takes(
           ),
         )
       })
-    unit_news.Tagged(tagger_unit_id:) ->
+    unit_news.Tagged(tagger_unit_id:, group_id:) ->
       shown_frame(entered:, shown:, frame: fn() {
         Frame(
           message_id: unit_tag.message_id,
           body: bit_stream.must(
-            UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
+            UnitTag(unit_id:, tagger_unit_id:, group_id:),
             unit_tag.encode,
           ),
         )

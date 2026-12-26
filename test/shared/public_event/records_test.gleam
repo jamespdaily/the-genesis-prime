@@ -358,7 +358,11 @@ fn play(
         )
         // Event 401's goal counts the zombies of the world.
         None -> #(
-          Killed(by: map_support.address(1), unit: news_of.zombie(), key: None),
+          Killed(
+            by: [map_support.address(1)],
+            unit: news_of.zombie(),
+            key: None,
+          ),
           now_ms,
         )
       }
@@ -378,7 +382,7 @@ fn kills(record: Record, effect: Effect) -> List(Input) {
     Moved(map_support.address(1), beside(record, unit))
   }
   let struck = fn(key: Key) {
-    Killed(by: map_support.address(1), unit: news_of.zombie(), key: Some(key))
+    Killed(by: [map_support.address(1)], unit: news_of.zombie(), key: Some(key))
   }
   case effect {
     SpawnUnit(key:, ..) -> [walks(key), UnitSlain(key)]

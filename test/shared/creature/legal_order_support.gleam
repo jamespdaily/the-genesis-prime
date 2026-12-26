@@ -685,6 +685,7 @@ fn map_message_name(told: map_message.Told) -> String {
     map_message.Relay(..) -> "Relay"
     map_message.Expired(..) -> "Expired"
     map_message.Slain(..) -> "Slain"
+    map_message.KillShared(..) -> "KillShared"
     map_message.Moved(..)
     | map_message.Ready(..)
     | map_message.StealthChanged(..)

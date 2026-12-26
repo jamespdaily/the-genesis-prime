@@ -88,7 +88,7 @@ fn moved(number: Int, east: Float) -> Input {
 }
 
 fn kill(number: Int) -> Input {
-  Killed(by: map_support.address(number), unit: news_of.zombie(), key: None)
+  Killed(by: [map_support.address(number)], unit: news_of.zombie(), key: None)
 }
 
 /// `count` kills by the player, all at `at_ms`.
@@ -243,7 +243,11 @@ pub fn a_kill_outside_the_group_or_by_an_outsider_counts_nothing_test() -> Nil {
     news_of.run(state, [
       #(
         1000,
-        Killed(by: map_support.address(1), unit: news_of.bystander(), key: None),
+        Killed(
+          by: [map_support.address(1)],
+          unit: news_of.bystander(),
+          key: None,
+        ),
       ),
     ])
   assert news == []

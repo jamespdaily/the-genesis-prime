@@ -1457,6 +1457,8 @@ fn kills_told(
               level: 1,
               place: place_support.live_character_place(),
               corpse_for_ms: 60_000,
+              share: kill_credit.Full,
+              checklist_index: 0,
             )),
           ),
         ])
