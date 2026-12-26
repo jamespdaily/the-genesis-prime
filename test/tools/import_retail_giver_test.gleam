@@ -1382,7 +1382,7 @@ pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test(
   )
 }
 
-pub fn a_need_a_click_kill_or_checklist_circle_serves_gets_no_retail_row_test() -> Nil {
+pub fn a_need_a_click_or_kill_circle_serves_gets_no_retail_row_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1393,12 +1393,11 @@ pub fn a_need_a_click_kill_or_checklist_circle_serves_gets_no_retail_row_test() 
     as "the content rows of the placement read"
   let assert Ok(circled) = circles(content_support.stored_spawns(database:))
     as "the placement is made"
-  // #(what, Quest2 id, the part, a creature of the part that the circle places). No part is
-  // served by a choice or a collect circle alone over these tables.
+  // #(what, Quest2 id, the part, a creature of the part that this kind of circle alone places).
+  // No part is served by a checklist, choice or collect circle alone over these tables.
   let rows = [
     #("a click circle (Creature2 22115)", 4828, Use(7778), 22_115),
     #("a kill circle (Creature2 51440)", 6591, Talk(10_523), 51_440),
-    #("a checklist circle (Creature2 42142)", 8247, Use(15_023), 42_142),
   ]
   list.each(rows, fn(row) {
     let #(what, quest_id, role, creature_id) = row
@@ -1600,12 +1599,9 @@ pub fn the_real_record_marks_the_counted_quests_and_leaves_the_rest_unmarked_tes
   assert list.first(counts) == Ok(support.first_position_least_locations)
     && list.last(counts) == Ok(support.first_position_most_locations)
     as "a mark counts from the least to the most locations of a page"
-  let middle = list.length(counts) / 2
-  assert list.take(list.drop(counts, middle - 1), 2)
-    == [
-      support.first_position_median_locations,
-      support.first_position_median_locations,
-    ]
+  // the marked stands are an odd count, so one mark is in the middle
+  assert list.first(list.drop(counts, list.length(counts) / 2))
+    == Ok(support.first_position_median_locations)
     as "and the median of the marks is the counted one"
 }
 

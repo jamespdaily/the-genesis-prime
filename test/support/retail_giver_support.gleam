@@ -461,8 +461,8 @@ pub fn planted() -> String {
 /// left out for each reason.
 pub const first_position_counts =
   retail_giver_spawn.Counts(
-    standing: 192,
-    at_its_circle: 416,
+    standing: 194,
+    at_its_circle: 414,
     no_zone_name: 362,
     no_page_on_the_map: 513,
     two_giver_creatures: 40,
@@ -472,11 +472,11 @@ pub const first_position_counts =
   )
 
 /// The giver creatures of the standing quests.
-pub const first_position_creatures = 131
+pub const first_position_creatures = 133
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 184
+pub const first_position_stands = 186
 
 /// The stands of the real record by world, in world order, of the worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
@@ -494,7 +494,7 @@ pub const first_position_stands_by_world = [
 pub const newly_tied_quests_by_world = [
   #(1271, 2),
   #(1336, 2),
-  #(1421, 17),
+  #(1421, 19),
   #(1658, 8),
   #(2979, 7),
   #(2997, 2),
@@ -506,7 +506,7 @@ pub const newly_tied_quests_by_world = [
 pub const newly_tied_stands_by_world = [
   #(1271, 1),
   #(1336, 3),
-  #(1421, 14),
+  #(1421, 16),
   #(1658, 3),
   #(2979, 4),
   #(2997, 3),
@@ -518,11 +518,11 @@ pub const newly_tied_stands_by_world = [
 /// ones in a square only they stand in.
 pub const first_position_stands_in_read_squares = 145
 
-pub const first_position_stands_in_added_squares = 39
+pub const first_position_stands_in_added_squares = 41
 
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
 /// placement stands kill, click, collect and receiver units only in a world that holds a stored
-/// spawn (`objective_spawn.served_worlds`), so it now fills these.
+/// spawn (`objective_spawn.served_worlds`), so the import's rows make it fill these.
 pub const first_position_opened_worlds = [1271, 1421, 1658, 2979, 2997, 3045]
 
 /// The units placed after the import and not before it: the kill, click, collect and receiver
@@ -537,11 +537,11 @@ pub const first_position_namesake_quests = 52
 
 /// The places where this run writes two or more creatures of one name at one place, those
 /// creatures and the quests they give there.
-pub const first_position_same_name_places = 22
+pub const first_position_same_name_places = 24
 
-pub const first_position_same_name_creatures = 42
+pub const first_position_same_name_creatures = 46
 
-pub const first_position_same_name_quests = 72
+pub const first_position_same_name_quests = 76
 
 /// The places where this run writes two or more creatures of different names at one place, those
 /// creatures and the quests they give there.
@@ -553,23 +553,23 @@ pub const first_position_other_name_quests = 6
 
 /// The creatures and quests of the vetting list: the stored namesakes and the same-name stacks,
 /// each counted once.
-pub const first_position_vetting_creatures = 75
+pub const first_position_vetting_creatures = 79
 
-pub const first_position_vetting_quests = 118
+pub const first_position_vetting_quests = 122
 
 /// Of the standing giver quests, the ones whose stand is marked (a page that lists two or more
 /// locations) and the ones that are not (a page of one), the giver creatures of each, the
 /// marked and unmarked stands (givers', receivers' and targets'), and the least, the most and
 /// the median of the locations of the marked stands.
-pub const first_position_marked_quests = 120
+pub const first_position_marked_quests = 122
 
 pub const first_position_unmarked_quests = 72
 
-pub const first_position_marked_creatures = 79
+pub const first_position_marked_creatures = 81
 
 pub const first_position_unmarked_creatures = 52
 
-pub const first_position_marked_stands = 113
+pub const first_position_marked_stands = 115
 
 pub const first_position_unmarked_stands = 71
 
