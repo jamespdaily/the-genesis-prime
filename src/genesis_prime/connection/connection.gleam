@@ -120,11 +120,25 @@ pub fn longest_wait_ms(ask_deadline_ms ask_deadline_ms: Int) -> Int {
   2 * ask_deadline_ms + game_link.claim_wait_ms * game_link.claim_retries
 }
 
-/// The rule as its connection shell runs it.
+/// The rule of a listener's connections, each of which makes its settings once, as it starts,
+/// by calling `source` in its own process.
 pub fn rule(
-  settings: Settings,
-) -> ConnectionRule(Settings, State, Request, Message, Answer) {
-  step.Rule(name: rule_name, settings:, new:, step:)
+  source: fn() -> Settings,
+) -> ConnectionRule(fn() -> Settings, State, Request, Message, Answer) {
+  step.Rule(
+    name: rule_name,
+    settings: source,
+    new: fn(source) { new(source()) },
+    step:,
+  )
+}
+
+/// The settings the connection holds, for a test that reads what a connection started with.
+pub fn settings_of(state: State) -> Settings {
+  case state {
+    NotAccepted(settings:) -> settings
+    Connected(session:) -> session.settings
+  }
 }
 
 /// The rule's first state.

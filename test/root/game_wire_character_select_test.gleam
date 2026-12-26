@@ -754,16 +754,15 @@ pub fn a_player_camps_returns_to_character_select_and_plays_the_same_character_a
       let game = settings.game
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..game,
-          settings: connection_state.Settings(
-            ..game.settings,
+        game: server.Served(..game, settings: fn() {
+          connection_state.Settings(
+            ..game.settings(),
             game: GameSettings(
-              ..game.settings.game,
+              ..game.settings().game,
               camp_countdown_ms: bot_countdown_ms,
             ),
-          ),
-        ),
+          )
+        }),
       )
     })
   let account = AccountId(login_support.insert_jim(started))
