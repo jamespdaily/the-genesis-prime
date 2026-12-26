@@ -11,6 +11,7 @@ import genesis_prime/data/message/public_event_objective_status.{
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, type WorldLocation2Id,
 }
+import genesis_prime/data/world/event_medal.{type Reward}
 import gleam/list
 import gleam/option.{type Option}
 
@@ -72,7 +73,33 @@ pub type End {
     elapsed_ms: Int,
     /// Each objective with its status at the end.
     objectives: List(#(PublicEventObjectiveId, PublicEventObjectiveStatus)),
+    /// An open-world event's alone: a dungeon's end rewards nothing.
+    standing: Option(Standing),
   )
+}
+
+/// Who a player is, as an entry of 0x0D6's participants names it. The client names the row
+/// by the realm and character id (`0x1405f1540`).
+pub type Who {
+  Who(
+    unit_id: Int,
+    realm_id: Int,
+    character_id: Int,
+    class_id: Int,
+    path_id: Int,
+  )
+}
+
+/// A player that was in an event when it ended, with its team and the points the kills owed
+/// to it made. The client leaves out an entry whose team has no PublicEventTeam row
+/// (`0x1405f0f90`), so the team is the one the player joined with.
+pub type Participant {
+  Participant(who: Who, team_id: Int, points: Int)
+}
+
+/// How an open-world event's end stands for the player told.
+pub type Standing {
+  Standing(reward: Reward, own_points: Int, participants: List(Participant))
 }
 
 /// The objectives the news tells the player are done.

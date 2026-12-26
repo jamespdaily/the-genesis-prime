@@ -52,7 +52,8 @@ import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/who_request.{type WhoRequest}
-import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/table/id.{type Item2Id, type PublicEventId}
+import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -462,6 +463,9 @@ pub type Event {
   MapAnswered(answer: Answer)
   /// The connection of another player told this one about a trade.
   TradeTold(tell: trade_tell.Tell)
+  /// An open-world public event the player was in ended, won or not, with what its end
+  /// rewards the player with.
+  EventEnded(event_id: PublicEventId, won: Bool, reward: Reward)
 }
 
 /// The timers the character owns.
