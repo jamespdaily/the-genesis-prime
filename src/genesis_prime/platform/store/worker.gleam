@@ -3608,6 +3608,7 @@ fn turn_in_quest(
       quests:,
       action_sets:,
       daily_login: store.no_daily_login,
+      wear: [],
     )
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -5683,6 +5684,7 @@ fn save_place(
     quests:,
     action_sets:,
     daily_login:,
+    wear: _,
   ) = request
   let character_id = store.character_id_number(character_id)
   let facing = start_place.facing(place)

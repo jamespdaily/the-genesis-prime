@@ -1991,7 +1991,10 @@ pub type MoveRequest {
   /// statement under the same fence; a value the table refuses, below 0 or above
   /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
   /// written. A total below the stored one leaves the stored one: `SavePathMissions` writes
-  /// the totals too, and a place save made before it may arrive after it.
+  /// the totals too, and a place save made before it may arrive after it. `wear` is the points
+  /// of durability lost of each item worn or in the bags that holds durability: the same
+  /// statement writes the rows that differ, under the same fence, and touches no item at
+  /// another location.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2009,6 +2012,7 @@ pub type MoveRequest {
     quests: List(QuestRow),
     action_sets: ActionSets,
     daily_login: HeldDailyLogin,
+    wear: List(DurabilityChange),
   )
 }
 

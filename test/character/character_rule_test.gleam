@@ -5227,6 +5227,7 @@ fn the_input_fields(
     action_sets:,
     daily_login:,
     return_place: _,
+    wear:,
   ) = one
   [
     #("place", place != other.place),
@@ -5238,6 +5239,7 @@ fn the_input_fields(
     #("quests", quests != other.quests),
     #("action_sets", action_sets != other.action_sets),
     #("daily_login", daily_login != other.daily_login),
+    #("wear", wear != other.wear),
   ]
 }
 

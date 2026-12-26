@@ -1,12 +1,12 @@
 //// The points of durability an item has lost, in the database (`durability_lost` of
-//// `character_item`, `account.realm_bank_item` and `mail_item`): the wear a death saves, the
+//// `character_item`, `account.realm_bank_item` and `mail_item`): the wear a place save writes, the
 //// repair that takes the money, and the wear that stays on an item through every move. The
 //// expected values are the ones the test itself saves.
 
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
-  type HeldItem, DurabilityChange, ForItems, HeldItem, ItemWords, ItemsNotSaved,
-  ItemsSaved,
+  type HeldItem, DurabilityChange, ForItems, ForMove, HeldItem, ItemWords,
+  ItemsNotSaved, ItemsSaved, NothingSaved, PlaceSaved,
 }
 import gleam/dynamic/decode
 import gleam/int
@@ -14,6 +14,7 @@ import gleam/list
 import gleam/option.{None}
 import platform/store/account_store_support
 import pog
+import support/character_support
 import support/mail_store_support.{type Cast} as db
 import tools/owned_test
 
@@ -122,47 +123,72 @@ fn change(item item: HeldItem, lost lost: Int) -> store.DurabilityChange {
   )
 }
 
-pub fn a_wear_save_changes_only_equipped_items_of_the_current_login_test() -> Nil {
+/// The database's version of the item's row, which a write of the row changes even when it
+/// writes the values held.
+fn version(cast cast: Cast, item item: HeldItem) -> Int {
+  let assert Ok(returned) =
+    pog.query(
+      "select xmin::text::bigint from character_item where item_guid = $1",
+    )
+    |> pog.parameter(pog.int(item.item_guid))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(cast.store.pool)
+    as "the row is read"
+  let assert [version] = returned.rows as "one row"
+  version
+}
+
+pub fn a_place_save_writes_the_wear_of_worn_and_carried_items_of_the_current_login_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = emptied()
   let worn = holding(cast:, location: equipped, bag_index: 0, lost: 1)
-  let weapon = holding(cast:, location: equipped, bag_index: 16, lost: 0)
+  let whole = holding(cast:, location: equipped, bag_index: 16, lost: 2)
   let bagged = holding(cast:, location: bags, bag_index: 0, lost: 0)
-  let wear = fn(session_epoch, worn) {
-    asked(
-      cast:,
-      request: store.WearItems(
-        account_id: cast.account,
-        character_id: character(cast:),
-        session_epoch:,
-        worn:,
-      ),
-    )
+  let banked = holding(cast:, location: bank, bag_index: 0, lost: 0)
+  let save = fn(session_epoch, sequence, wear) {
+    let assert store.Move(store.SavePlace(..) as asked) =
+      account_store_support.save_at_a_spot(
+        account: cast.account,
+        character_id: cast.mine,
+        epoch: session_epoch,
+        sequence:,
+        saved_at_unix_ms: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+      )
+      as "a save is a move"
+    let assert ForMove(answer) =
+      account_store_support.ask(
+        store: cast.store,
+        request: store.Move(store.SavePlace(..asked, wear:)),
+      )
+      as "a move is answered as a move"
+    answer
   }
   let stale = epoch(cast:)
   let current = epoch(cast:)
-  assert wear(stale, [change(item: worn, lost: 3)]) == ItemsNotSaved
+  assert save(stale, 1, [change(item: worn, lost: 3)]) == NothingSaved
     as "an older login saves nothing"
-  assert wear(current, [
+  assert lost(cast:, item: worn) == 1
+  let unwritten = [version(cast:, item: whole), version(cast:, item: banked)]
+  let before = version(cast:, item: worn)
+  assert save(current, 5, [
       change(item: worn, lost: 3),
-      change(item: bagged, lost: 1),
+      change(item: whole, lost: 2),
+      change(item: bagged, lost: 4),
+      change(item: banked, lost: 7),
     ])
-    == ItemsNotSaved
-    as "an item in the bags is not worn"
-  let moved_on =
-    DurabilityChange(item_guid: worn.item_guid, held_lost: 0, lost: 2)
-  assert wear(current, [moved_on]) == ItemsNotSaved
-    as "an item that lost more since is left as it is"
-  assert lost(cast:, item: worn) == 1 && lost(cast:, item: bagged) == 0
-    as "none of them saved a part"
-  assert wear(current, [
-      change(item: worn, lost: 3),
-      change(item: weapon, lost: 1),
-    ])
-    == ItemsSaved
+    == PlaceSaved
+  assert lost(cast:, item: worn) == 3 as "an item worn"
+  assert lost(cast:, item: bagged) == 4 as "an item in the bags"
+  assert lost(cast:, item: whole) == 2 && lost(cast:, item: banked) == 0
+  assert [version(cast:, item: whole), version(cast:, item: banked)]
+    == unwritten
+    as "a row that does not differ is not written, nor an item in the bank"
+  assert version(cast:, item: worn) != before as "a written row is told apart"
+  assert save(current, 4, [change(item: worn, lost: 9)]) == NothingSaved
+    as "an older save writes nothing"
   assert lost(cast:, item: worn) == 3
-    && lost(cast:, item: weapon) == 1
-    && lost(cast:, item: bagged) == 0
 }
 
 pub fn a_repair_save_takes_the_money_and_restores_the_items_or_does_neither_test() -> Nil {

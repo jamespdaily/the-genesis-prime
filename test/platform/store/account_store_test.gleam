@@ -1636,23 +1636,26 @@ fn save_progress(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Move(SavePlace(
-      account_id: account,
-      character_id: store.character_id(character_id),
-      session_epoch: character_support.epoch(epoch),
-      save_sequence: sequence,
-      saved_at_unix_ms: 0,
-      place:,
-      health:,
-      experience:,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      level:,
-      quests: [],
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      daily_login: store.no_daily_login,
-      return_place: None,
-    )),
+    request: Move(
+      SavePlace(
+        account_id: account,
+        character_id: store.character_id(character_id),
+        session_epoch: character_support.epoch(epoch),
+        save_sequence: sequence,
+        saved_at_unix_ms: 0,
+        place:,
+        health:,
+        experience:,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        level:,
+        quests: [],
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        daily_login: store.no_daily_login,
+        return_place: None,
+        wear: [],
+      ),
+    ),
   )
 }
 
@@ -3328,30 +3331,33 @@ fn save_log(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Move(SavePlace(
-      account_id: account,
-      character_id: store.character_id(character_id),
-      session_epoch: character_support.epoch(epoch),
-      save_sequence: sequence,
-      saved_at_unix_ms: 0,
-      place: place_facing(
-        x: 10.0,
-        y: 20.0,
-        z: 30.0,
-        yaw: 0.0,
-        pitch: 0.0,
-        roll: 0.0,
+    request: Move(
+      SavePlace(
+        account_id: account,
+        character_id: store.character_id(character_id),
+        session_epoch: character_support.epoch(epoch),
+        save_sequence: sequence,
+        saved_at_unix_ms: 0,
+        place: place_facing(
+          x: 10.0,
+          y: 20.0,
+          z: 30.0,
+          yaw: 0.0,
+          pitch: 0.0,
+          roll: 0.0,
+        ),
+        health: None,
+        experience: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        level: 1,
+        quests:,
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        daily_login: store.no_daily_login,
+        return_place: None,
+        wear: [],
       ),
-      health: None,
-      experience: 0,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      level: 1,
-      quests:,
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      daily_login: store.no_daily_login,
-      return_place: None,
-    )),
+    ),
   )
 }
 
@@ -8016,23 +8022,26 @@ fn save_sets_and_quests(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Move(SavePlace(
-      account_id: account,
-      character_id: store.character_id(character_id),
-      session_epoch: character_support.epoch(epoch),
-      save_sequence: sequence,
-      saved_at_unix_ms: 0,
-      place:,
-      health: None,
-      experience: 0,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      level: 1,
-      quests:,
-      action_sets:,
-      daily_login: store.no_daily_login,
-      return_place: None,
-    )),
+    request: Move(
+      SavePlace(
+        account_id: account,
+        character_id: store.character_id(character_id),
+        session_epoch: character_support.epoch(epoch),
+        save_sequence: sequence,
+        saved_at_unix_ms: 0,
+        place:,
+        health: None,
+        experience: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        level: 1,
+        quests:,
+        action_sets:,
+        daily_login: store.no_daily_login,
+        return_place: None,
+        wear: [],
+      ),
+    ),
   )
 }
 

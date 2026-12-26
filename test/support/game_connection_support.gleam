@@ -1868,23 +1868,26 @@ pub fn save_asked_keeping(
   health health: Option(Int),
 ) -> Request {
   AskStore(
-    Move(SavePlace(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      save_sequence: sequence,
-      saved_at_unix_ms: world_entry_support.saved_at_entry(),
-      place:,
-      health:,
-      experience: 0,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      level: 1,
-      quests: [],
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      daily_login: world_entry_support.daily_login_at_entry,
-      return_place: None,
-    )),
+    Move(
+      SavePlace(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        save_sequence: sequence,
+        saved_at_unix_ms: world_entry_support.saved_at_entry(),
+        place:,
+        health:,
+        experience: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        level: 1,
+        quests: [],
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        daily_login: world_entry_support.daily_login_at_entry,
+        return_place: None,
+        wear: [],
+      ),
+    ),
   )
 }
 

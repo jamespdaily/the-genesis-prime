@@ -10,10 +10,15 @@
 ////   (the game number gear_death_loss_percent), at least 1 point.
 
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/platform/step/step.{type ConnectionStep, LogInfo}
+import genesis_prime/connection/state as connection_state
+import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, CancelTimer, LogInfo, OwnEffect, StartTimer,
+}
 import genesis_prime/platform/store/store.{DurabilityChange}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{type Request} as _
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -75,19 +80,18 @@ fn durability_lines(taken taken: ConnectionStep(Request)) {
 
 pub fn a_death_tells_the_client_each_worn_item_and_logs_the_loss_once_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, death) = died(items: gear(armor_lost: 0, weapon_lost: 69))
-  assert worn_asked(taken: death)
-    == Some([
-      DurabilityChange(item_guid: 1, held_lost: 0, lost: 1),
-      DurabilityChange(item_guid: 2, held_lost: 69, lost: 70),
-    ])
-    as "1 of 25 points, and the weapon's last point of 70"
-  let #(_, saved) =
-    durability_support.answered(state:, taken: death, answer: store.ItemsSaved)
-  assert durability_support.written_of(
-      taken: saved,
+  let #(_, death) = died(items: gear(armor_lost: 0, weapon_lost: 69))
+  assert support.asked(death) == None as "the death waits for nothing"
+  let death_line =
+    durability_support.death_frame(unit_id: connection_support.own_unit_id)
+  let written =
+    durability_support.written_of(
+      taken: death,
       ids: durability_support.answer_ids,
     )
+  // Where the death's own line stands among the character's frames is the order of two
+  // processes, which the unit driver does not keep, so it is not asserted.
+  assert list.filter(written, fn(frame) { frame != death_line })
     == [
       durability_support.durability_frame(guid: 1, fraction: 24.0 /. 25.0),
       durability_support.durability_frame(guid: 2, fraction: 0.0),
@@ -95,35 +99,12 @@ pub fn a_death_tells_the_client_each_worn_item_and_logs_the_loss_once_test() -> 
         unit_id: connection_support.own_unit_id,
         amount: 0.05,
       ),
-      // The death's own line, which the shell takes once the store has answered.
-      durability_support.death_frame(unit_id: connection_support.own_unit_id),
     ]
-    as "each worn item's new durability, then one combat log line for the loss"
-  assert list.map(durability_lines(taken: saved), fn(line) { line.level })
+    as "1 of 25 points and the weapon's last point of 70: each worn item's new durability, then one combat log line for the loss"
+  assert list.count(written, fn(frame) { frame == death_line }) == 1
+  assert list.map(durability_lines(taken: death), fn(line) { line.level })
     == [LogInfo]
     as "the loss is logged once"
-  // A store that did not save: no frame, and the items are as they were held, so the next
-  // death asks the same changes again.
-  [store.ItemsNotSaved, store.SaveRefused(constraint: "durability")]
-  |> list.each(fn(answer) {
-    let #(state, death) = died(items: gear(armor_lost: 0, weapon_lost: 0))
-    let #(state, refused) =
-      durability_support.answered(state:, taken: death, answer:)
-    assert durability_support.written_of(
-        taken: refused,
-        ids: durability_support.answer_ids,
-      )
-      == [
-        durability_support.death_frame(unit_id: connection_support.own_unit_id),
-      ]
-      as "nothing is told for a loss the store did not save"
-    let assert [_] = durability_lines(taken: refused) as "one log line"
-    let #(state, _) =
-      connection_support.read(state:, bytes: connection_support.wake_here())
-    let #(_, again) = connection_support.killed_asking(state)
-    assert worn_asked(taken: again) == worn_asked(taken: death)
-      as "the items are held as they were"
-  })
 }
 
 pub fn a_death_with_every_item_broken_saves_and_sends_nothing_test() -> Nil {
@@ -243,16 +224,127 @@ pub fn a_death_during_a_store_request_wears_the_gear_once_after_the_answer_test(
         },
       ],
     )
-  assert worn_asked(taken:)
-    == Some([
-      DurabilityChange(item_guid: 1, held_lost: 0, lost: 1),
-      DurabilityChange(item_guid: 2, held_lost: 0, lost: 4),
-    ])
+  assert durability_support.items_asked(taken:) == None
+    as "the death asks the store nothing"
+  assert durability_support.written_of(taken:, ids: [0x01A7])
+    == [
+      durability_support.durability_frame(guid: 1, fraction: 24.0 /. 25.0),
+      durability_support.durability_frame(guid: 2, fraction: 66.0 /. 70.0),
+    ]
     as "1 of 25 points and 4 of 70"
-  let #(_, saved) =
-    durability_support.answered(state:, taken:, answer: store.ItemsSaved)
-  assert durability_support.items_asked(taken: saved) == None
+  let #(_, saved) = save_timer_fired(state:)
+  assert list.filter(wear_saved(taken: saved), fn(worn) { worn.0 <= 2 })
+    == [#(1, 1), #(2, 4)]
     as "one death wears once"
-  assert list.length(durability_support.written_of(taken: saved, ids: [0x01A7]))
-    == 2
+}
+
+/// The save timer fires at a time after the death's.
+fn save_timer_fired(
+  state state: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  connection_support.fired_at(
+    state:,
+    timer: connection_state.save_timer,
+    ms: 2000,
+  )
+}
+
+/// The wear the step's place save holds: each item's guid and the points it has lost, by
+/// guid.
+fn wear_saved(taken taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
+  let assert AskStore(store.Move(store.SavePlace(wear:, ..))) =
+    connection_support.ask_request(taken)
+    as "the step asks a save of the place"
+  list.map(wear, fn(worn) { #(worn.item_guid, worn.lost) })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+/// The effects that replace the running save timer with one of `after_ms`: the cancel, then
+/// the start, since a shell ends a connection that starts a timer already running.
+fn restarts_the_save_timer(
+  taken taken: ConnectionStep(Request),
+  after_ms after_ms: Int,
+) -> Bool {
+  let cancel = OwnEffect(CancelTimer(timer: connection_state.save_timer))
+  let start =
+    OwnEffect(StartTimer(timer: connection_state.save_timer, after_ms:))
+  let effects = support.effects_of(taken)
+  list.contains(effects, start)
+  && list.contains(
+    list.take_while(effects, fn(effect) { effect != start }),
+    cancel,
+  )
+}
+
+/// A death is one step: the client is told of it and of the wear, and the store is asked
+/// nothing. The wear is saved by the place save, which the death brings forward to 1000 ms,
+/// the server's guess; the firing starts the ordinary period of 60 s again.
+pub fn a_death_is_told_whole_with_its_wear_and_asks_the_store_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, death) = died(items: gear(armor_lost: 0, weapon_lost: 0))
+  assert support.asked(death) == None as "the death asks the store nothing"
+  let ids =
+    list.map(connection_support.written(taken: death), fn(frame) {
+      frame.message_id
+    })
+  assert list.filter([0x0262, 0x01B3, 0x0636], list.contains(ids, _))
+    == [0x0262, 0x01B3, 0x0636]
+    as "the ghost, the resurrection window and the control change are in the death's own step"
+  assert list.count(ids, fn(id) { id == 0x01A7 }) == 2
+  assert restarts_the_save_timer(taken: death, after_ms: 1000)
+    as "the save timer is brought forward"
+  let #(_, fired) = save_timer_fired(state:)
+  assert wear_saved(taken: fired) == [#(1, 1), #(2, 4), #(3, 0)]
+    as "the save holds the loss of each item worn or in the bags"
+  assert list.contains(
+    support.effects_of(fired),
+    OwnEffect(StartTimer(timer: connection_state.save_timer, after_ms: 60_000)),
+  )
+    as "the firing starts the ordinary period again"
+}
+
+pub fn a_place_save_that_fails_after_a_death_keeps_the_player_and_saves_the_wear_on_the_next_try_test() -> Nil {
+  use <- owned_test.run(60_000)
+  [
+    #("unavailable", step.Answer(FromStore(store.Unavailable))),
+    #("no answer in time", step.NoAnswerInTime),
+  ]
+  |> list.each(fn(row) {
+    let #(why, outcome) = row
+    let #(state, _) =
+      durability_support.entered(
+        items: gear(armor_lost: 0, weapon_lost: 0),
+        credits: 0,
+        saved_health: None,
+      )
+    let #(state, _) = connection_support.killed(state)
+    let #(state, save) = save_timer_fired(state:)
+    assert wear_saved(taken: save) == [#(1, 1), #(2, 4), #(3, 0)]
+      as { why <> ": the save holds the wear" }
+    let asked = connection_support.ask_request(save)
+    let #(state, waiting) =
+      connection_support.answer(state:, taken: save, outcome:)
+    assert !support.stops(waiting) && support.asked(waiting) == None
+      as { why <> ": the player stays" }
+    assert list.contains(
+      support.timers_started(waiting),
+      connection_state.save_retry_timer,
+    )
+      as { why <> ": the save is asked again after a wait" }
+    let #(state, again) =
+      connection_support.fired_at(
+        state:,
+        timer: connection_state.save_retry_timer,
+        ms: 3000,
+      )
+    assert connection_support.ask_request(again) == asked
+      as { why <> ": the same save, with the wear" }
+    let #(_, saved) =
+      connection_support.answer(
+        state:,
+        taken: again,
+        outcome: connection_support.place_saved(),
+      )
+    assert !support.stops(saved) as { why <> ": play goes on" }
+  })
 }
