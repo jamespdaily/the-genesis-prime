@@ -8836,6 +8836,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
+      missing: "A field's Proxy with no tickTime starts its child at the go alone, also when its row lasts until removed, so a unit that walks in later gets nothing of it: Defense Grid tier 9 (row 137988 of Spell4 57685) and Recursive Matrix tiers 5 to 9 (Spell4 55099 to 55103), whose children have durations of their own.",
+    ),
+    gap.Entry(
+      area: "Casting",
       missing: "A periodic Proxy aimed at the caster starts its child at each tick without reading the target apply prerequisite of its row, which 5 of the client's periodic Proxy rows aimed at the caster hold (36 more, aimed at the area, hold one too); none aimed at the primary target does.",
     ),
     gap.Entry(

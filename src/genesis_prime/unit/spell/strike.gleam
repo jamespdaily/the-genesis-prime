@@ -100,12 +100,13 @@
 ////   - a gate that reads something the subject does not hold fails (`prerequisite.NotRead`).
 //// - **A heal aimed at the primary target when it is a player in sight, or at the area of a
 ////   spell whose area finds the caster's allies** (`Selection.players`, `Selection.heals`;
-////   `Spell4Effects.effectType.10` and `.118`, targetFlags bit 2 or 4, no tickTime, no delay)
-////   is gated once for each player its aim names, here, with the strike's own gate
+////   `Spell4Effects.effectType.10` and `.118`, targetFlags bit 2 or 4, no tickTime, with a
+////   delay or without) is gated once for each player its aim names, here, with the strike's own gate
 ////   and roll bytes taken after the states', then told in one `TellPlayerStrike` to each
 ////   player's connection with the rows that passed, in the plan's order, each with the amount
-////   the caster's formula gives (`damage.amount_on_caster`) and the caster's
-////   HealingMultiplierOutgoing. The healed player's connection applies them
+////   the caster's formula gives (`damage.amount_on_caster`), its delay and the caster's
+////   HealingMultiplierOutgoing. A periodic heal at such an area is told at its ticks, and
+////   the go selects the allies it ticks on. The healed player's connection applies them
 ////   (genesis_prime/unit/life/landing) and answers, and the player's place fills with
 ////   what it applied, listed in the go with the description of each heal (`cast_heal.healed_on`).
 ////   When a heal row of the phase is aimed at the area alone and none names the caster, the

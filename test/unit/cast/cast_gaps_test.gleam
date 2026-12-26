@@ -196,7 +196,7 @@ fn limits() -> List(Limit) {
       cast_heal.gaps(),
       "Casting",
       ["creature", "another player", "delay", "caster gate", "in sight"],
-      "a heal aimed at a creature, or at another player with a delay, lands nothing, a periodic one at another player in sight ticks on it, and a row aimed at the caster and another player is listed on that player only while its caster gate passes",
+      "a heal aimed at a creature lands nothing, one with a delay on another player is split when told, a periodic one at another player in sight ticks on it, and a row aimed at the caster and another player is listed on that player only while its caster gate passes",
     ),
     Limit(
       cast.gaps(),
@@ -271,13 +271,25 @@ fn limits() -> List(Limit) {
         "borrowed", "client_casts", "the start the player tells",
         "no_spell_that_lands_a_change_on_another_player_and_restricts_its_caster_has_a_second_go_test",
       ],
-      "a cast a viewer borrowed from a player's create or from the start the player tells is ended by that player alone, and the whole-table check that no spell landing a change on a player and restricting its caster has a second go is named",
+      "a cast a viewer borrowed from a player's create or from the start the player tells is ended by the players that hold it alone, and the whole-table check that no spell landing a change on a player and restricting its caster has a second go is named",
     ),
     Limit(
       connection_landing.gaps(),
       "Casting",
       ["dead viewer", "written the start"],
       "a dead viewer is written the start a player tells as a live one is",
+    ),
+    Limit(
+      connection_landing.gaps(),
+      "Casting",
+      ["among its viewers", "is dropped", "field's look"],
+      "a change told to a player that does not yet count the caster among its viewers is dropped, and a field's look does not tell it again",
+    ),
+    Limit(
+      cast.gaps(),
+      "Casting",
+      ["field's Proxy", "walks in later"],
+      "a field's Proxy with no tickTime starts its child at the go alone",
     ),
     Limit(
       connection_landing.gaps(),

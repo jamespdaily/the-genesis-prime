@@ -8217,7 +8217,8 @@ fn fires_every_pulse(
   && !compares_telegraph_phase(row:, base:)
 }
 
-fn method_of(cast_method: Int) -> CastMethod {
+/// The cast method of a Spell4Base castMethod.
+pub fn method_of(cast_method: Int) -> CastMethod {
   case cast_method {
     0 -> Normal
     1 -> Channeled

@@ -18,8 +18,9 @@
 //// - Who is inside is the hit shapes capped by the area row: never-drawn twins (flag 0x40),
 ////   else drawn rows less bit 0x20 (TelegraphDamage.telegraphDamageFlags.0x20.rows).
 //// - A phase keeps only the effects whose spend tag holds (genesis_prime/shared/spell/spend `applies`).
-//// - An instant heal (no delay, no tickTime) is in `PhaseStrike.heals`: aimed at the target,
-////   or, in an area that finds the caster's allies (`SpellArea.finds_allies`), at the area.
+//// - A heal with no tickTime, delayed or not, is in `PhaseStrike.heals`: aimed at the target,
+////   or, in an area that finds the caster's allies (`SpellArea.finds_allies`), at the area. A
+////   periodic heal at such an area has the go select the allies it ticks on.
 //// - A periodic damage row strikes once per tick (genesis_prime/shared/spell/ticking); one lasting
 ////   until removed (flags bit 2) ticks until the end of its spell when that is an aura that ends
 ////   (`schedule_of_damage_row`); any other is left out and `checker` refuses it

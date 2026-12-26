@@ -3451,7 +3451,12 @@ fn viewer_of(scene scene: RemovedScene) -> game_connection.State {
     })
   let casts =
     list.fold(scene.borrowed, casts, fn(casts, cast_id) {
-      client_casts.borrow(casts:, cast_id:, ally_unit_id: removed_unit_id)
+      client_casts.borrow(
+        casts:,
+        cast_id:,
+        ally_unit_id: removed_unit_id,
+        kept: False,
+      )
     })
   let held =
     list.fold(scene.kept_when_unseen, held_changes.new(), fn(held, cast_id) {

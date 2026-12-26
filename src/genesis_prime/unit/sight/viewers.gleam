@@ -134,7 +134,9 @@
 ////   ally T's create lists cast X of caster C ─▶ viewer: C told it X? no: X is borrowed from T
 ////   T's go-time tell HeldCastStarted(0x7ff, 0x7f4) ─▶ T shown, X held in no state and its caster not
 ////                                                     the viewer's own unit? write both, borrow X from T
-////   T's last source of X ends ─▶ Tell(each viewer, HeldCastEnded(X)) ─▶ borrowed? 0x811 {X, [T]}
+////   U's go-time tell of X, borrowed from T ─▶ write its go, borrow X from U as well
+////   T's last source of X ends ─▶ Tell(each viewer, HeldCastEnded(X)) ─▶ borrowed? 0x811 {X, [T]},
+////                                  and 0x7fe after the last holder's when the client keeps X
 ////   ```
 ////
 ////   - A borrowed cast gets none of its caster's later frames, so the caster's removal does not
@@ -205,8 +207,12 @@ import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/table/creature2_display_info
-import genesis_prime/data/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
+import genesis_prime/data/table/id.{
+  Creature2DisplayInfoId, Creature2Id, RaceId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -222,6 +228,7 @@ import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_casts
@@ -233,6 +240,7 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
@@ -681,6 +689,7 @@ pub fn viewer_takes(
           ..entered,
           client_casts: casts_recorded(
             casts: entered.client_casts,
+            tables: unit_settings.tables,
             unit_id:,
             listed: unit.tail.casts,
           ),
@@ -780,30 +789,47 @@ pub fn viewer_takes(
       )
     }
     unit_news.HeldCastStarted(start:, go:) -> {
-      use <- bool.guard(when: !shown, return: #(entered, []))
       use <- bool.guard(
-        when: client_casts.is_held(
+        when: !shown || start.caster_unit_id == entered.unit_id,
+        return: #(entered, []),
+      )
+      // A second ally of a borrowed cast is added by its go alone
+      // (`opcode.0x7f4.instance_count`: a later go adds a unit with no node).
+      case
+        client_casts.joined(
+          casts: entered.client_casts,
+          cast_id: start.cast_id,
+          ally_unit_id: unit_id,
+        ),
+        client_casts.is_held(
           casts: entered.client_casts,
           cast_id: start.cast_id,
           now_ms: now.monotonic_ms,
         )
-          || start.caster_unit_id == entered.unit_id,
-        return: #(entered, []),
-      )
-      #(
-        unit_state.State(
-          ..entered,
-          client_casts: client_casts.borrow(
-            casts: entered.client_casts,
-            cast_id: start.cast_id,
-            ally_unit_id: unit_id,
-          ),
-        ),
-        [
-          out.Write(cast_frame.started_frame(start:)),
+      {
+        Ok(casts), _ -> #(unit_state.State(..entered, client_casts: casts), [
           out.Write(cast_frame.went_frame(go:)),
-        ],
-      )
+        ])
+        Error(Nil), True -> #(entered, [])
+        Error(Nil), False -> #(
+          unit_state.State(
+            ..entered,
+            client_casts: client_casts.borrow(
+              casts: entered.client_casts,
+              cast_id: start.cast_id,
+              ally_unit_id: unit_id,
+              kept: kept_without_target(
+                tables: unit_settings.tables,
+                spell4_id: start.spell4_id,
+              ),
+            ),
+          ),
+          [
+            out.Write(cast_frame.started_frame(start:)),
+            out.Write(cast_frame.went_frame(go:)),
+          ],
+        )
+      }
     }
     unit_news.HeldCastEnded(cast_id:) ->
       case
@@ -813,16 +839,21 @@ pub fn viewer_takes(
           ally_unit_id: unit_id,
         )
       {
-        Ok(casts) -> #(unit_state.State(..entered, client_casts: casts), [
-          out.Write(
-            cast_frame.targets_removed_frame(
-              removed: spell_targets_removed.SpellTargetsRemoved(
-                cast_id:,
-                unit_ids: [unit_id],
+        Ok(client_casts.AllyEnd(casts:, finish:)) -> {
+          let removed =
+            out.Write(
+              cast_frame.targets_removed_frame(
+                removed: spell_targets_removed.SpellTargetsRemoved(
+                  cast_id:,
+                  unit_ids: [unit_id],
+                ),
               ),
-            ),
-          ),
-        ])
+            )
+          #(unit_state.State(..entered, client_casts: casts), case finish {
+            True -> [removed, out.Write(cast_frame.finished_frame(cast_id:))]
+            False -> [removed]
+          })
+        }
         Error(Nil) -> #(entered, [])
       }
     unit_news.CastWent(go:) ->
@@ -1857,6 +1888,7 @@ fn casts_listed(
 /// player's cast is borrowed from the unit (`client_casts`).
 fn casts_recorded(
   casts casts: client_casts.Casts,
+  tables tables: table_store.Tables,
   unit_id unit_id: Int,
   listed listed: List(UnitCreateCast),
 ) -> client_casts.Casts {
@@ -1873,9 +1905,24 @@ fn casts_recorded(
           casts:,
           cast_id: cast.cast_id,
           ally_unit_id: unit_id,
+          kept: kept_without_target(tables:, spell4_id: cast.spell4_id),
         )
     }
   })
+}
+
+/// Whether the client keeps a cast of Spell4 `spell4_id` that has no target left
+/// (`cast_tick.keeps_without_target`), so the server writes its finish.
+fn kept_without_target(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(spell4_id))
+    as "a cast is of a Spell4 row of the tables"
+  let assert Ok(base) =
+    spell4_base.get(tables:, id: spell4.spell4_base_id_base_spell(row))
+    as "a Spell4 row names a Spell4Base row of the tables"
+  cast_tick.keeps_without_target(method: spell_plan.method_of(base.cast_method))
 }
 
 /// The creature's record with the casts its client was given: an entry of the list
