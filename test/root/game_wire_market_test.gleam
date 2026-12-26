@@ -42,14 +42,7 @@ const item = 3908
 
 /// An Exile at the broker, whose faction is Hostile to the support's Dominion character.
 fn beside(pool pool: pog.Connection, character character: Int) -> Nil {
-  let assert Ok(_) =
-    pog.query(
-      "update character set faction_id = 167, race_id = 1 where character_id = $1",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the character is an Exile"
-  character_support.move_to(
+  character_support.exile_at(
     pool:,
     character_id: character,
     world_id: 51,
@@ -60,20 +53,11 @@ fn beside(pool pool: pog.Connection, character character: Int) -> Nil {
 
 /// The broker's unit id among the units the frames create.
 fn broker_unit(frames: List(Frame)) -> Int {
-  let assert [unit_id] =
-    list.filter_map(frames, fn(frame) {
-      case
-        frame.message_id == 0x0262,
-        game_client.created_unit(body: frame.body)
-      {
-        True, Ok(game_client.CreatureCreated(unit:))
-          if unit.creature_id == broker
-        -> Ok(unit.unit_id)
-        _, _ -> Error(Nil)
-      }
-    })
+  let assert [unit] =
+    game_client.creatures_created_in(frames:)
+    |> list.filter(fn(creature) { creature.creature_id == broker })
     as "opcode.0x262: the entry creates the broker"
-  unit_id
+  unit.unit_id
 }
 
 /// Plays the character and reads until the world has settled.

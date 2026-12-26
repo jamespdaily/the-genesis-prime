@@ -31,13 +31,13 @@ import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support
 import pog
+import support/account_race_support
 import support/character_support
 import support/character_tables
 import support/database_support
 import support/event_wait
 import support/mail_store_support.{type Cast} as db
 import support/table_lock_support
-import tools/open_wait
 import tools/owned_test
 import unitest
 
@@ -725,10 +725,6 @@ fn waiting(
   replies
 }
 
-fn received(replies: process.Subject(store.Answer)) -> store.Answer {
-  open_wait.received(from: replies, what: "the store's answer")
-}
-
 /// Both asked while the commodity is held, so each has read nothing when the other waits too.
 fn at_once(
   cast: Cast,
@@ -739,8 +735,8 @@ fn at_once(
   let one = waiting(cast, store.Market(first), waiting: 1)
   let two = waiting(cast, store.Market(second), waiting: 2)
   table_lock_support.release_lock(gate)
-  let assert store.ForMarket(one) = received(one)
-  let assert store.ForMarket(two) = received(two)
+  let assert store.ForMarket(one) = account_race_support.answered(one)
+  let assert store.ForMarket(two) = account_race_support.answered(two)
   #(one, two)
 }
 
@@ -827,8 +823,8 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
     )
   let filled = waiting(cast, store.Market(fill), waiting: 2)
   table_lock_support.release_lock(gate)
-  assert received(deleted) == db.deleted()
-  case received(filled) {
+  assert account_race_support.answered(deleted) == db.deleted()
+  case account_race_support.answered(filled) {
     store.ForMarket(store.Posted(..)) -> {
       assert list.flat_map(letters(cast, theirs(cast)), fn(letter) { letter.3 })
         == [10]
@@ -853,8 +849,9 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
     )
   let posted = waiting(cast, store.Market(own), waiting: 2)
   table_lock_support.release_lock(gate)
-  assert received(deleted) == db.deleted()
-  assert received(posted) == store.ForMarket(store.MarketNotHeld)
+  assert account_race_support.answered(deleted) == db.deleted()
+  assert account_race_support.answered(posted)
+    == store.ForMarket(store.MarketNotHeld)
   assert orders(cast) == []
   account_store_support.stop(cast.store)
   // The post first: its order goes with the character.
@@ -869,8 +866,9 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
       waiting: 2,
     )
   table_lock_support.release_lock(gate)
-  let assert store.ForMarket(store.Posted(..)) = received(posted)
-  assert received(deleted) == db.deleted()
+  let assert store.ForMarket(store.Posted(..)) =
+    account_race_support.answered(posted)
+  assert account_race_support.answered(deleted) == db.deleted()
   assert orders(cast) == []
   account_store_support.stop(cast.store)
 }
