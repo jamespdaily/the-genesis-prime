@@ -12,11 +12,10 @@
 import genesis_prime/data/message/player_report.{PlayerReport}
 import gleam/list
 import gleam/option.{None, Some}
-import simplifile
+import support/committed_schema
 import support/fact_file
 import support/message_support
 import tools/coverage/fact_record
-import tools/message_schema
 import tools/owned_test
 
 const largest_14_bit_value = 16_383
@@ -128,10 +127,7 @@ pub fn the_fact_records_name_the_player_report_test() -> Nil {
   use <- owned_test.run(10_000)
   assert fact_record.has_record(facts: fact_file.records(), key: "opcode.0x6c5")
     as "the fact file holds opcode.0x6c5"
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let assert [message] =
     list.filter(schema.messages, fn(message) { message.id == 0x06C5 })
     as "the schema holds message 0x06C5"

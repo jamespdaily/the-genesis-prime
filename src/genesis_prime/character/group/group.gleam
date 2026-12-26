@@ -195,6 +195,8 @@ pub type Effect {
   Shell(effect: ShellEffect)
   /// Party chat for the client, which the chat writes as frames (`chat.party_frame`).
   Chats(news: chat.PartyNews)
+  /// The player's group changed, 0 for none: the unit is copied it.
+  CopiesToUnit(group_id: Int)
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.
@@ -437,6 +439,14 @@ fn refused_line(
   Chats(chat.PartyRefused(line:, result:))
 }
 
+/// The id of the group the client shows, 0 for none: what a unit is started with.
+pub fn held_id(group group: State) -> Int {
+  case group.group {
+    Some(groups_rule.GroupId(number)) -> number
+    None -> 0
+  }
+}
+
 /// The groups service sent a delivery: written for the character the service was told of, and
 /// dropped for any other.
 pub fn delivered(
@@ -511,7 +521,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule.",
+      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule. In a group of both factions a party-only spell pressed at a member of the other faction is accepted, and a party-only area never selects that member, since an area picks Friendly players only.",
     ),
   ]
 }
@@ -549,6 +559,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
   let out = case group.group {
     Some(id) -> [
       left_frame(group: id, reason: group_remove_reason.RemovedByServer),
+      CopiesToUnit(group_id: 0),
     ]
     None -> []
   }
@@ -894,6 +905,7 @@ fn deliver(
           ),
           group_join.encode,
         ),
+        CopiesToUnit(group_id: number),
       ])
     }
     groups_rule.Added(group: id, member:, order:) -> {
@@ -928,6 +940,7 @@ fn deliver(
     }
     groups_rule.Left(group: id, reason:) -> #(State(..group, group: None), [
       left_frame(group: id, reason:),
+      CopiesToUnit(group_id: 0),
     ])
     groups_rule.Promoted(group: id, leader:) -> {
       let groups_rule.GroupId(number) = id

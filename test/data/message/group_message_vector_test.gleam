@@ -53,6 +53,7 @@ import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/group_request_result.{GroupRequestResult}
 import genesis_prime/data/message/group_result
 import genesis_prime/data/message/group_stat.{GroupStat}
+import genesis_prime/data/message/unit_group_changed.{UnitGroupChanged}
 import gleam/int
 import gleam/list
 import gleam/string
@@ -666,4 +667,26 @@ pub fn group_codec_remove_reasons_test() -> Nil {
   )
   assert string.contains(table, "Disconnected is not")
     as "the group frame has no text for Disconnected, so a Group_Left never carries it"
+}
+
+pub fn the_group_of_a_unit_round_trips_test() -> Nil {
+  use <- owned_test.run(5000)
+  message_support.assert_vector(
+    name: "vector.opcode.0x936.body",
+    body: <<
+      0x01, 0x10, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    >>,
+    value: UnitGroupChanged(unit_id: 4097, group_id: 5),
+    encode: unit_group_changed.encode,
+    decode: unit_group_changed.decode,
+  )
+  message_support.assert_vector(
+    name: "vector.opcode.0x936.body_no_group",
+    body: <<
+      0x01, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    >>,
+    value: UnitGroupChanged(unit_id: 4097, group_id: 0),
+    encode: unit_group_changed.encode,
+    decode: unit_group_changed.decode,
+  )
 }

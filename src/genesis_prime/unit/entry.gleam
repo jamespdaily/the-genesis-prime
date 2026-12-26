@@ -9,8 +9,9 @@
 //// character ─ UnitStart ─▶ start ─▶ unit in Entering (state whole, nothing written)
 //// character ─ Begin(from, block) ─▶ begin ─▶ Write 0xAD, 0x262, 0x19B, the block,
 ////                                           0x636 (or the ghost's frames), the life's outs,
-////                                           0xF1, 0x61; the writes held while Entering are
-////                                           `held`, which the shell sends after the burst
+////                                           0xF1, 0x61, then `GroupChanged` to the map for a
+////                                           player in a group; the writes held while Entering
+////                                           are `held`, which the shell sends after the burst
 //// ```
 ////
 //// - **The order** is the client's (0x1403b5ad0, 0x14057a630, 0x1403c74d0; the header of
@@ -44,9 +45,12 @@ import genesis_prime/data/message/enter_world.{EnterWorld}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_send_interval.{MovementSendInterval}
 import genesis_prime/data/message/player_entered_world.{PlayerEnteredWorld}
-import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_player.{
+  type UnitCreatePlayer, UnitCreatePlayer,
+}
 import genesis_prime/data/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
 import genesis_prime/shared/item/gear
@@ -67,6 +71,7 @@ import genesis_prime/unit/player/copies
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/start.{type Placement, type UnitStart}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{None, Some}
@@ -132,6 +137,7 @@ pub fn start(
     |> player_unit.with_resource(resource:)
     |> player_unit.with_dash
     |> player_unit.with_sprint_energy
+  let unit = UnitCreatePlayer(..unit, group_id: start.group_id)
   let properties =
     unit_properties.new(
       defaults: unit_properties.defaults(tables:),
@@ -225,6 +231,7 @@ pub fn begin(
             out.Write(movement_interval_frame()),
             out.Write(entered_world_frame()),
           ],
+          group_at_entry(state: entered),
         ])
       #(entered, burst)
     }
@@ -322,6 +329,20 @@ pub fn stopped(state state: unit_state.State) -> unit_state.State {
 /// the player. A unit already `Entered` is `Ended` as it is.
 pub fn ended(state state: unit_state.State) -> unit_state.State {
   unit_state.State(..state, stage: Ended)
+}
+
+/// The map told the group a player enters in, which its join leaves at 0; nothing for a player
+/// in no group.
+fn group_at_entry(state state: unit_state.State) -> List(Out) {
+  case state.unit.group_id {
+    0 -> []
+    group_id -> [
+      unit_tell.to_the_map(told: map_message.GroupChanged(
+        unit: state.address,
+        group_id:,
+      )),
+    ]
+  }
 }
 
 /// 0x636 for the body of a player that enters alive. A player that enters dead is given

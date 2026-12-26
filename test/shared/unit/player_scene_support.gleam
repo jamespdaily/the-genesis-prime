@@ -730,6 +730,7 @@ fn told_name(told told: map_message.Told) -> String {
     map_message.Ready(..) -> "TellReady"
     map_message.StealthChanged(..) -> "TellStealthChanged"
     map_message.LifeChanged(..) -> "TellLifeChanged"
+    map_message.GroupChanged(..) -> "TellGroupChanged"
     map_message.VisibilityChanged(..) -> "TellVisibilityChanged"
     map_message.TellCreature(..) -> "TellCreature"
     map_message.Snapshot(..)

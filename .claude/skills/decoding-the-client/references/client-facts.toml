@@ -23496,6 +23496,16 @@ statement = "Message 0x450's body read by the client: group id 11259375, the val
 proof = "The client's own reader 0x140083790 run through scripts/client_oracle.py check 1104 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 178, total_bits 184. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
 grade = "sure"
 
+["vector.opcode.0x936.body"]
+statement = "Message 0x936's body read by the client: unit id 4097 and group id 5, are the 96 bits 01100000 05000000 00000000 (12 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140098280 run through scripts/client_oracle.py check 0x936 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 96, total_bits 96. test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x936.body_no_group"]
+statement = "Message 0x936's body read by the client: unit id 4097 and group id 0 (no group), are the 96 bits 01100000 00000000 00000000 (12 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140098280 run through scripts/client_oracle.py check 0x936 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 96, total_bits 96. test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
 ["vector.opcode.0x42d.body"]
 statement = "Message 0x42d's body read by the client: group id 11259375 and the reason 3 (Left), are the 68 bits efcdab00 00000000 03 (9 bytes), which the reader takes back whole."
 proof = "The client's own reader 0x140084570 run through scripts/client_oracle.py check 1069 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 68, total_bits 72. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
@@ -26701,7 +26711,7 @@ gap = "The part after 0x14043ee7b (first zone below the parent) and 0x1403c9450 
 statement = "Message 0x936, world server to client: a unit's group changed. Body: unit id (32 bits), group id (64 bits; 0 for none). An unknown unit is ignored. It sets the unit's group id and raises UnitGroupChanged. The client sets that id in two places only: here and when 0x262 makes the unit. So the id in 0x262 is enough for a unit that arrives already grouped, and 0x936 must go to every client that has the player's unit, the player's own included, when the player joins, leaves or changes group."
 proof = "Entry for 0x936 in the case table at 0x1403f1344 (bytes at 0x1403f3698: d4d93e00) gives 0x1403ed9d4. 0x1403ed9d9 call FindUnit; 0x1403ed9e4 jz (ignored); 0x1403ed9ea mov rax, qword ptr [rdi + 0x8]; 0x1403ed9fc mov qword ptr [rcx + 0x18a0], rax; 0x1403ed9f5 'UnitGroupChanged' (bytes at 0x140afb768). Unit creation 0x140456960: 0x140456aac (0), 0x140456c61 and 0x140457013 (the message's group id). Search of all saved C for a write of that place: no other function writes it on a unit. Reader 0x140098280."
 grade = "fairly sure"
-gap = "The search covers functions with saved C, by the place's offset. Not run in the client's own reader."
+gap = "The search covers functions with saved C, by the place's offset. The client's own reader takes the 96-bit body whole (vector.opcode.0x936.body); what the handler does with it is read, not run."
 
 ["0x140660d00"]
 name = "UnitIsInYourGroup"
