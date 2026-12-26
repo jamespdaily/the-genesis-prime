@@ -271,11 +271,15 @@ pub fn who_conditions(
 }
 
 /// The conditions of the lock in the `held` case: how old each request was when it ended
-/// carried out, and when it ended not run, whether the service ended, and the samples of its
-/// mailbox as `#(ms, messages)` with the lock let go at `released_ms`.
+/// carried out, and when it ended not run, how many changes were stored and how many the channel
+/// rule refused, whether the service ended, and the samples of its mailbox as `#(ms, messages)`
+/// with the lock let go at `released_ms`. Each change is one its asker may make, so none is
+/// refused.
 pub fn held_conditions(
   carried_ms carried_ms: List(Int),
   refused_ms refused_ms: List(Int),
+  changed changed: Int,
+  change_refusals change_refusals: Int,
   ended ended: Bool,
   series series: List(#(Int, Int)),
   released_ms released_ms: Int,
@@ -293,6 +297,13 @@ pub fn held_conditions(
       held: aged > 0,
       said: int.to_string(aged)
         <> " requests older than the age limit were not run",
+    ),
+    Condition(
+      held: changed > 0 && change_refusals == 0,
+      said: int.to_string(changed)
+        <> " changes were stored and "
+        <> int.to_string(change_refusals)
+        <> " refused, to be 0",
     ),
     Condition(held: !ended, said: case ended {
       True -> "the channels service ended"
@@ -536,10 +547,10 @@ fn stalled(world: World) -> Nil {
     list.filter_map(answers, fn(answer) {
       case answer.0 {
         channels_rule.Changed
-        | channels_rule.ChangeRefused(..)
         | channels_rule.Members(..)
         | channels_rule.Left(..) -> Ok(answer.1)
-        channels_rule.NotRun
+        channels_rule.ChangeRefused(..)
+        | channels_rule.NotRun
         | channels_rule.Uncertain
         | channels_rule.Unhandled
         | channels_rule.Joined(..)
@@ -551,6 +562,15 @@ fn stalled(world: World) -> Nil {
       case answer.0 {
         channels_rule.NotRun -> Ok(answer.1)
         _ -> Error(Nil)
+      }
+    })
+  let changed =
+    list.count(answers, fn(answer) { answer.0 == channels_rule.Changed })
+  let change_refusals =
+    list.count(answers, fn(answer) {
+      case answer.0 {
+        channels_rule.ChangeRefused(..) -> True
+        _ -> False
       }
     })
   let room_lists =
@@ -585,7 +605,10 @@ fn stalled(world: World) -> Nil {
     <> int.to_string(list.length(refused))
     <> " not run, "
     <> int.to_string(
-      list.length(answers) - list.length(carried) - list.length(refused),
+      list.length(answers)
+      - list.length(carried)
+      - list.length(refused)
+      - change_refusals,
     )
     <> " of unknown end",
   )
@@ -617,6 +640,8 @@ fn stalled(world: World) -> Nil {
         held_conditions(
           carried_ms: carried,
           refused_ms: refused,
+          changed:,
+          change_refusals:,
           ended:,
           series: load_queue.queued_series(mailboxes: sampled.mailboxes),
           released_ms: released_ms - sampled_from_ms,

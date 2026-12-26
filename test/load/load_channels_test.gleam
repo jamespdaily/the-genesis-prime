@@ -36,14 +36,26 @@ pub fn the_channel_load_judges_its_figures_test() -> Nil {
   }
   // A hold released at 1000 ms, with a change carried out after `carried_ms`, one refused
   // after `refused_ms`, and the queue of `queued` from 6000 ms on.
-  let stalled = fn(carried_ms, refused_ms, ended, queued) {
+  let stalled_with = fn(
+    carried_ms,
+    refused_ms,
+    changed,
+    change_refusals,
+    ended,
+    queued,
+  ) {
     held(load_channels.held_conditions(
       carried_ms:,
       refused_ms:,
+      changed:,
+      change_refusals:,
       ended:,
       series: samples(from_ms: 6000, count: 10, queued:),
       released_ms: 1000,
     ))
+  }
+  let stalled = fn(carried_ms, refused_ms, ended, queued) {
+    stalled_with(carried_ms, refused_ms, 1, 0, ended, queued)
   }
   let room = fn(line_ms, kick_ms, listed) {
     held(load_channels.room_conditions(line_ms:, kick_ms:, listed:))
@@ -69,6 +81,16 @@ pub fn the_channel_load_judges_its_figures_test() -> Nil {
       False,
     ),
     #("held: none refused for age", stalled([6000], [4999], False, 9), False),
+    #(
+      "held: a change the rule refused",
+      stalled_with([6000], [5001], 1, 1, False, 9),
+      False,
+    ),
+    #(
+      "held: no change stored",
+      stalled_with([6000], [5001], 0, 0, False, 9),
+      False,
+    ),
     #("held: the service ended", stalled([6000], [5001], True, 9), False),
     #("held: the queue still full", stalled([6000], [5001], False, 10), False),
     #("held: nothing answered", stalled([], [], False, 9), False),
