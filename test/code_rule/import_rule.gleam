@@ -659,7 +659,9 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
-  #("character/chat/custom_channels", [0x01BA, 0x01BE, 0x01D2]),
+  #("character/chat/custom_channels", [
+    0x01BA, 0x01BD, 0x01BE, 0x01CD, 0x01CE, 0x01CF, 0x01D0, 0x01D2,
+  ]),
 ]
 
 /// `unit_fact_features` and the features whose messages name them in the message schema, each

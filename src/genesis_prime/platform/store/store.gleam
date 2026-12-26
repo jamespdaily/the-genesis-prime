@@ -1268,9 +1268,10 @@ pub type MailRequest {
 
 /// What the custom chat channels ask the store. Each write is one transaction that decides all
 /// its checks in the database, so two asks at once never both pass a check the first one's
-/// write would fail: the character, the channel and the target are named by their ids, and no
-/// request names the login's epoch, since the channels service is the one writer. A join and a
-/// leave name the service's writer `epoch`, which each settle raises
+/// write would fail: the character and the channel are named by their ids and the member a
+/// change is about by its name, and no request names the login's epoch, since the channels
+/// service is the one writer. Every write
+/// names the service's writer `epoch`, which each settle raises
 /// (genesis_prime/platform/store/service_writer): one that names an older epoch changes nothing
 /// and is answered `ChatStale`. A refusal of a check is `ChatRefused` with the number the client
 /// names for it (`ChatRefusal`); a refusal of a constraint is `ChatConstraintRefused` with its

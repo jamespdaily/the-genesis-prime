@@ -34,7 +34,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{type CharacterId}
 import genesis_prime/shared/chat/chat_channel
-import genesis_prime/shared/player/name_fold
+import genesis_prime/data/name_fold
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -48,8 +48,8 @@ pub const service_watch = WatchId(70)
 /// How long after the service is lost the connection watches it again, a guess the server makes.
 const retry_ms = 5000
 
-/// The most joins, leaves and member lists sent with no answer yet, and the most sent at once;
-/// after that one a second. A guess the server makes, so that one player cannot fill the one
+/// The most joins, leaves, member lists and changes sent with no answer yet, and the most sent
+/// at once; after that one a second. A guess the server makes, so that one player cannot fill the one
 /// service's mailbox.
 const request_burst = 10
 
@@ -78,6 +78,7 @@ pub type Wait {
   JoinWait(name: String)
   LeaveWait
   ListWait
+  /// A change of a channel the client holds, or of one of its members.
   ChangeWait(channel_id: Int)
 }
 
@@ -203,7 +204,7 @@ pub fn left(
   #(starting(entry: state.entry), list.append(service, groups))
 }
 
-/// The client asked to join or leave a channel, or for its members.
+/// The client asked to join or leave a channel, for its members, or for a change of one.
 pub fn asked(
   state state: State,
   player player: Player,
@@ -269,14 +270,25 @@ fn spent(
   |> client_connection.spend(now_ms:)
 }
 
-/// What a request the server does not run is answered with: a join with the client's throttled
-/// result, a leave or a member list with nothing.
+/// What a request the server does not run is answered with: a join or a change with the
+/// client's throttled result, a leave or a member list with nothing.
 fn not_now(wait: Wait) -> Effect {
   case wait {
     JoinWait(name:) -> join_failed(name, Throttled)
-    LeaveWait | ListWait | ChangeWait(..) ->
+    ChangeWait(channel_id:) -> change_refused(channel_id, Throttled)
+    LeaveWait | ListWait ->
       Log(LogInfo, "a leave or a member list of a channel was not run")
   }
+}
+
+/// 0x1d3 with no line, which the client prints only while it holds the channel.
+fn change_refused(channel_id: Int, result: ChatChannelResult) -> Effect {
+  Send(chat.chat_result_frame(
+    channel_type: channel_rule.custom_channel_type,
+    channel_id:,
+    chat_message_id: 0,
+    result:,
+  ))
 }
 
 fn join_failed(name: String, result: ChatChannelResult) -> Effect {
@@ -364,7 +376,12 @@ fn deliver(
           )
       }
     channels_rule.FullList(channels:) -> listed(state, channels)
-    channels_rule.Kicked(..) -> #(state, [])
+    channels_rule.Kicked(channel_id:) ->
+      case held(state, channel_id) {
+        Ok(_) ->
+          taken_away(state, channel_id, channel_rule.left_kicked)
+        Error(Nil) -> #(state, [])
+      }
     channels_rule.Flags(channel_id:, flags:) ->
       case held(state, channel_id) {
         Ok(channel) if channel.flags != flags -> #(
@@ -394,13 +411,8 @@ fn ended(state: State, wait: Wait, outcome: Outcome) -> #(State, List(Effect)) {
     channels_rule.JoinRefused(name:, result:) -> #(state, [
       join_failed(name, chat_channel_result.from_value(result)),
     ])
-    channels_rule.Left(channel_id:, reason:) -> {
-      let #(state, group) = unholding(state, channel_id)
-      #(
-        state,
-        list.append(group, written(state, left_frame(channel_id, reason))),
-      )
-    }
+    channels_rule.Left(channel_id:, reason:) ->
+      taken_away(state, channel_id, reason)
     channels_rule.Members(channel_id:, members:, trailing_bit:) -> #(state, [
       sent(
         chat_channel_members.message_id,
@@ -420,9 +432,10 @@ fn ended(state: State, wait: Wait, outcome: Outcome) -> #(State, List(Effect)) {
         JoinWait(name:) -> #(state, unless_held(state, name))
         LeaveWait | ListWait | ChangeWait(..) -> #(state, [])
       }
-    channels_rule.Unhandled
-    | channels_rule.Changed
-    | channels_rule.ChangeRefused(..) -> #(state, [])
+    channels_rule.ChangeRefused(channel_id:, result:) -> #(state, [
+      change_refused(channel_id, chat_channel_result.from_value(result)),
+    ])
+    channels_rule.Unhandled | channels_rule.Changed -> #(state, [])
   }
 }
 
@@ -453,6 +466,16 @@ fn holding(state: State, channel: Channel) -> #(State, List(Effect)) {
   let others =
     list.filter(state.held, fn(held) { held.channel_id != channel.channel_id })
   #(State(..state, held: list.append(others, [channel])), group)
+}
+
+/// The client's channel is taken, for the reason of the left message.
+fn taken_away(
+  state: State,
+  channel_id: Int,
+  reason: Int,
+) -> #(State, List(Effect)) {
+  let #(state, group) = unholding(state, channel_id)
+  #(state, list.append(group, written(state, left_frame(channel_id, reason))))
 }
 
 /// The channel is no longer held, and its group left if it was.

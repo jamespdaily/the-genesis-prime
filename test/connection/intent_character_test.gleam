@@ -48,6 +48,21 @@ import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/chat_channel_join_request.{
   ChatChannelJoinRequest,
 }
+import genesis_prime/data/message/chat_channel_kick_request.{
+  ChatChannelKickRequest,
+}
+import genesis_prime/data/message/chat_channel_moderator_request.{
+  ChatChannelModeratorRequest,
+}
+import genesis_prime/data/message/chat_channel_mute_request.{
+  ChatChannelMuteRequest,
+}
+import genesis_prime/data/message/chat_channel_owner_request.{
+  ChatChannelOwnerRequest,
+}
+import genesis_prime/data/message/chat_channel_password_request.{
+  ChatChannelPasswordRequest,
+}
 import genesis_prime/data/message/chat_channel_leave_request.{
   ChatChannelLeaveRequest,
 }
@@ -1154,6 +1169,78 @@ fn rows() -> List(Row) {
       )),
       Refused,
       "0x01D2, the member list of custom channel 77",
+    ),
+    Row(
+      0x01BD,
+      bit_stream.must(
+        ChatChannelKickRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane"),
+        chat_channel_kick_request.encode,
+      ),
+      character.Channel(asked: channel_rule.Kick(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+      )),
+      Refused,
+      "0x01BD, the kick of a member of custom channel 77",
+    ),
+    Row(
+      0x01CD,
+      bit_stream.must(
+        ChatChannelModeratorRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane", moderator: 1),
+        chat_channel_moderator_request.encode,
+      ),
+      character.Channel(asked: channel_rule.SetModerator(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+        on: True,
+      )),
+      Refused,
+      "0x01CD, the making of a moderator on custom channel 77",
+    ),
+    Row(
+      0x01CE,
+      bit_stream.must(
+        ChatChannelMuteRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane", muted: 1),
+        chat_channel_mute_request.encode,
+      ),
+      character.Channel(asked: channel_rule.SetMute(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+        on: True,
+      )),
+      Refused,
+      "0x01CE, the silencing of a member of custom channel 77",
+    ),
+    Row(
+      0x01CF,
+      bit_stream.must(
+        ChatChannelOwnerRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane"),
+        chat_channel_owner_request.encode,
+      ),
+      character.Channel(asked: channel_rule.PassOwner(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+      )),
+      Refused,
+      "0x01CF, the handing on of custom channel 77",
+    ),
+    Row(
+      0x01D0,
+      bit_stream.must(
+        ChatChannelPasswordRequest(channel_type: 18, channel_id: 77, password: "seven"),
+        chat_channel_password_request.encode,
+      ),
+      character.Channel(asked: channel_rule.SetPassword(
+        channel_type: 18,
+        channel_id: 77,
+        password: "seven",
+      )),
+      Refused,
+      "0x01D0, the password of custom channel 77",
     ),
   ]
 }

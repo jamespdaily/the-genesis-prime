@@ -18,6 +18,7 @@ import genesis_prime/platform/channels/channels_rule.{
 }
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
+import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -229,7 +230,12 @@ pub fn an_uncertain_write_is_settled_and_never_repeated_test() -> Nil {
     #("kick", change_of("kick"), step.NoAnswerInTime, [10]),
     #("pass", change_of("pass"), step.EndedBeforeAnswer, [10]),
     #("moderator", change_of("moderator"), step.NoAnswerInTime, []),
-    #("mute", change_of("mute"), channels_rule_support.chat(store.ChatStale), []),
+    #(
+      "mute",
+      change_of("mute"),
+      channels_rule_support.chat(store.ChatStale),
+      [],
+    ),
     #("password", change_of("password"), step.NoAnswerInTime, []),
   ]
   |> list.each(fn(row) {
@@ -682,13 +688,24 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
     ]
 }
 
+/// Whether the bytes of `text` are anywhere in `value`: every text in a term is a binary, which
+/// the runtime's external form holds as its bytes.
+fn holds(value: a, text: String) -> Bool {
+  list.length(split(external_form(value), bit_array.from_string(text))) > 1
+}
+
+@external(erlang, "erlang", "term_to_binary")
+fn external_form(value: a) -> BitArray
+
+@external(erlang, "binary", "split")
+fn split(subject: BitArray, pattern: BitArray) -> List(BitArray)
+
 pub fn a_new_password_is_in_no_message_and_no_log_test() -> Nil {
   use <- owned_test.run(10_000)
   let secret = "hunter2"
   let asked =
     channel_rule.SetPassword(channel_type: 18, channel_id: 10, password: secret)
-  let unknown =
-    "the channels service does not know whether a write committed"
+  let unknown = "the channels service does not know whether a write committed"
   // What the store's ask came to.
   [
     #("done", channels_rule_support.chat(store.ChatDone)),
@@ -698,7 +715,10 @@ pub fn a_new_password_is_in_no_message_and_no_log_test() -> Nil {
     ),
     #("stale", channels_rule_support.chat(store.ChatStale)),
     #("unknown commit", step.NoAnswerInTime),
-    #("an answer the request cannot get", channels_rule_support.chat(store.ChatLeft(None))),
+    #(
+      "an answer the request cannot get",
+      channels_rule_support.chat(store.ChatLeft(None)),
+    ),
   ]
   |> list.each(fn(row) {
     let #(case_name, outcome) = row
@@ -723,13 +743,9 @@ pub fn a_new_password_is_in_no_message_and_no_log_test() -> Nil {
         ask: channels_rule_support.ask_id(taken),
         outcome:,
       )
-    let later = case ended.ask {
-      None -> ""
-      Some(ask) -> string.inspect(ask)
-    }
-    let everything =
-      string.inspect(#(ended.state, ended.effects)) <> later
-    assert #(case_name, string.contains(everything, secret))
+    assert #(case_name, holds(taken.ask, secret)) == #(case_name, True)
+      as "the search finds the password where it is"
+    assert #(case_name, holds(#(ended.state, ended.effects, ended.ask), secret))
       == #(case_name, False)
     case case_name {
       "unknown commit" -> {
@@ -747,10 +763,7 @@ pub fn an_offline_target_is_changed_and_the_members_are_told_test() -> Nil {
   use <- owned_test.run(10_000)
   // Character 2, the target, is not in the world.
   let target = fn(owner, muted) {
-    store.ChatMember(
-      ..channels_rule_support.member(2, owner:),
-      is_muted: muted,
-    )
+    store.ChatMember(..channels_rule_support.member(2, owner:), is_muted: muted)
   }
   let done =
     channels_rule_support.to(
