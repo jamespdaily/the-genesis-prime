@@ -37,7 +37,8 @@ import support/world_content_support
 import tools/jabbithole_location.{type Location, type Page, Location, Page}
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
-  type Inputs, type Quest, type Stored, Inputs, NoGroundRead, Quest, Stored,
+  type Inputs, type Quest, type Stored, Inputs, LeftOut, NoGroundRead, Plan,
+  Quest, Stored,
 }
 
 /// The stored creature of the scene's world.
@@ -219,6 +220,11 @@ pub fn tied_to(
         dict.insert(grounds, world_id, ground())
       }),
   )
+}
+
+/// The plan of a scene whose one quest is left out for this reason.
+pub fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
+  Plan(outcomes: [LeftOut(quest_id:, why:)], needs: [], stands: [])
 }
 
 /// The scene, the rule's inputs.

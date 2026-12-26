@@ -69,14 +69,6 @@ fn stands_for_the_scene() -> List(retail_giver_spawn.Outcome) {
   [Stands(quest_id: support.quest_id, creature_id: support.giver)]
 }
 
-fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
-  Plan(
-    outcomes: [LeftOut(quest_id: support.quest_id, why:)],
-    needs: [],
-    stands: [],
-  )
-}
-
 // ---------------------------------------------------------------- the reader
 
 pub fn a_page_with_one_location_is_read_with_its_map_name_x_and_z_test() -> Nil {
@@ -226,7 +218,7 @@ pub fn a_map_is_tied_by_the_clients_join_only_when_it_joins_one_world_test() -> 
         assert stand.row.world_id == world_id as row.says
       }
       Error(why) -> {
-        assert plan == left_out(why:) as row.says
+        assert plan == support.left_out(why:) as row.says
       }
     }
   })
@@ -310,7 +302,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
     Inputs(..scene, quests: [
       Quest(..support.quest(), creatures: [support.giver, support.namesake]),
     ])
-  assert plan_of(inputs: both) == left_out(why: TwoGiverCreatures)
+  assert plan_of(inputs: both) == support.left_out(why: TwoGiverCreatures)
     as "two giver creatures of the page's name leave the quest out"
   assert plan_of(inputs: scene).outcomes == stands_for_the_scene()
     as "the one giver of the name stands"
@@ -408,7 +400,7 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
   let apart =
     support.page(name: "HOLLOW WARDEN", map: "ALDERWOOD", x: 350.0, z: 420.0)
   let two_pages = Inputs(..scene, pages: [support.giver_page(), apart])
-  assert plan_of(inputs: two_pages) == left_out(why: TwoPositions)
+  assert plan_of(inputs: two_pages) == support.left_out(why: TwoPositions)
     as "two pages of the name at two places leave the quest out"
   // two pages of the name whose first locations are one place are one position
   let again =
@@ -476,10 +468,10 @@ pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_
         grounds: dict.from_list([#(support.world, elsewhere)]),
       ),
     )
-    == left_out(why: support.no_ground)
+    == support.left_out(why: support.no_ground)
     as "a place with no chunk of ground leaves the quest out, not at height 0"
   assert plan_of(inputs: Inputs(..scene, grounds: dict.new()))
-    == left_out(why: support.no_ground)
+    == support.left_out(why: support.no_ground)
     as "a world with no ground read leaves it out too"
   // the client's join ties the map to world 1658 (Northern Wastes), whose ground no one read:
   // the map is tied, and the quest is left out for the want of ground, not stood at height 0
@@ -489,7 +481,7 @@ pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_
       grounds: scene.grounds,
     )
   assert plan_of(inputs: unread)
-    == left_out(why: NoGroundRead(
+    == support.left_out(why: NoGroundRead(
       world_id: 1658,
       x: support.page_x,
       z: support.page_z,

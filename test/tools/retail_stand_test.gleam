@@ -29,14 +29,6 @@ fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
   retail_giver_spawn.plan(inputs:)
 }
 
-fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
-  Plan(
-    outcomes: [LeftOut(quest_id: support.quest_id, why:)],
-    needs: [],
-    stands: [],
-  )
-}
-
 /// The scene's quest in a zone of this name under the zone "Alderwood".
 fn under_alderwood(zone_name zone_name: String) -> retail_giver_spawn.Quest {
   Quest(..support.quest(), zone_name:, parents: [
@@ -73,7 +65,7 @@ pub fn a_giver_on_its_parent_zones_map_stands_test() -> Nil {
   let nameless =
     Quest(..support.quest(), zone_name: "", parents: [Zone(id: above, name: "")])
   assert plan_of(inputs: Inputs(..scene, quests: [nameless]))
-    == left_out(why: retail_giver_spawn.NoZoneName)
+    == support.left_out(why: retail_giver_spawn.NoZoneName)
     as "no zone of the chain has a name"
 }
 
@@ -109,7 +101,7 @@ pub fn the_nearest_zone_with_a_page_wins_over_its_parent_test() -> Nil {
       ),
       ..scene.pages
     ])
-  assert plan_of(inputs: torn) == left_out(why: TwoPositions)
+  assert plan_of(inputs: torn) == support.left_out(why: TwoPositions)
     as "two places on the nearest map leave the quest out"
 }
 
@@ -119,7 +111,7 @@ pub fn a_parent_map_with_two_creatures_or_two_places_leaves_the_quest_out_test()
   let child = under_alderwood(zone_name: "Alderwood Surface")
   let both = Quest(..child, creatures: [support.giver, support.namesake])
   assert plan_of(inputs: Inputs(..scene, quests: [both]))
-    == left_out(why: TwoGiverCreatures)
+    == support.left_out(why: TwoGiverCreatures)
     as "two creatures of the page's name on the parent's map"
   let elsewhere =
     support.page(
@@ -131,7 +123,7 @@ pub fn a_parent_map_with_two_creatures_or_two_places_leaves_the_quest_out_test()
   assert plan_of(
       inputs: Inputs(..scene, quests: [child], pages: [elsewhere, ..scene.pages]),
     )
-    == left_out(why: TwoPositions)
+    == support.left_out(why: TwoPositions)
     as "two places on the parent's map"
 }
 
