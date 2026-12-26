@@ -42,11 +42,26 @@ import genesis_prime/data/message/character_select_start.{
 import genesis_prime/data/message/chat_channel_join_request.{
   type ChatChannelJoinRequest,
 }
+import genesis_prime/data/message/chat_channel_kick_request.{
+  type ChatChannelKickRequest,
+}
 import genesis_prime/data/message/chat_channel_leave_request.{
   type ChatChannelLeaveRequest,
 }
 import genesis_prime/data/message/chat_channel_list_request.{
   type ChatChannelListRequest,
+}
+import genesis_prime/data/message/chat_channel_moderator_request.{
+  type ChatChannelModeratorRequest,
+}
+import genesis_prime/data/message/chat_channel_mute_request.{
+  type ChatChannelMuteRequest,
+}
+import genesis_prime/data/message/chat_channel_owner_request.{
+  type ChatChannelOwnerRequest,
+}
+import genesis_prime/data/message/chat_channel_password_request.{
+  type ChatChannelPasswordRequest,
 }
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
@@ -146,7 +161,12 @@ import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport,
 }
 import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
+import genesis_prime/data/message/housing_door_use.{type HousingDoorUse}
 import genesis_prime/data/message/housing_edit_mode.{type HousingEditMode}
+import genesis_prime/data/message/housing_plug_update.{type HousingPlugUpdate}
+import genesis_prime/data/message/housing_vendor_list_request.{
+  type HousingVendorListRequest,
+}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -319,6 +339,11 @@ pub type ClientMessage {
   SendWhisper(message: SendWhisper)
   ChatChannelJoinRequest(message: ChatChannelJoinRequest)
   ChatChannelLeaveRequest(message: ChatChannelLeaveRequest)
+  ChatChannelKickRequest(message: ChatChannelKickRequest)
+  ChatChannelModeratorRequest(message: ChatChannelModeratorRequest)
+  ChatChannelMuteRequest(message: ChatChannelMuteRequest)
+  ChatChannelOwnerRequest(message: ChatChannelOwnerRequest)
+  ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
@@ -398,6 +423,9 @@ pub type ClientMessage {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  HousingVendorListRequest(message: HousingVendorListRequest)
+  HousingDoorUse(message: HousingDoorUse)
+  HousingPlugUpdate(message: HousingPlugUpdate)
   HousingDecorUpdate(message: HousingDecorUpdate)
   HousingDecorItemUse(message: HousingDecorItemUse)
   HousingEditMode(message: HousingEditMode)
@@ -541,6 +569,41 @@ pub fn decode(
         message_id,
         chat_channel_leave_request.decode,
         ChatChannelLeaveRequest,
+      )
+    0x01BD ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_kick_request.decode,
+        ChatChannelKickRequest,
+      )
+    0x01CD ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_moderator_request.decode,
+        ChatChannelModeratorRequest,
+      )
+    0x01CE ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_mute_request.decode,
+        ChatChannelMuteRequest,
+      )
+    0x01CF ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_owner_request.decode,
+        ChatChannelOwnerRequest,
+      )
+    0x01D0 ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_password_request.decode,
+        ChatChannelPasswordRequest,
       )
     0x01D2 ->
       decoded(
@@ -801,6 +864,16 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x0525 ->
+      decoded(
+        body,
+        message_id,
+        housing_vendor_list_request.decode,
+        HousingVendorListRequest,
+      )
+    0x052F -> decoded(body, message_id, housing_door_use.decode, HousingDoorUse)
+    0x0510 ->
+      decoded(body, message_id, housing_plug_update.decode, HousingPlugUpdate)
     0x050B ->
       decoded(body, message_id, housing_decor_update.decode, HousingDecorUpdate)
     0x04E7 ->
@@ -1015,6 +1088,16 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       chat_channel_join_request.encode(message)
     ChatChannelLeaveRequest(message:) ->
       chat_channel_leave_request.encode(message)
+    ChatChannelKickRequest(message:) ->
+      chat_channel_kick_request.encode(message)
+    ChatChannelModeratorRequest(message:) ->
+      chat_channel_moderator_request.encode(message)
+    ChatChannelMuteRequest(message:) ->
+      chat_channel_mute_request.encode(message)
+    ChatChannelOwnerRequest(message:) ->
+      chat_channel_owner_request.encode(message)
+    ChatChannelPasswordRequest(message:) ->
+      chat_channel_password_request.encode(message)
     ChatChannelListRequest(message:) ->
       chat_channel_list_request.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
@@ -1103,6 +1186,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    HousingVendorListRequest(message:) ->
+      housing_vendor_list_request.encode(message)
+    HousingDoorUse(message:) -> housing_door_use.encode(message)
+    HousingPlugUpdate(message:) -> housing_plug_update.encode(message)
     HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
     HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
     HousingEditMode(message:) -> housing_edit_mode.encode(message)
@@ -1202,6 +1289,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     SendWhisper(..) -> send_whisper.message_id
     ChatChannelJoinRequest(..) -> chat_channel_join_request.message_id
     ChatChannelLeaveRequest(..) -> chat_channel_leave_request.message_id
+    ChatChannelKickRequest(..) -> chat_channel_kick_request.message_id
+    ChatChannelModeratorRequest(..) -> chat_channel_moderator_request.message_id
+    ChatChannelMuteRequest(..) -> chat_channel_mute_request.message_id
+    ChatChannelOwnerRequest(..) -> chat_channel_owner_request.message_id
+    ChatChannelPasswordRequest(..) -> chat_channel_password_request.message_id
     ChatChannelListRequest(..) -> chat_channel_list_request.message_id
     WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
@@ -1281,6 +1373,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    HousingVendorListRequest(..) -> housing_vendor_list_request.message_id
+    HousingDoorUse(..) -> housing_door_use.message_id
+    HousingPlugUpdate(..) -> housing_plug_update.message_id
     HousingDecorUpdate(..) -> housing_decor_update.message_id
     HousingDecorItemUse(..) -> housing_decor_item_use.message_id
     HousingEditMode(..) -> housing_edit_mode.message_id
@@ -1375,6 +1470,11 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | SendWhisper(..)
     | ChatChannelJoinRequest(..)
     | ChatChannelLeaveRequest(..)
+    | ChatChannelKickRequest(..)
+    | ChatChannelModeratorRequest(..)
+    | ChatChannelMuteRequest(..)
+    | ChatChannelOwnerRequest(..)
+    | ChatChannelPasswordRequest(..)
     | ChatChannelListRequest(..)
     | WhoRequest(..)
     | CastAbility(..)
@@ -1454,6 +1554,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
     | CharacterInfoRequest(..)
+    | HousingVendorListRequest(..)
+    | HousingDoorUse(..)
+    | HousingPlugUpdate(..)
     | HousingDecorUpdate(..)
     | HousingDecorItemUse(..)
     | HousingEditMode(..)
@@ -1548,6 +1651,11 @@ pub fn name(message: ClientMessage) -> String {
     SendWhisper(..) -> "send_whisper"
     ChatChannelJoinRequest(..) -> "chat_channel_join_request"
     ChatChannelLeaveRequest(..) -> "chat_channel_leave_request"
+    ChatChannelKickRequest(..) -> "chat_channel_kick_request"
+    ChatChannelModeratorRequest(..) -> "chat_channel_moderator_request"
+    ChatChannelMuteRequest(..) -> "chat_channel_mute_request"
+    ChatChannelOwnerRequest(..) -> "chat_channel_owner_request"
+    ChatChannelPasswordRequest(..) -> "chat_channel_password_request"
     ChatChannelListRequest(..) -> "chat_channel_list_request"
     WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"
@@ -1627,6 +1735,9 @@ pub fn name(message: ClientMessage) -> String {
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    HousingVendorListRequest(..) -> "housing_vendor_list_request"
+    HousingDoorUse(..) -> "housing_door_use"
+    HousingPlugUpdate(..) -> "housing_plug_update"
     HousingDecorUpdate(..) -> "housing_decor_update"
     HousingDecorItemUse(..) -> "housing_decor_item_use"
     HousingEditMode(..) -> "housing_edit_mode"

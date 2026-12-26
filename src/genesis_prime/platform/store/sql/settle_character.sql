@@ -11,7 +11,8 @@
 --
 -- The row it returns says how many characters the statement matched (`held`, 0 or 1: 0 is a
 -- character another login holds or none of the account's), how many residences it made (`added`,
--- 0 or 1) and the residence the character holds: its id and its property, both 0 when `held` is 0.
+-- 0 or 1) and the residence the character holds: its id, its property and its house plot's
+-- stored plug (0 for none), all 0 when `held` is 0.
 with allowed as (
   select character_id
   from character
@@ -40,4 +41,15 @@ select
     (select housing_property_info_id from added),
     (select housing_property_info_id from residence where character_id = $1 and exists (select 1 from allowed)),
     0
-  )::int as housing_property_info_id;
+  )::int as housing_property_info_id,
+  coalesce(
+    (
+      select residence_plug.housing_plug_item_id
+      from residence
+      join residence_plug
+        on residence_plug.residence_id = residence.residence_id
+        and residence_plug.plot_index = 0
+      where residence.character_id = $1 and exists (select 1 from allowed)
+    ),
+    0
+  )::int as house_plug_item_id;
