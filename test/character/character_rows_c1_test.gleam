@@ -1067,6 +1067,8 @@ fn the_last_other_required_objective_completes_the_hidden_one_then_achieves_the_
           level: 1,
           place: place_support.live_character_place(),
           corpse_for_ms: 60_000,
+          share: kill_credit.Full,
+          checklist_index: 0,
         )),
       ),
     ])

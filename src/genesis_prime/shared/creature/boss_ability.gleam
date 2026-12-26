@@ -221,6 +221,14 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
+      missing: "Selene does not cast Shadow Whip (Spell4 63614): its pull is a child cast's (Spell4 63598), so no player is pulled",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Stormtalon does not strike with his second auto-attack (Spell4 39580), whose effects are the first's, since it has a cast time of 483 ms",
+    ),
+    gap.Entry(
+      area: "Boss fights",
       missing: "Grond's two auto-attacks (Spell4 37281 and 37282) draw a cone of 18 m for 800 ms, and the server strikes his target alone as the cone appears: a player cannot step out of it, and another player in it is not hit",
     ),
     gap.Entry(

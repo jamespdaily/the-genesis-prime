@@ -106,8 +106,8 @@ def terrain_folder(env) -> Path:
     return decompiled.outside_work_tree_folder(env, "GENESIS_TERRAIN_DIR", "terrain", "the client's ground heights")
 
 
-def heights_of_area(name: str, data: bytes) -> bytes:
-    """The .heights file's bytes for one area file's bytes; raises Corrupt (naming the area file) for one
+def area_records(name: str, data: bytes):
+    """Each record of one area file's bytes as its tag and body; raises Corrupt (naming the area file) for one
     the client's reader refuses."""
 
     def refuse(reason: str):
@@ -118,8 +118,6 @@ def heights_of_area(name: str, data: bytes) -> bytes:
     magic, version = struct.unpack_from("<II", data, 0)
     if magic != AREA_MAGIC or version != 0:
         refuse("does not start with the magic 'aera' and version 0")
-    mask = bytearray(MASK_SIZE)
-    layers = [bytes(LAYER_SIZE)] * SLOTS
     at = 8
     while at < len(data):
         if len(data) - at < 8:
@@ -128,9 +126,22 @@ def heights_of_area(name: str, data: bytes) -> bytes:
         at += 8
         if size > len(data) - at:
             refuse("a record of %d bytes runs past the end" % size)
-        if tag == CHUNK_TAG:
-            _read_chunks(data[at : at + size], mask, layers, refuse)
+        yield tag, data[at : at + size]
         at += size
+
+
+def heights_of_area(name: str, data: bytes) -> bytes:
+    """The .heights file's bytes for one area file's bytes; raises Corrupt as area_records does, and for a
+    chunk the client's reader refuses."""
+
+    def refuse(reason: str):
+        raise extract_tables.Corrupt(name, reason)
+
+    mask = bytearray(MASK_SIZE)
+    layers = [bytes(LAYER_SIZE)] * SLOTS
+    for tag, body in area_records(name, data):
+        if tag == CHUNK_TAG:
+            _read_chunks(body, mask, layers, refuse)
     return bytes(mask) + b"".join(layers)
 
 
@@ -314,6 +325,12 @@ def cell(x: float, z: float) -> tuple[int, int]:
     return AREA_ORIGIN + math.floor(z / AREA_SIZE), AREA_ORIGIN + math.floor(x / AREA_SIZE)
 
 
+def area_path(asset: str, row: int, column: int) -> str:
+    """The lower-case index path of the area file at this row and column of a world's asset path."""
+    folder = asset.replace("\\", "/").lower()
+    return "%s/%s.%02x%02x.area" % (folder, folder.rsplit("/", 1)[-1], row, column)
+
+
 def squares_in(world_id: int, first: tuple[int, int], last: tuple[int, int]) -> set[tuple[int, int, int]]:
     """The (world id, area row, area column) of the squares of the box from `first` to `last` (row, column),
     rows and columns 0 to AREA_LIMIT only."""
@@ -371,12 +388,11 @@ def wanted_files(
         if asset is None:
             worlds_without_file += 1
             continue
-        folder = asset.replace("\\", "/")
-        name = folder.rsplit("/", 1)[-1]
+        name = asset.replace("\\", "/").rsplit("/", 1)[-1]
         found = False
         for square in in_world:
             _, row, column = square
-            area = by_lower.get("%s/%s.%02x%02x.area" % (folder.lower(), name.lower(), row, column))
+            area = by_lower.get(area_path(asset, row, column))
             if area is not None and square in reached:
                 wanted["%s/%02x%02x.heights" % (name, row, column)] = area
                 found = True
@@ -475,6 +491,14 @@ def extract(
     return total
 
 
+def table_bytes(env, table: str) -> bytes:
+    """One extracted game table's bytes; raises Refused when extract_tables.py has not written it."""
+    path = extract_tables.table_folder(env) / (table + ".tbl")
+    if not path.is_file():
+        raise Refused("no %s.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % (table, path.parent))
+    return path.read_bytes()
+
+
 def main() -> int:
     if "WILDSTAR_CLIENT_EXE" not in os.environ:
         print("WILDSTAR_CLIENT_EXE is not set: add it to env.sh (GENESIS_HOME/env.sh), as ./setup-check says")
@@ -485,12 +509,7 @@ def main() -> int:
         patch = extract_tables.patch_folder(os.environ)
         index = (patch / extract_tables.INDEX_NAME).read_bytes()
         extract_tables.require_target_build(index)
-        tables = {}
-        for table in TABLES:
-            table_path = extract_tables.table_folder(os.environ) / (table + ".tbl")
-            if not table_path.is_file():
-                raise Refused("no %s.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % (table, table_path.parent))
-            tables[table] = table_path.read_bytes()
+        tables = {table: table_bytes(os.environ, table) for table in TABLES}
         assets = world_assets(tables["World"])
         circles, circles_without_row = quest_circles(tables["QuestObjective"], tables["Quest2"], tables["WorldLocation2"])
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
