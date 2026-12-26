@@ -26,6 +26,7 @@ import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldResidence, type Home, HeldResidence, Home,
   HousedResidence,
 }
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
@@ -175,6 +176,15 @@ pub fn answered(
 
 /// The timer of the visit fires, and the unit answers the probe for its facts.
 pub fn fired(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  fired_with(state:, rules:, facts: facts_support.none())
+}
+
+/// `fired` with the unit's answer being `facts`.
+pub fn fired_with(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
   let #(probing, outs) =
     driver.steps(state:, rules:, messages: [
       character_message.Fired(trigger: character_message.VisitDue),
@@ -188,11 +198,7 @@ pub fn fired(state state: State, rules rules: Rules) -> #(State, List(Out)) {
     })
     as "the read waits for the unit's facts"
   driver.steps(state: probing, rules:, messages: [
-    character_message.Faced(
-      from: probing.unit,
-      probe:,
-      facts: facts_support.none(),
-    ),
+    character_message.Faced(from: probing.unit, probe:, facts:),
   ])
 }
 

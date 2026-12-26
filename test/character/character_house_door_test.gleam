@@ -385,7 +385,14 @@ pub fn changing_the_house_takes_both_doors_down_test() {
     assert changed
       == map_message.PlotChanged(
         unit: state.unit,
-        change: map_answer.PlotChange(placed: [], gone: [], house: True),
+        change: map_answer.PlotChange(
+          placed: [],
+          gone: [],
+          house: map_answer.HouseNow(plug_item_id: case reason {
+            "replaced" -> Some(367)
+            _ -> None
+          }),
+        ),
       )
       as { reason <> ": and the map is told of the house first" }
     assert [first, second]

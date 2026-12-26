@@ -925,9 +925,9 @@ fn at_the_saved_home(
     case answer, residence {
       Some(store.HomeFound(home:, ignored: False)), _ ->
         enter(
-          house_door.entry_place(
+          house_door.visitor_entry_place(
             tables:,
-            residence: Some(home.residence),
+            residence: home.residence,
             saved:,
           ),
           None,

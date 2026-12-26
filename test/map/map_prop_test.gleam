@@ -18,7 +18,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/player/map_answer
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None, Some}
 import gleam/string
 import map/map_support
 import shared/creature/spawn_support
@@ -145,7 +145,7 @@ fn stands_for_as(
           y: 0.0,
           z: 0.0,
         ),
-        link: option.Some(map_message.WorldLink(
+        link: Some(map_message.WorldLink(
           world_object_id: decor_id,
           world_socket_id: house_socket,
         )),
@@ -189,7 +189,11 @@ fn unseen(unit_id: Int) -> String {
 }
 
 fn stood(unit_id: Int) -> String {
-  "Prop " <> int.to_string(decor_id) <> " stood " <> int.to_string(unit_id)
+  stood_for(decor_id, unit_id)
+}
+
+fn stood_for(id: Int, unit_id: Int) -> String {
+  "Prop " <> int.to_string(id) <> " stood " <> int.to_string(unit_id)
 }
 
 pub fn a_prop_that_leaves_sight_comes_back_as_the_same_unit_test() {
@@ -287,12 +291,26 @@ fn changed(
   placed placed: List(Int),
   gone gone: List(Int),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  saved_change(
+    state:,
+    at_ms:,
+    connection:,
+    change: map_answer.PlotChange(placed:, gone:, house: map_answer.SameHouse),
+  )
+}
+
+fn saved_change(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  change change: map_answer.PlotChange,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   tells(
     state:,
     at_ms:,
     told: map_message.PlotChanged(
       unit: map_support.unit(state:, connection:),
-      change: map_answer.PlotChange(placed:, gone:, house: False),
+      change:,
     ),
   )
 }
@@ -534,4 +552,80 @@ pub fn a_change_of_the_plot_reaches_every_player_on_it_but_the_owner_test() {
   let #(_, late) =
     changed(state:, at_ms: 9000, connection: 1, placed: [5], gone: [])
   assert prop_sends(late) == [] as "a unit that left changes nothing"
+}
+
+pub fn a_replaced_house_takes_its_doors_down_and_none_of_it_stands_again_test() {
+  use <- owned_test.run(5000)
+  // A decor and the two doors of residence 9's house, plug 295, then plug 296 in its place.
+  let outside = 9
+  let inside = 0x8000000000000009
+  let old = map_message.DoorOf(plug_item_id: 295)
+  let new = map_message.DoorOf(plug_item_id: 296)
+  let door = fn(state, at_ms, connection, id, of) {
+    stands_for_as(
+      state:,
+      at_ms:,
+      connection:,
+      decor_id: id,
+      creature_id: Creature2Id(65_812),
+      for: of,
+    )
+  }
+  let house = fn(state, at_ms, plug_item_id, gone) {
+    saved_change(
+      state:,
+      at_ms:,
+      connection: 1,
+      change: map_answer.PlotChange(
+        placed: [],
+        gone:,
+        house: map_answer.HouseNow(plug_item_id:),
+      ),
+    )
+  }
+  let objects = fn(taken, connection) {
+    list.filter(sent_to(taken, connection), string.starts_with(_, "Objects "))
+  }
+  let state = joined(started(), 6000, [1, 2])
+  let #(state, first) =
+    reports(state:, at_ms: 7000, connection: 1, for: at(0.0))
+  let #(state, one) = door(state, 7100, 1, outside, old)
+  let #(state, two) = door(state, 7200, 1, inside, old)
+  let units = list.map([first, one, two], stood_as)
+  let #(replaced_state, told) = house(state, 8000, Some(296), [decor_id])
+  list.each([1, 2], fn(connection) {
+    let assert [notice] = objects(told, connection)
+      as "one notice for each player"
+    assert string.starts_with(notice, "Objects unseen ")
+    assert string.split(notice, " ")
+      |> list.filter_map(int.parse)
+      |> list.sort(int.compare)
+      == list.sort(units, int.compare)
+      as "with the crated decor and both doors"
+  })
+  // The visitor's client has not read the change and reports the old door late.
+  let #(after, late) = door(replaced_state, 9000, 2, outside, old)
+  assert prop_sends(late) == [] as "a door of the house that is gone"
+  // A change of the decor alone says nothing of the house.
+  let #(after, _) =
+    changed(state: after, at_ms: 9100, connection: 1, placed: [5], gone: [])
+  let #(after, late) = door(after, 9200, 2, inside, old)
+  assert prop_sends(late) == [] as "the map still holds the house now"
+  let #(after, fresh) = door(after, 9300, 2, outside, new)
+  let unit_id = stood_as(fresh)
+  assert sent_to(fresh, 1) == [seen(unit_id), stood_for(outside, unit_id)]
+    as "the new house's door stands"
+  // With no house at all, no door stands.
+  let #(none, _) = house(after, 9400, None, [])
+  let #(_, late) = door(none, 9500, 2, inside, new)
+  assert prop_sends(late) == [] as "no house stands"
+  // The plot emptied: the map holds no house, so the old plug's door stands again.
+  let #(empty, _) = spawns.leave(state: after, at_ms: 10_000, connection: 1)
+  let #(empty, _) = spawns.leave(state: empty, at_ms: 10_100, connection: 2)
+  let #(entered, _) =
+    spawns.join(state: empty, at_ms: 11_000, connection: 3, x: 0.0)
+  let #(_, again) = door(entered, 12_000, 3, outside, old)
+  let unit_id = stood_as(again)
+  assert prop_sends(again)
+    == [#(3, seen(unit_id)), #(3, stood_for(outside, unit_id))]
 }

@@ -237,7 +237,13 @@ pub fn a_login_on_a_visited_plot_returns_there_or_falls_back_test() {
   let capital =
     place_support.at(world_id: 22, world_zone_id: 7, x: 5.0, y: 3.0, z: 4.0)
   let bind_places = dict.from_list([#(6, bound), #(56, capital)])
-  let login = fn(residence, copy, return_place, bind_point_id) {
+  let login_saved_at = fn(
+    character,
+    residence,
+    copy,
+    return_place,
+    bind_point_id,
+  ) {
     let loaded =
       support.loaded_saved_at(
         tables: character_tables.shared(),
@@ -248,6 +254,9 @@ pub fn a_login_on_a_visited_plot_returns_there_or_falls_back_test() {
         bind_point_id:,
       )
     asked(loaded)
+  }
+  let login = fn(residence, copy, return_place, bind_point_id) {
+    login_saved_at(character, residence, copy, return_place, bind_point_id)
   }
   let answered = fn(state, answer) {
     let assert Ok(loaded) =
@@ -270,6 +279,40 @@ pub fn a_login_on_a_visited_plot_returns_there_or_falls_back_test() {
   assert answered(finding, Some(store.HomeFound(home:, ignored: False)))
     == [#(visit_support.map_of(12), saved)]
     as "the visit goes on where it was saved"
+  // Saved inside the house of plug 295, which the owner replaced with plug 296 while the
+  // visitor was away: 296's inside door is the one of its Outside column, far below.
+  let house_295 = house_door_support.house_295()
+  let house_296 = house_door_support.house_296()
+  let inside =
+    start_place.moved(
+      saved,
+      x: house_295.inside.x,
+      y: house_295.inside.y,
+      z: house_295.inside.z,
+    )
+  let #(finding, _, _) =
+    login_saved_at(
+      store.Character(..character, place: Some(inside)),
+      own,
+      Some(12),
+      None,
+      0,
+    )
+  let rebuilt =
+    visit_support.home(store.HousedResidence(
+      residence_id: 12,
+      housing_property_info_id: 35,
+      house_plug_item_id: house_296.plug,
+    ))
+  let assert [#(map, place)] =
+    answered(finding, Some(store.HomeFound(home: rebuilt, ignored: False)))
+  assert map == visit_support.map_of(12)
+  assert house_door_support.at_door(
+    place:,
+    plot: saved,
+    door: house_296.outside,
+  )
+    as "saved inside: the inside door of the house that stands now"
   list.each(
     [
       #("the home is gone", Some(store.NoOwner)),

@@ -269,7 +269,10 @@ pub fn changed(
       let decor_ids =
         list.append(change.placed, change.gone)
         |> list.fold(unread.decor_ids, set.insert)
-      let house = unread.house || change.house
+      let house = case change.house {
+        map_answer.SameHouse -> unread.house
+        map_answer.HouseNow(..) -> True
+      }
       let start = case unread.timing {
         True -> None
         False -> Some(gather_ms)

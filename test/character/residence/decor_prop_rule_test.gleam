@@ -334,7 +334,7 @@ fn changed(
 ) -> map_message.CharacterTold {
   map_message.PlotChanged(
     unit: state.unit,
-    change: map_answer.PlotChange(placed:, gone:, house: False),
+    change: map_answer.PlotChange(placed:, gone:, house: map_answer.SameHouse),
   )
 }
 

@@ -803,8 +803,8 @@ pub fn said(message: map_message.Outgoing) -> String {
           <> " gone "
           <> string.join(list.map(change.gone, int.to_string), ",")
           <> case change.house {
-            True -> " house"
-            False -> ""
+            map_answer.HouseNow(..) -> " house"
+            map_answer.SameHouse -> ""
           }
       }
     map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->

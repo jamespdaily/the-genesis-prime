@@ -16,6 +16,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/visit
 import genesis_prime/character/world_entry
@@ -34,12 +35,16 @@ import genesis_prime/data/message/housing_plots
 import genesis_prime/data/message/housing_plug_asked
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/table/id.{HousingDecorInfoId, Item2Id}
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldDecor, FreeDecor, HeldDecor, HomeRead, NoOwner,
 }
 import genesis_prime/shared/player/map_answer
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/unit/message as unit_message
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -207,6 +212,39 @@ fn unanswered(
   })
 }
 
+/// What each prop the outs ask the map to stand stands for.
+fn stands(outs: List(Out)) -> List(map_message.StandsFor) {
+  list.filter_map(decor_rule_support.told(outs), fn(told) {
+    case told {
+      map_message.StandProp(prop:, ..) -> Ok(prop.stands_for)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The map tells the character that the owner changed the home.
+fn plot_changed(
+  state state: State,
+  rules rules: Rules,
+  placed placed: List(Int),
+  gone gone: List(Int),
+  house house: map_answer.HouseChange,
+) -> State {
+  driver.steps(state:, rules:, messages: [
+    character_message.Event(
+      from: state.unit,
+      facts: facts_support.none(),
+      event: character_message.MapAnswered(
+        answer: map_answer.PlotChanged(change: map_answer.PlotChange(
+          placed:,
+          gone:,
+          house:,
+        )),
+      ),
+    ),
+  ]).0
+}
+
 /// What a visitor on the plot holds: the visit shown, and the props of the plot.
 fn a_visitor(
   residence: store.HeldResidence,
@@ -358,7 +396,7 @@ pub fn a_change_saved_away_from_home_shows_and_tells_nothing_on_the_visited_plot
       change: map_answer.PlotChange(
         placed: [],
         gone: [a_prop().decor_id],
-        house: False,
+        house: map_answer.SameHouse,
       ),
     ))
     as "before the map takes the prop down, so no visitor reads too early"
@@ -395,7 +433,11 @@ pub fn a_change_saved_away_from_home_shows_and_tells_nothing_on_the_visited_plot
   assert list.first(decor_rule_support.told(outs))
     == Ok(map_message.PlotChanged(
       unit: at_home.unit,
-      change: map_answer.PlotChange(placed: [], gone: [], house: True),
+      change: map_answer.PlotChange(
+        placed: [],
+        gone: [],
+        house: map_answer.HouseNow(plug_item_id: Some(295)),
+      ),
     ))
     as "a new house is a change of the plot"
 }
@@ -407,14 +449,6 @@ pub fn a_visitors_reports_stand_the_visited_homes_props_and_doors_test() -> Nil 
     decor_rule_support.reports(state:, rules:, report:)
   }
   let visited = visit_support.visited_id
-  let stands = fn(outs) {
-    list.filter_map(decor_rule_support.told(outs), fn(told) {
-      case told {
-        map_message.StandProp(prop:, ..) -> Ok(prop.stands_for)
-        _ -> Error(Nil)
-      }
-    })
-  }
   let assert Some(placement) = a_prop().placed
   let loaded =
     prop_report(
@@ -524,20 +558,14 @@ pub fn a_home_read_with_no_answer_keeps_the_player_test() -> Nil {
   })
   // A later read: what was shown stays.
   let #(shown, rules) = a_visitor(visit_support.yard(), [a_prop()])
-  let #(changed, _) =
-    driver.steps(state: shown, rules:, messages: [
-      character_message.Event(
-        from: shown.unit,
-        facts: facts_support.none(),
-        event: character_message.MapAnswered(
-          answer: map_answer.PlotChanged(change: map_answer.PlotChange(
-            placed: [a_prop().decor_id],
-            gone: [],
-            house: False,
-          )),
-        ),
-      ),
-    ])
+  let changed =
+    plot_changed(
+      state: shown,
+      rules:,
+      placed: [a_prop().decor_id],
+      gone: [],
+      house: map_answer.SameHouse,
+    )
   let #(asking, outs) = visit_support.fired(changed, rules:)
   assert path_unlock_support.asked(outs)
     == [
@@ -554,4 +582,136 @@ pub fn a_home_read_with_no_answer_keeps_the_player_test() -> Nil {
     assert visit.shown_decor(visit: after.visiting, own: []) == [a_prop()]
       as name
   })
+}
+
+pub fn a_decor_crated_and_placed_again_stands_again_for_a_visitor_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_visitor(visit_support.yard(), [a_prop()])
+  let report = fn(state, prop_state) {
+    decor_rule_support.reports(
+      state:,
+      rules:,
+      report: prop_report(
+        residence_id: visit_support.visited_id,
+        state: prop_state,
+        x: decor_entry_support.chair_at.0,
+      ),
+    )
+  }
+  // The read of the decor the owner's change named, which finds `decor` placed.
+  let read = fn(state, placed, gone, decor) {
+    let changed =
+      plot_changed(state:, rules:, placed:, gone:, house: map_answer.SameHouse)
+    let #(asking, _) = visit_support.fired(changed, rules:)
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: HomeRead(
+        home: visit_support.home(visit_support.yard()),
+        ignored: False,
+        decor:,
+      ),
+    ).0
+  }
+  let assert Some(placement) = a_prop().placed
+  let id = a_prop().decor_id
+  let #(standing, outs) = report(state, 0)
+  assert stands(outs) == [map_message.StoredAt(placement:)]
+  let crated = read(standing, [], [id], [])
+  // The client takes its prop down after the read took the decor from it.
+  let #(removed, outs) = report(crated, 2)
+  assert decor_rule_support.told(outs) == []
+  let placed_again = read(removed, [id], [], [a_prop()])
+  let #(_, outs) = report(placed_again, 0)
+  assert stands(outs) == [map_message.StoredAt(placement:)]
+    as "placed again where it was, it is asked of the map again"
+}
+
+pub fn a_visitor_inside_a_house_that_is_replaced_is_put_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let visited = visit_support.visited_id
+  let house_295 = house_door_support.house_295()
+  let rebuilt =
+    store.HousedResidence(
+      residence_id: visited,
+      housing_property_info_id: 35,
+      house_plug_item_id: 296,
+    )
+  let arrival = visit_support.arrival()
+  list.each(
+    [
+      #("from inside", house_295.inside, True),
+      #("from outside", house_295.outside, False),
+    ],
+    fn(row) {
+      let #(name, door, put_out) = row
+      let #(state, rules) = a_visitor(visit_support.housed(), [])
+      let #(holding, _) =
+        decor_rule_support.reports(
+          state:,
+          rules:,
+          report: house_door_support.report(
+            realm: 1,
+            residence_id: visited,
+            decor_id: house_door_support.plain_id(residence_id: visited),
+            info: house_295.door_decor,
+            state: 0,
+            door: house_295.outside,
+          ),
+        )
+      assert dict.size(decor_prop.doors(held: holding.props)) == 1 as name
+      let changed =
+        plot_changed(
+          state: holding,
+          rules:,
+          placed: [],
+          gone: [],
+          house: map_answer.HouseNow(plug_item_id: Some(296)),
+        )
+      let place = start_place.moved(arrival, x: door.x, y: door.y, z: door.z)
+      let #(asking, _) =
+        visit_support.fired_with(
+          changed,
+          rules:,
+          facts: unit_facts.Facts(..facts_support.none(), place:),
+        )
+      let #(after, outs) =
+        visit_support.answered(
+          state: asking,
+          rules:,
+          answer: HomeRead(
+            home: visit_support.home(rebuilt),
+            ignored: False,
+            decor: [],
+          ),
+        )
+      let moved =
+        list.filter(outs, fn(out) {
+          case out {
+            character_rule.ToUnit(unit_message.Place(..)) -> True
+            _ -> False
+          }
+        })
+      assert moved
+        == case put_out {
+          True -> [
+            character_rule.ToUnit(unit_message.Place(
+              from: asking.address,
+              place: arrival,
+            )),
+          ]
+          False -> []
+        }
+        as name
+      assert decor_rule_support.told(outs)
+        == [
+          map_message.StandPlugs(unit: asking.unit, plugs: [
+            house.building(tables: rules.tables, residence: rebuilt),
+          ]),
+        ]
+        as { name <> ": the new building is stood, once" }
+      assert decor_prop.doors(held: after.props) == dict.new()
+        as { name <> ": the doors held are forgotten" }
+    },
+  )
 }

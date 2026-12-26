@@ -10,6 +10,8 @@
 //// map ─ Noticed(ForCharacter(Answer)) ─▶ unit ─ Event(from, facts, MapAnswered(Answer)) ─▶ character
 //// ```
 
+import gleam/option.{type Option}
+
 /// The map's answer to a tell the character made through its unit.
 pub type Answer {
   /// The map recorded the player's claim of the chair `chair_unit_id`: the player sits in it.
@@ -24,7 +26,16 @@ pub type Answer {
 }
 
 /// What one saved change of a home changed: the decor ids placed after it, the decor ids that
-/// no longer stand, and whether the house plot's plug changed.
+/// no longer stand, and the house on the house plot.
 pub type PlotChange {
-  PlotChange(placed: List(Int), gone: List(Int), house: Bool)
+  PlotChange(placed: List(Int), gone: List(Int), house: HouseChange)
+}
+
+/// The house a change left on the house plot.
+pub type HouseChange {
+  /// The change saved no plug.
+  SameHouse
+  /// The change saved the house plot's plug: this HousingPlugItem stands on it, `None` for no
+  /// house.
+  HouseNow(plug_item_id: Option(Int))
 }

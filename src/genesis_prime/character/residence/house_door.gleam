@@ -30,7 +30,7 @@ import genesis_prime/shared/spell/spell_plan.{Limits}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
-import gleam/option.{type Option}
+import gleam/option.{type Option, Some}
 import gleam/result
 
 /// How far from a door's unit a press is taken, edge to edge in three dimensions: the client's
@@ -147,6 +147,15 @@ fn sides(
     True -> #(outside_id, doors.inside_column)
     False -> #(inside_id, doors.outside_column)
   }
+}
+
+/// Where a login of a visitor saved at `saved` on another player's home enters.
+pub fn visitor_entry_place(
+  tables tables: table_store.Tables,
+  residence residence: HeldResidence,
+  saved saved: Place,
+) -> Place {
+  entry_place(tables:, residence: Some(residence), saved:)
 }
 
 /// Where a login of a player saved at `saved` enters: the saved place, or the plot's arrival

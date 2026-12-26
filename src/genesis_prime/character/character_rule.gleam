@@ -5171,12 +5171,12 @@ fn plot_changed(
   let placed = ids(list.append(list.filter(added, stands), placed))
   let gone = ids(list.append(crated, change.removed))
   let house = case save {
-    decor.SavingPlug(..) -> True
-    decor.SavingChange(..) | decor.SavingItem(..) -> False
+    decor.SavingPlug(..) -> map_answer.HouseNow(plug_item_id: None)
+    decor.SavingChange(..) | decor.SavingItem(..) -> map_answer.SameHouse
   }
   case placed, gone, house {
-    [], [], False -> []
-    _, _, _ -> [
+    [], [], map_answer.SameHouse -> []
+    _, _, map_answer.SameHouse | _, _, map_answer.HouseNow(..) -> [
       map_message.PlotChanged(
         unit:,
         change: map_answer.PlotChange(placed:, gone:, house:),

@@ -23,7 +23,7 @@ import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldResidence, type Home, ByCharacter, ByName, EveryRow,
   FreeDecor, HeldDecor, HeldResidence, Home, HomeRead, NoHome, NoOwner, OnlyRows,
 }
-import genesis_prime/shared/player/map_answer.{PlotChange}
+import genesis_prime/shared/player/map_answer.{HouseNow, PlotChange, SameHouse}
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_tables
@@ -291,7 +291,7 @@ fn changed(
   placed placed: List(Int),
   gone gone: List(Int),
 ) -> #(Visit, option.Option(Int)) {
-  visit.changed(visit:, change: PlotChange(placed:, gone:, house: False))
+  visit.changed(visit:, change: PlotChange(placed:, gone:, house: SameHouse))
 }
 
 fn read_of(rows: store.HomeRows) -> option.Option(#(Int, store.HomeRows)) {
@@ -353,7 +353,11 @@ pub fn a_visitor_reads_a_changed_home_once_for_many_changes_test() -> Nil {
   let #(rebuilt, _) =
     visit.changed(
       visit: first,
-      change: PlotChange(placed: [], gone: [], house: True),
+      change: PlotChange(
+        placed: [],
+        gone: [],
+        house: HouseNow(plug_item_id: Some(295)),
+      ),
     )
   assert visit.due(rebuilt).1 == read_of(EveryRow)
   // A timer that fires after the visit ended does nothing.
@@ -457,6 +461,14 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
   let assert visit.Showing(frames:, ..) =
     read(rebuilt, EveryRow, home_of(visit_support.housed()), False, [a])
   assert entries(frames) == [removal(2)]
+  // The same house read whole again, its change having reached the visitor after a read that
+  // already held it: no house is sent, and none counts as replaced.
+  let assert visit.Showing(frames:, plug:, replaced:, ..) =
+    read(rebuilt, EveryRow, home_of(visit_support.housed()), False, [
+      a,
+      moved_to(b),
+    ])
+  assert #(frames, plug, replaced) == #([], None, False)
   // The home is gone, the owner now ignores the player, or the read got no answer: what was
   // shown stays.
   let assert visit.Kept(..) =
