@@ -396,7 +396,7 @@ fn currency(type_id: Int, amount: Int) -> dev_command.Command {
 }
 
 pub fn currency_takes_a_type_and_an_amount_as_whole_decimal_numbers_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(5000)
   assert refused("!currency 1 500001") == Ok(currency(1, 500_001))
     as "CurrencyType 1 has capAmount 0, which is no cap for a full character (`0x1403b59f0`)"
   list.each(

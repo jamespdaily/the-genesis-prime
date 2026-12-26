@@ -14,7 +14,8 @@
 ////   xpMultiplier times LevelDifferentialAttribute.questXpMultiplier of the quest's level
 ////   less the player's, from -4 to 4 (row id = value + 5), truncated. `0x1405542b0` (credits):
 ////   `reward_cashOverride` when above 0, else conLevel ^ 1.93 (GameFormula 530) times the
-////   difficulty's cashRewardMultiplier plus 0.5, truncated; a character with entitlement 14 has no cap on them (`0x1403b59f0`).
+////   difficulty's cashRewardMultiplier plus 0.5, truncated; a character with entitlement 14 has
+////   no cap on them (`0x1403b59f0`).
 //// - The fixture's rows: Dorian Walker (Creature2 74812) gives 10528 and receives 10520
 ////   (five objectives, difficulty 6, `reward_xpOverride` 1055, no reward row); Quest2Difficulty
 ////   1 has xpMultiplier 0.25 and cashRewardMultiplier 1, difficulty 3 has 1 and 10, difficulty

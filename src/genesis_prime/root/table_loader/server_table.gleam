@@ -172,8 +172,7 @@ import genesis_prime/root/table_loader/requirement
 /// - Faction2 and Faction2Relationship: which creatures a player can attack
 ///   (genesis_prime/shared/creature/spawn) and which receivers of a quest are Hostile to a
 ///   player's faction (genesis_prime/shared/unit/faction_level, genesis_prime/character/quest/communicator).
-/// - CurrencyType: the cap of a currency other than credits and Renown
-///   (genesis_prime/character/item/currency).
+/// - CurrencyType: the cap of each currency (genesis_prime/character/item/currency).
 /// - AccountCurrencyType: the account currencies a quest reward of type 7 may add to
 ///   (genesis_prime/character/quest/quest_account_currency_reward).
 /// - Achievement: the achievement ids a character's saved rows may name, which the 0xAE list at world

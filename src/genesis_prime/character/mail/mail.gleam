@@ -200,7 +200,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Mail recipients",
-      missing: "the recipient's ignore list, the squelch, and the level and trial-account results; two rules are marked guesses, since the client's code holds none: items and credits to a character of the other faction are refused (result 158) while a mail of text passes, and a recipient of another realm is result 53",
+      missing: "the recipient's ignore list, the squelch, and the level result; two rules are marked guesses, since the client's code holds none: items and credits to a character of the other faction are refused (result 158) while a mail of text passes, and a recipient of another realm is result 53",
     ),
     gap.Entry(
       area: "Mail items with a time limit",

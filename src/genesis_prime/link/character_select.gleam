@@ -244,7 +244,7 @@ pub fn listed(
       Ok(#(
         Resting,
         list.flatten([
-          slot_effects(character_slots:),
+          entitlement_effects(character_slots:),
           account_currency_effects(account_currencies:),
           list_effects(
             characters:,
@@ -428,7 +428,7 @@ fn rename_result(
 /// 2 slots to `character_slots`. That entry is sent at 2 slots too, with a count of 0, which the
 /// client counts as absent (0x1404e4960): 0x0968 sets only the entries it lists, so a count the
 /// client still holds from an earlier list is overwritten (SetAccountEntitlement 0x1400062c0).
-fn slot_effects(character_slots character_slots: Int) -> List(Effect) {
+fn entitlement_effects(character_slots character_slots: Int) -> List(Effect) {
   let tier =
     bit_stream.must(
       PremiumTier(tier: reward_property.signature_tier),
