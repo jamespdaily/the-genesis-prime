@@ -45,9 +45,9 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/id.{
-  type ItemSlotId, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
-  type UnitProperty2Id, CCStateAdditionalDataId, ItemDisplayId, PrerequisiteId,
-  Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4ConditionsId,
+  type Creature2Id, type ItemSlotId, type Spell4BaseId, type Spell4EffectsId,
+  type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, ItemDisplayId,
+  PrerequisiteId, Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4ConditionsId,
   Spell4EffectsId, Spell4GroupListId, Spell4Id, Spell4StackGroupId,
   Spell4TargetAngleId, SpellCoolDownId, UnitProperty2Id,
 }
@@ -1411,6 +1411,72 @@ pub type Kind {
   QuestAdvanceEffect(quest_advance: QuestAdvance)
   /// A ModifyAbilityCharges row that gives charges to the caster's ability (`ChargeGive`).
   ChargeGiveEffect(charge_give: ChargeGive)
+  /// A SummonPet row the server plays: the bot it makes for the caster (`BotSummon`).
+  SummonEffect(summon: BotSummon)
+}
+
+/// The attack of a bot that attacks: its spell, the one damage row of that spell, the time
+/// from one cast's start to the next, the cast time and the range.
+pub type BotAttack {
+  BotAttack(
+    spell4_id: Spell4Id,
+    damage_effect_id: Spell4EffectsId,
+    period_ms: Int,
+    cast_ms: Int,
+    range: Float,
+  )
+}
+
+/// A SummonPet row (`Spell4Effects.effectType.98`) that makes a bot: the creature it names,
+/// and the bot's attack, `None` for a bot whose attack is not built.
+pub type BotSummon {
+  BotSummon(
+    effect_id: Spell4EffectsId,
+    phase_flags: Int,
+    condition: Condition,
+    tag: spend.Tag,
+    creature_id: Creature2Id,
+    attack: Option(BotAttack),
+  )
+}
+
+/// Where the summon rule puts a row of a summoned unit (types 21, 36, 98 and 137).
+pub type SummonClass {
+  SummonCovered
+  SummonRefused(why: LeftOutReason)
+}
+
+/// The class of a row of a summoned unit, and none for a row of another type.
+pub fn summon_class(
+  effect _effect: spell4_effects.Spell4Effects,
+) -> Result(SummonClass, Nil) {
+  Error(Nil)
+}
+
+/// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.
+pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
+  case kind {
+    SummonEffect(summon:) -> Ok(summon)
+    ProxyEffect(..)
+    | ReturnProxyEffect(..)
+    | GainEffect(..)
+    | LastingEffect(..)
+    | RemoveEffect(..)
+    | ModifierEffect(..)
+    | ForcedMoveEffect(..)
+    | StruckMoveEffect(..)
+    | CooldownEffect(..)
+    | StealthEffect(..)
+    | RemoveStealthEffect(..)
+    | ProcEffect(..)
+    | HealEffect(..)
+    | ControlEffect(..)
+    | DespawnEffect(..)
+    | UnitStateEffect(..)
+    | DelayEffect(..)
+    | QuestAdvanceEffect(..)
+    | ChargeGiveEffect(..) -> Error(Nil)
+  }
 }
 
 /// The effect a payload is: its row, phases and tag, read from the payload itself.
@@ -1549,6 +1615,13 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
         tag: charge_give.tag,
         kind:,
       )
+    SummonEffect(summon:) ->
+      PlannedEffect(
+        effect_id: summon.effect_id,
+        phase_flags: summon.phase_flags,
+        tag: summon.tag,
+        kind:,
+      )
   }
 }
 
@@ -1586,6 +1659,7 @@ pub fn kind_rank(kind kind: Kind) -> Int {
     DelayEffect(..) -> 160
     QuestAdvanceEffect(..) -> 170
     ChargeGiveEffect(..) -> 180
+    SummonEffect(..) -> 190
   }
 }
 
@@ -1611,7 +1685,8 @@ fn rank(kind kind: Kind) -> Int {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> False
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> False
   }
   case armored {
     True -> kind_rank(kind:) + 5
@@ -1640,7 +1715,8 @@ pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1665,7 +1741,8 @@ pub fn as_return_proxy(kind kind: Kind) -> Result(ProxyOf(Spell4Id), Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1725,7 +1802,8 @@ pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1750,7 +1828,8 @@ pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1775,7 +1854,8 @@ pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1800,7 +1880,8 @@ pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1825,7 +1906,8 @@ pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1850,7 +1932,8 @@ pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1875,7 +1958,8 @@ pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1900,7 +1984,8 @@ pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
     | ControlEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1925,7 +2010,8 @@ pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1950,7 +2036,8 @@ pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1975,7 +2062,8 @@ pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2000,7 +2088,8 @@ pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2025,7 +2114,8 @@ pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2050,7 +2140,8 @@ pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2075,7 +2166,8 @@ pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
     | DespawnEffect(..)
     | UnitStateEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2100,7 +2192,8 @@ pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
     | ControlEffect(..)
     | DespawnEffect(..)
     | UnitStateEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2125,7 +2218,8 @@ pub fn as_charge_give(kind kind: Kind) -> Result(ChargeGive, Nil) {
     | HealEffect(..)
     | ControlEffect(..)
     | DelayEffect(..)
-    | QuestAdvanceEffect(..) -> Error(Nil)
+    | QuestAdvanceEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2440,6 +2534,21 @@ pub type LeftOutReason {
   /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
   /// type is not read, so the row gives nothing (a guess).
   ChargeGiveDelayed
+  /// A type 36 row, a mount: no rule rides one.
+  SummonMountNotRead
+  /// A row of a summoned unit whose targetFlags is not 1: it reaches past the caster.
+  SummonAimedPastCaster
+  /// A row of a summoned unit with no durationTime and no flags bit 2, which gives it no
+  /// life.
+  SummonWithoutLife
+  /// A row of a summoned unit with a persistence prerequisite, which no rule checks.
+  SummonUnderPersistence
+  /// A row of a summoned unit with a target apply prerequisite, which no rule checks.
+  SummonGatedOnTarget
+  /// A row of a summoned unit with a tickTime, which no rule repeats.
+  SummonTicks
+  /// A row the summon rule covers and no build makes yet: every one but a bot's.
+  SummonNotYetBuilt
 }
 
 /// A row as its spell holds it. A Proxy's child and a Proc's spell are planned from the
@@ -6513,6 +6622,7 @@ fn struck_aim_of_kind(kind kind: Kind) -> Result(Aim, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
+    | SummonEffect(..)
     | ProxyEffect(..)
     | ReturnProxyEffect(..) -> Error(Nil)
   }

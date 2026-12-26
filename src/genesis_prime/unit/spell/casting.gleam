@@ -1922,6 +1922,8 @@ fn effect_carried(
       field_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.FindProxyTickUnits(asked:) ->
       proxy_tick_units_found(entered:, unit_settings:, now:, asked:)
+    // A bot is not written yet.
+    cast_state.SummonMade(..) | cast_state.SummonGone(..) -> #(entered, [])
     cast_state.Bound(bind_point_id:) -> #(entered, [
       out.ToCharacter(message: character_message.Bind(
         from: entered.address,

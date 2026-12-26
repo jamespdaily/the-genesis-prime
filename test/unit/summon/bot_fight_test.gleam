@@ -1,0 +1,360 @@
+//// A bot's blow, from the owner's unit to the creature it fights: the Engineer presses the
+//// bot's button on the client's rows, holds a creature that fights them, and the unit's
+//// timers run. The attacks are Spell4 34521 (Artillerybot, row 68333), 49983 (Repairbot, row
+//// 119023) and 34429 (Diminisherbot, row 68022).
+
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, type TimerId, CancelTimer, CreatureStart, OwnEffect,
+  OwnEvent, StartTimer, Started, TimerId, Told,
+}
+import genesis_prime/shared/combat/kill_share.{Hit, Member}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/creature/creature_kind.{Kind}
+import genesis_prime/shared/creature/first_hit
+import genesis_prime/shared/unit/unit_id_range
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/creature/creature.{Settings}
+import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/state as unit_state
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import map/map_support
+import shared/creature/spawn_support
+import support/connection_rule_support as support
+import support/game_connection_support as connection_support
+import support/map_spawn_support
+import support/shown_creature_support
+import support/unit_driver
+import tools/owned_test
+
+const artillery = #(27_002, 68_333)
+
+const repair = #(26_998, 119_023)
+
+const diminisher = #(27_021, 68_022)
+
+/// The creature the Engineer holds and that fights them: its unit id and life.
+const foe_unit = 40
+
+const foe_life = 4
+
+/// An Engineer of `level` that holds the creature which fights them, with the timers of
+/// the press of the bot of `base` run to 8 s: the owner's unit id and every step.
+type Fight {
+  Fight(owner: Int, steps: List(ConnectionStep(Request)))
+}
+
+fn fight(
+  level level: Int,
+  base base: Int,
+  prepare prepare: fn(unit_state.State) -> unit_state.State,
+) -> Fight {
+  let #(entered, _, owner, bag_index) =
+    connection_support.entered_burst_with_spell_trees(
+      class_id: 2,
+      level:,
+      ability: base,
+    )
+  let assert Some(unit) = unit_driver.unit_of(entered)
+  let at = movement.place(state: unit.movement)
+  let assert shown.ShownCreature(..) as plain =
+    shown_creature_support.a_creature(at:, face: None, faced_yaw: None)
+  let creature =
+    shown.ShownCreature(
+      ..plain,
+      hostile_to: Hostile(exile: True, dominion: True),
+    )
+  let seeing =
+    unit_driver.with_unit(state: entered, change: fn(unit) {
+      prepare(
+        unit_state.State(..unit, shown: dict.from_list([#(foe_unit, creature)])),
+      )
+    })
+  let #(state, _) =
+    connection_support.read(
+      state: seeing,
+      bytes: connection_support.keyed_world_message(message_id: 0x0185, body: <<
+        foe_unit:32-little,
+      >>),
+    )
+  let #(state, _) =
+    connection_support.feed(
+      state:,
+      event: connection_support.foe(strike_tell.Threatened(
+        unit_id: foe_unit,
+        life: foe_life,
+      )),
+    )
+  let #(state, pressed) =
+    connection_support.pressed_at(
+      state:,
+      bag_index:,
+      client_cast_id: 1,
+      target: 0,
+      ms: 1000,
+    )
+  Fight(owner:, steps: run(state:, taken: pressed, ms: 1000, until_ms: 8000))
+}
+
+fn unchanged(unit: unit_state.State) -> unit_state.State {
+  unit
+}
+
+/// The unit's strike, bot and cast timers fired in time order up to `until_ms`: the steps
+/// from the one given.
+fn run(
+  state state: game_connection.State,
+  taken taken: ConnectionStep(Request),
+  ms ms: Int,
+  until_ms until_ms: Int,
+) -> List(ConnectionStep(Request)) {
+  firing(state:, due: armed(dict.new(), taken, ms), until_ms:, steps: [taken])
+}
+
+fn armed(
+  due: Dict(TimerId, Int),
+  taken: ConnectionStep(Request),
+  ms: Int,
+) -> Dict(TimerId, Int) {
+  list.fold(support.effects_of(taken), due, fn(due, effect) {
+    case effect {
+      OwnEffect(StartTimer(timer:, after_ms:)) ->
+        case timer {
+          TimerId(3) | TimerId(30) | TimerId(31) ->
+            dict.insert(due, timer, ms + after_ms)
+          _ ->
+            case cast_state.owns(timer:) {
+              True -> dict.insert(due, timer, ms + after_ms)
+              False -> due
+            }
+        }
+      OwnEffect(CancelTimer(timer:)) -> dict.delete(due, timer)
+      _ -> due
+    }
+  })
+}
+
+fn firing(
+  state state: game_connection.State,
+  due due: Dict(TimerId, Int),
+  until_ms until_ms: Int,
+  steps steps: List(ConnectionStep(Request)),
+) -> List(ConnectionStep(Request)) {
+  let next =
+    dict.to_list(due)
+    |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
+    |> list.first
+  case next {
+    Ok(#(timer, ms)) if ms <= until_ms -> {
+      let #(state, taken) = connection_support.fired_at(state:, timer:, ms:)
+      firing(
+        state:,
+        due: armed(dict.delete(due, timer), taken, ms),
+        until_ms:,
+        steps: list.append(steps, [taken]),
+      )
+    }
+    _ -> steps
+  }
+}
+
+/// The strikes of the bot's blows, in order.
+fn blows(fight: Fight) -> List(#(Int, strike_tell.Tell)) {
+  list.flat_map(fight.steps, connection_support.strikes_of)
+  |> list.filter(fn(strike) { { strike.1 }.key.occasion == strike_tell.AtBot })
+}
+
+fn first_blow(fight: Fight) -> strike_tell.Tell {
+  let assert [#(unit_id, tell), ..] = blows(fight) as "the bot strikes"
+  assert unit_id == foe_unit
+  tell
+}
+
+fn frames(fight: Fight) -> List(Frame) {
+  list.flat_map(fight.steps, fn(taken) { connection_support.written(taken:) })
+}
+
+fn bot_unit(fight: Fight) -> Int {
+  unit_id_range.bot_unit_id(owner: fight.owner, count: 0)
+}
+
+/// The unit with 10,000 more Assault Rating.
+fn armed_more(unit: unit_state.State) -> unit_state.State {
+  let #(properties, _) =
+    unit_properties.apply(
+      properties: unit.properties,
+      source: unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(1)),
+      modifier: unit_properties.Change(
+        property: unit_properties.assault_rating,
+        mode: 0,
+        multiplier: 1.0,
+        flat: 10_000.0,
+        per_level: 0.0,
+      ),
+    )
+  unit_state.State(..unit, properties:)
+}
+
+pub fn a_bots_blow_does_its_rows_damage_with_its_owners_level_and_power_test() -> Nil {
+  use <- owned_test.run(120_000)
+  list.each([artillery, repair, diminisher], fn(row) {
+    let #(base, effect) = row
+    let damage = fn(fought) {
+      let tell = first_blow(fought)
+      let assert [blow] = tell.offence.blows as "the attack's one damage row"
+      assert blow.spell4_effects_id == effect
+      blow.damage
+    }
+    let high = damage(fight(level: 50, base:, prepare: unchanged))
+    let low = damage(fight(level: 10, base:, prepare: unchanged))
+    assert high != low as "the owner's level"
+    let strong = damage(fight(level: 50, base:, prepare: armed_more))
+    assert strong != high as "the owner's Assault Power"
+  })
+}
+
+pub fn the_blow_is_shown_as_the_bots_and_its_threat_is_the_owners_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let fought = fight(level: 50, base: artillery.0, prepare: unchanged)
+  let tell = first_blow(fought)
+  let assert strike_tell.PlayerStriker(unit_id: striker, ..) = tell.striker
+    as "the owner strikes, so the threat and the credit are theirs"
+  assert striker == fought.owner
+  let started =
+    list.filter_map(frames(fought), fn(frame) {
+      case frame.message_id == spell_started.message_id {
+        True ->
+          case spell_started.decode(frame.body) {
+            Ok(cast) if cast.spell4_id == 34_521 -> Ok(cast)
+            _ -> Error(Nil)
+          }
+        False -> Error(Nil)
+      }
+    })
+  let assert [cast, ..] = started as "the attack's 0x7ff"
+  assert cast.caster_unit_id == bot_unit(fought)
+  assert cast.primary_target_unit_id == foe_unit
+  assert list.any(frames(fought), fn(frame) {
+    frame.message_id == spell_go.message_id
+    && case spell_go.decode(frame.body) {
+      Ok(go) -> go.cast_id == cast.cast_id
+      Error(_) -> False
+    }
+  })
+    as "its 0x7f4 is of the bot's cast"
+}
+
+/// The Battle Beast of the map as unit 7, started.
+fn beast() -> creature.State {
+  let settled =
+    creature.new(Settings(
+      creature: CreatureStart(
+        map: MapId(world_id: 3460, instance: 0),
+        incarnation: 1,
+        unit_id: 7,
+        life: 3,
+        spawn: spawn_source.Stored(id: SpawnId(1)),
+        clock_origin_ms: 5000,
+        viewers: [],
+        ring: [],
+      ),
+      spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+      kind: Kind(
+        respawn_ms: 60_000,
+        attack_spell4_id: Spell4Id(5649),
+        alternate_spell4_ids: [],
+        attack_interval_ms: 1500,
+        guard: None,
+        specials: [],
+      ),
+      numbers: spawn_support.numbers,
+      route: None,
+      ground: None,
+    ))
+  creature_step(settled, OwnEvent(Started)).0
+}
+
+fn creature_step(
+  state: creature.State,
+  event: step.Event(step.ServiceEvent(creature.Message, step.NoAnswer)),
+) -> #(creature.State, step.QuietServiceStep(creature.Outgoing)) {
+  creature.step(
+    state,
+    step.Input(now: step.Now(monotonic_ms: 6000, filetime: 0), event:),
+  )
+}
+
+pub fn a_kill_by_a_bot_counts_for_its_owner_and_their_party_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let fought = fight(level: 50, base: artillery.0, prepare: unchanged)
+  let tell = first_blow(fought)
+  let lethal =
+    strike_tell.Strike(
+      ..tell,
+      key: strike_tell.Key(..tell.key, unit_id: 7),
+      offence: spawn_support.dealing(offence: tell.offence, damage: 100_000),
+    )
+  let #(_, taken) =
+    creature_step(beast(), OwnEvent(Told(creature.Strike(lethal))))
+  let assert [hits] =
+    list.filter_map(support.effects_of(taken), fn(effect) {
+      case effect {
+        OwnEffect(step.Send(message: creature.KillShared(hits:, ..), ..)) ->
+          Ok(hits)
+        _ -> Error(Nil)
+      }
+    })
+    as "the Beast dies and shares its kill"
+  let assert [kill_share.Hit(address: owner, unit_id:, ..)] = hits
+  assert unit_id == fought.owner as "the bot's blow is a hit of its owner"
+  let place = map_spawn_support.at(0.0)
+  let member = fn(address) {
+    Member(address:, place:, alive: True, group_id: 9)
+  }
+  let friend = map_support.address(number: 2)
+  let owed =
+    kill_share.recipients(
+      hits: [Hit(address: owner, unit_id:, group_id: 9, away: False)],
+      members: [member(owner), member(friend)],
+      corpse: place,
+      rule: first_hit.OpenToAll,
+      dungeon: False,
+    )
+  assert list.map(owed, fn(one) { one.0 }) == [owner, friend]
+}
+
+pub fn a_blow_with_no_answer_closes_and_the_next_attack_starts_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let fought = fight(level: 50, base: artillery.0, prepare: unchanged)
+  let casts = list.map(blows(fought), fn(strike) { { strike.1 }.key.cast_id })
+  assert list.length(list.unique(casts)) >= 2
+    as "no answer comes, and the bot's next cast starts at its period"
+  let gone =
+    list.filter_map(frames(fought), fn(frame) {
+      case frame.message_id == spell_go.message_id {
+        True ->
+          case spell_go.decode(frame.body) {
+            Ok(go) -> Ok(go.cast_id)
+            Error(_) -> Error(Nil)
+          }
+        False -> Error(Nil)
+      }
+    })
+  let assert [first, ..] = casts
+  assert list.contains(gone, first)
+    as "the round closes at its deadline and the go is written"
+}

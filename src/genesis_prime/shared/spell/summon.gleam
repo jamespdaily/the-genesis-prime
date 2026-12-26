@@ -24,7 +24,7 @@
 import genesis_prime/data/table/id.{
   type Creature2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
 }
-import genesis_prime/shared/spell/spell_area.{type DamageEffect}
+import genesis_prime/shared/spell/spell_plan.{type BotAttack}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -33,22 +33,10 @@ pub type Key {
   Key(cast_id: Int, effect_id: Spell4EffectsId, phase: Int)
 }
 
-/// The attack of a bot that attacks: its spell, the one damage row of that spell, the time
-/// from one cast's start to the next, the cast time and the range.
-pub type Attack {
-  Attack(
-    spell4_id: Spell4Id,
-    blow: DamageEffect,
-    period_ms: Int,
-    cast_ms: Int,
-    range: Float,
-  )
-}
-
 /// What a bot row summons: the creature, and its attack, `None` for a bot whose attack is not
 /// built.
 pub type Bot {
-  Bot(creature_id: Creature2Id, attack: Option(Attack))
+  Bot(creature_id: Creature2Id, attack: Option(BotAttack))
 }
 
 /// One summon that is out: its key, its unit id, the summon spell and its Spell4Base (one bot
@@ -66,14 +54,15 @@ pub type Summon {
 
 /// The summons of one owner, and how many it has made, which the next unit id is made from.
 pub opaque type State {
-  State(owner: Int, summons: List(Summon), made: Int)
+  State(summons: List(Summon), made: Int)
 }
 
 /// What the holder tells the rule.
 pub type Input {
-  /// A go applied a bot row of a cast of the spell `spell4_id` of `spell4_base`. `alive` is
-  /// False when the caster is dead at the go.
+  /// A go of the unit `owner` applied a bot row of a cast of the spell `spell4_id` of
+  /// `spell4_base`. `alive` is False when the caster is dead at the go.
   Summoned(
+    owner: Int,
     key: Key,
     spell4_id: Spell4Id,
     spell4_base: Spell4BaseId,
@@ -106,12 +95,22 @@ pub type Effect {
   EndCast(cast_id: Int)
 }
 
-/// No summon, of the owner whose unit is `owner`.
-pub fn new(owner owner: Int) -> State {
-  State(owner:, summons: [], made: 0)
+/// No summon.
+pub fn new() -> State {
+  State(summons: [], made: 0)
 }
 
 /// The summons that are out, in the order they were made.
 pub fn summons(state state: State) -> List(Summon) {
   state.summons
+}
+
+/// Whether no further summon fits, so every bot press is refused.
+pub fn full(state _state: State) -> Bool {
+  False
+}
+
+/// The state after one input, and what the holder carries out.
+pub fn step(state state: State, input _input: Input) -> #(State, List(Effect)) {
+  #(state, [])
 }

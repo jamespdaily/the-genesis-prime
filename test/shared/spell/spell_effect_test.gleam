@@ -23,7 +23,7 @@ import genesis_prime/shared/spell/spell_plan.{
   LeftOut, ModifierEffect, ProcEffect, ProxyEffect, QuestAdvanceEffect,
   ReadByActivation, ReadByArea, ReadEffects, ReadProc, ReadProxy, RemoveEffect,
   RemoveStealthEffect, ReturnProxyEffect, StealthEffect, StruckMoveEffect,
-  UnitStateEffect,
+  SummonEffect, UnitStateEffect,
 }
 import genesis_prime/shared/spell/ticking
 import gleam/bool
@@ -146,6 +146,7 @@ fn kind_name(
     DelayEffect(..) -> "DelayEffect"
     QuestAdvanceEffect(..) -> "QuestAdvanceEffect"
     ChargeGiveEffect(..) -> "ChargeGiveEffect"
+    SummonEffect(..) -> "SummonEffect"
   }
 }
 

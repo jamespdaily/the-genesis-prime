@@ -718,6 +718,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Told",
+      variants: ["OwnedNews"],
+      cover: Order(
+        "map/owned_unit_test.the_map_drops_owned_news_whose_id_is_not_the_players_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
       variants: ["TellLanding"],
       cover: Order(
         "shared/unit/player_streams_test.at_the_ally_a_change_start_then_the_casters_unseen_ends_or_keeps_it_by_its_flag_and_the_unseen_first_refuses_the_start_test",

@@ -24,6 +24,7 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_pet
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_death_state
 import genesis_prime/data/message/unit_destroyed
@@ -789,6 +790,10 @@ pub fn unit_of(frame frame: Frame) -> Option(Int) {
       |> result.map(fn(created) { created.unit_id })
       |> result.lazy_or(fn() {
         unit_create_player.decode(body)
+        |> result.map(fn(created) { created.unit_id })
+      })
+      |> result.lazy_or(fn() {
+        unit_create_pet.decode(body)
         |> result.map(fn(created) { created.unit_id })
       })
       |> option.from_result

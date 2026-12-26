@@ -9,6 +9,8 @@
 
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_path.{type Path}
+import genesis_prime/shared/spell/spell_plan.{type BotAttack}
+import gleam/option.{type Option}
 
 /// The unit the owner holds as its target, as far as a bot reads it.
 pub type Target {
@@ -26,10 +28,16 @@ pub type Target {
   NotACreature(unit_id: Int)
 }
 
-/// What a bot sees at one step: its owner's place and speed, the owner's target and the time
-/// on the monotonic clock in milliseconds.
+/// What a bot sees at one step: its owner's place and speed, the owner's target, the id its
+/// next cast takes and the time on the monotonic clock in milliseconds.
 pub type Seen {
-  Seen(owner: Place, speed: Float, target: Result(Target, Nil), now_ms: Int)
+  Seen(
+    owner: Place,
+    speed: Float,
+    target: Result(Target, Nil),
+    cast_id: Int,
+    now_ms: Int,
+  )
 }
 
 /// Where a bot's attack is.
@@ -62,4 +70,23 @@ pub type Effect {
   Struck(cast_id: Int, unit_id: Int, life: Int)
   /// The bot's timer is set `after_ms` from now.
   Wait(after_ms: Int)
+}
+
+/// A bot that stands at `place` with no cast open.
+pub fn new(place place: Place) -> Bot {
+  Bot(path: creature_path.Standing(at: place), trail: [], phase: Idle(0))
+}
+
+/// One step of the bot, and what the owner's unit carries out for it.
+pub fn step(
+  bot bot: Bot,
+  attack _attack: Option(BotAttack),
+  seen _seen: Seen,
+) -> #(Bot, List(Effect)) {
+  #(bot, [])
+}
+
+/// The bot placed beside its owner, who stands at `owner`.
+pub fn beside(bot bot: Bot, owner _owner: Place) -> #(Bot, List(Effect)) {
+  #(bot, [])
 }

@@ -37,14 +37,16 @@ pub type PeerNews {
 }
 
 /// A player's bot as its create needs it: the unit id of the player who owns it, its
-/// Creature2 row, the health it is at and its maximum (nothing hurts a bot), its level and
-/// where it stands.
+/// Creature2 row, the health it is at and its maximum (nothing hurts a bot), its level, the
+/// display and the faction its create names and where it stands.
 pub type Pet {
   Pet(
     owner_unit_id: Int,
     creature_id: Creature2Id,
     health: Int,
     level: Int,
+    display_info_id: Int,
+    faction_id: Int,
     place: Place,
   )
 }

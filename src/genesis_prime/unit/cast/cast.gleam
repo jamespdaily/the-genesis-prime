@@ -5145,6 +5145,17 @@ pub fn combat_left(
   #(cast, [])
 }
 
+/// The caster's action set is now one that holds `bases`: each summon whose spell is not
+/// among them ends.
+pub fn action_set_changed(
+  cast cast: State,
+  caster _caster: Caster,
+  bases _bases: Set(Spell4BaseId),
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  #(cast, [])
+}
+
 /// The end of an input in the world: each live or lingering cast whose spell's
 /// persistence condition no longer holds ends, in cast id order, the lowest first,
 /// checked again after each end (it can break another's condition), and a press held
@@ -7204,6 +7215,7 @@ fn reached_by(
         spell_plan.ForcedMoveEffect(..)
         | spell_plan.CooldownEffect(..)
         | spell_plan.ChargeGiveEffect(..)
+        | spell_plan.SummonEffect(..)
         | spell_plan.StealthEffect(..) ->
           Walk(
             ..walk,
@@ -7490,7 +7502,8 @@ fn products_made(
         | spell_plan.UnitStateEffect(..)
         | spell_plan.DelayEffect(..)
         | spell_plan.QuestAdvanceEffect(..)
-        | spell_plan.ChargeGiveEffect(..) -> #(rolls, #(entry, []))
+        | spell_plan.ChargeGiveEffect(..)
+        | spell_plan.SummonEffect(..) -> #(rolls, #(entry, []))
       }
     })
   #(
@@ -7721,6 +7734,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       | spell_plan.DelayEffect(..), _
       | spell_plan.QuestAdvanceEffect(..), _
       | spell_plan.ChargeGiveEffect(..), _
+      | spell_plan.SummonEffect(..), _
       | spell_plan.ControlEffect(..), _
       -> Error(Nil)
     }
@@ -8153,7 +8167,8 @@ fn cooldowns_started_at_node_end(
       | spell_plan.UnitStateEffect(..)
       | spell_plan.DelayEffect(..)
       | spell_plan.QuestAdvanceEffect(..)
-      | spell_plan.ChargeGiveEffect(..) -> #(cast, effects)
+      | spell_plan.ChargeGiveEffect(..)
+      | spell_plan.SummonEffect(..) -> #(cast, effects)
     }
   })
 }
