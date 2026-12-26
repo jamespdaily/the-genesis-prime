@@ -29,6 +29,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/spell/activate
@@ -410,7 +411,7 @@ pub fn type_14_objectives_with_no_circle_are_counted_gaps_test() -> Nil {
     })
   let #(directed, bare) =
     list.partition(uncircled, fn(pair) {
-      place_objective.places(tables: real.tables, objective: pair.0) != []
+      place_count.places(tables: real.tables, objective: pair.0) != []
     })
   assert list.length(bare) == 47 && list.length(directed) == 10
   list.each(uncircled, fn(pair) {
@@ -523,7 +524,7 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
       ),
     )
   let placed_counted =
-    place_objective.place_counted(tables: real.tables)
+    place_count.place_counted(tables: real.tables)
     |> list.filter(fn(row) {
       group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
     })
@@ -531,7 +532,7 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
   assert list.map(placed_counted, fn(row) { row.id }) == [9730, 10_099]
   list.each(placed_counted, fn(row) {
     let places =
-      place_objective.places(tables: real.tables, objective: row)
+      place_count.places(tables: real.tables, objective: row)
       |> list.take(row.count)
     assert list.map(places, fn(location) { location.id })
       == [52_820, 52_821, 52_822, 52_823, 52_824]
