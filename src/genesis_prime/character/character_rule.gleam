@@ -5718,9 +5718,6 @@ fn achievements_started(
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let proved = fn() {
-    achievement_stands.subjects(state:, tables: rules.tables)
-  }
   case state.stands, state.achievements_owed {
     character.StandsOwed, _ -> {
       let judged = State(..state, stands: character.StandsJudged)
@@ -5730,7 +5727,7 @@ fn achievements_started(
           rules:,
           now:,
           facts:,
-          subjects: proved(),
+          subjects: achievement_stands.subjects(state:, tables: rules.tables),
           kind: character_ask.JudgingAchievements,
         )
       case judged.asking {
@@ -5743,11 +5740,10 @@ fn achievements_started(
       }
     }
     _, [] -> path_missions_started(state:, rules:, now:, facts:)
-    stands, [_, ..] as owed -> {
-      let subjects = case stands {
-        character.StandsAsked -> list.append(proved(), owed)
-        character.StandsOwed | character.StandsJudged -> owed
-      }
+    character.StandsAsked, [_, ..] as owed
+    | character.StandsJudged, [_, ..] as owed
+    -> {
+      let subjects = list.append(judged_again(state:, rules:), owed)
       let #(state, outs) =
         achievements_asked(
           state: State(..state, achievements_owed: []),
@@ -5766,6 +5762,19 @@ fn achievements_started(
         }
       }
     }
+  }
+}
+
+/// What the saved state proves, for a save of an event's rows while the judging's own save has no
+/// answer (`character.StandsAsked`), and nothing otherwise.
+fn judged_again(
+  state state: State,
+  rules rules: Rules,
+) -> List(achievement_earn.Subject) {
+  case state.stands {
+    character.StandsAsked ->
+      achievement_stands.subjects(state:, tables: rules.tables)
+    character.StandsOwed | character.StandsJudged -> []
   }
 }
 
@@ -7286,6 +7295,7 @@ fn achievements_earned(
           changes: turn_in.tradeskills,
           tables: rules.tables,
         ),
+        judged_again(state: after, rules:),
       ])
     ],
     asker: asker_of(state: after, rules:, place: facts.place),
@@ -7386,6 +7396,12 @@ fn turn_in_answered(
             held: state.achievements,
             changes: turn_in.achievements,
           ),
+          // Its save held the judged rows too when the judging's own had no answer.
+          stands: case state.stands {
+            character.StandsOwed -> character.StandsOwed
+            character.StandsAsked | character.StandsJudged ->
+              character.StandsJudged
+          },
           standings: reputation_standing.gained(
             standings: state.standings,
             gains: turn_in.gains,

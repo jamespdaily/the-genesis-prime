@@ -393,9 +393,9 @@ pub type Waiting {
 pub type Stands {
   /// A play owes it: the end of the first input judges.
   StandsOwed
-  /// Its save was asked and no answer has come. Should none come, the next event's batch judges
-  /// again: a save replaces a row whole, so the event's alone could take away what the store holds
-  /// of the lost one.
+  /// Its save was asked and no answer has come. Should none come, the next event's batch or
+  /// turn-in judges again: a save replaces a row whole, so the event's alone could take away what
+  /// the store holds of the lost one.
   StandsAsked
   /// It is done for this play.
   StandsJudged
