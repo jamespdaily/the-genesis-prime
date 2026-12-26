@@ -16837,10 +16837,9 @@ grade = "fairly sure"
 gap = "none"
 
 ["Prerequisite.prerequisiteTypeId.143"]
-statement = "Prerequisite type 143 ('Difficulty requirement not met', text 206225): the world difficulty the client was told compared with value: comparison 1 equal, 2 different, any other fails. 113 conditions: (1, 1) Veteran on 74, (1, 0) Normal on 39. It gates 391 target-apply rows of handled effect types, all creature and dungeon spells."
-proof = "Saved C 0x14049ef70.c reads game +0x6424, which opcode.0xf1.fields sets. Counts: Prerequisite and Spell4Effects dumps (scratch ta.py). Test: a_world_difficulty_condition_compares_the_checkers_difficulty_test."
-grade = "fairly sure"
-gap = "Comparisons other than 1 are used by no row; the server's equal and different reading of 2 is from the shared comparison tail and was not read in this function."
+statement = "Prerequisite type 143 ('Difficulty requirement not met', text 206225) compares the world difficulty the client was told (the first value of message 0xf1) with value: comparison 1 passes when equal, 2 when different, any other comparison fails. 113 conditions: (1, 1) Veteran on 74, (1, 0) Normal on 39. It gates creature and dungeon spell rows, among them the damage rows of dungeon bosses' spells: rows 10742, 14409 and 23170 (Normal) and 14893 (Veteran)."
+proof = "0x14049ef79 cmp dword ptr [rax + 0x6424], r8d; 0x14049ef83 sete r9b; 0x14049ef87 dec edx and 0x14049ef89 je return that; 0x14049ef8b dec edx and 0x14049ef8d jne return 0; 0x14049ef92 sete cl returns the opposite. 0x1403b6817 mov dword ptr [rcx + 0x6424], eax stores message 0xf1's first value. Counts: Prerequisite and Spell4Effects dumps. Test: a_world_difficulty_condition_compares_the_checkers_difficulty_test."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.130"]
 statement = "Prerequisite type 130: whether the first unit carries a cast by the second unit whose spell is in spell group objectId: comparison 1 has, 2 has not, any other fails. A missing second unit makes comparison 2 pass and 1 fail; a missing first unit fails. Group 0 matches no spell. 55 conditions. It gates 132 type 80 target-apply rows, 114 of them in class spells; objectId is not the row's dataBits01."
@@ -16906,9 +16905,8 @@ name = "HasAbilityBookTier"
 
 ["0x14049ef70"]
 statement = "Prerequisite type 143's test. See Prerequisite.prerequisiteTypeId.143."
-proof = "As Prerequisite.prerequisiteTypeId.143."
-grade = "fairly sure"
-gap = "As Prerequisite.prerequisiteTypeId.143."
+proof = "0x14049ef79 cmp dword ptr [rax + 0x6424], r8d; the rest as Prerequisite.prerequisiteTypeId.143."
+grade = "sure"
 name = "PrerequisiteWorldDifficulty"
 
 ["0x140469a70"]

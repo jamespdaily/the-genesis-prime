@@ -6,8 +6,17 @@
 ////   guess.
 //// - Creature2 `minLevel` and `maxLevel` of the three bosses: 25.
 //// - The migration's header: the source of each row.
+//// - PublicEventObjective 453 of Kel Voreth's event (PublicEvent 161): its WorldLocation2
+////   25403, and its TargetGroup 3850, which names Darkwitch Gurka (Creature2 33049), whom
+////   migration 0115 stands there. That the boss stands at the anchor's x and z is a guess.
+//// - The client's ground at that x and z is at -862.46, 3.75 below the anchor's own height,
+////   -858.71 (the ground files of world 1336); she stands on the ground.
 
-import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
+import genesis_prime/data/table/id.{
+  Creature2Id, PublicEventObjectiveId, TargetGroupId, WorldLocation2Id,
+}
+import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/table/target_group
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -57,6 +66,19 @@ pub fn every_kel_voreth_spawn_starts_and_none_is_left_out_test() -> Nil {
     as "each stored row of the world starts, as a creature or as a static object"
 }
 
+fn spawns_of(
+  world world: spawn.WorldSpawns,
+  creature creature: Int,
+) -> List(creature_spawn.Spawn) {
+  dict.values(world.by_id)
+  |> list.filter(fn(one) { one.creature_id == Creature2Id(creature) })
+}
+
+/// Whether two coordinates are within 0.01 of each other.
+fn near(a: Float, b: Float) -> Bool {
+  float.loosely_equals(a, b, tolerating: 0.01)
+}
+
 pub fn each_kel_voreth_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(_, world) = loaded_kel_voreth()
@@ -66,11 +88,8 @@ pub fn each_kel_voreth_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> N
     let assert Ok(anchor) =
       world_location2.get(tables:, id: WorldLocation2Id(location))
       as "the anchor has a WorldLocation2 row"
-    let assert [spawned] =
-      dict.values(world.by_id)
-      |> list.filter(fn(one) { one.creature_id == Creature2Id(creature) })
+    let assert [spawned] = spawns_of(world:, creature:)
       as "the boss has one spawn"
-    let near = fn(a, b) { float.loosely_equals(a, b, tolerating: 0.01) }
     assert near(start_place.x(spawned.place), anchor.position0)
       && near(start_place.y(spawned.place), anchor.position1)
       && near(start_place.z(spawned.place), anchor.position2)
@@ -80,6 +99,30 @@ pub fn each_kel_voreth_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> N
       && spawned.health > 0
       as "no health is recorded, so the boss has the formula's health"
   })
+}
+
+pub fn darkwitch_gurka_stands_in_kel_voreth_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, world) = loaded_kel_voreth()
+  let tables = character_tables.content_tables()
+  let assert Ok(objective) =
+    public_event_objective.get(tables:, id: PublicEventObjectiveId(453))
+    as "the optional boss's objective"
+  let assert Ok(group) =
+    target_group.get(tables:, id: TargetGroupId(objective.object_id))
+    as "its target group"
+  assert objective.world_location2_id == 25_403 && group.data0 == 33_049
+    as "the objective names Gurka at WorldLocation2 25403"
+  let assert Ok(anchor) =
+    world_location2.get(tables:, id: WorldLocation2Id(25_403))
+    as "the anchor has a WorldLocation2 row"
+  let assert [spawned] = spawns_of(world:, creature: 33_049)
+    as "Gurka has one spawn"
+  assert near(start_place.x(spawned.place), anchor.position0)
+    && near(start_place.y(spawned.place), -862.46)
+    && near(start_place.z(spawned.place), anchor.position2)
+    && spawned.level == 25
+    as "she stands on the ground under the anchor at her creature's level"
 }
 
 pub fn the_kel_voreth_rows_name_their_source_and_hold_a_height_test() -> Nil {
@@ -99,8 +142,9 @@ pub fn the_kel_voreth_rows_name_their_source_and_hold_a_height_test() -> Nil {
       sql: "select count(*) from spawn where world_id = 1336 and " <> condition,
     )
   }
-  assert creatures_of("client") == "32531,32534,32536,32778,32779,34155,54221"
-    as "the three bosses, placed from the client's anchors, and the four doors, placed from the client's props"
+  assert creatures_of("client")
+    == "32531,32534,32536,32778,32779,33049,34155,54221"
+    as "the four bosses, placed from the client's anchors, and the four doors, placed from the client's props"
   assert creatures_of("server_choice") == "37119,37121,37123,37125,37127"
     as "the server chose the places of the Blood Pit slaves"
   assert rows_where("source = 'retail_record'") > 0
