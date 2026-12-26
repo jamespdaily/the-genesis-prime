@@ -247,6 +247,72 @@ pub fn standing_listing(
   )
 }
 
+/// An achievement of a type that names its object in the objectId column, with this value and no
+/// slot: the counted types (15, 35, 37, 82) and type 3, which names none.
+pub fn object_listing(
+  id id: Int,
+  type_id type_id: Int,
+  object object: Int,
+  value value: Int,
+) -> Listed {
+  Listed(..typed_listing(id:, type_id:, objects: []), value:, object_id: object)
+}
+
+/// An achievement of a type whose checklist rows name its objects, with this value: types 40, 45
+/// and 76.
+pub fn valued_listing(
+  id id: Int,
+  type_id type_id: Int,
+  objects objects: List(Int),
+  value value: Int,
+) -> Listed {
+  Listed(..typed_listing(id:, type_id:, objects:), value:)
+}
+
+/// The TradeskillAchievementReward row of the fixture each added one copies.
+const copied_reward = 162
+
+/// The first id of an added reward row: above every id of the client's table.
+const first_reward_id = 90_000
+
+/// The rows with one TradeskillAchievementReward row added for each of these achievements, naming
+/// its recipes (eight at most) in the schematic columns.
+pub fn rewarding(
+  rows rows: fixture_tables.Rows,
+  rewards rewards: List(#(Int, List(Int))),
+) -> fixture_tables.Rows {
+  list.index_fold(rewards, rows, fn(rows, reward, index) {
+    let #(achievement_id, recipes) = reward
+    let cells =
+      list.index_map(
+        list.append(recipes, list.repeat(0, 8 - list.length(recipes))),
+        fn(recipe, column) {
+          #("tradeSkillSchematicId0" <> int.to_string(column), Integer(recipe))
+        },
+      )
+    refused_or(
+      fixture_tables.add(
+        rows:,
+        table: "TradeskillAchievementReward",
+        copy_of: copied_reward,
+        id: first_reward_id + index,
+        with: [#("achievementId", Integer(achievement_id)), ..cells],
+      ),
+    )
+  })
+}
+
+/// `with_listed` whose achievements reward these recipes (`rewarding`).
+pub fn with_rewards(
+  listed listed: List(Listed),
+  rewards rewards: List(#(Int, List(Int))),
+  body body: fn(table_store.Tables) -> a,
+) -> a {
+  let rows =
+    listed_rows(rows: fixture_tables.rows(), listed:) |> rewarding(rewards:)
+  fixture_tables.on_rows(rows:, reaching: [], body:)
+}
+
 /// Runs the body on the fixture's tables with these achievements added, built on the body's
 /// heap; the shared tables are not touched.
 pub fn with_listed(
