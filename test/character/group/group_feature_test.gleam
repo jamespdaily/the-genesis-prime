@@ -20,6 +20,7 @@ import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/group_request_result
 import genesis_prime/data/message/group_result
+import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/groups_rule.{
   type Identity, Absent, Addressed, Identity, InviteId, Message, Present,
 }
@@ -55,8 +56,11 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      group.Log(..) | Send(..) | group.Chats(..) | group.CopiesToUnit(..) ->
-        Error(Nil)
+      group.Log(..)
+      | Send(..)
+      | group.Chats(..)
+      | group.CopiesToUnit(..)
+      | group.MovesOut -> Error(Nil)
     }
   })
 }
@@ -332,7 +336,11 @@ pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(entry, rules) = driver.a_medic_at(level: 3)
   let me = identity_of(entry)
-  let entered = character_message.GroupEntered(own_realm: me.realm_id)
+  let entered =
+    character_message.GroupEntered(
+      own_realm: me.realm_id,
+      map: map_id.MapId(world_id: 870, instance: 0),
+    )
   let #(state, first) =
     driver.steps(state: entry.character, rules:, messages: [entered])
   let assert [Present(card)] = told_service(first)
@@ -365,7 +373,13 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
   let connection = ConnectionId(1)
   let #(state, _) = group.left(group: feature_support.up(1), connection:)
   let #(state, _) =
-    group.entered(group: state, connection:, card: groups.card(2))
+    group.entered(
+      group: state,
+      connection:,
+      card: groups.card(2),
+      map: map_id.MapId(world_id: 870, instance: 0),
+      now_ms: 0,
+    )
   let holder =
     Player(..player(2, []), connection:, card: groups.card(2), ignored: [])
   let tells = fn(named: String) {
@@ -417,7 +431,11 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
   ]
   list.each(deliveries, fn(delivery) {
     let taken = fn(to) {
-      group.delivered(group: state, addressed: Addressed(to:, delivery:)).1
+      group.delivered(
+        group: state,
+        addressed: Addressed(to:, delivery:),
+        now_ms: 0,
+      ).1
     }
     assert taken(groups.id(1)) == [] as "for the character it played before"
     assert list.length(feature_support.frames(taken(groups.id(2)))) == 1
@@ -468,8 +486,11 @@ pub fn group_feature_tell_with_no_service_is_not_delivered_test() -> Nil {
       assert list.any(effects, fn(effect) {
         case effect {
           group.Log(..) -> True
-          Send(..) | Shell(..) | group.Chats(..) | group.CopiesToUnit(..) ->
-            False
+          Send(..)
+          | Shell(..)
+          | group.Chats(..)
+          | group.CopiesToUnit(..)
+          | group.MovesOut -> False
         }
       })
         as "and the request that was dropped is logged"
@@ -544,7 +565,8 @@ fn copied(effects: List(Effect)) -> List(Int) {
   list.filter_map(effects, fn(effect) {
     case effect {
       group.CopiesToUnit(group_id:) -> Ok(group_id)
-      group.Log(..) | Send(..) | Shell(..) | group.Chats(..) -> Error(Nil)
+      group.Log(..) | Send(..) | Shell(..) | group.Chats(..) | group.MovesOut ->
+        Error(Nil)
     }
   })
 }
@@ -611,7 +633,10 @@ pub fn a_group_copy_older_than_the_unit_changes_nothing_test() -> Nil {
   }
   let #(state, joined) =
     driver.steps(state: entry.character, rules:, messages: [
-      character_message.GroupEntered(own_realm: me.realm_id),
+      character_message.GroupEntered(
+        own_realm: me.realm_id,
+        map: map_id.MapId(world_id: 870, instance: 0),
+      ),
       delivered(groups_rule.Joined(roster: roster_of_group_3())),
     ])
   assert group_copies(joined) == [#(1, 3)] as "the unit is copied the group"

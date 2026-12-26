@@ -57,6 +57,27 @@ fn map_in(
   }
 }
 
+/// What a map is to the groups: no copy of a built dungeon, one player's own, or a group's.
+pub type Stand {
+  NoDungeonCopy
+  OwnCopy
+  GroupCopy(group_id: Int)
+}
+
+/// What the map is to the groups.
+pub fn stand(map _map: MapId) -> Stand {
+  NoDungeonCopy
+}
+
+/// The instance of the copy of a built dungeon that the character enters, in the group
+/// `group_id` (0 for none).
+pub fn copy_instance(
+  character_id character_id: store.CharacterId,
+  group_id _group_id: Int,
+) -> Int {
+  store.character_id_number(character_id)
+}
+
 /// The map a character joins at `place`. A place in the Skyplot with no residence joins
 /// instance 0 (a marked guess): a `!go` refuses that case, so only a stored place can reach it.
 pub fn map_of(
@@ -64,6 +85,8 @@ pub fn map_of(
   place place: Place,
   residence residence: Option(store.HeldResidence),
   character_id character_id: store.CharacterId,
+  group_id _group_id: Int,
+  held _held: Option(MapId),
 ) -> MapId {
   let world_id = start_place.world_id(place)
   case map_in(tables:, world_id:, residence:, character_id:) {

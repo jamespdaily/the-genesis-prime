@@ -24,6 +24,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id
 import genesis_prime/platform/client_connection.{type Bucket, type Link}
 import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{type Holder}
@@ -840,6 +841,26 @@ pub fn asking_map(
   )
 }
 
+/// The connection waits, as `asking_map` does, for the answer of a map it names by its id to the
+/// character's question about a dungeon's copy, which may be none the player stands on.
+pub fn asking_copy(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  character character: character.State,
+  entered entered: unit_handle.Unit,
+  map map: map_id.MapId,
+  message message: map_message.Message,
+  before before: List(Effect(ConnectionEffect(Request))),
+) -> exchange.Handled(Session) {
+  ask(
+    session: awaiting(session:, holder:, character:, entered:),
+    now:,
+    request: connection_exchange.AskGame(exchange.AskRunning(map:, message:)),
+    before:,
+  )
+}
+
 /// The connection waits for the trades service's answer to the character's `Ready`, with
 /// `within_ms` to be answered, after the effects `before`.
 pub fn asking_trades(
@@ -1014,6 +1035,7 @@ fn carried_save(
         | character_rule.StopsWaiting
         | character_rule.WaitsForTheStop
         | character_rule.AskMap(..)
+        | character_rule.AskCopy(..)
         | character_rule.AsksReady(..)
         | character_rule.AskBy(..)
         | character_rule.Joins(..)

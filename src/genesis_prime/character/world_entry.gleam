@@ -892,6 +892,7 @@ pub fn loaded(
         path_changed_at:,
         saved_at_unix_ms:,
         return_place:,
+        copy: _,
       )
     -> {
       let account_entitlements =
@@ -1424,6 +1425,7 @@ fn joining_a_play(
               saves: Saves(
                 session_epoch:,
                 return_place:,
+                copy: None,
                 save_sequence: 0,
                 asked: None,
                 acknowledged: None,
@@ -1967,7 +1969,9 @@ pub fn joined(
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
         | map_message.ToldCreature(..)
-        | map_message.Looked(..) -> Error(Nil)
+        | map_message.Looked(..)
+        | map_message.CopyUse(..)
+        | map_message.CopyReset(..) -> Error(Nil)
       }
     }
     Loading(..) | Filling(..) -> Error(Nil)
@@ -2631,6 +2635,8 @@ fn joining(
       place:,
       residence:,
       character_id: character.character_id,
+      group_id: group.held_id(group:),
+      held: None,
     )
   let hidden =
     visibility.hidden_at_entry(

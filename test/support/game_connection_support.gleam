@@ -977,6 +977,7 @@ pub fn joining_holding_rested(
             - seconds_away
             * 1000,
           return_place:,
+          copy: None,
         )),
       ),
     ),
@@ -1564,6 +1565,7 @@ pub fn entered_stocking_with_quests(
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
             return_place: None,
+            copy: None,
           )),
         ),
       ),
@@ -1771,6 +1773,7 @@ pub fn save_asked_keeping(
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: world_entry_support.daily_login_at_entry,
       return_place: None,
+      copy: None,
     )),
   )
 }
@@ -2181,7 +2184,9 @@ pub fn mapped_logging(
   taken taken: ConnectionStep(Request),
 ) -> #(map.State, map_message.Outgoing, List(step.LogLine)) {
   let message = case ask_request(taken) {
-    AskGame(AskMap(message:, ..)) | AskGame(AskMapRun(message:, ..)) -> message
+    AskGame(AskMap(message:, ..))
+    | AskGame(AskMapRun(message:, ..))
+    | AskGame(exchange.AskRunning(message:, ..)) -> message
     AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
@@ -2989,6 +2994,7 @@ pub fn entered_with_dev_commands(
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
             return_place: None,
+            copy: None,
           )),
         ),
       ),

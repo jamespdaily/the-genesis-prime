@@ -203,6 +203,8 @@ fn outside_the_world(
         | option.Some(character_ask.Readying)
         | option.Some(character_ask.Swapping(..))
         | option.Some(character_ask.Summoning(..))
+        | option.Some(character_ask.Visiting(..))
+        | option.Some(character_ask.Resetting(..))
         | option.Some(character_ask.Loading)
         | option.Some(character_ask.Joining)
         | option.None ->
@@ -1310,6 +1312,7 @@ fn in_the_world(
     now:,
     message: character_message.GroupEntered(
       own_realm: session.settings.realm_id,
+      map: placement.map,
     ),
   )
   |> decided_by_character(

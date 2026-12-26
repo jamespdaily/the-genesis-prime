@@ -437,6 +437,9 @@ pub type Out {
   /// and incarnation of the unit and waits for the answer, which is the next message
   /// (`Answered`). It ends the step.
   AskMap(message: map_message.Message, kind: character_ask.Kind)
+  /// The character's ask of the map `map`, whichever its run, which Maps never starts for it
+  /// (`InUse`, `ResetCopy`). It ends the step.
+  AskCopy(map: MapId, message: map_message.Message, kind: character_ask.Kind)
   /// The character's `Ready` for an attempt of its open trade: the host asks the trades service,
   /// with the moment it stops waiting, and the answer is the next message (`Answered`). It ends
   /// the step.
@@ -707,6 +710,8 @@ fn sent_by(
     | character_message.MapEnded(from:, ..)
     | character_message.Faced(from:, ..)
     | character_message.MemberReport(from:, ..)
+    | character_message.EntranceAsked(from:, ..)
+    | character_message.ResetAsked(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
     | character_message.MapLost(..)
@@ -1101,15 +1106,21 @@ fn taken(
       chat_decided(state:, chat:, effects:)
     }
     character_message.FriendTold(tell:) -> friend_told(state:, tell:)
-    character_message.GroupEntered(own_realm:) ->
+    character_message.GroupEntered(own_realm:, map:) ->
       group_decided(
         state:,
         decided: group.entered(
           group: state.group,
           connection: rules.connection,
           card: group_player(state:, rules:, own_realm:).card,
+          map:,
+          now_ms: now.monotonic_ms,
         ),
       )
+    character_message.EntranceAsked(..) | character_message.ResetAsked(..) -> #(
+      state,
+      [],
+    )
     character_message.GroupAsked(asked:, own_realm:) ->
       group_decided(
         state:,
@@ -1131,7 +1142,11 @@ fn taken(
     character_message.GroupDelivered(addressed:) ->
       group_decided(
         state:,
-        decided: group.delivered(group: state.group, addressed:),
+        decided: group.delivered(
+          group: state.group,
+          addressed:,
+          now_ms: now.monotonic_ms,
+        ),
       )
     character_message.GuildEntered(own_realm:) ->
       guild_decided(
@@ -2917,9 +2932,12 @@ fn read_map(
         | map_message.CasterGone(..)
         | map_message.ToldCreature(..)
         | map_message.Looked(..)
-        | map_message.Noticed(..) ->
+        | map_message.Noticed(..)
+        | map_message.CopyUse(..)
+        | map_message.CopyReset(..) ->
           panic as "the table reads only a summon's own answers for a summon"
       }
+    character_ask.Visiting(..) | character_ask.Resetting(..) -> #(state, [])
     character_ask.Joining ->
       panic as "world entry reads a join's answer, not the character"
     character_ask.TurningIn(..)
@@ -3377,7 +3395,7 @@ fn group_player(
         word_12: 0,
         place: group_place.GroupPlace(
           realm_id: own_realm,
-          zone_id: 0,
+          world_id: 0,
           map_id: 0,
           phase_id: 0,
         ),
@@ -3408,6 +3426,10 @@ fn group_decided(
         group.Chats(news:) -> #(
           state,
           AsFrame(frame: chat.party_frame(chat: state.chat, news:)),
+        )
+        group.MovesOut -> #(
+          state,
+          AsCarried(ToUnit(unit_message.MovedOut(from: state.address))),
         )
         group.CopiesToUnit(group_id:) -> {
           let #(state, out, _) =
@@ -4071,6 +4093,9 @@ fn forwarded(
       panic as "the guild request is the character's own and is not forwarded by the unit"
     intent_character.GuildRegister(register:) ->
       guild_registered(state:, rules:, seq:, facts:, register:)
+    intent_character.Instance(..) -> #(state, [
+      ToLink(link_message.Settled(seq:, frames: [])),
+    ])
     intent_character.GuildInviteResponse(..) ->
       panic as "the guild invite answer is the character's own and is not forwarded by the unit"
     intent_character.Mail(asked:) ->
@@ -6052,6 +6077,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | StopsWaiting
     | WaitsForTheStop
     | AskMap(..)
+    | AskCopy(..)
     | Joins(..)
     | CancelsStayTimers
     | StartsSaveTimer
@@ -7097,6 +7123,7 @@ fn ask_turn_in(
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
       return_place: saves.return_place,
+      copy: saves.copy,
       health:,
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
@@ -11049,6 +11076,11 @@ fn timer_fired(
           owner: track_owner(state:),
           now_ms: now.monotonic_ms,
         ),
+      )
+    character_message.RemovalTimer(number:) ->
+      group_decided(
+        state:,
+        decided: group.removal_due(group: state.group, number:),
       )
     character_message.GroupRetryTimer ->
       group_decided(

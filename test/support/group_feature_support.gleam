@@ -2,6 +2,7 @@
 //// world, the service's deliveries to the player 1, the service's crash and the frames written.
 
 import genesis_prime/character/group/group.{type Effect, type State, Send, Shell}
+import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/groups_rule.{Addressed}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
@@ -15,6 +16,8 @@ pub fn up(number number: Int) -> State {
       group: group.new(),
       connection: ConnectionId(number),
       card: groups.card(number),
+      map: map_id.MapId(world_id: 870, instance: 0),
+      now_ms: 0,
     )
   state
 }
@@ -24,8 +27,11 @@ pub fn frames(effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      group.Log(..) | Shell(..) | group.Chats(..) | group.CopiesToUnit(..) ->
-        Error(Nil)
+      group.Log(..)
+      | Shell(..)
+      | group.Chats(..)
+      | group.CopiesToUnit(..)
+      | group.MovesOut -> Error(Nil)
     }
   })
 }
@@ -36,7 +42,7 @@ pub fn delivered(
   delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   let to = groups.id(1)
-  group.delivered(group: state, addressed: Addressed(to:, delivery:))
+  group.delivered(group: state, addressed: Addressed(to:, delivery:), now_ms: 0)
 }
 
 /// The feature after the crash of the service it watches, and what the crash writes.

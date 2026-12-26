@@ -80,6 +80,7 @@ import genesis_prime/data/message/group_request_result.{GroupRequestResult}
 import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/data/message/group_stat.{GroupStat}
 import genesis_prime/data/message/half_float
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Card, type Command, type GroupId, type Identity,
@@ -161,6 +162,12 @@ pub type Reporting {
   Awaiting(connection: ConnectionId, request: Int, newest: Option(MemberValues))
 }
 
+/// The countdown after which the player is moved out of the dungeon copy it stands in: the
+/// copy, the group it was in as it began, the monotonic time it is due and its number.
+pub type Removal {
+  Removal(copy: MapId, group: Int, due_ms: Int, number: Int)
+}
+
 /// The group the client shows, the invite it shows, the watch on the service, the tells to
 /// other connections, the number of the next watch, party line or report, the member whose
 /// group the player waits to join, the requester whose join request the client shows, the party
@@ -178,6 +185,16 @@ pub type State {
     lines: Dict(Int, chat.PartyLine),
     allowance: Option(Allowance),
     reporting: Reporting,
+    /// The map the player stands in, `None` before its first arrival and once it leaves a copy.
+    stands: Option(MapId),
+    /// The group's leader, `None` with no group.
+    leader: Option(Identity),
+    /// The countdown that runs, `None` with none.
+    removal: Option(Removal),
+    /// The countdowns begun, the last one's number.
+    removals: Int,
+    /// Whether the entry's first answer to `Present` is still awaited.
+    awaiting_entry: Bool,
   )
 }
 
@@ -222,6 +239,10 @@ pub type ShellEffect {
   TellConnection(to: ConnectionId, tell: group_tell.Tell)
   StartsRetry(after_ms: Int)
   CancelsRetry
+  /// Start the countdown's timer, which tells the character the countdown numbered `number` ran
+  /// out.
+  StartsRemoval(number: Int, after_ms: Int)
+  CancelsRemoval(number: Int)
 }
 
 /// What one step of the feature decided, in order.
@@ -233,6 +254,8 @@ pub type Effect {
   Chats(news: chat.PartyNews)
   /// The player's group changed, 0 for none: the unit is copied it.
   CopiesToUnit(group_id: Int)
+  /// The countdown ran out or the player asked to go now: the unit moves the player outside.
+  MovesOut
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.
@@ -248,6 +271,11 @@ pub fn new() -> State {
     lines: dict.new(),
     allowance: None,
     reporting: Idle,
+    stands: None,
+    leader: None,
+    removal: None,
+    removals: 0,
+    awaiting_entry: False,
   )
 }
 
@@ -257,12 +285,14 @@ pub fn starting(next_watch next_watch: Int) -> State {
   State(..new(), next_watch:)
 }
 
-/// The character of `card` entered the world: the service is watched and told, unless it was
-/// told before.
+/// The character of `card` entered the world, or arrived in a map after a map change: the
+/// service is watched and told, unless it was told before.
 pub fn entered(
   group group: State,
   connection connection: ConnectionId,
   card card: Card,
+  map _map: MapId,
+  now_ms _now_ms: Int,
 ) -> #(State, List(Effect)) {
   case group.service {
     Unwatched -> present(group:, connection:, card:)
@@ -291,6 +321,29 @@ pub fn left(
     Up(..) | Down(..) | Unwatched -> group.next_watch
   }
   #(starting(next_watch:), list.append(service, told))
+}
+
+/// The player leaves the copy it stands in.
+pub fn departs(group group: State) -> #(State, List(Effect)) {
+  #(group, [])
+}
+
+/// The countdown's timer numbered `number` ran out.
+pub fn removal_due(
+  group group: State,
+  number _number: Int,
+) -> #(State, List(Effect)) {
+  #(group, [])
+}
+
+/// The removal window's leave button (0x057C).
+pub fn leave_asked(group group: State) -> #(State, List(Effect)) {
+  #(group, [])
+}
+
+/// Whether the player may reset the instances of its copy: alone, or the group's leader.
+pub fn leads(group _group: State) -> Bool {
+  False
 }
 
 /// The client asked something of its group.
@@ -530,6 +583,7 @@ pub fn held_id(group group: State) -> Int {
 pub fn delivered(
   group group: State,
   addressed addressed: Addressed,
+  now_ms _now_ms: Int,
 ) -> #(State, List(Effect)) {
   case group.service {
     Up(me:, ..) if me == addressed.to ->
@@ -895,6 +949,7 @@ fn deliver(
   delivery delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   case delivery {
+    groups_rule.NoGroup -> #(group, [])
     groups_rule.ReportTaken(request:) -> report_taken(group:, request:)
     groups_rule.MemberNews(group: id, members:) ->
       case group.group == Some(id) {

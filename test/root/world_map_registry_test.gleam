@@ -352,6 +352,8 @@ fn map_of_residence(residence residence_id: Int) -> MapId {
       housing_property_info_id: 35,
     )),
     character_id: store.character_id(1),
+    group_id: 0,
+    held: None,
   )
 }
 

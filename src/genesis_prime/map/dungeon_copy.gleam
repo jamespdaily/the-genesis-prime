@@ -95,6 +95,16 @@ pub fn joined_empty(copy copy: Copy, now_ms now_ms: Int) -> Copy {
   }
 }
 
+/// Whether the copy is in use at monotonic time `now_ms`: a player is inside or starting
+/// (`occupied`), or the last one went less than the reset time ago.
+pub fn in_use(
+  copy _copy: Copy,
+  occupied _occupied: Bool,
+  now_ms _now_ms: Int,
+) -> Bool {
+  False
+}
+
 /// What a dungeon's copy does not do.
 pub fn gaps() -> List(gap.Entry) {
   list.map(

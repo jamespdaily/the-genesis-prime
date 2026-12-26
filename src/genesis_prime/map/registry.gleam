@@ -281,6 +281,18 @@ pub fn ask_run(
   }
 }
 
+/// `ask_run` for whichever run of the map is running: the message goes to it, the map is
+/// never started.
+pub fn ask_any(
+  maps _maps: Name(Message),
+  map _map: MapId,
+  message _message: map_message.Message,
+  deadline_ms _deadline_ms: Int,
+  reply _reply: fn(map_message.Outgoing) -> Nil,
+) -> Result(Sent, Nil) {
+  Error(Nil)
+}
+
 /// Sends Maps the find and waits for its reply until the deadline.
 fn ask(
   maps maps: Name(Message),

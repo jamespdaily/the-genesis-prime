@@ -726,6 +726,7 @@ fn character_intent(
     | intent_character.GuildRegister(..)
     | intent_character.Mail(..)
     | intent_character.Trade(..)
+    | intent_character.Instance(..)
     | intent_character.GridCraft(..) ->
       connection_link_host.taken(
         session:,

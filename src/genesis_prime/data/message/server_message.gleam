@@ -115,6 +115,7 @@ import genesis_prime/data/message/group_left.{type GroupLeft}
 import genesis_prime/data/message/group_member_flags_changed.{
   type GroupMemberFlagsChanged,
 }
+import genesis_prime/data/message/group_member_place.{type GroupMemberPlace}
 import genesis_prime/data/message/group_member_positions.{
   type GroupMemberPositions,
 }
@@ -154,6 +155,15 @@ import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
+import genesis_prime/data/message/instance_reset_failed.{
+  type InstanceResetFailed,
+}
+import genesis_prime/data/message/instance_reset_result.{
+  type InstanceResetResult,
+}
+import genesis_prime/data/message/instance_restricted_show.{
+  type InstanceRestrictedShow,
+}
 import genesis_prime/data/message/instance_settings_hide.{
   type InstanceSettingsHide,
 }
@@ -193,6 +203,12 @@ import genesis_prime/data/message/path_episode_progress.{
 import genesis_prime/data/message/path_experience.{type PathExperience}
 import genesis_prime/data/message/path_mission_update.{type PathMissionUpdate}
 import genesis_prime/data/message/path_unlock_result.{type PathUnlockResult}
+import genesis_prime/data/message/pending_removal_cancel.{
+  type PendingRemovalCancel,
+}
+import genesis_prime/data/message/pending_removal_start.{
+  type PendingRemovalStart,
+}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -233,6 +249,7 @@ import genesis_prime/data/message/reward_track_progress.{
 }
 import genesis_prime/data/message/reward_track_update.{type RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
+import genesis_prime/data/message/saved_instances.{type SavedInstances}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
 import genesis_prime/data/message/server_tutorial.{type ServerTutorial}
@@ -547,6 +564,13 @@ pub type ServerMessage {
   UnitStandState(message: UnitStandState)
   InstanceSettingsShow(message: InstanceSettingsShow)
   InstanceSettingsHide(message: InstanceSettingsHide)
+  InstanceResetFailed(message: InstanceResetFailed)
+  InstanceResetResult(message: InstanceResetResult)
+  InstanceRestrictedShow(message: InstanceRestrictedShow)
+  GroupMemberPlace(message: GroupMemberPlace)
+  PendingRemovalCancel(message: PendingRemovalCancel)
+  PendingRemovalStart(message: PendingRemovalStart)
+  SavedInstances(message: SavedInstances)
   PublicEventJoin(message: PublicEventJoin)
   PublicEventLeave(message: PublicEventLeave)
   PublicEventObjective(message: PublicEventObjective)
@@ -1163,6 +1187,44 @@ pub fn decode(
         instance_settings_hide.decode,
         InstanceSettingsHide,
       )
+    0x0154 ->
+      decoded(
+        body,
+        message_id,
+        instance_reset_failed.decode,
+        InstanceResetFailed,
+      )
+    0x0155 ->
+      decoded(
+        body,
+        message_id,
+        instance_reset_result.decode,
+        InstanceResetResult,
+      )
+    0x0158 ->
+      decoded(
+        body,
+        message_id,
+        instance_restricted_show.decode,
+        InstanceRestrictedShow,
+      )
+    0x0467 ->
+      decoded(body, message_id, group_member_place.decode, GroupMemberPlace)
+    0x0688 ->
+      decoded(
+        body,
+        message_id,
+        pending_removal_cancel.decode,
+        PendingRemovalCancel,
+      )
+    0x0689 ->
+      decoded(
+        body,
+        message_id,
+        pending_removal_start.decode,
+        PendingRemovalStart,
+      )
+    0x071A -> decoded(body, message_id, saved_instances.decode, SavedInstances)
     0x0112 ->
       decoded(body, message_id, public_event_join.decode, PublicEventJoin)
     0x0113 ->
@@ -1400,6 +1462,13 @@ pub fn name(message: ServerMessage) -> String {
     UnitStandState(..) -> "unit_stand_state"
     InstanceSettingsShow(..) -> "instance_settings_show"
     InstanceSettingsHide(..) -> "instance_settings_hide"
+    InstanceResetFailed(..) -> "instance_reset_failed"
+    InstanceResetResult(..) -> "instance_reset_result"
+    InstanceRestrictedShow(..) -> "instance_restricted_show"
+    GroupMemberPlace(..) -> "group_member_place"
+    PendingRemovalCancel(..) -> "pending_removal_cancel"
+    PendingRemovalStart(..) -> "pending_removal_start"
+    SavedInstances(..) -> "saved_instances"
     PublicEventJoin(..) -> "public_event_join"
     PublicEventLeave(..) -> "public_event_leave"
     PublicEventObjective(..) -> "public_event_objective"

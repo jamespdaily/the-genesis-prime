@@ -121,6 +121,10 @@ import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
+import genesis_prime/data/message/instance_asked.{type InstanceAsked}
+import genesis_prime/data/message/instance_reset_request.{
+  type InstanceResetRequest,
+}
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen,
 }
@@ -226,6 +230,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 /// A message of the client, given to its feature.
 pub type ClientRequest {
   Trade(asked: TradeAsked)
+  Instance(asked: InstanceAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -369,6 +374,7 @@ pub type ClientRequest {
   EmoteRequest(message: EmoteRequest)
   InstanceSettingsChosen(message: InstanceSettingsChosen)
   InstanceSettingsClosed(message: InstanceSettingsClosed)
+  InstanceResetRequest(message: InstanceResetRequest)
 }
 
 /// The message as its feature's.
@@ -390,6 +396,14 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.GroupInstanceGoto(message:) ->
+      Instance(instance_asked.GroupInstanceGoto(message:))
+    client_message.PendingRemovalLeave(message:) ->
+      Instance(instance_asked.PendingRemovalLeave(message:))
+    client_message.SavedInstancesRequest(message:) ->
+      Instance(instance_asked.SavedInstancesRequest(message:))
+    client_message.SavedInstancesResetRequest(message:) ->
+      Instance(instance_asked.SavedInstancesResetRequest(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)
@@ -569,5 +583,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       InstanceSettingsChosen(message:)
     client_message.InstanceSettingsClosed(message:) ->
       InstanceSettingsClosed(message:)
+    client_message.InstanceResetRequest(message:) ->
+      InstanceResetRequest(message:)
   }
 }

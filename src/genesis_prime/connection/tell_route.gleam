@@ -73,6 +73,7 @@ pub fn kind_of(request request: Request) -> RequestKind {
       MapJoinKind(map:, join:)
     AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
+    | AskGame(exchange.AskRunning(..))
     | AskGame(AskPresence(..))
     | AskGame(AskTrades(..))
     | AskGame(TellMap(..))

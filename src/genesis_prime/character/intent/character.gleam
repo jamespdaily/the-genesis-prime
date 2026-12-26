@@ -44,6 +44,7 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register
+import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
@@ -110,6 +111,7 @@ pub type Intent {
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
   /// One of the player trade's messages.
   Trade(asked: TradeAsked)
+  Instance(asked: InstanceAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

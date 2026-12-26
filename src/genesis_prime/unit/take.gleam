@@ -340,6 +340,10 @@ fn from_character(
           ])
         }
       })
+    unit_message.EntranceAnswered(from:, ..)
+    | unit_message.ResetAnswered(from:, ..)
+    | unit_message.MovedOut(from:) ->
+      attached(state:, from:, then: fn() { #(state, []) })
     unit_message.BindHeld(from:) ->
       attached(state:, from:, then: fn() {
         while_alive(state:, then: fn() {
@@ -598,6 +602,7 @@ fn intended(
     intent_unit.PortalChosen(choice:) ->
       portal.answered(entered: state, tables: unit_settings.tables, choice:)
     intent_unit.PortalDialogClosed -> #(state, [])
+    intent_unit.PortalReset(..) -> #(state, [])
     intent_unit.GridFinishing(press:) ->
       connection_casting.grid_finish_message(
         entered: state,

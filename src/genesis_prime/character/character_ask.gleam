@@ -236,6 +236,7 @@ import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
@@ -250,6 +251,13 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
+
+/// Who asked for a reset: the dialog of the visit `visit` of the unit `unit`, or the command
+/// `/resetinstances`, forwarded as `seq`.
+pub type ResetAsker {
+  ByDialog(unit: UnitAddress, visit: Int)
+  ByCommand(seq: Int)
+}
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
 /// follows it.
@@ -450,6 +458,11 @@ pub type Kind {
   /// The store is asked for the character a play loads or fills (`world_entry` `LoadCharacter`,
   /// `FillCharges`). The entry's own state is the host's (`Waiting`'s `Joining` case).
   Loading
+  /// Whether the owner's copy of a dungeon is in use, asked for the dialog of the visit `visit`
+  /// of the unit `unit`, whose group was `group_id`.
+  Visiting(unit: UnitAddress, visit: Int, group_id: Int)
+  /// A copy of the dungeon `world_id` is asked to reset, and then those of `rest`.
+  Resetting(asker: ResetAsker, world_id: Int, rest: List(Int), kept: Bool)
   /// The map is asked to take the character in (`map_message.Join`): a play's, or a map
   /// change's after the old unit's end. The entry's own state is the host's.
   Joining
@@ -852,6 +865,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
+    | Visiting(..)
+    | Resetting(..)
     | Loading
     | Joining
     | Informing(..)
@@ -886,6 +901,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ResettingAmps(..)
     | SavingPlace(..)
     | LeavingMap(..)
+    | Visiting(..)
+    | Resetting(..)
     | Loading
     | Joining -> False
     MovingItem(..)
@@ -945,6 +962,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case kind {
     Summoning(..) -> next_of_the_map_or_entry(kind:, ask: Summon, outcome:)
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
+    Visiting(..) | Resetting(..) -> not_asked(kind:)
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
@@ -1293,7 +1311,12 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsGuilds(fn(answer) {
         ReadFoundingGuild(founding:, held:, seq:, answer:)
       })
-    Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
+    Summoning(..)
+    | LeavingMap(..)
+    | Visiting(..)
+    | Resetting(..)
+    | Loading
+    | Joining -> ExpectsNone
   }
 }
 
@@ -1429,6 +1452,8 @@ fn what(kind kind: Kind) -> String {
     Accepting(..) -> "the write of an accepted friend invite"
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
+    Visiting(..) -> "the entrance's question about a dungeon copy"
+    Resetting(..) -> "the reset of a dungeon copy"
   }
 }
 
@@ -1563,6 +1588,7 @@ fn not_asked(kind kind: Kind) -> Next {
       NotAsked(text: "the answer is none the leave of the map asked for")
     Loading | Joining ->
       NotAsked(text: "the answer is none world entry asked for")
+    Visiting(..) | Resetting(..) -> asked_for(kind:, asked: "a dungeon copy")
   }
 }
 

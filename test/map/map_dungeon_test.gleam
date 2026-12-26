@@ -12,6 +12,9 @@
 ////   Stand state 3 is closed and 4 open (`genesis_prime/shared/creature/static_object`).
 //// - The server's test maps: a creature that crashed waits 60 s, and a creature no player
 ////   sees for 60 s is told to retire.
+//// - `opcode.0x153`: the client's Reset asks for the instance to be reset. A copy is in use
+////   while a player is inside or starting, and for ten minutes after the last one (the issue's
+////   decision); only an empty copy is reset.
 
 import genesis_prime/data/message/public_event_objective_status.{Active}
 import genesis_prime/data/table/id.{Creature2Id}
@@ -21,7 +24,8 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, WatchId,
+  type QuietServiceStep, Asked, CallerId, OwnEvent, ServiceTimerFired, Started,
+  TimerId, UnitNotStarted, WatchId,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
@@ -34,8 +38,10 @@ import genesis_prime/shared/unit/unit_fields
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/set
 import map/map_support
 import shared/creature/spawn_support
+import support/connection_rule_support
 import support/map_spawn_support as spawns
 import support/public_event_support as news_of
 import tools/owned_test
@@ -606,4 +612,136 @@ pub fn a_player_who_meets_a_door_later_sees_it_as_it_stands_test() -> Nil {
       #(54_221, Ok(3)),
     ]
     as "a fresh copy's doors are closed again"
+}
+
+/// What the map answers the question `message`, asked at `at_ms`.
+fn asked(
+  state state: State,
+  at_ms at_ms: Int,
+  message message: map_message.Message,
+) -> #(State, map_message.Outgoing) {
+  let #(state, taken) =
+    spawns.feed(
+      state:,
+      at_ms:,
+      event: OwnEvent(Asked(caller: CallerId(99), message:)),
+    )
+  let assert [#(_, answer)] = connection_rule_support.replies(taken)
+    as "the question is answered once"
+  #(state, answer)
+}
+
+fn in_use(state: State, at_ms: Int) -> map_message.Outgoing {
+  asked(state:, at_ms:, message: map_message.InUse).1
+}
+
+fn reset(state: State, at_ms: Int) -> #(State, map_message.Outgoing) {
+  asked(state:, at_ms:, message: map_message.ResetCopy)
+}
+
+/// A join of player `connection` whose unit has not started yet, and the watch on its start.
+fn starting(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+) -> #(State, step.WatchId) {
+  let #(state, taken) =
+    spawns.join_unstarted(
+      state:,
+      at_ms:,
+      connection:,
+      x: 95.0,
+      alive: True,
+      hidden: set.new(),
+    )
+  let assert Ok(#(watch, _)) = spawns.started_unit(taken)
+    as "the join starts a unit"
+  #(state, watch)
+}
+
+fn empty_copy() -> State {
+  map_support.in_map(map: copy, spawns: [
+    spawn_support.battle_beast(number: 1, x: 100.0),
+  ])
+}
+
+pub fn a_copy_is_in_use_until_ten_minutes_after_its_last_player_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let used = map_message.CopyUse(in_use: True)
+  let unused = map_message.CopyUse(in_use: False)
+  assert in_use(empty_copy(), 6000) == unused as "a copy nobody has entered"
+  assert in_use(entered(map: copy), 7000) == used as "a player is inside"
+  assert in_use(entered(map: copy), 6000 + reset_ms * 2) == used
+    as "a player is inside, however long"
+  let #(joining, _) = starting(state: empty_copy(), at_ms: 6000, connection: 1)
+  assert in_use(joining, 7000) == used as "a player is still starting"
+  let #(empty, _) =
+    spawns.leave(state: entered(map: copy), at_ms: 10_000, connection: 1)
+  assert in_use(empty, 10_000 + reset_ms - 1) == used
+    as "1 ms short of ten minutes"
+  assert in_use(empty, 10_000 + reset_ms) == unused as "ten minutes"
+}
+
+pub fn a_join_still_starting_keeps_the_copy_from_a_reset_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let done = map_message.CopyReset(reset: True)
+  let kept = map_message.CopyReset(reset: False)
+  let killed = kill(state: entered(map: copy), at_ms: 7000)
+  let #(dead, _) = expire(state: killed, at_ms: 8000)
+  let #(empty, _) = spawns.leave(state: dead, at_ms: 10_000, connection: 1)
+
+  let #(fresh, answer) = reset(empty, 11_000)
+  assert answer == done as "before the join: the empty copy is reset"
+  let #(_, taken) =
+    spawns.join(state: fresh, at_ms: 12_000, connection: 2, x: 95.0)
+  assert started(taken) == [first] as "and the join finds the spawn alive"
+
+  let #(joining, watch) = starting(state: empty, at_ms: 11_000, connection: 2)
+  assert reset(joining, 11_001).1 == kept as "while the join is still starting"
+  let #(inside, _) =
+    spawns.feed(
+      state: joining,
+      at_ms: 11_002,
+      event: OwnEvent(step.UnitStarted(watch:)),
+    )
+  assert reset(inside, 11_003).1 == kept as "after the join"
+  let #(failed, _) =
+    spawns.feed(
+      state: joining,
+      at_ms: 11_002,
+      event: OwnEvent(UnitNotStarted(watch:, reason: "no memory")),
+    )
+  assert reset(failed, 11_003).1 == done as "after a start that failed"
+}
+
+pub fn a_reset_copy_starts_its_slain_spawns_and_its_event_again_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let done = map_message.CopyReset(reset: True)
+  let #(state, _) = slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
+  let #(state, _) = expire(state:, at_ms: 8000)
+  let #(empty, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
+
+  // One second after the copy emptied.
+  let #(fresh, answer) = reset(empty, 11_000)
+  assert answer == done
+  let #(back, taken) =
+    spawns.join(state: fresh, at_ms: 12_000, connection: 1, x: 95.0)
+  assert list.contains(started(taken), first) as "the slain spawn lives again"
+  let #(back, taken) = spawns.ready(state: back, at_ms: 12_000, connection: 1)
+  assert news_of.noticed_to(taken, back, 1) == news_of.fresh_kel_voreth_join(0)
+    as "and the run is a new one"
+
+  // A second reset, after the copy emptied again.
+  let #(empty_again, _) =
+    spawns.leave(state: back, at_ms: 13_000, connection: 1)
+  assert reset(empty_again, 14_000).1 == done
+
+  // A run that has gone on with nothing slain is new after a reset too.
+  let #(quiet, _) =
+    spawns.leave(state: in_kel_voreth(), at_ms: 10_000, connection: 1)
+  let #(fresh, answer) = reset(quiet, 11_000)
+  assert answer == done
+  assert told_on_arrival(state: fresh, at_ms: 100_000, connection: 1)
+    == news_of.fresh_kel_voreth_join(0)
+    as "the run starts again with the player who comes"
 }

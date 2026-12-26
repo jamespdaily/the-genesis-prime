@@ -706,6 +706,7 @@ pub fn request_name(request request: exchange.Request) -> String {
     | connection_exchange.AskGame(exchange.AskMap(..))
     | connection_exchange.AskGame(exchange.AskMapRun(..))
     | connection_exchange.AskGame(exchange.AskPresence(..))
+    | connection_exchange.AskGame(exchange.AskRunning(..))
     | connection_exchange.AskGame(exchange.AskTrades(..)) -> "an ask"
   }
 }

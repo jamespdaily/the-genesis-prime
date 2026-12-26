@@ -39,6 +39,9 @@ import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/instance_reset_request.{
+  type InstanceResetRequest,
+}
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen,
 }
@@ -114,6 +117,8 @@ pub type Intent {
   PortalChosen(choice: InstanceSettingsChosen)
   /// 0x00D2, that dialog was closed. The server holds no open dialog, so it changes nothing.
   PortalDialogClosed
+  /// The Reset button of the instance dialog (0x0153).
+  PortalReset(choice: InstanceResetRequest)
 }
 
 /// The messages of the player's movement, which the client sends inside 0x038C.

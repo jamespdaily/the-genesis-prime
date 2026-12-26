@@ -7,6 +7,7 @@
 /// A feature that takes messages.
 pub type Feature {
   Trade
+  Instance
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -38,4 +39,8 @@ pub const after_unit = [
   Route(0x018C, Trade, []),
   Route(0x0191, Trade, []),
   Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
+  Route(0x0411, Instance, [LifeFact]),
+  Route(0x057C, Instance, [LifeFact]),
+  Route(0x0719, Instance, [LifeFact]),
+  Route(0x07B4, Instance, [LifeFact]),
 ]

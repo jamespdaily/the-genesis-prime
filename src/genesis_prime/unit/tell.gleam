@@ -13,7 +13,7 @@ import genesis_prime/unit/exchange.{
   type Request, AskMap, AskMapRun, AskPresence, AskTrades, ReadWho, TellChat,
   TellFriend, TellGroupPeer, TellGroups, TellGuildPeer, TellGuilds, TellMap,
   TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
-}
+} as unit_exchange
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
@@ -89,6 +89,7 @@ pub fn told_to_the_map(
     | AskSessions(..)
     | AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
+    | AskGame(unit_exchange.AskRunning(..))
     | AskGame(AskPresence(..))
     | AskGame(AskTrades(..)) -> Error(Nil)
   }

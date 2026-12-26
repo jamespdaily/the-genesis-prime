@@ -271,6 +271,8 @@ pub type Delivery {
   SayAnswered(request: Int, accepted: Bool)
   /// Another member's party line, said to the group `group`.
   Heard(group: GroupId, from: Identity, spoken: Spoken)
+  /// The answer to a `Present` of a character that is in no group.
+  NoGroup
   /// The service took the receiver's `Report` of the number `request`.
   ReportTaken(request: Int)
   /// The values of other members of the group that changed, in the roster's order.

@@ -778,7 +778,9 @@ pub fn said(message: map_message.Outgoing) -> String {
     | map_message.NotSummoned(..)
     | map_message.StartsUnit(..)
     | map_message.Looked(..)
-    | map_message.UnitFailedToStart(..) -> "an answer"
+    | map_message.UnitFailedToStart(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> "an answer"
   }
 }
 
@@ -1052,7 +1054,9 @@ pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
         | map_message.Looked(..)
-        | map_message.ToldCreature(..) -> Error(Nil)
+        | map_message.ToldCreature(..)
+        | map_message.CopyUse(..)
+        | map_message.CopyReset(..) -> Error(Nil)
       }
     })
     as "a join is answered with one Joined"

@@ -264,7 +264,9 @@ fn outcome_of_answer(outgoing: map_message.Outgoing) -> look.Outcome {
     | map_message.Withdrew(..)
     | map_message.PlayerDied(..)
     | map_message.ToldCreature(..)
-    | map_message.CasterGone(..) -> panic as no_look_panic
+    | map_message.CasterGone(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> panic as no_look_panic
   }
 }
 

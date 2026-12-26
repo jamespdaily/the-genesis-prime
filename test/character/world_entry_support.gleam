@@ -689,6 +689,7 @@ fn loaded_after_rest(
         path_changed_at: None,
         saved_at_unix_ms:,
         return_place: None,
+        copy: None,
       ),
       connection: ConnectionId(1),
       tables:,

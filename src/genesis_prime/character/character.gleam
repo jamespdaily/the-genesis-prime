@@ -442,6 +442,9 @@ pub type Saves {
   Saves(
     session_epoch: SessionEpoch,
     return_place: Option(Place),
+    /// The instance of the dungeon copy the stay's map is, `None` for any other map: a place save
+    /// writes it beside the place.
+    copy: Option(Int),
     save_sequence: Int,
     asked: Option(MoveRequest),
     acknowledged: Option(MoveRequest),
@@ -527,6 +530,7 @@ pub fn save(
       saved_at_unix_ms:,
       place:,
       return_place: saves.return_place,
+      copy: None,
       health:,
       experience:,
       rest_experience:,

@@ -5617,10 +5617,10 @@ fields = [
 [[record]]
 name = "group_place"
 evidence = "0x1400a8bf0"
-summary = "a place the client keeps for a group member: a 14-bit value, a 15-bit value and two 32-bit values; the client reads them in this order and what each one is was not traced"
+summary = "a place the client keeps for a group member: a 14-bit value, the World id and two 32-bit values; the client reads them in this order, and what the 14-bit and the two 32-bit values are was not traced"
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400a8bf0", open = "Is this 14-bit value the realm id of the member's place? The reader keeps it and no use was traced." },
-  { name = "zone_id", kind = "unsigned", bits = 15, evidence = "0x1400a8bf0", open = "Is this 15-bit value the zone id of the member's place? The reader keeps it and no use was traced." },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "0x1400a8bf0", named_by = "0x140601fb0" },
   { name = "map_id", kind = "unsigned", bits = 32, evidence = "0x1400a8bf0", open = "Is this 32-bit value the map id of the member's place? The reader keeps it and no use was traced." },
   { name = "phase_id", kind = "unsigned", bits = 32, evidence = "0x1400a8bf0", open = "Is this 32-bit value the phase of the member's place? The reader keeps it and no use was traced." },
 ]
@@ -5922,7 +5922,7 @@ fields = [
   { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x1400850c0", named_by = "0x140604e20" },
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400850c0", named_by = "0x140604e20" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400850c0", named_by = "0x140604e20" },
-  { name = "result", kind = "unsigned", bits = 6, values_type = "GroupActionResult", values = [ { value = 1, name = "leave_success", evidence = "lua.GroupLib.ActionResult" }, { value = 2, name = "leave_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 3, name = "disband_success", evidence = "lua.GroupLib.ActionResult" }, { value = 4, name = "disband_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 5, name = "kick_success", evidence = "lua.GroupLib.ActionResult" }, { value = 6, name = "kick_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 7, name = "promote_success", evidence = "lua.GroupLib.ActionResult" }, { value = 8, name = "promote_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 9, name = "flags_success", evidence = "lua.GroupLib.ActionResult" }, { value = 10, name = "flags_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 11, name = "member_flags_success", evidence = "lua.GroupLib.ActionResult" }, { value = 12, name = "member_flags_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 13, name = "not_in_group", evidence = "lua.GroupLib.ActionResult" }, { value = 14, name = "change_settings_success", evidence = "lua.GroupLib.ActionResult" }, { value = 15, name = "change_settings_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 16, name = "mentoring_invalid_mentor", evidence = "lua.GroupLib.ActionResult" }, { value = 17, name = "mentoring_invalid_mentee", evidence = "lua.GroupLib.ActionResult" }, { value = 18, name = "invalid_group", evidence = "lua.GroupLib.ActionResult" }, { value = 19, name = "mentoring_self", evidence = "lua.GroupLib.ActionResult" }, { value = 20, name = "ready_check_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 21, name = "marking_not_permitted", evidence = "lua.GroupLib.ActionResult" }, { value = 22, name = "invalid_mark_index", evidence = "lua.GroupLib.ActionResult" }, { value = 23, name = "mentoring_not_allowed", evidence = "lua.GroupLib.ActionResult" }, { value = 24, name = "invalid_mark_target", evidence = "lua.GroupLib.ActionResult" }, { value = 25, name = "mentoring_in_combat", evidence = "lua.GroupLib.ActionResult" } ], evidence = "0x1400850c0", named_by = "0x140604e20" },
+  { name = "result", kind = "unsigned", bits = 6, values_type = "GroupActionResult", values = [ { value = 1, name = "leave_success", evidence = "lua.GroupLib.ActionResult" }, { value = 2, name = "leave_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 3, name = "disband_success", evidence = "lua.GroupLib.ActionResult" }, { value = 4, name = "disband_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 5, name = "kick_success", evidence = "lua.GroupLib.ActionResult" }, { value = 6, name = "kick_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 7, name = "promote_success", evidence = "lua.GroupLib.ActionResult" }, { value = 8, name = "promote_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 9, name = "flags_success", evidence = "lua.GroupLib.ActionResult" }, { value = 10, name = "flags_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 11, name = "member_flags_success", evidence = "lua.GroupLib.ActionResult" }, { value = 12, name = "member_flags_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 13, name = "not_in_group", evidence = "lua.GroupLib.ActionResult" }, { value = 14, name = "change_settings_success", evidence = "lua.GroupLib.ActionResult" }, { value = 15, name = "change_settings_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 16, name = "mentoring_invalid_mentor", evidence = "lua.GroupLib.ActionResult" }, { value = 17, name = "mentoring_invalid_mentee", evidence = "lua.GroupLib.ActionResult" }, { value = 18, name = "invalid_group", evidence = "lua.GroupLib.ActionResult" }, { value = 19, name = "mentoring_self", evidence = "lua.GroupLib.ActionResult" }, { value = 20, name = "ready_check_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 21, name = "marking_not_permitted", evidence = "lua.GroupLib.ActionResult" }, { value = 22, name = "invalid_mark_index", evidence = "lua.GroupLib.ActionResult" }, { value = 23, name = "mentoring_not_allowed", evidence = "lua.GroupLib.ActionResult" }, { value = 24, name = "invalid_mark_target", evidence = "lua.GroupLib.ActionResult" }, { value = 25, name = "mentoring_in_combat", evidence = "lua.GroupLib.ActionResult" }, { value = 27, name = "already_in_group_instance", evidence = "lua.GroupLib.ActionResult.late" } ], evidence = "0x1400850c0", named_by = "0x140604e20" },
 ]
 
 [[message]]
@@ -6684,6 +6684,147 @@ evidence = "opcode.0xd3"
 summary = "hides the instance settings dialog; the client closes it by itself only for a type 1 portal"
 fields = [
   { name = "unread_1", kind = "unsigned", bits = 32, evidence = "opcode.0xd3", named_by = "opcode.0xd3" },
+]
+
+[[message]]
+id = 0x0153
+name = "instance_reset_request"
+direction = "client_to_server"
+evidence = "opcode.0x153"
+summary = "the Reset button of the instance dialog: the open dialog's portal unit id, 0 when no dialog is open"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x153", named_by = "opcode.0x153" },
+]
+
+[[message]]
+id = 0x0154
+name = "instance_reset_failed"
+direction = "server_to_client"
+evidence = "opcode.0x154"
+summary = "the instance reset failed: the open dialog shows its error; with no dialog open the client makes a Lua error"
+fields = [
+  { name = "unread_1", kind = "unsigned", bits = 32, evidence = "opcode.0x154", named_by = "opcode.0x154" },
+]
+
+[[message]]
+id = 0x0155
+name = "instance_reset_result"
+direction = "server_to_client"
+evidence = "opcode.0x155"
+summary = "an instance reset's result: a 15-bit value the client does not read and whether it succeeded; with no dialog open the client makes a Lua error"
+fields = [
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x155", open = "Is this 15-bit value the World id of the reset instance? It has that width, and nothing in the client reads it." },
+  { name = "success", kind = "unsigned", bits = 1, evidence = "opcode.0x155", named_by = "opcode.0x155" },
+]
+
+[[message]]
+id = 0x0158
+name = "instance_restricted_show"
+direction = "server_to_client"
+evidence = "opcode.0x158"
+summary = "shows the restricted form of the instance dialog, which says the player does not meet the requirements to enter"
+fields = [
+  { name = "unread_1", kind = "unsigned", bits = 32, evidence = "opcode.0x158", named_by = "opcode.0x158" },
+]
+
+[[message]]
+id = 0x0411
+name = "group_instance_goto"
+direction = "client_to_server"
+feature = "instance"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x411"
+summary = "the group frame's Sync to Group button and /pgoto: take me to my group's instance"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x411", named_by = "opcode.0x411" },
+]
+
+[[message]]
+id = 0x0467
+name = "group_member_place"
+direction = "server_to_client"
+evidence = "opcode.0x467"
+summary = "where a group member is, and whether it is in the group's instance; the client fails on a member it does not hold"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x467", named_by = "0x140603450" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x467", named_by = "0x140603450" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x467", named_by = "0x140603450" },
+  { name = "place", kind = "record", record = "group_place", evidence = "opcode.0x467", named_by = "0x140603450" },
+  { name = "in_instance", kind = "unsigned", bits = 1, evidence = "opcode.0x467", named_by = "0x140601fb0" },
+]
+
+[[message]]
+id = 0x057C
+name = "pending_removal_leave"
+direction = "client_to_server"
+feature = "instance"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x57c"
+summary = "the removal window's leave button: remove me now; an empty body"
+fields = []
+
+[[message]]
+id = 0x0688
+name = "pending_removal_cancel"
+direction = "server_to_client"
+evidence = "opcode.0x688"
+summary = "the pending removal is cancelled: the client closes the removal window; an empty body"
+fields = []
+
+[[message]]
+id = 0x0689
+name = "pending_removal_start"
+direction = "server_to_client"
+evidence = "opcode.0x689"
+summary = "the player will be removed from this world: the client counts 30 seconds down and sends nothing at the end"
+fields = [
+  { name = "reason", kind = "unsigned", bits = 3, evidence = "opcode.0x689", named_by = "opcode.0x689" },
+]
+
+[[message]]
+id = 0x0719
+name = "saved_instances_request"
+direction = "client_to_server"
+feature = "instance"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x719"
+summary = "the slash command /raidinfo: list my saved instances; an empty body"
+fields = []
+
+[[message]]
+id = 0x071A
+name = "saved_instances"
+direction = "server_to_client"
+evidence = "opcode.0x71a"
+summary = "the player's saved instances, one line of chat for each and a none line for a count of 0"
+fields = [
+  { name = "instances", kind = "array", count_bits = 32, element = "saved_instance", evidence = "opcode.0x71a", named_by = "opcode.0x71a" },
+]
+
+[[message]]
+id = 0x07B4
+name = "saved_instances_reset_request"
+direction = "client_to_server"
+feature = "instance"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x7b4"
+summary = "the slash command /resetinstances: reset all my saved instances; an empty body"
+fields = []
+
+[[record]]
+name = "saved_instance"
+evidence = "opcode.0x71a"
+summary = "one saved instance: its id, its World, when it resets as a Windows file time, the days until then and its prime level"
+fields = [
+  { name = "saved_instance_id", kind = "unsigned", bits = 64, evidence = "opcode.0x71a", named_by = "opcode.0x71a" },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x71a", named_by = "opcode.0x71a" },
+  { name = "expires_file_time", kind = "unsigned", bits = 64, evidence = "opcode.0x71a", named_by = "opcode.0x71a" },
+  { name = "days_from_now", kind = "float32", evidence = "opcode.0x71a", named_by = "opcode.0x71a" },
+  { name = "prime_level", kind = "unsigned", bits = 32, evidence = "opcode.0x71a", named_by = "opcode.0x71a" },
 ]
 
 [[record]]

@@ -1281,14 +1281,24 @@ pub fn step(
     OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:))) ->
       summoned(state:, caller:, unit:, creature_id:, level:)
     OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
+    OwnEvent(Asked(caller:, message: map_message.InUse)) -> #(
+      state,
+      Effects([OwnEffect(Reply(caller, map_message.CopyUse(in_use: False)))]),
+    )
+    OwnEvent(Asked(caller:, message: map_message.ResetCopy)) -> #(
+      state,
+      Effects([OwnEffect(Reply(caller, map_message.CopyReset(reset: False)))]),
+    )
     OwnEvent(Told(message: Tells(told:))) ->
       told_by(state:, told:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(message: Tells(..), ..))
     | OwnEvent(Told(message: Join(..)))
     | OwnEvent(Told(message: Leave(..)))
     | OwnEvent(Told(message: Summon(..)))
-    | OwnEvent(Told(message: Look)) ->
-      panic as "a map is asked Join, Leave, Summon and Look and told Tells only"
+    | OwnEvent(Told(message: Look))
+    | OwnEvent(Told(message: map_message.InUse))
+    | OwnEvent(Told(message: map_message.ResetCopy)) ->
+      panic as "a map is asked Join, Leave, Summon, Look, InUse and ResetCopy and told Tells only"
     WatchEnded(watch:, ..) ->
       case dict.get(state.creature_watches, watch) {
         Ok(spawn) -> creature_ended(state:, spawn:, watch:)
