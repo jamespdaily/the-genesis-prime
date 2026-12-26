@@ -66,6 +66,7 @@ fn builds() -> List(Build) {
       measure: Ahead(tag: "quest_walk"),
     ),
     Build(family: "\"retail_giver_real\"", measure: Open),
+    Build(family: "\"retail_giver_real_written\"", measure: Open),
     Build(family: "\"shipment\"", measure: Open),
     Build(family: "\"source_tree\"", measure: Measured(1135)),
     Build(family: "\"spawn_support_key_without_spawns\"", measure: Open),

@@ -668,10 +668,12 @@ pub fn written_ids(database database: String) -> Set(SpawnId) {
   |> set.from_list
 }
 
-/// A database of the test's own where the world database's spawn rows are imported and the giver
-/// import has written the real record's rows over them.
+/// A database where the world database's spawn rows are imported and the giver import has
+/// written the real record's rows over them, made once for the run: its readers change nothing.
 pub fn real_written() -> String {
-  let database = world_content_support.imported_database()
-  write_the_real_record(database:)
-  database
+  database_support.once("retail_giver_real_written", fn() {
+    let database = world_content_support.imported_database()
+    write_the_real_record(database:)
+    database
+  })
 }
