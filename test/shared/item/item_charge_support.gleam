@@ -129,6 +129,7 @@ pub fn unset(
     item_flags: 0,
     expires_at_unix_ms: None,
     refund: None,
+    crafted: None,
   )
 }
 

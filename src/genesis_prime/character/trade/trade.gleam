@@ -856,7 +856,7 @@ fn change_frame(
           tables: holdings.tables,
           item2_id: item.item2_id,
           item_guid: item.item_guid,
-          random_stats: item.words.random_stats,
+          words: item.words,
         )
       // Each multiplier of the item's stats leaves it as it is.
       let whole = float32.to_bits(1.0)

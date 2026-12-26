@@ -97,6 +97,7 @@ import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/unit_property2
 import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/random_stat_word
+import genesis_prime/shared/tradeskill/circuit
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
 import gleam/bool
@@ -688,6 +689,23 @@ pub fn is_always_soulbound(
   || int.bitwise_and(joined_flags, bindable_flag) == 0
 }
 
+/// The power level an item is built at and the level it asks of its wearer.
+pub type BuiltLevels {
+  BuiltLevels(power_level: Int, required_level: Int)
+}
+
+pub fn built_levels(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+  crafted _crafted: Option(circuit.Crafted),
+) -> Result(BuiltLevels, ItemPropertyError) {
+  use item <- result.map(item_row(tables:, item2_id:))
+  BuiltLevels(
+    power_level: item.power_level,
+    required_level: item.required_level,
+  )
+}
+
 /// What the client's equip check reads of an item (CheckEquipRequirements
 /// 0x1403b4710): masks of the races and classes that may wear it, the faction
 /// it needs, the prerequisites its own row and its ItemSpecial give, the mask
@@ -1118,6 +1136,7 @@ pub fn of_item(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
   random_stats random_stats: Int,
+  crafted _crafted: Option(circuit.Crafted),
   level level: Int,
 ) -> Result(ItemProperties, ItemPropertyError) {
   use builder <- result.try(builder(tables:, item2_id:, level:))

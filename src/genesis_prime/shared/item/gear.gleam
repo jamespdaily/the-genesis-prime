@@ -95,6 +95,7 @@ pub fn of_items(
           tables:,
           item2_id: item.item2_id.value,
           random_stats: item.words.random_stats,
+          crafted: item.words.crafted,
           level:,
         ),
       )

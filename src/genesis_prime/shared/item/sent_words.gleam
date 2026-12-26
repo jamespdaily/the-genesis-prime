@@ -21,6 +21,7 @@
 //// The types are chosen as the client's own roll chooses them (0x14040eed0): a slot the
 //// item's ItemRuneInstance row types keeps that type, and every other slot is an element.
 
+import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{type Item2Id, GameFormulaId}
 import genesis_prime/data/table/item2.{type Item2}
@@ -29,6 +30,7 @@ import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/digest
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/random_stat_word
 import gleam/bool
@@ -53,9 +55,32 @@ const defined_type_offset = 6
 /// The types a slot the row leaves open may get: the elements, never fusion (0x14040eed0).
 const elements = 6
 
-/// The two words, as an item message carries them.
+/// The two words, the power core, the multipliers as 32-bit float bits and the maker, as an
+/// item message carries them: 0, no multiplier and 0 for an item no one crafted.
 pub type SentWords {
-  SentWords(random_stats: Int, rune_slots: Int)
+  SentWords(
+    random_stats: Int,
+    rune_slots: Int,
+    core_item2_id: Int,
+    multipliers: List(Int),
+    crafter_character_id: Int,
+  )
+}
+
+/// What an ability, which holds none of these, is sent with.
+pub const none =
+  SentWords(
+    random_stats: 0,
+    rune_slots: 0,
+    core_item2_id: 0,
+    multipliers: [],
+    crafter_character_id: 0,
+  )
+
+/// The five multipliers of a message that always carries five: those of `sent`, or 1.0.
+pub fn five_multipliers(sent sent: SentWords) -> List(Int) {
+  let whole = float32.to_bits(1.0)
+  list.append(sent.multipliers, list.repeat(whole, 5)) |> list.take(5)
 }
 
 /// The load's checks that the rows the words read exist: the GameFormula row, and the
@@ -85,14 +110,14 @@ pub fn requirements() -> List(table_store.Requirement) {
   ]
 }
 
-/// The words the held item `item_guid` of the Item2 `item2_id` is sent with, its stored
-/// random-stat word being `random_stats`.
+/// What the held item `item_guid` of the Item2 `item2_id` with the stored `words` is sent with.
 pub fn of(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
   item_guid item_guid: Int,
-  random_stats random_stats: Int,
+  words words: store.ItemWords,
 ) -> SentWords {
+  let random_stats = words.random_stats
   let item = case item2.get(tables:, id: item2_id) {
     Ok(item) -> item
     // The load cannot check this: the id comes from the character's saved items. One without
@@ -101,9 +126,10 @@ pub fn of(
   }
   use <- bool.guard(
     when: !item_property.is_armor_or_weapon(family: item.item2_family_id),
-    return: SentWords(random_stats:, rune_slots: 0),
+    return: SentWords(..none, random_stats:),
   )
   SentWords(
+    ..none,
     random_stats: random_stat_word.versioned(word: random_stats),
     rune_slots: rune_slots(tables:, item:, item_guid:),
   )

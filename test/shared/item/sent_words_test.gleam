@@ -20,6 +20,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/sent_words
 import gleam/dict
 import gleam/int
@@ -46,7 +47,7 @@ fn unrolled(
     tables:,
     item2_id: Item2Id(item2_id),
     item_guid: guid,
-    random_stats: 0,
+    words: store.plain_words,
   )
 }
 
@@ -179,7 +180,7 @@ pub fn only_armor_and_weapons_are_given_version_1_and_rune_slots_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
   assert unrolled(tables:, item2_id: 14_838, guid: 7)
-    == sent_words.SentWords(random_stats: 0, rune_slots: 0)
+    == sent_words.SentWords(..sent_words.none, random_stats: 0, rune_slots: 0)
     as "Item2 14838 is family 16: its word stays 0 and it has no slot"
   assert unrolled(tables:, item2_id: 1139, guid: 7).random_stats == no_choice
     as "0x14040bd50: armor with no word is sent as version 1 with no choice"
@@ -188,7 +189,7 @@ pub fn only_armor_and_weapons_are_given_version_1_and_rune_slots_test() -> Nil {
       tables:,
       item2_id: Item2Id(1139),
       item_guid: 7,
-      random_stats: rolled,
+      words: store.ItemWords(..store.plain_words, random_stats: rolled),
     ).random_stats
     == rolled
     as "a word the item was made with is sent as it is"

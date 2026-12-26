@@ -4517,6 +4517,7 @@ fn sell_to_vendor(
               unit_price: minus_one_as_never(row.refund_unit_price),
               currency_type_id: minus_one_as_never(row.refund_currency_type_id),
             ),
+            crafted: None,
           ),
         )
       }),
@@ -5047,6 +5048,7 @@ fn made_with_refund(
             unit_price: refund_unit_price,
             currency_type_id: refund_currency_type_id,
           ),
+          crafted: None,
         ),
       ))
     _, _, _, _, _, _, _ -> Error(Nil)
@@ -6480,6 +6482,7 @@ fn held_items(
                 unit_price: row.refund_unit_price,
                 currency_type_id: row.refund_currency_type_id,
               ),
+              crafted: None,
             ),
           ),
           ..set
@@ -6501,6 +6504,7 @@ fn held_items(
             unit_price: row.refund_unit_price,
             currency_type_id: row.refund_currency_type_id,
           ),
+          crafted: None,
         ),
         ..unset
       ])
@@ -6570,6 +6574,7 @@ fn made_item(
           item_flags:,
           expires_at_unix_ms:,
           refund: None,
+          crafted: None,
         ),
       ))
     _, _, _, _, _, _, _, _ -> Error(Nil)

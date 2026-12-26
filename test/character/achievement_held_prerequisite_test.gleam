@@ -45,6 +45,7 @@ import genesis_prime/shared/player/achievement_book
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import support/achievement_support.{Listed}
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -417,6 +418,7 @@ fn wear(
     equip_requirement.check(
       tables:,
       item2_id: Item2Id(item2_id),
+      crafted: None,
       wearer: equip_requirement_support.holding_achievements(
         equip_requirement_support.engineer(),
         entries:,

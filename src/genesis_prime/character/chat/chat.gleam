@@ -927,7 +927,7 @@ fn item_record(
       tables:,
       item2_id: item.item2_id,
       item_guid: item.item_guid,
-      random_stats: item.words.random_stats,
+      words: item.words,
     )
   chat_item_record.ChatItemRecord(
     item_guid: item.item_guid,

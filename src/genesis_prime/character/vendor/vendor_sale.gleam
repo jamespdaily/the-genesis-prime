@@ -610,7 +610,11 @@ fn each_pays(
         )
       None, False -> Ok(None)
       None, True ->
-        item_price.sell_price(tables:, item2_id: item.item2_id)
+        item_price.sell_price(
+          tables:,
+          item2_id: item.item2_id,
+          crafted: item.words.crafted,
+        )
         |> result.map(Some)
         |> result.replace_error(no_row)
     },
@@ -739,10 +743,7 @@ pub fn buyback_cap() -> Int {
   let listing = fn(count) {
     bit_array.byte_size(bit_stream.must(
       BuybackList(entries: list.repeat(
-        entry_message(
-          entry: sample_entry(),
-          sent: sent_words.SentWords(random_stats: 0, rune_slots: 0),
-        ),
+        entry_message(entry: sample_entry(), sent: sent_words.none),
         count,
       )),
       buyback_list.encode,
@@ -933,7 +934,7 @@ pub fn buyback_entry_message(
       tables:,
       item2_id: entry.item2_id,
       item_guid: entry.item_guid,
-      random_stats: entry.words.random_stats,
+      words: entry.words,
     ),
   )
 }

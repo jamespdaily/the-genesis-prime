@@ -561,6 +561,7 @@ fn item_cost(
   use #(first, second) <- result.map(item_price.sell_amounts(
     tables:,
     item2_id: item.item2_id,
+    crafted: item.words.crafted,
   ))
   [first, second]
   |> list.filter(item_price.is_credit_price)
@@ -1725,7 +1726,7 @@ fn attachment_of(
       tables:,
       item2_id: item.item2_id,
       item_guid: item.item_guid,
-      random_stats: item.words.random_stats,
+      words: item.words,
     )
   let one = <<1.0:float-size(32)-little>>
   MailAttachment(

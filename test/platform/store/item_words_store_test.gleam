@@ -16,6 +16,7 @@ import genesis_prime/platform/store/store.{
 import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support
+import platform/store/crafted_item_support
 import pog
 import support/mail_store_support.{type Cast} as db
 import tools/owned_test
@@ -294,8 +295,15 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
   assert mine_at(cast:, bag_index: 8).words == made_words()
     as "realm bank withdrawal"
 
-  // A mail holds the roll, the charges and the flags.
-  let mailable = ItemWords(..made_words(), expires_at_unix_ms: None)
+  // A mail holds the roll, the charges and the flags. A crafted item holds no roll: it keeps
+  // what its craft chose, which a craft writes and a mail carries.
+  let mailable =
+    ItemWords(
+      ..made_words(),
+      expires_at_unix_ms: None,
+      random_stats: 0,
+      crafted: Some(crafted_item_support.crafted(maker: cast.mine)),
+    )
   items(
     cast:,
     request: store.CraftItem(
