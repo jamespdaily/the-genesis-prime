@@ -625,7 +625,7 @@ fn without(
 }
 
 /// The purse's new total, when the post changed it.
-fn credits_effects(before before: Int, after after: Int) -> List(Effect) {
+pub fn credits_effects(before before: Int, after after: Int) -> List(Effect) {
   use <- bool.guard(when: before == after, return: [])
   [
     Send(currency.changed_frame(
@@ -812,7 +812,8 @@ fn listed(expired expired: List(store.MarketOrder)) -> List(Effect) {
   }
 }
 
-fn moved(
+/// The move of a market's deadline timer, as its effect.
+pub fn moved(
   before before: Option(Int),
   after after: Option(Int),
   now_ms now_ms: Int,
@@ -905,11 +906,12 @@ pub fn least_share(row row: GameFormula, amount amount: Int) -> Int {
   |> int.max(row.dataint0, _)
 }
 
-fn formula(tables tables: table_store.Tables, id id: Int) -> GameFormula {
+/// A GameFormula row that a market's `requirements` holds the load to.
+pub fn formula(tables tables: table_store.Tables, id id: Int) -> GameFormula {
   case game_formula.get(tables:, id: GameFormulaId(id)) {
     Ok(row) -> row
     Error(Nil) ->
-      panic as "requirements() fails the load without the exchange's GameFormula rows"
+      panic as "requirements() fails the load without the market's GameFormula rows"
   }
 }
 

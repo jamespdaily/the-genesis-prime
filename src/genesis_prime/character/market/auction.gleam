@@ -27,7 +27,7 @@ import genesis_prime/character/item/giving
 import genesis_prime/character/item/inventory
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity.{
-  type Effect, Chat, ListMail, Log, Send, Timer,
+  type Effect, Chat, ListMail, Log, Send,
 }
 import genesis_prime/character/vendor/item_price
 import genesis_prime/data/gap
@@ -53,8 +53,7 @@ import genesis_prime/data/message/item_auction_won
 import genesis_prime/data/message/owned_item_auctions
 import genesis_prime/data/table/class
 import genesis_prime/data/table/faction2
-import genesis_prime/data/table/game_formula.{type GameFormula}
-import genesis_prime/data/table/id.{ClassId, Faction2Id, GameFormulaId, RaceId}
+import genesis_prime/data/table/id.{ClassId, Faction2Id, RaceId}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
@@ -269,7 +268,7 @@ fn settlement(
     account_id:,
     character_id:,
     session_epoch:,
-    rake_percent: formula(tables:, id: rake_formula).dataint0,
+    rake_percent: commodity.formula(tables:, id: rake_formula).dataint0,
   )
 }
 
@@ -390,12 +389,15 @@ pub fn listing_cost(
     Ok(#(first, _)) if sells -> first.amount
     _ -> 0
   }
-  commodity.least_share(row: formula(tables:, id: cost_formula), amount:)
+  commodity.least_share(
+    row: commodity.formula(tables:, id: cost_formula),
+    amount:,
+  )
   * int.max(1, item.stack_count)
 }
 
 fn lifetime_seconds(tables tables: table_store.Tables) -> Int {
-  let days = formula(tables:, id: lifetime_formula).datafloat0
+  let days = commodity.formula(tables:, id: lifetime_formula).datafloat0
   float.round(days *. 86_400.0)
 }
 
@@ -493,7 +495,7 @@ fn bid(
       bid: sent.bid,
       credits_held: player.credits,
       bid_limit: player.bid_limit,
-      rake_percent: formula(tables:, id: rake_formula).dataint0,
+      rake_percent: commodity.formula(tables:, id: rake_formula).dataint0,
     ),
     asking: Bidding(auction_id: sent.auction_id, item_id: sent.item_id),
   )
@@ -757,7 +759,7 @@ pub fn answered(
       held:,
       effects: list.append(
         effects,
-        moved(before: state.ends_ms, after:, now_ms:),
+        commodity.moved(before: state.ends_ms, after:, now_ms:),
       ),
     ))
   }
@@ -780,7 +782,7 @@ pub fn answered(
         next_end_in_ms,
         list.flatten([
           [Send(inventory.lowered_frame(stack:, reason: item_frame.auction))],
-          credits_effects(before: held.credits, after: credits),
+          commodity.credits_effects(before: held.credits, after: credits),
           [
             post_result(
               result: auction_post_result.PostOk,
@@ -819,7 +821,7 @@ pub fn answered(
         Held(..held, credits:),
         next_end_in_ms,
         list.flatten([
-          credits_effects(before: held.credits, after: credits),
+          commodity.credits_effects(before: held.credits, after: credits),
           [bid_result(result: auction_post_result.PostOk, auction: sent)],
           won,
           seller,
@@ -1027,7 +1029,7 @@ pub fn unanswered(
         )
       #(State(..state, ends_ms: after, list_due: True), [
         log,
-        ..moved(before: state.ends_ms, after:, now_ms:)
+        ..commodity.moved(before: state.ends_ms, after:, now_ms:)
       ])
     }
     Searching(page:) -> #(state, [
@@ -1214,25 +1216,6 @@ fn code(refusal refusal: terms.Refusal) -> AuctionPostResult {
   }
 }
 
-/// The purse's new total, when the answer changed it.
-fn credits_effects(before before: Int, after after: Int) -> List(Effect) {
-  use <- bool.guard(when: before == after, return: [])
-  [
-    Send(currency.changed_frame(
-      currency_type_id: currency.credits_type,
-      total: after,
-    )),
-  ]
-}
-
-fn moved(
-  before before: Option(Int),
-  after after: Option(Int),
-  now_ms now_ms: Int,
-) -> List(Effect) {
-  deadline_timer.moved(before:, after:, now_ms:) |> list.map(Timer)
-}
-
 fn sent_frame(
   message_id message_id: Int,
   message message: a,
@@ -1355,14 +1338,6 @@ fn no_credd_orders() -> Frame {
     ),
     encode: credd_exchange_info.encode,
   )
-}
-
-fn formula(tables tables: table_store.Tables, id id: Int) -> GameFormula {
-  case game_formula.get(tables:, id: GameFormulaId(id)) {
-    Ok(row) -> row
-    Error(Nil) ->
-      panic as "requirements() fails the load without the auction house's GameFormula rows"
-  }
 }
 
 /// What the tables must hold at load for the auction house.
