@@ -1133,3 +1133,41 @@ pub fn a_creature_that_fights_on_sight_gets_an_approached_for_a_player_of_either
       as "92 is 8 from the creature at 100, inside the 10-unit ring: one Approached to the creature (unit 2) for a player of either faction"
   })
 }
+
+/// What the map makes of the tell of the player on `connection` that it is in the group
+/// `group_id`.
+fn group_told(
+  state state: State,
+  connection connection: Int,
+  group_id group_id: Int,
+) -> #(State, step.QuietServiceStep(map_message.Outgoing)) {
+  map_spawn_support.feed(
+    state:,
+    at_ms: 6000,
+    event: step.OwnEvent(
+      step.Told(
+        message: map_message.Tells(map_message.GroupChanged(
+          unit: map_support.unit(state:, connection:),
+          group_id:,
+        )),
+      ),
+    ),
+  )
+}
+
+pub fn the_map_takes_a_group_from_its_own_units_only_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = one_dagun_and_a_ready_player()
+  let #(grouped, told) = group_told(state:, connection: 1, group_id: 7)
+  assert grouped != state as "the map holds the player's group"
+  assert support.effects_of(told) == []
+  let #(again, _) = group_told(state: grouped, connection: 1, group_id: 7)
+  assert again == grouped as "the group held, told again"
+  let #(left, _) = group_told(state: grouped, connection: 1, group_id: 0)
+  assert left == state as "and no group after it"
+  let #(unchanged, taken) = group_told(state:, connection: 9, group_id: 7)
+  assert unchanged == state as "nothing changes"
+  assert map_spawn_support.sends(taken) == [] as "nothing is sent"
+  assert list.length(support.logs_of(step: taken, level: LogError)) == 1
+    as "one error line, as for a LifeChanged from a connection not in the map"
+}

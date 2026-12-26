@@ -9,7 +9,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
-import simplifile
+import support/committed_schema
 import tools/message_generator
 import tools/message_schema.{
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy,
@@ -23,8 +23,6 @@ import tools/message_schema.{
   WrongTypeOfKey,
 }
 import tools/owned_test
-
-const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 fn schema_with(fields: String) -> String {
   "[[message]]\nid = 0x0001\nname = \"planted\"\ndirection = \"client_to_server\"\nevidence = \"opcode.0x1\"\nsummary = \"a planted message\"\nfields = [\n"
@@ -762,9 +760,7 @@ pub fn a_union_tag_listed_twice_or_beyond_the_bound_or_without_its_key_is_refuse
 
 pub fn the_real_schema_marks_the_combat_log_types_the_client_logs_itself_as_never_sent_test() -> Nil {
   use <- owned_test.run(10_000)
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema file is read from the project folder"
-  let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
+  let schema = committed_schema.read()
   let assert Ok(union) =
     list.find(schema.unions, fn(union) { union.name == "combat_log_entry" })
     as "the schema holds the combat log union"
@@ -790,9 +786,7 @@ pub fn the_real_schema_marks_the_combat_log_types_the_client_logs_itself_as_neve
 
 pub fn the_real_unions_state_where_the_client_refuses_their_tags_test() -> Nil {
   use <- owned_test.run(10_000)
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema file is read from the project folder"
-  let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
+  let schema = committed_schema.read()
   // Each union's own `evidence` fact gives its bound: opcode.0x247 (type above
   // 35 fails the read), 0x140c1f070 and opcode.0x637 (kinds 0 to 29),
   // 0x140c1ed80 (a /who term kind above 8 fails), 0x140085ca0 (chat type above
@@ -1225,10 +1219,7 @@ fn field_kind(
 
 pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_ways_test() -> Nil {
   use <- owned_test.run(5000)
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is a schema"
+  let schema = committed_schema.read()
   // A value the client sent is written back at the width it was read with, so
   // the server's `bit_stream.must` of it cannot fail on length: the server
   // writes back the value it decoded, at the same field.

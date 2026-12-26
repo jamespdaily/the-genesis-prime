@@ -42,14 +42,28 @@ pub fn operate(
   operation operation: GuildOperation,
   name name: String,
 ) -> Nil {
+  operate_rank(game:, realm_id:, guild_id:, operation:, rank: 0, data: 0, name:)
+}
+
+/// The operation about the rank slot `rank`, counted from 0, with its data value: a rank's
+/// permission word, say.
+pub fn operate_rank(
+  game game: Game,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  operation operation: GuildOperation,
+  rank rank: Int,
+  data data: Int,
+  name name: String,
+) -> Nil {
   game_client.send_encoded(
     game:,
     message_id: guild_operation_request.message_id,
     encoded: guild_operation_request.encode(GuildOperationRequest(
       realm_id:,
       guild_id:,
-      rank: 0,
-      data: 0,
+      rank:,
+      data:,
       name:,
       operation:,
     )),

@@ -24,16 +24,23 @@
 //// | an item row's Item2 is deprecated (flags 0x4000, `item_property.is_proxy`) | the row is left out of the stock, and the coverage line counts it |
 //// | an item row's Item2 holds a buy lot (buyFromVendorStackCount) of 0 | the load stops, naming `vendor_item` and the row |
 //// | an item row's Item2 has no credit price (another currency, a tradeskill additive, a missing row of its price) | the load stops, naming `vendor_item` and the row (genesis_prime/character/vendor/item_price) |
+//// | a creature stocks more items than one 0x90B carries inside a wrapper (`stock_cap`) | the load stops, naming `vendor_item` and the creature |
 
 import genesis_prime/character/vendor/item_price
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId, RowName}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/vendor_item.{type VendorItem, VendorItem}
+import genesis_prime/data/message/vendor_items.{VendorItems}
+import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type Item2Id, Creature2Id, Item2Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/shared/item/item_property
+import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -79,8 +86,9 @@ pub fn none() -> Vendors {
 
 /// The vendors of the rows over the client's tables, or every refusal: a vendor whose
 /// Creature2 row the tables lack, an item whose Item2 row they lack, and an item of a
-/// creature that has no vendor row. A row whose item is deprecated is left out; a vendor left
-/// with no stock stays a vendor with an empty window.
+/// creature that has no vendor row, and a stock of more than `stock_cap` items. A row whose
+/// item is deprecated is left out; a vendor left with no stock stays a vendor with an empty
+/// window.
 pub fn select(
   vendors vendors: List(VendorRow),
   items items: List(ItemRow),
@@ -154,24 +162,94 @@ pub fn select(
       }),
     )
   let priced = option.values(priced)
-  let refusals = list.append(vendor_refusals, item_refusals)
+  let stocks = list.map(vendors, fn(row) { #(row, stock_of(priced, row)) })
+  let cap = stock_cap()
+  let crowded =
+    list.filter_map(stocks, fn(stock) {
+      let #(row, items) = stock
+      let count = list.length(items)
+      case count > cap {
+        False -> Error(Nil)
+        True ->
+          Ok(Refusal(
+            table: "vendor_item",
+            row: RowId(row.creature_id),
+            rule: "creature "
+              <> int.to_string(row.creature_id)
+              <> " stocks "
+              <> int.to_string(count)
+              <> " items, over the "
+              <> int.to_string(cap)
+              <> " that one vendor window's message carries inside a wrapper (opcode.0x90b)",
+          ))
+      }
+    })
+  let refusals = list.flatten([vendor_refusals, item_refusals, crowded])
   use <- bool.guard(when: refusals != [], return: Error(refusals))
   Ok(
     Vendors(
       by_creature: dict.from_list(
-        list.map(vendors, fn(row) {
+        list.map(stocks, fn(stock) {
+          let #(row, items) = stock
           #(
             Creature2Id(row.creature_id),
             Vendor(
               buy_multiplier: row.buy_multiplier,
               sell_multiplier: row.sell_multiplier,
-              items: stock_of(priced, row),
+              items:,
             ),
           )
         }),
       ),
     ),
   )
+}
+
+/// The item of a 0x90B for one stocked item: named by its position, with price slots of
+/// kind 0 so the client computes its price from its own tables.
+pub fn listed_item(stocked stocked: Stocked) -> VendorItem {
+  let Item2Id(entry_id) = stocked.item_id
+  VendorItem(
+    unique_id: stocked.position,
+    kind: 0,
+    entry_id:,
+    currency_type_id: 0,
+    stock_count: 0,
+    prerequisite_id: 0,
+    amount: 0,
+    tab_id: 0,
+    flags: 0,
+    field_10: 0,
+    field_11: 0,
+    price_slot_1: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
+    price_slot_2: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
+  )
+}
+
+/// The most items one vendor stocks: the most that one 0x90B carries inside a wrapper
+/// (`encrypted_frame.largest_inner_body`), whose bits come from the schema's `vendor_item`
+/// (`opcode.0x90b`). The server sends a stock as one message with no tabs.
+fn stock_cap() -> Int {
+  let sample = listed_item(Stocked(position: 0, item_id: Item2Id(0), price: 0))
+  let listing = fn(count) {
+    bit_array.byte_size(bit_stream.must(
+      VendorItems(
+        unit_id: 0,
+        tabs: [],
+        items: list.repeat(sample, count),
+        buy_multiplier: 0,
+        sell_multiplier: 0,
+        open: 1,
+        full_list: 1,
+        refuse: 0,
+      ),
+      vendor_items.encode,
+    ))
+  }
+  // 8 items are a whole number of bytes, so the bytes they add are one item's bits.
+  let empty = listing(0)
+  let item_bits = listing(8) - empty
+  { encrypted_frame.largest_inner_body() - empty } * 8 / item_bits
 }
 
 /// The creature's items in position order, each at the price its vendor's buy multiplier gives

@@ -69,12 +69,6 @@ const mechanics_friendly_passes = 8
 
 const mechanics_hostile_passes = 16
 
-/// Whether the target is in the caster's group: both group ids are non-zero and equal
-/// (`UnitsShareGroup` `0x140561e60`).
-fn shares_group(caster caster: Caster, target target: PlayerState) -> Bool {
-  caster.group_id != 0 && caster.group_id == target.group_id
-}
-
 fn refused_as(result result: cast_result.CastResult) -> Option(Verdict) {
   Some(Refuse(result:))
 }
@@ -99,7 +93,10 @@ pub fn faction_precheck(
   {
     True -> False
     False ->
-      case shares_group(caster:, target:) || target.disposition == Friendly {
+      case
+        player_state.shares_group(group_id: caster.group_id, state: target)
+        || target.disposition == Friendly
+      {
         True -> !has(flags:, bit: mechanics_friendly_passes)
         False ->
           case target.disposition {
@@ -160,11 +157,11 @@ fn group_refusal(
   target target: PlayerState,
 ) -> Option(Verdict) {
   use <- bool.guard(
-    when: !has(
-      flags: spell.targeting.valid_targets,
-      bit: target_mechanic.valid_same_group_only,
-    )
-      || shares_group(caster:, target:),
+    when: player_state.allows_group(
+      valid_targets: spell.targeting.valid_targets,
+      group_id: caster.group_id,
+      state: target,
+    ),
     return: None,
   )
   refused_as(result: cast_result.TargetNotInSameGroup)
@@ -291,7 +288,7 @@ fn second_faction_refusal(
           }
       }
     Hostile | Neutral ->
-      case shares_group(caster:, target:) {
+      case player_state.shares_group(group_id: caster.group_id, state: target) {
         True ->
           case target_mechanic.is_beneficial(flags:) {
             True -> None

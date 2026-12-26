@@ -5,6 +5,7 @@
 
 import genesis_prime/data/message/bit_stream
 import gleam/list
+import gleam/string
 
 /// Whether `IsTextRuleCharacterAllowed` refuses the UTF-16 unit (`0x1403e0ae0`): 0x00 to 0x1e,
 /// 0x7f to 0x9f, the no-break space 0xa0, 0xad, 0xd0a, 0x2028, 0x2029, 0xfdd0 to 0xfdef, 0xfeff
@@ -37,6 +38,14 @@ pub fn fits(
   && !list.any(units, fn(unit) {
     refused_unit(unit) && !{ line_breaks_allowed && is_line_break(unit) }
   })
+}
+
+/// A guild rank's name (text rule 4): 1 to 16 units the client lets through, with no space
+/// first or last.
+pub fn rank_name_fits(name: String) -> Bool {
+  fits(text: name, least: 1, most: 16, line_breaks_allowed: False)
+  && !string.starts_with(name, " ")
+  && !string.ends_with(name, " ")
 }
 
 fn is_line_break(unit: Int) -> Bool {

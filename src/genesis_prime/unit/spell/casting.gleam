@@ -2477,6 +2477,7 @@ fn attacker_of(
         unit_id:,
       )
     },
+    group_id: entered.unit.group_id,
   )
 }
 
@@ -2685,6 +2686,7 @@ pub fn creature_news_frames(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> []
   }

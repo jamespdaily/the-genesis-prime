@@ -10,8 +10,11 @@
 ////   and that watch ends before any delivery ──▶ retry timer (5 s) ──▶ watch, tell Enter
 //// the watch ends Stopped ──▶ nothing (the server is stopping)
 //// camp ──▶ tell Absent, stop watching, leave the channel, end the invites
-//// leave, kick, disband, an accepted invite ──▶ tell Change; its `Done` ends it
+//// an operation that changes the guild, an accepted invite ──▶ tell Change; its `Done` ends it
+////   an operation while one is out ──▶ waits; that `Done` ──▶ tell the first that waits
 //// invite ──▶ `guild_invite`, whose effects are carried out here
+//// ranks, a text or a member's record changed ──▶ the view, then 0x4C5, 0x4A5, 0x48F or 0x4A3
+//// guild and officer chat ──▶ `may_say` and `hears` read the view's rank
 //// ```
 ////
 //// Founding is the connection's own store ask, not the service's:
@@ -28,8 +31,10 @@
 ////   nameplate again.
 //// - A delivery is taken only while the watch is up, and only for the character played. A
 ////   notice (a member's change) that comes while the view is unsettled is dropped.
-//// - One change or invite is out at a time, and the roster apart from them: a second is
-////   refused with UnableToProcess.
+//// - One change or invite is out at a time, and the roster apart from them. An operation
+////   that changes the guild, asked while a change is out, waits its turn, at most
+////   `waiting_changes` of them. Another second change or invite is refused with
+////   UnableToProcess, and a second roster request is dropped.
 //// - With no service at the world entry, or `Unsettled` before the first standing, 0x497 goes
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
@@ -38,22 +43,26 @@ import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_channel_result.{type ChatChannelResult}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_bank_state.{
   type GuildBankState, GuildBankState,
 }
 import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
+import genesis_prime/data/message/guild_info_message.{GuildInfoMessage}
 import genesis_prime/data/message/guild_invite as invite_message
 import genesis_prime/data/message/guild_joined.{GuildJoined}
 import genesis_prime/data/message/guild_list.{GuildList}
 import genesis_prime/data/message/guild_member.{type GuildMember, GuildMember}
 import genesis_prime/data/message/guild_member_change.{GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{GuildMemberRemoved}
+import genesis_prime/data/message/guild_message_of_the_day.{GuildMessageOfTheDay}
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_rank.{type GuildRank, GuildRank}
+import genesis_prime/data/message/guild_ranks.{GuildRanks}
 import genesis_prime/data/message/guild_removed.{GuildRemoved}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{GuildResultNotice}
@@ -65,8 +74,8 @@ import genesis_prime/data/message/guild_standard_part.{
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, Change, ChangeRequest, Done,
-  Enter, FromCharacter, MemberChanged, MemberGone, Notice, Roster, RosterPart,
-  RosterRequest, Standing, Unsettled,
+  Enter, FromCharacter, InfoChanged, MemberChanged, MemberGone, MessageChanged,
+  Notice, RanksChanged, Roster, RosterPart, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -76,6 +85,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type GuildId, type GuildMemberRow,
   type GuildStanding, type SessionEpoch, GuildId, GuildStanding,
 }
+import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/shared/unit/copy.{type Nameplate, Nameplate}
 import gleam/bool
@@ -95,6 +105,24 @@ const retry_ms = 5000
 /// The permission word of a rank slot no rank holds: bit 0, the rank is not valid
 /// (`permission.bits`).
 const no_rank = 1
+
+/// The most changes that wait behind the one the service was told, a guess the server
+/// makes. One Save of the client's rank window sends two, the rank's name and then its rights
+/// (`GuildRoster.lua` `OnRankSettingsSaveBtn`), with no answer between them.
+const waiting_changes = 3
+
+/// A change of a guild as the character asked it: the guild's name then and the monotonic
+/// time then, which the service counts the change's lateness from.
+pub type AskedChange {
+  AskedChange(change: store.GuildChange, guild_name: String, sent_ms: Int)
+}
+
+/// The changes the connection has with the service: none, or one told and ended by its
+/// `Done`, with those that wait for it in the order they were asked.
+pub type Changes {
+  NoChange
+  ChangeOut(waiting: List(AskedChange))
+}
 
 /// The watch on the service: none outside the world, open, or lost while the retry timer runs.
 /// `again` marks a watch opened after the service was lost that has delivered nothing.
@@ -126,8 +154,8 @@ pub type State {
     enter_number: Int,
     /// The invite sent and the one held.
     invites: guild_invite.Invites,
-    /// A change asked of the service is out, ended by its `Done`.
-    change_out: Bool,
+    /// The changes asked of the service.
+    changes: Changes,
   )
 }
 
@@ -186,7 +214,7 @@ pub fn starting(next_invite next_invite: Int) -> State {
     path: 0,
     enter_number: 0,
     invites: guild_invite.starting(next_number: next_invite),
-    change_out: False,
+    changes: NoChange,
   )
 }
 
@@ -285,8 +313,8 @@ pub fn left(
   )
 }
 
-/// The client's 0x4B1. The roster, an invite, a leave, a kick and a disband are answered;
-/// every other operation is one the server has not built.
+/// The client's 0x4B1. A vote, the nameplate, the member flags and recruitment are operations
+/// the server has not built.
 pub fn operated(
   state state: State,
   player player: Player,
@@ -312,6 +340,21 @@ pub fn operated(
   let change = fn(change) {
     built(fn() { asked_change(state, player, change, now_ms) })
   }
+  // A change of the member the request names. The database holds no text with the unit 0, so
+  // no member has such a name.
+  let named = fn(of_member: fn(String) -> store.GuildChange) {
+    case string.contains(request.name, "\u{0000}") {
+      True ->
+        refusal(
+          state,
+          realm_id,
+          request.guild_id,
+          request.name,
+          guild_result.CharacterNotInYourGuild,
+        )
+      False -> change(of_member(request.name))
+    }
+  }
   case request.operation {
     guild_operation.RequestRoster -> {
       use <- built
@@ -330,32 +373,34 @@ pub fn operated(
     }
     guild_operation.Leave -> change(store.Leave(guild:))
     guild_operation.Disband -> change(store.Disband(guild:))
-    // The database holds no text with the unit 0, so no member has such a name.
-    guild_operation.Kick ->
-      case string.contains(request.name, "\u{0000}") {
-        True ->
-          refusal(
-            state,
-            realm_id,
-            request.guild_id,
-            request.name,
-            guild_result.CharacterNotInYourGuild,
-          )
-        False -> change(store.Kick(guild:, name: request.name))
-      }
-    guild_operation.AddRank
-    | guild_operation.RemoveRank
-    | guild_operation.ModifyRank
-    | guild_operation.NominateOrVote
-    | guild_operation.Promote
-    | guild_operation.Demote
-    | guild_operation.RenameRank
+    guild_operation.Kick -> named(fn(name) { store.Kick(guild:, name:) })
+    guild_operation.Promote -> named(fn(name) { store.Promote(guild:, name:) })
+    guild_operation.Demote -> named(fn(name) { store.Demote(guild:, name:) })
+    guild_operation.MakeLeader ->
+      named(fn(name) { store.MakeLeader(guild:, name:, data: request.data) })
+    guild_operation.AddRank ->
+      change(store.AddRank(guild:, rank_index: request.rank, name: request.name))
+    guild_operation.RemoveRank ->
+      change(store.RemoveRank(guild:, rank_index: request.rank))
+    guild_operation.ModifyRank ->
+      change(store.ModifyRank(
+        guild:,
+        rank_index: request.rank,
+        word: request.data,
+      ))
+    guild_operation.RenameRank ->
+      change(store.RenameRank(
+        guild:,
+        rank_index: request.rank,
+        name: request.name,
+      ))
+    guild_operation.SetMessageOfTheDay ->
+      change(store.SetMessageOfTheDay(guild:, text: request.name))
+    guild_operation.SetInfo -> change(store.SetInfo(guild:, text: request.name))
+    guild_operation.SetNote -> change(store.SetNote(guild:, note: request.name))
+    guild_operation.NominateOrVote
     | guild_operation.SetNameplate
-    | guild_operation.MakeLeader
-    | guild_operation.SetMessageOfTheDay
-    | guild_operation.SetNote
     | guild_operation.SetFlags
-    | guild_operation.SetInfo
     | guild_operation.SetRecruitment
     | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
   }
@@ -374,11 +419,12 @@ fn refusal(
 
 /// Whether a change or an invite is out.
 fn busy(state: State) -> Bool {
-  state.change_out || option.is_some(state.invites.sent)
+  state.changes != NoChange || option.is_some(state.invites.sent)
 }
 
-/// The change told to the service, unless a change or an invite is out. The service refuses
-/// one for a guild the character is not in.
+/// The change told to the service, or kept to wait while another is out. It is refused while
+/// an invite is out, or when `waiting_changes` wait already. The service refuses one for a
+/// guild the character is not in.
 fn asked_change(
   state: State,
   player: Player,
@@ -387,37 +433,58 @@ fn asked_change(
 ) -> #(State, List(Effect)) {
   let guild_name =
     option.map(state.guild, fn(guild) { guild.name }) |> option.unwrap("")
-  case busy(state) {
-    True ->
-      refusal(
-        state,
-        state.realm_id,
-        number(change.guild),
-        "",
-        guild_result.UnableToProcess,
-      )
-    False -> #(State(..state, change_out: True), [
-      change_told(player, change, guild_name, now_ms),
-    ])
+  let asked = AskedChange(change:, guild_name:, sent_ms: now_ms)
+  let refused = fn() {
+    refusal(
+      state,
+      state.realm_id,
+      number(change.guild),
+      "",
+      guild_result.UnableToProcess,
+    )
+  }
+  case state.invites.sent, state.changes {
+    Some(_), _ -> refused()
+    None, NoChange -> telling(state, player, asked, waiting: [])
+    None, ChangeOut(waiting:) ->
+      case list.length(waiting) < waiting_changes {
+        True -> {
+          let waiting = list.append(waiting, [asked])
+          #(State(..state, changes: ChangeOut(waiting:)), [])
+        }
+        False -> refused()
+      }
   }
 }
 
-fn change_told(
+/// The change told to the service ended: the first that waits is told.
+fn next_change(state: State, player: Player) -> #(State, List(Effect)) {
+  case state.changes {
+    ChangeOut(waiting: [next, ..waiting]) ->
+      telling(state, player, next, waiting:)
+    ChangeOut(waiting: []) | NoChange -> #(
+      State(..state, changes: NoChange),
+      [],
+    )
+  }
+}
+
+/// The change `asked` told to the service, with `waiting` behind it.
+fn telling(
+  state: State,
   player: Player,
-  change: store.GuildChange,
-  guild_name: String,
-  now_ms: Int,
-) -> Effect {
-  tell(
-    player,
+  asked: AskedChange,
+  waiting waiting: List(AskedChange),
+) -> #(State, List(Effect)) {
+  let told =
     Change(
-      change:,
-      guild_name:,
+      change: asked.change,
+      guild_name: asked.guild_name,
       account_id: player.account_id,
       session_epoch: player.session_epoch,
-      sent_ms: now_ms,
-    ),
-  )
+      sent_ms: asked.sent_ms,
+    )
+  #(State(..state, changes: ChangeOut(waiting:)), [tell(player, told)])
 }
 
 /// An invite by name, checked against the view: the character's guild, its rank's right to
@@ -437,11 +504,7 @@ fn invite(
         when: number(guild.guild_id) != request.guild_id,
         return: fn() { refused("", guild_result.NotInThatGuild) },
       )
-      let may =
-        list.any(guild.ranks, fn(rank) {
-          rank.rank_index == guild.member.rank_index
-          && guild_change.may_invite(permissions: rank.permissions)
-        })
+      let may = guild_change.may_invite(permissions: own_rights(guild))
       case may, guild.member_count >= guild_change.member_cap, busy(state) {
         False, _, _ -> refused("", guild_result.RankLacksSufficientPermissions)
         True, True, _ ->
@@ -522,8 +585,16 @@ pub fn delivered(
             False -> #(state, [])
           }
         Unsettled -> empty_list(State(..state, settled: False))
-        MemberChanged(guild:, member:, member_count:, online_count:) ->
-          noticed(counted(state, guild, member_count), guild, [
+        MemberChanged(guild:, member:, member_count:, online_count:) -> {
+          let state =
+            kept(state, guild, fn(shown) {
+              let own = member.row.character_id == player.character_id
+              GuildStanding(..shown, member_count:, member: case own {
+                True -> member.row
+                False -> shown.member
+              })
+            })
+          noticed(state, guild, [
             sent(
               guild_member_change.message_id,
               GuildMemberChange(
@@ -536,21 +607,28 @@ pub fn delivered(
               guild_member_change.encode,
             ),
           ])
+        }
         MemberGone(guild:, member:, member_count:, online_count:) ->
-          noticed(counted(state, guild, member_count), guild, [
-            sent(
-              guild_member_removed.message_id,
-              GuildMemberRemoved(
-                realm_id: state.realm_id,
-                guild_id: number(guild),
-                removed_realm_id: state.realm_id,
-                removed_character_id: store.character_id_number(member),
-                member_count:,
-                online_count:,
+          noticed(
+            kept(state, guild, fn(shown) {
+              GuildStanding(..shown, member_count:)
+            }),
+            guild,
+            [
+              sent(
+                guild_member_removed.message_id,
+                GuildMemberRemoved(
+                  realm_id: state.realm_id,
+                  guild_id: number(guild),
+                  removed_realm_id: state.realm_id,
+                  removed_character_id: store.character_id_number(member),
+                  member_count:,
+                  online_count:,
+                ),
+                guild_member_removed.encode,
               ),
-              guild_member_removed.encode,
-            ),
-          ])
+            ],
+          )
         Notice(guild:, result:, name:, rank_index:) ->
           noticed(state, guild, [
             notice(
@@ -577,24 +655,65 @@ pub fn delivered(
               guild_roster.encode,
             ),
           ])
-        Done(ends:, guild:, name:, result:) -> {
+        RanksChanged(guild:, ranks:) -> {
+          let state =
+            kept(state, guild, fn(shown) { GuildStanding(..shown, ranks:) })
+          noticed(state, guild, [
+            ranks_frame(state.realm_id, number(guild), ranks),
+          ])
+        }
+        MessageChanged(guild:, text:) -> {
+          let state =
+            kept(state, guild, fn(shown) {
+              GuildStanding(..shown, message_of_the_day: text)
+            })
+          noticed(state, guild, [
+            sent(
+              guild_message_of_the_day.message_id,
+              GuildMessageOfTheDay(
+                realm_id: state.realm_id,
+                guild_id: number(guild),
+                text:,
+              ),
+              guild_message_of_the_day.encode,
+            ),
+          ])
+        }
+        InfoChanged(guild:, text:) -> {
+          let state =
+            kept(state, guild, fn(shown) {
+              GuildStanding(..shown, info_message: text)
+            })
+          noticed(state, guild, [
+            sent(
+              guild_info_message.message_id,
+              GuildInfoMessage(
+                realm_id: state.realm_id,
+                guild_id: number(guild),
+                text:,
+              ),
+              guild_info_message.encode,
+            ),
+          ])
+        }
+        Done(ends:, guild:, name:, result:, rank_index:) -> {
           let shown = case result {
             Some(code) -> [
               notice(
                 state.realm_id,
                 guild_id: number(guild),
-                rank_index: 0,
+                rank_index:,
                 name: subject(player, code, name),
                 result: code,
               ),
             ]
             None -> []
           }
-          let state = case ends {
-            RosterRequest -> State(..state, roster_out: False)
-            ChangeRequest -> State(..state, change_out: False)
+          let #(state, told) = case ends {
+            RosterRequest -> #(State(..state, roster_out: False), [])
+            ChangeRequest -> next_change(state, player)
           }
-          #(state, shown)
+          #(state, list.append(shown, told))
         }
       }
     }
@@ -614,12 +733,16 @@ fn subject(player: Player, result: GuildResult, name: String) -> String {
   }
 }
 
-/// The view with the member count a notice of the guild gave, which an invite is checked
-/// against.
-fn counted(state: State, guild: GuildId, member_count: Int) -> State {
+/// The view with what the service told of its guild, which the character's rights and its
+/// invites are checked against.
+fn kept(
+  state: State,
+  guild: GuildId,
+  change: fn(GuildStanding) -> GuildStanding,
+) -> State {
   case state.guild {
     Some(shown) if shown.guild_id == guild ->
-      State(..state, guild: Some(GuildStanding(..shown, member_count:)))
+      State(..state, guild: Some(change(shown)))
     Some(_) | None -> state
   }
 }
@@ -664,9 +787,9 @@ fn noticed(
   guild: GuildId,
   effects: List(Effect),
 ) -> #(State, List(Effect)) {
-  case state.settled, state.guild {
-    True, Some(shown) if shown.guild_id == guild -> #(state, effects)
-    _, _ -> #(state, [])
+  case held(state, number(guild)) {
+    Ok(_) -> #(state, effects)
+    Error(Nil) -> #(state, [])
   }
 }
 
@@ -777,6 +900,65 @@ pub fn nameplate(state state: State) -> Option(Nameplate) {
   nameplate_of(state.guild)
 }
 
+/// Whether the character may say a line on this channel of the guild `channel_id`: it holds
+/// that guild, and its rank has the channel's right. A view that does not hold has no channel.
+pub fn may_say(
+  state state: State,
+  channel_type channel_type: ChannelType,
+  channel_id channel_id: Int,
+) -> Result(Nil, ChatChannelResult) {
+  case state.service, held(state, channel_id) {
+    Up(..), Ok(guild) -> {
+      let rights = own_rights(guild)
+      let may = case channel_type == chat_channel.GuildOfficer {
+        True -> guild_change.may_chat_as_officer(permissions: rights)
+        False -> guild_change.may_chat(permissions: rights)
+      }
+      case may, channel_type == chat_channel.GuildOfficer {
+        True, _ -> Ok(Nil)
+        False, True -> Error(chat_channel_result.NotGuildOfficer)
+        False, False -> Error(chat_channel_result.NoPermissions)
+      }
+    }
+    Up(..), Error(Nil) | Down, _ | Unwatched, _ ->
+      Error(chat_channel_result.DoesntExist)
+  }
+}
+
+/// Whether the character's client is shown a line told on this channel of the guild
+/// `channel_id`: it holds that guild, and officer chat shows only to the officers.
+pub fn hears(
+  state state: State,
+  channel_type channel_type: ChannelType,
+  channel_id channel_id: Int,
+) -> Bool {
+  case held(state, channel_id) {
+    Ok(guild) ->
+      channel_type != chat_channel.GuildOfficer
+      || guild_change.may_chat_as_officer(permissions: own_rights(guild))
+    Error(Nil) -> False
+  }
+}
+
+/// The guild `channel_id` as the view holds it, if it does.
+fn held(state: State, channel_id: Int) -> Result(GuildStanding, Nil) {
+  case state.settled, state.guild {
+    True, Some(guild) ->
+      case number(guild.guild_id) == channel_id {
+        True -> Ok(guild)
+        False -> Error(Nil)
+      }
+    _, _ -> Error(Nil)
+  }
+}
+
+/// The permission word of the character's rank, 0 for a rank the view does not hold.
+fn own_rights(guild: GuildStanding) -> Int {
+  list.find(guild.ranks, fn(rank) { rank.rank_index == guild.member.rank_index })
+  |> result.map(fn(rank) { rank.permissions })
+  |> result.unwrap(0)
+}
+
 /// A watch ended; `Error(Nil)` when it is not the feature's.
 pub fn watch_ended(
   state state: State,
@@ -790,7 +972,7 @@ pub fn watch_ended(
         step.Stopped, _ -> Ok(#(state, []))
         step.Crashed, False -> {
           let state =
-            State(..state, settled: False, roster_out: False, change_out: False)
+            State(..state, settled: False, roster_out: False, changes: NoChange)
           Ok(watching(state:, player:, again: True))
         }
         step.Crashed, True -> {
@@ -800,7 +982,7 @@ pub fn watch_ended(
                 ..state,
                 service: Down,
                 roster_out: False,
-                change_out: False,
+                changes: NoChange,
               ),
             )
           Ok(#(
@@ -891,8 +1073,13 @@ pub fn invite_answered(
         Up(..), False -> {
           let join = store.Join(guild:, inviter: held.invitation.inviter)
           let asked =
-            change_told(player, join, held.invitation.guild_name, now_ms)
-          #(State(..state, change_out: True), list.append(effects, [asked]))
+            AskedChange(
+              change: join,
+              guild_name: held.invitation.guild_name,
+              sent_ms: now_ms,
+            )
+          let #(state, told) = telling(state, player, asked, waiting: [])
+          #(state, list.append(effects, told))
         }
         Up(..), True | Down, _ | Unwatched, _ -> {
           let unable =
@@ -923,7 +1110,7 @@ pub fn invite_due(
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "A guild operation other than the roster, invite, leave, kick and disband (0x04B1) is answered UnableToProcess.",
+      "The guild operations of a vote, the nameplate, the member flags and recruitment (0x04B1) are answered UnableToProcess.",
       "Guild perks and their purchase (0x04BD, 0x04B6, 0x04BA) are not built; a guild has none.",
       "The guild bank (0x04A1), its tab names and money, and influence (0x048D) are not built.",
       "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
@@ -974,7 +1161,7 @@ fn data(
   online_count: Int,
   now_unix_ms: Int,
 ) -> GuildData {
-  let slot = fn(index) { rank_slot(guild, index) }
+  let slot = fn(index) { rank_slot(guild.ranks, index) }
   GuildData(
     guild_id: number(guild.guild_id),
     name: guild.name,
@@ -1028,9 +1215,9 @@ fn data(
   )
 }
 
-fn rank_slot(guild: GuildStanding, index: Int) -> GuildRank {
+fn rank_slot(ranks: List(store.GuildRank), index: Int) -> GuildRank {
   let #(name, permissions) = case
-    list.find(guild.ranks, fn(rank) { rank.rank_index == index })
+    list.find(ranks, fn(rank) { rank.rank_index == index })
   {
     Ok(rank) -> #(rank.name, rank.permissions)
     Error(Nil) -> #("", no_rank)
@@ -1041,6 +1228,33 @@ fn rank_slot(guild: GuildStanding, index: Int) -> GuildRank {
     bank_tab_flags: 0,
     bank_withdraw_limit: 0,
     bank_repair_limit: 0,
+  )
+}
+
+/// 0x4C5 with the guild's ten rank slots.
+fn ranks_frame(
+  realm_id: Int,
+  guild_id: Int,
+  ranks: List(store.GuildRank),
+) -> Effect {
+  let slot = fn(index) { rank_slot(ranks, index) }
+  sent(
+    guild_ranks.message_id,
+    GuildRanks(
+      realm_id:,
+      guild_id:,
+      rank_1: slot(0),
+      rank_2: slot(1),
+      rank_3: slot(2),
+      rank_4: slot(3),
+      rank_5: slot(4),
+      rank_6: slot(5),
+      rank_7: slot(6),
+      rank_8: slot(7),
+      rank_9: slot(8),
+      rank_10: slot(9),
+    ),
+    guild_ranks.encode,
   )
 }
 

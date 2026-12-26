@@ -1301,8 +1301,8 @@ pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_plan
     })
     == state_rows_that_land_nowhere
     as "the rows that keep a state on the area's allies are the named ones"
-  // A spell with a modifier row aimed at the area whose valid targets find no player reaches no
-  // ally: the mask takes only the caster's group (bit 16), which no player of the server has.
+  // A spell with a modifier row aimed at the area has valid targets that let its area select a
+  // player, the party-only ones (bit 16) included: a mask that refused one would reach no ally.
   list.each(started, fn(entry) {
     let spell = entry.0
     let holds_modifier =
@@ -1313,14 +1313,10 @@ pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_plan
       })
     assert !holds_modifier
       || spell_area.finds_players(valid_targets: spell.targeting.valid_targets)
-      || spell_effect.has_flag(
-        flags: spell.targeting.valid_targets,
-        bit: target_mechanic.valid_same_group_only,
-      )
       as {
         "Spell4 "
         <> int.to_string(spell.spell4_id.value)
-        <> " holds a modifier aimed at the area and reaches no player, though its valid targets are not the party's"
+        <> " holds a modifier aimed at the area and its area can select no player"
       }
   })
   // The gate lands a row that changes the units the area selects on a player the round hit, in

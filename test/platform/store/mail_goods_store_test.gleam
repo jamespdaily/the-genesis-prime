@@ -19,23 +19,19 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id
-import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store
-import genesis_prime/platform/store/worker
 import genesis_prime/shared/item/item_refund
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import pog
 import qcheck
 import support/already_there
 import support/character_rule_driver_support as driver
 import support/database_support
-import support/event_wait
 import support/facts_support
 import support/item_builder
 import support/mail_store_support as db
@@ -50,126 +46,12 @@ const tonic = 14_974
 
 const salve = 14_975
 
-const credits = 5000
-
-/// Two characters of one account on a store of its own, each with 5000 credits and logged in.
-type Cast {
-  Cast(
-    store: Store,
-    account: store.AccountId,
-    mine: Int,
-    theirs: Int,
-    epoch: store.SessionEpoch,
-    their_epoch: store.SessionEpoch,
-  )
-}
-
-fn cast() -> Cast {
-  cast_with(pool_size: 2)
-}
-
-fn cast_with(pool_size pool_size: Int) -> Cast {
-  let store = account_store_support.start_store(pool_size:)
-  let #(account, mine, theirs) =
-    account_store_support.two_characters(store:, class_id: 1)
-  db.set_credits(store:, character_id: mine, amount: credits)
-  db.set_credits(store:, character_id: theirs, amount: credits)
-  Cast(
-    store:,
-    account:,
-    mine:,
-    theirs:,
-    epoch: account_store_support.login_epoch(
-      store:,
-      account:,
-      character_id: store.character_id(mine),
-    ),
-    their_epoch: account_store_support.login_epoch(
-      store:,
-      account:,
-      character_id: store.character_id(theirs),
-    ),
-  )
-}
-
-fn delete_character(cast cast: Cast, character_id character_id: Int) -> Nil {
-  assert account_store_support.ask(
-      store: cast.store,
-      request: deletion(account: cast.account, character_id:),
-    )
-    == deleted()
-    as "the store deletes the character"
-}
-
-/// The request of the account's deletion of the character.
-fn deletion(
-  account account: store.AccountId,
-  character_id character_id: Int,
-) -> store.Request {
-  store.Select(store.DeleteCharacter(account, store.character_id(character_id)))
-}
-
-/// The answer to a deletion that deleted its character.
-fn deleted() -> store.Answer {
-  store.ForSelect(store.Deleted(store.CharacterDeleted))
-}
-
-/// Asks the store and does not wait, so the test goes on while the request waits for a lock:
-/// its answer comes to `replies`. The time it is given cannot run out.
-fn asked(
-  store store: Store,
-  request request: store.Request,
-  replies replies: process.Subject(store.Answer),
-) -> Nil {
-  let assert Ok(ToWorker(_)) =
-    worker.ask(
-      store.name,
-      request,
-      account_store_support.ends_in(within_ms: 600_000),
-      fn(answer) { process.send(replies, answer) },
-    )
-    as "the store started a worker"
-  Nil
-}
-
-/// Holds the rows `query` takes for `id`, in a transaction of the test's own, until the lock is
-/// released.
-fn holding_rows(
-  store store: Store,
-  query query: String,
-  id id: Int,
-) -> table_lock_support.Lock {
-  table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
-    let assert Ok(_) =
-      pog.query(query)
-      |> pog.parameter(pog.int(id))
-      |> pog.execute(connection)
-      as "the rows were taken"
-    Nil
-  })
-}
-
-/// Waits until `count` statements of the store wait for a lock.
-fn waiting_for(store store: Store, count count: Int, what what: String) -> Nil {
-  event_wait.until(what, fn() {
-    load_wait_lock.waiting(pool: store.pool) >= count
-  })
-}
-
-/// The cast with its two characters the other way round.
-fn swapped(cast: Cast) -> Cast {
-  Cast(
-    ..cast,
-    mine: cast.theirs,
-    theirs: cast.mine,
-    epoch: cast.their_epoch,
-    their_epoch: cast.epoch,
-  )
-}
+/// The credits each character of the cast holds.
+const credits = db.cast_credits
 
 /// The mail the send of `gift` and `items` from `mine` to `theirs` makes.
 fn mailed(
-  cast cast: Cast,
+  cast cast: db.Cast,
   gift gift: Int,
   items items: List(store.HeldItem),
 ) -> Int {
@@ -193,8 +75,8 @@ fn mailed(
 
 pub fn a_send_moves_every_item_and_coin_or_none_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = cast()
-  let Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
   let first =
     db.give_item(
       store:,
@@ -262,7 +144,7 @@ pub fn a_send_moves_every_item_and_coin_or_none_test() -> Nil {
   assert db.gifts(store:) == [#(mail_id, 100)]
   account_store_support.stop(store)
   // The recipient is gone: nothing leaves the sender.
-  let cast = cast_with(pool_size: 2)
+  let cast = db.cast_with(pool_size: 2)
   let item =
     db.give_item(
       store: cast.store,
@@ -271,7 +153,7 @@ pub fn a_send_moves_every_item_and_coin_or_none_test() -> Nil {
       bag_index: 0,
       stack_count: 1,
     )
-  delete_character(cast:, character_id: cast.theirs)
+  db.delete_character(cast:, character_id: cast.theirs)
   assert db.send_goods(
       store: cast.store,
       account: cast.account,
@@ -329,15 +211,15 @@ fn picked(from from: List(a), pick pick: Int) -> Result(a, Nil) {
 }
 
 /// The mails the character may take from.
-fn mails_of(cast cast: Cast, character_id character_id: Int) -> List(Int) {
+fn mails_of(cast cast: db.Cast, character_id character_id: Int) -> List(Int) {
   db.rows(store: cast.store)
   |> list.filter(fn(row) { row.recipient_id == character_id })
   |> list.map(fn(row) { row.mail_id })
 }
 
 /// Carries out the step and gives the price it paid.
-fn carried_out(cast cast: Cast, step step: Step) -> Int {
-  let Cast(store:, account:, mine:, theirs:, epoch:, their_epoch:) = cast
+fn carried_out(cast cast: db.Cast, step step: Step) -> Int {
+  let db.Cast(store:, account:, mine:, theirs:, epoch:, their_epoch:) = cast
   let #(own, other, epoch) = case step.by {
     0 -> #(mine, theirs, epoch)
     _ -> #(theirs, mine, their_epoch)
@@ -464,8 +346,8 @@ fn held(
 
 pub fn sends_and_takes_keep_the_sum_of_items_and_credits_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = cast()
-  let Cast(store:, mine:, theirs:, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, mine:, theirs:, ..) = cast
   let made =
     list.map(int_range(6), fn(index) {
       let owner = case index % 2 {
@@ -527,8 +409,8 @@ pub fn two_takes_of_one_item_at_once_give_it_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // Two workers, the test's lock and the test's count of waiting statements hold four
   // connections.
-  let cast = cast_with(pool_size: 4)
-  let Cast(store:, account:, mine:, theirs:, their_epoch:, ..) = cast
+  let cast = db.cast_with(pool_size: 4)
+  let db.Cast(store:, account:, mine:, theirs:, their_epoch:, ..) = cast
   let item =
     db.give_item(
       store:,
@@ -540,14 +422,14 @@ pub fn two_takes_of_one_item_at_once_give_it_once_test() -> Nil {
   let mail_id = mailed(cast:, gift: 0, items: [item])
   // The test holds the taker's row, so both takes are under way before either reads the mail.
   let gate =
-    holding_rows(
+    db.holding_rows(
       store:,
       query: "select 1 from character where character_id = $1 for update",
       id: theirs,
     )
   let replies = process.new_subject()
   list.each([0, 1], fn(bag_index) {
-    asked(
+    db.asked(
       store:,
       request: store.Mail(request: db.take_item_request(
         account:,
@@ -560,7 +442,7 @@ pub fn two_takes_of_one_item_at_once_give_it_once_test() -> Nil {
       replies:,
     )
   })
-  waiting_for(
+  db.waiting_for(
     store:,
     count: 2,
     what: "both takes to wait for the character's row",
@@ -621,8 +503,8 @@ pub fn a_bought_item_is_mailed_whatever_became_of_its_refund_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(why, ends_in_ms, closed, marked) = row
-    let cast = cast()
-    let Cast(store:, account:, mine:, theirs:, epoch:, their_epoch:) = cast
+    let cast = db.cast()
+    let db.Cast(store:, account:, mine:, theirs:, epoch:, their_epoch:) = cast
     let assert store.ForItems(store.Bought(made: [bought], ..)) =
       account_store_support.ask(
         store:,
@@ -729,8 +611,8 @@ pub fn a_bought_item_is_mailed_whatever_became_of_its_refund_test() -> Nil {
 
 pub fn a_take_by_an_older_login_moves_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = cast()
-  let Cast(store:, account:, mine:, theirs:, their_epoch: older, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, account:, mine:, theirs:, their_epoch: older, ..) = cast
   let item =
     db.give_item(
       store:,
@@ -789,8 +671,8 @@ pub fn a_take_by_an_older_login_moves_nothing_test() -> Nil {
 
 pub fn the_database_refuses_to_delete_a_mail_that_holds_an_item_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = cast()
-  let Cast(store:, account:, mine:, theirs:, their_epoch:, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, account:, mine:, theirs:, their_epoch:, ..) = cast
   let item =
     db.give_item(
       store:,
@@ -823,8 +705,8 @@ pub fn the_database_refuses_to_delete_a_mail_that_holds_an_item_test() -> Nil {
 
 pub fn a_deleted_recipients_gift_and_items_come_home_to_the_sender_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = cast()
-  let Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
   let item =
     db.give_item(
       store:,
@@ -835,7 +717,7 @@ pub fn a_deleted_recipients_gift_and_items_come_home_to_the_sender_test() -> Nil
     )
   let goods = mailed(cast:, gift: 300, items: [item])
   let _text_only = mailed(cast:, gift: 0, items: [])
-  delete_character(cast:, character_id: theirs)
+  db.delete_character(cast:, character_id: theirs)
   let assert [home] = db.settle(store:, account:, character_id: mine, epoch:)
     as "the mail with goods is the sender's, and the one without went with its recipient"
   assert home.mail_id == goods
@@ -904,8 +786,8 @@ fn home_columns(store store: Store, mail_id mail_id: Int) -> #(Bool, Bool) {
 
 pub fn a_deleted_senders_mail_stays_takeable_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = cast()
-  let Cast(store:, account:, mine:, theirs:, their_epoch:, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, account:, mine:, theirs:, their_epoch:, ..) = cast
   let item =
     db.give_item(
       store:,
@@ -915,7 +797,7 @@ pub fn a_deleted_senders_mail_stays_takeable_test() -> Nil {
       stack_count: 1,
     )
   let mail_id = mailed(cast:, gift: 300, items: [item])
-  delete_character(cast:, character_id: mine)
+  db.delete_character(cast:, character_id: mine)
   let assert [kept] =
     db.settle(store:, account:, character_id: theirs, epoch: their_epoch)
   assert kept.sender_id == None
@@ -952,8 +834,8 @@ pub fn a_deleted_senders_mail_stays_takeable_test() -> Nil {
 pub fn a_recipients_deletion_waits_for_a_send_that_has_not_committed_test() -> Nil {
   use <- owned_test.run(60_000)
   // The send, the deletion, the test's lock and the test's own statements hold four connections.
-  let cast = cast_with(pool_size: 4)
-  let Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
+  let cast = db.cast_with(pool_size: 4)
+  let db.Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
   let item =
     db.give_item(
       store:,
@@ -964,13 +846,13 @@ pub fn a_recipients_deletion_waits_for_a_send_that_has_not_committed_test() -> N
     )
   // The test holds the item's row, so the send has written its mail and cannot commit.
   let gate =
-    holding_rows(
+    db.holding_rows(
       store:,
       query: "select 1 from character_item where item_guid = $1 for update",
       id: item.item_guid,
     )
   let sent = process.new_subject()
-  asked(
+  db.asked(
     store:,
     request: store.Mail(
       request: db.send_goods_request(
@@ -986,14 +868,14 @@ pub fn a_recipients_deletion_waits_for_a_send_that_has_not_committed_test() -> N
     ),
     replies: sent,
   )
-  waiting_for(store:, count: 1, what: "the send to wait for the item's row")
+  db.waiting_for(store:, count: 1, what: "the send to wait for the item's row")
   let gone = process.new_subject()
-  asked(
+  db.asked(
     store:,
-    request: deletion(account:, character_id: theirs),
+    request: db.deletion(account:, character_id: theirs),
     replies: gone,
   )
-  waiting_for(store:, count: 2, what: "the deletion to wait for the send")
+  db.waiting_for(store:, count: 2, what: "the deletion to wait for the send")
   // It waits for the recipient's row and holds none of it, so it has read no mail yet.
   let assert Ok(_) =
     pog.query(
@@ -1006,7 +888,7 @@ pub fn a_recipients_deletion_waits_for_a_send_that_has_not_committed_test() -> N
   let assert store.ForMail(store.MailSent(mail_id:, credits: left)) =
     open_wait.received(from: sent, what: "the send's answer")
   assert open_wait.received(from: gone, what: "the deletion's answer")
-    == deleted()
+    == db.deleted()
   let assert [home] = db.settle(store:, account:, character_id: mine, epoch:)
     as "the mail is the sender's"
   assert home.mail_id == mail_id
@@ -1023,9 +905,9 @@ pub fn a_recipients_deletion_waits_for_a_send_that_has_not_committed_test() -> N
 pub fn two_characters_who_mailed_each_other_are_deleted_at_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // The two deletions, the test's lock and the test's count hold four connections.
-  let cast = cast_with(pool_size: 4)
-  let Cast(store:, account:, mine:, theirs:, ..) = cast
-  list.each([cast, swapped(cast)], fn(cast) {
+  let cast = db.cast_with(pool_size: 4)
+  let db.Cast(store:, account:, mine:, theirs:, ..) = cast
+  list.each([cast, db.swapped(cast)], fn(cast) {
     let item =
       db.give_item(
         store:,
@@ -1038,20 +920,20 @@ pub fn two_characters_who_mailed_each_other_are_deleted_at_once_test() -> Nil {
   })
   // The test holds both mails, so each deletion has its character before either goes on.
   let gate =
-    holding_rows(
+    db.holding_rows(
       store:,
       query: "select 1 from \"character\".character_mail where recipient_id = $1 or sender_id = $1 for update",
       id: mine,
     )
   let replies = process.new_subject()
   list.each([mine, theirs], fn(character_id) {
-    asked(store:, request: deletion(account:, character_id:), replies:)
+    db.asked(store:, request: db.deletion(account:, character_id:), replies:)
   })
-  waiting_for(store:, count: 2, what: "both deletions to wait for the mails")
+  db.waiting_for(store:, count: 2, what: "both deletions to wait for the mails")
   table_lock_support.release_lock(gate)
   list.each([mine, theirs], fn(_) {
     assert open_wait.received(from: replies, what: "a deletion's answer")
-      == deleted()
+      == db.deleted()
   })
   assert db.rows(store:) == []
   assert db.mailed_items(store:) == []
@@ -1060,8 +942,8 @@ pub fn two_characters_who_mailed_each_other_are_deleted_at_once_test() -> Nil {
 
 pub fn another_accounts_deletion_leaves_the_mail_of_a_character_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = cast()
-  let Cast(store:, mine:, theirs:, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, mine:, theirs:, ..) = cast
   let item =
     db.give_item(
       store:,
@@ -1072,18 +954,18 @@ pub fn another_accounts_deletion_leaves_the_mail_of_a_character_test() -> Nil {
     )
   let mail_id = mailed(cast:, gift: 300, items: [item])
   // With its sender gone, the mail ends with its recipient.
-  delete_character(cast:, character_id: mine)
+  db.delete_character(cast:, character_id: mine)
   let other =
     account_store_support.insert_account(store:, login_name: "login-2")
   assert account_store_support.ask(
       store:,
-      request: deletion(account: other, character_id: theirs),
+      request: db.deletion(account: other, character_id: theirs),
     )
     == store.ForSelect(store.Deleted(store.NoSuchCharacter))
   assert list.map(db.rows(store:), fn(row) { row.mail_id }) == [mail_id]
   assert db.gifts(store:) == [#(mail_id, 300)]
   assert db.mailed_items(store:) == [#(mail_id, item.item_guid)]
-  delete_character(cast:, character_id: theirs)
+  db.delete_character(cast:, character_id: theirs)
   assert db.rows(store:) == []
   assert db.mailed_items(store:) == []
   account_store_support.stop(store)
@@ -1094,8 +976,8 @@ pub fn another_accounts_deletion_leaves_the_mail_of_a_character_test() -> Nil {
 pub fn a_mail_with_goods_gets_its_end_date_when_it_is_made_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
-  let cast = cast()
-  let Cast(store:, mine:, ..) = cast
+  let cast = db.cast()
+  let db.Cast(store:, mine:, ..) = cast
   let item =
     db.give_item(
       store:,

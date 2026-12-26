@@ -568,6 +568,7 @@ fn start_or_fault(
       bind_point_id:,
       entry:,
       hidden:,
+      group:,
       ..,
     ) -> {
       use loadout <- result.try(
@@ -614,6 +615,7 @@ fn start_or_fault(
         generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
         tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
+        group_id: group.held_id(group:),
         origin:,
       ))
     }
@@ -668,6 +670,7 @@ fn unit_start_of(
   generic_unlocks generic_unlocks: Set(Int),
   worn worn: gear.Gear,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
+  group_id group_id: Int,
   origin origin: Origin,
 ) -> UnitStart {
   UnitStart(
@@ -692,6 +695,7 @@ fn unit_start_of(
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
+    group_id:,
     revisions:,
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
@@ -1684,6 +1688,7 @@ pub fn joined(
                 book: tradeskills,
                 tables:,
               ),
+              group_id: group.held_id(group:),
               origin:,
             )
           // The path episode of the zone the character enters. The 0x6B4 before it empties the
@@ -3105,6 +3110,7 @@ fn attachment(
         title: 0,
         guild: 0,
         tradeskills: 0,
+        group: 0,
       )),
     )
   }

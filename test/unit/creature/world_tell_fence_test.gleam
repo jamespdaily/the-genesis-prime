@@ -20,6 +20,7 @@ import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{CreatureAppeared, PeerNews}
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{
@@ -84,7 +85,8 @@ type Row {
 fn cast_view(scene scene: Scene) -> unit_casts.CastView {
   unit_casts.CastView(
     caster_unit_id: 10,
-    cast_id: 4_294_967_297,
+    // A cast id of the caster's rule, which fits the create's 32 bits.
+    cast_id: cast_state.cast_id(unit_id: 10, number: 1),
     spell4_id: Spell4Id(41_886),
     primary_target: scene.unit_id,
     gone: True,

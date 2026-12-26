@@ -20,8 +20,8 @@ import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/chat/chat_channel.{
-  type ChannelType, type Outcome, Gap, Grouped, Joined, Local, RealmScope,
-  ServerOnly, Whispered, ZoneScope,
+  type ChannelType, type Outcome, Gap, Grouped, Guilded, Joined, Local,
+  RealmScope, ServerOnly, Whispered, ZoneScope,
 }
 import genesis_prime/shared/chat/chat_tell.{Line, RealmLine, Speaker, ZoneLine}
 import gleam/int
@@ -246,6 +246,7 @@ fn type_of(outcome: Outcome) -> String {
     Whispered -> "whispered"
     Joined(..) -> "joined"
     Grouped -> "grouped"
+    Guilded -> "guilded"
     ServerOnly -> "server only"
     Gap(..) -> "gap"
   }
@@ -276,6 +277,15 @@ pub fn chat_channel_every_row_has_an_outcome_test() -> Nil {
         assert chat_channel.may_send(row.flags)
           && chat_channel.joined_by_the_server(row.flags)
           as { stated <> ": the server joins it and the client may send on it" }
+      }
+      Guilded -> {
+        assert chat_channel.may_send(row.flags)
+          && !chat_channel.made_by_the_client(row.flags)
+          && !chat_channel.joined_by_the_server(row.flags)
+          as {
+            stated
+            <> ": the client may send on it, and makes it only under a guild's id"
+          }
       }
       Grouped -> {
         assert chat_channel.may_send(row.flags)
@@ -785,12 +795,34 @@ pub fn chat_channel_german_and_french_rows_are_gaps_test() -> Nil {
   )
 }
 
+pub fn chat_channel_guild_and_officer_lines_wait_for_the_guild_feature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  // The guild's rows are served, so no gap holds them, and the chat rule tells nobody of a
+  // line: the guild feature does.
+  list.each([#(15, "Guild"), #(16, "GuildOfficer")], fn(row) {
+    let #(row_id, name) = row
+    assert case chat_channel.outcome(row_id) {
+      Ok(chat_channel.Gap(..)) -> False
+      _ -> True
+    }
+      as { name <> ": the row is no gap" }
+    let #(_, effects) =
+      support.send(
+        chat: support.in_zone(),
+        type_id: row_id,
+        channel_id: 0,
+        text: "Hi",
+        message_id: 9,
+      )
+    assert support.tells_of(effects) == []
+  })
+}
+
 pub fn chat_channel_guild_society_community_warparty_rows_are_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let owned = [
-    #(15, "Guild", "guild step"),
-    #(16, "GuildOfficer", "guild step"),
     #(17, "Society", "guild step"),
     #(47, "Community", "guild step"),
     #(29, "WarParty", "war party step"),

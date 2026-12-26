@@ -455,6 +455,8 @@ pub type Timer {
   QuestDeadlineTimer
   /// The earliest moment a drop's corpse in the loot holder runs out.
   LootHolderTimer
+  /// The next moment a mail of the player is due or one to or from them runs out.
+  MailTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
   /// The invite numbered `invite` has waited out its time

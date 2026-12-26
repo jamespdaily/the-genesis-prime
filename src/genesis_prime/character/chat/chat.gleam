@@ -11,6 +11,8 @@
 //// 0x1c3 (zone, ZonePvP, Trade) ─▶ 0x1c2; Tell ZoneChannel(run, top) ─▶ 0x1c8 to each member in it
 //// 0x1c3 (Nexus) ─▶ 0x1c2; Tell RealmChannel(33) ─▶ 0x1c8 to each member
 //// 0x1c3 (party) ─▶ SaysToParty ─▶ the group feature ─▶ groups service ─▶ 0x1c2 or 0x1d3
+//// 0x1c3 (guild, officer) ─▶ SaysToGuild ─▶ the guild feature ─▶ 0x1c2 or 0x1d3, and
+////   Tell GuildChannel(guild) ─▶ 0x1c8 to each other member whose view shows it
 //// entry ─▶ 0x1da, 4 x 0x1bc, JoinGroup; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
 //// 0x1d4 ─▶ Watch + TellWatched on the folded name ─▶ 0x1c8, Heard ─▶ 0x1c2; else 0x1d9
 //// ```
@@ -34,6 +36,9 @@
 //// - A whisper's target is found by its folded name, the fold of the database's
 ////   unique index (migration 0005, `opcode.0x1d4`, genesis_prime/character/character_name).
 //// - An account whisper (bit 1) is answered 0x1d9 with bit 1 (`opcode.0x1d4`).
+//// - A guild line's channel id is the guild's, which the client makes the channel under
+////   (`0x14057b840`); whether the player holds it and may speak on it is the guild feature's
+////   (genesis_prime/character/guild/guild).
 //// - Every 0x1c3 and 0x1d4 gets one answer; a party line's comes from the group feature,
 ////   and one still waiting at a camp gets none. A pending whisper is kept by the
 ////   connection's own number and told through its own watch (`TellWatched`); an
@@ -67,6 +72,7 @@ import genesis_prime/data/message/whisper_failed.{WhisperFailed}
 import genesis_prime/data/table/chat_channel.{type ChatChannel} as chat_channel_table
 import genesis_prime/data/table/id.{ChatChannelId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/text_rule
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -82,7 +88,6 @@ import genesis_prime/shared/chat/chat_tell.{
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/top_zone.{type TopZones}
-import genesis_prime/shared/text_rule
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -138,6 +143,15 @@ pub type Effect {
   /// A party line that passed the text checks, for the group feature to answer and send
   /// (genesis_prime/character/group/group `says`). It is the only effect of its line.
   SaysToParty(line: PartyLine)
+  /// A guild or officer line that passed the text checks, for the guild feature to allow or
+  /// refuse (genesis_prime/character/guild/guild `may_say`). It is the only effect of its line.
+  SaysToGuild(line: GuildLine)
+}
+
+/// A guild or officer line until the guild feature answers it: the client's slot, the item
+/// records the speaker's own 0x1c2 carries and the line its guild is told.
+pub type GuildLine {
+  GuildLine(chat_message_id: Int, items: List(ChatItemRecord), line: Line)
 }
 
 /// A party line as the group feature holds it until it is answered: the client's slot, the
@@ -198,6 +212,33 @@ pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
           formats: spoken.formats,
         ),
       )
+  }
+}
+
+/// What a guild line does once the guild feature answered it: taken, the speaker's 0x1c2 and
+/// the line told to the guild's channel; refused, 0x1d3 with the result.
+pub fn guild_answered(
+  chat chat: Chat,
+  line line: GuildLine,
+  verdict verdict: Result(Nil, ChatChannelResult),
+) -> List(Effect) {
+  let GuildLine(chat_message_id:, items:, line:) = line
+  case verdict {
+    Ok(Nil) -> [
+      Send(accepted_frame(chat:, chat_message_id:, items:)),
+      Tell(
+        to: step.GuildChannel(line.channel_id),
+        tell: chat_tell.GuildLine(speaker: chat.speaker, line:),
+      ),
+    ]
+    Error(result) -> [
+      Send(chat_result_frame(
+        channel_type: chat_channel.id(line.channel_type),
+        channel_id: line.channel_id,
+        chat_message_id:,
+        result:,
+      )),
+    ]
   }
 }
 
@@ -730,6 +771,14 @@ fn line_sent(
             ),
           )),
         ]
+        // Its 0x1c2 waits for the guild feature (`guild_answered`).
+        InGuild -> [
+          SaysToGuild(line: GuildLine(
+            chat_message_id: sent.chat_message_id,
+            items: records,
+            line:,
+          )),
+        ]
       })
     }
   }
@@ -917,6 +966,8 @@ type Reach {
   Realm
   /// To the members of the speaker's group, which the groups service holds.
   Party
+  /// To the members of the speaker's guild, which the guild feature holds.
+  InGuild
 }
 
 /// Whether a line is one the client would send and the player may send on its
@@ -965,6 +1016,7 @@ fn checked(
             Ok(chat_channel.Joined(scope: chat_channel.RealmScope)) -> Ok(Realm)
             _ -> refused(NoPermissions)
           }
+        chat_channel.Guild | chat_channel.GuildOfficer -> Ok(InGuild)
         chat_channel.Other(..) -> refused(NoPermissions)
       }
     }
@@ -997,7 +1049,10 @@ fn is_held(
   {
     True, _ -> holds_joined(chat:, channel_type:, channel_id:)
     False, True -> channel_id == 0
-    False, False -> False
+    // The client makes these under the guild's id, which the guild feature checks.
+    False, False ->
+      channel_type == chat_channel.Guild
+      || channel_type == chat_channel.GuildOfficer
   }
 }
 
@@ -1250,6 +1305,18 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
       answered(chat:, whisper:, answer: fn(pending) {
         undelivered(pending:, target_is_missing: True)
       })
+    // The character's rule passes a line its guild feature shows (`guild.hears`).
+    chat_tell.GuildLine(speaker:, line:) ->
+      case speaker.character_id != chat.speaker.character_id {
+        True -> #(chat, [
+          Send(chat_frame.line_frame(
+            own_faction_id: chat.speaker.faction_id,
+            speaker: as_seen(chat:, speaker:),
+            line:,
+          )),
+        ])
+        False -> #(chat, [])
+      }
     // A mail is no chat: the character's rule reads it (`mail_waiting`) before this runs.
     chat_tell.MailWaiting -> #(chat, [])
   }

@@ -347,9 +347,9 @@ pub fn game_connection_mail_send_open_delete_relog_test() -> Nil {
   let mail_id = mail_row.mail_id
   // The recipient's first login lists the one due mail, unread.
   let #(state, listed) = played(stored: recipient)
-  assert mail_support.mails_in(frames: listed)
+  assert mail_support.month_checked(mails: mail_support.mails_in(frames: listed))
     == [
-      mail_support.entry(
+      mail_support.sent_entry(
         mail_id:,
         sender: sender_number,
         subject: "Hello",
@@ -371,9 +371,9 @@ pub fn game_connection_mail_send_open_delete_relog_test() -> Nil {
     as "the open set read_at"
   // The next login lists it read.
   let #(_, listed) = played(stored: recipient)
-  assert mail_support.mails_in(frames: listed)
+  assert mail_support.month_checked(mails: mail_support.mails_in(frames: listed))
     == [
-      mail_support.entry(
+      mail_support.sent_entry(
         mail_id:,
         sender: sender_number,
         subject: "Hello",

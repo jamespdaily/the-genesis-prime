@@ -95,7 +95,10 @@ import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_open.{MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{MailPayCod}
+import genesis_prime/data/message/mail_return.{MailReturn}
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/mail_take_all.{MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
@@ -680,6 +683,40 @@ fn rows() -> List(Row) {
       ),
       Refused,
       "0x0127, the take of the credits of mail 7",
+    ),
+    Row(
+      0x0123,
+      bit_stream.must(
+        MailPayCod(mail_id: 7, mailbox_unit_id: 9),
+        mail_pay_cod.encode,
+      ),
+      character.Mail(
+        asked: mail.Pays(message: MailPayCod(mail_id: 7, mailbox_unit_id: 9)),
+      ),
+      Refused,
+      "0x0123, the payment on delivery of mail 7",
+    ),
+    Row(
+      0x0124,
+      bit_stream.must(MailReturn(mail_id: 7), mail_return.encode),
+      character.Mail(asked: mail.Returns(message: MailReturn(mail_id: 7))),
+      Refused,
+      "0x0124, the return of mail 7",
+    ),
+    Row(
+      0x0125,
+      bit_stream.must(
+        MailTakeAll(mail_ids: [7, 8], mailbox_unit_id: 9),
+        mail_take_all.encode,
+      ),
+      character.Mail(
+        asked: mail.TakesAll(message: MailTakeAll(
+          mail_ids: [7, 8],
+          mailbox_unit_id: 9,
+        )),
+      ),
+      Refused,
+      "0x0125, the take of everything from mails 7 and 8",
     ),
     Row(
       0x0830,

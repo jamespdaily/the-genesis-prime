@@ -1889,7 +1889,7 @@ summary = "the server's refusal or report on a line the client sent, on the line
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
   { name = "chat_message_id", kind = "unsigned", bits = 16, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
 ]
 
@@ -4973,6 +4973,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0936
+name = "unit_group_changed"
+direction = "server_to_client"
+evidence = "opcode.0x936"
+summary = "a unit's group changed: the client sets the unit's group id and raises UnitGroupChanged; a unit it does not know is ignored (opcode.0x936)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098280", named_by = "opcode.0x936" },
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140098280", named_by = "opcode.0x936" },
+]
+
+[[message]]
 id = 0x078E
 name = "title_show_request"
 direction = "client_to_server"
@@ -6001,6 +6012,18 @@ fields = [
 ]
 
 [[message]]
+id = 0x048F
+name = "guild_info_message"
+direction = "server_to_client"
+evidence = "opcode.0x48f"
+summary = "a guild's new info text: the guild's identity and the text; the client stores it and raises GuildInfoMessage"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140091ef0", named_by = "opcode.0x48f" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140091ef0", named_by = "opcode.0x48f" },
+  { name = "text", kind = "wide_text", evidence = "0x140091ef0", named_by = "opcode.0x48f" },
+]
+
+[[message]]
 id = 0x0490
 name = "guild_invite_response"
 direction = "client_to_server"
@@ -6117,6 +6140,18 @@ summary = "the guild with this identity is gone from the player: the client remo
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "opcode.0x495" },
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "opcode.0x495" },
+]
+
+[[message]]
+id = 0x04A5
+name = "guild_message_of_the_day"
+direction = "server_to_client"
+evidence = "opcode.0x4a5"
+summary = "a guild's new message of the day: the guild's identity and the text; the client stores it and raises GuildMessageOfTheDay"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140091ef0", named_by = "opcode.0x4a5" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140091ef0", named_by = "opcode.0x4a5" },
+  { name = "text", kind = "wide_text", evidence = "0x140091ef0", named_by = "opcode.0x4a5" },
 ]
 
 [[message]]
@@ -6310,6 +6345,38 @@ fields = [
   { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]
+
+[[message]]
+id = 0x0123
+name = "mail_pay_cod"
+direction = "client_to_server"
+evidence = "opcode.0x123"
+summary = "the client pays the cash on delivery of a mail: the mail id and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x140082d90", named_by = "opcode.0x123" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140082d90", named_by = "opcode.0x123" },
+]
+
+[[message]]
+id = 0x0124
+name = "mail_return"
+direction = "client_to_server"
+evidence = "opcode.0x124"
+summary = "the client returns a mail to its sender: the mail id"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14007d840", named_by = "opcode.0x124" },
+]
+
+[[message]]
+id = 0x0125
+name = "mail_take_all"
+direction = "client_to_server"
+evidence = "opcode.0x125"
+summary = "the client takes everything from the mails it names: the ids of the mail and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "opcode.0x125", named_by = "opcode.0x125" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x125", named_by = "opcode.0x125" },
 ]
 
 [[message]]

@@ -66,7 +66,7 @@ genesis_prime/platform/login/rc4 2
 genesis_prime/platform/login/srp 1
 genesis_prime/platform/login/sts_connection 3
 genesis_prime/platform/random 1
-genesis_prime/platform/recording/fixture 3
+genesis_prime/platform/recording/fixture 1
 genesis_prime/platform/socket/cipher 1
 genesis_prime/platform/store/worker 6
 genesis_prime/root/content/content 2

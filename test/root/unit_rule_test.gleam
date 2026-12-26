@@ -139,6 +139,7 @@ fn start(
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
+    group_id: 0,
   )
 }
 
@@ -179,6 +180,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           title: 0,
           guild: 0,
           tradeskills: 0,
+          group: 0,
         ),
         move_seq: 0,
       ),
@@ -202,6 +204,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           title: 0,
           guild: 0,
           tradeskills: 0,
+          group: 0,
         ),
         move_seq: 41,
       ),
@@ -225,6 +228,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           title: 0,
           guild: 0,
           tradeskills: 0,
+          group: 0,
         ),
         move_seq: 3,
       ),
@@ -248,6 +252,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
           title: 0,
           guild: 0,
           tradeskills: 0,
+          group: 0,
         ),
         move_seq: 5,
       ),
@@ -316,6 +321,7 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
           title: 0,
           guild: 0,
           tradeskills: 0,
+          group: 0,
         ),
         move_seq: 0,
       ),

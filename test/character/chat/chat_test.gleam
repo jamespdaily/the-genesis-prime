@@ -153,7 +153,8 @@ fn runs_a_command(effects: List(chat.Effect)) -> Bool {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
-      | chat.SaysToParty(..) -> False
+      | chat.SaysToParty(..)
+      | chat.SaysToGuild(..) -> False
     }
   })
 }
@@ -174,6 +175,7 @@ fn said_to_the_map(effects: List(chat.Effect)) -> List(chat_tell.Said) {
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
+      | chat.SaysToGuild(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -697,7 +699,9 @@ pub fn chat_message_id_0_is_refused_with_result_17_test() -> Nil {
 
 pub fn a_channel_the_player_does_not_hold_is_refused_with_result_1_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each([#(15, 0), #(11, 0), #(4, 5), #(5, 1), #(8, 9)], fn(channel) {
+  // A guild line (15, 16) is not here: whether its channel is held is the guild feature's
+  // answer (`guild_chat_test`).
+  list.each([#(11, 0), #(4, 5), #(5, 1), #(8, 9)], fn(channel) {
     assert_refused(
       bytes: body(
         type_id: channel.0,
@@ -710,7 +714,7 @@ pub fn a_channel_the_player_does_not_hold_is_refused_with_result_1_test() -> Nil
       channel_id: channel.1,
       result: DoesntExist,
       message_id: 8,
-      because: "ChatChannel.flags, 0x140401cb0: Guild (4) and Trade (0x80, joined by the server only) are not held, and a made-by-the-client channel has id 0 only",
+      because: "ChatChannel.flags, 0x140401cb0: Trade (0x80, joined by the server only) is not held, and a made-by-the-client channel has id 0 only",
     )
   })
 }
@@ -985,11 +989,11 @@ pub fn every_0x1c3_gets_exactly_one_answer_test() -> Nil {
       || frame.message_id == chat_result.message_id
     })
   // A party line that passes the checks is handed over, and the group feature answers it
-  // (`party_chat_test`).
+  // (`party_chat_test`); a guild line the guild feature (`guild_chat_test`).
   let handed =
     list.count(effects, fn(effect) {
       case effect {
-        chat.SaysToParty(..) -> True
+        chat.SaysToParty(..) | chat.SaysToGuild(..) -> True
         _ -> False
       }
     })
@@ -1537,6 +1541,7 @@ fn unknown_zones_of(effects: List(chat.Effect)) -> List(Int) {
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
+      | chat.SaysToGuild(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -1930,6 +1935,7 @@ pub fn the_memberships_one_player_holds_after_entering_changing_zone_camping_and
         | chat.Unwatch(..)
         | chat.Unhandled(..)
         | chat.SaysToParty(..)
+        | chat.SaysToGuild(..)
         | chat.RunCommand(..) -> groups
       }
     })
@@ -2184,6 +2190,7 @@ fn drop_unwatch(effects: List(chat.Effect)) -> List(chat.Effect) {
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
+      | chat.SaysToGuild(..)
       | chat.RunCommand(..) -> True
     }
   })
@@ -2735,6 +2742,7 @@ pub fn every_0x1d4_gets_exactly_one_answer_except_an_empty_whisper_to_a_found_ta
         | chat.LeaveGroup(..)
         | chat.Unhandled(..)
         | chat.SaysToParty(..)
+        | chat.SaysToGuild(..)
         | chat.RunCommand(..) -> False
       }
     })
