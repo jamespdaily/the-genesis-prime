@@ -69,13 +69,6 @@ fn plain_page(name name: String) -> Page {
   )
 }
 
-fn spawn(
-  creature_id creature_id: Int,
-  area area: Int,
-) -> retail_creature_drops.Spawned {
-  Spawned(entity_type: 0, creature_id:, world_id: 1, area_id: area, spawns: 1)
-}
-
 fn creature(id id: Int, name name: String) -> retail_creature_drops.Creature {
   Creature(id:, name:, difficulty_id: 1)
 }
@@ -113,7 +106,7 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
   assert gets(
     outcomes: retail_creature_drops.plan(
       inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [zed]),
-      spawned: [spawn(creature_id: 1, area: 100)],
+      spawned: [support.spawn(creature_id: 1, area: 100)],
     ),
     creature_id: 1,
   )
@@ -123,7 +116,7 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
     assert gets(
       outcomes: retail_creature_drops.plan(
         inputs: inputs(creatures: [creature(id: 1, name: text)], pages: [zed]),
-        spawned: [spawn(creature_id: 1, area: 100)],
+        spawned: [support.spawn(creature_id: 1, area: 100)],
       ),
       creature_id: 1,
     )
@@ -133,7 +126,7 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
   assert class_of(
       outcomes: retail_creature_drops.plan(
         inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [zed]),
-        spawned: [spawn(creature_id: 1, area: 200)],
+        spawned: [support.spawn(creature_id: 1, area: 200)],
       ),
       creature_id: 1,
     )
@@ -145,7 +138,7 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
         inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [
           Page(..zed, zone: 18),
         ]),
-        spawned: [spawn(creature_id: 1, area: 100)],
+        spawned: [support.spawn(creature_id: 1, area: 100)],
       ),
       creature_id: 1,
     )
@@ -157,14 +150,15 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
         inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [
           Page(..zed, zone: 17),
         ]),
-        spawned: [spawn(creature_id: 1, area: 300)],
+        spawned: [support.spawn(creature_id: 1, area: 300)],
       ),
       creature_id: 1,
     )
     == retail_creature_drops.NoPageInTheZones
     as "a page whose zone is in world 2 does not match a spawn of world 1 in its WorldZone"
   // unit types: a Turret counts, a type 5 spawn does not
-  let turret = Spawned(..spawn(creature_id: 1, area: 100), entity_type: 13)
+  let turret =
+    Spawned(..support.spawn(creature_id: 1, area: 100), entity_type: 13)
   assert gets(
     outcomes: retail_creature_drops.plan(
       inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [zed]),
@@ -173,7 +167,8 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
     creature_id: 1,
   )
     as "a Turret spawn is a fighting spawn"
-  let other = Spawned(..spawn(creature_id: 1, area: 100), entity_type: 5)
+  let other =
+    Spawned(..support.spawn(creature_id: 1, area: 100), entity_type: 5)
   assert retail_creature_drops.plan(
       inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [zed]),
       spawned: [other],
@@ -207,7 +202,9 @@ pub fn a_mapzone_with_no_worldzone_holds_the_spawns_of_a_world_no_other_mapzone_
             inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [
               Page(..plain_page(name: "Zed"), zone:),
             ]),
-            spawned: [Spawned(..spawn(creature_id: 1, area:), world_id:)],
+            spawned: [
+              Spawned(..support.spawn(creature_id: 1, area:), world_id:),
+            ],
           ),
           creature_id: 1,
         )
@@ -227,7 +224,7 @@ pub fn a_creature_with_two_matching_pages_or_one_with_and_one_without_drops_is_l
   assert class_of(
       outcomes: retail_creature_drops.plan(
         inputs: inputs(creatures:, pages: [first, different]),
-        spawned: [spawn(creature_id: 1, area: 100)],
+        spawned: [support.spawn(creature_id: 1, area: 100)],
       ),
       creature_id: 1,
     )
@@ -240,7 +237,7 @@ pub fn a_creature_with_two_matching_pages_or_one_with_and_one_without_drops_is_l
   assert class_of(
       outcomes: retail_creature_drops.plan(
         inputs: inputs(creatures:, pages: [first, second]),
-        spawned: [spawn(creature_id: 1, area: 100)],
+        spawned: [support.spawn(creature_id: 1, area: 100)],
       ),
       creature_id: 1,
     )
@@ -254,7 +251,7 @@ pub fn a_creature_with_two_matching_pages_or_one_with_and_one_without_drops_is_l
   assert class_of(
       outcomes: retail_creature_drops.plan(
         inputs: inputs(creatures:, pages: [first, without]),
-        spawned: [spawn(creature_id: 1, area: 100)],
+        spawned: [support.spawn(creature_id: 1, area: 100)],
       ),
       creature_id: 1,
     )
@@ -304,7 +301,7 @@ pub fn the_page_goes_to_the_creature_whose_rank_and_group_fit_test() -> Nil {
             eliteness: Some(group),
           ),
         ]),
-        spawned: [spawn(creature_id: 1, area: 100)],
+        spawned: [support.spawn(creature_id: 1, area: 100)],
       )
     }
     let assert Ok(Gets(kind: agrees, ..)) =
@@ -337,9 +334,9 @@ pub fn the_page_goes_to_the_creature_whose_rank_and_group_fit_test() -> Nil {
     retail_creature_drops.plan(
       inputs: inputs(creatures: siblings, pages: [rho]),
       spawned: [
-        spawn(creature_id: 1, area: 100),
-        spawn(creature_id: 2, area: 100),
-        spawn(creature_id: 3, area: 100),
+        support.spawn(creature_id: 1, area: 100),
+        support.spawn(creature_id: 2, area: 100),
+        support.spawn(creature_id: 3, area: 100),
       ],
     )
   assert gets(outcomes:, creature_id: 1)
@@ -358,9 +355,9 @@ pub fn the_page_goes_to_the_creature_whose_rank_and_group_fit_test() -> Nil {
     on_difficulty(creature(id: 3, name: "Rho"), 12),
   ]
   let all_spawns = [
-    spawn(creature_id: 1, area: 100),
-    spawn(creature_id: 2, area: 100),
-    spawn(creature_id: 3, area: 100),
+    support.spawn(creature_id: 1, area: 100),
+    support.spawn(creature_id: 2, area: 100),
+    support.spawn(creature_id: 3, area: 100),
   ]
   let takers = fn(rank, eliteness) {
     retail_creature_drops.plan(
@@ -391,9 +388,9 @@ pub fn the_page_goes_to_the_creature_whose_rank_and_group_fit_test() -> Nil {
     retail_creature_drops.plan(
       inputs: inputs(creatures: straddler, pages: [rho]),
       spawned: [
-        spawn(creature_id: 1, area: 100),
-        spawn(creature_id: 2, area: 100),
-        spawn(creature_id: 2, area: 200),
+        support.spawn(creature_id: 1, area: 100),
+        support.spawn(creature_id: 2, area: 100),
+        support.spawn(creature_id: 2, area: 200),
       ],
     )
   assert class_of(outcomes: straddling, creature_id: 2)
@@ -475,7 +472,7 @@ pub fn a_list_is_the_first_usable_version_with_the_rows_that_pass_and_its_total_
       inputs: inputs(creatures:, pages: [
         page_of([listing(Some("Drop 5"), 20, [#(999_999, 3)])]),
       ]),
-      spawned: [spawn(creature_id: 1, area: 100)],
+      spawned: [support.spawn(creature_id: 1, area: 100)],
     )
   assert class_of(outcomes:, creature_id: 1)
     == retail_creature_drops.NoUsableList
@@ -537,9 +534,9 @@ pub fn each_class_of_creature_with_no_list_is_counted_apart_test() -> Nil {
   ]
   let spawned =
     list.map([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], fn(id) {
-      spawn(creature_id: id, area: 100)
+      support.spawn(creature_id: id, area: 100)
     })
-    |> list.append([spawn(creature_id: 7, area: 200)])
+    |> list.append([support.spawn(creature_id: 7, area: 200)])
   let outcomes =
     retail_creature_drops.plan(inputs: inputs(creatures:, pages:), spawned:)
   let counts = retail_creature_drops.counts(outcomes:)

@@ -49,10 +49,7 @@ import genesis_prime/data/ascii
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/map_zone
-import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/world_zone
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_special
@@ -67,7 +64,7 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_page.{type Ability, type Page}
-import tools/map_zone_worlds
+import tools/retail_zone_match.{type Geography}
 
 /// The time in milliseconds from a special's cast until the creature may cast it again
 /// where its Spell4 row gives none (`spellCoolDown` 0): a guess, as the client reads a
@@ -201,40 +198,17 @@ type Context {
   )
 }
 
-/// The client's zone tables, which only the plan by name and world reads: a page's zone
-/// against the worlds and areas of a creature's spawns.
-type Zones {
-  Zones(
-    worlds: Dict(Int, Set(Int)),
-    world_zone: Dict(Int, Int),
-    parents: Dict(Int, Int),
-  )
-}
-
-/// The text of a creature's name as the client shows it: the plural mark `{p:..}` is the
-/// text for a stack of the thing, which a creature's name does not use.
-pub fn without_plural_marks(text text: String) -> String {
-  case string.split_once(text, "{p:") {
-    Error(Nil) -> text
-    Ok(#(before, rest)) ->
-      case string.split_once(rest, "}") {
-        Error(Nil) -> text
-        Ok(#(_, after)) -> without_plural_marks(text: before <> after)
-      }
-  }
-}
-
 /// The outcome for each spawned creature, in creature id order.
 pub fn plan(
   inputs inputs: Inputs,
   spawned spawned: List(Spawned),
 ) -> List(Outcome) {
   let context = context_of(inputs:)
-  let zones = zones_of(tables: inputs.tables)
+  let geography = retail_zone_match.from_tables(tables: inputs.tables)
   list.group(spawned, fn(row) { row.creature_id })
   |> dict.to_list
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-  |> list.map(fn(entry) { of_creature(context:, zones:, spawned: entry.1) })
+  |> list.map(fn(entry) { of_creature(context:, geography:, spawned: entry.1) })
 }
 
 /// The outcome for each creature of `named` that no spawn of `spawned` places, in creature
@@ -264,22 +238,6 @@ fn context_of(inputs inputs: Inputs) -> Context {
   )
 }
 
-fn zones_of(tables tables: table_store.Tables) -> Zones {
-  Zones(
-    worlds: map_zone_worlds.by_map_zone(
-      joins: list.map(map_zone_world_join.all(tables), fn(row) {
-        #(row.map_zone_id, row.world_id)
-      }),
-    ),
-    world_zone: map_zone.all(tables)
-      |> list.map(fn(row) { #(row.id, row.world_zone_id) })
-      |> dict.from_list,
-    parents: world_zone.all(tables)
-      |> list.map(fn(row) { #(row.id, row.parent_zone_id) })
-      |> dict.from_list,
-  )
-}
-
 /// What a creature's pages are: its name and the pages it takes spells from.
 type Found {
   Found(name: String, pages: List(Page))
@@ -287,13 +245,13 @@ type Found {
 
 fn of_creature(
   context context: Context,
-  zones zones: Zones,
+  geography geography: Geography,
   spawned spawned: List(Spawned),
 ) -> Outcome {
   let assert [first, ..] = spawned as "a group holds a row"
   let creature_id = first.creature_id
   let spawns = list.fold(spawned, 0, fn(total, row) { total + row.spawns })
-  case found_for(context:, zones:, creature_id:, spawned:) {
+  case found_for(context:, geography:, creature_id:, spawned:) {
     Error(why) -> Unmatched(creature_id:, spawns:, why:)
     Ok(Found(name:, pages:)) ->
       matched(context:, creature_id:, name:, spawns:, pages:)
@@ -302,7 +260,7 @@ fn of_creature(
 
 fn found_for(
   context context: Context,
-  zones zones: Zones,
+  geography geography: Geography,
   creature_id creature_id: Int,
   spawned spawned: List(Spawned),
 ) -> Result(Found, Why) {
@@ -310,7 +268,7 @@ fn found_for(
     context:,
     creature_id:,
   ))
-  use pages <- result.map(pages_of(zones:, spawned:, named:))
+  use pages <- result.map(pages_of(geography:, spawned:, named:))
   Found(name:, pages:)
 }
 
@@ -328,7 +286,7 @@ fn pages_named(
     dict.get(context.texts, creature.localized_text_id_name)
     |> result.replace_error(NoNameInTheClient),
   )
-  let name = without_plural_marks(text:)
+  let name = retail_zone_match.without_plural_marks(text:)
   use pages <- result.map(
     dict.get(context.pages_by_name, name)
     |> result.replace_error(NoPageByName),
@@ -415,14 +373,14 @@ fn specials_kept(
 /// a world of their zone, and when they list different spells, those whose zone holds a
 /// spawn's area.
 fn pages_of(
-  zones zones: Zones,
+  geography geography: Geography,
   spawned spawned: List(Spawned),
   named named: List(Page),
 ) -> Result(List(Page), Why) {
   let worlds = set.from_list(list.map(spawned, fn(row) { row.world_id }))
   let in_worlds =
     list.filter(named, fn(page) {
-      case dict.get(zones.worlds, page.zone) {
+      case dict.get(geography.zone_worlds, page.zone) {
         Ok(zone_worlds) -> !set.is_empty(set.intersection(zone_worlds, worlds))
         Error(Nil) -> False
       }
@@ -432,10 +390,10 @@ fn pages_of(
     return: Error(NoPageInTheCreatureWorlds),
   )
   use <- bool.guard(when: agree(in_worlds), return: Ok(in_worlds))
-  let areas = areas_of(zones:, spawned:)
+  let areas = areas_of(geography:, spawned:)
   let in_areas =
     list.filter(in_worlds, fn(page) {
-      case dict.get(zones.world_zone, page.zone) {
+      case dict.get(geography.zone_world_zone, page.zone) {
         Ok(world_zone_id) -> set.contains(areas, world_zone_id)
         Error(Nil) -> False
       }
@@ -473,30 +431,18 @@ fn listed(page: Page) -> List(#(Int, Int)) {
 }
 
 /// Every WorldZone a spawn's area is or sits inside.
-fn areas_of(zones zones: Zones, spawned spawned: List(Spawned)) -> Set(Int) {
-  list.fold(spawned, set.new(), fn(areas, row) {
-    inside(parents: zones.parents, area: row.area_id, areas:, steps: 32)
-  })
-}
-
-/// Every WorldZone an area is or sits inside, added to `areas`: the area, then its parents
-/// by `parents` (a WorldZone's parentZoneId), at most `steps` of them.
-pub fn inside(
-  parents parents: Dict(Int, Int),
-  area area: Int,
-  areas areas: Set(Int),
-  steps steps: Int,
+fn areas_of(
+  geography geography: Geography,
+  spawned spawned: List(Spawned),
 ) -> Set(Int) {
-  use <- bool.guard(
-    when: area == 0 || steps == 0 || set.contains(areas, area),
-    return: areas,
-  )
-  inside(
-    parents:,
-    area: result.unwrap(dict.get(parents, area), 0),
-    areas: set.insert(areas, area),
-    steps: steps - 1,
-  )
+  list.fold(spawned, set.new(), fn(areas, row) {
+    retail_zone_match.inside(
+      parents: geography.parents,
+      area: row.area_id,
+      areas:,
+      steps: 32,
+    )
+  })
 }
 
 /// A spell of the page that is a candidate, with what the rules read of it.
