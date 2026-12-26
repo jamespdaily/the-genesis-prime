@@ -11,8 +11,9 @@
 //// named character's saved place). `--faction` is the named character's Faction2 id (166, the
 //// Dominion, or 167, the Exiles; 167 for a new bot); it reads the client's tables. It walks
 //// where the named character walks, 2 s behind, so it stays in reach to trade and at the
-//// mailbox. It runs until it is told to camp or is killed, and prints one line for each
-//// command: `passed`, what the server sent instead, or `no answer`.
+//// mailbox. Until that character first moves it stands at the saved place, which can be 60 s
+//// old: take a few steps once it is in. It runs until it is told to camp or is killed, and
+//// prints one line for each command: `passed`, what the server sent instead, or `no answer`.
 ////
 //// The person whispers it one of these:
 //// - `invite`: invites you to a party.
