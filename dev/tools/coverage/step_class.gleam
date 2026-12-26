@@ -3,7 +3,7 @@
 //// creature.
 ////
 //// ```
-//// objective ─▶ a checklist                          ─▶ no rule
+//// objective ─▶ a checklist                          ─▶ a checklist's groups, below
 ////           ─▶ names no circle                      ─▶ without a circle
 ////           ─▶ its creature or group is not usable  ─▶ no creature row / names no creature
 ////           ─▶ a circle has no WorldLocation2 row   ─▶ circle without a row
@@ -12,11 +12,20 @@
 ////           ─▶ a stored row is in every circle's world ─▶ served
 ////           ─▶ a pair of it is stood                ─▶ placed
 ////           ─▶ otherwise (a choice no terminal names, in the training world) ─▶ no rule
+////
+//// checklist ─▶ counts more units than a mask holds  ─▶ count over indexes
+////           ─▶ names no circle                      ─▶ without a circle
+////           ─▶ its group lists no creature to stand ─▶ group not read / names no creature
+////           ─▶ a stored row of its group's creature ─▶ served
+////           ─▶ a unit stands, and a quest holds it  ─▶ placed
+////           ─▶ no unit stands                       ─▶ why the first was left out
+////           ─▶ otherwise (no quest holds it)        ─▶ no rule
 //// ```
 ////
 //// The measure asks `objective_spawn.step_outcomes`, so it cannot disagree with the placement.
 //// An objective is closed when it is placed or served; a quest is closed when each of its
-//// talk, use and choice objectives is.
+//// talk, use and choice objectives is. A checklist objective is in the groups and in no
+//// quest count.
 
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
@@ -50,7 +59,8 @@ const placement_order = [
   objective_spawn.StepNamesNoCreature,
   objective_spawn.StepWithoutCircle,
   objective_spawn.StepNoRule,
-  objective_spawn.StepChecklist,
+  objective_spawn.StepCountOverIndexes,
+  objective_spawn.StepGroupNotRead,
 ]
 
 /// The groups that stand a creature or need none.
@@ -64,7 +74,8 @@ pub fn placement(
 ) -> Placement {
   let outcomes = objective_spawn.step_outcomes(tables:, stored:)
   let group_of =
-    list.map(outcomes, fn(outcome) { #(outcome.objective_id, outcome.group) })
+    list.filter(outcomes, fn(outcome) { !outcome.checklist })
+    |> list.map(fn(outcome) { #(outcome.objective_id, outcome.group) })
     |> dict.from_list
   let ids_where = fn(keep: fn(StepGroup) -> Bool) {
     list.filter(outcomes, fn(outcome) { keep(outcome.group) })
@@ -77,7 +88,6 @@ pub fn placement(
         list.filter_map(quest_row.objective_ids(quest:), fn(objective_id) {
           dict.get(group_of, objective_id)
         })
-        |> list.filter(fn(group) { group != objective_spawn.StepChecklist })
       {
         [] -> Error(Nil)
         groups -> Ok(groups)
@@ -118,9 +128,13 @@ pub fn group_label(group group: StepGroup) -> String {
       "the group has no row or lists no creature"
     objective_spawn.StepWithoutCircle -> "the objective names no circle"
     objective_spawn.StepNoRule ->
-      "a choice no terminal names, in the training world: the placement has no rule"
-    objective_spawn.StepChecklist ->
-      "a checklist step (types 14, 18 and 10): the placement has no rule"
+      "a choice no terminal names, in the training world, or a checklist of no quest: the placement has no rule"
+    objective_spawn.StepCountOverIndexes ->
+      "a checklist that counts more units than the "
+      <> int.to_string(quest_row.mask_bits)
+      <> " checklist indexes of a mask"
+    objective_spawn.StepGroupNotRead ->
+      "a checklist whose group is no list of creatures or is the client's test group"
   }
 }
 
