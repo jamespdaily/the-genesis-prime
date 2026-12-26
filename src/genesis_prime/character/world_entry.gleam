@@ -206,6 +206,7 @@ import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/residence_map
+import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track.{
   type TrackOwner, TrackOwner,
 }
@@ -294,6 +295,8 @@ pub type Effect {
   /// Ask the map when it is running, never starting it; the answer comes back to
   /// `copy_answered`.
   AskCopy(map: MapId, message: map_message.Message)
+  /// Ask the store whose home a saved place names; its answer goes to `home_answered`.
+  AskHome(request: store.HomeRequest)
   /// Send this message to the client, in the game wrapper under the
   /// connection's cipher.
   Send(frame: Frame)
@@ -778,7 +781,7 @@ pub fn frames_of(effects effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      AskStore(..) | AskMap(..) | AskCopy(..) | Warn(..) -> Error(Nil)
+      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Warn(..) -> Error(Nil)
     }
   })
 }
@@ -788,7 +791,7 @@ pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Warn(text:) -> Ok(text)
-      AskStore(..) | AskMap(..) | AskCopy(..) | Send(..) -> Error(Nil)
+      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Send(..) -> Error(Nil)
     }
   })
 }
@@ -875,6 +878,15 @@ pub fn copy_answered(
       })
     Loading(..) | Filling(..) | Joining(..) -> Error(Nil)
   }
+}
+
+/// The answer to the ask of the home a saved place names, `None` when the store gave none.
+pub fn home_answered(
+  state _state: State,
+  answer _answer: Option(store.HomeAnswer),
+  bind_places _bind_places: Dict(Int, Place),
+) -> Result(Loaded, Nil) {
+  Error(Nil)
 }
 
 /// The character saved at `place`, at `saved_at_unix_ms`, goes on by `enter`. A place in a
@@ -1995,6 +2007,7 @@ pub fn joined(
               residence:,
               decor:,
               props: decor_prop.entered(place:),
+              visiting: visit.NotVisiting,
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,

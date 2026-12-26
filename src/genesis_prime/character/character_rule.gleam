@@ -12359,6 +12359,7 @@ fn timer_fired(
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.MarketTimer -> market_due(state:, rules:)
+    character_message.VisitTimer -> #(state, [])
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])

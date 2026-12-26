@@ -136,6 +136,7 @@ fn map_asked(effects effects: List(world_entry.Effect)) -> MapId {
         AskMap(map:, ..) -> Ok(map)
         AskStore(..)
         | world_entry.AskCopy(..)
+        | world_entry.AskHome(..)
         | world_entry.Send(..)
         | Warn(..) -> Error(Nil)
       }

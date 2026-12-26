@@ -39,6 +39,7 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/visit
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/trade/trade
@@ -203,6 +204,8 @@ pub type State {
     /// The decor whose props stand in this stay, and the house doors
     /// (genesis_prime/character/residence/decor_prop).
     props: decor_prop.Held,
+    /// The home of another player the player is visiting on the Skyplot, if any.
+    visiting: visit.Visit,
     /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
     /// stay, which a map change keeps: it is asked once, so a refused settle is asked again only
     /// at the next login.

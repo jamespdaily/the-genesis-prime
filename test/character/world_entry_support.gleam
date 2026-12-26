@@ -721,6 +721,72 @@ fn loaded_after_rest(
   #(state, loaded)
 }
 
+/// What a play of a character saved at its place in the map of the instance `copy` leads to,
+/// with the place it left for the plots and the bind point the store holds.
+pub fn loaded_saved_at(
+  tables tables: table_store.Tables,
+  character character: Character,
+  residence residence: Option(store.HeldResidence),
+  copy copy: Option(Int),
+  return_place return_place: Option(Place),
+  bind_point_id bind_point_id: Int,
+) -> world_entry.Loaded {
+  let assert Ok(loaded) =
+    world_entry.loaded(
+      state: asked_to_play(),
+      answer: store.CharacterLoaded(
+        character:,
+        session_epoch: character_support.epoch(1),
+        saved_health: None,
+        saved_experience: None,
+        items: novice_items(character:),
+        quests: [],
+        currencies: [],
+        reputations: [],
+        unset: [],
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        schematics: [],
+        reward_tracks: [],
+        bind_point_id:,
+        account_currencies: [],
+        tradeskills: [],
+        current_craft: None,
+        hidden_centres: [],
+        achievements: [],
+        path_missions: [],
+        titles: [],
+        materials: [],
+        friendships: [],
+        daily_login: store.no_daily_login,
+        taxi_nodes: [],
+        generic_unlocks: [],
+        account_items: [],
+        account_entitlements: [],
+        residence:,
+        decor: [],
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        unlocked_paths: character_support.only_its_own_path(character:),
+        path_changed_at: None,
+        saved_at_unix_ms: saved_at_entry(),
+        return_place:,
+        copy:,
+      ),
+      connection: ConnectionId(1),
+      tables:,
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      invite_numbers: friend_invite.first_numbers(),
+      next_group_watch: group.new().next_watch,
+      next_guild_invite: guild_invite.first_number(),
+      last_channel_entry: 0,
+      origin: origin(),
+      now: now(),
+    )
+    as "the store's answer is the one world entry asked for"
+  loaded
+}
+
 /// The join a fill asked for leads to once the store answers the fill `ItemsSaved`.
 pub fn filled(
   state state: world_entry.State,
