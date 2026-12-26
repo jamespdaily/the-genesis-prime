@@ -8,7 +8,6 @@ select
   character.name,
   market.count_left,
   market.price_per_unit,
-  market.charges,
   floor(extract(epoch from market.listed_at) * 1000)::bigint as listed_at_unix_ms,
   floor(extract(epoch from market.expires_at) * 1000)::bigint as expires_at_unix_ms,
   ceil(extract(epoch from market.expires_at - now()) * 1000)::bigint as expires_in_ms,

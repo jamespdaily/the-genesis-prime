@@ -85,8 +85,7 @@ pub type Tell {
   /// what a mail holds, and one that is lost or doubled changes nothing.
   MailWaiting
   /// Another player's order traded `filled` items of the player's waiting commodity order,
-  /// which stands as `order` (genesis_prime/character/market/commodity).
-  OrderPartlyFilled(order: CommodityOrder, filled: Int)
-  /// Another player's order took the whole of what the player's waiting commodity order held.
-  OrderFilledWhole(order: CommodityOrder)
+  /// which stands as `order`, its count 0 when the trade took it whole
+  /// (genesis_prime/character/market/commodity).
+  OrderFilled(order: CommodityOrder, filled: Int)
 }

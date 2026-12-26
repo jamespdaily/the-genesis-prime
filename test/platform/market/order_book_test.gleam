@@ -35,7 +35,7 @@ fn selling(count count: Int, price price: Int) {
 }
 
 fn limits(stack_size stack_size: Int, cap cap: Int) {
-  Limits(stack_size:, fee_percent: 12, credits_cap: cap)
+  Limits(stack_size:, charges: 0, fee_percent: 12, credits_cap: cap)
 }
 
 /// The order id and the count of each fill.
@@ -470,6 +470,9 @@ pub fn items_and_credits_are_conserved_by_any_match_test() -> Nil {
       let taker =
         Taker(owner: 1, side:, item2_id: 3908, count:, price:, at_once:)
       case order_book.match(book:, taker:) {
+        Error(order_book.NotEnoughCredits)
+        | Error(order_book.OrderLimitReached) ->
+          panic as "matching reads no purse and no limit"
         Error(order_book.NothingOnOffer) | Error(order_book.PartOnly) -> {
           assert at_once as "only an at-once order is refused"
         }

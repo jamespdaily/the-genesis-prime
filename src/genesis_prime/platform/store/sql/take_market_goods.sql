@@ -10,8 +10,7 @@
 -- character holds exactly `$5` of the currency (a missing row being 0), only when every stack
 -- taken is the character's, at the location named, with the count it is held with and at least
 -- the count taken, and only while the satchel holds the count named for each material;
--- otherwise it changes nothing and returns no row. The row it returns holds the most charges of
--- the stacks taken, 0 when none is.
+-- otherwise it changes nothing and returns no row. The row it returns names the character.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction.
 with taken as (
@@ -25,7 +24,7 @@ satchel_changes as (
     as change (material_id, held_count, new_count)
 ),
 matched as (
-  select held.item_guid, held.charges
+  select held.item_guid
   from taken
   join character_item as held on held.item_guid = taken.item_guid
   where held.character_id = $1
@@ -94,5 +93,5 @@ purse as (
     set amount = excluded.amount
   returning amount
 )
-select coalesce((select max(charges) from matched), 0)::int as charges
+select allowed.character_id
 from allowed;

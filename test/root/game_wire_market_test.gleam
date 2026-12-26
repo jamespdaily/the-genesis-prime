@@ -15,6 +15,7 @@
 import bots/game_client
 import bots/item_bot
 import bots/market_bot
+import genesis_prime/character/interaction
 import genesis_prime/data/message/auction_event_type
 import genesis_prime/data/message/auction_post_result
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -72,8 +73,9 @@ fn entered(
   #(list.append(entry, settled), have)
 }
 
-/// Reads until the frames hold a mail.
+/// The frames seen with, when they hold no mail, those of the settled read, which holds one.
 fn mailed(
+  time: driven_time.Time,
   game: game_client.Game,
   have: BitArray,
   seen: List(Frame),
@@ -81,9 +83,13 @@ fn mailed(
   case market_bot.answer_in(frames: seen).mails {
     [] -> {
       let #(frames, have) =
-        game_client.read_until(game:, have:, found: fn(frames) {
-          market_bot.answer_in(frames:).mails != []
-        })
+        game_wire_support.await_settled(
+          time:,
+          game:,
+          have:,
+          what: "the letter",
+          found: fn(frames) { market_bot.answer_in(frames:).mails != [] },
+        )
       #(market_bot.answer_in(frames: list.append(seen, frames)), have)
     }
     _ -> #(market_bot.answer_in(frames: seen), have)
@@ -144,7 +150,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   game_client.click(
     game: seller,
     unit_id: broker_unit(seller_seen),
-    kind: market_bot.broker_kind,
+    kind: interaction.commodity_kind,
   )
   let #(posted, seller_have) =
     market_bot.post(
@@ -172,7 +178,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   game_client.click(
     game: buyer,
     unit_id: broker_unit(buyer_seen),
-    kind: market_bot.broker_kind,
+    kind: interaction.commodity_kind,
   )
   let #(offered, buyer_have) =
     market_bot.prices(game: buyer, have: buyer_have, item_id: item, number: 1)
@@ -199,7 +205,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   assert result.result == auction_post_result.PostOk
     && result.order.order_id == 0
   assert mail_support.credit_totals_in(frames: bought.frames) == [4600]
-  let #(goods, _) = mailed(buyer, buyer_have, bought.frames)
+  let #(goods, _) = mailed(time, buyer, buyer_have, bought.frames)
   let assert [letter] = goods.mails
   assert letter.sender_type == 4
     && letter.text_value == 1
@@ -209,7 +215,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
     })
     == [#(item, 4)]
   // The seller, in the world, is told of the part fill and gets the money by letter.
-  let #(told, seller_have) = mailed(seller, seller_have, [])
+  let #(told, seller_have) = mailed(time, seller, seller_have, [])
   assert list.map(told.filled, fn(sent) {
       #(sent.order.order_id, sent.order.count, sent.filled_count)
     })
@@ -233,7 +239,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
       #(sent.order.order_id, sent.order.count, sent.event_type)
     })
     == [#(order_id, 6, auction_event_type.Cancelled)]
-  let #(returned, _) = mailed(seller, seller_have, cancelled.frames)
+  let #(returned, _) = mailed(time, seller, seller_have, cancelled.frames)
   let assert [letter] = returned.mails
   assert letter.text_value == 28
   assert list.map(letter.attachments, fn(held) { held.stack_count }) == [6]

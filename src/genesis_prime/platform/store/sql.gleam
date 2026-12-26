@@ -1398,51 +1398,6 @@ from debited, changed;
   |> pog.execute(db)
 }
 
-/// A row you get from running the `check_market_login` query
-/// defined in `./src/genesis_prime/platform/store/sql/check_market_login.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type CheckMarketLoginRow {
-  CheckMarketLoginRow(character_id: Int)
-}
-
-/// Whether the character `$1` of the account `$2` is still held by the login that asks, that is
-/// while its `session_epoch` ($3) is still the one that login was told (load_character.sql). No
-/// row means it is not. It runs after lock_character_for_save.sql in one transaction, so it waits
-/// for a login that is raising the epoch and then reads the epoch that login stored.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn check_market_login(
-  db: pog.Connection,
-  character_id: Int,
-  account_id: Int,
-  arg_3: Int,
-) -> Result(pog.Returned(CheckMarketLoginRow), pog.QueryError) {
-  let decoder = {
-    use character_id <- decode.field(0, decode.int)
-    decode.success(CheckMarketLoginRow(character_id:))
-  }
-
-  "-- Whether the character `$1` of the account `$2` is still held by the login that asks, that is
--- while its `session_epoch` ($3) is still the one that login was told (load_character.sql). No
--- row means it is not. It runs after lock_character_for_save.sql in one transaction, so it waits
--- for a login that is raising the epoch and then reads the epoch that login stored.
-select character_id
-from character
-where character_id = $1 and account_id = $2 and session_epoch = $3;
-"
-  |> pog.query
-  |> pog.parameter(pog.int(character_id))
-  |> pog.parameter(pog.int(account_id))
-  |> pog.parameter(pog.int(arg_3))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
 /// A row you get from running the `claim_daily_login` query
 /// defined in `./src/genesis_prime/platform/store/sql/claim_daily_login.sql`.
 ///
@@ -4632,7 +4587,6 @@ pub type ListMarketBuysRow {
     name: String,
     count_left: Int,
     price_per_unit: Int,
-    charges: Int,
     listed_at_unix_ms: Int,
     expires_at_unix_ms: Int,
     expires_in_ms: Int,
@@ -4659,18 +4613,16 @@ pub fn list_market_buys(
     use name <- decode.field(2, decode.string)
     use count_left <- decode.field(3, decode.int)
     use price_per_unit <- decode.field(4, decode.int)
-    use charges <- decode.field(5, decode.int)
-    use listed_at_unix_ms <- decode.field(6, decode.int)
-    use expires_at_unix_ms <- decode.field(7, decode.int)
-    use expires_in_ms <- decode.field(8, decode.int)
-    use orders <- decode.field(9, decode.int)
+    use listed_at_unix_ms <- decode.field(5, decode.int)
+    use expires_at_unix_ms <- decode.field(6, decode.int)
+    use expires_in_ms <- decode.field(7, decode.int)
+    use orders <- decode.field(8, decode.int)
     decode.success(ListMarketBuysRow(
       order_id:,
       owner_id:,
       name:,
       count_left:,
       price_per_unit:,
-      charges:,
       listed_at_unix_ms:,
       expires_at_unix_ms:,
       expires_in_ms:,
@@ -4688,7 +4640,6 @@ select
   character.name,
   market.count_left,
   market.price_per_unit,
-  market.charges,
   floor(extract(epoch from market.listed_at) * 1000)::bigint as listed_at_unix_ms,
   floor(extract(epoch from market.expires_at) * 1000)::bigint as expires_at_unix_ms,
   ceil(extract(epoch from market.expires_at - now()) * 1000)::bigint as expires_in_ms,
@@ -4719,7 +4670,6 @@ pub type ListMarketSellsRow {
     name: String,
     count_left: Int,
     price_per_unit: Int,
-    charges: Int,
     listed_at_unix_ms: Int,
     expires_at_unix_ms: Int,
     expires_in_ms: Int,
@@ -4746,18 +4696,16 @@ pub fn list_market_sells(
     use name <- decode.field(2, decode.string)
     use count_left <- decode.field(3, decode.int)
     use price_per_unit <- decode.field(4, decode.int)
-    use charges <- decode.field(5, decode.int)
-    use listed_at_unix_ms <- decode.field(6, decode.int)
-    use expires_at_unix_ms <- decode.field(7, decode.int)
-    use expires_in_ms <- decode.field(8, decode.int)
-    use orders <- decode.field(9, decode.int)
+    use listed_at_unix_ms <- decode.field(5, decode.int)
+    use expires_at_unix_ms <- decode.field(6, decode.int)
+    use expires_in_ms <- decode.field(7, decode.int)
+    use orders <- decode.field(8, decode.int)
     decode.success(ListMarketSellsRow(
       order_id:,
       owner_id:,
       name:,
       count_left:,
       price_per_unit:,
-      charges:,
       listed_at_unix_ms:,
       expires_at_unix_ms:,
       expires_in_ms:,
@@ -4775,7 +4723,6 @@ select
   character.name,
   market.count_left,
   market.price_per_unit,
-  market.charges,
   floor(extract(epoch from market.listed_at) * 1000)::bigint as listed_at_unix_ms,
   floor(extract(epoch from market.expires_at) * 1000)::bigint as expires_at_unix_ms,
   ceil(extract(epoch from market.expires_at - now()) * 1000)::bigint as expires_in_ms,
@@ -12881,7 +12828,7 @@ returning item_guid;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type TakeMarketGoodsRow {
-  TakeMarketGoodsRow(charges: Int)
+  TakeMarketGoodsRow(character_id: Int)
 }
 
 /// What a post takes from the character `$1` of the account `$2`, all or none, in one statement:
@@ -12896,8 +12843,7 @@ pub type TakeMarketGoodsRow {
 /// character holds exactly `$5` of the currency (a missing row being 0), only when every stack
 /// taken is the character's, at the location named, with the count it is held with and at least
 /// the count taken, and only while the satchel holds the count named for each material;
-/// otherwise it changes nothing and returns no row. The row it returns holds the most charges of
-/// the stacks taken, 0 when none is.
+/// otherwise it changes nothing and returns no row. The row it returns names the character.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction.
 ///
@@ -12921,8 +12867,8 @@ pub fn take_market_goods(
   arg_13: List(Int),
 ) -> Result(pog.Returned(TakeMarketGoodsRow), pog.QueryError) {
   let decoder = {
-    use charges <- decode.field(0, decode.int)
-    decode.success(TakeMarketGoodsRow(charges:))
+    use character_id <- decode.field(0, decode.int)
+    decode.success(TakeMarketGoodsRow(character_id:))
   }
 
   "-- What a post takes from the character `$1` of the account `$2`, all or none, in one statement:
@@ -12937,8 +12883,7 @@ pub fn take_market_goods(
 -- character holds exactly `$5` of the currency (a missing row being 0), only when every stack
 -- taken is the character's, at the location named, with the count it is held with and at least
 -- the count taken, and only while the satchel holds the count named for each material;
--- otherwise it changes nothing and returns no row. The row it returns holds the most charges of
--- the stacks taken, 0 when none is.
+-- otherwise it changes nothing and returns no row. The row it returns names the character.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction.
 with taken as (
@@ -12952,7 +12897,7 @@ satchel_changes as (
     as change (material_id, held_count, new_count)
 ),
 matched as (
-  select held.item_guid, held.charges
+  select held.item_guid
   from taken
   join character_item as held on held.item_guid = taken.item_guid
   where held.character_id = $1
@@ -13021,7 +12966,7 @@ purse as (
     set amount = excluded.amount
   returning amount
 )
-select coalesce((select max(charges) from matched), 0)::int as charges
+select allowed.character_id
 from allowed;
 "
   |> pog.query

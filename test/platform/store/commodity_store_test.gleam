@@ -29,11 +29,13 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import platform/store/account_store_support
 import pog
 import support/account_race_support
 import support/character_support
 import support/character_tables
+import support/chat_store_support
 import support/database_support
 import support/event_wait
 import support/mail_store_support.{type Cast} as db
@@ -121,28 +123,31 @@ fn post(
     account_id: who.account,
     character_id: store.character_id(who.number),
     session_epoch: who.epoch,
-    taker: order_book.Taker(
-      owner: who.number,
-      side:,
-      item2_id: item,
-      count:,
-      price:,
-      at_once:,
+    order: store.NewOrder(
+      taker: order_book.Taker(
+        owner: who.number,
+        side:,
+        item2_id: item,
+        count:,
+        price:,
+        at_once:,
+      ),
+      credits_held: db.credits_of(store: cast.store, character_id: who.number),
+      tax: case side, at_once {
+        Buy, False -> tax
+        _, _ -> 0
+      },
+      order_limit: 30,
+      taken:,
+      satchel: [],
+      limits: order_book.Limits(
+        stack_size: 250,
+        charges: 0,
+        fee_percent: 12,
+        credits_cap: 999_999_999,
+      ),
+      lifetime_seconds:,
     ),
-    credits_held: db.credits_of(store: cast.store, character_id: who.number),
-    tax: case side, at_once {
-      Buy, False -> tax
-      _, _ -> 0
-    },
-    order_limit: 30,
-    taken:,
-    satchel: [],
-    limits: order_book.Limits(
-      stack_size: 250,
-      fee_percent: 12,
-      credits_cap: 999_999_999,
-    ),
-    lifetime_seconds:,
   )
 }
 
@@ -263,29 +268,18 @@ fn letters(cast: Cast, who: Who) -> List(#(MailKind, String, Int, List(Int))) {
 
 fn body(order_id: Int, count: Int, price: Int, fifth: Int) -> String {
   list.map([order_id, item, count, price, fifth], int.to_string)
-  |> list.fold("", fn(body, part) {
-    case body {
-      "" -> part
-      _ -> body <> ":" <> part
-    }
-  })
+  |> string.join(":")
 }
 
 fn credits(cast: Cast, who: Who) -> Int {
   db.credits_of(store: cast.store, character_id: who.number)
 }
 
-fn run(cast: Cast, sql: String) -> Nil {
-  let assert Ok(_) = pog.query(sql) |> pog.execute(cast.store.pool)
-    as "the statement ran"
-  Nil
-}
-
 /// The order's time made a day past.
 fn run_out(cast: Cast, order_id: Int) -> Nil {
-  run(
-    cast,
-    "update \"character\".market_order set listed_at = now() - interval '8 days', expires_at = now() - interval '1 day' where order_id = "
+  chat_store_support.run(
+    store: cast.store,
+    sql: "update \"character\".market_order set listed_at = now() - interval '8 days', expires_at = now() - interval '1 day' where order_id = "
       <> int.to_string(order_id),
   )
 }
@@ -666,9 +660,9 @@ pub fn a_letter_passes_a_full_inbox_and_cannot_be_returned_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
   let _order = waits(cast, selling(cast, mine(cast), 0, 5, 10))
-  run(
-    cast,
-    "insert into \"character\".character_mail (recipient_id, sender_id, subject, body, sent_at, deliver_at, expires_at) select "
+  chat_store_support.run(
+    store: cast.store,
+    sql: "insert into \"character\".character_mail (recipient_id, sender_id, subject, body, sent_at, deliver_at, expires_at) select "
       <> int.to_string(cast.mine)
       <> ", "
       <> int.to_string(cast.theirs)
@@ -782,7 +776,8 @@ pub fn a_cancel_and_a_fill_at_once_leave_one_owner_test() -> Nil {
     list.flat_map(letters(cast, who), fn(letter) { letter.3 }) |> int.sum
   }
   case cancelled, filled {
-    store.Cancelled(..), store.PostRefused(refusal: store.NoOrderToFill) -> {
+    store.Cancelled(..), store.PostRefused(refusal: order_book.NothingOnOffer)
+    -> {
       assert items_of(mine(cast)) == 10 && items_of(theirs(cast)) == 0
       assert credits(cast, theirs(cast)) == 5000
     }
@@ -800,7 +795,7 @@ pub fn a_cancel_and_a_fill_at_once_leave_one_owner_test() -> Nil {
   run_out(cast, oid)
   let #(settled, filled) = at_once(cast, settle(mine(cast)), buy_now(cast))
   let assert store.OrdersSettled(expired: [_], ..) = settled
-  assert filled == store.PostRefused(refusal: store.NoOrderToFill)
+  assert filled == store.PostRefused(refusal: order_book.NothingOnOffer)
   assert letters(cast, mine(cast))
     == [#(Exchange(SellExpired), body(oid, 10, 10, 10), 0, [10])]
   assert letters(cast, theirs(cast)) == []
@@ -829,7 +824,7 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
       assert list.flat_map(letters(cast, theirs(cast)), fn(letter) { letter.3 })
         == [10]
     }
-    store.ForMarket(store.PostRefused(refusal: store.NoOrderToFill)) -> {
+    store.ForMarket(store.PostRefused(refusal: order_book.NothingOnOffer)) -> {
       assert letters(cast, theirs(cast)) == []
       assert credits(cast, theirs(cast)) == 5000
     }
@@ -878,9 +873,9 @@ pub fn a_post_that_fails_midway_changes_nothing_test() -> Nil {
   let cast = db.cast()
   let oid = waits(cast, selling(cast, mine(cast), 0, 5, 10))
   // The seller's letter, which comes after the buyer's, is refused.
-  run(
-    cast,
-    "alter table \"character\".character_mail add constraint test_refuses_sales check (kind <> 5)",
+  chat_store_support.run(
+    store: cast.store,
+    sql: "alter table \"character\".character_mail add constraint test_refuses_sales check (kind <> 5)",
   )
   assert ask(cast, buying(cast, theirs(cast), 5, 10))
     == store.MarketRefused(constraint: "test_refuses_sales")
@@ -907,14 +902,14 @@ pub fn a_post_is_refused_with_the_clients_code_test() -> Nil {
     )
   }
   assert ask(cast, now(Buy, 1, 10))
-    == store.PostRefused(refusal: store.NoOrderToFill)
+    == store.PostRefused(refusal: order_book.NothingOnOffer)
     as "nothing on offer"
   let oid = waits(cast, selling(cast, mine(cast), 0, 1, 10))
   assert ask(cast, now(Buy, 2, 10))
-    == store.PostRefused(refusal: store.OnlyPartToFill)
+    == store.PostRefused(refusal: order_book.PartOnly)
     as "only part on offer"
   assert ask(cast, buying(cast, theirs(cast), 100, 50))
-    == store.PostRefused(refusal: store.NotEnoughCredits)
+    == store.PostRefused(refusal: order_book.NotEnoughCredits)
     as "the purse holds less than the order and its tax"
   // The limit is of the orders that wait on one side.
   let second = selling(cast, mine(cast), 1, 1, 20)
@@ -922,20 +917,11 @@ pub fn a_post_is_refused_with_the_clients_code_test() -> Nil {
   assert ask(
       cast,
       store.PostOrder(
-        account_id: cast.account,
-        character_id: store.character_id(cast.mine),
-        session_epoch: cast.epoch,
-        taker: second.taker,
-        credits_held: second.credits_held,
-        tax: 0,
-        order_limit: 1,
-        taken: second.taken,
-        satchel: [],
-        limits: second.limits,
-        lifetime_seconds:,
+        ..second,
+        order: store.NewOrder(..second.order, order_limit: 1),
       ),
     )
-    == store.PostRefused(refusal: store.OrderLimitReached)
+    == store.PostRefused(refusal: order_book.OrderLimitReached)
   assert orders(cast) == [#(oid, cast.mine, False, 1, 10)]
   assert holds(cast, mine(cast)) == [1] && credits(cast, theirs(cast)) == 5000
   assert db.rows(store: cast.store) == []
@@ -964,7 +950,8 @@ pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
   let sell = selling(cast, mine(cast), 0, 5, 10)
-  let assert store.PostOrder(taken: [held], ..) = sell
+  let assert store.PostOrder(order: store.NewOrder(taken: [held], ..), ..) =
+    sell
   let assert store.PostOrder(..) as buy = buying(cast, mine(cast), 5, 10)
   let stale = store.PostOrder(..sell, session_epoch: cast.epoch)
   let _superseded = login(cast, cast.mine)
@@ -973,19 +960,31 @@ pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
     [
       #(
         "the purse",
-        store.PostOrder(..buy, credits_held: 4999, session_epoch: fresh),
+        store.PostOrder(
+          ..buy,
+          order: store.NewOrder(..buy.order, credits_held: 4999),
+          session_epoch: fresh,
+        ),
       ),
       #(
         "a stack",
-        store.PostOrder(..sell, session_epoch: fresh, taken: [
-          store.SoldStack(..held, held_count: 6),
-        ]),
+        store.PostOrder(
+          ..sell,
+          session_epoch: fresh,
+          order: store.NewOrder(..sell.order, taken: [
+            store.SoldStack(..held, held_count: 6),
+          ]),
+        ),
       ),
       #(
         "the satchel",
-        store.PostOrder(..sell, session_epoch: fresh, taken: [], satchel: [
-          store.MaterialChange(material_id: 1, held: 9, after: 4),
-        ]),
+        store.PostOrder(
+          ..sell,
+          session_epoch: fresh,
+          order: store.NewOrder(..sell.order, taken: [], satchel: [
+            store.MaterialChange(material_id: 1, held: 9, after: 4),
+          ]),
+        ),
       ),
       #("a stale login", stale),
     ],

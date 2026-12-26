@@ -16,6 +16,7 @@
 //// 78089 (held by the supply satchel) and 11539 (bound on pickup).
 
 import bots/bot_frames
+import bots/market_bot
 import character/world_entry_support
 import genesis_prime/character/character_ask.{EndedBeforeAnswer, NoAnswerInTime}
 import genesis_prime/character/character_name
@@ -54,6 +55,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
 import support/character_rule_driver_support as driver
+import support/character_support
 import support/character_tables
 import support/facts_support
 import support/item_builder
@@ -87,8 +89,7 @@ fn tables() {
 }
 
 fn epoch() {
-  let assert Ok(epoch) = store.session_epoch(number: 3)
-  epoch
+  character_support.epoch(number: 3)
 }
 
 /// The player of the tests: at a broker, with 100,000 credits and a limit of 30 orders.
@@ -144,39 +145,12 @@ fn material_id() -> Int {
   id
 }
 
-/// The order the client sends.
-fn order(
-  item item: Int,
-  count count: Int,
-  price price: Int,
-  buy buy: Bool,
-  at_once at_once: Bool,
-) -> CommodityOrder {
-  let flag = fn(set) {
-    case set {
-      True -> 1
-      False -> 0
-    }
-  }
-  CommodityOrder(
-    order_id: 0,
-    item_id: item,
-    count:,
-    price_per_unit: price,
-    price_per_unit_again: price,
-    is_buy: flag(buy),
-    force_immediate: flag(at_once),
-    list_time: 0,
-    expiration_time: 0,
-  )
-}
-
 fn sell(item: Int, count: Int, price: Int) -> CommodityOrder {
-  order(item:, count:, price:, buy: False, at_once: False)
+  market_bot.order(item_id: item, count:, price:, buy: False, at_once: False)
 }
 
 fn buy(item: Int, count: Int, price: Int) -> CommodityOrder {
-  order(item:, count:, price:, buy: True, at_once: False)
+  market_bot.order(item_id: item, count:, price:, buy: True, at_once: False)
 }
 
 fn posted(
@@ -273,10 +247,10 @@ pub fn a_post_is_refused_with_the_clients_code_test() -> Nil {
   let sent = buy(stack_item, 2, 10)
   list.each(
     [
-      #(store.NoOrderToFill, auction_post_result.CannotFillOrder),
-      #(store.OnlyPartToFill, auction_post_result.NotEnoughToFillQuantity),
-      #(store.OrderLimitReached, auction_post_result.TooManyOrders),
-      #(store.NotEnoughCredits, auction_post_result.NotEnoughCash),
+      #(order_book.NothingOnOffer, auction_post_result.CannotFillOrder),
+      #(order_book.PartOnly, auction_post_result.NotEnoughToFillQuantity),
+      #(order_book.OrderLimitReached, auction_post_result.TooManyOrders),
+      #(order_book.NotEnoughCredits, auction_post_result.NotEnoughCash),
     ],
     fn(row) {
       let #(refusal, code) = row
@@ -335,7 +309,7 @@ fn taken(
 ) -> #(List(store.SoldStack), List(store.MaterialChange)) {
   let order = sell(item, count, 10)
   let assert commodity.Ask(
-    request: store.PostOrder(taken:, satchel:, ..),
+    request: store.PostOrder(order: store.NewOrder(taken:, satchel:, ..), ..),
     asking: commodity.Posting(sent:, taken: held_taken, satchel: held_satchel),
   ) = posted(player:, order:)
   assert sent == order && held_taken == taken && held_satchel == satchel
@@ -485,7 +459,13 @@ fn record(
   price price: Int,
 ) -> CommodityOrder {
   CommodityOrder(
-    ..order(item: stack_item, count:, price:, buy:, at_once: False),
+    ..market_bot.order(
+      item_id: stack_item,
+      count:,
+      price:,
+      buy:,
+      at_once: False,
+    ),
     order_id:,
     list_time: filetime(1000),
     expiration_time: filetime(604_801_000),
@@ -497,6 +477,7 @@ fn the_ask_of_a_post() -> Nil {
   let limits =
     order_book.Limits(
       stack_size: 250,
+      charges: 0,
       fee_percent: 12,
       credits_cap: currency.credits_cap(tables: tables()),
     )
@@ -506,25 +487,27 @@ fn the_ask_of_a_post() -> Nil {
         account_id: store.AccountId(7),
         character_id: store.character_id(number: character_number),
         session_epoch: epoch(),
-        taker: order_book.Taker(
-          owner: character_number,
-          side:,
-          item2_id: stack_item,
-          count:,
-          price:,
-          at_once:,
+        order: store.NewOrder(
+          taker: order_book.Taker(
+            owner: character_number,
+            side:,
+            item2_id: stack_item,
+            count:,
+            price:,
+            at_once:,
+          ),
+          credits_held: 100_000,
+          tax:,
+          order_limit: 30,
+          taken: [],
+          satchel: [],
+          limits:,
+          lifetime_seconds:,
         ),
-        credits_held: 100_000,
-        tax:,
-        order_limit: 30,
-        taken: [],
-        satchel: [],
-        limits:,
-        lifetime_seconds:,
       ),
       asking: commodity.Posting(
-        sent: order(
-          item: stack_item,
+        sent: market_bot.order(
+          item_id: stack_item,
           count:,
           price:,
           buy: side == order_book.Buy,
@@ -539,8 +522,8 @@ fn the_ask_of_a_post() -> Nil {
     == post(order_book.Buy, 3, 10_000, False, 600)
   assert posted(
       player: player(),
-      order: order(
-        item: stack_item,
+      order: market_bot.order(
+        item_id: stack_item,
         count: 3,
         price: 10_000,
         buy: True,
@@ -670,10 +653,12 @@ pub fn a_posted_order_answers_with_its_id_and_a_filled_one_with_none_test() -> N
 
 pub fn an_order_that_expires_while_its_owner_plays_leaves_the_list_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert commodity.Ask(
-    request: store.SettleOrders(..),
-    asking: commodity.SettlingDue,
-  ) = commodity.due(player: player(), tables: tables())
+  let assert #(store.SettleOrders(..), commodity.SettlingDue) =
+    commodity.due(
+      account_id: store.AccountId(7),
+      character_id: store.character_id(number: character_number),
+      session_epoch: epoch(),
+    )
   let gone = stored(order_id: 3, side: order_book.Sell, count: 4, price: 9)
   let left =
     answered(
@@ -837,24 +822,20 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
   assert tells
     == list.append(
       telling("Ann Ash", [
-        chat_tell.OrderPartlyFilled(
+        chat_tell.OrderFilled(
           order: record(order_id: 1, buy: False, count: 3, price: 10),
           filled: 2,
         ),
-        chat_tell.OrderFilledWhole(order: record(
-          order_id: 3,
-          buy: False,
-          count: 1,
-          price: 10,
-        )),
+        chat_tell.OrderFilled(
+          order: record(order_id: 3, buy: False, count: 0, price: 10),
+          filled: 1,
+        ),
       ]),
       telling("Bo Birch", [
-        chat_tell.OrderFilledWhole(order: record(
-          order_id: 2,
-          buy: False,
-          count: 5,
-          price: 10,
-        )),
+        chat_tell.OrderFilled(
+          order: record(order_id: 2, buy: False, count: 0, price: 10),
+          filled: 5,
+        ),
       ]),
     )
   // The poster's own order among them is told to its own client at once.
@@ -868,8 +849,7 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
   assert list.contains(left.effects, commodity.ListMail)
   // What the told character's own rule sends its client.
   let order = record(order_id: 1, buy: False, count: 3, price: 10)
-  let part =
-    commodity.told(tell: chat_tell.OrderPartlyFilled(order:, filled: 2))
+  let part = commodity.told(order:, filled: 2)
   assert bot_frames.decoded(
       frames(part),
       commodity_order_filled.message_id,
@@ -877,7 +857,12 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
     )
     |> list.map(fn(sent) { #(sent.order, sent.filled_count) })
     == [#(order, 2)]
-  let whole = commodity.told(tell: chat_tell.OrderFilledWhole(order:))
+  // Taken whole: its record holds no count, and the removal names the count traded.
+  let whole =
+    commodity.told(
+      order: record(order_id: 1, buy: False, count: 0, price: 10),
+      filled: 3,
+    )
   assert bot_frames.decoded(
       frames(whole),
       commodity_order_removed.message_id,

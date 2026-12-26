@@ -96,11 +96,6 @@ pub fn new() -> State {
   State(expiry_ms: None)
 }
 
-/// The state once its timer has fired, so the next deadline starts a timer again.
-pub fn fired(state _state: State) -> State {
-  State(expiry_ms: None)
-}
-
 /// The start of the expiry timer of a player whose next expiry is known: when the claim is made
 /// again.
 pub fn timer_started(
@@ -222,27 +217,24 @@ pub fn asked(
           ])
       }
     market_asked.OwnCommodityOrdersRequest(..) ->
-      settle(player:, asking: SettlingAsked)
+      Ask(
+        request: store.SettleOrders(
+          account_id: player.account_id,
+          character_id: player.character_id,
+          session_epoch: player.session_epoch,
+        ),
+        asking: SettlingAsked,
+      )
   }
 }
 
 /// The ask the expiry timer makes.
 pub fn due(
-  player player: Player,
-  tables _tables: table_store.Tables,
-) -> Planned {
-  settle(player:, asking: SettlingDue)
-}
-
-fn settle(player player: Player, asking asking: Asking) -> Planned {
-  Ask(
-    request: store.SettleOrders(
-      account_id: player.account_id,
-      character_id: player.character_id,
-      session_epoch: player.session_epoch,
-    ),
-    asking:,
-  )
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+) -> #(store.MarketRequest, Asking) {
+  #(store.SettleOrders(account_id:, character_id:, session_epoch:), SettlingDue)
 }
 
 fn side(is_buy is_buy: Int) -> order_book.Side {
@@ -311,22 +303,24 @@ fn post(
           account_id: player.account_id,
           character_id: player.character_id,
           session_epoch: player.session_epoch,
-          taker: order_book.Taker(
-            owner: store.character_id_number(player.character_id),
-            side:,
-            item2_id: sent.item_id,
-            count: sent.count,
-            price: sent.price_per_unit,
-            at_once:,
-          ),
-          credits_held: player.credits,
-          tax: charged,
-          order_limit: player.order_limit,
-          taken:,
-          satchel:,
-          limits:,
-          lifetime_seconds: float.round(
-            formula(tables:, id: lifetime_formula).datafloat01 *. 86_400.0,
+          order: store.NewOrder(
+            taker: order_book.Taker(
+              owner: store.character_id_number(player.character_id),
+              side:,
+              item2_id: sent.item_id,
+              count: sent.count,
+              price: sent.price_per_unit,
+              at_once:,
+            ),
+            credits_held: player.credits,
+            tax: charged,
+            order_limit: player.order_limit,
+            taken:,
+            satchel:,
+            limits:,
+            lifetime_seconds: float.round(
+              formula(tables:, id: lifetime_formula).datafloat01 *. 86_400.0,
+            ),
           ),
         ),
         asking: Posting(sent:, taken:, satchel:),
@@ -335,16 +329,26 @@ fn post(
   }
 }
 
+/// The charges of a full stack of the item, `Error(Nil)` for an item with no row.
+fn max_charges(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(Int, Nil) {
+  item_property.max_charges(tables:, item2_id:) |> result.replace_error(Nil)
+}
+
 /// What the letters of an item's trades are limited by, `Error(Nil)` for an item with no row.
 fn limits(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Result(order_book.Limits, Nil) {
-  use stack <- result.map(
+  use stack <- result.try(
     item_property.stack_limit(tables:, item2_id:) |> result.replace_error(Nil),
   )
+  use charges <- result.map(max_charges(tables:, item2_id:))
   order_book.Limits(
     stack_size: option.unwrap(stack, 1),
+    charges:,
     fee_percent: formula(tables:, id: fee_formula).dataint01,
     credits_cap: currency.credits_cap(tables:),
   )
@@ -369,10 +373,7 @@ fn goods(
     )
     == Ok(True)
   }
-  use charges <- result.try(
-    item_property.max_charges(tables:, item2_id: sent.item_id)
-    |> result.replace_error(Nil),
-  )
+  use charges <- result.try(max_charges(tables:, item2_id: sent.item_id))
   let #(taken, wanted) =
     player.items
     |> list.filter(fn(item) {
@@ -384,26 +385,7 @@ fn goods(
       && item.words.charges == charges
       && item.words.expires_at_unix_ms == None
     })
-    |> list.sort(fn(one, two) { int.compare(one.bag_index, two.bag_index) })
-    |> list.fold(#([], sent.count), fn(so_far, item) {
-      let #(taken, wanted) = so_far
-      case int.min(wanted, item.stack_count) {
-        0 -> so_far
-        count -> #(
-          [
-            store.SoldStack(
-              item_guid: item.item_guid,
-              location: item.location,
-              held_count: item.stack_count,
-              sold_count: count,
-            ),
-            ..taken
-          ],
-          wanted - count,
-        )
-      }
-    })
-  let taken = list.reverse(taken)
+    |> inventory.drawn(wanted: sent.count)
   case wanted {
     0 -> Ok(#(taken, []))
     _ -> {
@@ -412,12 +394,9 @@ fn goods(
         item2_id:,
       ))
       let held = supply_satchel.held_of(held: player.materials, material_id:)
-      use <- bool.guard(when: held < wanted || !may(0), return: Error(Nil))
-      Ok(
-        #(taken, [
-          store.MaterialChange(material_id:, held:, after: held - wanted),
-        ]),
-      )
+      use after <- result.try(supply_satchel.take(held:, count: wanted))
+      use <- bool.guard(when: !may(0), return: Error(Nil))
+      Ok(#(taken, [store.MaterialChange(material_id:, held:, after:)]))
     }
   }
 }
@@ -613,12 +592,12 @@ fn result_frame(
 }
 
 /// The client's code for what only the locked book decides.
-fn code(refusal refusal: store.PostRefusal) -> AuctionPostResult {
+fn code(refusal refusal: order_book.Refusal) -> AuctionPostResult {
   case refusal {
-    store.NoOrderToFill -> auction_post_result.CannotFillOrder
-    store.OnlyPartToFill -> auction_post_result.NotEnoughToFillQuantity
-    store.OrderLimitReached -> auction_post_result.TooManyOrders
-    store.NotEnoughCredits -> auction_post_result.NotEnoughCash
+    order_book.NothingOnOffer -> auction_post_result.CannotFillOrder
+    order_book.PartOnly -> auction_post_result.NotEnoughToFillQuantity
+    order_book.OrderLimitReached -> auction_post_result.TooManyOrders
+    order_book.NotEnoughCredits -> auction_post_result.NotEnoughCash
   }
 }
 
@@ -632,7 +611,9 @@ fn fill_effects(
   let #(own, others) =
     list.partition(fills, fn(fill) { fill.owner == character_id })
   list.flatten([
-    list.flat_map(own, fn(fill) { told(tell: tell_of(fill:)) }),
+    list.flat_map(own, fn(fill) {
+      told(order: record(order: fill.order), filled: fill.filled)
+    }),
     others
       |> list.map(fn(fill) { #(fill.owner, fill.owner_name) })
       |> list.unique
@@ -652,19 +633,9 @@ fn fill_effects(
   ])
 }
 
-/// What a fill tells the owner of the waiting order: it traded whole, or in part.
+/// What a fill tells the owner of the waiting order.
 fn tell_of(fill fill: store.OrderFill) -> chat_tell.Tell {
-  case fill.order.count_left {
-    0 ->
-      chat_tell.OrderFilledWhole(
-        order: CommodityOrder(..record(order: fill.order), count: fill.filled),
-      )
-    _ ->
-      chat_tell.OrderPartlyFilled(
-        order: record(order: fill.order),
-        filled: fill.filled,
-      )
-  }
+  chat_tell.OrderFilled(order: record(order: fill.order), filled: fill.filled)
 }
 
 /// The order as the client's messages carry it.
@@ -780,10 +751,18 @@ pub fn unanswered(
   }
 }
 
-/// What another player's post tells the owner of a waiting order it traded with.
-pub fn told(tell tell: chat_tell.Tell) -> List(Effect) {
-  case tell {
-    chat_tell.OrderPartlyFilled(order:, filled:) -> [
+/// What a trade tells the owner of the waiting order: `order` as it stands after, its count 0
+/// when the trade took it whole, and `filled` the items traded. One taken whole leaves the list
+/// (0x024B, with the count traded); one taken in part stays (0x024A).
+pub fn told(order order: CommodityOrder, filled filled: Int) -> List(Effect) {
+  case order.count {
+    0 -> [
+      Send(removed(
+        order: CommodityOrder(..order, count: filled),
+        event_type: auction_event_type.Filled,
+      )),
+    ]
+    _ -> [
       Send(Frame(
         message_id: commodity_order_filled.message_id,
         body: bit_stream.must(
@@ -795,16 +774,6 @@ pub fn told(tell tell: chat_tell.Tell) -> List(Effect) {
         ),
       )),
     ]
-    chat_tell.OrderFilledWhole(order:) -> [
-      Send(removed(order:, event_type: auction_event_type.Filled)),
-    ]
-    chat_tell.ZoneLine(..)
-    | chat_tell.RealmLine(..)
-    | chat_tell.GuildLine(..)
-    | chat_tell.Whisper(..)
-    | chat_tell.Heard(..)
-    | chat_tell.NotHeard(..)
-    | chat_tell.MailWaiting -> []
   }
 }
 

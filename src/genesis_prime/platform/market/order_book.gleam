@@ -1,11 +1,12 @@
 //// The commodity order book's rules: which waiting orders a new order trades with, at what
-//// price, the letters that carry the goods and the money, and the average prices the window
-//// shows. A pure rule: the store reads the rows under the commodity's lock, calls it and writes
-//// what it gives (genesis_prime/platform/store/market_requests). It sits in `platform` because
-//// the store may not import `shared`.
+//// price, whether the post stands, the letters that carry the goods and the money, and the
+//// average prices the window shows. A pure rule: the store reads the rows under the commodity's
+//// lock, calls it and writes what it gives (genesis_prime/platform/store/market_requests). It
+//// sits in `platform` because the store may not import `shared`.
 ////
 //// ```
 //// waiting orders of the other side, a new order ─▶ match ─▶ fills at the waiting prices + rest
+////                    the purse and the order limit ─▶ trade ─▶ what the post does, or why not
 //// fills ─▶ fill_letters ─▶ one letter for each owner and price
 //// one order cancelled or run out ─▶ return_letters
 //// ```
@@ -23,6 +24,7 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/order
+import gleam/result
 import gleam/string
 
 /// Which side of the market an order is on.
@@ -31,15 +33,17 @@ pub type Side {
   Sell
 }
 
+/// The side an order of `side` trades with.
+pub fn opposite(side side: Side) -> Side {
+  case side {
+    Buy -> Sell
+    Sell -> Buy
+  }
+}
+
 /// A waiting order as matching reads it. `expires_in_ms` is what is left of its time.
 pub type Order {
-  Order(
-    order_id: Int,
-    owner: Int,
-    count: Int,
-    price: Int,
-    expires_in_ms: Int,
-  )
+  Order(order_id: Int, owner: Int, count: Int, price: Int, expires_in_ms: Int)
 }
 
 /// A new order: `at_once` is Buy Now or Sell Now, which never waits.
@@ -64,10 +68,20 @@ pub type Match {
   Match(fills: List(Fill), rest: Int)
 }
 
-/// Why an at-once order trades nothing.
+/// Why a post trades and stores nothing: an at-once order with nothing or too little on offer,
+/// a purse that holds less than the trade and its tax cost, or as many orders waiting on the
+/// side as the character holds.
 pub type Refusal {
   NothingOnOffer
   PartOnly
+  NotEnoughCredits
+  OrderLimitReached
+}
+
+/// What a post that stands does: the fills, the count left to wait (0 when none does) and the
+/// credits it takes from the purse, its tax among them.
+pub type Trade {
+  Trade(fills: List(Fill), waits: Int, cost: Int)
 }
 
 /// What a letter of the exchange is for.
@@ -97,10 +111,11 @@ pub type Letter {
   )
 }
 
-/// What the letters are limited by: the items one stack of the item holds, the seller's fee in
-/// percent and the most credits a character holds.
+/// What the letters are limited by: the items one stack of the item holds, the charges of each
+/// stack (only stacks with full charges are sold), the seller's fee in percent and the most
+/// credits a character holds.
 pub type Limits {
-  Limits(stack_size: Int, fee_percent: Int, credits_cap: Int)
+  Limits(stack_size: Int, charges: Int, fee_percent: Int, credits_cap: Int)
 }
 
 /// The most stacks one mail holds (`mail_item` positions).
@@ -115,11 +130,7 @@ pub fn match(
   book book: List(Order),
   taker taker: Taker,
 ) -> Result(Match, Refusal) {
-  let other = case taker.side {
-    Buy -> Sell
-    Sell -> Buy
-  }
-  let offered = best_first(orders: book, side: other)
+  let offered = best_first(orders: book, side: opposite(taker.side))
   let offered = case taker.at_once {
     True -> offered
     False ->
@@ -143,6 +154,29 @@ pub fn match(
     _, True -> Error(PartOnly)
     _, False -> Ok(matched)
   }
+}
+
+/// What the post of `taker` does against the waiting orders `book` of the other side:
+/// `credits` is what the purse holds, `tax` what the post is charged, `orders_waiting` how many
+/// orders the character has waiting on the taker's side and `order_limit` the most it holds.
+pub fn trade(
+  book book: List(Order),
+  taker taker: Taker,
+  credits credits: Int,
+  tax tax: Int,
+  orders_waiting orders_waiting: Int,
+  order_limit order_limit: Int,
+) -> Result(Trade, Refusal) {
+  use matched <- result.try(match(book:, taker:))
+  let cost = buy_cost(taker:, match: matched) + tax
+  use <- bool.guard(cost > credits, Error(NotEnoughCredits))
+  // An at-once order matches whole or is refused, so only a waiting one leaves a rest.
+  let waits = matched.rest
+  use <- bool.guard(
+    waits > 0 && orders_waiting >= order_limit,
+    Error(OrderLimitReached),
+  )
+  Ok(Trade(fills: matched.fills, waits:, cost:))
 }
 
 /// The orders of `side` with time left, the one a taker trades with first ahead.
@@ -366,7 +400,10 @@ pub fn return_letters(
 /// The average prices of the best 1, 10 and 50 units of the orders of `side` with time left, 0
 /// with none: of the sell orders rounded up and of the buy orders rounded down, so the window's
 /// offer for up to 50 units fills while the book is unchanged.
-pub fn averages(orders orders: List(Order), side side: Side) -> #(Int, Int, Int) {
+pub fn averages(
+  orders orders: List(Order),
+  side side: Side,
+) -> #(Int, Int, Int) {
   let best = best_first(orders:, side:)
   let average = fn(depth) {
     let matched = fill(offered: best, wanted: depth, fills: [])

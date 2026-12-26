@@ -23,11 +23,9 @@ import genesis_prime/data/message/commodity_order_result.{
 import genesis_prime/data/message/mail_entry.{type MailEntry}
 import genesis_prime/data/message/mail_inbox
 import genesis_prime/data/message/own_commodity_orders.{type OwnCommodityOrders}
+import genesis_prime/data/message/own_commodity_orders_request
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
-
-/// The interaction kind of a commodity broker (`Creature2.activationFlags.market`).
-pub const broker_kind = 75
 
 /// What the server wrote, each message kind decoded in the order it came, and every frame as it
 /// came.
@@ -169,7 +167,11 @@ pub fn own_orders(
   have have: BitArray,
   number number: Int,
 ) -> #(Answer, BitArray) {
-  game_client.send_world(game:, message_id: 0x03EC, body: <<>>)
+  game_client.send_world(
+    game:,
+    message_id: own_commodity_orders_request.message_id,
+    body: <<>>,
+  )
   answered(game:, have:, number:)
 }
 

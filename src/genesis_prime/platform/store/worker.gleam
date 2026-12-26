@@ -1983,7 +1983,7 @@ fn settled_mail(
         gift_credits:,
         cod_credits:,
         returnable:,
-        kind: market_requests.mail_kind(number: kind),
+        kind: store.mail_kind(number: kind),
         expires_in_ms: moment(expires_in_ms),
         items: result.unwrap(dict.get(attached, mail_id), []),
       )
