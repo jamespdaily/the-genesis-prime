@@ -27618,7 +27618,8 @@ name = "LinkDecorAndUnit"
 ["0x1404c4560"]
 statement = "The model of a decor in the world is registered as a world object under a pair: the decor id and a socket. The socket is that of the residence's parent object, a map prop inside the house plot's plug, so it is that plot's WorldSocket (1159 for the house plot). It is 0 only when the residence has no parent."
 proof = "0x1404c46e0 call 0x1404c2740 (the parent; 0x1404c278d mov rax, qword ptr [rcx+0x118]), then 0x1404c46fe call qword ptr [r10+0xc8], the registration; the two other decor paths do the same (0x1404c43fa and 0x1404c261a). 0x140376c10 files the model under the parent's socket: 0x140376c45 mov ecx, dword ptr [rsi+0x60], and 0x140376c4a xor ecx, ecx with no parent. 0x1404b5b00 takes a parent only from a prop whose flags hold bit 12 (0x1404b5b6a bt eax, 0xc; 0x1404b5b96 call 0x1405ad480). Seen on the real client (probe of 2026-12-26, run 3): three units naming socket 1159 took the decor's model, the one naming 0 did not."
-grade = "sure"
+grade = "fairly sure"
+gap = "Only decor on plot 0 was linked on the real client. Socket 1159 for a decor on another plot index is read from the code."
 name = "PutDecorModelInWorld"
 
 ["0x1405ae0b0"]

@@ -3,9 +3,10 @@
 //// - `opcode.0x262.plug`: the plot's building is a unit of type 15.
 //// - `0x1403d9590`: the client removes a unit on 0x0355, so a unit whose picture holds the
 ////   building writes it one when the map says it is gone.
-//// - A use of a prop of the player's own counts for no objective (marked guess): two prop
-////   creatures are in TargetGroups 11100 and 14236, and a player could else finish quests on
-////   their own plot.
+//// - A use of any prop counts for no objective, since the picture does not hold a prop's
+////   owner; only a residence's owner is on its map. For one's own prop it is a marked guess:
+////   quests 9732, 9772, 10459 and 10460 (texts 623391, 631199, 735351, 735385) ask for a use
+////   "on different housing sky plots".
 
 import character/world_entry_support
 import genesis_prime/data/table/id.{Creature2Id}
@@ -82,7 +83,7 @@ pub fn a_use_of_an_own_prop_counts_for_no_objective_test() {
   // A prop is the map's run-only object, a spawn of the tables is stored.
   assert casting.spawned_unit(shown: object(spawn_id: -1), unit_id: 20)
     == Error(Nil)
-    as "the player's own prop"
+    as "a prop, here the player's own"
   assert casting.spawned_unit(shown: object(spawn_id: 21), unit_id: 20)
     == Ok(SpawnedUnit(unit_id: 20, spawn_id: SpawnId(21)))
     as "a stored object"

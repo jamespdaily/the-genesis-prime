@@ -1782,6 +1782,7 @@ pub fn unit_removed(
 }
 
 /// Whether the player's client holds the unit: one its picture shows, or a plot's building.
+/// A building counts so that an `ObjectsUnseen` of it is written; nothing sends one.
 fn on_client(entered entered: unit_state.State, unit_id unit_id: Int) -> Bool {
   dict.has_key(entered.shown, unit_id)
   || set.contains(entered.buildings, unit_id)

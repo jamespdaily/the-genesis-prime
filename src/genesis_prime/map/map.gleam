@@ -565,13 +565,15 @@
 //// - **A map that ends** ends its creatures: each watches the run.
 //// - **Static objects** (genesis_prime/shared/creature/static_object) are the map's own
 ////   units, with no process: their sight is decided with the creatures', from the
-////   same `spawn_cell.near`, and kept for each player (`objects`). The objects a
+////   same `spawn_cell.near`, and kept for each player (`objects`). The decor's props are
+////   static objects too, not in the cells: each prop the map holds is checked. The objects a
 ////   join or a move brings into sight go to the player's connection in one
 ////   `ObjectsSeen`, in spawn order, each as its 0x262 stamped with the map's
 ////   server time; the ones it leaves, in one `ObjectsUnseen` of their ids. A
 ////   join's `ObjectsSeen` comes after its answer and before its creatures'
-////   starts. A leave or an end sends nothing about them: the player's client
-////   leaves the world. A second join sends the objects it sees again; the
+////   starts. A leave or an end sends the leaver nothing about them: the player's client
+////   leaves the world. An owner's leave or end takes its props down, so each player left who
+////   shows one is sent `ObjectsUnseen` of it. A second join sends the objects it sees again; the
 ////   connection writes none its client shows. A used object's release
 ////   (`Released`) takes it out of every player's sight until its timer fires: it
 ////   is `ObjectsUnseen` to those who saw it, left out of every later join and
@@ -582,6 +584,21 @@
 ////   0x262 is made with it, and a step of the events that changes it sends
 ////   `DoorStands` to each player shown the door. A map that starts again has a fresh run,
 ////   so its doors are closed, but those that stand open from the start.
+////
+//// A decor's prop, told by the unit of the residence's owner; the static object has no
+//// process and is kept under that unit's address:
+////
+//// ```
+//// unit a1                          map                                          shell
+////   StandProp(a1, prop)        ─▶ Told ─▶ a1 not in the map: nothing changes
+////                                         else the decor's earlier prop goes as by RemoveProp;
+////                                         the object, next run-only id, unit id u
+////                                         ObjectsSeen(its 0x262) ─▶ to each player who sees it
+////   ◀─ ForCharacter(PropStood(decor, u))
+////   RemoveProp(a1, decor)      ─▶ Told ─▶ ObjectsUnseen(u) ─▶ to each player shown it; u is given up;
+////                                         a claim of u as a chair ends with no news
+////                                         a prop the map does not hold: nothing
+//// ```
 ////
 //// A development summon (genesis_prime/character/chat/dev_command), asked by a connection that
 //// has a player here:
@@ -813,6 +830,7 @@
 //// | a creature captive of a released object is not live at the release (dormant, waiting for a restart or failed) | it is not held out: a captive that is waiting or dormant may start during the release time, a failed one stays failed; the player who used the object stands in sight of it, so its captive is normally live (`a_captive_creature_that_is_waiting_failed_or_dormant_when_its_object_is_released_is_left_as_it_is_test`, `a_creature_captive_of_a_released_static_object_is_released_with_it_test`) |
 //// | the holder of a chair leaves, camps or its connection ends | its claims end with it: each chair it held is free, and each connection that still shows the chair is told `ChairInUse` False, in ascending unit id (`camp_frees_held_chairs_and_notifies_test`, `ended_watch_frees_held_chairs_and_notifies_test`) |
 //// | a chair leaves the map by a use (`released_objects`) | the claim of a static chair ends with it, silently: the chair is shown again at the return with its bit 0 (`chair_released_from_the_map_frees_its_claim_test`) |
+//// | a prop that is a claimed chair is taken down (`RemoveProp`, or its owner's leave) | its claim ends with it, silently: the sitter's client stands itself when the unit is destroyed (`0x1404550d0`) (`a_chair_prop_that_goes_frees_its_claim_test`) |
 //// | the holder's own `ReleaseChair`, or one from a player that is not the holder, or for a chair nobody holds | the holder's frees the chair and tells each viewer; the others change nothing and send nothing (`release_by_holder_frees_and_notifies_each_viewer_test`, `release_carries_the_sender_and_a_non_holder_release_changes_nothing_test`) |
 //// | a `ClaimChair` for a chair the map holds, or one the claimer does not show (its camp or its `ObjectsUnseen` came first), or one from a unit not in the map | `ForCharacter(ChairRefused)` to the claimer only; the held chair logs nothing, the others one info line, never an error, since the click can outrun the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`, `claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test`) |
 //// | a player comes into sight of a claimed static chair, or of a claimed creature chair | the step that shows the chair ends with `ChairInUse(chair, True)` to that player alone: for a static chair right after its `ObjectsSeen`, for a creature chair right after its snapshot burst (`late_viewer_of_a_claimed_chair_is_told_in_use_after_objects_seen_test`, `late_viewer_of_a_held_creature_chair_is_told_in_use_after_the_burst_test`) |

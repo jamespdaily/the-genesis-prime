@@ -282,6 +282,7 @@ pub fn gaps() -> List(gap.Entry) {
       "the unit of a mannequin: none stands for those 2 decor",
       "the unit of a target dummy, a prop the player may attack: none stands for those 5 decor",
       "the visibility prerequisite of 17 decor's prop creatures: a residence's world holds no index of them, so each of those units stands for every player",
+      "a use of a prop on another player's plot counts for no quest objective, so the quests that ask for it (9732, 9772, 10459, 10460) can not be done by it",
       "what the value 63 of a plot building's 0x0262 means: it is bezgelor's, sent as it is",
       "the buffs a decor gives the inside of a house: none is given",
       "an unlock prerequisite with a condition the server does not read (datacubes for 37 of the decor sold, login days for 6): the decor is refused with HousingResult 25 although the client lists it once the condition is met",
