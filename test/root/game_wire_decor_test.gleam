@@ -93,10 +93,29 @@ fn answered(
   message_id message_id: Int,
   body body: BitArray,
 ) -> #(List(Frame), BitArray) {
+  sent(
+    time:,
+    game:,
+    have:,
+    message_id:,
+    body:,
+    what: "the 0x04DE",
+    found: fn(frames) { list.contains(ids(frames:), housing_decor.message_id) },
+  )
+}
+
+/// Sends the message and waits until the frames it brings hold what `found` looks for.
+fn sent(
+  time time: driven_time.Time,
+  game game: Game,
+  have have: BitArray,
+  message_id message_id: Int,
+  body body: BitArray,
+  what what: String,
+  found found: fn(List(Frame)) -> Bool,
+) -> #(List(Frame), BitArray) {
   game_client.send_world(game:, message_id:, body:)
-  await_settled(time:, game:, have:, what: "the 0x04DE", found: fn(frames) {
-    list.contains(ids(frames:), housing_decor.message_id)
-  })
+  await_settled(time:, game:, have:, what:, found:)
 }
 
 /// The character plays and reads its entry.
@@ -518,15 +537,12 @@ fn built(
   have have: BitArray,
   body body: BitArray,
 ) -> #(List(Frame), BitArray) {
-  game_client.send_world(
-    game:,
-    message_id: housing_plug_update.message_id,
-    body:,
-  )
-  await_settled(
+  sent(
     time:,
     game:,
     have:,
+    message_id: housing_plug_update.message_id,
+    body:,
     what: "the new building",
     found: fn(frames) { buildings_of(frames:) != [] },
   )
