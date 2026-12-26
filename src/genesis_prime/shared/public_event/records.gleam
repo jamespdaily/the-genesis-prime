@@ -6,7 +6,6 @@ import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/public_event.{
   type Record, type Start, type UnitRecord, Area, Brought, Circle, Clock,
   GoalRecord, Record, Stored, StoredElseBrought, UnitRecord, Zone,
@@ -103,7 +102,10 @@ pub fn select(
 fn start(tables: table_store.Tables, run: RunRow) -> Start {
   case run {
     RunRow(start_kind: "zone", world_zone_id: Some(zone), ..) ->
-      Zone(world_zone_id: zone, zones: within(tables, zone))
+      Zone(
+        world_zone_id: zone,
+        zones: set.from_list(top_zone.zones_under(tables:, world_zone_id: zone)),
+      )
     RunRow(start_kind: "area", x: Some(x), z: Some(z), radius: Some(radius), ..) ->
       Area(Circle(x:, z:, radius:))
     RunRow(
@@ -117,18 +119,6 @@ fn start(tables: table_store.Tables, run: RunRow) -> Start {
     ) -> Clock(Circle(x:, z:, radius:), first_after_ms:, every_ms:)
     _ -> panic as "a public_event_run row breaks its table's checks"
   }
-}
-
-/// The zone and every zone inside it, as the WorldZone table's parents give them.
-fn within(tables: table_store.Tables, zone: Int) -> set.Set(Int) {
-  world_zone.all(tables)
-  |> list.filter_map(fn(row) {
-    case list.contains(top_zone.chain(tables:, world_zone_id: row.id), zone) {
-      True -> Ok(row.id)
-      False -> Error(Nil)
-    }
-  })
-  |> set.from_list
 }
 
 fn unit(row: UnitRow) -> UnitRecord {

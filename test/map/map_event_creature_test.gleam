@@ -89,18 +89,6 @@ fn near() -> Start {
   Area(Circle(x: 0.0, z: 0.0, radius: 100.0))
 }
 
-/// Connection `connection` joins at `x` and its client is ready, both at `at_ms`, and the
-/// step the ready took.
-fn arrived(
-  state: State,
-  at_ms: Int,
-  connection: Int,
-  x: Float,
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  let #(state, _) = spawns.join(state:, at_ms:, connection:, x:)
-  spawns.ready(state:, at_ms:, connection:)
-}
-
 /// The creature of the spawn answers the sight connection `connection` holds with its
 /// picture.
 fn pictured(
@@ -152,7 +140,8 @@ pub fn the_map_marks_a_unit_after_it_is_created_test() -> Nil {
   let bystander = spawn_support.battle_beast(number: 1, x: 20.0)
   use state <- on_event(record: cave(near()), stored: [bystander])
   // Coming into sight: the units are not marked before their picture, and are with it.
-  let #(state, started) = arrived(state, 6000, 1, 0.0)
+  let #(state, started) =
+    spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   assert marks(started, state, 1) == []
     as "no unit is created for the client yet"
   let #(state, first) = pictured(state, 6100, -1, 1)
@@ -180,16 +169,6 @@ pub fn the_map_marks_a_unit_after_it_is_created_test() -> Nil {
   assert marked == unit_of(state, -1)
   let #(state, late) = pictured(state, 7200, -2, 2)
   assert marks(late, state, 2) == [unit_of(state, -2)]
-}
-
-/// The kill of the spawn's creature, as the creature tells the map of it.
-fn killed(
-  state: State,
-  at_ms: Int,
-  spawn: Int,
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  let #(unit_id, life) = spawns.creature_of(state:, spawn:)
-  spawns.slain(state:, at_ms:, unit_id:, life:)
 }
 
 /// The end of each creature these starts made, at `at_ms`.
@@ -222,7 +201,8 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
   // event is won.
   {
     use state <- on_event(record: cave(near()), stored: [])
-    let #(state, taken) = arrived(state, 6000, 1, 0.0)
+    let #(state, taken) =
+      spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
     let starts = spawns.starts(taken)
     assert list.map(starts, fn(start) { start.1.unit_id })
       == [unit_of(state, -1), unit_of(state, -2)]
@@ -230,9 +210,9 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
       spawns.first_viewers(start.1) == [map_support.unit(state:, connection: 1)]
     })
     let units = [unit_of(state, -1), unit_of(state, -2)]
-    let #(state, one) = killed(state, 7000, -1)
+    let #(state, one) = spawns.slay(state:, at_ms: 7000, spawn: -1)
     assert retired(one) == []
-    let #(state, last) = killed(state, 7100, -2)
+    let #(state, last) = spawns.slay(state:, at_ms: 7100, spawn: -2)
     let assert Ok(Ended(end:)) =
       list.last(news_of.noticed_to(last, state, 1))
       |> result_of_end
@@ -245,7 +225,8 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
   // With no player seeing the place: they start for nobody, and go when the event fails.
   let wide = Area(Circle(x: 0.0, z: 0.0, radius: 100_000.0))
   use state <- on_event(record: cave(wide), stored: [])
-  let #(state, taken) = arrived(state, 6000, 1, 5000.0)
+  let #(state, taken) =
+    spawns.arrive(state:, at_ms: 6000, connection: 1, x: 5000.0)
   let starts = spawns.starts(taken)
   assert list.length(starts) == 2
   assert list.all(starts, fn(start) { start.1.viewers == [] })
@@ -275,10 +256,11 @@ fn result_of_end(news: Result(News, Nil)) -> Result(News, Nil) {
 pub fn a_removed_event_creature_stays_gone_test() -> Nil {
   use <- owned_test.run(60_000)
   use state <- on_event(record: cave(near()), stored: [])
-  let #(state, taken) = arrived(state, 6000, 1, 0.0)
+  let #(state, taken) =
+    spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   let starts = spawns.starts(taken)
-  let #(state, _) = killed(state, 7000, -1)
-  let #(state, _) = killed(state, 7100, -2)
+  let #(state, _) = spawns.slay(state:, at_ms: 7000, spawn: -1)
+  let #(state, _) = spawns.slay(state:, at_ms: 7100, spawn: -2)
   // The corpses end after the event did, with the player still at the place.
   let #(watch, state) = case starts {
     [one, two] -> #(two.0, ended(state, 8000, [one]))
@@ -299,7 +281,8 @@ pub fn a_borrowed_creature_is_not_retired_during_its_event_test() -> Nil {
   use <- owned_test.run(60_000)
   let stored = spawn_support.battle_beast(number: 1, x: 5.0)
   use state <- on_event(record: ascendant(), stored: [stored])
-  let #(state, taken) = arrived(state, 6000, 1, 0.0)
+  let #(state, taken) =
+    spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   assert spawns.starts(taken) == []
     as "the event uses the stored creature and starts none of its own"
   let #(state, pictured_now) = pictured(state, 6100, 1, 1)
@@ -334,14 +317,15 @@ pub fn a_borrowed_creature_is_not_retired_during_its_event_test() -> Nil {
   })
     as "its kill ends the event"
   assert retired(won) == []
-  let #(state, _) = killed(state, 162_100, 1)
+  let #(state, _) = spawns.slay(state:, at_ms: 162_100, spawn: 1)
   assert !gone(state, 1)
 }
 
 pub fn a_creature_that_fails_to_start_is_no_summon_test() -> Nil {
   use <- owned_test.run(60_000)
   use state <- on_event(record: cave(near()), stored: [])
-  let #(state, taken) = arrived(state, 6000, 1, 0.0)
+  let #(state, taken) =
+    spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   let assert [first, _] = spawns.starts(taken) as "two creatures were started"
   let second_unit = unit_of(state, -2)
   let #(state, refused) =

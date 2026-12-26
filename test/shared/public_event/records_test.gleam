@@ -18,9 +18,7 @@ import genesis_prime/map/public_event.{
   type Effect, type Input, type Key, type State, Began, Due, Killed, Loaded,
   SpawnUnit, Tell, UnitSlain, UseStored,
 } as events
-import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source.{Summoned}
-import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/spawn
@@ -280,15 +278,6 @@ fn world_of(tables, record: Record) -> Int {
   row.world_id
 }
 
-fn player() -> UnitAddress {
-  unit_address.issue(
-    map: MapId(world_id: 22, instance: 0),
-    incarnation: 1,
-    number: 1,
-    rank: 1,
-  )
-}
-
 /// Where the one player of a record's run stands: at its circle's centre, or in its zone.
 fn stands(record: Record) -> start_place.Place {
   case record.start {
@@ -321,13 +310,17 @@ fn plays(tables, record: Record) -> Result(Bool, Nil) {
   let place = stands(record)
   let #(state, started) = events.step(state:, input: Began, now_ms: 0)
   let #(state, arrived) =
-    events.step(state:, input: Loaded(player(), place, Exile), now_ms: 0)
+    events.step(
+      state:,
+      input: Loaded(record_of.address(1), place, Exile),
+      now_ms: 0,
+    )
   let #(state, struck, now_ms) = case record.start {
     Clock(first_after_ms:, ..) -> {
       let #(state, struck) =
         events.step(
           state:,
-          input: Due([#(player(), place)]),
+          input: Due([#(record_of.address(1), place)]),
           now_ms: first_after_ms,
         )
       #(state, struck, first_after_ms)
@@ -364,9 +357,12 @@ fn play(
     }
     Error(Nil), [], _ -> {
       let #(input, now_ms) = case events.next_deadline(state) {
-        Some(at_ms) -> #(Due([#(player(), stands(record))]), at_ms)
+        Some(at_ms) -> #(Due([#(record_of.address(1), stands(record))]), at_ms)
         // Event 401's goal counts the zombies of the world.
-        None -> #(Killed(by: player(), unit: zombie(), key: None), now_ms)
+        None -> #(
+          Killed(by: record_of.address(1), unit: zombie(), key: None),
+          now_ms,
+        )
       }
       let #(state, effects) = events.step(state:, input:, now_ms:)
       play(state, record, effects, [], now_ms, left - 1)
@@ -377,7 +373,7 @@ fn play(
 /// What a player and the unit's creature do with a unit the run asks for.
 fn kills(effect: Effect) -> List(Input) {
   let struck = fn(key: Key) {
-    Killed(by: player(), unit: zombie(), key: Some(key))
+    Killed(by: record_of.address(1), unit: zombie(), key: Some(key))
   }
   case effect {
     SpawnUnit(key:, ..) -> [UnitSlain(key)]

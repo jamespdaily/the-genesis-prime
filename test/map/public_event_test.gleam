@@ -22,7 +22,6 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
   type Input, type State, Camped, Due, Ended, Killed, Loaded, Moved, Removed,
 } as events
-import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, End, Ended as EventEnded, ObjectiveChanged,
@@ -43,15 +42,6 @@ const centre_x = 3733.80859375
 const centre_y = -1039.5
 
 const centre_z = 225.76815795898438
-
-fn address(number: Int) -> UnitAddress {
-  unit_address.issue(
-    map: MapId(world_id: 51, instance: 0),
-    incarnation: 1,
-    number:,
-    rank: number,
-  )
-}
 
 /// The place `east` of the anchor's centre.
 fn at(east: Float) -> Place {
@@ -106,19 +96,19 @@ fn whitevale() -> State {
 
 /// What one player is told of a step's news, in order.
 fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
-  list.key_filter(news, address(number))
+  list.key_filter(news, records.address(number))
 }
 
 fn loaded(number: Int, east: Float) -> Input {
-  Loaded(player: address(number), place: at(east), faction: Exile)
+  Loaded(player: records.address(number), place: at(east), faction: Exile)
 }
 
 fn moved(number: Int, east: Float) -> Input {
-  Moved(player: address(number), place: at(east))
+  Moved(player: records.address(number), place: at(east))
 }
 
 fn kill(number: Int) -> Input {
-  Killed(by: address(number), unit: zombie(), key: None)
+  Killed(by: records.address(number), unit: zombie(), key: None)
 }
 
 /// `count` kills by the player, all at `at_ms`.
@@ -206,7 +196,7 @@ pub fn a_player_outside_the_radius_joins_nothing_test() -> Nil {
   // The distance is on the ground: height does not count.
   let above =
     Loaded(
-      player: address(1),
+      player: records.address(1),
       place: place_support.at(
         world_id: 51,
         world_zone_id: 1242,
@@ -271,7 +261,7 @@ pub fn a_kill_outside_the_group_or_by_an_outsider_counts_nothing_test() -> Nil {
   let #(state, _) = news_of.run(whitevale(), [#(0, loaded(1, 0.0))])
   let #(state, news) =
     news_of.run(state, [
-      #(1000, Killed(by: address(1), unit: bystander(), key: None)),
+      #(1000, Killed(by: records.address(1), unit: bystander(), key: None)),
     ])
   assert news == []
   let #(state, news) = news_of.run(state, [#(1000, kill(3))])
@@ -340,7 +330,7 @@ pub fn an_empty_run_is_dropped_after_three_minutes_test() -> Nil {
     news_of.run(whitevale(), [
       #(0, loaded(1, 0.0)),
       #(1000, kill(1)),
-      #(2000, Removed(player: address(1), why: Camped)),
+      #(2000, Removed(player: records.address(1), why: Camped)),
     ])
   let #(state, news) = news_of.run(state, [#(30_000, Due(standing: []))])
   assert news == []
@@ -372,7 +362,10 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
   let #(_, news) = news_of.run(state, [#(301_000, loaded(3, 0.0))])
   assert told(news, 3) == fresh_join(0)
   // The timer's `Due` joins each standing player inside the radius and tells no other.
-  let standing = [#(address(1), at(0.0)), #(address(2), at(376.0))]
+  let standing = [
+    #(records.address(1), at(0.0)),
+    #(records.address(2), at(376.0)),
+  ]
   let #(after, news) = news_of.run(state, [#(301_000, Due(standing:))])
   assert told(news, 1) == fresh_join(0)
   assert told(news, 2) == []
@@ -383,7 +376,10 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
   assert told(news, 1) == fresh_join(0)
   assert events.next_deadline(state) == Some(301_000)
   assert events.standing_wanted(state:, now_ms: 301_000)
-  let standing = [#(address(1), at(0.0)), #(address(2), at(0.0))]
+  let standing = [
+    #(records.address(1), at(0.0)),
+    #(records.address(2), at(0.0)),
+  ]
   let #(_, news) = news_of.run(state, [#(301_000, Due(standing:))])
   assert told(news, 2) == fresh_join(0)
   assert told(news, 1) == []
@@ -394,14 +390,20 @@ pub fn a_lost_connection_is_told_nothing_and_a_camp_is_told_the_leave_test() -> 
   let #(state, _) =
     news_of.run(whitevale(), [#(0, loaded(1, 0.0)), #(0, loaded(2, 0.0))])
   let #(state, news) =
-    news_of.run(state, [#(1000, Removed(player: address(1), why: Camped))])
-  assert news == [#(address(1), news_of.leave())]
+    news_of.run(state, [
+      #(1000, Removed(player: records.address(1), why: Camped)),
+    ])
+  assert news == [#(records.address(1), news_of.leave())]
   let #(state, news) =
-    news_of.run(state, [#(1000, Removed(player: address(2), why: Ended))])
+    news_of.run(state, [
+      #(1000, Removed(player: records.address(2), why: Ended)),
+    ])
   assert news == []
   // A player that never took part is told nothing, and one that left counts nothing.
   let #(state, news) =
-    news_of.run(state, [#(1000, Removed(player: address(3), why: Camped))])
+    news_of.run(state, [
+      #(1000, Removed(player: records.address(3), why: Camped)),
+    ])
   assert news == []
   let #(_, news) = news_of.run(state, [#(2000, kill(1))])
   assert news == []

@@ -9,6 +9,8 @@ import genesis_prime/data/world/public_event.{
   type Circle, type Event, type GoalRecord, type Record, type Start,
   type UnitRecord, Area, Brought, Circle, GoalRecord, Record, UnitRecord,
 }
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{None}
 import support/fixture_tables
@@ -110,4 +112,15 @@ pub fn brought(
 fn int_range(from: Int, count: Int) -> List(Int) {
   list.repeat(Nil, count)
   |> list.index_map(fn(_, index) { from + index })
+}
+
+/// The unit address of player `number` in the tests of the event rule, which reads an
+/// address as a name alone.
+pub fn address(number: Int) -> UnitAddress {
+  unit_address.issue(
+    map: MapId(world_id: 22, instance: 0),
+    incarnation: 1,
+    number:,
+    rank: number,
+  )
 }

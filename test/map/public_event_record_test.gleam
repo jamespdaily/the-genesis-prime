@@ -18,8 +18,6 @@ import genesis_prime/map/public_event.{
   Loaded, Moved, RemoveUnit, Removed, RunDropped, SpawnUnit, Tell, UnitLost,
   UnitRefused, UnitSlain, UseStored,
 } as events
-import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/public_event/news.{
   type News, Ended, Joined, ObjectiveChanged,
 }
@@ -38,15 +36,6 @@ import support/place_support
 import support/planted_table
 import support/public_event_support as news_of
 import tools/owned_test
-
-fn address(number: Int) -> UnitAddress {
-  unit_address.issue(
-    map: MapId(world_id: 22, instance: 0),
-    incarnation: 1,
-    number:,
-    rank: number,
-  )
-}
 
 /// The place `east` of the records' circle's centre.
 fn at(east: Float) -> Place {
@@ -81,7 +70,7 @@ fn map_storing(event: Event, record: Record) -> State {
 }
 
 fn arrives(number: Int, place: Place, faction: PlayerFaction) -> Input {
-  Loaded(player: address(number), place:, faction:)
+  Loaded(player: record_of.address(number), place:, faction:)
 }
 
 /// Player 1, ready at the centre.
@@ -153,7 +142,7 @@ fn joins(effects: List(Effect), number: Int) -> Bool {
 }
 
 fn told(effects: List(Effect), number: Int) -> List(News) {
-  list.key_filter(news_of.told(effects), address(number))
+  list.key_filter(news_of.told(effects), record_of.address(number))
 }
 
 /// Each objective change player `number` is told: the objective, its status, its count and
@@ -296,8 +285,9 @@ pub fn an_event_starts_by_its_record_test() -> Nil {
   let clock = after(clock, [#(0, Began)])
   assert events.next_deadline(clock) == Some(600_000)
   let clock = after(clock, [#(1000, arrived())])
-  assert !joins(asks(clock, 2000, Moved(address(1), at(0.0))), 1)
-  let #(_, struck) = step(clock, 600_000, Due([#(address(1), at(0.0))]))
+  assert !joins(asks(clock, 2000, Moved(record_of.address(1), at(0.0))), 1)
+  let #(_, struck) =
+    step(clock, 600_000, Due([#(record_of.address(1), at(0.0))]))
   assert brought(struck) == [1, 2, 3, 4, 5, 6]
   assert joins(struck, 1)
   let #(empty, struck) = step(clock, 600_000, Due([]))
@@ -386,7 +376,11 @@ pub fn a_slain_unit_counts_once_test() -> Nil {
   // A brought unit counts whoever struck it.
   let #(state, _) = step(cave_map(), 0, arrived())
   let strike = fn(by) {
-    Killed(by: address(by), unit: creature(), key: Some(key(262, 1, 1)))
+    Killed(
+      by: record_of.address(by),
+      unit: creature(),
+      key: Some(key(262, 1, 1)),
+    )
   }
   let state = after(state, [#(100, strike(1))])
   let #(state, counted) = step(state, 100, UnitSlain(key(262, 1, 1)))
@@ -400,7 +394,11 @@ pub fn a_slain_unit_counts_once_test() -> Nil {
   let borrowed = map_storing(record_of.event(238), ascendant(Stored))
   let #(state, _) = step(borrowed, 0, arrived())
   let strike = fn(by) {
-    Killed(by: address(by), unit: creature(), key: Some(key(238, 1, 1)))
+    Killed(
+      by: record_of.address(by),
+      unit: creature(),
+      key: Some(key(238, 1, 1)),
+    )
   }
   let #(state, died) = step(state, 100, UnitSlain(key(238, 1, 1)))
   assert died == []
@@ -597,7 +595,11 @@ pub fn an_event_is_won_by_its_goals_test() -> Nil {
     step(
       state,
       100,
-      Killed(by: address(1), unit: creature(), key: Some(key(238, 1, 1))),
+      Killed(
+        by: record_of.address(1),
+        unit: creature(),
+        key: Some(key(238, 1, 1)),
+      ),
     )
   assert ends(won, 1) == [True]
 }
@@ -659,7 +661,7 @@ pub fn an_ended_event_leaves_no_creature_test() -> Nil {
   // Failed.
   assert let_go(asks(state, 600_000, Due([]))) == all
   // Empty for 3 minutes: dropped, and it may start again at once.
-  let left = after(state, [#(1000, Removed(address(1), Camped))])
+  let left = after(state, [#(1000, Removed(record_of.address(1), Camped))])
   let #(left, gone) = step(left, 181_000, Due([]))
   assert let_go(gone) == all
   let #(_, again) = step(left, 181_000, arrived())
@@ -674,7 +676,11 @@ pub fn an_ended_event_leaves_no_creature_test() -> Nil {
     step(
       state,
       100,
-      Killed(by: address(1), unit: creature(), key: Some(key(238, 1, 1))),
+      Killed(
+        by: record_of.address(1),
+        unit: creature(),
+        key: Some(key(238, 1, 1)),
+      ),
     )
   assert let_go(won) == [1]
 }
@@ -723,7 +729,11 @@ pub fn an_old_runs_creature_changes_nothing_test() -> Nil {
       #("refused", UnitRefused(key(262, 1, 3))),
       #(
         "struck",
-        Killed(by: address(2), unit: creature(), key: Some(key(262, 1, 4))),
+        Killed(
+          by: record_of.address(2),
+          unit: creature(),
+          key: Some(key(262, 1, 4)),
+        ),
       ),
     ],
     fn(row) {
@@ -747,12 +757,12 @@ fn input_of(number: Int, run: Int) -> Input {
     0 | 1 | 2 -> UnitSlain(key(262, run, unit))
     3 -> UnitLost(key(262, run, unit))
     4 -> arrives(1, at(0.0), Exile)
-    5 -> Removed(address(1), Camped)
+    5 -> Removed(record_of.address(1), Camped)
     6 -> UnitSlain(key(262, run - 1, unit))
     _ ->
       case unit {
         1 -> UnitRefused(key(262, run, unit))
-        _ -> Due([#(address(1), at(0.0))])
+        _ -> Due([#(record_of.address(1), at(0.0))])
       }
   }
 }

@@ -1044,7 +1044,14 @@ pub fn key_in_with_objects(
   objects objects: List(StaticObject),
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
-  keyed(spawns_world:, spawns:, objects:, events: [], respawn_ms:)
+  keyed(
+    spawns_world:,
+    spawns:,
+    objects:,
+    events: [],
+    respawn_ms:,
+    book: creature_route_book.empty(),
+  )
 }
 
 /// As `key_in`, the maps running the public events of these records.
@@ -1054,7 +1061,14 @@ pub fn key_in_with_events(
   events events: List(public_event.Record),
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
-  keyed(spawns_world:, spawns:, objects: [], events:, respawn_ms:)
+  keyed(
+    spawns_world:,
+    spawns:,
+    objects: [],
+    events:,
+    respawn_ms:,
+    book: creature_route_book.empty(),
+  )
 }
 
 fn keyed(
@@ -1063,6 +1077,7 @@ fn keyed(
   objects objects: List(StaticObject),
   events events: List(public_event.Record),
   respawn_ms respawn_ms: Int,
+  book book: creature_route_book.RouteBook,
 ) -> table_store.Key {
   let key = owned_key.new_fixture_key()
   put_worlds(
@@ -1072,7 +1087,7 @@ fn keyed(
     objects:,
     events:,
     respawn_ms:,
-    book: creature_route_book.empty(),
+    book:,
   )
   key
 }
@@ -1085,17 +1100,7 @@ pub fn key_in_routed(
   book book: creature_route_book.RouteBook,
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
-  let key = owned_key.new_fixture_key()
-  put_worlds(
-    key:,
-    spawns_world:,
-    spawns:,
-    objects: [],
-    events: [],
-    respawn_ms:,
-    book:,
-  )
-  key
+  keyed(spawns_world:, spawns:, objects: [], events: [], respawn_ms:, book:)
 }
 
 /// The key every test with no spawns shares: the terms are put once per run and

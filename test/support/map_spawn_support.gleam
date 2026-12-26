@@ -1180,3 +1180,25 @@ pub fn slain(
     ),
   )
 }
+
+/// The connection joins at `x` and its client is ready, both at `at_ms`, and the step the
+/// ready took.
+pub fn arrive(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  x x: Float,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, _) = join(state:, at_ms:, connection:, x:)
+  ready(state:, at_ms:, connection:)
+}
+
+/// The creature of the spawn tells its map it was killed.
+pub fn slay(
+  state state: State,
+  at_ms at_ms: Int,
+  spawn spawn: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(unit_id, life) = creature_of(state:, spawn:)
+  slain(state:, at_ms:, unit_id:, life:)
+}
