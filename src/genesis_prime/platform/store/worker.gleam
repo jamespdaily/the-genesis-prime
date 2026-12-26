@@ -1044,7 +1044,7 @@ fn locked_pair(
 /// Runs the player's achievement save: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then save_character_achievements.sql, which names the
 /// account, the character, the epoch and the entries. Entries stored are `AchievementsSaved`,
-/// entries every row already holds `AchievementsAlreadyStored`, a character another login holds
+/// entries that change no row `AchievementsAlreadyStored`, a character another login holds
 /// `AchievementsNotHeld`, and a refusal of a check `AchievementsRefused` (the transaction rolled
 /// back, so no entry of the save is stored); `Error(Nil)` when the database is away.
 fn achievements(
@@ -3887,7 +3887,7 @@ fn turn_in_tradeskills(
 
 /// The achievement entries a turn-in saves, in the turn-in's transaction: none when there are
 /// none; otherwise save_character_achievements.sql, which leaves a row that already holds the
-/// entry's words as it is. A character the statement does not find held fails the turn-in as
+/// entry's words, and a complete row under an entry that is not complete, as it is. A character the statement does not find held fails the turn-in as
 /// the other statements do.
 fn turn_in_achievements(
   connection connection: pog.Connection,

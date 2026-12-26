@@ -507,6 +507,8 @@ type Entry {
   InWorldEntry(
     completing: List(Int),
     titles_owed: List(Int),
+    recipes_owed: List(Int),
+    stands: character.Stands,
     home_asked: Bool,
     told: Option(String),
   )
@@ -2046,6 +2048,13 @@ pub fn joined(
                 achievements:,
                 titles:,
               ),
+              recipes_owed: recipes_owed_at(
+                entry:,
+                tables:,
+                achievements:,
+                known: schematics,
+              ),
+              stands: stands_at(entry:, now:),
               logged: set.new(),
               challenges: challenged.book,
               reported_zone: 0,
@@ -2536,6 +2545,31 @@ fn titles_owed_at(
   }
 }
 
+/// The recipes a play owes: those the completed achievements the character holds reward that it
+/// does not know (`achievement_earn.rewards_of`). A join from inside the world owes what the
+/// stay it leaves still owed.
+fn recipes_owed_at(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  achievements achievements: List(store.HeldAchievement),
+  known known: Set(Int),
+) -> List(Int) {
+  case entry {
+    PlayEntry(..) ->
+      achievement_earn.rewards_of(tables:, known:, changes: achievements)
+    InWorldEntry(recipes_owed:, ..) -> recipes_owed
+  }
+}
+
+/// How far the judging of the saved state is: owed at a play, and at a join from inside the world
+/// what the stay it leaves had done.
+fn stands_at(entry entry: Entry, now now: Now) -> character.Stands {
+  case entry {
+    PlayEntry(..) -> character.StandsOwed(played_filetime: now.filetime)
+    InWorldEntry(stands:, ..) -> stands
+  }
+}
+
 /// Whether the stay has asked for the home a housing quest owes: not at a play, and at a join
 /// from inside the world what the stay it leaves had done.
 fn home_asked_at(entry entry: Entry) -> Bool {
@@ -2716,6 +2750,8 @@ pub fn rejoining(
     entry: InWorldEntry(
       completing: character.completing,
       titles_owed: character.titles_owed,
+      recipes_owed: character.recipes_owed,
+      stands: character.stands,
       home_asked: character.home_asked,
       told:,
     ),

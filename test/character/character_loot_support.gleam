@@ -154,7 +154,7 @@ pub fn a_player_with_full_bags(
       now: world_entry_support.now(),
     )
   #(
-    driver.Player(character: played, unit:),
+    driver.Player(character: world_entry_support.judged(state: played), unit:),
     world_entry_support.character_rules(character: played, tables:),
   )
 }
