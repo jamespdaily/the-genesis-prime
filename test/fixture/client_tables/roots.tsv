@@ -3569,3 +3569,6 @@ Prerequisite	26482	a Normal world beside another nested gate: the target gate of
 Prerequisite	26483	a Veteran world beside another nested gate: the target gate of Spell4Effects 158937	creature_attack_test
 Prerequisite	29501	a Normal world and no player: the target gate of Spell4Effects 75203	creature_attack_test
 Prerequisite	29502	a Veteran world and no player: the target gate of Spell4Effects 178565	creature_attack_test
+Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
+Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
+Item2	84107	a power core of level 18 that asks level 15	crafted_item_test

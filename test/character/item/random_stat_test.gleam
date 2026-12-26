@@ -20,6 +20,7 @@ import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/random_stat_word
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 import support/client_tables
 import support/fixture_tables
@@ -150,6 +151,7 @@ pub fn a_rolled_word_is_one_the_client_accepts_test() -> Nil {
       as "a rolled word holds data, so the client reads it"
     assert result.is_ok(item_property.of_item(
       tables:,
+      crafted: None,
       level: 1,
       item2_id:,
       random_stats: word,
@@ -269,12 +271,14 @@ pub fn every_client_random_stat_row_rolls_to_a_word_the_client_accepts_or_none_w
         word,
         item_property.of_item(
           tables:,
+          crafted: None,
           level: 1,
           item2_id: item.id,
           random_stats: word,
         ),
         item_property.of_item(
           tables:,
+          crafted: None,
           level: 1,
           item2_id: item.id,
           random_stats: 0,
