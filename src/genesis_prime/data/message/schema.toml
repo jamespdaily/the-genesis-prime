@@ -5558,6 +5558,20 @@ fields = [
 ]
 
 [[message]]
+id = 0x052F
+name = "housing_door_use"
+direction = "client_to_server"
+feature = "housing_plug"
+process = "character_after_unit"
+reads = ["life", "place"]
+evidence = "opcode.0x52f"
+summary = "the player used a house door: the residence the door belongs to, which does not say which of its two doors was used (opcode.0x52f)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x52f", named_by = "opcode.0x52f" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x52f", named_by = "opcode.0x52f" },
+]
+
+[[message]]
 id = 0x0510
 name = "housing_plug_update"
 direction = "client_to_server"

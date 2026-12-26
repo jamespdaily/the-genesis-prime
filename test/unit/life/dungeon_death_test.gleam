@@ -191,3 +191,35 @@ pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
   assert place == quest_plan_support.place_of(location_id: 24_997)
   assert !list.any(outs, tells_life) as "the leave follows at once"
 }
+
+/// A dead player on its plot (World 1229) whose body lies at `body`, in a stay that began at
+/// `began`.
+fn dead_on_a_plot(body body: Place, began began: Place) -> unit_state.State {
+  unit_state.State(..dead_at(place: body), entered_at: began)
+}
+
+/// HousingPropertyInfo 35's place is the arrival place of the plot. Inside places are far below
+/// the plot's ground, -715, and a house replaced since the stay began is no longer there.
+pub fn the_holocrypt_on_a_plot_goes_to_the_arrival_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let arrival = world_entry_support.skyplot_place()
+  let at = fn(y) {
+    place_support.at(
+      world_id: 1229,
+      world_zone_id: 1136,
+      x: 1472.771484375,
+      y:,
+      z: 1444.41015625,
+    )
+  }
+  [
+    #(at(-814.75), at(-814.75), "died inside"),
+    #(at(-708.95), at(-867.7), "died after a replace"),
+  ]
+  |> list.each(fn(row) {
+    let #(body, began, reason) = row
+    let #(_, outs) =
+      chose(unit: dead_on_a_plot(body:, began:), choice: holocrypt)
+    assert moved_to(outs) == arrival as reason
+  })
+}

@@ -121,3 +121,28 @@ pub fn escape_house_outside_a_plot_or_dead_moves_nobody_test() -> Nil {
     let assert [out.Log(..)] = outs as name
   })
 }
+
+/// Inside a house: the Inside place of plug 295's house, far below the plot's ground.
+fn inside_a_house() -> Place {
+  place_support.at(
+    world_id: 1229,
+    world_zone_id: 1136,
+    x: 1472.771484375,
+    y: -814.7530594531249,
+    z: 1444.41015625,
+  )
+}
+
+pub fn escape_house_from_inside_puts_the_living_player_on_the_plot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let plot = MapId(world_id: 1229, instance: 7)
+  let inside = standing(map: plot, place: inside_a_house())
+  let #(after, outs) = escaped(unit: inside)
+  assert movement.place(state: after.movement)
+    == world_entry_support.skyplot_place()
+    as "the living player is on the plot"
+  assert after.map == plot && !asks_the_character(outs:)
+  let dead = unit_state.State(..inside, life: player_life_support.dead())
+  let #(after, outs) = escaped(unit: dead)
+  assert after == dead && out.frames(outs:) == [] as "the dead player stays"
+}

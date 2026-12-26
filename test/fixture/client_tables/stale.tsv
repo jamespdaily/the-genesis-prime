@@ -107,6 +107,10 @@ Episode	680	WorldZone	2210
 Episode	722	WorldZone	4162
 HousingContributionInfo	6	Item2	19392
 HousingDecorInfo	61	Creature2	-1
+HousingPlotInfo	497	WorldSocket	1744
+HousingPlotInfo	498	WorldSocket	1745
+HousingPlotInfo	500	WorldSocket	1747
+HousingPlotInfo	515	WorldSocket	1761
 HousingPropertyInfo	94	WorldLocation2	16131
 HousingPropertyInfo	95	WorldLocation2	16131
 HousingResidenceInfo	8	HousingDecorInfo	99

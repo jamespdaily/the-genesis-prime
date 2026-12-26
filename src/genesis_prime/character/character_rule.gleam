@@ -4804,6 +4804,7 @@ fn plug_asked(
   case asked {
     housing_plug_asked.HousingVendorListRequest(message) ->
       told([house.list_frame(tables: rules.tables, kind: message.kind)])
+    housing_plug_asked.HousingDoorUse(_) -> told([])
     housing_plug_asked.HousingPlugUpdate(message) -> {
       let judged =
         house.judge(
