@@ -99,7 +99,9 @@ fn answered_at(
   at(state: from.0, ms:, event: OwnEvent(step.Answered(ask: ask.ask, outcome:)))
 }
 
-fn fired_at(
+/// `timer` fired at `ms`, at the tests' system time: `game.fired_at` gives system time 0, at
+/// which no item has run out.
+fn timer_at(
   state state: game_connection.State,
   timer timer: TimerId,
   ms ms: Int,
@@ -108,15 +110,15 @@ fn fired_at(
 }
 
 fn retry_timer_at(from from: Taken, ms ms: Int) -> Taken {
-  fired_at(state: from.0, timer: connection_state.save_retry_timer, ms:)
+  timer_at(state: from.0, timer: connection_state.save_retry_timer, ms:)
 }
 
 fn after_a_tick() -> Taken {
-  fired_at(state: game.in_world(), timer: TimerId(2), ms: 1000)
+  timer_at(state: game.in_world(), timer: TimerId(2), ms: 1000)
 }
 
 fn tick_at(from from: Taken, ms ms: Int) -> Taken {
-  fired_at(state: from.0, timer: TimerId(2), ms:)
+  timer_at(state: from.0, timer: TimerId(2), ms:)
 }
 
 fn first_save() -> Request {
@@ -824,7 +826,7 @@ fn with_an_item_run_out() -> game_connection.State {
 
 /// The step the item timer's firing ends in: the delete of the item that ran out is asked.
 fn an_item_runs_out() -> Taken {
-  fired_at(
+  timer_at(
     state: with_an_item_run_out(),
     timer: connection_state.item_expiry_timer,
     ms: 1000,
@@ -881,7 +883,7 @@ pub fn an_item_that_runs_out_in_an_outage_is_asked_again_and_the_player_stays_te
       assert support.writes(heard) != []
         as { name <> ": a frame of the client is taken" }
       let again =
-        fired_at(
+        timer_at(
           state:,
           timer: connection_state.item_expiry_timer,
           ms: later_ms,
@@ -996,7 +998,7 @@ pub fn a_camp_after_a_resume_leaves_no_stay_timer_running_at_character_select_te
   // Sessions ends in the camp's wait and is claimed again: the stay's timers start again.
   let paused =
     at(state: waiting.0, ms: 1100, event: WatchEnded(WatchId(1), step.Crashed))
-  let claiming = fired_at(state: paused.0, timer: TimerId(1), ms: 1200)
+  let claiming = timer_at(state: paused.0, timer: TimerId(1), ms: 1200)
   let resumed = game.claimed(state: claiming.0, taken: claiming.1)
   assert list.contains(
     support.timers_started(resumed.1),
