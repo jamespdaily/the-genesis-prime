@@ -686,26 +686,19 @@ pub fn save_answered(
   let then = connection_state.after_save(character:)
   case connection_character.answered(session:, now:, outcome:) {
     Continue(session, lines) ->
-      case then {
-        Playing ->
+      case then, connection_state.waits_to_ask_again(session:) {
+        // A save that got no answer is asked again when its timer fires: an end's notice and a
+        // camp's leave wait for the answer of that ask.
+        Playing, _ | Leaving(..), True | Camped, True ->
           Continue(
             Session(..session, status: in_world_status(session:, holder:)),
             lines,
           )
-        Leaving(notice:) ->
-          case connection_state.waits_to_ask_again(session:) {
-            // The end's save got no answer and is asked again when its timer fires: the notice
-            // waits for the answer of that ask.
-            True ->
-              Continue(
-                Session(..session, status: in_world_status(session:, holder:)),
-                lines,
-              )
-            False -> connection_state.left(session:, lines:, notice:)
-          }
-        Camped ->
+        Leaving(notice:), False ->
+          connection_state.left(session:, lines:, notice:)
+        Camped, False ->
           panic as "a camp's save goes on to the map's leave inside the character"
-        Rejoining(place:, health:) ->
+        Rejoining(place:, health:), _ ->
           recovered(session:, now:, holder:, lines:, place:, health:)
       }
     connection_exchange.Asking(..) as ended | Done(..) as ended -> ended
@@ -746,7 +739,8 @@ pub fn save_retry_due(
 
 /// The save of a map's loss is answered: the player joins `place` again in a new map, unless
 /// the connection has made all the recoveries its budget allows (`recovery_begun`), when it ends
-/// with reason 8 as a world's end does, the place saved already.
+/// with reason 8 as a world's end does. That end saves the held report first, for the loss's own
+/// save may have got no answer.
 fn recovered(
   session session: Session,
   now now: Now,
@@ -757,17 +751,19 @@ fn recovered(
 ) -> exchange.Handled(Session) {
   case connection_state.recovery_begun(recoveries: session.recoveries, now:) {
     Error(Nil) ->
-      connection_state.left(
-        session:,
-        lines: list.append(lines, [
-          connection_state.log(
-            session:,
-            level: LogWarning,
-            text: "the map was lost again after the recoveries the connection's budget allows, so the connection ends",
-          ),
-        ]),
-        notice: option.Some(LostUserServer),
+      connection_state.end_with(
+        session: Session(..session, status: in_world_status(session:, holder:)),
+        now:,
+        ending: character_message.Ending(
+          log: option.Some(#(
+            LogWarning,
+            "the map was lost again after the recoveries the connection's budget allows, so the connection ends",
+          )),
+          notice: option.Some(LostUserServer),
+        ),
+        within_ms: session.settings.ask_deadline_ms,
       )
+      |> client_connection.prepended(effects: lines)
     Ok(recoveries) ->
       case connection_state.character_of(session.status) {
         option.Some(character) ->
@@ -1254,6 +1250,7 @@ fn entry_not_answered(
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
     | character_ask.SaveUnanswered(..)
+    | character_ask.ExpiryUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
   }

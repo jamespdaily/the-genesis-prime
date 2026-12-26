@@ -38,6 +38,9 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_target_info.{
   type SpellTargetInfo, SpellTargetInfo,
 }
+import genesis_prime/data/message/store_catalog_begin
+import genesis_prime/data/message/store_offer
+import genesis_prime/data/message/store_offer_price
 import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
@@ -765,6 +768,9 @@ fn generated_gaps() -> List(#(String, List(gap.Entry))) {
     #("spell_damage_description", spell_damage_description.gaps()),
     #("spell_missed", spell_missed.gaps()),
     #("spell_started", spell_started.gaps()),
+    #("store_catalog_begin", store_catalog_begin.gaps()),
+    #("store_offer", store_offer.gaps()),
+    #("store_offer_price", store_offer_price.gaps()),
     #("vendor_items", vendor_items.gaps()),
   ]
 }

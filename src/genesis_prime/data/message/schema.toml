@@ -7481,3 +7481,197 @@ fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bfb0", named_by = "0x14047e7e0" },
   { name = "marks", kind = "array", count_bits = 32, element = "public_event_unit_mark", evidence = "0x14007bfb0", named_by = "0x14047e7e0" },
 ]
+
+[[message]]
+id = 0x082D
+name = "store_catalog_request"
+direction = "client_to_server"
+feature = "item_store"
+process = "character_after_unit"
+evidence = "opcode.0x82d"
+summary = "the client asks for the store catalog, after its login and when the store window asks again, with the language number of its text file"
+fields = [
+  { name = "language_number", kind = "unsigned", bits = 14, evidence = "opcode.0x82d", named_by = "opcode.0x82d.language" },
+]
+
+[[message]]
+id = 0x082A
+name = "store_purchase"
+direction = "client_to_server"
+feature = "item_store"
+process = "character_after_unit"
+evidence = "opcode.0x82a"
+summary = "the client buys one store offer for its own character"
+fields = [
+  { name = "offer_id", kind = "unsigned", bits = 32, evidence = "opcode.0x82a", named_by = "opcode.0x82a" },
+  { name = "account_currency_type_id", kind = "unsigned", bits = 5, evidence = "opcode.0x82a", named_by = "opcode.0x82a" },
+  { name = "price", kind = "float32", evidence = "opcode.0x82a", named_by = "opcode.0x82a" },
+  { name = "language_number", kind = "unsigned", bits = 14, evidence = "opcode.0x82a", named_by = "opcode.0x82d.language" },
+  { name = "category_id", kind = "unsigned", bits = 32, evidence = "opcode.0x82a", named_by = "opcode.0x82a" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x82a", named_by = "opcode.0x82a" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x82a", named_by = "opcode.0x82a" },
+  { name = "quantity", kind = "unsigned", bits = 32, evidence = "opcode.0x82a", named_by = "opcode.0x82a" },
+]
+
+[[message]]
+id = 0x0828
+name = "store_purchase_for_character"
+direction = "client_to_server"
+feature = "item_store"
+process = "character_after_unit"
+evidence = "opcode.0x828"
+summary = "the client buys one store offer for another character, named by its ids or by its name"
+fields = [
+  { name = "offer_id", kind = "unsigned", bits = 32, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "account_currency_type_id", kind = "unsigned", bits = 5, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "price", kind = "float32", evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "language_number", kind = "unsigned", bits = 14, evidence = "opcode.0x828", named_by = "opcode.0x82d.language" },
+  { name = "category_id", kind = "unsigned", bits = 32, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "quantity", kind = "unsigned", bits = 32, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "unset_word", kind = "unsigned", bits = 32, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "recipient_realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "recipient_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x828", named_by = "opcode.0x828" },
+  { name = "recipient_name", kind = "wide_text", evidence = "opcode.0x828", named_by = "opcode.0x828" },
+]
+
+[[message]]
+id = 0x0988
+name = "store_catalog_begin"
+direction = "server_to_client"
+evidence = "opcode.0x988"
+summary = "the start of a store catalog: the client empties its store, keeps these categories and coin packages, and takes offers until the end message"
+gaps = [
+  { area = "Item store", missing = "no coin package for real money is listed, and the real currency is sent as 0" },
+]
+fields = [
+  { name = "categories", kind = "array", count_bits = 32, element = "store_category", evidence = "opcode.0x988", named_by = "opcode.0x988" },
+  { name = "real_currency", kind = "unsigned", bits = 3, evidence = "opcode.0x988", open = "Which real currency does each value of the 3 bits stand for? The server lists no coin package and sends 0." },
+  { name = "coin_packages", kind = "array", count_bits = 32, element = "store_coin_package", evidence = "opcode.0x988", named_by = "opcode.0x988" },
+]
+
+[[message]]
+id = 0x098B
+name = "store_catalog_offers"
+direction = "server_to_client"
+evidence = "opcode.0x98b"
+summary = "part of a store catalog: offer groups, which the client adds to the catalog it is taking"
+fields = [
+  { name = "groups", kind = "array", count_bits = 32, element = "store_offer_group", evidence = "opcode.0x98b", named_by = "opcode.0x98b" },
+]
+
+[[message]]
+id = 0x0987
+name = "store_catalog_end"
+direction = "server_to_client"
+evidence = "opcode.0x987"
+summary = "the end of a store catalog, with an empty body: the client links it and marks the store ready"
+fields = []
+
+[[message]]
+id = 0x098A
+name = "store_error"
+direction = "server_to_client"
+evidence = "opcode.0x98a"
+summary = "a store error, whose text the store window shows with a button that opens the store again"
+fields = [
+  { name = "error", kind = "unsigned", bits = 5, evidence = "opcode.0x98a", named_by = "opcode.0x98a", values_type = "StoreErrorCode", values = [ { value = 0, name = "catalog_unavailable", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 1, name = "store_disabled", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 2, name = "invalid_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 3, name = "invalid_price", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 4, name = "generic_fail", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 5, name = "purchase_pending", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 6, name = "payment_general", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 7, name = "payment_card_expired", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 8, name = "payment_card_declined", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 9, name = "payment_billing_address", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 10, name = "payment_insufficient_funds", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 11, name = "payment_method_not_found", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 12, name = "payment_no_saved_method", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 13, name = "payment_min_amount", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 14, name = "payment_provider", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 15, name = "payment_fraud", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 16, name = "purchase_velocity_limit", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 17, name = "missing_item_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 18, name = "ineligible_gift_recipient", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 19, name = "cannot_use_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 20, name = "missing_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 21, name = "cannot_gift_offer", evidence = "StorefrontLib.CodeEnumStoreError" } ] },
+]
+
+[[message]]
+id = 0x098C
+name = "store_purchase_result"
+direction = "server_to_client"
+evidence = "opcode.0x98c"
+summary = "the result of a store purchase: whether it succeeded and an error number"
+fields = [
+  { name = "succeeded", kind = "unsigned", bits = 1, evidence = "opcode.0x98c", named_by = "opcode.0x98c" },
+  { name = "error", kind = "unsigned", bits = 5, evidence = "opcode.0x98c", named_by = "opcode.0x98c", values_type = "StoreErrorCode", values = [ { value = 0, name = "catalog_unavailable", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 1, name = "store_disabled", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 2, name = "invalid_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 3, name = "invalid_price", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 4, name = "generic_fail", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 5, name = "purchase_pending", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 6, name = "payment_general", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 7, name = "payment_card_expired", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 8, name = "payment_card_declined", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 9, name = "payment_billing_address", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 10, name = "payment_insufficient_funds", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 11, name = "payment_method_not_found", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 12, name = "payment_no_saved_method", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 13, name = "payment_min_amount", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 14, name = "payment_provider", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 15, name = "payment_fraud", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 16, name = "purchase_velocity_limit", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 17, name = "missing_item_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 18, name = "ineligible_gift_recipient", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 19, name = "cannot_use_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 20, name = "missing_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 21, name = "cannot_gift_offer", evidence = "StorefrontLib.CodeEnumStoreError" } ] },
+]
+
+[[record]]
+name = "store_category"
+evidence = "0x1400a1170"
+summary = "one store category: its name and description, its id, its parent and its place among the parent children"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "0x1400a1170", named_by = "0x1400a1170" },
+  { name = "description", kind = "wide_text", evidence = "0x1400a1170", named_by = "0x1400a1170" },
+  { name = "category_id", kind = "unsigned", bits = 32, evidence = "0x1400a1170", named_by = "0x1400a1170" },
+  { name = "parent_id", kind = "unsigned", bits = 32, evidence = "0x1400a1170", named_by = "0x1400a1170" },
+  { name = "position", kind = "unsigned", bits = 32, evidence = "0x1400a1170", named_by = "0x1400a1170" },
+  { name = "displayable", kind = "unsigned", bits = 1, evidence = "0x1400a1170", named_by = "0x1400a1170" },
+]
+
+[[record]]
+name = "store_coin_package"
+evidence = "0x1400a1230"
+summary = "one real-money coin package of the store, which the server never lists"
+fields = [
+  { name = "package_id", kind = "unsigned", bits = 32, evidence = "0x1400a1230", named_by = "0x1400a1230" },
+  { name = "name", kind = "wide_text", evidence = "0x1400a1230", named_by = "0x1400a1230" },
+  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x1400a1230", open = "What is the first 32-bit value after the package name?" },
+  { name = "field_4", kind = "float32", evidence = "0x1400a1230", open = "What is the float of a coin package, a price or a count?" },
+  { name = "field_5", kind = "unsigned", bits = 32, evidence = "0x1400a1230", open = "What is the last 32-bit value of a coin package?" },
+]
+
+[[record]]
+name = "store_offer_group"
+evidence = "0x1400a0fa0"
+summary = "one tile of the store: a group of offers, with the categories that list it and its place in each"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 32, evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+  { name = "display_flags", kind = "unsigned", bits = 32, evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+  { name = "name", kind = "wide_text", evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+  { name = "description", kind = "wide_text", evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+  { name = "display_info_id", kind = "unsigned", bits = 14, evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+  { name = "offers", kind = "array", count_bits = 32, element = "store_offer", evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+  { name = "category_ids", kind = "array", count_bits = 32, element_bits = 32, element = "unsigned", evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+  { name = "category_positions", kind = "array", element_bits = 32, element = "unsigned", counted_by = "category_ids", evidence = "0x1400a0fa0", named_by = "0x1400a0fa0" },
+]
+
+[[record]]
+name = "store_offer"
+evidence = "0x1400a0dc0"
+summary = "one store offer: its names, list prices, end, prices and the things it holds"
+gaps = [
+  { area = "Item store", missing = "the premium tier an offer needs is not in the offer list, so every offer is sent with tier 0" },
+]
+fields = [
+  { name = "offer_id", kind = "unsigned", bits = 32, evidence = "0x1400a0dc0", named_by = "0x1400a0dc0" },
+  { name = "name", kind = "wide_text", evidence = "0x1400a0dc0", named_by = "0x1400a0dc0" },
+  { name = "description", kind = "wide_text", evidence = "0x1400a0dc0", named_by = "0x1400a0dc0" },
+  { name = "premium_list_price", kind = "float32", evidence = "0x1400a0dc0", named_by = "0x14044e0d0.prices" },
+  { name = "alternative_list_price", kind = "float32", evidence = "0x1400a0dc0", named_by = "0x14044e0d0.prices" },
+  { name = "field_6", kind = "unsigned", bits = 32, evidence = "0x1400a0dc0", open = "Does a player see anything of these 32 bits of an offer? The server sends the number the offer list holds." },
+  { name = "end_time", kind = "unsigned", bits = 64, evidence = "0x1400a0dc0", named_by = "0x14044e0d0" },
+  { name = "required_tier", kind = "unsigned", bits = 8, evidence = "0x1400a0dc0", named_by = "0x1400a0dc0" },
+  { name = "prices", kind = "array", count_bits = 32, element = "store_offer_price", evidence = "0x1400a0dc0", named_by = "0x1400a0dc0" },
+  { name = "items", kind = "array", count_bits = 32, element = "store_offer_item", evidence = "0x1400a0dc0", named_by = "0x1400a0dc0" },
+]
+
+[[record]]
+name = "store_offer_price"
+evidence = "0x1400a0d20"
+summary = "one price of a store offer in one account currency, with its discount and the times it runs"
+gaps = [
+  { area = "Item store", missing = "when a sale of the retail store ended is not in the offer list, so a discounted price does not end" },
+]
+fields = [
+  { name = "account_currency_type_id", kind = "unsigned", bits = 5, evidence = "0x1400a0d20", named_by = "0x1400a0d20" },
+  { name = "price", kind = "float32", evidence = "0x1400a0d20", named_by = "0x1404ed2d0" },
+  { name = "discount_type", kind = "unsigned", bits = 2, evidence = "0x1400a0d20", named_by = "0x14044fa30" },
+  { name = "discount", kind = "float32", evidence = "0x1400a0d20", named_by = "0x1400a0d20" },
+  { name = "start_time", kind = "unsigned", bits = 64, evidence = "0x1400a0d20", named_by = "0x14044fa30" },
+  { name = "end_time", kind = "unsigned", bits = 64, evidence = "0x1400a0d20", named_by = "0x14044fa30" },
+]
+
+[[record]]
+name = "store_offer_item"
+evidence = "0x1400a0c90"
+summary = "one thing a store offer holds: an account item and how many of it"
+fields = [
+  { name = "item_type", kind = "constant", bits = 32, value = 0, evidence = "0x1400a0c90", named_by = "0x1400a0c90" },
+  { name = "account_item_id", kind = "unsigned", bits = 15, evidence = "0x1400a0c90", named_by = "0x1400a0c90" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x1400a0c90", named_by = "0x1400a0c90" },
+]

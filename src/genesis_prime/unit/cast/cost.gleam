@@ -54,8 +54,8 @@ import genesis_prime/unit/cast/state.{
   type Caster, type CostRefusal, type Effect, type Paid, type State,
   type Verdict, Activated, Bound, Broadcast, CancelTimer, Caster,
   CasterChangeEnds, CasterChangeStarts, Completed, CreatureControlsEnd,
-  CreatureDespawns, CreatureHoldsUnitStates, FindProxyTickUnits, FinishTold,
-  ForcedMoveStarts, Gain, Log, NotBuilt, OtherPlayerCastWent,
+  CreatureDespawns, CreatureHoldsUnitStates, FindFieldUnits, FindProxyTickUnits,
+  FinishTold, ForcedMoveStarts, Gain, Log, NotBuilt, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
   Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged, Strike,
   TargetChangeEnds, TargetChangeStarts, TickStrike, Unheld, Unpaid, UnreadSpend,
@@ -386,6 +386,7 @@ pub fn after_payments(
         | Strike(..)
         | TickStrike(..)
         | FindProxyTickUnits(..)
+        | FindFieldUnits(..)
         | CasterChangeStarts(..)
         | CasterChangeEnds(..)
         | OtherPlayerChangeStarts(..)
@@ -468,15 +469,16 @@ pub fn cooldown_refusal(
   })
 }
 
-/// The methods the rule casts; a spell of any other is refused 285.
+/// Whether the rule casts the spell: one of a method it casts, or a field
+/// (`spell_plan.is_field`), the one cast of method 10 a press starts. Any other is refused 285.
 ///
 /// A press of a spell of castMethod 5 (`ClientSideInteraction`) is refused too, and only
 /// the activate cast runs one (`cast_press.activation_spell`). The client opens its interaction
 /// on the 0x7fd of any pending cast of the player, an ability's or an item's as well
 /// (`opcode.0x7fd.csi`), so a pressed castMethod 5 spell is a cast the client would run;
 /// the server does not build it.
-pub fn is_built(method: spell_plan.CastMethod) -> Bool {
-  case method {
+pub fn is_built(spell spell: Spell) -> Bool {
+  case spell.method {
     spell_plan.Normal
     | spell_plan.Multiphase
     | spell_plan.Channeled
@@ -485,8 +487,8 @@ pub fn is_built(method: spell_plan.CastMethod) -> Bool {
     spell_plan.PressHold
     | spell_plan.ChanneledField
     | spell_plan.ClientSideInteraction
-    | spell_plan.Transactional
-    | spell_plan.OtherMethod(..) -> False
+    | spell_plan.Transactional -> False
+    spell_plan.OtherMethod(..) -> spell_plan.is_field(spell:)
   }
 }
 

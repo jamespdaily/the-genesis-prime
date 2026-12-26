@@ -51,6 +51,7 @@ import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/store/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
@@ -164,6 +165,9 @@ pub type State {
     /// The trade record the client holds and the watch on the trades service; every end of a
     /// stay resets it (genesis_prime/character/trade/trade).
     trade: trade.State,
+    /// What is left of the item store's catalog requests, none while the stay made none; every
+    /// stay starts full (genesis_prime/character/item_store/item_store).
+    store_requests: Option(Allowance),
     /// The count of /who requests and the row the who index was last told
     /// (genesis_prime/character/who_list).
     who: who_list.State,
@@ -370,6 +374,18 @@ pub type Retry {
     tries: Int,
     saved: character_ask.Saved,
   )
+}
+
+/// Whether a camp's save is held: the player has given up the stay and leaves after it, so no
+/// frame of the client is taken and no periodic save is made meanwhile.
+pub fn camp_held(retry retry: Option(Retry)) -> Bool {
+  case retry {
+    Some(Retry(then: after_save.Camped, ..)) -> True
+    Some(Retry(then: after_save.Playing, ..))
+    | Some(Retry(then: after_save.Leaving(..), ..))
+    | Some(Retry(then: after_save.Rejoining(..), ..))
+    | None -> False
+  }
 }
 
 /// A probe the character sent the unit for `trigger`, numbered `probe`.

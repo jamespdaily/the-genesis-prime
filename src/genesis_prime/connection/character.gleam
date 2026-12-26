@@ -19,7 +19,7 @@
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
 ////   AskCopy(map, message, kind) ─▶ the connection waits for the answer of the map of a dungeon's
 ////                          copy (Visiting, Resetting)
-////   CancelsStayTimers   ─▶ the character's five timers cancelled
+////   CancelsStayTimers   ─▶ the stay's timers cancelled (`state.stay_timers_cancelled`)
 ////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
 ////   Goes(destination, facts, residence) ─▶ handed back (`connection_chat.Went`) for the dev commands' module
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller
@@ -74,6 +74,7 @@ import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/guild/guild_tell
+import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/place_save
 import genesis_prime/unit/exchange.{
   type Handled, ReadWho, TellFriend, TellGroupPeer, TellGroups, TellGuildPeer,
@@ -623,6 +624,30 @@ fn held_player(
   }
 }
 
+/// An end's save asked with no end begun is one the unit's last message brought: the end begins
+/// here, with the settings' ask deadline as its budget, so the save is asked again while it lasts
+/// and the notice follows the save that lands.
+fn begun_by_its_save(
+  session session: Session,
+  now now: Now,
+  kind kind: character_ask.Kind,
+  written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  case character_ask.saved_then(kind:), session.ending {
+    Some(after_save.Leaving(notice:)), None -> {
+      let #(session, started) =
+        connection_state.end_begun(
+          session:,
+          now:,
+          notice:,
+          within_ms: session.settings.ask_deadline_ms,
+        )
+      #(session, list.append(written, [started]))
+    }
+    Some(_), _ | None, _ -> #(session, written)
+  }
+}
+
 /// The character's ask of the store, waited for `within_ms`, which ends the step: nothing may
 /// follow it in `rest`.
 fn asked_store(
@@ -923,7 +948,9 @@ fn carried_out(
           ))
         }
       }
-    [Ask(request:, ..), ..rest] ->
+    [Ask(request:, kind:), ..rest] -> {
+      let #(session, written) =
+        begun_by_its_save(session:, now:, kind:, written:)
       asked_store(
         session:,
         now:,
@@ -932,6 +959,7 @@ fn carried_out(
         written:,
         within_ms: connection_state.ask_deadline_ms(session:, now:),
       )
+    }
     [SaveDone(..), ..rest] ->
       // What follows a save is its caller's: the status says which ask ended.
       case rest {
