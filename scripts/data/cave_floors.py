@@ -1,12 +1,12 @@
 """The floor under each creature of the hidden caves, from the client's cave models, and whether a walk from the
 cave's arrival place reaches it.
 
-    python3.13 -I scripts/data/cave_floors.py [DATABASE]    writes test/fixture/cave_floors.tsv
+    python3.13 -I scripts/data/cave_floors.py DATABASE    writes test/fixture/cave_floors.tsv
 
 Run with ~/.genesis-prime/env.sh read (WILDSTAR_CLIENT_EXE names the client; PGHOST, PGPORT and PGUSER the
 Postgres), with the client's game tables extracted (scripts/setup/extract_tables.py), for World.tbl and
-WorldLocation2.tbl, and with DATABASE (default genesis_play) holding every migration of priv/migrations: the
-creatures' places are read from it. A ClientData.index of any build but 16042 is refused.
+WorldLocation2.tbl, and with DATABASE holding every migration of priv/migrations: the creatures' places are read
+from it. A ClientData.index of any build but 16042 is refused.
 
 The list: one row per creature of a cave's event: its event, number, x, z, the height of its floor, the name of the
 file it stands on, and whether the walk reaches it ('yes' or 'no'). A creature with no floor has 'none' for the
@@ -20,7 +20,8 @@ of all.
 
 The walk goes from the highest floor under the arrival place, no farther than FAR, by moves of one STEP east,
 south or both. It takes a neighbour's floor when that is no more than JUMP higher or lower and no triangle crosses
-the line between the two at CHEST above them. STEP, FAR, HEADROOM, CHEST and PROP_TOP are marked guesses.
+the line between the two at CHEST above them. It is a line and has no width, so it passes a gap too narrow for a
+body. STEP, FAR, HEADROOM, CHEST and PROP_TOP are marked guesses, and so is JUMP as the deepest drop.
 
 The script refuses a file it cannot read and an arrival place with no floor under it, naming it, and writes no
 list.
@@ -47,12 +48,12 @@ from decompiled import Refused  # noqa: E402
 LIST = REPOSITORY / "test" / "fixture" / "cave_floors.tsv"
 HEADER = "event\tunit\tx\tz\tfloor\tmodel\treached\n"
 STEP = 0.75  # the length of one move of the walk east or south; at 1.5 it misses narrow ways
-JUMP = 2.5  # the height a player jumps, UnitProperty2 row 129 (JumpHeight), its defaultValue
+JUMP = 2.5  # UnitProperty2 row 129 (JumpHeight), its defaultValue; that it counts world units is a guess
 FAR = 230.0  # how far from the arrival place the walk goes
 HEADROOM = 2.0  # the room a body needs over its floor
 CHEST = 1.5  # the height over two floors at which the way between them is tried
 PROP_TOP = 3.0  # how far over a room's surface a model's top is still a floor
-BIN = 4.0  # the side of the squares the triangles are sorted into, longer than one move of the walk
+BIN = 4.0  # the side of the squares the triangles are sorted into
 
 Point = tuple[float, float, float]
 ARRIVALS = (
@@ -152,14 +153,13 @@ class Cave:
         return self.known[x, z]
 
     def blocked(self, start: Point, end: Point) -> bool:
-        """Whether a triangle crosses the line, which is shorter than a square's side."""
-        middle = ((start[0] + end[0]) / 2, 0.0, (start[2] + end[2]) / 2)
-        squares = {(_square(x), _square(z)) for x, _, z in (start, middle, end)}
-        line = _box((start, end))
+        """Whether a triangle crosses the line."""
+        low, high = line = _box((start, end))
         return any(
             _overlap(line, box) and _crosses(start, end, corners)
-            for square in squares
-            for _, corners, box in self.squares.get(square, [])
+            for i in range(_square(low[0]), _square(high[0]) + 1)
+            for j in range(_square(low[2]), _square(high[2]) + 1)
+            for _, corners, box in self.squares.get((i, j), [])
         )
 
 
@@ -170,7 +170,7 @@ class Walk:
         """Raises Refused for an arrival place with no floor under it."""
         self.cave = cave
         self.x, height, self.z = arrival
-        under = [floor for floor, _ in cave.floors(self.x, self.z) if floor <= height + CHEST]
+        under = [floor for floor, _ in cave.floors(self.x, self.z) if floor <= height]
         if not under:
             raise Refused("no floor under the arrival place %.2f %.2f %.2f" % arrival)
         first = max(under)
@@ -262,14 +262,14 @@ def stored_creatures(env, database: str) -> list[Creature]:
 
 
 def main(arguments: list[str]) -> int:
-    if len(arguments) > 1 or arguments[:1] in (["-h"], ["--help"]):
+    if len(arguments) != 1 or arguments[0] in ("-h", "--help"):
         print(__doc__)
         return 2
     if "WILDSTAR_CLIENT_EXE" not in os.environ:
         print("WILDSTAR_CLIENT_EXE is not set: add it to env.sh (GENESIS_HOME/env.sh), as ./setup-check says")
         return 1
     try:
-        creatures = stored_creatures(os.environ, arguments[0] if arguments else terrain_extract.DEFAULT_DATABASE)
+        creatures = stored_creatures(os.environ, arguments[0])
         client, assets = dungeon_scan.client_of(os.environ)
         text = listed(client, creatures, assets)
     except (Refused, extract_tables.Corrupt) as refused:
