@@ -2,7 +2,8 @@
 //// of it (`tools/retail_creature_drops`). Expected values come from these places.
 //// - A Jabbithole zone is a MapZone id; the client's MapZoneWorldJoin gives a zone its worlds
 ////   and its MapZone a WorldZone (0: none) that is a spawn's area or one of its parents
-////   (WorldZone.parentZoneId). The planted places below stand for those rows.
+////   (WorldZone.parentZoneId). The planted places below stand for those rows: MapZone 19 for
+////   MapZone 21 (Kel Voreth), whose worldZoneId is 0 and which alone joins World 1336.
 //// - Creature2Difficulty: ids 1 to 24 are four blocks of six; rankValue -3 to 2 inside a
 ////   block is Fodder, Minion, Grunt, Challenger, Superior, Prime and groupValue 0, 5, 20, 40
 ////   is Solo, Group, a 20-man raid and a 40-man raid (the rows and their title texts). The
@@ -138,7 +139,7 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
     )
     == retail_creature_drops.NoPageInTheZones
     as "a page of the right world whose zone does not hold the spawn's area matches nothing"
-  // a MapZone with no WorldZone
+  // a MapZone with no WorldZone, in a world other MapZones join
   assert class_of(
       outcomes: retail_creature_drops.plan(
         inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [
@@ -149,7 +150,7 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
       creature_id: 1,
     )
     == retail_creature_drops.NoPageInTheZones
-    as "a MapZone with WorldZone 0 matches nothing, even in the spawn's world"
+    as "a MapZone with WorldZone 0 matches nothing in a world other MapZones join"
   // a page of another world
   assert class_of(
       outcomes: retail_creature_drops.plan(
@@ -179,6 +180,41 @@ pub fn a_page_matches_a_creature_by_name_and_the_zone_chain_only_test() -> Nil {
     )
     == []
     as "a creature with only a type 5 spawn is not in the population"
+}
+
+pub fn a_mapzone_with_no_worldzone_holds_the_spawns_of_a_world_no_other_mapzone_joins_test() -> Nil {
+  use <- owned_test.run(5000)
+  // each row: the page's MapZone, the spawn's world and area, whether the page is taken
+  list.each(
+    [
+      #(19, 3, 100, True, "the one MapZone of world 3 holds a spawn there"),
+      #(19, 3, 0, True, "the spawn's area is not read"),
+      #(19, 1, 100, False, "MapZones 15, 16 and 18 join world 1 too"),
+      #(19, 2, 300, False, "MapZone 19 does not join world 2"),
+      #(
+        17,
+        2,
+        300,
+        True,
+        "a MapZone with a WorldZone holds the areas inside it",
+      ),
+      #(17, 2, 100, False, "and no other area, though it alone joins world 2"),
+    ],
+    fn(row) {
+      let #(zone, world_id, area, taken, reason) = row
+      assert gets(
+          outcomes: retail_creature_drops.plan(
+            inputs: inputs(creatures: [creature(id: 1, name: "Zed")], pages: [
+              Page(..plain_page(name: "Zed"), zone:),
+            ]),
+            spawned: [Spawned(..spawn(creature_id: 1, area:), world_id:)],
+          ),
+          creature_id: 1,
+        )
+        == taken
+        as reason
+    },
+  )
 }
 
 pub fn a_creature_with_two_matching_pages_or_one_with_and_one_without_drops_is_left_out_test() -> Nil {

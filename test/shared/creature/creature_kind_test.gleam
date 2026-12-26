@@ -46,6 +46,7 @@ fn selected(
   rows rows: List(creature_kind.Row),
 ) -> Result(creature_kind.Kinds, List(refusal.Refusal)) {
   creature_kind.select(
+    boss_rows: [],
     no_strike: set.new(),
     rows:,
     special_rows: [],
@@ -109,6 +110,7 @@ pub fn an_attack_effect_whose_caster_prerequisite_the_server_does_not_evaluate_f
       ],
     )
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
@@ -129,6 +131,7 @@ pub fn an_attack_spell_with_an_innate_cost_emm_id_fails_the_load_test() -> Nil {
       #("innateCostEMMId0", Integer(4)),
     ])
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
@@ -154,6 +157,7 @@ pub fn a_creature_attack_with_a_periodic_damage_row_is_refused_test() -> Nil {
       with: [#("tickTime", Integer(1500))],
     )
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
@@ -210,6 +214,7 @@ pub fn an_attack_whose_cast_prerequisite_the_creature_cannot_answer_is_refused_t
       with: [#("prerequisiteTypeId0", Integer(180))],
     )
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [
         default_row,
@@ -340,6 +345,7 @@ pub fn a_row_for_a_creature_the_client_does_not_hold_is_refused_by_name_test() -
   // creature that never strikes, and the refusal names its id.
   let assert Error([Refusal(table: "creature_kind", row: RowId(99), rule:)]) =
     creature_kind.select(
+      boss_rows: [],
       rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -350,6 +356,7 @@ pub fn a_row_for_a_creature_the_client_does_not_hold_is_refused_by_name_test() -
   assert string.contains(rule, "99") as "the refusal's sentence names the id"
   let assert Ok(..) =
     creature_kind.select(
+      boss_rows: [],
       rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -645,6 +652,7 @@ pub fn a_guard_with_an_effect_other_than_immunity_is_refused_test() -> Nil {
       with: [#("dataBits00", Integer(7))],
     )
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [
         default_row,
@@ -743,6 +751,7 @@ pub fn an_opening_with_an_effect_kind_the_creature_does_not_apply_is_refused_tes
       with: [#("effectType", Integer(8))],
     )
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row, turret_row],
       special_rows: [],
@@ -763,6 +772,7 @@ pub fn an_opening_with_an_effect_kind_the_creature_does_not_apply_is_refused_tes
       with: [#("effectType", Integer(17))],
     )
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row, turret_row],
       special_rows: [],
@@ -836,6 +846,7 @@ pub fn kinds_put_under_a_key_are_read_back_test() -> Nil {
   // The no-strike set the kinds are selected with survives the put and the read.
   let assert Ok(selected_kinds) =
     creature_kind.select(
+      boss_rows: [],
       rows: [default_row],
       special_rows: [],
       auto_attack_rows: [],
@@ -928,6 +939,7 @@ pub fn the_kind_load_names_the_creatures_with_their_own_attack_row_for_the_fight
   // 73464 has a kind row, 73465 an auto-attack row and 73494 a special row; 73499 has none.
   let assert Ok(kinds) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row, Row(..default_row, creature_id: 73_464)],
       special_rows: [
@@ -959,6 +971,7 @@ pub fn the_kind_load_names_the_creatures_with_their_own_attack_row_for_the_fight
   let never = fn(no_strike) {
     let assert Ok(kinds) =
       creature_kind.select(
+        boss_rows: [],
         no_strike:,
         rows: [default_row],
         special_rows: [],
