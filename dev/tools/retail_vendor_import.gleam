@@ -278,9 +278,12 @@ pub fn report(
         line("the largest stock", counts.largest_stock),
         line(
           "marked, spawned, no list",
-          counts.crafting_without_a_list + counts.empty_shops,
+          counts.crafting_without_a_list
+            + counts.own_window_without_a_list
+            + counts.empty_shops,
         ),
         line("  of those, crafting", counts.crafting_without_a_list),
+        line("  of those, a bank or mailbox", counts.own_window_without_a_list),
         line("  of those, an empty window", counts.empty_shops),
         line("vendors in all", counts.with_a_list + counts.empty_shops),
         "rows of the lists taken: "

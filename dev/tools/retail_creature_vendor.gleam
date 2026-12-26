@@ -7,7 +7,8 @@
 ////   ─▶ those whose zone holds a spawn (`tools/retail_zone_match`)
 ////   ─▶ one list among them, and every spawn held by one of them
 ////        ─▶ Sells: each row the vendor load takes, at its place on the page
-////   ─▶ no list ─▶ the client marks it a shop ─▶ EmptyShop: a window with no items
+////   ─▶ no list ─▶ the client marks it a shop, and it has no window of its own
+////                  ─▶ EmptyShop: a window with no items
 ////             ─▶ otherwise ─▶ Unsold
 //// ```
 ////
@@ -27,7 +28,13 @@
 //// - **A creature the client marks as a shop and no list covers** opens an empty window, where
 ////   a player can sell and repair. Creatures marked for crafting get none, the server's guess,
 ////   until the tradeskill trainers are checked.
+//// - **A bank, a realm bank or a mailbox gets no empty window** (activationFlags bits 0x1 and
+////   0x10000000, `Creature2.activationFlags.bank`; creation type 12): the client takes a
+////   unit's lowest-numbered active interaction kind (0x14047a060), and the vendor's, 49, is
+////   below their 66, 67 and 68 (0x140479560), so it would hide their window. One with a
+////   retail list still sells it.
 
+import genesis_prime/character/interaction
 import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/gap
@@ -160,6 +167,7 @@ pub type Counts {
     largest_stock: Int,
     empty_shops: Int,
     crafting_without_a_list: Int,
+    own_window_without_a_list: Int,
     stocked: Int,
     deprecated: Int,
     one_currency: Int,
@@ -221,7 +229,11 @@ fn outcome_of(
       Unsold(creature_id: creature.id, because:, why:)
     }
     Ok(case creature.mark {
-      Shop -> EmptyShop(creature_id: creature.id, why:)
+      Shop ->
+        case has_own_window(creature:) {
+          True -> unsold(OwnWindow)
+          False -> EmptyShop(creature_id: creature.id, why:)
+        }
       NotAVendor -> unsold(NotMarked)
       Crafting -> unsold(CraftingMark)
     })
@@ -244,6 +256,13 @@ fn outcome_of(
     _, _ ->
       no_list(DifferentLists(urls: list.map(matching, fn(page) { page.url })))
   }
+}
+
+/// Whether a click on the creature opens its bank or its mail.
+fn has_own_window(creature creature: Creature) -> Bool {
+  let banks = int.bitwise_or(interaction.bank_flag, interaction.realm_bank_flag)
+  int.bitwise_and(creature.activation_flags, banks) != 0
+  || creature.creation_type == creation_type.Mailbox
 }
 
 /// The items a page sells, in item order: what two lists are compared by.
@@ -441,6 +460,12 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
         Sells(..) | EmptyShop(..) | Unsold(..) -> False
       }
     }),
+    own_window_without_a_list: list.count(outcomes, fn(outcome) {
+      case outcome {
+        Unsold(because: OwnWindow, ..) -> True
+        Sells(..) | EmptyShop(..) | Unsold(..) -> False
+      }
+    }),
     stocked:,
     deprecated: list.length(rows) - stocked,
     one_currency: reason(OneCurrency),
@@ -480,9 +505,10 @@ pub fn lines(
         ))
       EmptyShop(why:, ..) -> Ok(line("an empty window: " <> describe(why:)))
       Unsold(because: NotMarked, ..) -> Error(Nil)
-      Unsold(because: CraftingMark, why:, ..)
-      | Unsold(because: OwnWindow, why:, ..) ->
+      Unsold(because: CraftingMark, why:, ..) ->
         Ok(line("no window: " <> describe(why:)))
+      Unsold(because: OwnWindow, why:, ..) ->
+        Ok(line("no vendor window, its bank or mail stays: " <> describe(why:)))
     }
   })
 }
