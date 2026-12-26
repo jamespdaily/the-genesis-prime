@@ -168,17 +168,15 @@ fn tell(pair: Pair, text: String) -> Pair {
   Pair(..pair, number:)
 }
 
-/// Reads the person's messages until `found` gives a value among them.
-fn read_for(
-  pair: Pair,
-  found: fn(List(Frame)) -> Result(a, Nil),
-) -> #(a, Pair) {
-  let #(frames, have) =
-    game_client.read_until(game: pair.game, have: pair.have, found: fn(frames) {
-      found(frames) != Error(Nil)
-    })
-  let assert Ok(value) = found(frames)
-  #(value, Pair(..pair, have:))
+/// Reads the person's messages one at a time until `found` gives a value for one. The ones after
+/// it stay for the next wait: two of them can arrive in one read of the socket.
+fn read_for(pair: Pair, found: fn(Frame) -> Result(a, Nil)) -> #(a, Pair) {
+  let #(frame, have) = game_client.next(game: pair.game, have: pair.have)
+  let pair = Pair(..pair, have:)
+  case found(frame) {
+    Ok(value) -> #(value, pair)
+    Error(Nil) -> read_for(pair, found)
+  }
 }
 
 /// Reads until a message of this number that `wanted` takes.
@@ -188,22 +186,20 @@ fn message(
   decode: fn(BitArray) -> Result(a, e),
   wanted: fn(a) -> Bool,
 ) -> #(a, Pair) {
-  read_for(pair, fn(frames) {
-    bot_frames.decoded(frames, message_id, decode) |> list.find(wanted)
+  read_for(pair, fn(frame) {
+    bot_frames.decoded([frame], message_id, decode) |> list.find(wanted)
   })
 }
 
 /// Reads until the line `text` that another player said reaches the person.
 fn hears(pair: Pair, channel_type: Int, text: String) -> Pair {
   let #(line, pair) =
-    read_for(pair, fn(frames) {
-      list.find_map(frames, fn(frame) {
-        case game_client.heard_line(frame:) {
-          Ok(line) if line.text == text && line.channel_type == channel_type ->
-            Ok(line)
-          _ -> Error(Nil)
-        }
-      })
+    read_for(pair, fn(frame) {
+      case game_client.heard_line(frame:) {
+        Ok(line) if line.text == text && line.channel_type == channel_type ->
+          Ok(line)
+        _ -> Error(Nil)
+      }
     })
   assert line.sender == bot
   pair
@@ -321,7 +317,9 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
     command_number: 1,
   )
   let #(channel, pair) =
-    read_for(pair, fn(frames) { list.first(channel_bot.joined_in(frames:)) })
+    read_for(pair, fn(frame) {
+      list.first(channel_bot.joined_in(frames: [frame]))
+    })
   let pair = tell(pair, "channel join Alpha pw")
   printed(pair, "channel join: passed")
   let pair = tell(pair, "channel say in the channel")
@@ -486,8 +484,8 @@ fn mail_to_person(
   pair: Pair,
   wanted: fn(MailEntry) -> Bool,
 ) -> #(MailEntry, Pair) {
-  read_for(pair, fn(frames) {
-    mail_support.mails_in(frames:) |> list.find(wanted)
+  read_for(pair, fn(frame) {
+    mail_support.mails_in(frames: [frame]) |> list.find(wanted)
   })
 }
 
