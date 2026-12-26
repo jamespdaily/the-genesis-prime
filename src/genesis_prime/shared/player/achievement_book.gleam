@@ -187,7 +187,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 44 progress of 18 recipes nothing gives: hidden variants (TradeskillSchematic2 flags bit 1) whose base recipe has no row, which no item teaches and no achievement reward names, so no grid craft finds them; the 4 achievements whose slots name them (2544, 2546, 2547 and 3301) have no other slot and never complete",
+      missing: "type 44 progress of a recipe nothing gives (18 of the recipes the slots name): hidden variants (TradeskillSchematic2 flags bit 1) whose base recipe has no row, which no item teaches and no achievement reward names, so no grid craft finds them; the 4 achievements whose slots name them (2544, 2546, 2547 and 3301) have no other slot and never complete",
     ),
     gap.Entry(
       area: "Achievements",

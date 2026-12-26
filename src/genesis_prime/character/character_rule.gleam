@@ -6269,11 +6269,11 @@ fn refused_log(
 
 /// The store answered a save of achievements, of what events ticked or of a judging: entries
 /// stored, or already stored, are written to the held list and told in one 0x00AF holding every
-/// change, because the client holds only an entry this login told it. A character another login holds, or an entry the database
-/// refused, changes nothing and tells nothing, and play goes on. The entries told that complete an
-/// achievement naming a title the character does not own ask the store for it
-/// (`achievement_earn.titles_of`, `titles_answered`); one that names a title with no row is
-/// logged, once for the title. The recipes they reward are owed (`recipes_reconciled`).
+/// change, because the client holds only an entry this login told it. A character another login
+/// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
+/// The entries told that complete an achievement naming a title the character does not own ask the
+/// store for it (`achievement_earn.titles_of`, `titles_answered`); one that names a title with no
+/// row is logged, once for the title. The recipes they reward are owed (`recipes_reconciled`).
 fn achievements_answered(
   state state: State,
   rules rules: Rules,
