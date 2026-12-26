@@ -57,8 +57,13 @@ import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/chat_channel_join_request
+import genesis_prime/data/message/chat_channel_kick_request
 import genesis_prime/data/message/chat_channel_leave_request
 import genesis_prime/data/message/chat_channel_list_request
+import genesis_prime/data/message/chat_channel_moderator_request
+import genesis_prime/data/message/chat_channel_mute_request
+import genesis_prime/data/message/chat_channel_owner_request
+import genesis_prime/data/message/chat_channel_password_request
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
@@ -1355,6 +1360,46 @@ const table = [
   ),
   Row(
     chat_channel_list_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_kick_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_moderator_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_mute_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_owner_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_password_request.message_id,
     InsideWorldMessage,
     Channel,
     Character,

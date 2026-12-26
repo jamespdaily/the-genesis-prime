@@ -38,11 +38,26 @@ import genesis_prime/data/message/character_select_start.{
 import genesis_prime/data/message/chat_channel_join_request.{
   type ChatChannelJoinRequest,
 }
+import genesis_prime/data/message/chat_channel_kick_request.{
+  type ChatChannelKickRequest,
+}
 import genesis_prime/data/message/chat_channel_leave_request.{
   type ChatChannelLeaveRequest,
 }
 import genesis_prime/data/message/chat_channel_list_request.{
   type ChatChannelListRequest,
+}
+import genesis_prime/data/message/chat_channel_moderator_request.{
+  type ChatChannelModeratorRequest,
+}
+import genesis_prime/data/message/chat_channel_mute_request.{
+  type ChatChannelMuteRequest,
+}
+import genesis_prime/data/message/chat_channel_owner_request.{
+  type ChatChannelOwnerRequest,
+}
+import genesis_prime/data/message/chat_channel_password_request.{
+  type ChatChannelPasswordRequest,
 }
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
@@ -284,6 +299,11 @@ pub type ClientRequest {
   SendWhisper(message: SendWhisper)
   ChatChannelJoinRequest(message: ChatChannelJoinRequest)
   ChatChannelLeaveRequest(message: ChatChannelLeaveRequest)
+  ChatChannelKickRequest(message: ChatChannelKickRequest)
+  ChatChannelModeratorRequest(message: ChatChannelModeratorRequest)
+  ChatChannelMuteRequest(message: ChatChannelMuteRequest)
+  ChatChannelOwnerRequest(message: ChatChannelOwnerRequest)
+  ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
@@ -482,6 +502,16 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       ChatChannelJoinRequest(message:)
     client_message.ChatChannelLeaveRequest(message:) ->
       ChatChannelLeaveRequest(message:)
+    client_message.ChatChannelKickRequest(message:) ->
+      ChatChannelKickRequest(message:)
+    client_message.ChatChannelModeratorRequest(message:) ->
+      ChatChannelModeratorRequest(message:)
+    client_message.ChatChannelMuteRequest(message:) ->
+      ChatChannelMuteRequest(message:)
+    client_message.ChatChannelOwnerRequest(message:) ->
+      ChatChannelOwnerRequest(message:)
+    client_message.ChatChannelPasswordRequest(message:) ->
+      ChatChannelPasswordRequest(message:)
     client_message.ChatChannelListRequest(message:) ->
       ChatChannelListRequest(message:)
     client_message.WhoRequest(message:) -> WhoRequest(message:)

@@ -1,8 +1,9 @@
 //// The game connection and the custom channels: a request cut short, what reaches the client,
 //// and what a map change, a refused transfer, a camp and the channel's process group do to what
 //// is on its way. Expected values come from these places.
-//// - The client's writers of 0x1ba (`0x1400866f0`) and of 0x1be and 0x1d2 (`0x1400867f0`): a
-////   body they do not make ends the connection.
+//// - The client's writers of 0x1ba (`0x1400866f0`), of 0x1be and 0x1d2 (`0x1400867f0`) and of
+////   the five changes (`opcode.0x1bd`, `opcode.0x1cd`, `opcode.0x1ce`, `opcode.0x1cf`,
+////   `opcode.0x1d0`): a body they do not make ends the connection.
 //// - `client-facts.toml` "opcode.0x1bb" (a refused join), "opcode.0x1bc", "opcode.0x1bf" and
 ////   "opcode.0x1c8"; result 2 is BadPassword and 6 Throttled.
 //// - `platform/socket/registry.gleam`: a line sent to a group is in each member's mailbox when
@@ -43,7 +44,9 @@ const channels_watch = WatchId(70)
 
 const join_id = chat_channel_join_request.message_id
 
-const channel_frames = [0x01B5, 0x01B7, 0x01BB, 0x01BC, 0x01BF, 0x01C0]
+const channel_frames = [
+  0x01B5, 0x01B7, 0x01BB, 0x01BC, 0x01BF, 0x01C0, 0x01D3,
+]
 
 pub fn a_channel_request_cut_short_ends_the_connection_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -59,6 +62,7 @@ pub fn a_channel_request_cut_short_ends_the_connection_test() -> Nil {
       chat_channel_list_request.message_id,
       channels_rule_support.channel_body(10),
     ),
+    ..channels_rule_support.change_bodies(10)
   ]
   |> list.each(fn(row) {
     let #(name, message_id, whole) = row
@@ -183,6 +187,30 @@ pub fn a_join_with_the_service_away_is_answered_at_once_test() -> Nil {
   assert written(first) == [channels_rule_support.refused_frame("Alpha", 6)]
   let #(_, second) = join(state, "Beta")
   assert written(second) == [channels_rule_support.refused_frame("Beta", 6)]
+}
+
+pub fn a_change_with_the_service_away_is_answered_at_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) =
+    support.feed(
+      state: holding([channel(10, "Ten")]),
+      event: step.WatchEnded(watch: channels_watch, end: step.Crashed),
+    )
+  // Nothing has come from the new watch: each change is refused at once with 6, Throttled,
+  // asking nothing, and the next frame is taken.
+  list.fold(channels_rule_support.change_bodies(10), state, fn(state, row) {
+    let #(name, message_id, body) = row
+    let #(state, taken) =
+      support.read(
+        state:,
+        bytes: support.keyed_world_message(message_id:, body:),
+      )
+    assert #(name, rule_support.asked(taken)) == #(name, None)
+    assert #(name, written(taken))
+      == #(name, [channels_rule_support.result_frame(10, 6)])
+    state
+  })
+  Nil
 }
 
 /// A dead character chooses the Holocrypt: the character leaves its map and joins the map it
