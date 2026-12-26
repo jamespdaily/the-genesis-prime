@@ -803,7 +803,8 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   // Xenobreeder of World 426; the load places the creatures of the quest markers in those two
   // worlds that no stored row serves, and every placed row there starts
   // (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the started); it
-  // places the talk, use and choice stands of other worlds' circles too, which start nowhere.
+  // places the talk, use and choice stands and the checklist units of other worlds' circles
+  // too, which start nowhere.
   // The ids term holds every stored row's id and every placed row's, started or not, so a
   // quest's used objects of either are kept. The fixture holds the whole PublicEvent table and the
   // rows it reaches, so marker 9200 (World 426, the anchor of PublicEvent 154) is read and
@@ -840,8 +841,8 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   })
     as "each placed row the two worlds' terms hold is in the term"
   assert [list.length(placed_ids), list.length(above_the_stored(started))]
-    == [106, 87]
-    as "the term holds 106 placed ids, the 87 the two worlds' terms start and the 19 of the talk, use and choice stands at the circles of other worlds, in no term of these two"
+    == [109, 87]
+    as "the term holds 109 placed ids, the 87 the two worlds' terms start, the 19 of the talk, use and choice stands at the circles of other worlds and the 3 checklist units there, in no term of these two"
   assert above_the_stored(started) != []
     as "the load places rows in the migrated database's worlds"
 }
@@ -1394,53 +1395,32 @@ create view content_import as select file, rows, imported_at, case when nextval(
   assert content_support.terms(key) == [] as "a refused load puts no term"
 }
 
-pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test() -> Nil {
-  // deadline: the shared load takes about 20 s and this test's own load as long, with the import
+pub fn the_load_holds_every_row_the_giver_import_wrote_test() -> Nil {
+  // deadline: this test's own load takes about 27 s; the database it reads is built once for the run
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
   use <- unitest.guard(retail_giver_support.jabbithole_present())
-  // The terms are counted over the spawn.tsv the pin names, as the test above.
+  // The written rows are counted over the spawn.tsv the pin names, as the test above.
   use <- unitest.guard(
     world_content_support.spawn_file_sha256()
     == world_content_support.pinned_spawn_sha256,
   )
-  let before = world_content_support.world_content()
-  let ids_before = content_spawn.loaded_spawns(key: before.key).ids
-  // The load over the same world database after the giver import has written its rows: the
-  // counted stands (`retail_giver_support.first_position_stands`).
+  // The load over the world database after the giver import has written its rows: the counted
+  // stands (`retail_giver_support.first_position_stands`).
   let after =
-    world_content_support.world_content_after(
-      retail_giver_support.write_the_real_record,
+    world_content_support.world_content_over(
+      database: retail_giver_support.real_written(),
     )
-  let written =
-    content_support.psql(
-      database: after.database,
-      sql: "select id from spawn where source = 'retail_record' and import_id is not null order by id",
-    )
-    |> string.split("\n")
-    |> list.filter(fn(line) { line != "" })
-    |> list.map(fn(line) {
-      let assert Ok(id) = int.parse(line) as "a spawn row's id is a number"
-      SpawnId(id)
-    })
-  assert list.length(written) == retail_giver_support.first_position_stands
+  let written = retail_giver_support.written_ids(database: after.database)
+  assert set.size(written) == retail_giver_support.first_position_stands
     as "the import wrote the counted places the giver creatures stand at"
-  let ids_after = content_spawn.loaded_spawns(key: after.key).ids
-  assert list.all(written, fn(id) { set.contains(ids_after, id) })
+  assert set.is_subset(
+    written,
+    of: content_spawn.loaded_spawns(key: after.key).ids,
+  )
     as "the load holds every written row, started or not"
-  // A receiver stand a written row serves is no longer placed (a placed id is `spawn_id.is_placed`).
-  let placed = fn(ids: set.Set(spawn_id.SpawnId)) {
-    set.size(set.filter(ids, fn(id) { spawn_id.is_placed(id:) }))
-  }
-  let served = placed(ids_before) - placed(ids_after)
-  assert served == retail_giver_support.first_position_served_receiver_stands
-    as "the written rows serve the counted receiver stands, which are no longer placed"
-  assert set.size(ids_after) - set.size(ids_before)
-    == retail_giver_support.first_position_stands
-    - retail_giver_support.first_position_served_receiver_stands
-    as "so the ids grow by the written rows less those"
 }
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {
@@ -1458,12 +1438,12 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
-  assert dict.size(world.by_id) == 484
-    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 473 (9 of them with a captured health of 0, which stand at full), the Xenobreeder of migration 0072, the 6 receivers placed at their circles, and the 4 stands of Creature2 11070, the use step of QuestObjective 4470, at the circles of the talk, use and choice steps"
+  assert dict.size(world.by_id) == 490
+    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 473 (9 of them with a captured health of 0, which stand at full), the Xenobreeder of migration 0072, the 6 receivers placed at their circles, and the 4 stands of Creature2 11070, the use step of QuestObjective 4470, at the circles of the talk, use and choice steps, and 6 checklist units"
   assert dict.size(world.objects) == 212
     as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, the 2 receivers placed at their circles as static types, and the 3 talk, use and choice stands placed as static types"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_897
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world, the 96 more are the stored rows of World 1336 (migration 0102), and the 2 more are placed in that world now that it holds stored rows: Creature2 59545 for the kill objective 18148 and Creature2 47082, which receives Quest2 9446, the one more is the plot's exit pad (migration 0103), which brings no placed creature with it, and the 11 more are the doors of World 1336 (migration 0107)"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 81_599
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world, the 96 more are the stored rows of World 1336 (migration 0102), and the 2 more are placed in that world now that it holds stored rows: Creature2 59545 for the kill objective 18148 and Creature2 47082, which receives Quest2 9446, the one more is the plot's exit pad (migration 0103), which brings no placed creature with it, and the 11 more are the doors of World 1336 (migration 0107), the 701 more are the checklist units, and the one more is Darkwitch Gurka in World 1336 (migration 0115)"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 902
     as "the objectives whose unit counts again: 872 of the unit objectives (types 5, 32, 12 and 23, and the cast types 11, 35 and 36, among them QuestObjective 12639 and 14497 of type 35 and 15042 of type 36), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

@@ -18,8 +18,8 @@
 //// - **The squares.** Every row of the `spawn` table needs the file of its square; a
 ////   neighbour's file is read when the folder holds it and is not needed. A World row
 ////   with no spawn and no circle needs none and holds an empty ground. The square of a
-////   circle the placement stands a creature at beyond the training world, a receiver's or a
-////   talk, use or choice creature's (`objective_spawn.stand_circles`), is asked of the
+////   circle the placement stands a receiver or a talk, use or choice creature at beyond the
+////   training world, or checklist units at (`objective_spawn.stand_circles`), is asked of the
 ////   reader too, in any world, but is not needed: a circle whose file does not exist is no
 ////   refusal, and its creature stands at the circle's own height. A world with circles and
 ////   no spawn holds what the read gives, or an empty ground when its folder does not exist; any other
