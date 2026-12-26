@@ -205,7 +205,7 @@ fn forgotten_notices(scene: Scene) -> Scene {
 }
 
 pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let _checked = started(0)
   qcheck.given(runs(), fn(run) {
     over(run, fn(_, scene) {
@@ -279,7 +279,7 @@ fn changes_nothing(
 }
 
 pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let _checked = started(0)
   qcheck.given(runs(), fn(run) {
     over(run, fn(_, scene) {
@@ -327,7 +327,7 @@ fn matched(scene: Scene, number: Int) -> Bool {
 }
 
 pub fn no_state_frame_ends_a_match_that_goes_on_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let _checked = started(0)
   qcheck.given(runs(), fn(run) {
     over(run, fn(before, after) {

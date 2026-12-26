@@ -266,7 +266,10 @@ pub fn shown(
   }
 }
 
-fn then(done: Done(id, card), next: fn(State(id, card)) -> Done(id, card)) {
+fn then(
+  done: Done(id, card),
+  next: fn(State(id, card)) -> Done(id, card),
+) -> Done(id, card) {
   let #(state, after) = next(done.0)
   #(state, list.append(done.1, after))
 }

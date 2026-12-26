@@ -51,10 +51,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import root/unit_take_support
 import support/character_rule_driver_support as driver
-import support/dungeon_scene_support.{
-  type Scene, arrives, delivery, ended, facts, group_copy, in_group, leaves,
-  map_change, new_scene, own_copy, steps,
-}
+import support/dungeon_scene_support.{type Scene}
 import support/groups_rule_support as groups
 import support/place_support
 import support/portal_support
@@ -69,10 +66,14 @@ fn other() -> Identity {
 
 /// A player in the copy of the group 9 that has left it: the countdown number 1 runs.
 fn counted_out() -> #(Scene, List(Out)) {
-  let scene = arrives(new_scene(), group_copy(9))
-  let scene = in_group(scene, 9, scene.me)
-  steps(scene, [
-    delivery(
+  let scene =
+    dungeon_scene_support.arrives(
+      dungeon_scene_support.new_scene(),
+      dungeon_scene_support.group_copy(9),
+    )
+  let scene = dungeon_scene_support.in_group(scene, 9, scene.me)
+  dungeon_scene_support.steps(scene, [
+    dungeon_scene_support.delivery(
       scene,
       groups_rule.Left(group: GroupId(9), reason: group_remove_reason.Left),
     ),
@@ -120,10 +121,13 @@ pub fn the_countdowns_end_or_the_leave_button_moves_the_player_outside_test() ->
   use <- owned_test.run(60_000)
   let #(scene, _) = counted_out()
   list.each([True, False], fn(dead) {
-    let #(_, outs) = steps(scene, [says(leave_button(), facts(dead:))])
+    let #(_, outs) =
+      dungeon_scene_support.steps(scene, [
+        says(leave_button(), dungeon_scene_support.facts(dead:)),
+      ])
     assert orders_move_out(scene, outs) as "the window's leave button"
   })
-  let #(_, outs) = steps(scene, [timer(1)])
+  let #(_, outs) = dungeon_scene_support.steps(scene, [timer(1)])
   assert orders_move_out(scene, outs) as "the countdown's end"
   // The unit moves its player to the return place, alive with the health it has, and dead the
   // way Exit Instance does, alive again at full health.
@@ -134,9 +138,16 @@ pub fn the_countdowns_end_or_the_leave_button_moves_the_player_outside_test() ->
     == #([#(return_place(), None)], player_life.Alive)
 
   // With no countdown the button moves nobody.
-  let calm = arrives(new_scene(), group_copy(9))
-  let calm = in_group(calm, 9, calm.me)
-  let #(_, outs) = steps(calm, [says(leave_button(), facts(dead: False))])
+  let calm =
+    dungeon_scene_support.arrives(
+      dungeon_scene_support.new_scene(),
+      dungeon_scene_support.group_copy(9),
+    )
+  let calm = dungeon_scene_support.in_group(calm, 9, calm.me)
+  let #(_, outs) =
+    dungeon_scene_support.steps(calm, [
+      says(leave_button(), dungeon_scene_support.facts(dead: False)),
+    ])
   assert !orders_move_out(calm, outs)
   assert driver.logs(outs) != [] as "refused and logged"
 }
@@ -146,28 +157,43 @@ pub fn the_first_move_out_wins_test() -> Nil {
   let #(scene, _) = counted_out()
 
   // Exit Instance, then the countdown's end.
-  let #(leaving, outs) = steps(scene, [map_change(scene, return_place())])
-  assert leaves(outs) == 1
-  let #(late, outs) = steps(leaving, [timer(1)])
-  assert !orders_move_out(leaving, outs) && leaves(outs) == 0
-  assert ended(late).1 == [return_place()]
+  let #(leaving, outs) =
+    dungeon_scene_support.steps(scene, [
+      dungeon_scene_support.map_change(scene, return_place()),
+    ])
+  assert dungeon_scene_support.leaves(outs) == 1
+  let #(late, outs) = dungeon_scene_support.steps(leaving, [timer(1)])
+  assert !orders_move_out(leaving, outs)
+    && dungeon_scene_support.leaves(outs) == 0
+  assert dungeon_scene_support.ended(late).1 == [return_place()]
 
   // The countdown's end, then Exit Instance: the unit's two moves, the first one taken.
-  let #(timed, outs) = steps(scene, [timer(1)])
+  let #(timed, outs) = dungeon_scene_support.steps(scene, [timer(1)])
   assert orders_move_out(scene, outs)
-  let #(leaving, outs) = steps(timed, [map_change(timed, return_place())])
-  assert leaves(outs) == 1
-  let #(second, outs) = steps(leaving, [map_change(leaving, start_place())])
-  assert leaves(outs) == 0 as "a player leaving its map starts no second move"
-  assert ended(second).1 == [return_place()]
+  let #(leaving, outs) =
+    dungeon_scene_support.steps(timed, [
+      dungeon_scene_support.map_change(timed, return_place()),
+    ])
+  assert dungeon_scene_support.leaves(outs) == 1
+  let #(second, outs) =
+    dungeon_scene_support.steps(leaving, [
+      dungeon_scene_support.map_change(leaving, start_place()),
+    ])
+  assert dungeon_scene_support.leaves(outs) == 0
+    as "a player leaving its map starts no second move"
+  assert dungeon_scene_support.ended(second).1 == [return_place()]
 
   // Sync to Group, then the countdown's end.
-  let synced = in_group(scene, 3, other())
-  let #(leaving, outs) = steps(synced, [says(sync(3), facts(dead: False))])
-  assert leaves(outs) == 1
-  let #(late, outs) = steps(leaving, [timer(1)])
-  assert !orders_move_out(leaving, outs) && leaves(outs) == 0
-  assert ended(late).1 == [start_place()]
+  let synced = dungeon_scene_support.in_group(scene, 3, other())
+  let #(leaving, outs) =
+    dungeon_scene_support.steps(synced, [
+      says(sync(3), dungeon_scene_support.facts(dead: False)),
+    ])
+  assert dungeon_scene_support.leaves(outs) == 1
+  let #(late, outs) = dungeon_scene_support.steps(leaving, [timer(1)])
+  assert !orders_move_out(leaving, outs)
+    && dungeon_scene_support.leaves(outs) == 0
+  assert dungeon_scene_support.ended(late).1 == [start_place()]
 }
 
 fn closes(frame: Frame) -> Bool {
@@ -198,7 +224,10 @@ fn order(outs: List(Out)) -> #(Int, Int) {
 pub fn leaving_the_copy_closes_the_countdown_before_the_move_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(scene, _) = counted_out()
-  let #(_, outs) = steps(scene, [map_change(scene, return_place())])
+  let #(_, outs) =
+    dungeon_scene_support.steps(scene, [
+      dungeon_scene_support.map_change(scene, return_place()),
+    ])
   let #(window, world) = order(outs)
   assert window >= 0 && window < world as "the window closes first"
   assert list.contains(
@@ -208,7 +237,10 @@ pub fn leaving_the_copy_closes_the_countdown_before_the_move_test() -> Nil {
     as "and its timer ends"
 
   // A move that stays in the dungeon, the Holocrypt's, keeps the countdown.
-  let #(_, outs) = steps(scene, [map_change(scene, start_place())])
+  let #(_, outs) =
+    dungeon_scene_support.steps(scene, [
+      dungeon_scene_support.map_change(scene, start_place()),
+    ])
   assert order(outs).0 == -1
 }
 
@@ -267,12 +299,22 @@ fn reset_told(scene: Scene, done: Bool) -> unit_message.CharacterMessage {
 /// the unit can find that the visit it asked about is over.
 pub fn an_old_answer_opens_no_dialog_test() -> Nil {
   use <- owned_test.run(60_000)
-  let scene = arrives(new_scene(), MapId(world_id: 22, instance: 0))
-  let #(asking, outs) = steps(scene, [entrance_asked(scene)])
+  let scene =
+    dungeon_scene_support.arrives(
+      dungeon_scene_support.new_scene(),
+      MapId(world_id: 22, instance: 0),
+    )
+  let #(asking, outs) =
+    dungeon_scene_support.steps(scene, [entrance_asked(scene)])
   assert copy_asks(outs)
-    == [#(own_copy(scene), map_message.InUse(saved_at_unix_ms: None))]
+    == [
+      #(
+        dungeon_scene_support.own_copy(scene),
+        map_message.InUse(saved_at_unix_ms: None),
+      ),
+    ]
   let answer = mapped(map_message.CopyUse(in_use: True))
-  let #(_, outs) = steps(asking, [answer])
+  let #(_, outs) = dungeon_scene_support.steps(asking, [answer])
   assert told_unit(outs)
     == [
       unit_message.EntranceAnswered(
@@ -314,24 +356,35 @@ pub fn an_old_answer_opens_no_dialog_test() -> Nil {
 
 pub fn only_an_empty_copy_is_reset_and_only_by_its_owner_or_leader_test() -> Nil {
   use <- owned_test.run(60_000)
-  let alone = arrives(new_scene(), MapId(world_id: 22, instance: 0))
+  let alone =
+    dungeon_scene_support.arrives(
+      dungeon_scene_support.new_scene(),
+      MapId(world_id: 22, instance: 0),
+    )
   let me = alone.me
-  let leader = in_group(alone, 3, me)
-  let member = in_group(alone, 3, other())
+  let leader = dungeon_scene_support.in_group(alone, 3, me)
+  let member = dungeon_scene_support.in_group(alone, 3, other())
   let promoted = fn(scene: Scene, to: Identity) {
-    steps(scene, [
-      delivery(scene, groups_rule.Promoted(group: GroupId(3), leader: to)),
+    dungeon_scene_support.steps(scene, [
+      dungeon_scene_support.delivery(
+        scene,
+        groups_rule.Promoted(group: GroupId(3), leader: to),
+      ),
     ]).0
   }
   list.each(
     [
-      #("alone", alone, own_copy(alone)),
-      #("the leader", leader, group_copy(3)),
-      #("made leader since", promoted(member, me), group_copy(3)),
+      #("alone", alone, dungeon_scene_support.own_copy(alone)),
+      #("the leader", leader, dungeon_scene_support.group_copy(3)),
+      #(
+        "made leader since",
+        promoted(member, me),
+        dungeon_scene_support.group_copy(3),
+      ),
     ],
     fn(row) {
       let #(why, scene, copy) = row
-      let #(_, outs) = steps(scene, [reset_asked(scene)])
+      let #(_, outs) = dungeon_scene_support.steps(scene, [reset_asked(scene)])
       assert #(why, copy_asks(outs)) == #(why, [#(copy, map_message.ResetCopy)])
     },
   )
@@ -339,13 +392,13 @@ pub fn only_an_empty_copy_is_reset_and_only_by_its_owner_or_leader_test() -> Nil
     [#("a member", member), #("no longer leader", promoted(leader, other()))],
     fn(row) {
       let #(why, scene) = row
-      let #(_, outs) = steps(scene, [reset_asked(scene)])
+      let #(_, outs) = dungeon_scene_support.steps(scene, [reset_asked(scene)])
       assert #(why, copy_asks(outs), told_unit(outs))
         == #(why, [], [reset_told(scene, False)])
     },
   )
   // What the map's answer, or none, tells the unit.
-  let #(asking, _) = steps(alone, [reset_asked(alone)])
+  let #(asking, _) = dungeon_scene_support.steps(alone, [reset_asked(alone)])
   list.each(
     [
       #("an empty copy", mapped(map_message.CopyReset(reset: True)), True),
@@ -356,7 +409,7 @@ pub fn only_an_empty_copy_is_reset_and_only_by_its_owner_or_leader_test() -> Nil
     ],
     fn(row) {
       let #(why, answer, done) = row
-      let #(_, outs) = steps(asking, [answer])
+      let #(_, outs) = dungeon_scene_support.steps(asking, [answer])
       assert #(why, told_unit(outs)) == #(why, [reset_told(asking, done)])
     },
   )
@@ -371,16 +424,21 @@ fn lines(outs: List(Out)) -> Int {
 
 pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil {
   use <- owned_test.run(60_000)
-  let alone = arrives(new_scene(), MapId(world_id: 22, instance: 0))
+  let alone =
+    dungeon_scene_support.arrives(
+      dungeon_scene_support.new_scene(),
+      MapId(world_id: 22, instance: 0),
+    )
   let command =
     says(
       instance_asked.SavedInstancesResetRequest(
         message: SavedInstancesResetRequest,
       ),
-      facts(dead: False),
+      dungeon_scene_support.facts(dead: False),
     )
-  let #(asking, outs) = steps(alone, [command])
-  assert copy_asks(outs) == [#(own_copy(alone), map_message.ResetCopy)]
+  let #(asking, outs) = dungeon_scene_support.steps(alone, [command])
+  assert copy_asks(outs)
+    == [#(dungeon_scene_support.own_copy(alone), map_message.ResetCopy)]
     as "the first built dungeon"
   list.each([True, False], fn(reset) {
     // Each built dungeon is asked when the one before has answered; the line follows the last.
@@ -388,25 +446,28 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     let asked = fn(world_id) {
       [
         #(
-          MapId(world_id:, instance: own_copy(alone).instance),
+          MapId(
+            world_id:,
+            instance: dungeon_scene_support.own_copy(alone).instance,
+          ),
           map_message.ResetCopy,
         ),
       ]
     }
-    let #(second, outs) = steps(asking, [answer])
+    let #(second, outs) = dungeon_scene_support.steps(asking, [answer])
     assert copy_asks(outs) == asked(382)
     assert lines(outs) == 0
-    let #(third, outs) = steps(second, [answer])
+    let #(third, outs) = dungeon_scene_support.steps(second, [answer])
     assert copy_asks(outs) == asked(1271)
     assert lines(outs) == 0
-    let #(_, outs) = steps(third, [answer])
+    let #(_, outs) = dungeon_scene_support.steps(third, [answer])
     assert list.map(driver.settled_frames(outs), fn(frame) { frame.message_id })
       == [chat_line.message_id]
       as "one system line, and neither 0x154 nor 0x155"
     assert told_unit(outs) == []
   })
-  let member = in_group(alone, 3, other())
-  let #(_, outs) = steps(member, [command])
+  let member = dungeon_scene_support.in_group(alone, 3, other())
+  let #(_, outs) = dungeon_scene_support.steps(member, [command])
   assert copy_asks(outs) == [] as "a member resets nothing"
   assert lines(outs) == 1
 }
@@ -429,44 +490,62 @@ fn results(
 
 pub fn sync_to_group_moves_the_player_to_the_groups_copy_test() -> Nil {
   use <- owned_test.run(60_000)
-  let scene = arrives(new_scene(), own_copy(new_scene()))
-  let scene = in_group(scene, 3, other())
-  let #(leaving, outs) = steps(scene, [says(sync(3), facts(dead: False))])
-  assert leaves(outs) == 1 && results(outs) == []
+  let scene =
+    dungeon_scene_support.arrives(
+      dungeon_scene_support.new_scene(),
+      dungeon_scene_support.own_copy(dungeon_scene_support.new_scene()),
+    )
+  let scene = dungeon_scene_support.in_group(scene, 3, other())
+  let #(leaving, outs) =
+    dungeon_scene_support.steps(scene, [
+      says(sync(3), dungeon_scene_support.facts(dead: False)),
+    ])
+  assert dungeon_scene_support.leaves(outs) == 1 && results(outs) == []
   assert copy_asks(outs) == []
     as "a copy that is not running is started by the join, asked nothing first"
-  let #(left, places) = ended(leaving)
+  let #(left, places) = dungeon_scene_support.ended(leaving)
   assert places == [start_place()] as "the start of the dungeon"
   assert world_entry_support.rejoin_maps(
       character: left.state,
       entered: left.player.unit,
       landing: start_place(),
     )
-    == [group_copy(3)]
+    == [dungeon_scene_support.group_copy(3)]
     as "of the group's copy"
 
   let refused = fn(scene: Scene, group_id: Int) {
-    let #(_, outs) = steps(scene, [says(sync(group_id), facts(dead: False))])
-    assert leaves(outs) == 0
+    let #(_, outs) =
+      dungeon_scene_support.steps(scene, [
+        says(sync(group_id), dungeon_scene_support.facts(dead: False)),
+      ])
+    assert dungeon_scene_support.leaves(outs) == 0
     list.map(results(outs), fn(row) { row.result })
   }
-  let there = arrives(scene, group_copy(3))
+  let there =
+    dungeon_scene_support.arrives(scene, dungeon_scene_support.group_copy(3))
   assert refused(there, 3) == [AlreadyInGroupInstance]
   assert refused(scene, 9) == [NotInGroup]
 
-  let #(_, outs) = steps(scene, [says(sync(3), facts(dead: True))])
-  assert leaves(outs) == 0 && driver.logs(outs) != []
+  let #(_, outs) =
+    dungeon_scene_support.steps(scene, [
+      says(sync(3), dungeon_scene_support.facts(dead: True)),
+    ])
+  assert dungeon_scene_support.leaves(outs) == 0 && driver.logs(outs) != []
     as "a dead player is refused and logged"
 }
 
 pub fn a_request_for_saved_raids_lists_none_test() -> Nil {
   use <- owned_test.run(60_000)
-  let scene = arrives(new_scene(), MapId(world_id: 22, instance: 0))
+  let scene =
+    dungeon_scene_support.arrives(
+      dungeon_scene_support.new_scene(),
+      MapId(world_id: 22, instance: 0),
+    )
   let #(_, outs) =
-    steps(scene, [
+    dungeon_scene_support.steps(scene, [
       says(
         instance_asked.SavedInstancesRequest(message: SavedInstancesRequest),
-        facts(dead: False),
+        dungeon_scene_support.facts(dead: False),
       ),
     ])
   let assert [frame] = driver.settled_frames(outs) as "one answer"

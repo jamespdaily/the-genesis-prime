@@ -335,10 +335,10 @@ fn queue(
   message: FinderQueue,
 ) -> #(State, List(Effect)) {
   case never_sent(player, message) {
-    Error(why) -> #(state, [
+    Some(why) -> #(state, [
       Log(LogWarning, "a queue the client never sends was refused: " <> why),
     ])
-    Ok(Nil) ->
+    None ->
       case allowed(state, player, message) {
         Error(result) -> refused(state, result)
         Ok(map) ->
@@ -364,8 +364,8 @@ fn class_roles(class_id: Int) -> Int {
   }
 }
 
-/// What no client's queue holds, which ends at the log.
-fn never_sent(player: Player, message: FinderQueue) -> Result(Nil, String) {
+/// What this queue holds that no client's queue does, which ends at the log.
+fn never_sent(player: Player, message: FinderQueue) -> Option(String) {
   let rows = list.length(matching_game_map.all(player.tables))
   let held =
     int.bitwise_and(
@@ -373,21 +373,21 @@ fn never_sent(player: Player, message: FinderQueue) -> Result(Nil, String) {
       int.bitwise_not(class_roles(player.class_id)),
     )
   let typed = list.contains(typed_queues, message.match_type)
-  use <- bool.guard(message.match_type >= no_type, Error("its match type"))
-  use <- bool.guard(held != 0, Error("a role the class cannot play"))
+  use <- bool.guard(message.match_type >= no_type, Some("its match type"))
+  use <- bool.guard(held != 0, Some("a role the class cannot play"))
   use <- bool.guard(
     message.queue_flags != 0 && message.queue_flags != veteran,
-    Error("a queue flag no dungeon may have"),
+    Some("a queue flag no dungeon may have"),
   )
   use <- bool.guard(
     list.length(message.matching_game_map_ids) > rows,
-    Error("more maps than there are"),
+    Some("more maps than there are"),
   )
   use <- bool.guard(
     !typed && message.matching_game_type_id != 0,
-    Error("a game type on a queue that has none"),
+    Some("a game type on a queue that has none"),
   )
-  Ok(Nil)
+  None
 }
 
 /// The map queued for, or the result the queue is refused with: the client's own checks

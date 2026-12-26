@@ -66,14 +66,16 @@ fn worlds(frames: List(Frame)) -> List(Int) {
 /// between: a map change's leave and join.
 fn read_both(
   time: driven_time.Time,
-  first: #(Game, BitArray),
-  second: #(Game, BitArray),
+  first first: Game,
+  first_have first_have: BitArray,
+  second second: Game,
+  second_have second_have: BitArray,
 ) -> #(#(List(Frame), BitArray), #(List(Frame), BitArray)) {
-  let #(a, first_have) = read_settled(time:, game: first.0, have: first.1)
-  let #(b, second_have) = read_settled(time:, game: second.0, have: second.1)
+  let #(a, first_have) = read_settled(time:, game: first, have: first_have)
+  let #(b, second_have) = read_settled(time:, game: second, have: second_have)
   driven_time.advance(time:, ms: 1)
-  let #(c, first_have) = read_settled(time:, game: first.0, have: first_have)
-  let #(d, second_have) = read_settled(time:, game: second.0, have: second_have)
+  let #(c, first_have) = read_settled(time:, game: first, have: first_have)
+  let #(d, second_have) = read_settled(time:, game: second, have: second_have)
   #(#(list.append(a, c), first_have), #(list.append(b, d), second_have))
 }
 
@@ -87,29 +89,44 @@ pub fn two_strangers_queue_and_play_one_copy_on_the_wire_test() -> Nil {
       first_class: 4,
       level: 30,
     )
-  let first = #(entered.first, entered.first_have)
-  let second = #(entered.second, entered.second_have)
 
   queues(entered.first)
   queues(entered.second)
-  let #(#(a, first_have), #(b, second_have)) = read_both(time, first, second)
+  let #(#(a, first_have), #(b, second_have)) =
+    read_both(
+      time,
+      first: entered.first,
+      first_have: entered.first_have,
+      second: entered.second,
+      second_have: entered.second_have,
+    )
   assert list.contains(ids(a), finder_queue_joined.message_id)
     && list.contains(ids(b), finder_queue_joined.message_id)
     as "both are queued"
 
   driven_time.advance(time:, ms: 45_000)
-  let first = #(entered.first, first_have)
-  let second = #(entered.second, second_have)
-  let #(#(a, first_have), #(b, second_have)) = read_both(time, first, second)
+  let #(#(a, first_have), #(b, second_have)) =
+    read_both(
+      time,
+      first: entered.first,
+      first_have: first_have,
+      second: entered.second,
+      second_have: second_have,
+    )
   assert list.contains(ids(a), finder_match_ready.message_id)
     && list.contains(ids(b), finder_match_ready.message_id)
     as "the two are a match after the wait"
 
   accepts(entered.first)
   accepts(entered.second)
-  let first = #(entered.first, first_have)
-  let second = #(entered.second, second_have)
-  let #(#(a, first_have), #(b, second_have)) = read_both(time, first, second)
+  let #(#(a, first_have), #(b, second_have)) =
+    read_both(
+      time,
+      first: entered.first,
+      first_have: first_have,
+      second: entered.second,
+      second_have: second_have,
+    )
   list.each([a, b], fn(frames) {
     assert list.contains(ids(frames), group_join.message_id) as "one party"
     assert worlds(frames) == [1336] as "taken into the Ruins of Kel Voreth"
@@ -125,9 +142,14 @@ pub fn two_strangers_queue_and_play_one_copy_on_the_wire_test() -> Nil {
     message_id: finder_leave_match.message_id,
     encoded: finder_leave_match.encode(finder_leave_match.FinderLeaveMatch),
   )
-  let first = #(entered.first, first_have)
-  let second = #(entered.second, second_have)
-  let #(#(a, _), #(b, _)) = read_both(time, first, second)
+  let #(#(a, _), #(b, _)) =
+    read_both(
+      time,
+      first: entered.first,
+      first_have: first_have,
+      second: entered.second,
+      second_have: second_have,
+    )
   assert list.contains(ids(a), finder_match_left.message_id)
   assert worlds(a) != [] && !list.contains(worlds(a), 1336)
     as "the one who left is out at once"
