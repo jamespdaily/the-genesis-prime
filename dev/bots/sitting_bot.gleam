@@ -1929,6 +1929,8 @@ fn channel_name(channel: ChannelType) -> String {
     chat_channel.Nexus -> "nexus"
     chat_channel.Whisper -> "whisper"
     chat_channel.Party -> "party"
+    chat_channel.Guild -> "guild"
+    chat_channel.GuildOfficer -> "officer"
     chat_channel.Support -> "support"
     chat_channel.Instance -> "instance"
     chat_channel.AccountWhisper -> "account whisper"
