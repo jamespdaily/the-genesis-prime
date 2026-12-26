@@ -45,6 +45,7 @@ import genesis_prime/data/message/guild_operation_request.{
 }
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
@@ -119,6 +120,7 @@ pub type Intent {
   Market(asked: MarketAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
   Decor(asked: HousingDecorAsked)
+  Instance(asked: InstanceAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

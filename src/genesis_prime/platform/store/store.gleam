@@ -2011,6 +2011,8 @@ pub type MoveRequest {
     place: Place,
     /// The place the player left for a plot, written beside `place` and never alone.
     return_place: Option(Place),
+    /// The instance of the dungeon copy `place` lies in, `None` for any other place.
+    copy: Option(Int),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -2280,6 +2282,7 @@ pub type ItemsRequest {
     saved_at_unix_ms: Int,
     place: Place,
     return_place: Option(Place),
+    copy: Option(Int),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -2917,6 +2920,8 @@ pub type WorldAnswer {
     path_changed_at: Option(Int),
     saved_at_unix_ms: Int,
     return_place: Option(Place),
+    /// The instance of the dungeon copy the saved place lies in, `None` when it lies in none.
+    copy: Option(Int),
   )
   /// The account has no character with the id.
   NotTheAccounts

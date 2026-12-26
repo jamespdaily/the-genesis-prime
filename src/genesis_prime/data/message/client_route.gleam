@@ -9,6 +9,7 @@ pub type Feature {
   Market
   Trade
   HousingDecor
+  Instance
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -49,4 +50,8 @@ pub const after_unit = [
   Route(0x053C, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04EC, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04E6, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x0411, Instance, [LifeFact]),
+  Route(0x057C, Instance, [LifeFact]),
+  Route(0x0719, Instance, [LifeFact]),
+  Route(0x07B4, Instance, [LifeFact]),
 ]

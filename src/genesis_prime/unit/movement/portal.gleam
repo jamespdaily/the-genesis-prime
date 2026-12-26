@@ -1,27 +1,42 @@
-//// A dungeon's entrance, by the unit's own rule: the dialog a player gets when it walks
-//// in, and its answer. The unit holds no dialog state, so 0x00D2, the dialog closed, does
-//// nothing (`opcode.0xd2`).
+//// A dungeon's entrance, by the unit's own rule: a player that walks in is shown the dialog
+//// once the character has said whether its copy is in use, and Enter and Reset answer it.
 ////
 //// ```
-//// a move from outside to inside, at the level ─▶ 0x0164, the dialog (opcode.0x164)
-//// a move from inside to outside              ─▶ 0x00D3, hide it (opcode.0xd3)
-//// the map left from inside                   ─▶ 0x00D3, hide it
-//// 0x0163 the client could give (opcode.0x163) ─▶ State.departing = the dungeon's start
+//// a move from outside to inside, at the level ─▶ EntranceAsked(visit) to the character
+////                                below it     ─▶ 0x0158 (opcode.0x158)
+//// EntranceAnswered of the visit still going on ─▶ 0x0164, the dialog (opcode.0x164)
+//// a move from inside to outside               ─▶ 0x00D3, hide it (opcode.0xd3)
+//// the map left from inside                    ─▶ 0x00D3, hide it
+//// 0x0163 Enter (opcode.0x163)                 ─▶ State.departing = the dungeon's start
+//// 0x0153 Reset (opcode.0x153)                 ─▶ ResetAsked(visit) to the character
+//// ResetAnswered of the dialog still open      ─▶ 0x0155 done, or 0x0154 not
 //// ```
 ////
 //// - **Inside** is within the portal's hit radius on the ground, 4 m for Creature2 33528,
 ////   and within `half_height` above or below its origin: this project's marked guess. The
 ////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
 ////   23 m below it.
+//// - **A visit** is one stay inside. An answer for another visit, or for a dialog that Enter,
+////   0x00D2 or a walk away closed, shows nothing: 0x0154 and 0x0155 with no dialog open
+////   raise a Lua error in the client (`opcode.0x154`, `opcode.0x155`).
 //// - **The level** is the minimum of the portal's InstancePortal row. A player above its
 ////   maximum may still enter, and nothing scales its level down (the dialog's scaling
 ////   level is 0): a marked guess.
-//// - **Normal only:** the dialog offers Normal, and existing difficulty 2 says no saved
-////   instance (`opcode.0x164`).
+//// - **Normal only:** the dialog offers Normal. Existing difficulty 0 shows the copy in use,
+////   with Reset and Enter, and 2 a new one (`opcode.0x164`).
 //// - **A refused answer** tells the player nothing: the server logs it, and which message
 ////   the client shows for a refused entry is an open question.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/instance_reset_failed.{InstanceResetFailed}
+import genesis_prime/data/message/instance_reset_request.{
+  type InstanceResetRequest,
+}
+import genesis_prime/data/message/instance_reset_result.{InstanceResetResult}
+import genesis_prime/data/message/instance_restricted_show.{
+  InstanceRestrictedShow,
+}
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen,
 }
@@ -46,7 +61,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 
 /// The dialog's allowed difficulties: bit 0, Normal.
@@ -55,7 +70,10 @@ const normal_only = 1
 /// The answer's Normal difficulty.
 const normal = 0
 
-/// The dialog's existing difficulty for a player with no saved instance.
+/// The dialog's existing difficulty for a copy that is in use: Normal.
+const in_use_instance = 0
+
+/// The dialog's existing difficulty for a copy that is not in use.
 const no_saved_instance = 2
 
 /// How far above or below the portal's origin a player is still inside, in metres: half of
@@ -112,25 +130,171 @@ fn high_enough(
   }
 }
 
-/// The dialog frames of a move of the player from `from` to `to`. A player first seen
-/// inside an entrance crossed no edge, so it gets none.
+/// What a move of the player from `from` to `to` does at the entrances it shows: a visit
+/// begins and asks the character, or ends and hides the dialog. A player first seen inside an
+/// entrance crossed no edge, so it gets none.
 pub fn walked(
   entered entered: unit_state.State,
   tables tables: table_store.Tables,
   from from: Place,
   to to: Place,
-) -> List(Out) {
-  use #(unit_id, picture) <- list.filter_map(dict.to_list(entered.shown))
-  use entrance <- result.try(entrance(unit_id:, shown: picture))
+) -> #(unit_state.State, List(Out)) {
+  use #(entered, outs), unit_id, picture <- dict.fold(
+    entered.shown,
+    #(entered, []),
+  )
+  case entrance(unit_id:, shown: picture) {
+    Error(Nil) -> #(entered, outs)
+    Ok(entrance) -> {
+      let #(entered, more) = crossed(entered:, tables:, entrance:, from:, to:)
+      #(entered, list.append(outs, more))
+    }
+  }
+}
+
+fn crossed(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+  entrance entrance: Entrance,
+  from from: Place,
+  to to: Place,
+) -> #(unit_state.State, List(Out)) {
   case inside(entrance:, place: from), inside(entrance:, place: to) {
     False, True ->
       case high_enough(entered:, tables:, entrance:) {
-        True -> Ok(show(unit_id: entrance.unit_id))
-        False -> Error(Nil)
+        True -> {
+          let number = entered.visits + 1
+          let visit =
+            unit_state.Visit(number:, unit_id: entrance.unit_id, open: False)
+          #(unit_state.State(..entered, visit: Some(visit), visits: number), [
+            out.ToCharacter(message: character_message.EntranceAsked(
+              from: entered.address,
+              visit: number,
+              world_id: entrance.dungeon.world_id,
+            )),
+          ])
+        }
+        False -> #(entered, [restricted()])
       }
-    True, False -> Ok(hide())
-    True, True | False, False -> Error(Nil)
+    True, False -> #(unit_state.State(..entered, visit: None), [hide()])
+    True, True | False, False -> #(entered, [])
   }
+}
+
+/// The character's answer for the visit `number`: the dialog is shown while that visit goes on
+/// and the player is alive and not leaving.
+pub fn entrance_answered(
+  entered entered: unit_state.State,
+  number number: Int,
+  in_use in_use: Bool,
+) -> #(unit_state.State, List(Out)) {
+  case entered.visit, player_life.state(life: entered.life), entered.departing {
+    Some(visit), player_life.Alive, None if visit.number == number -> #(
+      unit_state.State(
+        ..entered,
+        visit: Some(unit_state.Visit(..visit, open: True)),
+      ),
+      [show(unit_id: visit.unit_id, in_use:)],
+    )
+    Some(_), player_life.Alive, _ | Some(_), player_life.Dead, _ | None, _, _ -> #(
+      entered,
+      [],
+    )
+  }
+}
+
+/// The dialog is closed: by Enter, or by the client's 0x00D2.
+pub fn dialog_closed(entered entered: unit_state.State) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    visit: option.map(entered.visit, fn(visit) {
+      unit_state.Visit(..visit, open: False)
+    }),
+  )
+}
+
+/// The entrance the player is shown as the unit `unit_id`.
+fn shown_entrance(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+) -> Result(Entrance, Nil) {
+  dict.get(entered.shown, unit_id)
+  |> result.try(entrance(unit_id:, shown: _))
+}
+
+/// 0x0153, the dialog's Reset: the character is asked to reset the copy, when the dialog of
+/// that portal is open.
+pub fn reset_chosen(
+  entered entered: unit_state.State,
+  choice choice: InstanceResetRequest,
+) -> #(unit_state.State, List(Out)) {
+  case entered.visit, shown_entrance(entered:, unit_id: choice.unit_id) {
+    Some(unit_state.Visit(number:, unit_id:, open: True)), Ok(entrance)
+      if unit_id == choice.unit_id
+    -> #(entered, [
+      out.ToCharacter(message: character_message.ResetAsked(
+        from: entered.address,
+        visit: number,
+        world_id: entrance.dungeon.world_id,
+      )),
+    ])
+    _, _ -> #(entered, [
+      out.Log(
+        level: LogWarning,
+        text: "0x0153 for unit "
+          <> int.to_string(choice.unit_id)
+          <> " is refused: no dialog of it is open",
+      ),
+    ])
+  }
+}
+
+/// The answer to the reset of the visit `number`, told only while that visit's dialog is open.
+pub fn reset_answered(
+  entered entered: unit_state.State,
+  number number: Int,
+  world_id world_id: Int,
+  done done: Bool,
+) -> #(unit_state.State, List(Out)) {
+  case entered.visit {
+    Some(unit_state.Visit(number: open, open: True, ..)) if open == number -> #(
+      entered,
+      [reset_told(world_id:, done:)],
+    )
+    Some(_) | None -> #(entered, [])
+  }
+}
+
+fn reset_told(world_id world_id: Int, done done: Bool) -> Out {
+  out.Write(case done {
+    True ->
+      Frame(
+        message_id: instance_reset_result.message_id,
+        body: bit_stream.must(
+          InstanceResetResult(world_id:, success: 1),
+          instance_reset_result.encode,
+        ),
+      )
+    False ->
+      Frame(
+        message_id: instance_reset_failed.message_id,
+        body: bit_stream.must(
+          InstanceResetFailed(unread_1: 0),
+          instance_reset_failed.encode,
+        ),
+      )
+  })
+}
+
+/// 0x0158, "You don't meet the requirements to enter".
+fn restricted() -> Out {
+  out.Write(Frame(
+    message_id: instance_restricted_show.message_id,
+    body: bit_stream.must(
+      InstanceRestrictedShow(unread_1: 0),
+      instance_restricted_show.encode,
+    ),
+  ))
 }
 
 /// The hide of the dialog for a player who leaves the map from inside an entrance. The
@@ -150,7 +314,7 @@ pub fn left(entered entered: unit_state.State) -> List(Out) {
   }
 }
 
-fn show(unit_id unit_id: Int) -> Out {
+fn show(unit_id unit_id: Int, in_use in_use: Bool) -> Out {
   out.Write(Frame(
     message_id: instance_settings_show.message_id,
     body: bit_stream.must(
@@ -158,7 +322,10 @@ fn show(unit_id unit_id: Int) -> Out {
         unit_id:,
         allowed_difficulties: normal_only,
         flags: 0,
-        existing_difficulty: no_saved_instance,
+        existing_difficulty: case in_use {
+          True -> in_use_instance
+          False -> no_saved_instance
+        },
         max_prime_level_world: 0,
         max_prime_level_group: 0,
         scaling_level: 0,
@@ -191,7 +358,7 @@ pub fn answered(
   choice choice: InstanceSettingsChosen,
 ) -> #(unit_state.State, List(Out)) {
   case destination(entered:, tables:, choice:) {
-    Ok(place) -> departures.begin(entered:, to: place)
+    Ok(place) -> departures.begin(entered: dialog_closed(entered:), to: place)
     Error(refusal) -> #(entered, [
       out.Log(
         level: LogWarning,
@@ -240,8 +407,7 @@ fn destination(
   )
   use <- bool.guard(entered.departing != None, Error(AlreadyLeaving))
   use entrance <- result.try(
-    dict.get(entered.shown, choice.unit_id)
-    |> result.try(entrance(unit_id: choice.unit_id, shown: _))
+    shown_entrance(entered:, unit_id: choice.unit_id)
     |> result.replace_error(NoShownEntrance),
   )
   use <- bool.guard(

@@ -60,12 +60,16 @@ pub fn standing(x x: Float, y y: Float) -> Place {
   )
 }
 
+/// The map's step on `event` at `at_ms` of the monotonic clock. Its system clock reads `at_ms`
+/// Unix milliseconds, so a test names one number for both.
 pub fn feed(
   state state: State,
   at_ms at_ms: Int,
   event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  map.step(state, support.input_at_ms(ms: at_ms, event:))
+  let filetime = support.filetime_of_unix_ms(at_ms)
+  let now = step.Now(monotonic_ms: at_ms, filetime:)
+  map.step(state, step.Input(now:, event:))
 }
 
 /// A map with a spawn at each of these x positions, numbered from 1, started.
@@ -790,7 +794,9 @@ pub fn said(message: map_message.Outgoing) -> String {
     | map_message.NotSummoned(..)
     | map_message.StartsUnit(..)
     | map_message.Looked(..)
-    | map_message.UnitFailedToStart(..) -> "an answer"
+    | map_message.UnitFailedToStart(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> "an answer"
   }
 }
 
@@ -1064,7 +1070,9 @@ pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
         | map_message.Looked(..)
-        | map_message.ToldCreature(..) -> Error(Nil)
+        | map_message.ToldCreature(..)
+        | map_message.CopyUse(..)
+        | map_message.CopyReset(..) -> Error(Nil)
       }
     })
     as "a join is answered with one Joined"
