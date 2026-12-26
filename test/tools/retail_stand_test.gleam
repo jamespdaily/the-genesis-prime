@@ -79,8 +79,19 @@ pub fn a_giver_on_its_parent_zones_map_stands_test() -> Nil {
 
 pub fn the_nearest_zone_with_a_page_wins_over_its_parent_test() -> Nil {
   use <- owned_test.run(60_000)
-  // the giver has a page on the quest's own map (world 8) and on the parent's map (world 7)
+  // the giver has a page on the maps of worlds 8 ("Thornmere") and 7 ("Alderwood")
   let scene = support.two_maps(first: 1, second: 1)
+  // the quest's own zone is no map's name: of the two zones above it that are, the nearer wins
+  let nephew =
+    Quest(..support.quest(), zone_name: "Alderwood Caves", parents: [
+      Zone(id: 702, name: support.second_zone_name),
+      Zone(id: above, name: support.zone_name),
+    ])
+  let assert [nearer] =
+    plan_of(inputs: Inputs(..scene, quests: [nephew])).stands
+    as "the giver stands once"
+  assert nearer.row.world_id == support.second_world
+    as "at the page of the nearer zone's map"
   let child = under_alderwood(zone_name: support.second_zone_name)
   let plan = plan_of(inputs: Inputs(..scene, quests: [child]))
   let assert [stand] = plan.stands as "the giver stands once"

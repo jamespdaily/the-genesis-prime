@@ -661,7 +661,7 @@ pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
   assert a_gap_names(["6540", "320", "36177", "14176", "365", "41003"])
     as "a gap names the action bar sets 6540 and 14176 wait for"
   // QuestDirection 2489 names seven places for a count of five.
-  assert a_gap_names(["9730", "10099", "seven places"])
+  assert a_gap_names(["9730", "10099", "each of the seven places"])
     as "a gap names the unit 9730 and 10099 stand at each of their places"
 }
 
