@@ -22,7 +22,6 @@ import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/mail_entry.{type MailEntry}
 import genesis_prime/data/message/mail_send.{MailSend}
-import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_money_changed
@@ -31,9 +30,9 @@ import genesis_prime/data/message/unit_movement
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/erlang/process.{type Subject}
+import gleam/float
 import gleam/function
 import gleam/list
-import gleam/string
 import pog
 import root/ask_support
 import support/character_support
@@ -261,7 +260,7 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
     with_partner(started:, time:, game:, have:, seen:, seeded: fn(_) { Nil })
 
   // The channels service answers a player whose terrain is loaded.
-  report_terrain(pair.game, 2546)
+  sitting_bot.report_terrain(game: pair.game, world_zone_id: 2546)
 
   // The party: the person invites, the bot accepts, and speaks in it.
   group_bot.invite(game: pair.game, name: bot, realm_name: "")
@@ -508,7 +507,7 @@ pub fn a_partner_walks_with_the_person_after_each_map_change_test() -> Nil {
   let #(entry, have) = game_client.read_entry_kept(game:, have: <<>>)
   let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
   let seen = list.append(entry, settled)
-  report_terrain(game, 2545)
+  sitting_bot.report_terrain(game:, world_zone_id: 2545)
   let pair =
     with_partner(started:, time:, game:, have:, seen:, seeded: fn(_) { Nil })
   let #(unit_id, pair) = bot_shown(pair)
@@ -527,34 +526,19 @@ pub fn a_partner_walks_with_the_person_after_each_map_change_test() -> Nil {
   game_client.say(game: pair.game, text: there, chat_message_id: 100)
   let #(_, have) =
     game_wire_support.read_settled(time:, game: pair.game, have: pair.have)
-  report_terrain(pair.game, 1227)
+  sitting_bot.report_terrain(game: pair.game, world_zone_id: 1227)
   let pair = tell(Pair(..pair, have:), there)
   printed(pair, "!go: moved to world 870, zone 1227, (-7700.0, -941.0, -659.0)")
-  driven_time.advance(time, ms: 1)
   let #(unit_id, pair) = bot_shown(pair)
   let pair = walks(pair, unit_id, #(-7695.0, -941.0, -659.0), 3000)
   finish(started, pair)
 }
 
-/// The person's client reports the terrain of the zone loaded.
-fn report_terrain(game: Game, world_zone_id: Int) -> Nil {
-  game_client.send_encoded(
-    game:,
-    message_id: terrain_loaded.message_id,
-    encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id:)),
-  )
-}
-
 /// Reads until the person is shown the bot's unit, and gives its id.
 fn bot_shown(pair: Pair) -> #(Int, Pair) {
   read_for(pair, fn(frame) {
-    case frame.message_id {
-      0x0262 ->
-        case game_client.created_unit(body: frame.body) {
-          Ok(game_client.PlayerCreated(unit:)) if unit.name == bot ->
-            Ok(unit.unit_id)
-          _ -> Error(Nil)
-        }
+    case game_client.player_created_in(frames: [frame]) {
+      Ok(unit) if unit.name == bot -> Ok(unit.unit_id)
       _ -> Error(Nil)
     }
   })
@@ -562,7 +546,7 @@ fn bot_shown(pair: Pair) -> #(Int, Pair) {
 
 /// Reads until the person is sent a 0x0638 that puts the unit at the place.
 fn sees_at(pair: Pair, unit_id: Int, place: #(Float, Float, Float)) -> Pair {
-  use <- open_wait.named("the bot's move to " <> string.inspect(place))
+  use <- open_wait.named("the bot's move to x " <> float.to_string(place.0))
   let #(_, pair) =
     message(pair, unit_movement.message_id, unit_movement.decode, fn(moved) {
       moved.unit_id == unit_id

@@ -5,6 +5,7 @@
 //// mail_result, mail_item_result, chat_result), and the trade's result numbers are the server's
 //// (`platform/trades/trades_rule.code`).
 
+import bots/game_client
 import bots/partner_bot/rule.{
   type Effect, type Heard, type State, AcceptFriend, AcceptGuild, AcceptParty,
   AcceptTrade, AtCharacterSelect, Camp, CampStarted, CancelTrade,
@@ -20,7 +21,6 @@ import bots/partner_bot/rule.{
 }
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_invite.{
   type FriendshipInvite, FriendshipInvite,
 }
@@ -36,7 +36,6 @@ import genesis_prime/data/message/mail_item_result.{MailItemResult}
 import genesis_prime/data/message/mail_result.{MailResult}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
-import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -614,14 +613,12 @@ pub fn a_command_prints_passed_or_what_the_server_sent_instead_test() -> Nil {
     == printed("offer: no answer")
 }
 
-/// A position of a 0x0638, its blend bits clear.
+/// A position of a 0x0638, on the x axis.
 fn at(x: Float) -> RelayedMovement {
-  relayed_movement.Position(UnitPositionCommand(
-    x: float32.to_bits(x),
-    y: float32.to_bits(0.0),
-    z: float32.to_bits(0.0),
-    blends: 0,
-  ))
+  let assert movement_command.Position(position) =
+    game_client.position_command(x:, y: 0.0, z: 0.0)
+    as "the command is a position"
+  relayed_movement.Position(position)
 }
 
 // The server drops the bot's moves until it echoes a 0x0636, and after a change of world until it reports the terrain (0x00F2), whose zone only a `!go` with five numbers tells
@@ -690,9 +687,7 @@ pub fn after_a_move_the_bot_walks_again_at_the_persons_next_move_test() -> Nil {
   use <- owned_test.run(5000)
   let walking = run(fresh(), UnitMoved(zed_unit, 100, [at(5.0)]))
   let replayed = fn(x) {
-    let assert relayed_movement.Position(position) = at(x)
-      as "the helper makes a position"
-    [Do(Move([movement_command.Position(position)]))]
+    [Do(Move([game_client.position_command(x:, y: 0.0, z: 0.0)]))]
   }
   list.each(
     [

@@ -103,7 +103,6 @@ import genesis_prime/data/message/mail_item_result
 import genesis_prime/data/message/mail_result
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/player_character_state
-import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_money_changed
@@ -413,11 +412,7 @@ fn send(
     rule.EchoControl(echo_value:) ->
       game_client.echo_control(game:, echo_value:)
     rule.ReportTerrain(world_zone_id:) ->
-      game_client.send_encoded(
-        game:,
-        message_id: terrain_loaded.message_id,
-        encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id:)),
-      )
+      sitting_bot.report_terrain(game:, world_zone_id:)
   }
 }
 
@@ -513,12 +508,7 @@ fn heard_in(frame: Frame) -> List(Heard) {
       read(currency_changed.decode, fn(m) {
         rule.CreditsChanged(m.kind, m.total)
       })
-    id if id == player_character_state.message_id ->
-      read(player_character_state.decode, fn(m) {
-        let assert <<credits:unsigned-little-size(64), _:bytes>> = m.currencies
-          as "0x025E holds its amounts of 64 bits, credits first (opcode.0x25e)"
-        rule.CreditsChanged(rule.credits_kind, credits)
-      })
+    id if id == player_character_state.message_id -> credits_heard(frame)
     id if id == mail_inbox.message_id ->
       read(mail_inbox.decode, fn(m) { rule.MailsListed(m.mails) })
     id if id == mail_deleted.message_id ->
@@ -549,6 +539,21 @@ fn line_heard(frame: Frame) -> List(Heard) {
     // Row 2 of ChatChannel is System (`chat.system_line`).
     chat_channel.Other(2), _ -> [rule.SystemLine(text)]
     _, _ -> []
+  }
+}
+
+/// The credits a 0x025E gives: the first of its amounts of 64 bits (`opcode.0x25e`), which its
+/// decoder always reads whole.
+fn credits_heard(frame: Frame) -> List(Heard) {
+  use state <- list.filter_map(bot_frames.decoded(
+    [frame],
+    player_character_state.message_id,
+    player_character_state.decode,
+  ))
+  case state.currencies {
+    <<credits:unsigned-little-size(64), _:bytes>> ->
+      Ok(rule.CreditsChanged(rule.credits_kind, credits))
+    _ -> Error(Nil)
   }
 }
 

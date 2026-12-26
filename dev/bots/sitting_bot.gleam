@@ -2135,11 +2135,20 @@ pub fn enter_seat(
   load_player.list_characters(game)
   let #(burst, have) =
     load_player.play_into_world(game:, character_id: seat.character_id)
-  let assert Ok(zone_body) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: seat.place.world_zone_id))
-    as "0xF2 encodes"
-  game_client.send_world(game:, message_id: 0x00F2, body: zone_body)
+  report_terrain(game:, world_zone_id: seat.place.world_zone_id)
   #(game, auth, burst, have)
+}
+
+/// Sends what the client sends when the terrain of the zone it is in is loaded (0x00F2).
+pub fn report_terrain(
+  game game: Game,
+  world_zone_id world_zone_id: Int,
+) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: terrain_loaded.message_id,
+    encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id:)),
+  )
 }
 
 /// The bot seated at `started_ms` in the world its entry's `burst` shows it in, that

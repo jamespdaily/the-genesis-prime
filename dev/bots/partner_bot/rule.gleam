@@ -1440,10 +1440,8 @@ fn taken(
   items items: Int,
   credits_due credits_due: Bool,
 ) -> Answer {
-  case items > 0 || credits_due {
-    True -> Still(await: Taken(mail_id:, items:, credits_due:), effects: [])
-    False -> passed
-  }
+  use <- bool.guard(items <= 0 && !credits_due, passed)
+  Still(await: Taken(mail_id:, items:, credits_due:), effects: [])
 }
 
 /// Why the server says the bot left its party, by the 0x042D's reason.
