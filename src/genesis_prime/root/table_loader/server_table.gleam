@@ -51,6 +51,7 @@ import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/generic_unlock_set
 import genesis_prime/data/table/guild_standard_part
+import genesis_prime/data/table/hook_asset
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_decor_info
 import genesis_prime/data/table/housing_decor_limit_category
@@ -288,6 +289,8 @@ import genesis_prime/root/table_loader/requirement
 /// - HousingDecorInfo, ColorShift and HousingDecorLimitCategory: the decor the client's catalogue
 ///   lists, its price, the colours a decor may be given and how many of a kind may be placed
 ///   (genesis_prime/character/residence/decor).
+/// - HookAsset: the model a decor's hook draws, which says whether its prop's unit claims it
+///   (genesis_prime/character/residence/decor_prop).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -345,6 +348,7 @@ pub fn entries() -> List(store.Entry) {
     generic_unlock_set.entry(),
     guild_standard_part.entry(),
     color_shift.entry(),
+    hook_asset.entry(),
     housing_build.entry(),
     housing_decor_info.entry(),
     housing_decor_limit_category.entry(),

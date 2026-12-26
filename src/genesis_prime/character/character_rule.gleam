@@ -5355,6 +5355,7 @@ fn event_taken(
           State(..state, claiming: None),
           [],
         )
+        map_answer.PropStood(..) -> #(state, [])
       }
     character_message.TerrainReady(world_zone_id:) -> {
       let #(state, zoned) =

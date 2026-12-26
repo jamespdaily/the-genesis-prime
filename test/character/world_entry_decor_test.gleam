@@ -8,20 +8,30 @@
 ////   rotation, parent and colour, and `0x1405ab8c0` draws it with a prop unit id of 0.
 //// - `housing.entry_order`: 0x04DF, 0x04E1 and then the decor of the residence.
 //// - 100 decor to a message is bezgelor's size, a marked guess.
+//// - `opcode.0x262.plug`, `0x1403dc9f0`: the client loads a plot's building, and then its decor,
+////   only from the unit of its plug, type 15 with the plot's WorldSocket (1159 for the house
+////   plot) and the plug's World (3281 for plug 531). `opcode.0x61` ends the loading screen.
 
 import character/world_entry_support as support
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
 import genesis_prime/data/message/housing_decor.{type HousingDecor, HousingDecor}
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{
   type HeldDecor, DecorPosition, DecorRotation, HeldDecor, LandscapeDecor,
   Placement,
 }
+import genesis_prime/shared/creature/static_object
+import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import support/character_tables
 import support/decor_entry_support
 import tools/owned_test
@@ -188,4 +198,169 @@ pub fn an_entry_on_the_plot_sends_placed_decor_as_stored_test() {
         ),
       ]),
     ]
+}
+
+const frame_0x262 = 0x0262
+
+const frame_0x61 = 0x0061
+
+/// The house plot's plug: WorldSocket 1159 and plug 531's World.
+const house_plug = static_object.Plug(world_socket_id: 1159, world_id: 3281)
+
+/// The plugs of the join the effects ask the map for.
+fn joined_plugs(effects: List(world_entry.Effect)) -> List(static_object.Plug) {
+  let assert [plugs] =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        world_entry.AskMap(message: map_message.Join(plugs:, ..), ..) ->
+          Ok(plugs)
+        _ -> Error(Nil)
+      }
+    })
+    as "one join is asked"
+  plugs
+}
+
+/// The unit creates the map makes for the plugs.
+fn made(plugs: List(static_object.Plug)) -> List(UnitCreatePlug) {
+  list.index_map(plugs, fn(plug, index) {
+    static_object.plug_create(
+      plug:,
+      unit_id: 900 + index,
+      server_time_estimate_start: 0,
+    )
+  })
+}
+
+/// What a play at `place` asks: the load's state and effects.
+fn play_at(
+  place place: Place,
+  residence residence: Option(store.HeldResidence),
+) -> #(world_entry.State, List(world_entry.Effect)) {
+  let tables = character_tables.shared()
+  let #(state, loaded) =
+    support.loaded_residing(tables:, character: player(), place:, residence:)
+  case loaded {
+    world_entry.Join(state:, effects:) -> #(state, effects)
+    world_entry.Fill(..) -> {
+      let assert Ok(world_entry.Join(state:, effects:)) =
+        support.answered(
+          state:,
+          answer: store.ChargesFilled(answer: store.ItemsSaved),
+          tables:,
+        )
+        as "the fill's answer goes on to the join"
+      #(state, effects)
+    }
+    world_entry.Refused(..) | world_entry.Fault(..) ->
+      panic as "the store holds the character"
+  }
+}
+
+fn player() {
+  support.character(class: 4, faction: 166, level: 3)
+}
+
+fn home() -> Option(store.HeldResidence) {
+  Some(store.HeldResidence(residence_id:, housing_property_info_id: 35))
+}
+
+/// Where the frame the entry sends first satisfies `found` stands among them.
+fn frame_position(
+  frames frames: List(Frame),
+  found found: fn(Frame) -> Bool,
+  what what: String,
+) -> Int {
+  let assert Ok(#(_, index)) =
+    frames
+    |> list.index_map(fn(frame, index) { #(frame, index) })
+    |> list.find(fn(entry) { found(entry.0) })
+    as what
+  index
+}
+
+pub fn a_join_of_the_plot_creates_its_buildings_unit_before_the_loading_ends_test() {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let plot = support.skyplot_place()
+  let #(_, played, unit) =
+    support.entry_holding_decor(
+      tables:,
+      character: player(),
+      place: plot,
+      residence: home(),
+      decor: [],
+      realm_id: 1,
+    )
+  let rejoin = fn(health, told) {
+    let assert Ok(asked) =
+      world_entry.rejoining(
+        character: played,
+        moving: False,
+        place: plot,
+        health:,
+        told:,
+        connection: ConnectionId(1),
+        tables:,
+        visibility: dict.new(),
+        origin: support.origin(),
+      )
+    asked
+  }
+  let _ = unit
+  [
+    #(play_at(place: plot, residence: home()), 1, "a play"),
+    #(rejoin(None, None), 2, "the Holocrypt"),
+    #(rejoin(Some(40), Some("moved")), 2, "a lost map"),
+  ]
+  |> list.each(fn(row) {
+    let #(#(state, asked), address, reason) = row
+    let plugs = joined_plugs(asked)
+    assert plugs == [house_plug] as { reason <> ": the join names the plug" }
+    let buildings = made(plugs)
+    let entered =
+      support.played_in(support.joined_state_building(
+        state:,
+        tables:,
+        character: player(),
+        place: plot,
+        now: support.now(),
+        address:,
+        realm_id: 1,
+        buildings:,
+      ))
+    let frames = support.frames_of(effects: entered.effects)
+    let assert [building] = buildings
+    let built =
+      Frame(
+        message_id: frame_0x262,
+        body: bit_stream.must(building, unit_create_plug.encode),
+      )
+    let at = fn(id) {
+      frame_position(
+        frames:,
+        found: fn(frame) { frame.message_id == id },
+        what: reason <> ": the message is sent",
+      )
+    }
+    let unit_at =
+      frame_position(
+        frames:,
+        found: fn(frame) { frame == built },
+        what: reason <> ": the building's unit is sent",
+      )
+    assert unit_at < at(frame_0x4df)
+      && at(frame_0x4df) < at(frame_0x4e1)
+      && at(frame_0x4e1) < at(frame_0x61)
+      as { reason <> ": the building, the residence, the plots, the end" }
+  })
+  // Away from the plot, and on it with no home, there is no building.
+  [
+    #(play_at(place: support.join_place(), residence: home()), "away"),
+    #(play_at(place: plot, residence: None), "no home"),
+  ]
+  |> list.each(fn(row) {
+    let #(#(_, asked), reason) = row
+    assert joined_plugs(asked) == [] as reason
+  })
 }

@@ -2965,6 +2965,21 @@ fields = [
 
 [[message]]
 id = 0x0262
+name = "unit_create_plug"
+direction = "server_to_client"
+evidence = "opcode.0x262.plug"
+summary = "creates a unit of type 15, a plot's plug: the plot's WorldSocket id, the plug's World id and a 6-bit value as type data, then the values of a player's create as a static object's with no stat and no id; the client loads the plug's world, and then the house's decor, only from this unit (opcode.0x262.plug)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "unit_type", kind = "constant", bits = 6, value = 15, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "world_socket_id", kind = "unsigned", bits = 16, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
+  { name = "field_6", kind = "unsigned", bits = 6, evidence = "opcode.0x262.plug", open = "What does the client use the plug's 6-bit value for? Its reader was not traced; the server sends 63, the value bezgelor sends (opcode.0x262.plug)." },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+]
+
+[[message]]
+id = 0x0262
 name = "unit_create_mailbox"
 direction = "server_to_client"
 evidence = "0x140080d30"
@@ -5471,6 +5486,19 @@ evidence = "opcode.0x4e7"
 summary = "the player used a decor item from the bags, to turn it into decor in the crate: the item's GUID (opcode.0x4e7)"
 fields = [
   { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x4e7", named_by = "opcode.0x4e7" },
+]
+
+[[message]]
+id = 0x053A
+name = "housing_decor_unit"
+direction = "server_to_client"
+evidence = "opcode.0x53a"
+summary = "the unit that stands for a decor's active prop: the residence, the decor id and the unit id (opcode.0x53a)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
 ]
 
 [[message]]

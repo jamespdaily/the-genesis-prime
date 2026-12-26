@@ -828,11 +828,11 @@ import genesis_prime/map/message.{
   Joined, Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
   NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
   PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
-  Relay, Relayed, ReleaseChair, Released, Retire, Say, Seen, SeenBy, Snapshot,
-  SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
-  SpawnRetiring, SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon,
-  Summoned, TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart,
-  UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
+  Relay, Relayed, ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy,
+  Snapshot, SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
+  SpawnRetiring, SpawnWaitingForRestart, StandProp, StartsUnit, StealthChanged,
+  Summon, Summoned, TellCreature, TellLanding, Tells, ToldCreature,
+  UnitFailedToStart, UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
@@ -1260,6 +1260,7 @@ pub fn step(
         ordinal:,
         stamp:,
         writer:,
+        plugs: _,
       ),
     )) ->
       joined(
@@ -1343,6 +1344,7 @@ fn character_told(
     Released(unit_id:) -> released(state:, unit_id:, now_ms:)
     ClaimChair(unit:, chair_unit_id:) ->
       chair_claimed(state:, unit:, chair_unit_id:)
+    StandProp(..) | RemoveProp(..) -> #(state, Effects([]))
     ReleaseChair(unit:, chair_unit_id:) ->
       chair_released(state:, unit:, chair_unit_id:)
     Say(from:, said:) -> line_said(state:, from:, said:)
@@ -4405,6 +4407,7 @@ fn joined_new(
             unit: player_unit.create(unit:, realm_id: state.settings.realm_id),
             loadout:,
             clock_origin_ms: state.started_ms,
+            buildings: [],
           ),
           link: joiner,
           ordinal:,
@@ -4669,6 +4672,7 @@ fn answer(
     address:,
     incarnation: state.settings.incarnation,
     clock_origin_ms: state.started_ms,
+    buildings: [],
   )
 }
 

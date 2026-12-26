@@ -1395,6 +1395,17 @@ pub fn summoned(
   }
 }
 
+/// The object of a decor's active prop, under the run-only id `id`, or why the creature makes
+/// none.
+pub fn prop_object(
+  checks _checks: SummonChecks,
+  id _id: SpawnId,
+  creature_id _creature_id: Creature2Id,
+  place place: Place,
+) -> Result(StaticObject, SpawnError) {
+  Error(InNoWorld(world_id: start_place.world_id(place)))
+}
+
 /// The row of a creature standing at a place, of the unit type its
 /// `CreationTypeEnum` gives (`creature_unit_type.of_creation_type`): the world,
 /// zone, position and facing of the place, the display and the outfit that

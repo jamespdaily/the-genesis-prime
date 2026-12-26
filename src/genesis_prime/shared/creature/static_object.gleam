@@ -37,6 +37,7 @@
 //// - Every other field as every spawned unit's (`unit_fields.spawned_tail`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_bind_point.{
@@ -48,6 +49,9 @@ import genesis_prime/data/message/unit_create_door.{
 import genesis_prime/data/message/unit_create_mailbox.{
   type UnitCreateMailbox, UnitCreateMailbox,
 }
+import genesis_prime/data/message/unit_create_plug.{
+  type UnitCreatePlug, UnitCreatePlug,
+}
 import genesis_prime/data/message/unit_create_portal.{
   type UnitCreatePortal, UnitCreatePortal,
 }
@@ -55,6 +59,7 @@ import genesis_prime/data/message/unit_create_static.{
   type UnitCreateStatic, UnitCreateStatic,
 }
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/table/id.{
   type Creature2Id, type PrerequisiteId, Creature2Id,
 }
@@ -105,6 +110,49 @@ pub fn stand_state(stand: DoorStand) -> Int {
     DoorOpen -> 4
   }
 }
+
+/// A plug of a plot the player is shown: the plot's WorldSocket id and the plug's World id.
+pub type Plug {
+  Plug(world_socket_id: Int, world_id: Int)
+}
+
+/// Message 0x262 for the plug as unit `unit_id`, stamped with `server_time_estimate_start`:
+/// no stat, no id and the place 0, 0, 0, as the unit only loads the plug's world
+/// (`opcode.0x262.plug`).
+pub fn plug_create(
+  plug plug: Plug,
+  unit_id unit_id: Int,
+  server_time_estimate_start server_time_estimate_start: Int,
+) -> UnitCreatePlug {
+  UnitCreatePlug(
+    unit_id:,
+    world_socket_id: plug.world_socket_id,
+    world_id: plug.world_id,
+    field_6: plug_field_6,
+    tail: unit_fields.spawned_tail(
+      create_flags: 0,
+      interrupt_armor: option.None,
+      health: option.None,
+      level: option.None,
+      base_health: option.None,
+      standing: #(
+        UnitPositionCommand(x: 0, y: 0, z: 0, blends: 0),
+        MovementRotation(yaw: 0, pitch: 0, roll: 0, blends: 0),
+      ),
+      faction_id: 0,
+      base_faction_id: 0,
+      world_object_id: 0,
+      world_socket_id: 0,
+      display_info_id: 0,
+      outfit_info_id: 0,
+      server_time_estimate_start:,
+    ),
+  )
+}
+
+/// The 6-bit value of a plug's 0x262, whose use is not traced: bezgelor's value, a marked
+/// guess (`opcode.0x262.plug`).
+const plug_field_6 = 63
 
 /// One static object's spawn and the values its 0x262 carries, so the 0x262
 /// needs no table at run time.

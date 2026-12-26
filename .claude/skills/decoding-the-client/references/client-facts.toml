@@ -27498,6 +27498,63 @@ proof = "Neither 0x1405ae1c0.c nor 0x1405ae580.c (8eb22adb6de47956) reads a load
 grade = "fairly sure"
 gap = "The order is read from the absence of a test, and seen by bezgelor in a session; no recording here was read for it."
 
+["opcode.0x262.plug"]
+statement = "A plug is shown by a unit of type 15. Its type data is the plot's WorldSocket id (14 bits), the plug's World id (15 bits) and a 6-bit value. Creating it is the only thing that loads a plug's world, so without the unit the plot shows no building."
+proof = "Reader 0x140096c50: 0x140096c75 mov r8d, 0xe; 0x140096c8b mov r8d, 0xf; 0x140096ca1 mov r8d, 0x6. InitUnitFromCreate 0x140456960 case 15: 0x1404576f3 call 0x1403dc9f0 (PlugWorldLoad), its one caller by client_trace.py. PlugWorldLoad looks the first value up in WorldSocket (0x1403dcaa2 call 0x14024c200) and the second in World (0x1403dcaad call 0x14024acc0)."
+grade = "sure"
+
+["opcode.0x53a"]
+statement = "Server to client: the unit that stands for a decor's active prop. It holds the residence (realm, then residence id), the decor id and the unit id, in that order: 14, 64, 64 and 32 bits, 174 bits in all."
+proof = "Reader 0x140092660: ReadBits32 0xe, ReadUint64, ReadUint64, ReadBits32 0x20. message_layout.py draft 0x53a gives the same four fields. Registered by 0x14006c290, dispatched at 0x1403eff8a to the handler 0x1404bbf00: 0x1404bbf4a call 0x1405ae900."
+grade = "sure"
+
+["0x1404bbf00"]
+statement = "Takes message 0x53A. It finds the residence with the message's realm and residence id and gives that residence the decor id and the unit id. A residence the client does not hold, or a residence id of 0, changes nothing."
+proof = "0x1404bbf08 test r9, r9 (the residence id); 0x1404bbf26 cmp dword ptr [rcx+0x8], r10d (realm); 0x1404bbf2c cmp qword ptr [rcx+0x10], r9 (residence id); 0x1404bbf4a call 0x1405ae900."
+grade = "fairly sure"
+gap = "Read in this one function; not run."
+name = "HandleDecorAttachUnit"
+
+["0x1405ae900"]
+statement = "Attaches a unit to a decor of a residence. It looks the decor up by its id, stores the unit id on it, and then looks for the residence's prop record of that decor. With the record, a chair unit is seated on the decor's model, and in house edit mode, or for a chair that cannot be used, the unit is set as edit mode sets it."
+proof = "0x1405ae91c call 0x1404c9e20; 0x1405ae93d call 0x1404c0700; 0x1405ae970 cmp rsi, qword ptr [rbx] (the prop record's decor id); 0x1405ae9c0 test dword ptr [rax+0x2c], 0x200000 (chair); 0x1405ae9d6 call 0x1404c3b50 (seat); 0x1405ae9db cmp dword ptr [rbp+0x290], 0x0; 0x1405ae9ee call 0x1405aea60."
+grade = "fairly sure"
+gap = "Read in this function and its own callees; not run."
+name = "AttachUnitToDecor"
+
+["0x1404ca550"]
+statement = "When a unit is created, the client looks whether a decor waits for that unit id and, if one does, links the two. So 0x53A and the unit's 0x262 work in either order."
+proof = "Two sides of one waiting list. 0x53A files it: 0x1404c0764 call 0x1403d90d0 finds the unit and 0x1404c0774 call 0x1404c07b0 links at once, after 0x1404c0755 call 0x1404c8200 files the unit id. 0x262 reads it: HandleMessage0262 0x1403d98c6 call 0x1404ca550, where 0x1404ca577 cmp dword ptr [rax+0x20], r8d searches by unit id and 0x1404ca5b9 jmp 0x1404c07b0 links."
+grade = "sure"
+name = "LinkWaitingDecorToUnit"
+
+["0x1404c07b0"]
+statement = "Links a decor and its unit. A unit whose interaction kind is 78 (Chair) is seated. A decor whose HousingDecorInfo flags hold 4 gives the unit the decor's size."
+proof = "0x1404c07f4 cmp eax, 0x4e; 0x1404c0803 call 0x1404c3b50; 0x1404c080b call 0x140203da0 (the HousingDecorInfo row); 0x1404c0815 test byte ptr [rax+0x10], 0x4; 0x1404c0829 call qword ptr [rax+0x90] (the decor's transform, whose axis length goes to the unit's scale)."
+grade = "fairly sure"
+gap = "The size half is read in this one function; not run. A resized decor with flags 4 in play settles it."
+name = "LinkDecorAndUnit"
+
+["0x1404c4560"]
+statement = "The model of a decor in the world is registered as a world object under a pair: the decor id and a socket. The socket is that of the residence's parent object, a map prop inside the house plot's plug, so it is that plot's WorldSocket (1159 for the house plot). It is 0 only when the residence has no parent."
+proof = "0x1404c46e0 call 0x1404c2740 (the parent; 0x1404c278d mov rax, qword ptr [rcx+0x118]), then 0x1404c46fe call qword ptr [r10+0xc8], the registration; the two other decor paths do the same (0x1404c43fa and 0x1404c261a). 0x140376c10 files the model under the parent's socket: 0x140376c45 mov ecx, dword ptr [rsi+0x60], and 0x140376c4a xor ecx, ecx with no parent. 0x1404b5b00 takes a parent only from a prop whose flags hold bit 12 (0x1404b5b6a bt eax, 0xc; 0x1404b5b96 call 0x1405ad480). Seen on the real client (probe of 2026-12-26, run 3): three units naming socket 1159 took the decor's model, the one naming 0 did not."
+grade = "sure"
+name = "PutDecorModelInWorld"
+
+["0x1405ae0b0"]
+statement = "Turning house edit mode on sets the unit flags of every prop unit of the residence to edit mode's value, and turning it off restores them. It sends nothing."
+proof = "0x1405ae0cf test edx, edx; on: 0x1405ae0f6 call 0x1405aea60 for each record, which does 0x1405aeade mov dword ptr [r9+0x28], 0x40a3; off: 0x1405ae124 jmp 0x1405aec80."
+grade = "fairly sure"
+gap = "The flag value 0x40a3 is read from one function chain; not run."
+name = "SetPropUnitsForEditMode"
+
+["0x1404c7160"]
+statement = "A decor entry sent again for a placed decor (kinds 5, 6, 9 and 10) destroys the client's object and builds a new one, also when nothing of its place, turn, size or colour changed. Objects of other kinds, the house parts among them, are kept when the entry's values are equal."
+proof = "0x1404c7179 lea eax, [r10-0x5] and 0x1404c7180 test eax, 0xfffffffa pick the decor kinds; an object with the same id (0x1404c71e3 cmp qword ptr [rdx+0x58], r9) and five equal values (0x1404c71ec to 0x1404c7209) is destroyed, 0x1404c7215 call 0x1404c78e0. The lookup at 0x1404c7220 call 0x1404c7ac0 then finds nothing and the caller 0x1404c72b0 builds anew. Place, turn, size and colour are never compared."
+grade = "fairly sure"
+gap = "Read in this function and its caller; not run. Resizing a linked prop in play settles it."
+name = "KeepOrReplaceDecorObject"
+
 ["opcode.0x4ec"]
 statement = "Client to server: put all placed decor in the crate (HousingLib.CrateAllDecor). Fields: residence realm (14 bits), residence id (u64). The client sends it only for the player's own residence, or for the community residence when the player is the community's leader (rank 0), and only with the house plot in state 0, 1 or 5. The server must check the same."
 proof = "0x140732454 call 0x1404b9a20 (CanCrateAllDecor, saved C 73a2c399c3faf4ef); 0x14073248e mov edx, 0x4ec; 0x140732498 call SendWorldMessage. Writer 0x1400867f0: 0x1400867f2 jmp 0x140085170, whose 0x1400851cb and eax, 0x3fff writes the 14 bits, then 64 bits. Lua: HousingList.lua 95, 172."

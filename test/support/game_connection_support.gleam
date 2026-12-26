@@ -1060,6 +1060,7 @@ pub fn map_of_world_with_four_players(
               ordinal: 1,
               stamp: step.Now(monotonic_ms: 0, filetime: 0),
               writer: None,
+              plugs: [],
             ),
           )),
         ),
@@ -1478,13 +1479,16 @@ pub fn in_world_at(address address: UnitAddress) -> game_connection.State {
     taken:,
     outcome: step.Answer(
       FromGame(
-        FromMap(map_message.Joined(
-          unit:,
-          loadout:,
-          address:,
-          incarnation:,
-          clock_origin_ms:,
-        )),
+        FromMap(
+          map_message.Joined(
+            unit:,
+            loadout:,
+            address:,
+            incarnation:,
+            clock_origin_ms:,
+            buildings: [],
+          ),
+        ),
       ),
     ),
   ).0
@@ -3330,13 +3334,16 @@ pub fn showing_beasts(units units: List(Int)) -> game_connection.State {
       taken:,
       outcome: step.Answer(
         FromGame(
-          FromMap(map_message.Joined(
-            unit: entered,
-            loadout:,
-            address:,
-            incarnation:,
-            clock_origin_ms: 600,
-          )),
+          FromMap(
+            map_message.Joined(
+              unit: entered,
+              loadout:,
+              address:,
+              incarnation:,
+              clock_origin_ms: 600,
+              buildings: [],
+            ),
+          ),
         ),
       ),
     )
@@ -4168,6 +4175,7 @@ pub fn with_the_tables_loadout(
     address:,
     incarnation:,
     clock_origin_ms:,
+    buildings: [],
   )
 }
 

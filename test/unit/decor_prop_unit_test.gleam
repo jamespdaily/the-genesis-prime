@@ -1,0 +1,89 @@
+//// What a unit does with its plot's building and with a use of its own decor's prop. Expected
+//// values come from these places.
+//// - `opcode.0x262.plug`: the plot's building is a unit of type 15.
+//// - `0x1403d9590`: the client removes a unit on 0x0355, so a unit whose picture holds the
+////   building writes it one when the map says it is gone.
+//// - A use of a prop of the player's own counts for no objective (marked guess): two prop
+////   creatures are in TargetGroups 11100 and 14236, and a player could else finish quests on
+////   their own plot.
+
+import character/world_entry_support
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/step/step
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/quest/objective_event.{SpawnedUnit}
+import genesis_prime/shared/unit/unit_frame
+import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/out
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/sight/viewers
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/start.{Placement}
+import gleam/list
+import tools/owned_test
+
+pub fn a_building_that_goes_is_told_to_the_client_that_saw_it_test() {
+  use <- owned_test.run(20_000)
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let building =
+    static_object.plug_create(
+      plug: static_object.Plug(world_socket_id: 1159, world_id: 3281),
+      unit_id: 900,
+      server_time_estimate_start: 0,
+    )
+  let unit_settings = world_entry_support.unit_settings()
+  let assert Ok(unit) =
+    unit_entry.start(
+      start:,
+      placement: Placement(..placement, buildings: [building]),
+      unit_settings:,
+    )
+    as "the tables hold the level's rows"
+  let #(entered, _) =
+    unit_entry.begin(
+      state: unit,
+      from: start.character,
+      block: [],
+      unit_settings:,
+      now: world_entry_support.now(),
+    )
+  let #(_, outs) =
+    viewers.map_sent(
+      entered:,
+      unit_settings:,
+      now: step.Now(monotonic_ms: 4000, filetime: 0),
+      notice: map_message.ObjectsUnseen(unit_ids: [900]),
+    )
+  assert list.contains(
+    outs,
+    out.Write(unit_frame.unit_removed_frame(unit_id: 900)),
+  )
+}
+
+/// A static object of the picture under this spawn id.
+fn object(spawn_id spawn_id: Int) -> shown.Shown {
+  shown.ShownObject(
+    spawn_id: SpawnId(spawn_id),
+    creature_id: Creature2Id(65_812),
+    faction_id: 219,
+    checklist_index: 0,
+    place: world_entry_support.skyplot_place(),
+    hit_radius: 0.5,
+    hostile_to: creature_combat.Hostile(exile: False, dominion: False),
+  )
+}
+
+pub fn a_use_of_an_own_prop_counts_for_no_objective_test() {
+  use <- owned_test.run(5000)
+  // A prop is the map's run-only object, a spawn of the tables is stored.
+  assert casting.spawned_unit(shown: object(spawn_id: -1), unit_id: 20)
+    == Error(Nil)
+    as "the player's own prop"
+  assert casting.spawned_unit(shown: object(spawn_id: 21), unit_id: 20)
+    == Ok(SpawnedUnit(unit_id: 20, spawn_id: SpawnId(21)))
+    as "a stored object"
+}

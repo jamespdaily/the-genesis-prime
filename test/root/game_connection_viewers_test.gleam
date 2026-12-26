@@ -953,6 +953,7 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
     address:,
     incarnation:,
     clock_origin_ms: _,
+    buildings:,
   ) = game_connection_support.map_answer(taken)
   let #(state, _) =
     game_connection_support.answer(
@@ -966,6 +967,7 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
             address:,
             incarnation:,
             clock_origin_ms: 600,
+            buildings:,
           )),
         ),
       ),
@@ -1813,6 +1815,7 @@ pub fn a_viewer_writes_the_creatures_kind_3_flight_test() -> Nil {
     address:,
     incarnation:,
     clock_origin_ms: _,
+    buildings:,
   ) = game_connection_support.map_answer(taken)
   let #(state, _) =
     game_connection_support.answer(
@@ -1826,6 +1829,7 @@ pub fn a_viewer_writes_the_creatures_kind_3_flight_test() -> Nil {
             address:,
             incarnation:,
             clock_origin_ms: 600,
+            buildings:,
           )),
         ),
       ),

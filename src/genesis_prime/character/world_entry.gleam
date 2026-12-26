@@ -1638,6 +1638,7 @@ pub fn joined(
           address:,
           incarnation:,
           clock_origin_ms:,
+          buildings: _,
         ) -> {
           let placement =
             Placement(
@@ -1647,6 +1648,7 @@ pub fn joined(
               unit:,
               loadout:,
               clock_origin_ms:,
+              buildings: [],
             )
           let worn = gear.of_items(tables:, items:, level: character.level)
           use max_health <- with_max_health(
@@ -2748,6 +2750,7 @@ fn joining(
         ordinal: origin.ordinal,
         stamp: origin.stamp,
         writer: None,
+        plugs: [],
       ),
     ),
   ])

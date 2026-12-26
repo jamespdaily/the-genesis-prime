@@ -1,13 +1,21 @@
 ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	costCurrencyTypeId	creature2IdActiveProp	prerequisiteIdUnlock	spell4IdInteriorBuff	housingDecorLimitCategoryId	altPreviewAsset	altEditAsset	minScale	maxScale
+26	1	10	78768	0	18	50	1	72338	0	0	0			0x3e4ccccd	0x41000000
 27	6	12	79807	0	23	5000	1	0	0	0	0			0x3e4ccccd	0x41000000
 29	7	12	79819	1	25	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+49	4	12	93555	0	49	1000	1	65812	0	0	0			0x3e4ccccd	0x41000000
 50	4	12	93556	0	50	1500	2	65813	0	38096	0			0x3e4ccccd	0x41000000
+61	11	12	93567	0	60	1250	2	-1	0	38096	0			0x3e4ccccd	0x41000000
 86	13	12	93603	0	86	5000	1	59488	0	38099	2			0x3e4ccccd	0x41000000
 109	12	22	96154	0	109	1000	1	0	0	0	0			0x3e4ccccd	0x41000000
+168	4	12	97014	0	194	5000	1	65830	0	38096	0			0x3e4ccccd	0x41000000
 334	46	12	196923	0	360	1250	2	0	0	38106	0			0x3e4ccccd	0x41000000
 449	46	22	242765	1	477	100	1	0	0	0	0			0x3e4ccccd	0x41000000
 450	46	22	242766	1	478	100	1	0	0	0	0			0x3e4ccccd	0x41000000
 451	46	22	242767	1	479	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+455	4	12	242771	0	483	2000	2	65821	0	38097	0			0x3e4ccccd	0x41000000
+457	4	12	242773	0	485	10000	1	65823	0	0	0			0x3e4ccccd	0x41000000
+461	4	12	242777	0	489	1000	1	65811	0	0	0			0x3e4ccccd	0x41000000
+476	46	22	242792	1	504	100	1	35185	0	0	0			0x3e4ccccd	0x41000000
 588	17	12	363595	0	614	80000	1	0	18	0	0			0x3e4ccccd	0x41000000
 685	55	53	413704	0	611	6	1	22912	0	0	0			0x3e4ccccd	0x41000000
 705	14	12	430112	1	696	100	1	0	0	0	0			0x3e4ccccd	0x41000000
@@ -17,6 +25,8 @@ ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	cost
 1338	14	12	546732	3	1298	0	1	0	0	38109	0			0x3e4ccccd	0x41000000
 1727	46	12	585470	0	1639	10000	1	0	31743	0	0			0x3e4ccccd	0x41000000
 1729	46	12	585485	0	1628	20000	1	0	31743	0	0			0x3e4ccccd	0x41000000
+1778	17	12	620302	0	1744	50000	1	65805	0	0	0			0x3e4ccccd	0x41000000
+1819	46	12	629465	1	1684	0	1	67744	0	0	0			0x3e4ccccd	0x41000000
 1894	46	12	640599	12	2152	25000	2	68976	36568	0	0	Art\\Icon\\Trash\\Skull\\Icon_Trash_Skull_000.m3		0x3f000000	0x40000000
 1897	46	12	640638	12	2152	0	2	68987	36569	0	0	Art\\Icon\\Trash\\Skull\\Icon_Trash_Skull_000.m3		0x3f000000	0x40000000
 2290	64	12	705553	4	2152	10000	1	71739	39060	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
@@ -34,3 +44,5 @@ ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	cost
 3101	64	12	749421	4	2152	10000	1	73600	41785	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
 3102	64	12	749423	4	2152	10000	1	73601	41786	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
 3103	64	12	749424	4	2152	10000	1	73602	41787	0	4	Art\\Prop\\Icons\\Faction_Icons\\Dominion\\PRP_Icon_Faction_dominion_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+3194	64	12	757280	5	2152	0	1	75190	0	0	4	Art\\Prop\\Icons\\Faction_Icons\\Dominion\\PRP_Icon_Faction_dominion_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+5380	81	12	775253	4	2152	10	1	77118	0	0	4	Art\\Prop\\Constructed\\Banner\\Torine\\PRP_Banner_Torine_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3e4ccccd	0x41000000

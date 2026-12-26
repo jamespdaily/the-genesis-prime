@@ -263,6 +263,7 @@ fn join_of(id id: Int, character character: Character) -> map_message.Message {
     ordinal: 1,
     stamp: step.Now(monotonic_ms: 0, filetime: 0),
     writer: None,
+    plugs: [],
   )
 }
 
@@ -718,6 +719,7 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
     address:,
     incarnation:,
     clock_origin_ms:,
+    buildings:,
   ) = answer
     as "the map took the player"
   let now =
@@ -759,6 +761,7 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
         unit:,
         loadout:,
         clock_origin_ms:,
+        buildings:,
       ),
       link: joiner,
       ordinal:,

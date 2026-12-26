@@ -12,6 +12,7 @@
 //// ```
 
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -283,6 +284,33 @@ pub type CharacterTold {
   /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A
   /// release from a unit that does not hold the claim changes nothing.
   ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
+  /// The player of the unit `unit` has a decor whose active prop stands: the map holds it as
+  /// a static object with no process, under a run-only spawn id, shows it to the players who
+  /// see it and answers `map_answer.PropStood` with its unit id. A prop it already holds for
+  /// the decor is replaced.
+  StandProp(unit: UnitAddress, prop: Prop)
+  /// The prop of the decor `decor_id` of the unit's player is gone: the map takes it from the
+  /// players who see it.
+  RemoveProp(unit: UnitAddress, decor_id: Int)
+}
+
+/// One decor's active prop as the character asks the map to stand it.
+pub type Prop {
+  Prop(
+    decor_id: Int,
+    /// HousingDecorInfo.creature2IdActiveProp of the decor.
+    creature_id: Creature2Id,
+    /// Where the client reported the prop to stand, and its facing.
+    place: Place,
+    /// The decor's model, which the unit claims (`opcode.0x262.simple`), `None` for a decor
+    /// whose model is an invisible box.
+    link: Option(WorldLink),
+  )
+}
+
+/// A world object a unit claims: its 64-bit id and its WorldSocket id.
+pub type WorldLink {
+  WorldLink(world_object_id: Int, world_socket_id: Int)
 }
 
 /// What a connection asks or tells a map: the four asks, each answered, and `Tells`.
@@ -315,6 +343,10 @@ pub type Message {
     /// connection's own join (`character/world_entry`) holds `None`; the connection's shell
     /// puts its writer in before the ask leaves (`platform/socket/shell`, `Settings.recorded`).
     writer: Option(Writer),
+    /// The plugs of the joiner's plot, for which the map makes the units the answer holds
+    /// (`Joined.buildings`): the client loads a plot's building, and then its decor, only from
+    /// its plug's unit (`opcode.0x262.plug`). Empty off a plot.
+    plugs: List(static_object.Plug),
   )
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the
@@ -380,6 +412,8 @@ pub type Outgoing {
     address: UnitAddress,
     incarnation: Int,
     clock_origin_ms: Int,
+    /// One 0x262 for each plug of the join, under unit ids of this run.
+    buildings: List(UnitCreatePlug),
   )
   /// The character cannot be in the map: nothing was kept, no unit id was
   /// given and no watch was opened. An answer to a join, never a send.
