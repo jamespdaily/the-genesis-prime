@@ -155,22 +155,11 @@ pub fn every_served_prop_row_makes_its_unit_test() {
     assert option.is_some(object.level) as int.to_string(row.id)
     assert object.display_info_id > 0 as int.to_string(row.id)
     assert object.faction_id == creature.faction_id as int.to_string(row.id)
+    // Among the served rows the 0x262 unit type is the creationTypeEnum itself.
     assert static_object.type_number(object.unit_type)
-      == unit_type_number(creature.creation_type_enum)
+      == creature.creation_type_enum
       as int.to_string(row.id)
   })
-}
-
-/// The 0x262 unit type of a Creature2 creationTypeEnum among the served rows.
-fn unit_type_number(creation_type: Int) -> Int {
-  case creation_type {
-    0 -> 0
-    10 -> 10
-    11 -> 11
-    12 -> 12
-    13 -> 13
-    other -> other
-  }
 }
 
 pub fn every_served_chair_mailbox_and_device_prop_is_accepted_by_its_own_rule_test() {

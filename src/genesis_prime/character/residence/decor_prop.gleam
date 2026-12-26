@@ -91,12 +91,10 @@ fn class_of_creature(creature: Creature2) -> Class {
   let flagged = fn(flag) {
     int.bitwise_and(creature.activation_flags, flag) != 0
   }
-  let spells = [
-    creature.spell4_id_activate00,
-    creature.spell4_id_activate01,
-    creature.spell4_id_activate02,
-    creature.spell4_id_activate03,
-  ]
+  let spells =
+    list.map(activate.creature_of(row: creature).columns, fn(column) {
+      column.spell4_id
+    })
   use <- bool.guard(when: flagged(mannequin_flag), return: Mannequin)
   use <- bool.guard(when: flagged(house_door_flag), return: HouseDoor)
   use <- bool.guard(when: activate.path_locked(creature), return: PathLocked)

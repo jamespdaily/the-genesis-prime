@@ -2756,13 +2756,9 @@ fn joining(
         ordinal: origin.ordinal,
         stamp: origin.stamp,
         writer: None,
-        plugs: case residence {
-          Some(_) ->
-            case residence_map.on_a_plot(place:) {
-              True -> [skyplot_plots.building(tables:)]
-              False -> []
-            }
-          None -> []
+        plugs: case residence, residence_map.on_a_plot(place:) {
+          Some(_), True -> [skyplot_plots.building(tables:)]
+          Some(_), False | None, _ -> []
         },
       ),
     ),

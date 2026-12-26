@@ -1411,9 +1411,7 @@ fn character_told(
     StandProp(unit:, prop:) -> prop_stood(state:, unit:, prop:, now_ms:)
     RemoveProp(unit:, decor_id:) -> {
       let #(state, effects) =
-        props_removed(state:, now_ms:, gone: fn(standing) {
-          standing.owner == unit && standing.decor_id == decor_id
-        })
+        props_removed(state:, now_ms:, gone: prop_of(unit, decor_id))
       #(state, Effects(effects))
     }
     ReleaseChair(unit:, chair_unit_id:) ->
@@ -3004,18 +3002,27 @@ fn summon_not_started(
   )
 }
 
-/// The state with the run-only spawn, its spawn state and its unit id dropped,
-/// and the spawn out of every player's `seen` and `inside`.
-fn without_run_spawn(state state: State, spawn spawn: SpawnId) -> State {
+/// The state with the spawn's unit id given up, and a claim of its unit as a chair ended with
+/// it.
+fn unit_given_up(state state: State, spawn spawn: SpawnId) -> State {
   State(
     ..state,
     chairs: case dict.get(state.unit_of_spawn, spawn) {
       Ok(unit_id) -> dict.delete(state.chairs, unit_id)
       Error(Nil) -> state.chairs
     },
+    unit_of_spawn: dict.delete(state.unit_of_spawn, spawn),
+  )
+}
+
+/// The state with the run-only spawn, its spawn state and its unit id dropped,
+/// and the spawn out of every player's `seen` and `inside`.
+fn without_run_spawn(state state: State, spawn spawn: SpawnId) -> State {
+  let state = unit_given_up(state:, spawn:)
+  State(
+    ..state,
     run_spawns: dict.delete(state.run_spawns, spawn),
     spawns: dict.delete(state.spawns, spawn),
-    unit_of_spawn: dict.delete(state.unit_of_spawn, spawn),
     players: dict.map_values(state.players, fn(_connection, player) {
       Player(
         ..player,
@@ -3514,34 +3521,34 @@ fn objects_redecided(
   state state: State,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  objects_decided_for_all(state:, now_ms:, sees: fn(state, player) {
-    stored_in_sight(
-      state:,
-      place: player_unit.place(player.unit),
-      hidden: player.hidden,
-    ).1
+  objects_decided_for_all(state:, now_ms:, part: fn(state, player) {
+    #(
+      player.objects,
+      stored_in_sight(
+        state:,
+        place: player_unit.place(player.unit),
+        hidden: player.hidden,
+      ).1,
+    )
   })
 }
 
-/// Each player's static objects set to those `sees` gives for it, against those it was shown
-/// (`objects_decided`), in the order of their addresses.
+/// Each player's static objects decided again for a part of the map's, in the order of their
+/// addresses: `part` gives those of the part the player was shown, and those of it that it sees
+/// (`objects_decided`). What it was shown outside the part stands, so a change of one prop
+/// walks none of the others.
 fn objects_decided_for_all(
   state state: State,
   now_ms now_ms: Int,
-  sees sees: fn(State, Player) -> Set(SpawnId),
+  part part: fn(State, Player) -> #(Set(SpawnId), Set(SpawnId)),
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   list.fold(players_in_order(state), #(state, []), fn(held, entry) {
     let #(state, effects) = held
     let #(address, player) = entry
-    let objects = sees(state, player)
+    let #(was, now) = part(state, player)
     let #(state, decided) =
-      objects_decided(
-        state:,
-        to: entry,
-        was: player.objects,
-        now: objects,
-        now_ms:,
-      )
+      objects_decided(state:, to: entry, was:, now:, now_ms:)
+    let objects = set.union(set.difference(player.objects, was), now)
     #(
       State(
         ..state,
@@ -3929,9 +3936,7 @@ fn prop_stood(
         None -> object
       }
       let #(state, replaced) =
-        props_removed(state:, now_ms:, gone: fn(standing) {
-          standing.owner == unit && standing.decor_id == prop.decor_id
-        })
+        props_removed(state:, now_ms:, gone: prop_of(unit, prop.decor_id))
       let state =
         State(
           ..state,
@@ -3943,10 +3948,9 @@ fn prop_stood(
           next_run_only_id: spawn_source.run_only_id_after(id:),
         )
       let #(state, unit_id) = unit_of(state:, spawn: id)
-      // The one prop is decided, and the other objects each player shows stand as they were.
       let #(state, seen) =
-        objects_decided_for_all(state:, now_ms:, sees: fn(state, player) {
-          case
+        objects_decided_for_all(state:, now_ms:, part: fn(state, player) {
+          let sees =
             object_in_sight(
               state:,
               id:,
@@ -3954,10 +3958,7 @@ fn prop_stood(
               place: player_unit.place(player.unit),
               hidden: player.hidden,
             )
-          {
-            True -> set.insert(player.objects, id)
-            False -> player.objects
-          }
+          #(set.new(), only(id, when: sees))
         })
       let stood =
         notice_to(
@@ -3972,6 +3973,21 @@ fn prop_stood(
   }
 }
 
+/// Whether a standing prop is the one of the decor `decor_id` of the unit `owner`.
+fn prop_of(owner: UnitAddress, decor_id: Int) -> fn(StandingProp) -> Bool {
+  fn(standing: StandingProp) {
+    standing.owner == owner && standing.decor_id == decor_id
+  }
+}
+
+/// The set of `spawn` alone, or the empty set when not `held`.
+fn only(spawn: SpawnId, when held: Bool) -> Set(SpawnId) {
+  case held {
+    True -> set.from_list([spawn])
+    False -> set.new()
+  }
+}
+
 /// The props `gone` names are taken down, in spawn order: each player who shows one is sent
 /// `ObjectsUnseen` of its unit, its unit id is given up, and a claim of it as a chair ends
 /// with no news, since the client that sat in it stands itself when the unit is destroyed
@@ -3982,33 +3998,17 @@ fn props_removed(
   gone gone: fn(StandingProp) -> Bool,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let ids =
-    dict.to_list(state.props)
-    |> list.filter_map(fn(entry) {
-      case gone(entry.1) {
-        True -> Ok(entry.0)
-        False -> Error(Nil)
-      }
-    })
+    dict.filter(state.props, fn(_, standing) { gone(standing) })
+    |> dict.keys
     |> list.sort(compare_spawns)
   let #(state, effects) =
     list.map_fold(ids, state, fn(state, id) {
       let #(state, unseen) =
-        objects_decided_for_all(state:, now_ms:, sees: fn(_, player) {
-          set.delete(player.objects, id)
+        objects_decided_for_all(state:, now_ms:, part: fn(_, player) {
+          #(only(id, when: set.contains(player.objects, id)), set.new())
         })
-      let chairs = case dict.get(state.unit_of_spawn, id) {
-        Ok(unit_id) -> dict.delete(state.chairs, unit_id)
-        Error(Nil) -> state.chairs
-      }
-      #(
-        State(
-          ..state,
-          props: dict.delete(state.props, id),
-          unit_of_spawn: dict.delete(state.unit_of_spawn, id),
-          chairs:,
-        ),
-        unseen,
-      )
+      let state = unit_given_up(state:, spawn: id)
+      #(State(..state, props: dict.delete(state.props, id)), unseen)
     })
   #(state, list.flatten(effects))
 }
