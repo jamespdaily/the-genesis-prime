@@ -60,7 +60,7 @@ fn stored(database database: String) -> List(Unit) {
   })
 }
 
-/// The list's rows. A creature with no floor is one no player reaches, so it has no row here.
+/// The list's rows. Each creature has a floor: a 'none' in the list fails the reading.
 fn floors() -> List(Floor) {
   let assert Ok(text) = simplifile.read("test/fixture/cave_floors.tsv")
     as "the list is committed"
@@ -100,8 +100,8 @@ pub fn every_cave_creature_stands_on_a_floor_a_player_reaches_test() -> Nil {
       || float.absolute_value(unit.y -. floor.height) >. 0.1
     })
   assert off == []
-  // Gladiator Rolock of event 540, a stored creature whose place is the world database's: a walk
-  // passes the cave's shut doors nowhere.
+  // Gladiator Rolock of event 540, a stored creature whose place is the world database's: the
+  // walk reaches it only with the cave's shut doors left out.
   let unreached =
     list.filter_map(floors, fn(floor) {
       case floor.reached {

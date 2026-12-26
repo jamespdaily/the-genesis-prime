@@ -21,12 +21,11 @@ layout a prop places (the file '<layout>.<n>.dgn'), whose active prop id is (row
 The floors are the surfaces over the place that a body can stand on: of the area files' ground, of the structures
 and layouts the props place, and of each solid model prop's shape in its idle animation, a door's shut one. A
 building with the layout number NO_LAYOUT places no layout. A prop whose row marks it passable (`0x1403757e0`) has
-none. A floor is no steeper than FLOOR_SLOPE allows and faces up; the
-next surface above it, if any, faces down, a ceiling. Under one that faces up, the ground too, the place is inside a
-solid body: rock, a slab or a stair. A surface that faces both ways at one height, a leaf or a cloth, bounds no body.
-Guess: a triangle's winding gives the way it faces, as it does for the ground and the floors under the client's own
-places in the built dungeons. Whether a walk reaches a floor is not told, and a prop whose row names another start
-animation is read in its idle one.
+none. A floor is no steeper than FLOOR_SLOPE allows and faces up; the next surface above it, if any, faces down, a
+ceiling. Under one that faces up, the ground too, the place is inside a solid body: rock, a slab or a stair. A
+surface that faces both ways at one height, a leaf or a cloth, bounds no body. Guess: a triangle's winding gives the
+way it faces, as it does for the ground and the floors under the client's own places in the built dungeons. Whether
+a walk reaches a floor is not told, and a prop whose row names another start animation is read in its idle one.
 
 The script refuses a model, layout or structure it cannot read, naming it, and writes no list.
 """
