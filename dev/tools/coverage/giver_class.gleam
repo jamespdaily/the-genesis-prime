@@ -19,8 +19,8 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/retail_giver_spawn.{
   type Crowd, type Namesakes, type Outcome, type Plan, type Stacked, type Stand,
-  type Standing, type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap,
-  NoZoneName, NotStarted, TwoGiverCreatures, TwoPositions,
+  type Standing, type Why, CallOnly, MapNotTiedToOneWorld, NoGroundRead,
+  NoPageOnTheMap, NoZoneName, NotStarted, TwoGiverCreatures, TwoPositions,
 }
 
 /// The label of the quests whose giver stands at the retail position, with the guess a mark
@@ -59,6 +59,7 @@ pub fn reason_label(why why: Why) -> String {
     MapNotTiedToOneWorld -> "the map is not tied to one world"
     NoGroundRead(..) -> "the ground has no height at the place"
     NotStarted(..) -> "the server would not start the creature"
+    CallOnly(..) -> "the creature only calls the player and stands nowhere"
   }
 }
 
@@ -118,6 +119,7 @@ fn counted_lines(
     #(reason_label(why: TwoPositions), counts.two_positions),
     #(reason_label(why: MapNotTiedToOneWorld), counts.map_not_tied),
     #(reason_label(why: NotStarted(0)), counts.not_started),
+    #(reason_label(why: CallOnly(0)), counts.call_only),
     #(reason_label(why: NoGroundRead(0, 0.0, 0.0)), counts.no_ground_read),
   ]
   let counted = fn(line: #(String, Int)) {

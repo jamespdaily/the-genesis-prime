@@ -19,6 +19,7 @@
 ////       ─▶ the content load neither starts nor sends the creature ─▶ NotStarted
 ////       ─▶ a giver, and a circle places it in the page's world   ─▶ AtItsCircle
 ////       ─▶ no namesake near, and the ground has no height there  ─▶ NoGroundRead
+////       ─▶ the client only ever calls the player as the creature ─▶ CallOnly
 ////       ─▶ otherwise                                             ─▶ Stands
 //// need left out, a creature of it standing by a giver's row of the plan ─▶ none
 //// ```
@@ -33,6 +34,8 @@
 ////   the place of the units the circles place there. The circles are the server's own placement
 ////   (`objective_spawn.place`), asked until every circle yielded to still stands beside the
 ////   written rows (`plan_with_standing_circles`).
+//// - **A creature that only calls stands nowhere** (`call_only`): its page is another creature's
+////   of the same name. It limits this import alone: a stored row of such a creature stays.
 //// - **The height** is that of a stored row of a creature of the same name within 5 units in x
 ////   and z, where there is one: creatures in caves and buildings stand far off the terrain,
 ////   which is all the ground holds. Else it is the ground's, never 0. The page has no height and
@@ -120,8 +123,9 @@ pub type Stored {
 /// What the rule reads: the quests with a creature giver, every Creature2 row with the name
 /// text of its creature, the needs of each quest, the stored rows the importer did not write, the
 /// plain pages with locations, the ground of each world a stand may be in and the tables' looks
-/// and factions, `unstarted`, the creatures the server would not start, and `circled`, the
-/// (world, creature) pairs the client's circles place (`plan_with_standing_circles` sets both).
+/// and factions, `call_only`, the creatures that only ever call (`call_only`), `unstarted`, the
+/// creatures the server would not start, and `circled`, the (world, creature) pairs the client's
+/// circles place (`plan_with_standing_circles` sets the last two).
 pub type Inputs {
   Inputs(
     quests: List(Quest),
@@ -134,6 +138,7 @@ pub type Inputs {
     grounds: Dict(Int, Ground),
     looks: Looks,
     factions: Factions,
+    call_only: Set(Int),
     unstarted: Set(Int),
     circled: Set(#(Int, Int)),
   )
@@ -150,6 +155,9 @@ pub type Why {
   /// The content load would neither start the creature (`creature_id`) nor send it as a static
   /// object, so a row would stand nobody.
   NotStarted(creature_id: Int)
+  /// The creature (`creature_id`) only ever calls the player (`call_only`), so the page is of
+  /// another creature of its name.
+  CallOnly(creature_id: Int)
 }
 
 /// What the rule did for an entry (a quest's giver, or a need of it) nothing else serves.
@@ -457,9 +465,9 @@ fn decide(inputs inputs: Inputs, entries entries: Entries) -> Plan {
               ),
               Error(Nil),
             )
-            False -> settled(quest:, judged: at_ground)
+            False -> settled(inputs:, quest:, judged: at_ground)
           }
-        Error(why) -> settled(quest:, judged: Error(why))
+        Error(why) -> settled(inputs:, quest:, judged: Error(why))
       }
     })
   let stood_by_givers =
@@ -477,7 +485,8 @@ fn decide(inputs inputs: Inputs, entries entries: Entries) -> Plan {
       let at_ground =
         if_started(inputs:, judged:)
         |> result.try(fn(joined) { joined.1 })
-      let #(outcome, stand) = settled(quest: need.quest, judged: at_ground)
+      let #(outcome, stand) =
+        settled(inputs:, quest: need.quest, judged: at_ground)
       // a creature of the part that stands by a giver's row serves it
       let served =
         result.is_error(stand)
@@ -517,11 +526,63 @@ fn if_started(inputs inputs: Inputs, judged judged: Judged) -> Judged {
   }
 }
 
-/// The outcome of an entry no circle takes, with the candidate that stands when it does.
+/// The words of a Creature2 row's note (`description`) that say the creature only calls the
+/// player or is not spawned, as the note reads with its letters alone, lower-cased: the client's
+/// authors write "Comm Call", "Comm.Call", "COMM-ONLY", "(NoSpawn)" and "NOT Spawned".
+const call_only_notes = [
+  "commcall", "comcall", "commonly", "commsonly", "communicatoronly",
+  "commgiveronly", "nospawn", "notspawned",
+]
+
+/// The creatures that only ever call the player: the row's note says so (`call_only_notes`) and
+/// each quest the creature gives comes by its own call. `calls` holds the (quest, creature) pairs
+/// of the calls that ring, so every quest such a creature gives starts without it standing.
+pub fn call_only(
+  creatures creatures: Dict(Int, Creature2),
+  calls calls: Set(#(Int, Int)),
+) -> Set(Int) {
+  dict.values(creatures)
+  |> list.filter_map(fn(creature) {
+    let given = creature_quest.distinct_given_quest_ids(creature)
+    let only_calls =
+      given != []
+      && list.all(given, fn(quest_id) {
+        set.contains(calls, #(quest_id, creature.id))
+      })
+      && notes_a_caller(note: creature.description)
+    case only_calls {
+      True -> Ok(creature.id)
+      False -> Error(Nil)
+    }
+  })
+  |> set.from_list
+}
+
+/// Whether the note's letters hold one of `call_only_notes`.
+fn notes_a_caller(note note: String) -> Bool {
+  let letters =
+    string.lowercase(note)
+    |> string.to_graphemes
+    |> list.filter(string.contains("abcdefghijklmnopqrstuvwxyz", _))
+    |> string.concat
+  list.any(call_only_notes, string.contains(letters, _))
+}
+
+/// The outcome of an entry no circle takes, with the candidate that stands when it does: a creature
+/// that only calls never does.
 fn settled(
+  inputs inputs: Inputs,
   quest quest: Quest,
   judged judged: Result(Grounded, Why),
 ) -> #(Outcome, Result(Grounded, Nil)) {
+  let judged = {
+    use grounded <- result.try(judged)
+    let creature_id = grounded.candidate.hit.creature_id
+    case set.contains(inputs.call_only, creature_id) {
+      True -> Error(CallOnly(creature_id:))
+      False -> Ok(grounded)
+    }
+  }
   case judged {
     Ok(grounded) -> #(
       Stands(
@@ -1012,12 +1073,13 @@ pub type Counts {
     map_not_tied: Int,
     no_ground_read: Int,
     not_started: Int,
+    call_only: Int,
   )
 }
 
 /// The counts of these outcomes.
 pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
-  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
+  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
     case outcome {
       Stands(..) -> Counts(..counts, standing: counts.standing + 1)
       AtItsCircle(..) ->
@@ -1036,6 +1098,8 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
         Counts(..counts, no_ground_read: counts.no_ground_read + 1)
       LeftOut(why: NotStarted(..), ..) ->
         Counts(..counts, not_started: counts.not_started + 1)
+      LeftOut(why: CallOnly(..), ..) ->
+        Counts(..counts, call_only: counts.call_only + 1)
     }
   })
 }

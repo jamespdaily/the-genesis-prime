@@ -265,6 +265,7 @@ pub fn inputs() -> Inputs {
     grounds: dict.from_list([#(world, ground())]),
     looks: spawn.looks(tables:),
     factions: creature_faction.none(),
+    call_only: set.new(),
     unstarted: set.new(),
     circled: set.new(),
   )
@@ -367,6 +368,7 @@ pub fn context(inputs inputs: Inputs) -> retail_giver_import.Context {
     map_worlds: inputs.map_worlds,
     looks: inputs.looks,
     factions: inputs.factions,
+    call_only: inputs.call_only,
     grounds: fn(_worlds) { inputs.grounds },
     // the scene's creatures stand at no circle, and the server starts every one
     load: fn(_db) {
@@ -484,7 +486,7 @@ pub fn planted() -> String {
 /// left out for each reason.
 pub const first_position_counts =
   retail_giver_spawn.Counts(
-    standing: 194,
+    standing: 164,
     at_its_circle: 414,
     no_zone_name: 362,
     no_page_on_the_map: 513,
@@ -493,34 +495,33 @@ pub const first_position_counts =
     map_not_tied: 2,
     no_ground_read: 0,
     not_started: 0,
+    call_only: 30,
   )
 
 /// The giver creatures of the standing quests.
-pub const first_position_creatures = 133
+pub const first_position_creatures = 110
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 178
+pub const first_position_stands = 153
 
 /// The stands that take the height of a stored row of a creature of the same name.
-pub const first_position_namesake_height_stands = 42
+pub const first_position_namesake_height_stands = 30
 
 /// The stands of the real record by world, in world order, of the worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
 pub const first_position_stands_by_world = [
-  #(22, 59),
-  #(51, 52),
+  #(22, 48),
+  #(51, 46),
   #(870, 5),
   #(990, 2),
-  #(1061, 26),
+  #(1061, 21),
   #(1387, 4),
 ]
 
 /// The giver quests that stand, or wait for ground, in a world no stored namesake tied a map to,
 /// by world in world order.
 pub const newly_tied_quests_by_world = [
-  #(1271, 2),
-  #(1336, 2),
   #(1421, 19),
   #(1658, 8),
   #(2979, 7),
@@ -531,8 +532,7 @@ pub const newly_tied_quests_by_world = [
 /// The stands in the worlds of `newly_tied_quests_by_world`, by world in world order: with those
 /// of `first_position_stands_by_world` they are every stand.
 pub const newly_tied_stands_by_world = [
-  #(1271, 1),
-  #(1336, 3),
+  #(1336, 1),
   #(1421, 14),
   #(1658, 3),
   #(2979, 4),
@@ -543,9 +543,9 @@ pub const newly_tied_stands_by_world = [
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 140
+pub const first_position_stands_in_read_squares = 118
 
-pub const first_position_stands_in_added_squares = 38
+pub const first_position_stands_in_added_squares = 35
 
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
 /// placement stands kill, click, collect and receiver units only in a world that holds a stored
@@ -558,47 +558,47 @@ pub const first_position_opened_units = 618
 
 /// The giver creatures that stand within 25 units of a stored row of a creature of their name,
 /// and the quests they give.
-pub const first_position_namesake_creatures = 40
+pub const first_position_namesake_creatures = 28
 
-pub const first_position_namesake_quests = 51
+pub const first_position_namesake_quests = 39
 
 /// The places where this run writes two or more creatures of one name at one place, those
 /// creatures and the quests they give there.
-pub const first_position_same_name_places = 24
+pub const first_position_same_name_places = 18
 
-pub const first_position_same_name_creatures = 46
+pub const first_position_same_name_creatures = 36
 
-pub const first_position_same_name_quests = 76
+pub const first_position_same_name_quests = 47
 
 /// The places where this run writes two or more creatures of different names at one place, those
 /// creatures and the quests they give there.
-pub const first_position_other_name_places = 3
+pub const first_position_other_name_places = 2
 
-pub const first_position_other_name_creatures = 6
+pub const first_position_other_name_creatures = 4
 
-pub const first_position_other_name_quests = 6
+pub const first_position_other_name_quests = 4
 
 /// The creatures and quests of the vetting list: the stored namesakes and the same-name stacks,
 /// each counted once.
-pub const first_position_vetting_creatures = 78
+pub const first_position_vetting_creatures = 56
 
-pub const first_position_vetting_quests = 121
+pub const first_position_vetting_quests = 80
 
 /// Of the standing giver quests, the ones whose stand is marked (a page that lists two or more
 /// locations) and the ones that are not (a page of one), the giver creatures of each, the
 /// marked and unmarked stands (givers', receivers' and targets'), and the least, the most and
 /// the median of the locations of the marked stands.
-pub const first_position_marked_quests = 122
+pub const first_position_marked_quests = 112
 
-pub const first_position_unmarked_quests = 72
+pub const first_position_unmarked_quests = 52
 
-pub const first_position_marked_creatures = 81
+pub const first_position_marked_creatures = 72
 
-pub const first_position_unmarked_creatures = 52
+pub const first_position_unmarked_creatures = 38
 
-pub const first_position_marked_stands = 107
+pub const first_position_marked_stands = 98
 
-pub const first_position_unmarked_stands = 71
+pub const first_position_unmarked_stands = 55
 
 pub const first_position_least_locations = 2
 

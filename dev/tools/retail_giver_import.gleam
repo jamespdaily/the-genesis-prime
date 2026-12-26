@@ -29,10 +29,14 @@
 ////   of the active ones (`accept_smaller` lets it through). A refusal writes nothing.
 
 import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/quest
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/language_file
+import genesis_prime/data/table/communicator_messages
 import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/map_zone
 import genesis_prime/data/table/map_zone_world_join
@@ -51,8 +55,10 @@ import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn.{type Looks}
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/quest_row
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -103,8 +109,9 @@ pub type Load {
 
 /// What the run reads of the client's tables and the ground: the quests with a creature giver,
 /// the receivers and targets of every quest, every Creature2 row with its name text, the looks
-/// and chosen factions, the ground of the worlds given (`grounds` is asked once, with the
-/// worlds a stand may be in), and the content load over the play database (`load`).
+/// and chosen factions, the creatures that only call (`retail_giver_spawn.call_only`), the ground
+/// of the worlds given (`grounds` is asked once, with the worlds a stand may be in), and the
+/// content load over the play database (`load`).
 pub type Context {
   Context(
     quests: List(Quest),
@@ -114,6 +121,7 @@ pub type Context {
     map_worlds: Dict(String, Set(Int)),
     looks: Looks,
     factions: Factions,
+    call_only: Set(Int),
     grounds: fn(List(Int)) -> Dict(Int, Ground),
     load: fn(pog.Connection) -> Result(Load, Failure),
   )
@@ -263,9 +271,49 @@ pub fn read_context(
     // The load applies the table's chosen faction over a stored row's, so a stored row
     // holds its Creature2 row's own.
     factions: creature_faction.none(),
+    call_only: retail_giver_spawn.call_only(
+      creatures:,
+      calls: calls_that_ring(tables:),
+    ),
     grounds: grounds_of(tables:, folder:),
     load: load_of(tables:, names:),
   )
+}
+
+/// The (quest, creature) pairs of the communicator calls that start a quest: the ones the server
+/// starts and rings somewhere (`communicator_call.server_started`), and the ones the client rings
+/// itself, of a creature that gives the quest and a quest with the communicator flag, which the
+/// client's `0x14043bf30` asks of both.
+pub fn calls_that_ring(tables tables: store.Tables) -> Set(#(Int, Int)) {
+  let silent =
+    communicator_call.server_started(tables:)
+    |> list.filter_map(fn(call) {
+      case call.outcome {
+        communicator_call.Silent(..) -> Ok(call.row_id)
+        communicator_call.Rings(..) -> Error(Nil)
+      }
+    })
+    |> set.from_list
+  communicator_messages.all(tables)
+  |> list.filter_map(fn(row) {
+    use found <- result.try(quest2.get(
+      tables:,
+      id: Quest2Id(row.quest_id_delivered),
+    ))
+    use creature <- result.try(creature2.get(
+      tables:,
+      id: Creature2Id(row.creature_id),
+    ))
+    let rings =
+      !set.contains(silent, row.id)
+      && quest_row.has_flag(flags: found.flags, flag: quest.communicator_flag)
+      && list.contains(creature_quest.given_quest_ids(creature), found.id)
+    case rings {
+      True -> Ok(#(found.id, creature.id))
+      False -> Error(Nil)
+    }
+  })
+  |> set.from_list
 }
 
 /// The content load over the play database: its objective tables, chosen factions and creature
@@ -457,6 +505,7 @@ pub fn planned(
       grounds: dict.new(),
       looks: context.looks,
       factions: context.factions,
+      call_only: context.call_only,
       unstarted: set.new(),
       circled: set.new(),
     )
@@ -802,7 +851,8 @@ fn outcome_line(
     )
     retail_giver_spawn.LeftOut(quest_id:, why:) -> {
       let creature = case why {
-        retail_giver_spawn.NotStarted(creature_id:) ->
+        retail_giver_spawn.NotStarted(creature_id:)
+        | retail_giver_spawn.CallOnly(creature_id:) ->
           creature_suffix(creature_id:)
         retail_giver_spawn.NoZoneName
         | retail_giver_spawn.NoPageOnTheMap

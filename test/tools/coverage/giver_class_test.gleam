@@ -19,7 +19,7 @@ import tools/coverage/giver_class
 import tools/owned_test
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
-  AtItsCircle, Counts, Crowd, LeftOut, MapNotTiedToOneWorld, Namesakes,
+  AtItsCircle, CallOnly, Counts, Crowd, LeftOut, MapNotTiedToOneWorld, Namesakes,
   NoGroundRead, NoPageOnTheMap, NoZoneName, NotStarted, Stacked, Standing,
   Stands, TwoGiverCreatures, TwoPositions,
 }
@@ -56,6 +56,9 @@ fn outcomes() -> List(retail_giver_spawn.Outcome) {
     list.map([18, 19, 20, 21, 22], fn(quest_id) {
       LeftOut(quest_id:, why: NotStarted(9611))
     }),
+    list.map([23, 24, 25, 26, 27, 28], fn(quest_id) {
+      LeftOut(quest_id:, why: CallOnly(9611))
+    }),
   ])
 }
 
@@ -73,6 +76,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
       map_not_tied: 1,
       no_ground_read: 3,
       not_started: 5,
+      call_only: 6,
     )
     as "each outcome is counted once, under its reason"
   let rendered =
@@ -89,6 +93,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     #(giver_class.reason_label(why: MapNotTiedToOneWorld), 1),
     #(giver_class.reason_label(why: NoGroundRead(0, 0.0, 0.0)), 3),
     #(giver_class.reason_label(why: NotStarted(0)), 5),
+    #(giver_class.reason_label(why: CallOnly(0)), 6),
   ]
   list.each(expected, fn(entry) {
     assert string.contains(
@@ -97,11 +102,11 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     )
       as { "the print names " <> entry.0 <> " with its count" }
   })
-  assert string.contains(rendered, "22 quests a creature gives")
+  assert string.contains(rendered, "28 quests a creature gives")
     as "and the total of the quests it counts"
   assert list.unique(list.map(expected, fn(entry) { entry.0 }))
     |> list.length
-    == 9
+    == 10
     as "each reason has a label of its own"
 }
 

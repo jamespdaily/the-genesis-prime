@@ -35,6 +35,7 @@ import genesis_prime/data/world/terrain
 import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/float
@@ -1685,10 +1686,157 @@ pub fn the_real_record_marks_the_counted_quests_and_leaves_the_rest_unmarked_tes
   assert list.first(counts) == Ok(support.first_position_least_locations)
     && list.last(counts) == Ok(support.first_position_most_locations)
     as "a mark counts from the least to the most locations of a page"
-  // the marked stands are an odd count, so one mark is in the middle
-  assert list.first(list.drop(counts, list.length(counts) / 2))
-    == Ok(support.first_position_median_locations)
+  // the marked stands are an even count, and the two marks in the middle are the same
+  assert list.drop(counts, list.length(counts) / 2 - 1) |> list.take(2)
+    == [
+      support.first_position_median_locations,
+      support.first_position_median_locations,
+    ]
     as "and the median of the marks is the counted one"
+}
+
+pub fn the_creatures_that_only_call_are_the_ones_listed_and_each_quest_they_give_is_called_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let creatures =
+    creature2.all(tables)
+    |> list.map(fn(creature) { #(creature.id, creature) })
+    |> dict.from_list
+  let calls = retail_giver_import.calls_that_ring(tables:)
+  let found = retail_giver_spawn.call_only(creatures:, calls:)
+  // Creature2 rows with their notes (`description`). A new match shows here first.
+  let listed = [
+    #(11_285, "Deradune - 2 - Quest Giver - Tongo Sepp - Comm Call Quest Giver"),
+    #(18_743, "Sergeant Kara - Galeras - Tract 4 - Comm.Call Only (No Spawn)"),
+    #(20_395, "Galeras - 1 - Q5101 - Quest Giver - Corporal Zeke - No Spawn"),
+    #(20_757, "Q4795 - Sergeant Kara - Galeras T2 (Comm Giver Only)"),
+    #(20_759, "Q4794 - Sergeant Kara - Galeras T2 (Comm Giver Only)"),
+    #(20_999, "Avra Darkos - Whitevale - Tract 1 - Comm Only - Quest Giver"),
+    #(
+      21_658,
+      "Black Hoods Secret Agent - Quest Giver - Whitevale Tract 1 COMM ONLY Q5263",
+    ),
+    #(21_806, "Q4956 - Sergeant Kara - Galeras T2 (Comm Giver Only)"),
+    #(
+      22_127,
+      "Q4798 - Sergeant Kara - Galeras - Tract 2 - Quest Giver - No Spawn",
+    ),
+    #(
+      23_998,
+      "Deradune - 2 - Quest Giver - Q5509 - Lord Voricus (NoSpawn) - Tall Rock Point",
+    ),
+    #(25_088, "Auroria - 1 - Quest NPC - Director Kalea - Comm-Only - CCH"),
+    #(25_779, "[SK] Dorian Walker - Comm Calls"),
+    #(25_781, "[SK] Artemis Zin - Comm Calls"),
+    #(
+      25_811,
+      "Q5822 - Mondo Zax - Deradune - Tract 2 - Hillscourge (NoSpawn Quest Giver)",
+    ),
+    #(26_779, "Auroria - 2 - Q6005 - Vectra - Comm Call - Quest Giver - TWH"),
+    #(27_215, "Auroria - 2 - Doodad - Comm Call - Q3904 - TWH"),
+    #(29_696, "Commander Durek - Wilderrun Q6384 - Quest Giver Comm Call"),
+    #(
+      31_534,
+      "Q6627 - Arwick Redleaf - Celestion - Tract 1 (Quest Giver) (NoSpawn)",
+    ),
+    #(
+      31_918,
+      "Guardian Zelcon - Mechari Female - Quest Giver Comm Call Only - Ellevar T1E3 - KLW",
+    ),
+    #(37_434, "Axis Pheydra - Stormtalon - e145 - Comm Call NPC"),
+    #(39_809, "Avra Darkos - Kel Voreth - Comm Call NPC"),
+    #(39_831, "Toric Antevian - Kel Voreth - Comm Call NPC"),
+    #(
+      45_306,
+      "Deradune - 3 - Quest NPC - Gravewatcher Drakuz - Leviathan's Rest - Communicator Only",
+    ),
+    #(48_664, "Drusera Instances - Quest Giver (Comm Only) - Drusera - GLA"),
+    #(49_505, "[TS] e166 - Spirit-Mother Selene's Echo - Comm Calls"),
+    #(
+      54_073,
+      "Harmonious Elder Com call - Balancing Act Quest Giver - Grimvault 3.4 - RVN",
+    ),
+    #(
+      56_354,
+      "Toric Antevian - Auroria - Q9227 - Quest Giver - NOT Spawned In World",
+    ),
+    #(
+      57_062,
+      "Housing of the Future - Protostar Housing Specialist - QG Comm Call - CM1",
+    ),
+    #(
+      59_724,
+      "Housing of the Future - Protostar Housing Specialist - QG Comm Call - CM1",
+    ),
+    #(59_878, "Nerissa Artan - COMM ONLY Quest NPC - Grimvault - T1E3 - MLB1"),
+    #(
+      59_879,
+      "Ashella Sunfell - COMM ONLY Quest NPC - Grimvault T1E3 - MLB1/CSC1",
+    ),
+    #(
+      59_954,
+      "Doctor Claremont - COMM ONLY - Quest NPC - Dominion Camp - Grimvault T3E2 - MLB7",
+    ),
+    #(
+      59_955,
+      "Professor Morrison - COMM ONLY Quest NPC - Exiles Camp - Grimvault T3E2 - MLB7",
+    ),
+    #(
+      65_328,
+      "Commander Kriton - Quest Giver NPC - COMM ONLY - Grimvault T4E3 - MLB9",
+    ),
+    #(69_953, "Tour Guide Jakke - Comm Call Only - Quest Giver Q5312 - KLW"),
+    #(69_954, "Tour Guide Aexa - Comm Call Only - Quest Giver Q9878 - KLW/KDM"),
+    #(
+      73_090,
+      "Genesis Key Questline - Quest Giver (Comm Only) - Drusera - HCon",
+    ),
+    #(75_757, "The Caretaker - Eldan Gauntlets - CommCall - KDM"),
+  ]
+  assert list.sort(set.to_list(found), int.compare)
+    == list.map(listed, fn(row) { row.0 })
+  list.each(listed, fn(row) {
+    let #(id, note) = row
+    let assert Ok(creature) = dict.get(creatures, id) as note
+    assert string.trim(creature.description) == note
+    assert list.all(
+      creature_quest.distinct_given_quest_ids(creature),
+      fn(quest) { set.contains(calls, #(quest, id)) },
+    )
+      as { note <> ": each quest starts by its call" }
+  })
+  // Creature2 24627 says "comm call Quest Giver" and gives 5650 and 7015 by its call, but no
+  // CommunicatorMessages row delivers its third quest, 7016, so it stands. 64826 says "COMMS
+  // ONLY" and its quest 9632 lacks the flag a call needs, so its call never rings.
+  assert !set.contains(calls, #(7016, 24_627))
+    && !set.contains(calls, #(9632, 64_826))
+}
+
+pub fn every_quest_with_a_way_to_start_keeps_one_when_the_callers_get_no_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let calls =
+    retail_giver_import.calls_that_ring(tables: client_tables.every_table())
+  let called = set.map(calls, pair.first)
+  let has_a_way = fn(plan: retail_giver_spawn.Plan) {
+    list.filter_map(plan.outcomes, fn(outcome) {
+      case outcome {
+        Stands(quest_id:, ..) | AtItsCircle(quest_id:, ..) -> Ok(quest_id)
+        LeftOut(..) -> Error(Nil)
+      }
+    })
+    |> set.from_list
+    |> set.union(called)
+  }
+  let before =
+    has_a_way(plan_of(inputs: Inputs(..real.inputs, call_only: set.new())))
+  assert set.difference(from: before, minus: has_a_way(real.plan)) == set.new()
+    as "no quest loses its only way to start"
 }
 
 /// The units the load's placement stands beside these stored rows. No ground is read: it moves

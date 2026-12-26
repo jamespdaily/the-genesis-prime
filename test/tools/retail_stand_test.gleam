@@ -29,9 +29,9 @@ import support/retail_giver_support as support
 import tools/owned_test
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
-  type Inputs, type Need, type Role, AtItsCircle, Inputs, Kill, LeftOut, Need,
-  NeedOutcome, NoGroundRead, NotStarted, Plan, Quest, Receiver, Stands, Stored,
-  Talk, TwoGiverCreatures, TwoPositions, Use,
+  type Inputs, type Need, type Role, AtItsCircle, CallOnly, Inputs, Kill,
+  LeftOut, Need, NeedOutcome, NoGroundRead, NotStarted, Plan, Quest, Receiver,
+  Stands, Stored, Talk, TwoGiverCreatures, TwoPositions, Use,
 }
 
 fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
@@ -196,6 +196,96 @@ pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test
     assert retail_giver_spawn.ground_list(plan:) == ""
       as { what <> ": a giver at its circle waits for no ground" }
   })
+}
+
+// ---------------------------------------------------------------- creatures that only call
+
+pub fn a_creature_that_only_calls_gets_no_retail_row_in_any_part_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene =
+    Inputs(..support.inputs(), needs: [
+      Need(
+        role: Receiver,
+        quest: Quest(..support.quest(), id: support.third_quest_id, creatures: [
+          support.giver,
+        ]),
+      ),
+    ])
+  let left_out = fn(quest_id) {
+    LeftOut(quest_id:, why: CallOnly(support.giver))
+  }
+  let circled = set.from_list([#(support.world, support.giver)])
+  let standing = plan_of(inputs: scene)
+  assert list.length(standing.stands) == 1
+    as "the giver stands by its page when it does not only call"
+  let call_only = set.from_list([support.giver])
+  assert plan_of(inputs: Inputs(..scene, call_only:))
+    == Plan(
+      outcomes: [left_out(support.quest_id)],
+      needs: [
+        NeedOutcome(role: Receiver, outcome: left_out(support.third_quest_id)),
+      ],
+      stands: [],
+    )
+    as "a creature that only calls stands neither as the giver nor as the receiver"
+  assert plan_of(inputs: Inputs(..scene, call_only:, circled:)).outcomes
+    == [
+      AtItsCircle(
+        quest_id: support.quest_id,
+        creature_id: support.giver,
+        world_id: support.world,
+      ),
+    ]
+    as "one a client circle places stays at its circle"
+}
+
+pub fn a_creature_only_calls_when_its_note_says_so_and_each_quest_it_gives_is_called_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(any) = dict.get(support.inputs().creatures, beast)
+    as "the fixture holds the Beast, which gives no quest"
+  let both = [#(1, 7), #(2, 7)]
+  // #(the note, the (quest, creature) pairs whose call rings, whether creature 7, the giver of
+  // quests 1 and 2, only calls)
+  let rows = [
+    #("Sergeant Kara - Comm.Call Only (No Spawn)", both, True),
+    #("Mondo Zax (NoSpawn Quest Giver)", both, True),
+    #("Nerissa Artan - COMM ONLY Quest NPC", both, True),
+    #("Director Kalea - Comm-Only - CCH", both, True),
+    #("Juliana Copil - COMMS ONLY", both, True),
+    #("Gravewatcher Drakuz - Communicator Only", both, True),
+    #("Sergeant Kara (Comm Giver Only)", both, True),
+    #("Harmonious Elder Com call - Quest Giver", both, True),
+    #("Toric Antevian - Quest Giver - NOT Spawned In World", both, True),
+    #("Agent Lex - Quest Giver", both, False),
+    #("Agent Lex - comm call Quest Giver", [#(1, 7)], False),
+    #("Agent Lex - comm call Quest Giver", [#(1, 7), #(2, 8)], False),
+    #("Agent Lex - comm call Quest Giver", [], False),
+  ]
+  list.each(rows, fn(row) {
+    let #(description, calls, only_calls) = row
+    let creature =
+      creature2.Creature2(
+        ..any,
+        id: 7,
+        description:,
+        quest_id_given00: 1,
+        quest_id_given01: 2,
+      )
+    let found =
+      retail_giver_spawn.call_only(
+        creatures: dict.from_list([#(7, creature)]),
+        calls: set.from_list(calls),
+      )
+    assert set.contains(found, 7) == only_calls as description
+  })
+  let gives_none =
+    creature2.Creature2(..any, id: 7, description: "Comm Call Only")
+  assert retail_giver_spawn.call_only(
+      creatures: dict.from_list([#(7, gives_none)]),
+      calls: set.new(),
+    )
+    == set.new()
+    as "a creature that gives no quest is no giver that calls"
 }
 
 // ---------------------------------------------------------------- the circles that stand
