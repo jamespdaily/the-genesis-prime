@@ -86,8 +86,9 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
     ground
   }
   landing_area_of_world_426(ground_of(426), creatures)
-  assert no_layer_by_world(ground_of:, creatures:) == [#(3460, 17)]
-    as "the creatures in a chunk with no layer 0 are 17, all in World 3460 (the worlds with none are left out)"
+  assert no_layer_by_world(ground_of:, creatures:)
+    == [#(382, 31), #(3460, 17)]
+    as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382) and 17 in World 3460 (the worlds with none are left out)"
   list.each([22, 51], fn(world_id) {
     chunk_borders_agree(ground_of(world_id), samples: 100)
   })
@@ -413,7 +414,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3668, 295, 871, 104, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
+    == [3671, 296, 872, 105, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
 }
 
@@ -672,7 +673,10 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
         as "a row of five columns"
       let assert Ok(world_id) = int.parse(world_id) as "an integer"
       let assert Ok(creature_id) = int.parse(creature_id) as "an integer"
-      #(world_id, real_column(x), real_column(y), real_column(z), creature_id)
+      let assert [Ok(x), Ok(y), Ok(z)] =
+        list.map([x, y, z], import_world_data.number)
+        as "three numbers, a whole one without a point"
+      #(world_id, x, y, z, creature_id)
     })
   assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27
     as "the 27 Virtual Defense Daguns of World 3460 are server-choice rows"
@@ -712,15 +716,6 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
     })
   assert off_the_ground == []
     as "a server-choice row stands on the ground read at its place (a Dagun within 0.001, any other within 2 m)"
-}
-
-/// A real column as psql prints it: a whole number has no point.
-fn real_column(text: String) -> Float {
-  let assert Ok(value) =
-    float.parse(text)
-    |> result.lazy_or(fn() { int.parse(text) |> result.map(int.to_float) })
-    as "a number"
-  value
 }
 
 /// Whether a marker's centre stands on the ground: its height is within 2 of the ground

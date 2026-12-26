@@ -3569,55 +3569,55 @@ Prerequisite	26482	a Normal world beside another nested gate: the target gate of
 Prerequisite	26483	a Veteran world beside another nested gate: the target gate of Spell4Effects 158937	creature_attack_test
 Prerequisite	29501	a Normal world and no player: the target gate of Spell4Effects 75203	creature_attack_test
 Prerequisite	29502	a Veteran world and no player: the target gate of Spell4Effects 178565	creature_attack_test
-Creature2	17160	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	17166	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	17163	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	24474	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	28600	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28721	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28727	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28733	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28735	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28985	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28992	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28995	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	41219	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	17153	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	34697	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36758	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36796	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36854	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36859	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36861	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36862	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	28580	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28612	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28660	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28665	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28780	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28795	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28801	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28878	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	28929	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	29248	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	29251	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	29303	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	29804	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	30208	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	41203	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	41214	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	35180	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	40735	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36078	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	36079	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	29894	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	39856	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	44332	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	40770	stands in World 382	content_load_test, dungeon_spawn_test
-Creature2	41148	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	42801	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	42803	stands in World 1271	content_load_test, dungeon_spawn_test
-Creature2	42804	stands in World 1271	content_load_test, dungeon_spawn_test
+Creature2	17160	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	17166	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	17163	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	24474	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	28600	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28721	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28727	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28733	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28735	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28985	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28992	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28995	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	41219	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	17153	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	34697	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36758	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36796	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36854	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36859	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36861	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36862	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	28580	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28612	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28660	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28665	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28780	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28795	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28801	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28878	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28929	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29248	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29251	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29303	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29804	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	30208	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	41203	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	41214	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	35180	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	40735	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36078	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36079	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	29894	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	39856	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	44332	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	40770	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	41148	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	42801	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	42803	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	42804	stands in World 1271	content_load_test, kel_voreth_spawn_test
 Creature2	23700	Stormtalon's Lair entrance	dungeon_test, portal_test
 Creature2	52411	Sanctuary of the Swordmaiden entrance	dungeon_test, portal_test
 WorldLocation2	17697	Stormtalon's Lair start	dungeon.requirements
@@ -3627,19 +3627,19 @@ WorldLocation2	32913	Swordmaiden return place	dungeon.requirements
 WorldLocation2	51099	Stormtalon's Lair exit	dungeon_test
 WorldLocation2	51100	Swordmaiden exit	dungeon_test
 WorldLocation2	22069	the teleport pads' landing	dungeon.requirements, portal_test
-WorldLocation2	12733	a boss anchor	dungeon_spawn_test
-WorldLocation2	12734	a boss anchor	dungeon_spawn_test
-WorldLocation2	12736	a boss anchor	dungeon_spawn_test
-WorldLocation2	17903	a boss anchor	dungeon_spawn_test
-WorldLocation2	22123	a boss anchor	dungeon_spawn_test
-WorldLocation2	22124	a boss anchor	dungeon_spawn_test
-WorldLocation2	22125	a boss anchor	dungeon_spawn_test
-WorldLocation2	22126	a boss anchor	dungeon_spawn_test
-WorldLocation2	22128	a boss anchor	dungeon_spawn_test
-WorldLocation2	22129	a boss anchor	dungeon_spawn_test
-WorldLocation2	22130	a boss anchor	dungeon_spawn_test
-WorldLocation2	22135	a boss anchor	dungeon_spawn_test
-WorldLocation2	32024	a boss anchor	dungeon_spawn_test
+WorldLocation2	12733	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	12734	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	12736	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	17903	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22123	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22124	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22125	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22126	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22128	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22129	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22130	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22135	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	32024	a boss anchor	kel_voreth_spawn_test
 PublicEvent	145	Stormtalon's Lair	dungeon_event_test
 PublicEvent	166	Sanctuary of the Swordmaiden	dungeon_event_test
 PublicEventObjective	312	a goal of event 145	dungeon_event_test
