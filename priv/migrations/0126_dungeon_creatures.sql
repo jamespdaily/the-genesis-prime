@@ -33,8 +33,9 @@
 -- radius 20 and the least count 5.
 --
 -- Gap: 4 places of Stormtalon's Lair and 23 of the Swordmaiden (on hub platforms or on no
--- floor) have no floor a walk reaches and no creature; Drift-Catcher stands where no walk
--- reaches and is left out; the player meets no patrols and no boss helpers.
+-- floor) have no creature, since the walk, on a grid of 2 m, found no floor there;
+-- Drift-Catcher stands where no walk reaches and is left out; the player meets no patrols
+-- and no boss helpers.
 insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values
   ('client', 0, 17160, 382, 271, -88.5, -10.66, 123.56, 0, 0, 0, 23629, 0, 586, 586, 0, 0, null, null, false),

@@ -239,7 +239,7 @@ const stormtalons_lair =
     ],
     gaps: [
       "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
-      "4 of the 31 places of Stormtalon's Lair where retail players saw creatures have no floor that a walk reaches, so no creature stands there",
+      "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
       "which stone wall of Stormtalon's Lair stands at which place is read from the client's names of their rows, and no row says it",
     ],
   )
