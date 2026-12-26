@@ -544,6 +544,12 @@ pub type CurrentCraft {
   )
 }
 
+/// Where the circle of one hidden variant lies for a character (`character_hidden_centre`):
+/// stored once, and the same ever after.
+pub type HiddenCentre {
+  HiddenCentre(tradeskill_schematic2_id: Int, centre: GridPoint)
+}
+
 /// What an account holds of its daily login (`account_daily_login`): the login days counted
 /// (`login_days`), the days in a row up to the last one counted (`streak`), the UTC day
 /// number of the last day counted (`last_login_day`, days since 1970-01-01; 0 for no day) and
@@ -931,10 +937,13 @@ pub type ReportKind {
 /// all it names or nothing, and only for the login that holds the character (`session_epoch`).
 pub type MailRequest {
   /// A mail sent. The credits go from exactly `credits_held` to that less `cost` and
-  /// `gift_credits`; one row is made for `recipient_id`, due `deliver_after_seconds` after it is
-  /// sent and running out `expire_after_days` after it is sent; and each of `items`, still in the
-  /// bags as held (its guid, place, Item2, count and flags, with no moment it runs out), moves
-  /// into the mail at its position in the list, with the words of its own row and no refund.
+  /// `gift_credits`; one row is made for `recipient_id` that asks `cod_credits` for its goods,
+  /// due `deliver_after_seconds` after it is sent and running out `expire_after_days` after it is
+  /// sent; and each of `items`, still in the bags as held (its guid, place, Item2, count and
+  /// flags, with no moment it runs out), moves into the mail at its position in the list, with
+  /// the words of its own row and no refund. A recipient that holds `inbox_cap` mails that have
+  /// not run out, the ones not yet due among them, takes no more: `MailNotHeld`. Two sends to one
+  /// recipient are ordered, so both never pass the cap together.
   /// Answered by `ForMail` with `MailSent`, `MailNotHeld` or `MailRefused`.
   SendMail(
     account_id: AccountId,
@@ -944,20 +953,25 @@ pub type MailRequest {
     credits_held: Int,
     cost: Int,
     gift_credits: Int,
+    cod_credits: Int,
     items: List(HeldItem),
     subject: String,
     body: String,
     deliver_after_seconds: Int,
     expire_after_days: Int,
+    inbox_cap: Int,
   )
   /// The character's mail put in order, then listed. Each mail it sent whose recipient was
-  /// deleted becomes its own: due at once, unread, from nobody, not returnable and never running
-  /// out. Then every due mail for it is read with its items. Answered by `ForMail` with `DueMail`
-  /// or `MailNotHeld`.
+  /// deleted becomes its own: due at once, unread, from nobody, with nothing asked for its goods,
+  /// not returnable and never running out. Each mail to or from it that has run out goes home to
+  /// its sender the same way, as a return does, when it holds goods and the sender exists, and is
+  /// deleted with its items otherwise. Then the due mail for it that is not in `held` is read with
+  /// its items. Answered by `ForMail` with `DueMail` or `MailNotHeld`.
   SettleMail(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
+    held: List(Int),
   )
   /// One item taken from a due mail of the character into the empty bag slot `bag_index`, under
   /// its guid. The mail is then read and not returnable. Answered by `ForMail` with
@@ -979,6 +993,41 @@ pub type MailRequest {
     session_epoch: SessionEpoch,
     mail_id: Int,
     gift_credits: Int,
+    credits_held: Int,
+  )
+  /// The cash on delivery of a due mail of the character that asks exactly `cod_credits`, paid:
+  /// the purse goes from exactly `credits_held` to that less the price, the mail then asks
+  /// nothing, is read, not returnable and never runs out, and its sender gets the price in a mail
+  /// of its own that never runs out. A mail whose sender was deleted asks nothing: it is made so
+  /// and nothing is paid. Answered by `ForMail` with `MailPaid`, `MailNotHeld` or `MailRefused`.
+  PayMail(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_id: Int,
+    cod_credits: Int,
+    credits_held: Int,
+  )
+  /// A due, returnable mail of the character sent back to its sender, who exists: the same row,
+  /// with the character as its sender, due at once, unread, asking nothing for its goods, not
+  /// returnable and never running out. Answered by `ForMail` with `MailReturned`, `MailNotHeld`
+  /// or `MailRefused`.
+  ReturnMail(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_id: Int,
+  )
+  /// The items and the credits of several due mails of the character taken together: each item as
+  /// `TakeMailItem` moves one, and the credits of each mail as `TakeMailCredits` takes them, the
+  /// purse going from exactly `credits_held` to the sum. Answered by `ForMail` with
+  /// `MailAllTaken`, `MailNotHeld` or `MailRefused`.
+  TakeAllMail(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    items: List(MailSlot),
+    gifts: List(MailGift),
     credits_held: Int,
   )
   /// Marks each due mail of the character in `mail_ids` read, keeping the time of one that is
@@ -1133,6 +1182,9 @@ pub type ChatMember {
 }
 
 /// A mail row as the recipient's inbox lists it, with its items in the order of their positions.
+/// `cod_credits` is what it asks for its goods, 0 once its sender is gone. `payment` is the mail
+/// that brings a cash on delivery to its seller, which has no texts of its own.
+/// `expires_in_ms` is how long the database's clock gives it, `None` for one that never runs out.
 pub type StoredMail {
   StoredMail(
     mail_id: Int,
@@ -1141,8 +1193,22 @@ pub type StoredMail {
     body: String,
     read: Bool,
     gift_credits: Int,
+    cod_credits: Int,
+    returnable: Bool,
+    payment: Bool,
+    expires_in_ms: Option(Int),
     items: List(MailedItem),
   )
+}
+
+/// An item of a mail taken into the empty bag slot `bag_index`.
+pub type MailSlot {
+  MailSlot(mail_id: Int, item_guid: Int, bag_index: Int)
+}
+
+/// The credits a mail holds, taken.
+pub type MailGift {
+  MailGift(mail_id: Int, gift_credits: Int)
 }
 
 /// An item in a mail: its guid, its row and count, and the words it keeps (never a refund or a
@@ -1349,7 +1415,9 @@ pub type GridCraftRequest {
   /// The craft goes, and `placed`, `satchel_in` and the experience come as `CraftItem` gives
   /// them. The start took the materials, so a finish takes nothing: every change of
   /// `satchel_in` holds more after than before, and one that does not is a bug of the server's
-  /// that crashes the worker before it writes. Answered by `CraftFinished`.
+  /// that crashes the worker before it writes. Each centre of `centres` is stored unless the
+  /// character holds one for its variant already, and the recipe `found`, when there is one, is
+  /// learned. Answered by `CraftFinished`.
   FinishCraft(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1361,6 +1429,8 @@ pub type GridCraftRequest {
     experience_after: Int,
     satchel_in: List(MaterialChange),
     placed: List(Placed),
+    centres: List(HiddenCentre),
+    found: Option(Int),
   )
   /// The craft goes and nothing comes back. Answered by `CraftAbandoned`.
   AbandonCraft(
@@ -2160,8 +2230,24 @@ pub type MailAnswer {
   /// The database refused the write for the constraint of this name
   /// (`character_mail_recipient_exists` when the recipient is gone), so nothing was stored.
   MailRefused(constraint: String)
-  /// The answer to a settle: the character's due mail, ids ascending.
-  DueMail(mails: List(StoredMail))
+  /// The cash on delivery is paid and the character's credits are `credits`. `seller_name` is
+  /// whom the price went to, `None` when the seller was deleted and nothing was paid.
+  MailPaid(credits: Int, seller_name: Option(String))
+  /// The mail went back to the character named `sender_name`.
+  MailReturned(sender_name: String)
+  /// The items and the credits of the take of several mails are the character's, and its credits
+  /// are `credits`.
+  MailAllTaken(credits: Int)
+  /// The answer to a settle. `mails` are the character's due mail that the request did not hold,
+  /// ids ascending; `gone` are the ids it held that are no longer its due mail; `next_in_ms` is
+  /// how long until the next mail is due or one to or from the character runs out, `None` when
+  /// none will; `destroyed` are the guids of the items deleted with the mail that ran out.
+  DueMail(
+    mails: List(StoredMail),
+    gone: List(Int),
+    next_in_ms: Option(Int),
+    destroyed: List(Int),
+  )
   /// The answer to a mark: the ids of the character's due mail the request named, read now or
   /// before.
   MailMarked(mail_ids: List(Int))
@@ -2483,6 +2569,7 @@ pub type WorldAnswer {
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
     current_craft: Option(CurrentCraft),
+    hidden_centres: List(HiddenCentre),
     achievements: List(HeldAchievement),
     path_missions: List(HeldPathMission),
     titles: List(HeldTitle),

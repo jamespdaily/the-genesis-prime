@@ -251,7 +251,16 @@ pub fn inbox_answer(
         OwnEvent(step.Answered(
           ask: ask.ask,
           outcome: step.Answer(
-            connection_exchange.FromStore(store.ForMail(store.DueMail([]))),
+            connection_exchange.FromStore(
+              store.ForMail(
+                store.DueMail(
+                  mails: [],
+                  gone: [],
+                  next_in_ms: None,
+                  destroyed: [],
+                ),
+              ),
+            ),
           ),
         )),
       )

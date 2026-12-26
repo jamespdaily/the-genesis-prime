@@ -106,6 +106,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             account_currencies: [],
             tradeskills: [],
             current_craft: None,
+            hidden_centres: [],
             achievements: [],
             path_missions: [],
             titles: [],
@@ -160,7 +161,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.world_entry_written_ids()
+    == game_connection_support.entry_ids_with_no_tradeskill()
     as "the order the client needs: 0xAD first; 0x262 before 0x19B; 0x19B before 0x6BC, 0x636 and 0x61 (the client drops 0x6BC until 0x19B has set the player, opcode.0x6bc); 0x6B4 right after 0x6BC (opcode.0x6b4: the client drops it until it has a path); 0xF1 after 0xAD (opcode.0xad, opcode.0x19b, opcode.0x6bc, opcode.0x636, opcode.0x61, opcode.0xf1)"
   let after_the_burst =
     list.filter(support.effects_of(taken), fn(effect) {
@@ -181,6 +182,8 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       }
     })
   let assert [
+    mail_timer_started,
+    mail_timer_cancelled,
     guild_told,
     guild_watched,
     OwnEffect(step.TellWatched(
@@ -192,7 +195,13 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     )),
     ..before
   ] = list.reverse(after_the_burst)
-    as "the connection tells the groups service, then the guilds service, last"
+    as "the connection tells the groups service, then the guilds service, and then the answer to the listing of the mail sets the mail timer"
+  assert [mail_timer_cancelled, mail_timer_started]
+    == [
+      OwnEffect(CancelTimer(TimerId(25))),
+      OwnEffect(StartTimer(TimerId(25), 60_000)),
+    ]
+    as "no mail is on its way, so the mail is asked for again in a minute; the timer is cancelled first whether it runs or not"
   assert watch == game_connection_support.groups_watch
     && connection == ConnectionId(1)
     && card.identity == game_connection_support.groups_identity()
@@ -274,7 +283,7 @@ pub fn message_0x262_carries_the_characters_values_its_health_its_place_its_body
       guild_ids: [],
       bone_values: character_support.bones(48),
       pvp_flags: 0,
-      premium_tier: 0,
+      premium_tier: 1,
       title_id: 0,
       tail: UnitCreateTail(
         create_flags: 0,
@@ -467,6 +476,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               account_currencies: [],
               tradeskills: [],
               current_craft: None,
+              hidden_centres: [],
               achievements: [],
               path_missions: [],
               titles: [],
@@ -593,8 +603,9 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
       OwnEffect(CancelTimer(TimerId(21))),
       OwnEffect(CancelTimer(TimerId(18))),
       OwnEffect(CancelTimer(TimerId(23))),
+      OwnEffect(CancelTimer(TimerId(25))),
     ]
-    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login and who list timers are cancelled meanwhile"
+    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list and mail timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"
   let #(state, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))

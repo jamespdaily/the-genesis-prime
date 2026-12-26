@@ -36,11 +36,13 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/data/message/trade_asked.{type TradeAsked} as asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
@@ -55,8 +57,9 @@ import genesis_prime/data/message/tradeskill_grid_craft.{
   type TradeskillGridCraft, TradeskillGridCraft,
 }
 import genesis_prime/data/message/tradeskill_update
-import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/id.{Item2Id, TradeskillSchematic2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
 import genesis_prime/platform/trades/trades_rule
@@ -136,6 +139,8 @@ type Told {
   Credits(total: Int)
   Skill(tradeskill: Int, experience: Int)
   Result(pass: Int, schematic: Int, item2: Int, experience: Int)
+  /// 0x85f: a recipe learned, with the centre of its circle.
+  Learnt(schematic: Int, x: Float, y: Float)
 }
 
 fn marker_of(bits bits: Int) -> Float {
@@ -198,6 +203,14 @@ fn frames(outs outs: List(Out)) -> List(Told) {
           schematic: message.schematic_id,
           item2: message.item2_id,
           experience: message.experience,
+        ))
+      }
+      id if id == schematic_learned.message_id -> {
+        let assert Ok(message) = schematic_learned.decode(frame.body)
+        Ok(Learnt(
+          schematic: message.tradeskill_schematic2_id,
+          x: marker_of(bits: message.centre_x),
+          y: marker_of(bits: message.centre_y),
         ))
       }
       _ -> Error(Nil)
@@ -1023,6 +1036,8 @@ pub fn a_grid_finish_takes_no_materials_and_gives_the_tiers_experience_test() ->
       experience_after: 10,
       satchel_in: [],
       placed:,
+      centres: [],
+      found: None,
     )
     as "the materials left at the start; the craft of tier 1 gives craftXp 10"
   assert made_of(request:) == #(14_841, 4)
@@ -1325,4 +1340,206 @@ pub fn a_lost_grid_craft_save_ends_the_connection_test() -> Nil {
         as { name <> ": it is not known whether the store saved" }
     },
   )
+}
+
+/// The store's answer to a finish that saved, each new stack with a guid from 9100 up.
+fn made_answer(
+  request request: store.GridCraftRequest,
+) -> store.GridCraftAnswer {
+  let assert store.FinishCraft(placed: [placed], ..) = request
+    as "the ask is a finish of one item"
+  store.CraftFinished(
+    made: list.index_map(placed.make, fn(stack, index) {
+      item_builder.made(
+        item_guid: 9100 + index,
+        item2_id: placed.item2_id,
+        stack:,
+      )
+    }),
+  )
+}
+
+pub fn landing_in_a_hidden_variant_makes_it_and_saves_it_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Text 563850: landing in a hidden circle makes that recipe and teaches it. 201 and 204 are
+  // the fixture's hidden variants of the Cooking recipe 32; 201 makes 14618 x3, 32's tier gives
+  // no experience. The 0x853 clears the client's craft, so the 0x85f goes before it.
+  let tables = character_tables.shared()
+  let cooking = Setup(..setup(), schematics: [32], satchel: [])
+  let character_id =
+    store.character_id_number(on_the_fixture(cooking).state.character_id)
+  let centre_of = fn(id) {
+    let assert Ok(variant) =
+      tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(id))
+    discovery.centre(
+      places: discovery.Places(character_id:, stored: dict.new()),
+      variant:,
+    )
+  }
+  let marker = centre_of(201)
+  let held =
+    CurrentCraft(
+      craft_id:,
+      tradeskill_schematic2_id: 32,
+      craft_count: 1,
+      additive_count: 0,
+      marker:,
+    )
+  let bench = on_the_fixture(Setup(..cooking, craft: Some(held)))
+  let #(asking, outs) = finished(state: bench.state, bench:)
+  let request = the_ask(outs:)
+  let assert store.FinishCraft(found:, centres:, ..) = request as "a finish"
+  assert found == Some(201) as "the finish learns the recipe it found"
+  assert centres
+    == [
+      store.HiddenCentre(tradeskill_schematic2_id: 201, centre: centre_of(201)),
+      store.HiddenCentre(tradeskill_schematic2_id: 204, centre: centre_of(204)),
+    ]
+    as "the first finish of a base stores each hidden circle of it"
+  assert made_of(request:) == #(14_618, 3)
+  assert asking.schematics == bench.state.schematics
+    && asking.hidden_centres == dict.new()
+    as "nothing is held differently before the store has saved"
+  let #(after, told) =
+    saved(state: asking, bench:, answer: made_answer(request:))
+  assert frames(outs: told)
+    == [
+      Added(item2: 14_618, count: 3),
+      Learnt(201, grid_point.x(marker), grid_point.y(marker)),
+      Result(pass: 1, schematic: 201, item2: 14_618, experience: 0),
+    ]
+    as "the recipe is told with its centre before the result"
+  assert set.contains(after.schematics, 201)
+  assert after.hidden_centres
+    == dict.from_list([#(201, centre_of(201)), #(204, centre_of(204))])
+  // The same landing again makes the known recipe, and nothing more is saved or told.
+  let again =
+    State(
+      ..after,
+      grid_craft: grid_craft.State(current: Some(held), finishing: None),
+    )
+  let #(asking, outs) = finished(state: again, bench:)
+  let request = the_ask(outs:)
+  let assert store.FinishCraft(found:, centres:, placed: [placed], ..) = request
+    as "a finish"
+  assert found == None && centres == [] as "found once and stored once"
+  // The second output joins the stack of the first.
+  assert placed.item2_id == Item2Id(14_618)
+  let #(_, told) = saved(state: asking, bench:, answer: made_answer(request:))
+  assert list.filter(frames(outs: told), fn(frame) {
+      case frame {
+        Learnt(..) -> True
+        _ -> False
+      }
+    })
+    == []
+}
+
+/// The press of a plain craft of `schematic` at the station.
+fn plain(
+  bench bench: Bench,
+  schematic schematic: Int,
+  count count: Int,
+) -> #(State, List(Out)) {
+  step(
+    state: bench.state,
+    bench:,
+    message: character_message.Craft(
+      from: bench.state.unit,
+      station: trainers.unit,
+      schematic:,
+      count:,
+      facts: facts_support.at(picture: bench.picture, now_ms: 1000),
+    ),
+  )
+}
+
+pub fn materials_output_and_experience_follow_the_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // `0x1405e47c0`: up to 10 at once when every variant is known. 1277 (tradeskill 16, tier 3,
+  // makes one 14935, which does not stack, from 14992 x3) has the variants 1278 and 1280; 1243
+  // is a plain recipe of 14781 x10 and 14982 x4 that makes 14892 x5. That the experience follows
+  // the count is a marked guess. TradeskillTier of tradeskill 16: craftXp 160 at tier 3.
+  let tier_three = [
+    store.HeldTradeskill(tradeskill_id: 16, experience: 2160, active: True),
+  ]
+  let grid =
+    Setup(
+      ..setup(),
+      tradeskills: tier_three,
+      schematics: [1277, 1278, 1280],
+      satchel: [],
+      bags: [#(14_992, 30)],
+    )
+  let bench = on_the_fixture(grid)
+  let starts = fn(count) {
+    step(
+      state: bench.state,
+      bench:,
+      message: asked(
+        bench:,
+        asked: grid_craft.Starts(
+          TradeskillGridCraft(..start(schematic: 1277), count:),
+        ),
+      ),
+    )
+  }
+  list.each([0, 11], fn(count) {
+    let #(_, outs) = starts(count)
+    assert path_unlock_support.asked(outs:) == []
+      as "a count the client cannot ask for takes nothing"
+  })
+  let #(_, outs) = starts(10)
+  let assert store.StartCraft(craft_count:, taken:, ..) = the_ask(outs:)
+    as "a start"
+  assert craft_count == 10
+  assert list.map(taken, fn(stack) { stack.sold_count }) == [30]
+    as "ten times the materials"
+  let held =
+    CurrentCraft(
+      craft_id:,
+      tradeskill_schematic2_id: 1277,
+      craft_count: 10,
+      additive_count: 0,
+      marker: grid_point.origin,
+    )
+  let finishing = fn(filled) {
+    let bench =
+      on_the_fixture(
+        Setup(..grid, bags: list.repeat(#(179, 1), filled), craft: Some(held)),
+      )
+    finished(state: bench.state, bench:)
+  }
+  let #(_, outs) = finishing(6)
+  let assert store.FinishCraft(placed: [placed], experience_after:, ..) =
+    the_ask(outs:)
+    as "a finish with ten places free"
+  assert placed.item2_id == Item2Id(14_935)
+    && list.map(placed.make, fn(stack) { stack.stack_count })
+    == list.repeat(1, 10)
+    as "ten items, each in its own stack"
+  assert experience_after == 2160 + 1600 as "ten times the craft's experience"
+  let #(after, outs) = finishing(7)
+  assert path_unlock_support.asked(outs:) == []
+    && after.grid_craft.current == Some(held)
+    as "nine places are too few, so the craft stays"
+  // A plain craft follows the count the same way.
+  let bench =
+    on_the_fixture(
+      Setup(..setup(), schematics: [1243], satchel: [
+        store.HeldMaterial(material_id: metal_id, count: 30),
+        store.HeldMaterial(material_id: 107, count: 12),
+      ]),
+    )
+  let #(_, outs) = plain(bench:, schematic: 1243, count: 3)
+  let assert [store.Items(request:)] = path_unlock_support.asked(outs:)
+    as "the store is asked once"
+  let assert store.CraftItem(satchel:, placed: [placed], experience_after:, ..) =
+    request
+    as "a craft"
+  assert list.map(satchel, fn(change) { change.after }) == [0, 0]
+  assert list.map(placed.make, fn(stack) { stack.stack_count }) == [15]
+  assert experience_after == 30
+  let #(_, outs) = plain(bench:, schematic: 1243, count: 11)
+  assert path_unlock_support.asked(outs:) == [] as "eleven is refused"
 }

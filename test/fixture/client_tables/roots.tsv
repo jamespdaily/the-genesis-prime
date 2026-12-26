@@ -3409,3 +3409,5 @@ WorldZone	4128	the zone of event 549	content_load_test (the content load checks 
 WorldZone	4100	the zone of event 551	content_load_test (the content load checks every event record)
 WorldZone	4116	the zone of event 553	content_load_test (the content load checks every event record)
 WorldZone	4062	the zone of event 569	content_load_test (the content load checks every event record)
+TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
+TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test

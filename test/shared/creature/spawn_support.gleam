@@ -99,6 +99,8 @@ pub const numbers: GameNumbers =
     loot_items_per_kill: 1,
     loot_stack_count: 1,
     refund_window_ms: 7_200_000,
+    craft_hot_distance: 1.0,
+    craft_warm_distance: 2.5,
   )
 
 /// The spawn numbered `number` of a Virtual Battle Beast, `x` units along the

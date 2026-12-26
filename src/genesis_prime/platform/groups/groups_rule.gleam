@@ -19,16 +19,24 @@
 //// say:     Said ──▶ groups ── SayAnswered ──▶ speaker; Heard ──▶ the other members
 //// expiry:  timer ──▶ InviteResult(ExpiredInviter) ──▶ inviter; (ExpiredInvitee) ──▶ invitee
 //// join:    Request ──▶ groups ── JoinRequested ──▶ leader; leader's Reply ──▶ groups
+//// values:  Report ──▶ groups ── ReportTaken ──▶ the reporter
+////          news timer ──▶ MemberNews ──▶ each other member in the world
 //// leave:   Leave ──▶ Left(Left) ──▶ leaver; Removed ──▶ the others
 //// disband: Disband ──▶ Left(Disband) ──▶ every member
 //// camp:    Absent ──▶ FlagsChanged(disconnected) ──▶ others; Present ──▶ Joined ──▶ it
 //// a member's connection ends `Crashed` ──▶ FlagsChanged(disconnected) ──▶ others
 //// ```
 ////
+//// The service holds the values each member in the world last reported. A report, a join, a
+//// return or a removal marks the members whose values are news and starts one timer, which
+//// sends each member what is marked, read from the groups as they are then. A report from another
+//// place marks the whole group.
+////
 //// What fails, and what a client sees:
 //// - **The service restarts**, every group lost: each member's connection sends itself out with
 ////   reason RemovedByServer, closes an open invite with ExpiredInvitee and tells `Present`
-////   again. A watch that ends `Stopped` (the server stopping) sends nothing.
+////   again. A watch that ends `Stopped` (the server stopping) sends nothing. The values held
+////   are lost with the groups.
 //// - **The service is not running** (its supervisor gave up): the connection answers an invite
 ////   or a join request with Busy, a guess; no connection ends.
 //// - **A member's connection ends** `Crashed` (a crash or a logout): the member keeps its place
@@ -57,7 +65,9 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// The service's name in its rule and its log lines.
 const rule_name = "groups"
@@ -119,10 +129,12 @@ pub type Roster {
 }
 
 /// How long an invite or a join request waits, a guess the server makes (the client's 30 s
-/// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), and the
-/// number of this start of the service, higher than every earlier start's in the node.
+/// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), how
+/// long changed values wait to be sent together, a guess the server makes (the client gives no
+/// rate), and the number of this start of the service, higher than every earlier start's in the
+/// node.
 pub type Settings {
-  Settings(invite_ms: Int, max_size: Int, start: Int)
+  Settings(invite_ms: Int, max_size: Int, news_ms: Int, start: Int)
 }
 
 /// A party line and what it shows of its speaker, whose identity the command and the delivery
@@ -139,6 +151,40 @@ pub type Spoken {
     text: List(Int),
     formats: List(ChatFormat),
   )
+}
+
+/// What of a member changes as it plays, as its unit reports it for 0x466 and 0x469: its
+/// level and path, its bars, where it stands and whether it is in combat.
+pub type MemberValues {
+  MemberValues(
+    level: Int,
+    path: Int,
+    health: Int,
+    max_health: Int,
+    shield: Int,
+    max_shield: Int,
+    interrupt_armor: Int,
+    /// -1 is armor nothing wears down, as property 44 gives it.
+    max_interrupt_armor: Int,
+    absorption: Int,
+    max_absorption: Int,
+    mana: Float,
+    max_mana: Float,
+    world_id: Int,
+    world_zone_id: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    in_combat: Bool,
+    /// Whether the member's own client has loaded its terrain in this stay and said the zone it
+    /// stands in (`opcode.0xf2`). No other member is sent it.
+    terrain_loaded: Bool,
+  )
+}
+
+/// One member whose values the service sends another, as the member last reported them.
+pub type Changed {
+  Changed(member: Identity, values: MemberValues)
 }
 
 /// What a connection tells the service. A tell carries no sender, so the teller names its
@@ -175,6 +221,9 @@ pub type Command {
   /// A party line (0x1c3, type 7) for the group `group`, numbered `request` by its connection,
   /// which `SayAnswered` names.
   Said(from: Identity, group: GroupId, request: Int, spoken: Spoken)
+  /// The character's values as its unit gives them now, numbered `request` by its
+  /// connection, which `ReportTaken` names.
+  Report(from: Identity, request: Int, values: MemberValues)
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -222,6 +271,10 @@ pub type Delivery {
   SayAnswered(request: Int, accepted: Bool)
   /// Another member's party line, said to the group `group`.
   Heard(group: GroupId, from: Identity, spoken: Spoken)
+  /// The service took the receiver's `Report` of the number `request`.
+  ReportTaken(request: Int)
+  /// The values of other members of the group that changed, in the roster's order.
+  MemberNews(group: GroupId, members: List(Changed))
 }
 
 /// Where a character in the world is reached, and the watch on that connection.
@@ -243,8 +296,9 @@ pub type JoinRequest {
 }
 
 /// Who is in the world, the groups and who is in each, the invites by number and by invitee
-/// (one each), the join requests, the next number for an invite, a request or a watch, and the
-/// groups made since the start.
+/// (one each), the join requests, the next number for an invite, a request, a watch or a news
+/// timer, the groups made since the start, the values each member in the world last reported,
+/// the members whose values wait to be sent and the number of the timer they wait for.
 pub opaque type State {
   State(
     settings: Settings,
@@ -256,6 +310,9 @@ pub opaque type State {
     requests: Dict(Token, JoinRequest),
     next_number: Int,
     groups_made: Int,
+    values: Dict(Identity, MemberValues),
+    marked: Set(Identity),
+    news_timer: Option(Int),
   )
 }
 
@@ -265,7 +322,7 @@ pub fn rule(
 ) -> step.QuietServiceRule(Settings, State, Message, Addressed) {
   Rule(
     name: rule_name,
-    settings: Settings(invite_ms: 30_000, max_size: 5, start:),
+    settings: Settings(invite_ms: 30_000, max_size: 5, news_ms: 1000, start:),
     new:,
     step:,
   )
@@ -283,6 +340,9 @@ pub fn new(settings: Settings) -> State {
     requests: dict.new(),
     next_number: 1,
     groups_made: 0,
+    values: dict.new(),
+    marked: set.new(),
+    news_timer: None,
   )
 }
 
@@ -311,7 +371,7 @@ pub fn step(
     step.OwnEvent(step.Started) -> #(state, Effects([]))
     step.OwnEvent(step.Told(message:)) -> stepped(told(state:, message:))
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
-      stepped(expired(state:, timer:))
+      stepped(timer_fired(state:, timer:))
     step.WatchEnded(watch:, end:) -> stepped(watch_ended(state:, watch:, end:))
     step.OwnEvent(step.Asked(..)) ->
       panic as "the groups service takes tells only; nothing asks it"
@@ -375,6 +435,8 @@ fn told(state state: State, message message: Message) -> Done {
       from_present(from, fn() { promote(state:, from:, group:, member:) })
     Said(from:, group:, request:, spoken:) ->
       from_present(from, fn() { said(state:, from:, group:, request:, spoken:) })
+    Report(from:, request:, values:) ->
+      from_present(from, fn() { reported(state:, from:, request:, values:) })
   }
 }
 
@@ -391,6 +453,7 @@ fn command_name(command command: Command) -> String {
     Kick(..) -> "Kick"
     Promote(..) -> "Promote"
     Said(..) -> "Said"
+    Report(..) -> "Report"
   }
 }
 
@@ -512,13 +575,15 @@ fn rejoin(state: State, card: Card) -> Done {
           cleared,
         ),
       )
+      |> then(mark_group(_, roster.group))
     }
   }
 }
 
-/// The character has left the world: its member is flagged, what waits on it ends and a
-/// group with no member in the world is dropped.
+/// The character has left the world: its member is flagged, its values are held no more, what
+/// waits on it ends and a group with no member in the world is dropped.
 fn offline(state: State, identity: Identity) -> Done {
+  let state = forget_values(state:, identity:)
   let flagged = case group_of(state:, identity:) {
     Error(Nil) -> #(state, [])
     Ok(roster) -> {
@@ -669,7 +734,7 @@ fn store_invite(state state: State, from from: Card, to to: Card) -> Done {
   #(
     state,
     list.flatten([
-      [start_timer(state:, number:)],
+      [start_timer(number:, after_ms: state.settings.invite_ms)],
       send(state:, to: to.identity, delivery: shown),
       send(state:, to: from.identity, delivery: sent),
     ]),
@@ -793,7 +858,7 @@ fn request(
       #(
         state,
         list.flatten([
-          [start_timer(state:, number:)],
+          [start_timer(number:, after_ms: state.settings.invite_ms)],
           send(state:, to: roster.leader, delivery: shown),
           tell_requester(group_result.SentToLeader),
         ]),
@@ -946,12 +1011,17 @@ fn cancel_requests(state: State, which: fn(JoinRequest) -> Bool) -> Done {
   })
 }
 
-/// An invite and a join request are numbered from one counter and their timer has that
-/// number, so a fired timer names at most one of them; an answered one's names none.
-fn expired(state state: State, timer timer: TimerId) -> Done {
+/// The news timer sends what is marked. Any other is an invite's or a join request's: both
+/// are numbered from the counter it shares and their timer has that number, so it names at
+/// most one of them; an answered one's names none.
+fn timer_fired(state state: State, timer timer: TimerId) -> Done {
   let TimerId(number) = timer
-  end_invite(state, InviteId(number))
-  |> then(end_request(_, Token(number)))
+  case state.news_timer == Some(number) {
+    True -> send_news(State(..state, news_timer: None))
+    False ->
+      end_invite(state, InviteId(number))
+      |> then(end_request(_, Token(number)))
+  }
 }
 
 // ---- the group ----
@@ -1007,6 +1077,7 @@ fn add_member(
       to_members(state:, members: others, delivery: added),
     ),
   )
+  |> then(mark_group(_, roster.group))
 }
 
 /// Takes `identity` out of the group: the lead passes to the first to have joined, a group
@@ -1020,6 +1091,7 @@ fn remove_member(
   let group = roster.group
   let remaining = others_than(roster, identity)
   let state = State(..state, member_of: dict.delete(state.member_of, identity))
+  let state = forget_values(state:, identity:)
   let gone = send(state:, to: identity, delivery: Left(group:, reason:))
   let #(state, rest) = case remaining {
     [] | [_] -> {
@@ -1041,6 +1113,8 @@ fn remove_member(
         }
       })
       |> then(drop_if_nobody_is_here(_, group))
+      // The indices shift with a member gone, so every member's values are news again.
+      |> then(mark_group(_, group))
     }
   }
   #(state, list.append(gone, rest))
@@ -1085,6 +1159,10 @@ fn drop_group(state: State, group: GroupId) -> Done {
       Ok(roster) -> roster.members
       Error(Nil) -> []
     }
+    let state =
+      list.fold(members, state, fn(state, member) {
+        forget_values(state:, identity: member.card.identity)
+      })
     let member_of =
       list.fold(members, state.member_of, fn(member_of, member) {
         case dict.get(member_of, member.card.identity) == Ok(group) {
@@ -1263,6 +1341,116 @@ fn cancel_group_requests(state: State, group: GroupId) -> Done {
   cancel_requests(state, fn(request) { request.group == group })
 }
 
+// ---- the members' values ----
+
+/// A member's report: taken at once, so its connection sends the next, and held and marked if
+/// the character is in a group. One from another place marks the whole group: the client gives a
+/// marker its place only as a 0x469 arrives, and only when its own zone is of the member's zone
+/// family then (0x140426bc0), so the reporter needs the others' again.
+fn reported(
+  state state: State,
+  from from: Identity,
+  request request: Int,
+  values values: MemberValues,
+) -> Done {
+  let taken = send(state:, to: from, delivery: ReportTaken(request:))
+  case dict.get(state.member_of, from) {
+    Error(Nil) -> #(state, taken)
+    Ok(group) -> {
+      let same_place = case dict.get(state.values, from) {
+        Ok(last) -> place_of(last) == place_of(values)
+        Error(Nil) -> False
+      }
+      let values = dict.insert(state.values, from, values)
+      #(State(..state, values:), taken)
+      |> then(fn(state) {
+        case same_place {
+          True -> mark(state, [from])
+          False -> mark_group(state, group)
+        }
+      })
+    }
+  }
+}
+
+/// What of a member's values decides which others its client can place on its map.
+fn place_of(values: MemberValues) -> #(Int, Int, Bool) {
+  #(values.world_id, values.world_zone_id, values.terrain_loaded)
+}
+
+fn mark_group(state: State, group: GroupId) -> Done {
+  case dict.get(state.groups, group) {
+    Error(Nil) -> #(state, [])
+    Ok(roster) ->
+      mark(state, list.map(roster.members, fn(member) { member.card.identity }))
+  }
+}
+
+/// Marks each of `identities` whose values are held, and starts the news timer if something
+/// is marked and none runs.
+fn mark(state: State, identities: List(Identity)) -> Done {
+  let marked =
+    identities
+    |> list.filter(dict.has_key(state.values, _))
+    |> list.fold(state.marked, set.insert)
+  let state = State(..state, marked:)
+  case state.news_timer, set.is_empty(marked) {
+    None, False -> {
+      let #(state, number) = numbered(state)
+      #(State(..state, news_timer: Some(number)), [
+        start_timer(number:, after_ms: state.settings.news_ms),
+      ])
+    }
+    _, _ -> #(state, [])
+  }
+}
+
+fn forget_values(state state: State, identity identity: Identity) -> State {
+  State(
+    ..state,
+    values: dict.delete(state.values, identity),
+    marked: set.delete(state.marked, identity),
+  )
+}
+
+/// Sends the news of every group with a marked member, and marks no one.
+fn send_news(state: State) -> Done {
+  let sent =
+    state.marked
+    |> set.to_list
+    |> list.filter_map(dict.get(state.member_of, _))
+    |> list.unique
+    |> list.flat_map(group_news(state, _))
+  #(State(..state, marked: set.new()), sent)
+}
+
+/// Each member in the world is sent the marked members of its group but itself, in one
+/// delivery and in the roster's order.
+fn group_news(state: State, group: GroupId) -> List(Out) {
+  case dict.get(state.groups, group) {
+    Error(Nil) -> []
+    Ok(roster) -> {
+      let changed = marked_values(state, roster)
+      list.flat_map(roster.members, fn(member) {
+        let to = member.card.identity
+        case list.filter(changed, fn(one) { one.member != to }) {
+          [] -> []
+          members -> send(state:, to:, delivery: MemberNews(group:, members:))
+        }
+      })
+    }
+  }
+}
+
+/// The marked members of the roster with their values, in its order.
+fn marked_values(state: State, roster: Roster) -> List(Changed) {
+  list.filter_map(roster.members, fn(member) {
+    let identity = member.card.identity
+    use <- bool.guard(!set.contains(state.marked, identity), return: Error(Nil))
+    result.map(dict.get(state.values, identity), Changed(identity, _))
+  })
+}
+
 // ---- the state ----
 
 fn group_of(
@@ -1393,11 +1581,8 @@ fn to_members(
   })
 }
 
-fn start_timer(state state: State, number number: Int) -> Out {
-  OwnEffect(StartServiceTimer(
-    timer: TimerId(number),
-    after_ms: state.settings.invite_ms,
-  ))
+fn start_timer(number number: Int, after_ms after_ms: Int) -> Out {
+  OwnEffect(StartServiceTimer(timer: TimerId(number), after_ms:))
 }
 
 fn cancel_timer(number: Int) -> Out {

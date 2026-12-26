@@ -24,20 +24,8 @@ pub type SchematicLearned {
   SchematicLearned(
     tradeskill_id: Int,
     tradeskill_schematic2_id: Int,
-    /// Open: What does the client use the two floats of a recipe an item taught
-    /// for? It stores them beside the recipe in the tradeskill's discovered
-    /// list (0x1403b6760 at +0x58) and no reader of them was traced. The server
-    /// writes the TradeskillSchematic2 row's vectorX: the client's Lua
-    /// documentation of a schematic names vectorX and vectorY the schematic's
-    /// position on the crafting map, only useful for a variant, and the table
-    /// holds non-zero values on exactly the 507 rows with
-    /// tradeskillSchematic2IdParent not 0 and 0.0 on every base row; the use of
-    /// the value by the client is not read.
-    field_3: Int,
-    /// Open: What does the client use the second float of a recipe an item
-    /// taught for? Stored with the first (see field_3); the server writes the
-    /// row's vectorY; no reader of it was traced.
-    field_4: Int,
+    centre_x: Int,
+    centre_y: Int,
   )
 }
 
@@ -51,8 +39,8 @@ pub fn encode(message: SchematicLearned) -> Result(BitArray, EncodeError) {
     message.tradeskill_schematic2_id,
     32,
   )
-  |> bit_stream.write_float32_bits("field_3", message.field_3)
-  |> bit_stream.write_float32_bits("field_4", message.field_4)
+  |> bit_stream.write_float32_bits("centre_x", message.centre_x)
+  |> bit_stream.write_float32_bits("centre_y", message.centre_y)
   |> bit_stream.finish
 }
 
@@ -66,13 +54,13 @@ pub fn decode(body: BitArray) -> Result(SchematicLearned, DecodeError) {
   use #(tradeskill_schematic2_id, reader) <- result.try(
     bit_stream.read_unsigned(reader, 32),
   )
-  use #(field_3, reader) <- result.try(bit_stream.read_float32_bits(reader))
-  use #(field_4, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(centre_x, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(centre_y, reader) <- result.try(bit_stream.read_float32_bits(reader))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(SchematicLearned(
     tradeskill_id:,
     tradeskill_schematic2_id:,
-    field_3:,
-    field_4:,
+    centre_x:,
+    centre_y:,
   ))
 }

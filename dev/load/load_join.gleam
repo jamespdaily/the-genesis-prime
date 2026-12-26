@@ -74,6 +74,7 @@ pub fn start(
       title: 0,
       guild: 0,
       tradeskills: 0,
+      group: 0,
     ),
     move_seq: 0,
     report_seq: 0,
@@ -81,6 +82,7 @@ pub fn start(
     sprint_setting: sprint_rule.sprint_setting,
     charges: ability_charges.new(),
     seed: <<0>>,
+    group_id: 0,
     stay: 1,
   )
 }

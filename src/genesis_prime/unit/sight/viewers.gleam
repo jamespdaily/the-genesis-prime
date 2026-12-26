@@ -632,6 +632,7 @@ pub fn viewer_takes(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> False
   }
@@ -1073,6 +1074,20 @@ pub fn viewer_takes(
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(entered, [
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
+      ])
+    }
+    unit_news.GroupChanged(group_id:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let entered =
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: fn(picture) {
+            shown.with_player_group(picture:, unit_id:, group_id:)
+          },
+        )
+      #(entered, [
+        out.Write(connection_frames.unit_group_frame(unit_id:, group_id:)),
       ])
     }
     unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:) -> {
@@ -1565,6 +1580,7 @@ fn creature_news(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> entered
   }
@@ -1659,6 +1675,7 @@ fn life_news(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> #(entered, [])
   }

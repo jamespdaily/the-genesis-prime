@@ -1,6 +1,6 @@
 //// The tradeskills a character knows on the real store, against a migrated database of the test's
-//// own (`test/support/database_support.gleam`). No code writes a row yet, so each test plants its
-//// rows with SQL. Expected values come from these places.
+//// own (`test/support/database_support.gleam`). Each test plants its rows with SQL; a load stores the
+//// Cooking a character lacks (`store/hobby`). Expected values come from these places.
 //// - `priv/migrations/0065_character_tradeskill.sql`: one row for each character and tradeskill,
 ////   deleted with the character, a check that the tradeskill id is above 0 and a check that the
 ////   experience is 0 to 4294967295.
@@ -77,8 +77,9 @@ pub fn a_load_gives_only_the_stored_tradeskills_of_the_character_in_id_order_tes
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, theirs) =
     account_store_support.two_characters(store:, class_id: 1)
-  assert loaded(store:, account:, character_id: mine) == []
-    as "a character with no row loads an empty list"
+  assert loaded(store:, account:, character_id: mine)
+    == [HeldTradeskill(tradeskill_id: 2, experience: 0, active: True)]
+    as "a character with no row loads Cooking, which the load gives it"
   // Planted out of id order, one of them not active, and a row of the other character.
   assert plant(
       store:,
@@ -115,6 +116,7 @@ pub fn a_load_gives_only_the_stored_tradeskills_of_the_character_in_id_order_tes
   assert loaded(store:, account:, character_id: mine)
     == [
       HeldTradeskill(tradeskill_id: 1, experience: 0, active: True),
+      HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
       HeldTradeskill(tradeskill_id: 7, experience: 4_294_967_295, active: False),
       HeldTradeskill(tradeskill_id: 12, experience: 300, active: True),
     ]
@@ -151,7 +153,10 @@ pub fn a_deleted_character_takes_its_tradeskill_rows_with_it_test() -> Nil {
   assert rows_of(store:, character_id: mine) == 0
     as "the foreign key's cascade deletes the character's rows"
   assert loaded(store:, account:, character_id: theirs)
-    == [HeldTradeskill(tradeskill_id: 1, experience: 10, active: True)]
+    == [
+      HeldTradeskill(tradeskill_id: 1, experience: 10, active: True),
+      HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    ]
     as "deleting a character leaves the others' rows"
   account_store_support.stop(store)
 }
@@ -208,7 +213,7 @@ pub fn the_tradeskill_table_refuses_what_its_checks_name_and_keeps_what_they_all
       as why
     assert given == constraint as why
   })
-  assert loaded(store:, account:, character_id: mine) == []
+  assert rows_of(store:, character_id: mine) == 0
     as "a refused row stores nothing"
   // The edges the checks allow: the least and the most the word holds.
   list.each([#(1, 0), #(2, 4_294_967_295)], fn(row) {
@@ -239,5 +244,34 @@ pub fn the_tradeskill_table_refuses_what_its_checks_name_and_keeps_what_they_all
     as "a second row for the same character and tradeskill is refused"
   assert given == "character_tradeskill_pkey"
     as "the primary key keeps one row for each character and tradeskill"
+  account_store_support.stop(store)
+}
+
+/// A character made before the hobby holds no row of it: its load stores Cooking once.
+pub fn an_old_character_loads_with_cooking_stored_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 1)
+  list.each([16, 17], fn(tradeskill_id) {
+    assert plant(
+        store:,
+        character_id: mine,
+        tradeskill_id:,
+        experience: 10,
+        active: True,
+      )
+      == Ok(Nil)
+  })
+  let expected = [
+    HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    HeldTradeskill(tradeskill_id: 16, experience: 10, active: True),
+    HeldTradeskill(tradeskill_id: 17, experience: 10, active: True),
+  ]
+  assert loaded(store:, account:, character_id: mine) == expected
+    as "the load gives Cooking with the two the character held"
+  assert rows_of(store:, character_id: mine) == 3 as "and stores it"
+  assert loaded(store:, account:, character_id: mine) == expected
+  assert rows_of(store:, character_id: mine) == 3 as "once"
   account_store_support.stop(store)
 }

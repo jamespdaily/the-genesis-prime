@@ -121,6 +121,7 @@ pub fn rows() -> List(Row) {
     message("Ready", [handler("ready", 4)]),
     message("StealthChanged", [handler("stealth_changed", 3)]),
     message("LifeChanged", [handler("life_changed", 3)]),
+    message("GroupChanged", [handler("group_changed", 3)]),
     message("VisibilityChanged", [handler("visibility_changed", 4)]),
     message("Released", [handler("released", 3)]),
     message("Summon", [handler("summoned", 5)]),

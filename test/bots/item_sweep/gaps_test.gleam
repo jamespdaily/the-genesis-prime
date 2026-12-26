@@ -41,7 +41,7 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap counts the 89 the creature outside the spell's target group gives"
   assert says(["180", "earlier in the run", "schematic"])
     as "a gap names the 180 an earlier item's schematic gives"
-  assert says(["no target", "709", "338", "245", "119"])
+  assert says(["no target", "708", "338", "244", "119"])
     as "a gap counts the no target answers by what their spells hold"
   assert says(["ground", "position", "91", "1 item whose rows name a quest"])
     as "a gap names the position a ground spell's use carries"
@@ -51,11 +51,11 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
 
 /// The gap that counts the "no target" answers says what the sweep now reads of them: the
 /// child casts a Proxy row gives (326 give them; item 74063, the 6 items behind a type 115 gate and
-/// the 5 behind a type 71 gate give none), the recipes of the 245
+/// the 5 behind a type 71 gate give none), the recipes of the 244
 /// GiveSchematic rows, the 119 with no effect row and the 7 with other effects, and that the item
-/// is consumed in 679 and kept in 30. It no longer says the sweep reads no effect, and it leaves
+/// is consumed in 678 and kept in 30. It no longer says the sweep reads no effect, and it leaves
 /// open whether retail sends a Proxy's child as its own cast.
-pub fn the_gap_text_states_the_gave_counts_and_679_consumed_30_kept_test() -> Nil {
+pub fn the_gap_text_states_the_gave_counts_and_678_consumed_30_kept_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let assert [entry] =
@@ -67,7 +67,7 @@ pub fn the_gap_text_states_the_gave_counts_and_679_consumed_30_kept_test() -> Ni
   let text = entry.missing
   list.each(
     [
-      "709",
+      "708",
       "326 gave a child cast",
       "74063",
       "83602",
@@ -76,9 +76,9 @@ pub fn the_gap_text_states_the_gave_counts_and_679_consumed_30_kept_test() -> Ni
       "prerequisite of type 115, which the server reads for no character",
       "5 items, 85663, 86549, 90291, 91768 and 91964",
       "prerequisite of type 71",
-      "245",
+      "244",
       "119",
-      "679 consumed, 30 kept",
+      "678 consumed, 30 kept",
       "retail",
     ],
     fn(part) {

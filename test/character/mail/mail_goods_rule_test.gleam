@@ -17,7 +17,6 @@
 //// - `opcode.0x5a3`: the client ignores a mail whose id it holds.
 //// - `opcode.0x7ea`, `0x1403a71f0`: a click on a mailbox sends kind 68.
 
-import bots/bot_frames
 import bots/item_bot
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
@@ -31,10 +30,8 @@ import genesis_prime/data/message/mail_attachment.{MailAttachment}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_entry.{MailEntry}
 import genesis_prime/data/message/mail_item_result
-import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
-import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{HeldItem, ItemWords, MailedItem}
 import genesis_prime/shared/chat/chat_tell
@@ -91,138 +88,10 @@ const own_account = 7
 
 const other_account = 8
 
-/// The faction of the sender, Dominion, and the other one, Exile (`faction_level`).
-const own_faction = 166
-
+/// The other faction, Exile (`faction_level`).
 const other_faction = 167
 
 // ---- the parts the tests share ----
-
-fn item(guid: Int, item2_id: Int, bag_index: Int) -> store.HeldItem {
-  vendor_support.in_bag(guid:, item2_id:, index: bag_index, count: 1)
-}
-
-fn mailed(guid: Int, item2_id: Int) -> store.MailedItem {
-  MailedItem(
-    item_guid: guid,
-    item2_id: Item2Id(item2_id),
-    stack_count: 1,
-    words: store.plain_words,
-  )
-}
-
-/// A medic holding `credits` and `items`.
-fn a_sender(
-  credits credits: Int,
-  items items: List(store.HeldItem),
-) -> #(State, Rules) {
-  let #(state, rules) = support.a_player(credits:)
-  #(character.State(..state, items:), rules)
-}
-
-/// A medic holding `credits` and `items` whose client was listed the mails `mails`.
-fn a_receiver(
-  credits credits: Int,
-  items items: List(store.HeldItem),
-  mails mails: List(mail.Held),
-) -> #(State, Rules) {
-  let #(state, rules) = a_sender(credits:, items:)
-  #(
-    character.State(
-      ..state,
-      mail: mail.Listed(own_realm: support.realm(), mails:),
-    ),
-    rules,
-  )
-}
-
-fn sent_at_mailbox(
-  state state: State,
-  rules rules: Rules,
-  message message: mail_send.MailSend,
-) -> #(State, List(Out)) {
-  support.taken_seeing(
-    state:,
-    rules:,
-    facts: support.at_mailbox(),
-    asked: mail.Sends(message:),
-  )
-}
-
-/// Whether the step asked the store to find the recipient.
-fn finds(state state: State) -> Bool {
-  case state.asking {
-    Some(character_ask.FindingMailRecipient(..)) -> True
-    _ -> False
-  }
-}
-
-/// The answer of a find that found another character, of the account `account` and the faction
-/// `faction`.
-fn recipient_of(
-  account account: Int,
-  faction faction: Int,
-) -> store.FriendshipsAnswer {
-  store.CharacterFound(
-    character_id: store.character_id(number: support.recipient_number),
-    account_id: store.AccountId(account),
-    name: support.recipient,
-    faction_id: faction,
-  )
-}
-
-/// The send `message` at a mailbox as far as the rule carries it before the store's write: the
-/// state and outs of the step that decided it, the take itself or the answer of the find.
-fn decided(
-  state state: State,
-  rules rules: Rules,
-  message message: mail_send.MailSend,
-  account account: Int,
-) -> #(State, List(Out)) {
-  decided_for(state:, rules:, message:, account:, faction: own_faction)
-}
-
-/// `decided` for a recipient of the faction `faction`.
-fn decided_for(
-  state state: State,
-  rules rules: Rules,
-  message message: mail_send.MailSend,
-  account account: Int,
-  faction faction: Int,
-) -> #(State, List(Out)) {
-  let #(held, outs) = sent_at_mailbox(state:, rules:, message:)
-  case finds(state: held) {
-    False -> #(held, outs)
-    True ->
-      support.found_answered(
-        state: held,
-        rules:,
-        answer: recipient_of(account:, faction:),
-      )
-  }
-}
-
-/// Whether the outs ask the store to save a mail.
-fn saves(outs outs: List(Out)) -> Bool {
-  list.any(outs, fn(out) {
-    case out {
-      Ask(request: store.Mail(request: store.SendMail(..)), ..) -> True
-      _ -> False
-    }
-  })
-}
-
-/// Each 0x05A8 the outs write, as the mail, the result and the position, in order.
-fn item_results(outs outs: List(Out)) -> List(#(Int, Int, Int)) {
-  list.map(
-    bot_frames.decoded(
-      support.written(outs:),
-      mail_item_result.message_id,
-      mail_item_result.decode,
-    ),
-    fn(sent) { #(sent.mail_id, sent.result, sent.position) },
-  )
-}
 
 /// Takes the item at `position` of the mail 1 at a mailbox.
 fn take_item(
@@ -277,8 +146,12 @@ fn asked_item(outs outs: List(Out)) -> #(Int, Int) {
 pub fn a_mail_costs_what_the_client_shows_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
-  let one = [item(1, tonic, 0)]
-  let three = [item(1, tonic, 0), item(2, salve, 1), item(3, balm, 2)]
+  let one = [support.item(1, tonic, 0)]
+  let three = [
+    support.item(1, tonic, 0),
+    support.item(2, salve, 1),
+    support.item(3, balm, 2),
+  ]
   // 14974 sells for 178, a sixteenth of it cut down is 11; 14975 for 208, 13.
   let rows = [
     #("no item, at once", 0, [], 50),
@@ -291,18 +164,18 @@ pub fn a_mail_costs_what_the_client_shows_test() -> Nil {
     #("three items, an hour", 1, three, 700),
     #("three items, a day", 2, three, 200),
     // 13176 has no sell price of its own, and the client's window shows it sells for 78.
-    #("a computed sell price", 0, [item(1, 13_176, 0)], 1004),
+    #("a computed sell price", 0, [support.item(1, 13_176, 0)], 1004),
     // 84626 has an amount of 4000 but cannot be sold, and 34058 is a quest item with 500.
-    #("an item that cannot be sold", 0, [item(1, 84_626, 0)], 1000),
-    #("a quest item", 0, [item(1, 34_058, 0)], 1000),
+    #("an item that cannot be sold", 0, [support.item(1, 84_626, 0)], 1000),
+    #("a quest item", 0, [support.item(1, 34_058, 0)], 1000),
     #(
       "a stack of 20",
       0,
-      [HeldItem(..item(1, tonic, 0), stack_count: 20)],
+      [HeldItem(..support.item(1, tonic, 0), stack_count: 20)],
       1011,
     ),
     // 16053 sells for 60 of currency 7, which the price does not count.
-    #("sold for another currency", 0, [item(1, 16_053, 0)], 1000),
+    #("sold for another currency", 0, [support.item(1, 16_053, 0)], 1000),
   ]
   list.each(rows, fn(row) {
     let #(what, delivery_speed, items, price) = row
@@ -314,7 +187,8 @@ pub fn a_mail_costs_what_the_client_shows_test() -> Nil {
 
 pub fn goods_are_mailed_only_within_reach_of_a_mailbox_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = a_sender(credits: 5000, items: [item(501, tonic, 0)])
+  let #(state, rules) =
+    support.a_sender(credits: 5000, items: [support.item(501, tonic, 0)])
   let with_item = support.goods(gift: 0, guids: [501], mailbox: _)
   let money = support.goods(gift: 10, guids: [], mailbox: 0)
   let mailbox = fn(distance, hostile) {
@@ -349,7 +223,7 @@ pub fn goods_are_mailed_only_within_reach_of_a_mailbox_test() -> Nil {
       support.taken_seeing(state:, rules:, facts:, asked: mail.Sends(message:))
     case reached {
       True -> {
-        assert finds(state: held) as what
+        assert support.finds(state: held) as what
         assert support.results_of(outs:) == [] as what
       }
       False -> {
@@ -369,17 +243,17 @@ pub fn a_send_the_client_would_not_make_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   let soulbound =
     HeldItem(
-      ..item(502, tonic, 1),
+      ..support.item(502, tonic, 1),
       words: ItemWords(..store.plain_words, item_flags: 1),
     )
-  let worn = HeldItem(..item(504, tonic, 0), location: 0)
+  let worn = HeldItem(..support.item(504, tonic, 0), location: 0)
   let items = [
-    item(501, tonic, 0),
+    support.item(501, tonic, 0),
     soulbound,
-    item(503, account_bound, 2),
+    support.item(503, account_bound, 2),
     worn,
   ]
-  let #(state, rules) = a_sender(credits: 5000, items:)
+  let #(state, rules) = support.a_sender(credits: 5000, items:)
   let box = support.mailbox_unit
   let with = fn(guids) { support.goods(gift: 0, guids:, mailbox: box) }
   let rows = [
@@ -409,19 +283,13 @@ pub fn a_send_the_client_would_not_make_is_refused_test() -> Nil {
       other_account,
       insufficient_funds,
     ),
-    #(
-      "cash on delivery",
-      MailSend(..with([501]), cash_on_delivery_amount: 5),
-      other_account,
-      cannot_send_attachments,
-    ),
   ]
   list.each(rows, fn(row) {
     let #(what, message, account, result) = row
-    let #(held, outs) = decided(state:, rules:, message:, account:)
+    let #(held, outs) = support.decided(state:, rules:, message:, account:)
     assert support.results_of(outs:) == [#(support.send_action, 0, result)]
       as what
-    assert !saves(outs:) as what
+    assert !support.saves(outs:) as what
     assert support.settled(outs:) == [1] as what
     assert held.items == state.items as what
     assert held.currencies == state.currencies as what
@@ -438,7 +306,7 @@ pub fn a_send_the_client_would_not_make_is_refused_test() -> Nil {
         let #(what, message) = row
         let what = what <> " to the other faction"
         let #(held, outs) =
-          decided_for(
+          support.decided_for(
             state:,
             rules:,
             message:,
@@ -448,38 +316,39 @@ pub fn a_send_the_client_would_not_make_is_refused_test() -> Nil {
         assert support.results_of(outs:)
           == [#(support.send_action, 0, cannot_send_attachments)]
           as what
-        assert !saves(outs:) as what
+        assert !support.saves(outs:) as what
         assert support.settled(outs:) == [1] as what
         assert held.items == state.items as what
         assert held.currencies == state.currencies as what
       },
     )
     let #(_, outs) =
-      decided_for(
+      support.decided_for(
         state:,
         rules:,
         message: support.goods(gift: 0, guids: [], mailbox: 0),
         account:,
         faction: other_faction,
       )
-    assert saves(outs:) as "a mail of text to the other faction"
+    assert support.saves(outs:) as "a mail of text to the other faction"
   })
   // An item bound to the account goes to a character of the sender's own account.
   let #(_, outs) =
-    decided(state:, rules:, message: with([503]), account: own_account)
-  assert saves(outs:) as "an account-bound item to one's own character"
+    support.decided(state:, rules:, message: with([503]), account: own_account)
+  assert support.saves(outs:) as "an account-bound item to one's own character"
 }
 
 // ---- 4. the send ----
 
 pub fn a_sent_item_leaves_the_bags_and_the_purse_pays_price_and_gift_test() -> Nil {
   use <- owned_test.run(10_000)
-  let sent = HeldItem(..item(501, tonic, 0), stack_count: 20)
-  let kept = item(502, salve, 1)
-  let #(state, rules) = a_sender(credits: 5000, items: [sent, kept])
+  let sent = HeldItem(..support.item(501, tonic, 0), stack_count: 20)
+  let kept = support.item(502, salve, 1)
+  let #(state, rules) = support.a_sender(credits: 5000, items: [sent, kept])
   let message =
     support.goods(gift: 100, guids: [501], mailbox: support.mailbox_unit)
-  let #(held, outs) = decided(state:, rules:, message:, account: other_account)
+  let #(held, outs) =
+    support.decided(state:, rules:, message:, account: other_account)
   let recipient = store.character_id(number: support.recipient_number)
   let assert [
     Ask(
@@ -496,11 +365,13 @@ pub fn a_sent_item_leaves_the_bags_and_the_purse_pays_price_and_gift_test() -> N
       credits_held: 5000,
       cost: 1011,
       gift_credits: 100,
+      cod_credits: 0,
       items: [sent],
       subject: "Hello",
       body: "A line",
       deliver_after_seconds: 0,
       expire_after_days: 30,
+      inbox_cap: 200,
     )
     as "one write names the price, the gift and the item as it is held"
   assert held.items == state.items && support.credits(state: held) == 5000
@@ -537,12 +408,12 @@ pub fn a_sent_item_leaves_the_bags_and_the_purse_pays_price_and_gift_test() -> N
 pub fn a_position_names_the_item_the_client_shows_there_test() -> Nil {
   use <- owned_test.run(10_000)
   let held =
-    mail.Held(mail_id: 1, gift_credits: 0, items: [
-      mailed(601, tonic),
-      mailed(602, salve),
-      mailed(603, balm),
+    support.held(mail_id: 1, gift_credits: 0, items: [
+      support.mailed(601, tonic),
+      support.mailed(602, salve),
+      support.mailed(603, balm),
     ])
-  let #(state, rules) = a_receiver(credits: 0, items: [], mails: [held])
+  let #(state, rules) = support.a_receiver(credits: 0, items: [], mails: [held])
   // The client takes the second, then the first, then the first again, and after each it holds
   // the list with the later ones moved down.
   let takes = [
@@ -561,7 +432,7 @@ pub fn a_position_names_the_item_the_client_shows_there_test() -> Nil {
           rules:,
           answer: store.MailItemTaken,
         )
-      assert item_results(outs:) == [#(1, 0, position)]
+      assert support.item_results(outs:) == [#(1, 0, position)]
         as "0x05A8 names the position the client asked for"
       let added = item_bot.answer_in(frames: support.written(outs:)).added
       assert list.map(added, fn(added) { added.item.item_guid }) == [guid]
@@ -574,18 +445,24 @@ pub fn a_position_names_the_item_the_client_shows_there_test() -> Nil {
       #(item.item_guid, item.location, item.bag_index)
     })
     == [#(602, 1, 0), #(601, 1, 1), #(603, 1, 2)]
-  assert done.mail
-    == mail.Listed(own_realm: support.realm(), mails: [
-      mail.Held(mail_id: 1, gift_credits: 0, items: []),
-    ])
+  // A mail that was taken from no longer goes back.
+  let emptied =
+    mail.Held(
+      ..support.held(mail_id: 1, gift_credits: 0, items: []),
+      returnable: False,
+    )
+  assert done.mail == mail.Listed(own_realm: support.realm(), mails: [emptied])
 }
 
 // ---- 6. takes that cannot be done ----
 
 pub fn a_take_that_cannot_be_done_changes_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
-  let held = mail.Held(mail_id: 1, gift_credits: 0, items: [mailed(601, tonic)])
-  let money = mail.Held(mail_id: 1, gift_credits: 10, items: [])
+  let held =
+    support.held(mail_id: 1, gift_credits: 0, items: [
+      support.mailed(601, tonic),
+    ])
+  let money = support.held(mail_id: 1, gift_credits: 10, items: [])
   // The backpack's 16 slots, each with an item.
   let full = vendor_support.full_bag(item2_id: salve)
   let item_at = fn(mail_id, position) {
@@ -685,9 +562,10 @@ pub fn a_take_that_cannot_be_done_changes_nothing_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(what, items, credits, kept, facts, asked, expected) = row
-    let #(state, rules) = a_receiver(credits:, items:, mails: [kept])
+    let #(state, rules) = support.a_receiver(credits:, items:, mails: [kept])
     let #(after, outs) = support.taken_seeing(state:, rules:, facts:, asked:)
-    assert #(item_results(outs:), support.results_of(outs:)) == expected as what
+    assert #(support.item_results(outs:), support.results_of(outs:)) == expected
+      as what
     assert support.asks_nothing(outs:) as what
     assert support.settled(outs:) == [1] as what
     assert after.items == state.items as what
@@ -700,12 +578,14 @@ pub fn a_take_that_cannot_be_done_changes_nothing_test() -> Nil {
 
 pub fn a_mail_that_still_holds_goods_is_not_deleted_test() -> Nil {
   use <- owned_test.run(10_000)
-  let money = mail.Held(mail_id: 1, gift_credits: 5, items: [])
+  let money = support.held(mail_id: 1, gift_credits: 5, items: [])
   let goods =
-    mail.Held(mail_id: 2, gift_credits: 0, items: [mailed(601, tonic)])
-  let empty = mail.Held(mail_id: 3, gift_credits: 0, items: [])
+    support.held(mail_id: 2, gift_credits: 0, items: [
+      support.mailed(601, tonic),
+    ])
+  let empty = support.held(mail_id: 3, gift_credits: 0, items: [])
   let #(state, rules) =
-    a_receiver(credits: 0, items: [], mails: [money, goods, empty])
+    support.a_receiver(credits: 0, items: [], mails: [money, goods, empty])
   let delete = fn(mail_ids) {
     support.taken(
       state:,
@@ -742,11 +622,12 @@ pub fn a_mail_that_still_holds_goods_is_not_deleted_test() -> Nil {
 
 pub fn a_listing_tells_only_what_the_client_lacks_test() -> Nil {
   use <- owned_test.run(10_000)
-  let first = mail.Held(mail_id: 1, gift_credits: 0, items: [])
-  let #(state, rules) = a_receiver(credits: 0, items: [], mails: [first])
+  let first = support.held(mail_id: 1, gift_credits: 0, items: [])
+  let #(state, rules) =
+    support.a_receiver(credits: 0, items: [], mails: [first])
   let stored_first =
     support.stored(mail_id: 1, sender: 77, subject: "A", body: "B", read: False)
-  let goods = HeldItem(..item(601, tonic, 0), stack_count: 20)
+  let goods = HeldItem(..support.item(601, tonic, 0), stack_count: 20)
   let held_item =
     MailedItem(
       item_guid: goods.item_guid,
@@ -808,18 +689,26 @@ pub fn a_listing_tells_only_what_the_client_lacks_test() -> Nil {
       message:,
     )
   }
-  let answer = store.DueMail(mails: [stored_first, stored_second])
-  let held_second = mail.Held(mail_id: 2, gift_credits: 7, items: [held_item])
+  let answer = support.due(mails: [stored_first, stored_second])
+  // The stored row is not returnable, so the mail held is not.
+  let held_second =
+    mail.Held(
+      ..support.held(mail_id: 2, gift_credits: 7, items: [held_item]),
+      returnable: False,
+    )
   // A tell reads the inbox again and tells the mail the client lacks, as new.
   let #(asking, outs) = step(state, tell)
   assert outs
     == [
       Ask(
-        request: store.Mail(request: store.SettleMail(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-        )),
+        request: store.Mail(
+          request: store.SettleMail(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            held: [1],
+          ),
+        ),
         kind: character_ask.ListingMail(listing: mail.MailCame),
       ),
     ]
@@ -845,8 +734,10 @@ pub fn a_listing_tells_only_what_the_client_lacks_test() -> Nil {
   let assert [inbox] = support.inboxes_of(outs:)
   assert inbox.new_mail == 0
   assert list.map(inbox.mails, fn(entry) { entry.mail_id }) == [1, 2]
+  // Both are held as their rows are.
+  let held_first = mail.Held(..first, returnable: False)
   assert after.mail
-    == mail.Listed(own_realm: support.realm(), mails: [first, held_second])
+    == mail.Listed(own_realm: support.realm(), mails: [held_first, held_second])
 }
 
 // ---- 9. the click ----
@@ -882,12 +773,19 @@ pub fn a_mailbox_click_is_answered_with_nothing_test() -> Nil {
 pub fn a_lost_answer_to_a_send_or_a_take_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
   let held =
-    mail.Held(mail_id: 1, gift_credits: 10, items: [mailed(601, tonic)])
+    support.held(mail_id: 1, gift_credits: 10, items: [
+      support.mailed(601, tonic),
+    ])
   let #(state, rules) =
-    a_receiver(credits: 5000, items: [item(501, tonic, 0)], mails: [held])
+    support.a_receiver(
+      credits: 5000,
+      items: [support.item(501, tonic, 0)],
+      mails: [held],
+    )
   let message =
     support.goods(gift: 0, guids: [501], mailbox: support.mailbox_unit)
-  let #(sending, _) = decided(state:, rules:, message:, account: other_account)
+  let #(sending, _) =
+    support.decided(state:, rules:, message:, account: other_account)
   let #(taking_item, _) = take_item(state:, rules:, position: 0)
   let #(taking_credits, _) = take_credits(state:, rules:)
   let rows = [
@@ -931,16 +829,16 @@ pub fn an_item_with_a_time_limit_is_not_mailed_test() -> Nil {
   use <- owned_test.run(10_000)
   let timed =
     HeldItem(
-      ..item(501, tonic, 0),
+      ..support.item(501, tonic, 0),
       words: ItemWords(
         ..store.plain_words,
         expires_at_unix_ms: Some(4_000_000_000_000),
       ),
     )
-  let #(state, rules) = a_sender(credits: 5000, items: [timed])
+  let #(state, rules) = support.a_sender(credits: 5000, items: [timed])
   let message =
     support.goods(gift: 0, guids: [501], mailbox: support.mailbox_unit)
-  let #(held, outs) = sent_at_mailbox(state:, rules:, message:)
+  let #(held, outs) = support.sent_at_mailbox(state:, rules:, message:)
   assert support.results_of(outs:)
     == [#(support.send_action, 0, cannot_send_attachments)]
   assert support.asks_nothing(outs:)
@@ -953,20 +851,21 @@ pub fn an_item_with_a_time_limit_is_not_mailed_test() -> Nil {
 pub fn a_take_names_only_what_was_committed_test() -> Nil {
   use <- owned_test.run(10_000)
   let held =
-    mail.Held(mail_id: 1, gift_credits: 10, items: [
-      mailed(601, tonic),
-      mailed(602, salve),
+    support.held(mail_id: 1, gift_credits: 10, items: [
+      support.mailed(601, tonic),
+      support.mailed(602, salve),
     ])
   let commits = fn(state, rules, answer) {
     let #(after, outs) = support.mail_answered(state:, rules:, answer:)
-    #(after, item_results(outs:), support.results_of(outs:), outs)
+    #(after, support.item_results(outs:), support.results_of(outs:), outs)
   }
   let silent = fn(outs) {
     assert support.written(outs:) == []
       as "nothing is told before the store's answer"
   }
   // Every take commits.
-  let #(state, rules) = a_receiver(credits: 100, items: [], mails: [held])
+  let #(state, rules) =
+    support.a_receiver(credits: 100, items: [], mails: [held])
   let #(asking, outs) = take_item(state:, rules:, position: 0)
   silent(outs)
   let #(state, items, money, _) = commits(asking, rules, store.MailItemTaken)
@@ -996,7 +895,8 @@ pub fn a_take_names_only_what_was_committed_test() -> Nil {
   assert items == [#(1, 0, 0)]
   assert list.map(state.items, fn(item) { item.item_guid }) == [601, 602]
   // The most a character holds stops the credits, which stay in the mail; the items are taken.
-  let #(state, rules) = a_receiver(credits: 499_995, items: [], mails: [held])
+  let #(state, rules) =
+    support.a_receiver(credits: 499_995, items: [], mails: [held])
   let #(asking, _) = take_item(state:, rules:, position: 0)
   let #(state, items, _, _) = commits(asking, rules, store.MailItemTaken)
   assert items == [#(1, 0, 0)]

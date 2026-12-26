@@ -4532,8 +4532,8 @@ summary = "a crafting recipe the character has learned: the client looks the rec
 fields = [
   { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
   { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
-  { name = "field_3", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the two floats of a recipe an item taught for? It stores them beside the recipe in the tradeskill's discovered list (0x1403b6760 at +0x58) and no reader of them was traced. The server writes the TradeskillSchematic2 row's vectorX: the client's Lua documentation of a schematic names vectorX and vectorY the schematic's position on the crafting map, only useful for a variant, and the table holds non-zero values on exactly the 507 rows with tradeskillSchematic2IdParent not 0 and 0.0 on every base row; the use of the value by the client is not read." },
-  { name = "field_4", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the second float of a recipe an item taught for? Stored with the first (see field_3); the server writes the row's vectorY; no reader of it was traced." },
+  { name = "centre_x", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
+  { name = "centre_y", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
 ]
 
 [[message]]
@@ -4562,11 +4562,11 @@ fields = [
 [[record]]
 name = "discovered_schematic"
 evidence = "opcode.0x856"
-summary = "one discovered recipe of the login list 0x0856: a TradeskillSchematic2 id and two floats (read by 0x140081df0); the server sends none"
+summary = "one discovered recipe of the login list 0x0856: a TradeskillSchematic2 id and the centre of its circle (read by 0x140081df0)"
 fields = [
   { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
-  { name = "field_2", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's first float for in the client? The reader 0x140081df0 reads it; 0x085F stores the row's vectorX in the same place and no reader of it was traced. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
-  { name = "field_3", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's second float for in the client? Read and stored with the first (see field_2), no reader traced; 0x085F stores the row's vectorY there. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
+  { name = "centre_x", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
+  { name = "centre_y", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
 ]
 
 [[message]]
@@ -4576,7 +4576,7 @@ direction = "server_to_client"
 evidence = "opcode.0x856"
 summary = "the character's tradeskills at login, replacing the whole list the client held: for each profession record the client makes an entry (id, experience, the active flag, and the tier it measures from the experience, 0x1405e4cd0) and learns for itself every recipe of that tradeskill with flags bit 0 and a tier up to the measured one, active or not; it then appends each listed learned id (an id with no TradeskillSchematic2 row is skipped, and an id it already learned is listed twice), takes the discovered entries and the bit array, and sets its relearn timer to the last value in seconds, or clears it at 0"
 gaps = [
-  { area = "Tradeskill login list", missing = "the discovered entries and the relearn time: the server sends no discovered entry and a time of 0, since the store holds neither" },
+  { area = "Tradeskill login list", missing = "the relearn time: the server sends a time of 0, since the store holds none" },
   { area = "Tradeskill login list", missing = "the bit array: what a set bit marks for the player is not read; the client reads one word of it for each 32 listed learned ids with no check of its length (0x1405e4cd0.flag_words), so the server sends ceil(m / 32) zero words for m listed ids" },
   { area = "Tradeskill login list", missing = "the client's failure on a body shorter than its reader expects: its own run of the reader, which read the 164-byte body back to every value, had 72 zero bytes after the stream and never reached that path" },
 ]
@@ -4970,6 +4970,87 @@ summary = "the title shown on a unit: the client sets the unit's title (a unit i
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ad00", named_by = "opcode.0x189" },
   { name = "title_id", kind = "unsigned", bits = 14, evidence = "0x14007ad00", named_by = "opcode.0x189" },
+]
+
+[[message]]
+id = 0x0936
+name = "unit_group_changed"
+direction = "server_to_client"
+evidence = "opcode.0x936"
+summary = "a unit's group changed: the client sets the unit's group id and raises UnitGroupChanged; a unit it does not know is ignored (opcode.0x936)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098280", named_by = "opcode.0x936" },
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140098280", named_by = "opcode.0x936" },
+]
+
+[[record]]
+name = "group_identity"
+evidence = "0x1400852f0"
+summary = "one character as a list of a group message names it: a realm id and a character id"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "0x1400852f0" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "0x1400852f0" },
+]
+
+[[record]]
+name = "group_position"
+evidence = "opcode.0x469"
+summary = "where one group member stands: three 32-bit floats"
+fields = [
+  { name = "x", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "y", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "z", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+]
+
+[[message]]
+id = 0x0466
+name = "group_member_stats"
+direction = "server_to_client"
+evidence = "opcode.0x466"
+summary = "one group member's changing values, which the client shows for a member it has no unit for: it writes them into the member it holds, so a character that is not in the group it names crashes the client (0x140607490)"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "level", kind = "unsigned", bits = 7, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "effective_level", kind = "unsigned", bits = 7, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "group_finder_mask", kind = "unsigned", bits = 17, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "unnamed_value", kind = "unsigned", bits = 16, evidence = "opcode.0x466", open = "What is the half float after the group finder mask? The client keeps it with the member and no reader of the kept value was found (opcode.0x466)." },
+  { name = "stat_1", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_2", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_3", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_4", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_5", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "interrupt_armor", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_interrupt_armor", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "absorption", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_absorption", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "mana", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_mana", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "healing_absorb", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_healing_absorb", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "phases_in", kind = "unsigned", bits = 32, evidence = "opcode.0x466", named_by = "0x140744860" },
+  { name = "phases_seen", kind = "unsigned", bits = 32, evidence = "opcode.0x466", named_by = "0x140744860" },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "opcode.0x466", named_by = "0x140607490" },
+]
+
+[[message]]
+id = 0x0469
+name = "group_member_positions"
+direction = "server_to_client"
+evidence = "opcode.0x469"
+summary = "where group members of one world stand, for the map and minimap: the identities, then each member's position, flags and WorldZone id in their order"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "members", kind = "array", count_bits = 32, element = "group_identity", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "positions", kind = "array", counted_by = "members", element = "group_position", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "world_zone_ids", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "flags", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
 ]
 
 [[message]]
@@ -6334,6 +6415,38 @@ fields = [
   { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]
+
+[[message]]
+id = 0x0123
+name = "mail_pay_cod"
+direction = "client_to_server"
+evidence = "opcode.0x123"
+summary = "the client pays the cash on delivery of a mail: the mail id and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x140082d90", named_by = "opcode.0x123" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140082d90", named_by = "opcode.0x123" },
+]
+
+[[message]]
+id = 0x0124
+name = "mail_return"
+direction = "client_to_server"
+evidence = "opcode.0x124"
+summary = "the client returns a mail to its sender: the mail id"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14007d840", named_by = "opcode.0x124" },
+]
+
+[[message]]
+id = 0x0125
+name = "mail_take_all"
+direction = "client_to_server"
+evidence = "opcode.0x125"
+summary = "the client takes everything from the mails it names: the ids of the mail and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "opcode.0x125", named_by = "opcode.0x125" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x125", named_by = "opcode.0x125" },
 ]
 
 [[message]]

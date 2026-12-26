@@ -12,6 +12,7 @@
 import genesis_prime/data/message/half_float.{Finite, Infinite, NotANumber}
 import gleam/float
 import gleam/int
+import gleam/list
 import tools/owned_test
 
 pub fn the_values_the_clients_packing_gives_read_back_as_the_floats_it_packed_test() -> Nil {
@@ -130,4 +131,41 @@ pub fn to_bits_takes_the_largest_half_and_refuses_beyond_it_test() -> Nil {
     as "binary16: its negative, with the sign bit"
   assert half_float.to_bits(value: 65_504.5) == Error(Nil)
     as "beyond the largest half: the client would pack infinity (0x1401c9800), which no path speed is, so it has no bits"
+}
+
+fn read(bits: Int) -> Float {
+  let assert Ok(value) = half_float.client_value(bits) as "16 bits have a value"
+  value
+}
+
+/// Whether no neighbouring pattern is read closer to `value` than `bits` is.
+fn nearest(bits bits: Int, value value: Float) -> Bool {
+  let off = fn(at) { float.absolute_value(read(at) -. value) }
+  let neighbours =
+    list.filter([bits - 1, bits + 1], fn(at) { at >= 0 && at <= 0x7FFF })
+  list.all(neighbours, fn(at) { off(bits) <=. off(at) })
+}
+
+pub fn a_half_float_is_the_inverse_of_the_clients_reading_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Every pattern the client reads as 0 or more is written back as itself (0x1401c9770).
+  list.each(int.range(0x7FFF, -1, [], list.prepend), fn(bits) {
+    assert half_float.client_bits(read(bits)) == bits
+  })
+  // Every whole number up to the client's largest, 131,008, and a fraction above each: the
+  // bits are those read nearest to it.
+  list.each(int.range(131_008, -1, [], list.prepend), fn(number) {
+    let value = int.to_float(number)
+    assert nearest(bits: half_float.client_bits(value), value:)
+    assert nearest(
+      bits: half_float.client_bits(value +. 0.3),
+      value: value +. 0.3,
+    )
+  })
+  // Above the largest it is the largest, never an infinity or a number that wraps.
+  assert half_float.client_bits(131_008.0) == 0x7FFF
+  assert half_float.client_bits(131_009.0) == 0x7FFF
+  assert half_float.client_bits(1.0e12) == 0x7FFF
+  // A value below 0 keeps its sign, as -1 of an infinite armor maximum does.
+  assert half_float.client_bits(-1.0) == 0xBC00
 }

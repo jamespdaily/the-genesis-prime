@@ -221,8 +221,8 @@ pub fn schematic_frame(schematic schematic: Int) -> Frame {
     schematic_learned.encode(SchematicLearned(
       tradeskill_id: 3,
       tradeskill_schematic2_id: schematic,
-      field_3: 0,
-      field_4: 0,
+      centre_x: 0,
+      centre_y: 0,
     ))
     as "0x85F encodes"
   Frame(message_id: schematic_learned.message_id, body:)

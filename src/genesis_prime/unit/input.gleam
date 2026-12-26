@@ -48,4 +48,5 @@ pub type Timer {
   RegenerationTimer(timer: TimerId)
   DeparturesTimer
   ControlTimer(timer: TimerId)
+  GroupReportTimer
 }
