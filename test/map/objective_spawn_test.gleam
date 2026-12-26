@@ -3880,10 +3880,10 @@ pub fn a_receiver_stand_that_a_written_row_serves_is_not_placed_test() -> Nil {
       ..scene,
       names: dict.insert(scene.names, 26_071, "Hollow Warden "),
       quests: [
-        retail_giver_spawn.Quest(..giver_support.quest(), givers: [26_071]),
+        retail_giver_spawn.Quest(..giver_support.quest(), creatures: [26_071]),
       ],
       stored: [
-        retail_giver_spawn.Stored(giver_support.anchor, 0, 1387, 100.0, 100.0),
+        giver_support.stored_row(1, giver_support.anchor, 1387, 100.0, 100.0),
       ],
       map_worlds: giver_support.joined(maps: [#("alderwood", [1387])]),
       grounds: dict.from_list([#(1387, giver_support.ground())]),
