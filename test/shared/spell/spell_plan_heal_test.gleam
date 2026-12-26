@@ -1562,7 +1562,7 @@ fn read_for_allies(spell spell: spell_plan.Spell, row row: Int) -> Bool {
 /// a proc at a friendly area is read for allies: the types 10, 118, 29, 11 and 14 with the
 /// area bit of targetFlags (4). A row that is not stands in the list with its reason.
 pub fn every_class_ability_that_heals_or_buffs_allies_reaches_them_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let areas = spell_area.areas(tables:)

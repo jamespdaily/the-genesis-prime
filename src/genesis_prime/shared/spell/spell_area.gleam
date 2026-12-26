@@ -1817,9 +1817,13 @@ pub fn of_spell(
   dict.get(areas, spell4_id.value)
 }
 
-/// Whether the area counts its caster among the allies it finds.
-pub fn counts_caster(area _area: SpellArea) -> Bool {
-  False
+/// Whether the area counts its caster among the allies it finds: an area that finds players
+/// among the caster's allies, of a spell whose target mechanic counts the caster
+/// (`target_mechanic.counts_caster`). The caster then takes one of the area row's places.
+pub fn counts_caster(area area: SpellArea) -> Bool {
+  area.finds_allies
+  && finds_players(valid_targets: area.spell.targeting.valid_targets)
+  && target_mechanic.counts_caster(flags: area.spell.targeting.mechanics_flags)
 }
 
 /// How a unit counts as inside the spell's area at go `phase`: the hit shapes of the rows

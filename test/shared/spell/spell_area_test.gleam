@@ -4419,9 +4419,10 @@ pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_te
       // The gadgets Recursive Battery, Domain of Clout, Domain of Steelskin and Focus
       // Battery.
       [79_959, 79_979, 83_592, 87_280],
-      // The housing gigazaps proxy and the Arcterra pet treats: a buff at the area with
-      // the flag and no heal row.
-      [82_378, 83_903],
+      // The housing gigazaps proxy: a buff at the area with the flag and no heal row. The
+      // Arcterra pet treats 83903 hold the flag too, and their valid targets refuse a
+      // player, so their caster is not counted.
+      [82_378],
     ])
     |> list.sort(int.compare)
   assert gains == listed

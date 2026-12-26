@@ -476,6 +476,30 @@ fn party_only(areas: spell_area.Areas) -> spell_area.Areas {
   )
 }
 
+/// `areas` with Emission's target mechanic counting its caster (flags bit 0x20,
+/// `0x140545760`), which its own row does not: the shape of Triage and of Voidspring's field.
+fn counting_the_caster(areas: spell_area.Areas) -> spell_area.Areas {
+  let assert Ok(emission) = dict.get(areas, 58_841)
+    as "Emission is in the areas"
+  dict.insert(
+    areas,
+    58_841,
+    spell_area.SpellArea(
+      ..emission,
+      spell: spell_plan.Spell(
+        ..emission.spell,
+        targeting: target_mechanic.Targeting(
+          ..emission.spell.targeting,
+          mechanics_flags: int.bitwise_or(
+            emission.spell.targeting.mechanics_flags,
+            0x20,
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
 /// The fixture's areas with Emission's heal row 141384 made a Proc held by the units its area
 /// selects (the cells of Healing Salve's row 86457, `fixture_tables.area_proc_cells`), so the
 /// phase holds that Proc and no heal, Proxy or change, and its area row 662 taking `count` units.
@@ -881,47 +905,45 @@ type CasterRow {
   )
 }
 
-/// A heal row aimed at the area alone (targetFlags 4) does not name the caster, so the
-/// caster is one of the candidates of the area, at distance 0 from its centre and with no
-/// shape test (the server's choice; the text 195454 of Triage reads "yourself or an
+/// The caster is one of the candidates of an area whose spell's target mechanic counts it
+/// (flags bit 0x20, `0x140545760`), whatever its heal rows name, at distance 0 from its centre
+/// and with no shape test (the server's choice; the text 195454 of Triage reads "yourself or an
 /// ally based on who has the lowest health", and Spell4 27972 "ST smart heal"), ranked by the
-/// health it misses from the vitals it holds, as an ally is. A row that names the caster
-/// (targetFlags 5 and 7, as Crisis Wave's) heals it by its flag, and a row aimed at the primary
-/// target and the area (flags 6) reaches it as the primary target of a spell on itself, so in
-/// both the area finds the others only. The caster stands at the centre of Emission's cone,
-/// which its 1.2 m hit radius reaches from 1 m ahead, so only the row whose area starts 5 m
-/// out (Spell4AoeTargetConstraints 662 edited to minRange 5) puts it outside the hit shape,
-/// as it does the ally 2 m ahead. A caster at full health among allies at full health is taken
-/// first (distance 0, the first guess marked in `area`).
-pub fn a_heal_row_aimed_at_the_area_alone_takes_the_caster_as_a_candidate_by_its_missing_health_and_a_row_that_names_the_caster_does_not_test() -> Nil {
+/// health it misses from the vitals it holds, as an ally is. Emission's own row does not count
+/// it, so the rows that expect the caster make it (`counting_the_caster`). The caster stands at
+/// the centre of Emission's cone, which its 1.2 m hit radius reaches from 1 m ahead, so only the
+/// row whose area starts 5 m out (Spell4AoeTargetConstraints 662 edited to minRange 5) puts it
+/// outside the hit shape, as it does the ally 2 m ahead. A caster at full health among allies
+/// at full health is taken first (distance 0, the first guess marked in `area`).
+pub fn an_area_that_counts_its_caster_takes_it_as_a_candidate_by_its_health_whatever_its_rows_name_test() -> Nil {
   use <- owned_test.run(60_000)
   let full = fn(x, z) { hurt_at(x:, z:, missing: 0) }
   list.each(
     [
       CasterRow(
         "the caster misses the most, count 1: it is selected and no ally is",
-        emission_by_health_at_the_area_alone(count: 1),
+        counting_the_caster(emission_by_health_at_the_area_alone(count: 1)),
         4000,
         [#(32, hurt_at(x: 0.0, z: -4.0, missing: 800))],
         [7],
       ),
       CasterRow(
         "an ally misses more than the caster, count 1: the ally is selected, not the caster",
-        emission_by_health_at_the_area_alone(count: 1),
+        counting_the_caster(emission_by_health_at_the_area_alone(count: 1)),
         200,
         [#(32, hurt_at(x: 0.0, z: -4.0, missing: 900))],
         [32],
       ),
       CasterRow(
         "equal missing health, count 1: the caster first, at distance 0",
-        emission_by_health_at_the_area_alone(count: 1),
+        counting_the_caster(emission_by_health_at_the_area_alone(count: 1)),
         500,
         [#(32, hurt_at(x: 0.0, z: -4.0, missing: 500))],
         [7],
       ),
       CasterRow(
         "count 2: the caster and the ally missing the most, in the order of their missing health",
-        emission_by_health_at_the_area_alone(count: 2),
+        counting_the_caster(emission_by_health_at_the_area_alone(count: 2)),
         500,
         [
           #(32, hurt_at(x: 0.0, z: -4.0, missing: 100)),
@@ -931,7 +953,7 @@ pub fn a_heal_row_aimed_at_the_area_alone_takes_the_caster_as_a_candidate_by_its
       ),
       CasterRow(
         "count 2: an ally behind the caster, outside the cone, is not selected whatever it misses, and the caster standing outside the cone still is",
-        emission_by_health_at_the_area_alone(count: 2),
+        counting_the_caster(emission_by_health_at_the_area_alone(count: 2)),
         20,
         [
           #(32, hurt_at(x: 0.0, z: -4.0, missing: 10)),
@@ -941,7 +963,11 @@ pub fn a_heal_row_aimed_at_the_area_alone_takes_the_caster_as_a_candidate_by_its
       ),
       CasterRow(
         "an area that starts 5 m out leaves the caster, at its centre, outside the hit shape, and the ally 2 m ahead: the caster is still a candidate, the ally in range is selected, and the ally 2 m ahead is not whatever it misses",
-        emission_by_health(flags: 4, count: 2, min_range: 5.0),
+        counting_the_caster(emission_by_health(
+          flags: 4,
+          count: 2,
+          min_range: 5.0,
+        )),
         4000,
         [
           #(32, hurt_at(x: 0.0, z: -2.0, missing: 4999)),
@@ -950,43 +976,61 @@ pub fn a_heal_row_aimed_at_the_area_alone_takes_the_caster_as_a_candidate_by_its
         [7, 33],
       ),
       CasterRow(
-        "a row aimed at the primary target and the area (targetFlags 6), the caster missing the most, count 1: the area finds the ally, never the caster, which the go reaches as the primary target of a spell on itself",
-        emission_by_health(flags: 6, count: 1, min_range: 0.0),
+        "a row aimed at the primary target and the area (targetFlags 6), the caster missing the most, count 1: the area finds the caster, which takes the one place",
+        counting_the_caster(emission_by_health(
+          flags: 6,
+          count: 1,
+          min_range: 0.0,
+        )),
         4000,
         [#(32, hurt_at(x: 0.0, z: -4.0, missing: 800))],
-        [32],
+        [7],
       ),
       CasterRow(
         "the caster and every ally at full health, count 1: the caster, at distance 0 (a guess: the client names no order)",
-        emission_by_health_at_the_area_alone(count: 1),
+        counting_the_caster(emission_by_health_at_the_area_alone(count: 1)),
         0,
         [#(32, full(0.0, -4.0)), #(33, full(0.0, -7.0))],
         [7],
       ),
       CasterRow(
         "ordered by lowest health, count 1: the caster, who holds the least, is selected",
-        emission_ordered(
+        counting_the_caster(emission_ordered(
           areas: emission_by_health_at_the_area_alone(count: 1),
           order: area.LowestHealth,
           count: 1,
-        ),
+        )),
         4000,
         [#(32, hurt_at(x: 0.0, z: -4.0, missing: 800))],
         [7],
       ),
       CasterRow(
         "ordered by lowest health, count 1: the ally holds less than the caster and is selected",
-        emission_ordered(
+        counting_the_caster(emission_ordered(
           areas: emission_by_health_at_the_area_alone(count: 1),
           order: area.LowestHealth,
           count: 1,
-        ),
+        )),
         200,
         [#(32, hurt_at(x: 0.0, z: -4.0, missing: 900))],
         [32],
       ),
       CasterRow(
-        "a row that names the caster (Emission's heal row, targetFlags 5), the caster missing the most, count 2: the two allies missing the most, never the caster",
+        "a row that names the caster (Emission's heal row, targetFlags 5), the caster missing the most, count 2: the caster takes one of the two places, once",
+        counting_the_caster(emission_areas(
+          order: area.MissingMostHealth,
+          count: 2,
+        )),
+        4000,
+        [
+          #(32, hurt_at(x: 0.0, z: -4.0, missing: 100)),
+          #(33, hurt_at(x: 0.0, z: -7.0, missing: 800)),
+          #(34, hurt_at(x: 0.0, z: -9.0, missing: 300)),
+        ],
+        [7, 33],
+      ),
+      CasterRow(
+        "the same spell with no flag to count the caster: the two allies missing the most",
         emission_areas(order: area.MissingMostHealth, count: 2),
         4000,
         [
@@ -1212,18 +1256,18 @@ pub fn a_child_cast_on_an_ally_selects_its_area_around_that_ally_and_the_caster_
     #(33, hurt_at(x: 0.0, z: 2.0, missing: 300)),
   ]
   assert selected_around(
-      areas: emission_by_health_on_its_target(
+      areas: counting_the_caster(emission_by_health_on_its_target(
         flags: 4,
         count: 5,
         min_range: 0.0,
-      ),
+      )),
       spell4_id: 58_841,
       primary_target: 31,
       caster_missing: 4000,
       picture: near_caster,
     ).area
     == [7, 33, 31]
-    as "the control: a heal aimed at the area alone takes the caster inside the cone around the ally, with the ally and the one 6 m on"
+    as "the control: a spell that counts its caster takes it inside the cone around the ally, with the ally and the one 6 m on"
   assert selected_around(
       areas: emission_by_health_on_its_target(
         flags: 5,
@@ -1236,9 +1280,13 @@ pub fn a_child_cast_on_an_ally_selects_its_area_around_that_ally_and_the_caster_
       picture: near_caster,
     ).area
     == [33, 31]
-    as "a heal that names the caster (flags 5) never takes it as a candidate of the area"
+    as "a spell that does not count its caster never takes it as a candidate of the area"
   assert selected_around(
-      areas: emission_by_health(flags: 4, count: 5, min_range: 0.0),
+      areas: counting_the_caster(emission_by_health(
+        flags: 4,
+        count: 5,
+        min_range: 0.0,
+      )),
       spell4_id: 58_841,
       primary_target: 31,
       caster_missing: 4000,
@@ -2989,10 +3037,11 @@ fn unit_ids_of(selection selection: Selection) -> List(Int) {
   list.map(selection.players, fn(address) { address.unit_id })
 }
 
-/// A go of Voidspring's field selects the 10 allies holding the least health inside the
-/// 10 m, the one holding the least first: of the 12 allies of `twelve_allies`, the ally 40
-/// (10 m, 4000 health) is first and the ally 31 (1 m, 4900 health, and the most missing) is
-/// tenth, and the allies 41 and 42 are outside the range. The area row 653 holds targetCount 10 and targetSelection 4,
+/// A go of Voidspring's field selects the 10 units holding the least health inside the
+/// 10 m, the one holding the least first, its caster among them (its target mechanic counts
+/// it, flags bit 0x20, `0x140545760`): of the 12 allies of `twelve_allies`, the ally 40
+/// (10 m, 4000 health) is first after the caster, the ally 31 (1 m, 4900 health, and the most
+/// missing) finds no place left, and the allies 41 and 42 are outside the range. The area row 653 holds targetCount 10 and targetSelection 4,
 /// LowestAbsoluteHealth; Voidspring's text 317805 says "most injured allies"; the client
 /// applies no order, so reading the lowest health held is a guess marked in `area`.
 pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
@@ -3001,8 +3050,8 @@ pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
   let allies = twelve_allies()
   let sight = list.map(allies, fn(entry) { entry.0 })
   let selection = voidspring_selected(units: allies, sight:)
-  assert unit_ids_of(selection:) == [40, 39, 38, 37, 36, 35, 34, 33, 32, 31]
-    as "the 10 allies inside 10 m, the one holding the least first, not the one missing the most, and none 11 m or 12 m away"
+  assert unit_ids_of(selection:) == [7, 40, 39, 38, 37, 36, 35, 34, 33, 32]
+    as "the caster, counted by the field's mechanic and holding the least, then the 9 allies inside 10 m holding the least, not the ones missing the most, and none 11 m or 12 m away"
   assert selection.units == [] as "no creature is struck by a heal field"
 }
 
@@ -3020,28 +3069,30 @@ pub fn voidspring_field_heals_no_foe_test() -> Nil {
       attackable: Attackable(exile: True, dominion: True),
     )
   let selection = voidspring_selected(units: [ally, #(20, foe)], sight: [31])
-  assert unit_ids_of(selection:) == [31] as "the ally is selected"
+  assert unit_ids_of(selection:) == [7, 31]
+    as "the caster and the ally are selected"
   assert selection.units == []
     as "the foe creature 20, 3 m away, is not selected"
-  assert selection.area == [31]
-    as "the field's area holds the ally alone, not the foe 20"
+  assert selection.area == [7, 31]
+    as "the field's area holds the caster and the ally, not the foe 20"
 }
 
-/// With no ally in range the field selects no one, and the rule answers an empty selection.
-pub fn voidspring_with_no_ally_in_range_heals_no_one_test() -> Nil {
+/// With no ally in range the field selects its caster alone, which it counts.
+pub fn voidspring_with_no_ally_in_range_heals_its_caster_alone_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let near = [#(31, hurt_at(x: 0.0, z: -5.0, missing: 900))]
   assert unit_ids_of(selection: voidspring_selected(units: near, sight: [31]))
-    == [31]
-    as "the control: an ally 5 m away is selected, so the empty answers below are the range's"
+    == [7, 31]
+    as "the control: an ally 5 m away is selected, so the answers below are the range's"
   let far = [#(31, hurt_at(x: 0.0, z: -14.0, missing: 900))]
   let selection = voidspring_selected(units: far, sight: [31])
-  assert selection.players == []
+  assert unit_ids_of(selection:) == [7]
     as "an ally 14 m away is outside the 10 m, so no ally is selected"
   assert selection.units == [] as "and no unit is struck"
   let alone = voidspring_selected(units: [], sight: [])
-  assert alone.players == [] as "with nobody in the picture it selects no one"
+  assert unit_ids_of(selection: alone) == [7]
+    as "with nobody in the picture it selects its caster"
 }
 
 /// An ally the caster has not in its sight is skipped, whatever its health: the sight holds
@@ -3055,8 +3106,8 @@ pub fn voidspring_pulse_of_a_remote_ally_the_caster_cannot_see_is_skipped_test()
     #(32, hurt_at(x: 0.0, z: -4.0, missing: 100)),
   ]
   let selection = voidspring_selected(units: allies, sight: [32])
-  assert unit_ids_of(selection:) == [32]
-    as "only the ally in the caster's sight is selected"
+  assert unit_ids_of(selection:) == [7, 32]
+    as "of the allies, only the one in the caster's sight is selected"
 }
 
 // ---- an item's spell whose child has an area ----
@@ -3154,9 +3205,12 @@ fn dead_member_at(x x: Float, z z: Float) -> shown.Shown {
 
 pub fn a_party_only_area_picks_group_players_in_range_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Emission's heal row aimed at the area alone, the caster a candidate, its valid targets
+  // Emission's heal row aimed at the area alone, the caster counted, its valid targets
   // made bit 16 (the caster's party only), ordered by missing health.
-  let areas = party_only(emission_by_health_at_the_area_alone(count: 10))
+  let areas =
+    party_only(
+      counting_the_caster(emission_by_health_at_the_area_alone(count: 10)),
+    )
   list.each(
     [
       #(
@@ -3198,7 +3252,7 @@ pub fn a_party_only_area_picks_group_players_in_range_test() -> Nil {
   )
 }
 
-/// Flag 0x20 of a spell's target mechanics (`Spell4TargetMechanics.flags.0x20`, client
+/// Flag 0x20 of a spell's target mechanics (`Spell4TargetMechanics.flags`, client
 /// `0x140545760`): the client passes over the caster at an area missile unless it is set,
 /// so the caster is one of the area's units exactly when it is (the gadgets' texts, 681917
 /// for Domain of Clout's: "your Assault Rating").

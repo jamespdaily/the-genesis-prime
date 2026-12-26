@@ -1206,15 +1206,16 @@ pub fn ticks_all_dropped(
 }
 
 /// What the end of some of a cast's nodes writes: the 0x7fe of a lingering cast left with
-/// none, else 0x811 for the units whose node ended, with the cast destroyed on the client
+/// none that is no field, else 0x811 for the units whose node ended, with the cast destroyed on the client
 /// when it has no node left and its method is not one the client keeps.
 pub fn nodes_ended_frames(
   cast_id cast_id: Int,
   holder holder: Holder,
   ended ended: List(#(Int, lasting.Node)),
   kept kept: List(#(Int, lasting.Node)),
+  field field: Bool,
 ) -> List(Effect) {
-  case holder.phase == cast_state.LastGoGone && kept == [] {
+  case holder.phase == cast_state.LastGoGone && kept == [] && !field {
     True -> finished_effects(cast_id:)
     False ->
       targets_removed_effects(
@@ -1367,6 +1368,7 @@ pub fn left(cast cast: State) -> #(State, List(Effect)) {
       procs: dict.new(),
       standing: dict.new(),
       on_units: dict.new(),
+      fields: dict.new(),
       restrictions: dict.new(),
     ),
     list.append(

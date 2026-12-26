@@ -389,7 +389,7 @@ pub fn activation_spell(
 ) -> Spell {
   let interaction = spell.method == spell_plan.ClientSideInteraction
   use <- bool.guard(
-    when: !cast_cost.is_built(spell.method) && !interaction,
+    when: !cast_cost.is_built(spell:) && !interaction,
     return: spell,
   )
   let cast_time_ms = case cast_time_ms {
@@ -1140,7 +1140,7 @@ pub fn verdict(
     return: Refuse(result: cast_result.SpellAlreadyCasting),
   )
   use <- bool.guard(
-    when: !cast_cost.is_built(spell.method),
+    when: !cast_cost.is_built(spell:),
     return: NotBuilt(
       result: cast_result.IllegalSpellCast,
       why: "is not cast by a method that is built",

@@ -554,6 +554,30 @@ pub fn own_pushed_off(
   )
 }
 
+/// Whether the casts of `casts` leave `mine` no place on their unit: as many of its stack as
+/// the group's cap rank above it, with a higher `stackPriority`, or an equal one and a later
+/// start. The order is a server guess, as `own_pushed_off`'s refusal is.
+pub fn outranked(
+  casts casts: List(StackedCast),
+  mine mine: StackedCast,
+) -> Bool {
+  list.count(casts, fn(other) {
+    counts_with(other, spell4_id: mine.spell4_id, stack: mine.stack)
+    && {
+      other.stack.priority > mine.stack.priority
+      || {
+        other.stack.priority == mine.stack.priority
+        && older(first: #(mine.started_ms, mine.cast_id), second: #(
+          other.started_ms,
+          other.cast_id,
+        ))
+        == order.Lt
+      }
+    }
+  })
+  > room_of(mine.stack)
+}
+
 /// Whether the stack is a group's cap: a group and a cap of 1 or more. Any other stack keeps
 /// one cast per spell.
 fn is_capped_group(stack: Stack) -> Bool {

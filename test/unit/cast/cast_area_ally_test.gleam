@@ -5,7 +5,8 @@
 //// - `opcode.0x7f4.instance_count`: a later 0x7f4 of a cast adds a unit that had no node,
 ////   and restarts the buff's time of a unit that had one.
 //// - `opcode.0x811`: the client takes a cast off the units it names.
-//// - Flag 0x20 of `Spell4TargetMechanics.flags`: the caster is one of the area's units.
+//// - `0x140545760`: flag 0x20 of `Spell4TargetMechanics.flags` makes the caster one of
+////   the area's units.
 //// - The server's guesses: a field is looked at every 500 ms, a unit inside keeps its
 ////   place, and of two fields of one caster and one stack a unit keeps the one of higher
 ////   stackPriority, then the later one.
@@ -766,7 +767,7 @@ pub fn a_field_leaves_out_the_dead_the_unseen_and_the_other_faction_test() -> Ni
       struck: found([me, 40]),
       at: 1000,
     )
-  let #(state, died) = cast.ally_died(cast: state, unit_id: 40)
+  let #(state, died) = cast.ally_died(cast: state, unit_id: 40, now_ms: 1200)
   assert ends(effects: died) == [40] as "its death ends the field's hold on it"
   assert taken_off(effects: died) == [40] as "with a 0x811"
   let #(_, effects) =

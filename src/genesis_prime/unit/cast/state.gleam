@@ -1292,6 +1292,21 @@ pub type Lingering {
   )
 }
 
+/// A field the caster holds (genesis_prime/unit/cast/field), kept by its cast id until the
+/// aura ends or the cast does, whether the cast is live or lingering.
+pub type Field {
+  Field(
+    /// The cast as it went: what a unit that comes in later is given its rows from.
+    live: Live,
+    /// The phase of its go.
+    phase: Int,
+    /// The monotonic time the aura ends.
+    ends_ms: Int,
+    /// Whether the caster holds the followed rows now.
+    holds_caster: Bool,
+  )
+}
+
 /// An open threshold of one ability: the stage or charge level the next press
 /// casts, the bag ability whose press opened it (the second spell of its 0x816, which a
 /// press is matched against first), and the id of the base cast, which the client sends
@@ -1473,6 +1488,8 @@ pub type State {
     /// death and its leaving each tell the end of those of the cast and unit they end
     /// (`unit_end_told`).
     on_units: Dict(Int, List(OnUnit)),
+    /// The fields by cast id.
+    fields: Dict(Int, Field),
     /// The crowd-control states the caster's casts hold on the caster itself (a CCStateSet
     /// row aimed at the caster, `spell_plan.restrictions_in_phase`), by cast id and effect
     /// id: a press of a spell whose caster conditions mask a held state is refused
@@ -1546,6 +1563,7 @@ pub fn new() -> State {
     standing: dict.new(),
     persistence_logged: set.new(),
     on_units: dict.new(),
+    fields: dict.new(),
     restrictions: dict.new(),
     restrictions_told: 0,
     press_watermark: None,

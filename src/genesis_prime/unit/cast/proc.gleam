@@ -198,24 +198,24 @@ import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/field as cast_field
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{
   type Aimed, type Aside, type Caster, type Due, type Effect, type HeldProc,
-  type Holder, type Live, type ProcHold, type StandingKey, type State,
-  type Struck, Activated, Aside, Bound, Broadcast, CancelTimer,
-  CasterChangeEnding, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  ChargeStep, Completed, CooldownEnding, CooldownModifierEnds,
-  CooldownModifierStarts, CreatureControlsEnd, CreatureDespawns,
-  CreatureHoldsUnitStates, Deflected, FieldLook, FindFieldUnits,
-  FindProxyTickUnits, Finish, FinishTold, ForcedMoveStart, ForcedMoveStarts,
-  Gain, Go, Heal, HeldChange, HeldProc, Hit, HitCaster, HitCreature,
-  HitOtherPlayer, HitPlayer, Immune, Log, Look, ModifierEnd, ModifierStart,
-  NodesEnd, OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts,
-  Pay, PlayerChangeEnd, ProcDue, ProcHold, QuestAdvanceDue, QuestAdvanced,
-  RepeatHeld, RestrictionEnd, Send, SendLogged, ShortcutCast, StartChild,
-  StartHeld, StartTimer, State, StateEnd, StealthChanged, Strike,
-  TargetChangeEnds, TargetChangeStarts, TargetModifierStart, Tick, TickStrike,
-  UsedUnitDespawns, WindowEnd,
+  type Holder, type ProcHold, type StandingKey, type State, type Struck,
+  Activated, Aside, Bound, Broadcast, CancelTimer, CasterChangeEnding,
+  CasterChangeEnds, CasterChangeStarts, ChargeLevel, ChargeStep, Completed,
+  CooldownEnding, CooldownModifierEnds, CooldownModifierStarts,
+  CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates, Deflected,
+  FieldLook, FindFieldUnits, FindProxyTickUnits, Finish, FinishTold,
+  ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange, HeldProc, Hit,
+  HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, Look,
+  ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
+  OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
+  ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
+  SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
+  StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
+  TargetModifierStart, Tick, TickStrike, UsedUnitDespawns, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -823,8 +823,9 @@ pub fn procs_held(
   )
 }
 
-/// The cast's nodes after some left: a lingering cast with none left is dropped; any
-/// other keeps the nodes it has, with its `NodesEnd` timer started again for them.
+/// The cast's nodes after some left: a lingering cast with none left is dropped unless it is
+/// a field, which lives until its aura ends; any other keeps the nodes it has, with its
+/// `NodesEnd` timer started again for them.
 pub fn nodes_left(
   cast cast: State,
   cast_id cast_id: Int,
@@ -832,7 +833,11 @@ pub fn nodes_left(
   nodes nodes: Dict(Int, lasting.Node),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case holder.phase == cast_state.LastGoGone && dict.is_empty(nodes) {
+  case
+    holder.phase == cast_state.LastGoGone
+    && dict.is_empty(nodes)
+    && !dict.has_key(cast.fields, cast_id)
+  {
     True -> {
       let #(cast, cancels) = cast_tick.cancel_nodes_end(cast:, cast_id:)
       #(
@@ -908,7 +913,9 @@ pub fn unit_removed(
       )
     let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
     let ends = case
-      holder.phase == cast_state.LastGoGone && dict.is_empty(nodes)
+      holder.phase == cast_state.LastGoGone
+      && dict.is_empty(nodes)
+      && !dict.has_key(cast.fields, cast_id)
     {
       True -> cast_tick.finished_effects(cast_id:)
       False -> []
@@ -1346,20 +1353,20 @@ pub fn nodes_given(
     list.filter(cast_tick.nodes_aimed(aimed:), fn(unit_id) {
       !list.contains(left_out, unit_id)
     })
-  case dict.get(cast.casts, cast_id), units {
+  case cast_state.holder_of(cast:, cast_id:), units {
     Error(Nil), _ | _, [] -> #(cast, [])
-    Ok(live), units -> {
+    Ok(holder), units -> {
       let given =
         units
         |> list.map(fn(unit_id) {
           #(
             unit_id,
             cast_tick.node_of(
-              spell: live.spell,
-              held: dict.get(live.nodes, unit_id) |> option.from_result,
+              spell: holder.spell,
+              held: dict.get(holder.nodes, unit_id) |> option.from_result,
               aimed:,
               unit_id:,
-              started_ms: live.started_ms,
+              started_ms: holder.started_ms,
               now_ms:,
             )
               |> result.map(struck_by(node: _, struck:)),
@@ -1368,13 +1375,13 @@ pub fn nodes_given(
       let #(cast, pushed) =
         list.fold(given, #(cast, []), fn(so_far, entry) {
           case entry.1 {
-            Ok(node) -> pushed_by(so_far:, cast_id:, live:, node:, now_ms:)
+            Ok(node) -> pushed_by(so_far:, cast_id:, holder:, node:, now_ms:)
             Error(Nil) -> so_far
           }
         })
-      let nodes = case dict.get(cast.casts, cast_id) {
+      let nodes = case cast_state.holder_of(cast:, cast_id:) {
         Ok(current) -> current.nodes
-        Error(Nil) -> live.nodes
+        Error(Nil) -> holder.nodes
       }
       let nodes =
         list.fold(given, nodes, fn(nodes, entry) {
@@ -1413,12 +1420,13 @@ fn struck_by(
 fn pushed_by(
   so_far so_far: #(State, List(Effect)),
   cast_id cast_id: Int,
-  live live: Live,
+  holder holder: Holder,
   node node: lasting.Node,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   use <- bool.guard(
-    when: dict.has_key(live.nodes, node.unit_id) || option.is_some(node.struck),
+    when: dict.has_key(holder.nodes, node.unit_id)
+      || option.is_some(node.struck),
     return: so_far,
   )
   let #(cast, effects) = so_far
@@ -1428,12 +1436,49 @@ fn pushed_by(
     lasting.own_pushed_off(
       holds:,
       kept:,
-      spell4_id: live.spell.spell4_id,
-      stack: live.spell.stack,
+      spell4_id: holder.spell.spell4_id,
+      stack: holder.spell.stack,
       unit_id: node.unit_id,
     )
+  // A field of another spell that the push takes off its caster lives on without it, and
+  // gives it again once the pushing cast ends.
+  let #(passed_over, removals) =
+    list.partition(removals, passes_over_a_field(
+      cast:,
+      removal: _,
+      spell: holder.spell,
+    ))
+  let #(cast, left) =
+    list.fold(passed_over, #(cast, []), fn(so_far, removal) {
+      let #(cast, effects) = so_far
+      let #(cast, more) =
+        cast_field.left(
+          cast:,
+          cast_id: removal.cast_id,
+          unit_id: removal.unit_id,
+          now_ms:,
+        )
+      #(cast, list.append(effects, more))
+    })
   let #(cast, more) = pushed_off_removed(cast:, holds:, removals:, now_ms:)
-  #(cast, list.append(effects, more))
+  #(cast, list.flatten([effects, left, more]))
+}
+
+/// Whether the removal pushes the caster off a field of a spell other than `spell`.
+fn passes_over_a_field(
+  cast cast: State,
+  removal removal: lasting.Removal,
+  spell spell: Spell,
+) -> Bool {
+  case removal {
+    lasting.NodeOff(cast_id:, unit_id:) ->
+      unit_id == cast_state.caster_of(cast_id)
+      && result.map(dict.get(cast.fields, cast_id), fn(field) {
+        field.live.spell.spell4_id != spell.spell4_id
+      })
+      == Ok(True)
+    lasting.StackOff(..) -> False
+  }
 }
 
 /// The removals of a push off carried out on the casts: each node or stack that goes ends as
@@ -1477,11 +1522,44 @@ pub fn apply_removals(
   })
 }
 
+/// A removal of the caster's node ends a whole field: the field is over, and the cast loses
+/// every unit it holds something on, the caster last, so its 0x7fe comes after each 0x811.
+/// Any other removal ends the one node (`unit_node_off`).
+fn node_off(
+  cast cast: State,
+  cast_id cast_id: Int,
+  unit_id unit_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case
+    dict.has_key(cast.fields, cast_id)
+    && unit_id == cast_state.caster_of(cast_id),
+    cast_state.holder_of(cast:, cast_id:)
+  {
+    True, Ok(holder) -> {
+      let others =
+        cast_field.units_of(cast:, cast_id:, holder:)
+        |> list.filter(fn(other) { other != unit_id })
+      let #(cast, cancels) = cast_field.over(cast:, cast_id:)
+      list.fold(
+        list.append(others, [unit_id]),
+        #(cast, cancels),
+        fn(so_far, unit_id) {
+          let #(cast, effects) = so_far
+          let #(cast, more) = unit_node_off(cast:, cast_id:, unit_id:, now_ms:)
+          #(cast, list.append(effects, more))
+        },
+      )
+    }
+    _, _ -> unit_node_off(cast:, cast_id:, unit_id:, now_ms:)
+  }
+}
+
 /// A cast loses its whole node on a unit: 0x811 for the unit, with the cast destroyed on
 /// the client when it has no node left and its method is not one the client keeps; a
 /// lingering cast with none left is dropped, with its 0x7fe after the 0x811 when the
 /// client keeps a cast of its method.
-fn node_off(
+fn unit_node_off(
   cast cast: State,
   cast_id cast_id: Int,
   unit_id unit_id: Int,
@@ -1512,7 +1590,12 @@ fn node_off(
           nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
         )
       let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
-      let ends = case holder.phase == cast_state.LastGoGone && emptied && kept {
+      let ends = case
+        holder.phase == cast_state.LastGoGone
+        && emptied
+        && kept
+        && !dict.has_key(cast.fields, cast_id)
+      {
         True -> cast_tick.finished_effects(cast_id:)
         False -> []
       }

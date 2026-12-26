@@ -53,6 +53,7 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Spell}
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
@@ -215,6 +216,24 @@ pub fn until_removed_ended(
       -> Error(Nil)
     }
   })
+}
+
+/// The changes of the rows `effect_ids` that the cast `cast_id` holds on the unit `unit_id`
+/// end, as `units_ended` has them; its other changes stay.
+pub fn rows_ended(
+  cast cast: State,
+  cast_id cast_id: Int,
+  unit_id unit_id: Int,
+  effect_ids effect_ids: List(Spell4EffectsId),
+) -> #(State, List(Effect)) {
+  ended_where(
+    cast:,
+    cast_id:,
+    unit_ids: fn(id) { id == unit_id },
+    ending: fn(on) {
+      list.contains(effect_ids, cast_state.held_source(on:).effect_id)
+    },
+  )
 }
 
 /// Every change the cast `cast_id` holds on a unit ends, as a persistence that stops
@@ -1002,6 +1021,13 @@ fn player_change_armed(
       go_ms: now_ms,
     )
     as "a row landed on a player ends at a time (cast_gate.player_row)"
+  // A field's change is told with the field's end: a unit that walks in late holds it for the
+  // time the field has left, and one create of that unit lists it so.
+  let effect = case spell_plan.is_field(spell:) {
+    True ->
+      unit_casts.HeldEffect(..effect, ends: unit_casts.EndsAt(ms: ends_ms))
+    False -> effect
+  }
   let #(cast, pushed) = kept_pushed_off(cast:, cast_id:, on:)
   let #(cast, cancels) =
     cast_state.cancel_timers(cast:, matching: fn(due) {
@@ -1420,7 +1446,8 @@ fn caster_modifier_armed(
 
 /// The modifier rows of a spell that change the caster: the rows aimed at struck units
 /// are the creature's (`units_ended`), except a struck-unit row whose aim names the primary
-/// target, which a press at oneself puts on the caster. That row is listed for every press:
+/// target, which a press at oneself puts on the caster, or names the area of a spell that
+/// counts its caster. That row is listed for every press:
 /// where the press named another player, the end told for the caster finds no change of the
 /// caster's to end, and the timers that end cancels are the caster's own
 /// (`cast_state.waits_for_caster_change`), never a creature's delayed start.
@@ -1428,10 +1455,16 @@ pub fn caster_rows(spell spell: Spell) -> List(spell_plan.PropertyModifier) {
   spell_plan.payloads(spell:, as_kind: spell_plan.as_modifier)
   |> list.filter(fn(row) {
     case row.change {
-      spell_plan.StruckChange(..) ->
-        spell_plan.reaches_primary_target(aim: spell_plan.modifier_aim(
-          modifier: row,
-        ))
+      spell_plan.StruckChange(..) -> {
+        let aim = spell_plan.modifier_aim(modifier: row)
+        spell_plan.reaches_primary_target(aim:)
+        || {
+          spell_plan.reaches_area(aim:)
+          && target_mechanic.counts_caster(
+            flags: spell.targeting.mechanics_flags,
+          )
+        }
+      }
       spell_plan.PropertyChange(..)
       | spell_plan.LookChange(..)
       | spell_plan.AbsorbChange(..) -> True

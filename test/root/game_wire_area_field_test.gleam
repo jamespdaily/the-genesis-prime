@@ -130,6 +130,19 @@ fn grouped_pair() -> Pair {
   Pair(time:, started:, warrior:, medic:, warrior_connection:)
 }
 
+/// A third player that enters beside the two and is in no group.
+fn third_player(pair: Pair) -> Player {
+  let #(game, character) =
+    new_player_at_level(
+      started: pair.started,
+      number: 3,
+      character_name: "Bo Qu",
+      class_id: 4,
+      level:,
+    )
+  entered(pair.time, game, character)
+}
+
 fn press(player: Player, class_id class_id: Int, base base: Int) -> Nil {
   game_client.press_ability(
     game: player.game,
@@ -254,7 +267,7 @@ pub fn a_caster_that_leaves_takes_its_field_off_the_allies_test() -> Nil {
           message_id: 0x00C0,
           body: <<>>,
         )
-        let _ =
+        let #(_, _) =
           game_client.read_message(
             game: warrior.game,
             have: warrior_have,
@@ -277,15 +290,7 @@ pub fn a_warriors_field_and_a_medics_shield_reach_an_ally_on_the_wire_test() -> 
   use <- unitest.guard(client_tables.present())
   let pair = grouped_pair()
   let time = pair.time
-  let #(watcher_game, watcher_character) =
-    new_player_at_level(
-      started: pair.started,
-      number: 3,
-      character_name: "Bo Qu",
-      class_id: 4,
-      level:,
-    )
-  let watcher = entered(time, watcher_game, watcher_character)
+  let watcher = third_player(pair)
   let #(_, warrior) = read(time, pair.warrior)
   let #(_, medic) = read(time, pair.medic)
 

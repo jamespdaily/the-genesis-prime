@@ -229,6 +229,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
@@ -892,7 +893,13 @@ pub fn viewer_takes(
       )
     unit_news.Health(health:, dead:) ->
       creature_news(entered:, unit_id:, news: unit_news.Health(health:, dead:))
-    unit_news.Died -> creature_news(entered:, unit_id:, news: unit_news.Died)
+    unit_news.Died -> {
+      let #(entered, seen) =
+        creature_news(entered:, unit_id:, news: unit_news.Died)
+      let #(entered, ended) =
+        fields_lose_the_dead(entered:, unit_settings:, now:, unit_id:)
+      #(entered, list.append(seen, ended))
+    }
     unit_news.CameBack | unit_news.DeathLogged | unit_news.CameBackLogged ->
       life_news(entered:, unit_id:, news: news.news)
     unit_news.CreatureMoved(path:) -> {
@@ -2124,6 +2131,25 @@ fn cast_loses_unit(
       unit_id:,
       now_ms: now.monotonic_ms,
     )
+  connection_casting.cast_effects(
+    entered: connection_casting.with_cast(entered:, cast: updated),
+    unit_settings:,
+    now:,
+    effects:,
+  )
+}
+
+/// The player's fields told that the unit `unit_id` died, so their hold on it ends
+/// (genesis_prime/unit/cast/cast `ally_died`): the unit with the new cast state and what the
+/// cast rule asks written.
+fn fields_lose_the_dead(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  unit_id unit_id: Int,
+) -> #(unit_state.State, List(Out)) {
+  let #(updated, effects) =
+    cast.ally_died(cast: entered.cast, unit_id:, now_ms: now.monotonic_ms)
   connection_casting.cast_effects(
     entered: connection_casting.with_cast(entered:, cast: updated),
     unit_settings:,

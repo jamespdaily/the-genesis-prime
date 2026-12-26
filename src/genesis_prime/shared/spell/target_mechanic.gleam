@@ -170,9 +170,9 @@ pub fn is_beneficial(flags flags: Int) -> Bool {
 }
 
 /// Whether the caster of a spell whose target mechanic holds these flags is one of the units
-/// its area counts.
-pub fn counts_caster(flags _flags: Int) -> Bool {
-  False
+/// its area counts: flags bit 0x20 (`0x140545760`).
+pub fn counts_caster(flags flags: Int) -> Bool {
+  int.bitwise_and(flags, 0x20) != 0
 }
 
 /// The bits of a spell's Spell4ValidTargets.targetBitmask (`Spell4ValidTargets.targetBitmask`),
