@@ -442,16 +442,10 @@ fn store_answered(
   )
 }
 
-fn asked_store(outs: List(Out)) -> store.AccountItemsRequest {
-  let assert [character_rule.Ask(request: store.AccountItems(request:), ..)] =
-    friendship_support.asks_of(outs:)
-    as "the store is asked once"
-  request
-}
-
 /// The AccountItem ids a purchase that passed asks the store to add.
 fn asked_things(outs: List(Out)) -> List(Int) {
-  let assert store.BuyOffer(account_item_ids:, ..) = asked_store(outs)
+  let assert store.BuyOffer(account_item_ids:, ..) =
+    driver.account_items_asked(outs)
     as "the purchase asks the store"
   account_item_ids
 }
@@ -499,7 +493,7 @@ pub fn a_purchase_is_judged_in_order_test() -> Nil {
 
   // What passes asks the store for one purchase, and nothing is told before the answer.
   let #(_, outs) = bought(state, rules, good)
-  assert asked_store(outs)
+  assert driver.account_items_asked(outs)
     == store.BuyOffer(
       account_id: rules.account_id,
       character_id: state.character_id,
@@ -513,7 +507,7 @@ pub fn a_purchase_is_judged_in_order_test() -> Nil {
   assert driver.all_frames(outs:) == []
   let #(_, outs) = bought(state, rules, premium)
   let assert store.BuyOffer(account_currency_type_id: 11, price: 30, ..) =
-    asked_store(outs)
+    driver.account_items_asked(outs)
 
   // Each check the rule makes, and the first that fails names the number.
   let offer_gone = StorePurchase(..good, offer_id: 99, quantity: 2)
@@ -545,7 +539,8 @@ pub fn a_purchase_is_judged_in_order_test() -> Nil {
   let at = fn(price) {
     bought(state, rules, StorePurchase(..good, price: float32.to_bits(price))).1
   }
-  let assert store.BuyOffer(price: 900, ..) = asked_store(at(900.0))
+  let assert store.BuyOffer(price: 900, ..) =
+    driver.account_items_asked(at(900.0))
   refused(
     at(1200.0),
     store_error_code.InvalidPrice,
@@ -682,14 +677,6 @@ pub fn an_offer_with_nothing_left_to_take_is_refused_test() -> Nil {
   refused(outs, store_error_code.CannotUseOffer, outdated: False, name: "coins")
 }
 
-fn totals_in(frames: List(Frame)) -> List(List(#(Int, Int))) {
-  list.map(world_entry_support.account_currency_lists(frames:), fn(message) {
-    list.map(message.entries, fn(total) {
-      #(total.account_currency_type_id, total.total)
-    })
-  })
-}
-
 fn result_of(
   frames: List(Frame),
 ) -> List(store_purchase_result.StorePurchaseResult) {
@@ -754,7 +741,7 @@ pub fn a_bought_offer_is_told_items_then_balance_then_result_test() -> Nil {
       )
       == list.map(new, fn(one) { #(one.entry_id, one.account_item_id) })
       as name
-    assert totals_in(frames) == told as name
+    assert world_entry_support.account_currency_totals(frames) == told as name
     assert result_of(frames)
       == [StorePurchaseResult(1, store_error_code.CatalogUnavailable)]
       as name
@@ -784,7 +771,7 @@ pub fn a_purchase_too_dear_corrects_the_shown_balance_test() -> Nil {
   let frames = driver.settled_frames(outs:)
   assert list.map(frames, fn(frame) { frame.message_id })
     == [0x0966, store_purchase_result.message_id]
-  assert totals_in(frames) == [[#(6, 1)]]
+  assert world_entry_support.account_currency_totals(frames) == [[#(6, 1)]]
   assert result_of(frames)
     == [StorePurchaseResult(0, store_error_code.GenericFail)]
   assert after.account_items == []
@@ -807,7 +794,8 @@ pub fn a_purchase_not_held_or_not_answered_ends_the_connection_test() -> Nil {
       rules,
       item_store_asked.StoreHistoryRequest(StoreHistoryRequest),
     )
-  assert asked_store(outs) == store.ListPurchases(account_id: rules.account_id)
+  assert driver.account_items_asked(outs)
+    == store.ListPurchases(account_id: rules.account_id)
   let store_says = fn(answer) {
     character_ask.Answered(answer: store.ForAccountItems(answer:))
   }

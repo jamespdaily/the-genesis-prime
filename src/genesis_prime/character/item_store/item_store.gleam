@@ -311,7 +311,7 @@ fn listed_offer(
 /// The whole number a listed price's float holds: the catalog's prices are whole numbers up
 /// to 2^24 (`store_catalog`).
 fn whole(bits: Int) -> Int {
-  let assert Ok(value) = float32.bits(number: bits) |> result.try(float32.value)
+  let assert Ok(value) = float32.of_column(number: bits)
     as "a listed price is a finite float"
   float.round(value)
 }

@@ -97,15 +97,6 @@ fn history(
   )
 }
 
-/// The totals of the 0x0966 among these frames.
-fn totals(frames: List(Frame)) -> List(List(#(Int, Int))) {
-  list.map(entry_support.account_currency_lists(frames:), fn(message) {
-    list.map(message.entries, fn(total) {
-      #(total.account_currency_type_id, total.total)
-    })
-  })
-}
-
 // Whole server: a new client flow no other test walks: the catalog, the purchase's transaction, the history, the take and the next login together
 pub fn a_player_opens_the_store_buys_and_finds_it_after_a_new_login_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -154,7 +145,7 @@ pub fn a_player_opens_the_store_buys_and_finds_it_after_a_new_login_test() -> Ni
   let #(bought, have) = read_settled(time:, game:, have:)
   assert ids(bought)
     == [id_added, id_currency_list, store_purchase_result.message_id]
-  assert totals(bought) == [[#(6, 8)]]
+  assert entry_support.account_currency_totals(frames: bought) == [[#(6, 8)]]
   assert bot_frames.decoded(
       bought,
       store_purchase_result.message_id,
@@ -208,7 +199,9 @@ pub fn a_player_opens_the_store_buys_and_finds_it_after_a_new_login_test() -> Ni
     )
   game_client.send(game: next, message_id: 0x07E0, body: <<>>)
   let list_reply = game_client.read(game: next, count: 5)
-  assert totals(list_reply) == [[#(6, 8)]] as "the balance holds"
+  assert entry_support.account_currency_totals(frames: list_reply)
+    == [[#(6, 8)]]
+    as "the balance holds"
   send_play(game: next, character_id: character)
   let #(entry, have) = game_client.read_entry_kept(game: next, have: <<>>)
   assert entry_support.account_item_lists(frames: entry) == []
