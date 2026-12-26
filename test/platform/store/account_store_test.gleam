@@ -1196,8 +1196,12 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       reward_tracks: [],
       bind_point_id: 0,
       account_currencies: [],
-      tradeskills: [],
+      // Cooking, which a load gives a character that lacks it (`store/hobby`).
+      tradeskills: [
+        store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+      ],
       current_craft: None,
+      hidden_centres: [],
       achievements: [],
       path_missions: [],
       titles: [],
@@ -1328,8 +1332,12 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       reward_tracks: [],
       bind_point_id: 0,
       account_currencies: [],
-      tradeskills: [],
+      // Cooking, which a load gives a character that lacks it (`store/hobby`).
+      tradeskills: [
+        store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+      ],
       current_craft: None,
+      hidden_centres: [],
       achievements: [],
       path_missions: [],
       titles: [],

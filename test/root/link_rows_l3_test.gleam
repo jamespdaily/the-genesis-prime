@@ -636,6 +636,7 @@ pub fn select_rows_3_test() -> Nil {
         account_currencies: [],
         tradeskills: [],
         current_craft: None,
+        hidden_centres: [],
         achievements: [],
         path_missions: [],
         titles: [],

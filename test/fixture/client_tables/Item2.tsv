@@ -366,6 +366,8 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 14520	0	0	0	2	0	0	27	113	211	0	0	0	0	0	45	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	216481	225140		ClientSprites:Icon_TradeskillMisc_ManaweaveCloth	0
 14571	3	7	0	4	0	3	2	12	79	3273	0	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	217579	217580		Icon_ItemWeaponPowerglove_UI_Item_Powerfist_001	0
 14615	0	0	0	2	0	0	27	104	221	0	0	0	0	0	10	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	218105	327402		ClientSprites:Icon_TradeskillMisc_PummelgranatePlant	0
+14618	0	0	0	3	4957	0	16	127	286	0	0	0	0	0	20	0	0	0	0	99	1	0	0	0	0	0	0	0	0	0	0	0	5	0	0	0	0	0	0	0	0	0	0x00000000	218126	218127		ClientSprites:Icon_ItemMisc_Fried_chicken	0
+14619	0	0	0	3	4953	0	16	127	286	0	0	0	0	0	20	0	0	0	0	99	1	0	0	0	0	0	0	0	0	0	0	0	5	0	0	0	0	0	0	0	0	0	0x00000000	218128	218129		ClientSprites:Icon_ItemMisc_Fried_chicken	0
 14628	0	0	0	2	0	0	27	113	453	14	0	0	0	0	50	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	218355	218356		Icon_ItemArmorChest_shirt_0004	0
 14649	0	0	0	2	0	0	27	104	221	0	0	0	0	0	18	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	219386	327375		ClientSprites:Icon_TradeskillMisc_CrowncornPlant	0
 14667	0	0	0	2	0	0	27	103	197	0	0	0	0	0	35	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	220598	225158		ClientSprites:Icon_TradeskillMisc_Xenocite_ore	0

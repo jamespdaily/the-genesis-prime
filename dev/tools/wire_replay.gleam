@@ -24,7 +24,8 @@
 ////                        (`taken`, how many recorded input lines its script
 ////                        has given a `Now`),
 ////                        and until the work its player's other shells have in
-////                        flight has ended (`quiet`),
+////                        flight has ended (`quiet`; not for a read right after a
+////                        read, below),
 ////                        then sends the bytes, fires the timer at the
 ////                        scheduler or closes the socket
 ////                      an input line the server causes (an answer, a
@@ -66,7 +67,15 @@
 ////
 //// The client's bytes are sent as the recording holds
 //// them, one send for each read line, each only after the shell has taken the
-//// input before it. Each recorded read reaches the rule as one input: the
+//// input before it. A read the recording holds right after another of the same
+//// connection, with no other line of the session between them, came while the
+//// first one's work was still on its way back to the connection, if it sent any: the
+//// client sends it as soon as the first is taken, and what the player's other
+//// shells send the connection waits until it is taken too
+//// (tools/wire_replay/table). A message that had reached the connection between
+//// the two and wrote nothing left no line, so it is taken after the second.
+//// An input another shell of the player takes of its own is not held: one taken before the
+//// second read is an ordering failure. Each recorded read reaches the rule as one input: the
 //// script gives the shell the byte count of the next recorded read, and the
 //// shell reads on until it holds that many bytes, so a socket that delivers one
 //// recorded read in two parts (a loopback split after a complete request, say)
@@ -124,6 +133,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
+import gleam/set
 import gleam/string
 import mug
 import pog
@@ -656,6 +666,7 @@ pub fn replay(
   wait_ms wait_ms: Int,
 ) -> Replay {
   let subject = process.named_subject(table.name)
+  let reads_after_reads = reads_after_reads(session)
   replay_table.load(
     table: subject,
     connections: list.map(session.connections, fn(connection) {
@@ -664,6 +675,9 @@ pub fn replay(
         ordinal: connection.recording.header.accept_ordinal,
         seed: connection.recording.header.seed,
         inputs: inputs_of(connection),
+        reads_after_reads: reads_after_reads
+          |> list.key_filter(connection.name)
+          |> set.from_list,
         closing_line: list.length(connection.recording.lines) + 1,
       )
     }),
@@ -757,7 +771,9 @@ fn script_of(
       replay_table.caused(table:, connection:, shell:)
       stamp
     },
-    dispatched: fn() { replay_table.dispatched(table:, connection:) },
+    dispatched: fn() {
+      replay_table.dispatched(table:, connection:, shell:, within_ms: wait_ms)
+    },
     finished: fn() { replay_table.finished(table:, connection:, shell:) },
   )
 }
@@ -932,9 +948,7 @@ pub fn taken(progress progress: Progress) -> Int {
 /// - a write line: `Expect`;
 /// - the closing line: `AwaitEnd`.
 pub fn plan(session session: Session) -> List(Action) {
-  let items =
-    list.flat_map(session.connections, items_of)
-    |> list.sort(fn(a, b) { int.compare(a.sequence, b.sequence) })
+  let items = items_in_order(session)
   let first_lines =
     list.index_map(items, fn(item, position) { #(item, position) })
   // The place of each connection's accepted line (the first input it has, when
@@ -979,6 +993,39 @@ pub fn plan(session session: Session) -> List(Action) {
     list.append(connects, actions_of(item))
   })
   |> list.flatten
+}
+
+/// The lines of every connection of the session, in the order they were recorded.
+fn items_in_order(session: Session) -> List(Item) {
+  list.flat_map(session.connections, items_of)
+  |> list.sort(fn(a, b) { int.compare(a.sequence, b.sequence) })
+}
+
+/// The connection and the line of each read that the session holds right after another read of
+/// the same connection.
+fn reads_after_reads(session: Session) -> List(#(String, Int)) {
+  items_in_order(session)
+  |> list.window_by_2
+  |> list.filter_map(fn(pair) {
+    case pair {
+      #(
+        Item(
+          connection: before,
+          what: InputLine(input: wire_recording.Read(..), ..),
+          ..,
+        ),
+        Item(
+          connection:,
+          line:,
+          what: InputLine(input: wire_recording.Read(..), ..),
+          ..,
+        ),
+      )
+        if before == connection
+      -> Ok(#(connection, line))
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// One line of the session as `plan` sorts and acts on it.

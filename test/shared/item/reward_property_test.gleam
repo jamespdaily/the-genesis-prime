@@ -282,7 +282,6 @@ pub fn coverage_lists_the_reward_property_gaps_test() -> Nil {
       "modifiers",
       "MoneyTradeLimit",
       "per-account tier",
-      "player block",
     ],
     fn(words) {
       assert list.any(printed, string.contains(_, words))

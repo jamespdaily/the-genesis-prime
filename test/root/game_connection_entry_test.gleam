@@ -106,6 +106,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             account_currencies: [],
             tradeskills: [],
             current_craft: None,
+            hidden_centres: [],
             achievements: [],
             path_missions: [],
             titles: [],
@@ -161,7 +162,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.world_entry_written_ids()
+    == game_connection_support.entry_ids_with_no_tradeskill()
     as "the order the client needs: 0xAD first; 0x262 before 0x19B; 0x19B before 0x6BC, 0x636 and 0x61 (the client drops 0x6BC until 0x19B has set the player, opcode.0x6bc); 0x6B4 right after 0x6BC (opcode.0x6b4: the client drops it until it has a path); 0xF1 after 0xAD (opcode.0xad, opcode.0x19b, opcode.0x6bc, opcode.0x636, opcode.0x61, opcode.0xf1)"
   let after_the_burst =
     list.filter(support.effects_of(taken), fn(effect) {
@@ -283,7 +284,7 @@ pub fn message_0x262_carries_the_characters_values_its_health_its_place_its_body
       guild_ids: [],
       bone_values: character_support.bones(48),
       pvp_flags: 0,
-      premium_tier: 0,
+      premium_tier: 1,
       title_id: 0,
       tail: UnitCreateTail(
         create_flags: 0,
@@ -476,6 +477,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               account_currencies: [],
               tradeskills: [],
               current_craft: None,
+              hidden_centres: [],
               achievements: [],
               path_missions: [],
               titles: [],

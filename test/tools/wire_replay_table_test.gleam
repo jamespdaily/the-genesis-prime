@@ -24,6 +24,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import root/ask_support
 import simplifile
+import support/already_there
 import support/event_wait
 import support/recording_support
 import support/replay_rule
@@ -656,6 +657,136 @@ pub fn a_stamped_take_answers_a_waiting_quiet_client_test() -> Nil {
     as "the step that took the stamped message ended with nothing in flight"
   let _lines = wire_replay.finish(replay)
   Nil
+}
+
+/// A shell of the player in a process of its own that says it is about to send a message, and
+/// where it says that it may send.
+type Sending {
+  Sending(shell: process.Pid, sent: Subject(Nil))
+}
+
+/// Has `sender` say it is about to send a message. It returns once the table has the call, as
+/// `waiting_for_quiet` does. The process ends with the test's.
+fn dispatching(sender: script.Script) -> Sending {
+  let sent = process.new_subject()
+  let test_process = process.self()
+  let shell =
+    process.spawn_unlinked(fn() {
+      let test_end = process.monitor(test_process)
+      sender.dispatched()
+      process.send(sent, Nil)
+      process.new_selector()
+      |> process.select_specific_monitor(test_end, fn(_down) { Nil })
+      |> process.selector_receive_forever
+    })
+  waits(shell)
+  Sending(shell:, sent:)
+}
+
+/// Returns once the process waits for a message.
+fn waits(shell: process.Pid) -> Nil {
+  event_wait.until("the shell waits", fn() {
+    let #(_item, status) = process_info(shell, atom.create("status"))
+    atom.to_string(status) == "waiting"
+  })
+}
+
+pub fn a_message_to_the_link_waits_while_a_read_right_after_a_read_is_to_be_taken_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(<<1, 2>>)),
+      support.In(0, support.now_at(3), Read(<<3, 4>>)),
+      support.In(0, support.now_at(4), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(unit) = replay.players(1) as "a second shell"
+  assert link.clock(Accepted) == support.now_at(1)
+  assert link.clock(Read(<<1, 2>>)) == support.now_at(2)
+  link.dispatched()
+  let sending = dispatching(unit)
+  assert quiet_answered(replay) == Ok(Ok(Nil))
+    as "the client sends the second read without waiting for the work of the first"
+  assert link.clock(Read(<<3>>)) == support.now_at(3)
+  waits(sending.shell)
+  already_there.nothing(
+    on: sending.sent,
+    because: "the unit waits until the second read is taken whole: the table has answered this process since it took the unit's call, so its answer to the unit would be there, and a unit that waits after one has said so",
+  )
+  assert link.clock(Read(<<4>>)) == support.now_at(3)
+  assert open_wait.received(from: sending.sent, what: "the unit's turn to send")
+    == Nil
+  assert quiet_in_time(replay) == Error(replay_table.NotInTime)
+    as "the message that was held is counted in flight"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn a_mismatch_lets_a_held_message_go_on_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Read(<<1>>)),
+      support.In(0, support.now_at(2), Read(<<2>>)),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(unit) = replay.players(1) as "a second shell"
+  assert link.clock(Read(<<1>>)) == support.now_at(1)
+  let sending = dispatching(unit)
+  assert took(replay:, shell: 0, input: answer())
+    == Error(replay_table.OutOfOrder(
+      line: 2,
+      expected: Read(<<2>>),
+      taken: answer(),
+    ))
+    as "an answer where the second read is recorded is still out of order"
+  assert open_wait.received(from: sending.sent, what: "the unit's turn to send")
+    == Nil
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn a_line_between_two_reads_leaves_a_message_to_the_link_its_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // Rows: the line between the two reads of the connection.
+  let rows = [
+    #("a write of the same connection", support.Out(0, <<9>>)),
+    #(
+      "an input of another connection",
+      support.In(1, support.now_at(2), Accepted),
+    ),
+  ]
+  list.index_map(rows, fn(row, index) {
+    let #(between, step) = row
+    let folder = folder <> "/" <> int.to_string(index)
+    let connections = [
+      support.Planted(rule: "replay_rule", seed: support.seed(1), ordinal: 1),
+      support.Planted(rule: "replay_rule", seed: support.seed(2), ordinal: 2),
+    ]
+    support.write(folder:, connections:, steps: [
+      support.In(0, support.now_at(1), Read(<<1>>)),
+      step,
+      support.In(0, support.now_at(3), Read(<<2>>)),
+      support.Closed(0, Client),
+      support.Closed(1, Client),
+    ])
+    let replay = support.start_replay(support.load(folder))
+    let assert Ok(issued) = replay.scripts() as "the connection's script"
+    let assert Ok(unit) = replay.players(1) as "a second shell"
+    assert issued.script.clock(Read(<<1>>)) == support.now_at(1)
+    assert open_wait.received(from: dispatching(unit).sent, what: between)
+      == Nil
+      as between
+    assert quiet_in_time(replay) == Error(replay_table.NotInTime)
+      as { between <> ": the client waits for the message in flight" }
+    let _lines = wire_replay.finish(replay)
+    Nil
+  })
+  |> list.each(fn(_row) { Nil })
 }
 
 pub fn a_unit_line_names_its_shell_and_replay_gives_it_to_that_shell_test() -> Nil {

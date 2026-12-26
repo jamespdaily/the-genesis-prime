@@ -104,14 +104,16 @@ pub fn a_tradeskill_save_keeps_one_row_for_each_character_and_tradeskill_test() 
     ])
     == TradeskillsSaved
     as "a learn inserts the entry"
-  assert rows_of(store:, character_id: mine) == [learning.held_active(1, 0)]
+  assert rows_of(store:, character_id: mine)
+    == [learning.held_active(1, 0), account_store_support.cooking]
     as "the row holds the tradeskill with no experience, active"
   assert save(store:, account:, character_id: mine, epoch:, changes: [
       learning.held_active(1, 0),
     ])
     == TradeskillsAlreadyStored
     as "the same learn again is already stored, so a retry is safe"
-  assert rows_of(store:, character_id: mine) == [learning.held_active(1, 0)]
+  assert rows_of(store:, character_id: mine)
+    == [learning.held_active(1, 0), account_store_support.cooking]
     as "one row for the character and the tradeskill"
   plant(store:, character_id: mine, entry: learning.held_inactive(13, 700))
   assert save(store:, account:, character_id: mine, epoch:, changes: [
@@ -120,9 +122,14 @@ pub fn a_tradeskill_save_keeps_one_row_for_each_character_and_tradeskill_test() 
     == TradeskillsSaved
     as "a relearn of an inactive row sets it active"
   assert rows_of(store:, character_id: mine)
-    == [learning.held_active(1, 0), learning.held_active(13, 700)]
+    == [
+      learning.held_active(1, 0),
+      account_store_support.cooking,
+      learning.held_active(13, 700),
+    ]
     as "the relearned row keeps its experience"
-  assert rows_of(store:, character_id: theirs) == []
+  assert rows_of(store:, character_id: theirs)
+    == [account_store_support.cooking]
     as "another character's rows are not touched"
   assert save(
       store:,
@@ -133,9 +140,14 @@ pub fn a_tradeskill_save_keeps_one_row_for_each_character_and_tradeskill_test() 
     )
     == TradeskillsSaved
     as "another character learns the same tradeskill: the key includes the character"
-  assert rows_of(store:, character_id: theirs) == [learning.held_active(1, 0)]
+  assert rows_of(store:, character_id: theirs)
+    == [learning.held_active(1, 0), account_store_support.cooking]
   assert rows_of(store:, character_id: mine)
-    == [learning.held_active(1, 0), learning.held_active(13, 700)]
+    == [
+      learning.held_active(1, 0),
+      account_store_support.cooking,
+      learning.held_active(13, 700),
+    ]
     as "and the first character's rows stay as they were"
   account_store_support.stop(store)
 }
@@ -155,6 +167,7 @@ pub fn a_tradeskill_swap_saves_both_rows_in_one_transaction_or_neither_test() ->
   assert rows_of(store:, character_id: mine)
     == [
       learning.held_active(1, 0),
+      account_store_support.cooking,
       learning.held_active(12, 300),
       learning.held_inactive(13, 700),
     ]
@@ -171,6 +184,7 @@ pub fn a_tradeskill_swap_saves_both_rows_in_one_transaction_or_neither_test() ->
   assert rows_of(store:, character_id: mine)
     == [
       learning.held_active(1, 5),
+      account_store_support.cooking,
       learning.held_active(12, 300),
       learning.held_inactive(13, 700),
     ]
@@ -194,6 +208,7 @@ pub fn a_tradeskill_swap_saves_both_rows_in_one_transaction_or_neither_test() ->
   assert rows_of(store:, character_id: mine)
     == [
       learning.held_active(1, 5),
+      account_store_support.cooking,
       learning.held_active(12, 300),
       learning.held_inactive(13, 700),
     ]
@@ -218,7 +233,8 @@ pub fn a_tradeskill_save_from_a_stale_login_writes_nothing_test() -> Nil {
     )
     == TradeskillsNotHeld
     as "a save with the older epoch is not held"
-  assert rows_of(store:, character_id: mine) == [] as "and changes no row"
+  assert rows_of(store:, character_id: mine) == [account_store_support.cooking]
+    as "and changes no row"
   plant(store:, character_id: mine, entry: learning.held_active(12, 300))
   assert save(
       store:,
@@ -229,7 +245,8 @@ pub fn a_tradeskill_save_from_a_stale_login_writes_nothing_test() -> Nil {
     )
     == TradeskillsNotHeld
     as "a stale swap is not held either"
-  assert rows_of(store:, character_id: mine) == [learning.held_active(12, 300)]
+  assert rows_of(store:, character_id: mine)
+    == [account_store_support.cooking, learning.held_active(12, 300)]
     as "a stale save leaves an existing row as it was"
   assert save(
       store:,
@@ -268,7 +285,7 @@ pub fn a_tradeskill_save_the_table_refuses_answers_a_mapped_refusal_test() -> Ni
     ])
     == TradeskillsRefused(constraint: experience_check)
     as "an experience past the client's 32-bit word is refused by its check"
-  assert rows_of(store:, character_id: mine) == []
+  assert rows_of(store:, character_id: mine) == [account_store_support.cooking]
     as "a refused save writes nothing"
   assert save(store:, account:, character_id: mine, epoch:, changes: [
       learning.held_active(1, 0),
