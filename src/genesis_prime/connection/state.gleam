@@ -402,6 +402,11 @@ pub const mail_timer = TimerId(25)
 /// the next free one after `mail_timer`.
 pub const channel_retry_timer = TimerId(26)
 
+/// The timer that fires when the next commodity order of the player runs out, while the player is
+/// in the world (genesis_prime/character/market/commodity). Its number is the next free one after
+/// `channel_retry_timer`.
+pub const market_timer = TimerId(27)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -505,6 +510,7 @@ const stay_timers = [
   daily_login_timer,
   who_resend_timer,
   mail_timer,
+  market_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -515,6 +521,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfLoot -> loot_holder_timer
     character_rule.OfChallenge -> challenge_timer
     character_rule.OfMail -> mail_timer
+    character_rule.OfMarket -> market_timer
   }
 }
 
@@ -528,6 +535,7 @@ pub fn deadline_of(
     _ if timer == loot_holder_timer -> Ok(character_rule.OfLoot)
     _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
     _ if timer == mail_timer -> Ok(character_rule.OfMail)
+    _ if timer == market_timer -> Ok(character_rule.OfMarket)
     _ -> Error(Nil)
   }
 }

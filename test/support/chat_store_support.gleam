@@ -346,12 +346,25 @@ pub type Started {
 /// Starts the request on a worker of the store and returns at once; `outcome` waits for what
 /// it came to.
 pub fn start(store store: Store, request request: store.Request) -> Started {
+  start_within(
+    store:,
+    request:,
+    within_ms: account_store_support.ask_deadline_ms,
+  )
+}
+
+/// `start` with the asker's deadline `within_ms` from now.
+pub fn start_within(
+  store store: Store,
+  request request: store.Request,
+  within_ms within_ms: Int,
+) -> Started {
   let replies = process.new_subject()
   let assert Ok(ToWorker(pid)) =
     worker.ask(
       store.name,
       request,
-      account_store_support.ask_deadline(),
+      account_store_support.ends_in(within_ms:),
       fn(answer) { process.send(replies, answer) },
     )
     as "the store started a worker"
