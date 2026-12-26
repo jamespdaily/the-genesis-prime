@@ -689,6 +689,7 @@ fn map_message_name(told: map_message.Told) -> String {
     | map_message.Ready(..)
     | map_message.StealthChanged(..)
     | map_message.LifeChanged(..)
+    | map_message.GroupChanged(..)
     | map_message.VisibilityChanged(..)
     | map_message.FromCharacter(..)
     | map_message.TellCreature(..)

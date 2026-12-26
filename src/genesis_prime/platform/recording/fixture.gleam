@@ -19,7 +19,9 @@
 ////   had given one), so a row a replay makes gets the id or guid it got live,
 ////   whatever rows the live database lost since: a deleted character or item, a
 ////   rolled-back insert, a row of another account. The currency, quest and action
-////   slot tables have no id to restore.
+////   slot tables have no id to restore. No mail row is kept (a gap, listed in `gaps`), yet
+////   the mail id sequence is set too, so a mail sent in a replay gets the id it got live
+////   and the client's recorded messages about it name it.
 //// - **The order.** Accounts first, then the characters that reference them,
 ////   then the items, currencies, quests and action slots that reference the
 ////   characters.
@@ -88,7 +90,7 @@ pub type FixtureError {
 
 /// Saves the accounts of `login_names`, their characters and the items,
 /// currencies, quests and action slots those characters hold from the database
-/// `database` reaches, and where its three sequences stand, as data-only SQL in the file at
+/// `database` reaches, and where its four sequences stand, as data-only SQL in the file at
 /// `path`, in an order that satisfies each table's references. A
 /// login name the database has no account for is `NoSuchAccount`, and a file
 /// already there is never overwritten. A sitting writes it before it accepts
@@ -144,11 +146,13 @@ pub fn write(
   use item_sequence <- result.try(
     sql.character_item_sequence(database) |> result.map_error(database_failed),
   )
-  let assert [account_sequence] = account_sequence.rows
-    as "a sequence holds one row"
-  let assert [character_sequence] = character_sequence.rows
-    as "a sequence holds one row"
-  let assert [item_sequence] = item_sequence.rows as "a sequence holds one row"
+  use mail_sequence <- result.try(
+    sql.mail_sequence(database) |> result.map_error(database_failed),
+  )
+  let account_sequence = sole_row(account_sequence)
+  let character_sequence = sole_row(character_sequence)
+  let item_sequence = sole_row(item_sequence)
+  let mail_sequence = sole_row(mail_sequence)
   use Nil <- result.try(
     simplifile.create_file(path) |> result.map_error(file_failed(path)),
   )
@@ -173,9 +177,19 @@ pub fn write(
       currencies: currencies.rows,
       quests: quests.rows,
       action_slots: action_slots.rows,
+      mail_sequence: Sequence(
+        last_value: mail_sequence.last_value,
+        is_called: mail_sequence.is_called,
+      ),
     ),
   )
   |> result.map_error(file_failed(path))
+}
+
+/// The row of a query that reads where one sequence stands.
+fn sole_row(returned: pog.Returned(row)) -> row {
+  let assert [row] = returned.rows as "a sequence holds one row"
+  row
 }
 
 /// The rows one of the fixture's queries reads for the characters of the accounts
@@ -198,8 +212,8 @@ type Sequence {
 /// The text of a fixture file for these rows: an insert for each account, the
 /// statement that sets the account id sequence, an insert for each character, the
 /// statement that sets the character id sequence, an insert for each item, the
-/// statement that sets the item guid sequence, and an insert for each currency
-/// and each quest and action slot.
+/// statement that sets the item guid sequence, an insert for each currency
+/// and each quest and action slot, and the statement that sets the mail id sequence.
 fn render(
   accounts accounts: List(sql.AccountsNamedRow),
   account_sequence account_sequence: Sequence,
@@ -210,6 +224,7 @@ fn render(
   currencies currencies: List(sql.CurrenciesOfCharactersOfAccountsNamedRow),
   quests quests: List(sql.QuestsOfCharactersOfAccountsNamedRow),
   action_slots action_slots: List(sql.ActionSlotsOfCharactersOfAccountsNamedRow),
+  mail_sequence mail_sequence: Sequence,
 ) -> String {
   string.concat(
     list.flatten([
@@ -240,6 +255,13 @@ fn render(
       list.map(currencies, currency_statement),
       list.map(quests, quest_statement),
       list.map(action_slots, action_slot_statement),
+      [
+        sequence_statement(
+          table: "character_mail",
+          column: "mail_id",
+          state: mail_sequence,
+        ),
+      ],
     ]),
   )
 }

@@ -4973,6 +4973,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0936
+name = "unit_group_changed"
+direction = "server_to_client"
+evidence = "opcode.0x936"
+summary = "a unit's group changed: the client sets the unit's group id and raises UnitGroupChanged; a unit it does not know is ignored (opcode.0x936)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098280", named_by = "opcode.0x936" },
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140098280", named_by = "opcode.0x936" },
+]
+
+[[message]]
 id = 0x078E
 name = "title_show_request"
 direction = "client_to_server"
@@ -6334,6 +6345,38 @@ fields = [
   { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]
+
+[[message]]
+id = 0x0123
+name = "mail_pay_cod"
+direction = "client_to_server"
+evidence = "opcode.0x123"
+summary = "the client pays the cash on delivery of a mail: the mail id and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x140082d90", named_by = "opcode.0x123" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140082d90", named_by = "opcode.0x123" },
+]
+
+[[message]]
+id = 0x0124
+name = "mail_return"
+direction = "client_to_server"
+evidence = "opcode.0x124"
+summary = "the client returns a mail to its sender: the mail id"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14007d840", named_by = "opcode.0x124" },
+]
+
+[[message]]
+id = 0x0125
+name = "mail_take_all"
+direction = "client_to_server"
+evidence = "opcode.0x125"
+summary = "the client takes everything from the mails it names: the ids of the mail and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "opcode.0x125", named_by = "opcode.0x125" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x125", named_by = "opcode.0x125" },
 ]
 
 [[message]]

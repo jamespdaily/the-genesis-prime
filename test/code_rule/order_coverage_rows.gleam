@@ -241,6 +241,14 @@ fn news_rows() -> List(Row) {
     Row(
       module: news,
       type_name: "News",
+      variants: ["GroupChanged"],
+      cover: Owner(
+        "unit/player/group_copy_test.a_viewer_hears_the_group_of_a_unit_it_sees_and_of_no_other_test",
+      ),
+    ),
+    Row(
+      module: news,
+      type_name: "News",
       variants: ["TitleChanged"],
       cover: Owner(
         "root/game_connection_title_test.a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test",
@@ -689,6 +697,14 @@ fn map_message_rows() -> List(Row) {
       variants: ["LifeChanged"],
       cover: Order(
         "map/map_ring_test.the_map_relays_a_players_killing_answer_its_death_and_its_wake_to_a_creature_in_the_order_the_connection_told_them_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["GroupChanged"],
+      cover: Owner(
+        "map/map_ring_test.the_map_takes_a_group_from_its_own_units_only_test",
       ),
     ),
     Row(

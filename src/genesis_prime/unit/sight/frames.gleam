@@ -47,6 +47,7 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
+import genesis_prime/data/message/unit_group_changed.{UnitGroupChanged}
 import genesis_prime/data/message/unit_item_visuals_changed.{
   UnitItemVisualsChanged,
 }
@@ -424,6 +425,19 @@ pub fn unit_guild_frames(
 pub fn unit_title_frame(unit_id unit_id: Int, title_id title_id: Int) -> Frame {
   let body = bit_stream.must(UnitTitle(unit_id:, title_id:), unit_title.encode)
   Frame(message_id: unit_title.message_id, body:)
+}
+
+/// 0x936 {unit, group}: the group the unit is in, 0 for none (`opcode.0x936`): the client sets
+/// the unit's group id, a unit it does not know is ignored. 0x262 carries the id only at the
+/// unit's creation, so a change reaches a client that has the unit, its own included, by this
+/// frame.
+pub fn unit_group_frame(unit_id unit_id: Int, group_id group_id: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      UnitGroupChanged(unit_id:, group_id:),
+      unit_group_changed.encode,
+    )
+  Frame(message_id: unit_group_changed.message_id, body:)
 }
 
 /// 0x247 of type 24 for the unit: it entered stealth, or is leaving it

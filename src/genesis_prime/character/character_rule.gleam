@@ -318,8 +318,9 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/copy.{
-  BarsChanged, GearChanged, GearKind, GuildChanged, ItemsChanged, LevelChanged,
-  LevelKind, PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
+  BarsChanged, GearChanged, GearKind, GroupChanged, GuildChanged, ItemsChanged,
+  LevelChanged, LevelKind, PathChanged, QuestsChanged, TitleChanged,
+  TradeskillsChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -403,6 +404,8 @@ pub type Deadline {
   OfChallenge
   /// The loot holder's corpses.
   OfLoot
+  /// The next moment the mail changes by itself.
+  OfMail
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -1658,6 +1661,8 @@ fn answered(
           trade_delivered(state:, rules:, now:, delivery:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
+        character_ask.MailUnlisted(text:) ->
+          mail_told(state:, effects: mail.unlisted(text:))
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -2356,6 +2361,8 @@ fn mail_listing_asked(
   asks_store(
     state:,
     request: mail.listing_request(
+      listing:,
+      state: state.mail,
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
@@ -2448,6 +2455,8 @@ fn mail_parts(
       mail.Log(level:, text:) -> AsLine(level:, text:)
       mail.Send(frame:) -> AsFrame(frame:)
       mail.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
+      mail.Timer(move:) ->
+        AsCarried(carried: MovesDeadline(timer: OfMail, move:))
     }
   })
 }
@@ -3226,7 +3235,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3260,7 +3270,8 @@ fn ended_without_a_save(
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3375,17 +3386,26 @@ fn group_decided(
   decided decided: #(group.State, List(group.Effect)),
 ) -> #(State, List(Out)) {
   let #(group, effects) = decided
-  let #(logs, frames, carried) =
-    sorted(effects:, by: fn(effect) {
+  // A group's copy is counted in the state, so it is made before the effects are sorted.
+  let #(state, parts) =
+    list.map_fold(effects, State(..state, group:), fn(state, effect) {
       case effect {
-        group.Log(level:, text:) -> AsLine(level:, text:)
-        group.Send(frame:) -> AsFrame(frame:)
-        group.Shell(effect:) -> AsCarried(Grouped(effect:))
-        group.Chats(news:) ->
-          AsFrame(frame: chat.party_frame(chat: state.chat, news:))
+        group.Log(level:, text:) -> #(state, AsLine(level:, text:))
+        group.Send(frame:) -> #(state, AsFrame(frame:))
+        group.Shell(effect:) -> #(state, AsCarried(Grouped(effect:)))
+        group.Chats(news:) -> #(
+          state,
+          AsFrame(frame: chat.party_frame(chat: state.chat, news:)),
+        )
+        group.CopiesToUnit(group_id:) -> {
+          let #(state, out, _) =
+            copy_sent(state:, change: GroupChanged(group_id:), before: [])
+          #(state, AsCarried(out))
+        }
       }
     })
-  let #(state, written) = writing(state: State(..state, group:), frames:)
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
+  let #(state, written) = writing(state:, frames:)
   #(state, list.flatten([logs, written, carried]))
 }
 
@@ -10950,6 +10970,7 @@ fn timer_fired(
   timer timer: character_message.Timer,
 ) -> #(State, List(Out)) {
   case timer {
+    character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])

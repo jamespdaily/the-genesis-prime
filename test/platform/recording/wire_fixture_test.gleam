@@ -564,6 +564,36 @@ pub fn an_item_guid_sequence_that_was_never_used_gives_1_after_the_fixture_test(
     as "no guid was ever given: the next is 1"
 }
 
+/// The id the next mail of the database gets, sent by character 1 to character 2.
+fn next_mail_id(pool: pog.Connection) -> String {
+  let assert [id] =
+    query_texts(
+      pool,
+      "insert into character_mail (recipient_id, sender_id, subject, body) values (2, 1, 'Hi', 'Hello') returning mail_id::text",
+    )
+    as "the insert gives its id"
+  id
+}
+
+pub fn a_mail_id_sequence_is_restored_as_it_was_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let source = pool()
+  insert_account_by_sequence(source)
+  insert_character(source, "One Ab")
+  insert_character(source, "Two Ab")
+  assert next_mail_id(source) == "1"
+  assert next_mail_id(source) == "2"
+  run(source, "delete from character_mail")
+  let path = path_in(folder)
+  assert fixture.write(source, path, ["genesis"]) == Ok(Nil)
+  let target = pool()
+  assert fixture.apply(target, path) == Ok(Nil)
+  // The client of a recorded session names a mail by the id it got live.
+  assert next_mail_id(target) == "3"
+    as "two mail ids were given live, so a mail a replay makes gets 3, though the fixture keeps no mail"
+}
+
 pub fn the_sequences_of_other_accounts_rows_still_count_after_the_fixture_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
