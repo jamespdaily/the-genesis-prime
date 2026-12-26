@@ -126,8 +126,8 @@ pub type Stored {
 /// What the rule reads: the quests with a creature giver, every Creature2 row with the name
 /// text of its creature, the needs of each quest, the stored rows the importer did not write, the
 /// plain pages with locations, the ground of each world a stand may be in and the tables' looks
-/// and factions, and the (world, creature) pairs the client's circles place: `standing` beside
-/// the stored rows, `openable` when each world of `worlds` also holds a stored row.
+/// and factions, and `circled`, the (world, creature) pairs the client's circles place
+/// (`with_standing_circles` sets it).
 pub type Inputs {
   Inputs(
     quests: List(Quest),
@@ -140,8 +140,7 @@ pub type Inputs {
     grounds: Dict(Int, Ground),
     looks: Looks,
     factions: Factions,
-    standing: Set(#(Int, Int)),
-    openable: Set(#(Int, Int)),
+    circled: Set(#(Int, Int)),
   )
 }
 
@@ -292,6 +291,42 @@ fn judged_needs(inputs inputs: Inputs) -> List(Need) {
   |> list.filter(fn(need) { !is_among(creatures: stored, quest: need.quest) })
 }
 
+/// `inputs` with `circled` set to what `placed` says the circles place, over the stored rows
+/// and the rows given to it: a row of no creature in each world of `worlds`.
+pub fn with_standing_circles(
+  inputs inputs: Inputs,
+  placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
+) -> Result(Inputs, failure) {
+  use circled <- result.map(placed(list.map(worlds(inputs:), inert_row)))
+  Inputs(..inputs, circled:)
+}
+
+/// A spawn row of no creature (Creature2 holds no id 0), which stands nothing and serves no
+/// quest: it makes its world one the placement serves.
+fn inert_row(world_id: Int) -> Row {
+  spawn.Row(
+    id: SpawnId(0),
+    entity_type: 0,
+    creature_id: 0,
+    world_id:,
+    area_id: 0,
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+    rotation_x: 0.0,
+    rotation_y: 0.0,
+    rotation_z: 0.0,
+    display_info_id: 0,
+    outfit_info_id: 0,
+    faction_id: 0,
+    base_faction_id: 0,
+    world_object_id: 0,
+    world_socket_id: 0,
+    health: None,
+    level: None,
+  )
+}
+
 /// The plan for these inputs.
 pub fn plan(inputs inputs: Inputs) -> Plan {
   let by_name = pages_by_name(pages: inputs.pages)
@@ -307,26 +342,18 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
   let needs =
     judged_needs(inputs:)
     |> list.map(fn(need) { #(need, judge_entry(need.quest, Some(need.role))) })
-  // The candidates that are rows unless a circle serves them.
-  let rows =
-    list.append(
-      list.map(givers, fn(held) { held.1 }),
-      list.map(needs, fn(held) { held.1 }),
-    )
-    |> list.filter_map(fn(judged) {
-      case judged {
-        Ok(#(candidate, Ok(_))) -> Ok(candidate)
-        Ok(#(_, Error(_))) | Error(_) -> Error(Nil)
-      }
-    })
-  let circles = active_circles(inputs:, rows:)
-  let circled = set.map(circles, pair.second)
+  let circled_creatures = set.map(inputs.circled, pair.second)
   let givers =
     list.map(givers, fn(held) {
       let #(quest, judged) = held
       case judged {
         Ok(#(candidate, at_ground)) ->
-          case is_circled_giver(circles:, candidate:) {
+          case
+            set.contains(inputs.circled, #(
+              candidate.world_id,
+              candidate.hit.creature_id,
+            ))
+          {
             True -> #(
               AtItsCircle(
                 quest_id: quest.id,
@@ -343,7 +370,7 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
   let needs =
     needs
     |> list.filter(fn(held) {
-      !is_among(creatures: circled, quest: { held.0 }.quest)
+      !is_among(creatures: circled_creatures, quest: { held.0 }.quest)
     })
     |> list.map(fn(held) {
       let #(need, judged) = held
@@ -386,40 +413,6 @@ fn settled(
     )
     Error(why) -> #(LeftOut(quest_id: quest.id, why:), Error(Nil))
   }
-}
-
-/// The (world, creature) pairs of the circles that place a unit once the rows are written: the
-/// ones that stand beside the stored rows, and of the ones that need their world served, those
-/// in a served world. A world is served when it holds a stored row or a candidate of `rows`
-/// that no circle, counting every circle that could stand, would take. It is one pass, so when
-/// every candidate of a world with no stored row would be taken, all of them stay: with no row
-/// the world is not served, and its circles do not stand.
-fn active_circles(
-  inputs inputs: Inputs,
-  rows rows: List(Candidate),
-) -> Set(#(Int, Int)) {
-  let every = set.union(inputs.standing, inputs.openable)
-  let every_creature = set.map(every, pair.second)
-  let served =
-    list.filter(rows, fn(candidate) {
-      case candidate.part {
-        None -> !is_circled_giver(circles: every, candidate:)
-        Some(_) -> !is_among(creatures: every_creature, quest: candidate.quest)
-      }
-    })
-    |> list.map(fn(candidate) { candidate.world_id })
-    |> list.append(list.map(inputs.stored, fn(stored) { stored.world_id }), _)
-    |> set.from_list
-  set.filter(inputs.openable, fn(circle) { set.contains(served, circle.0) })
-  |> set.union(inputs.standing)
-}
-
-/// Whether one of the circles places the giver's page creature in the page's world.
-fn is_circled_giver(
-  circles circles: Set(#(Int, Int)),
-  candidate candidate: Candidate,
-) -> Bool {
-  set.contains(circles, #(candidate.world_id, candidate.hit.creature_id))
 }
 
 /// The plain pages by their name, trimmed and lower-cased, in the order of the file. A page with

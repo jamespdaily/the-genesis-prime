@@ -9,10 +9,12 @@
 ////   kill, talk or use objective names (QuestObjective types 2, 8 and 16, 3 and 12).
 //// - A client circle places a creature better than a retail page does, so a giver a circle
 ////   places in its page's world, and a need a circle serves in any world, get no row. Which
-////   circles place what is the server's own placement, given to the rule as sets of (world,
-////   creature).
+////   circles place what is the server's own placement, given to the rule as a function of the
+////   spawn rows: a circle counts only if it still stands once the plan's rows are written. The
+////   tests model the placement as circles that a spawn row takes away.
 
 import genesis_prime/data/table/loader/store
+import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -142,34 +144,10 @@ fn thornmere_quest(
 
 pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test() -> Nil {
   use <- owned_test.run(60_000)
-  // the giver's page is in world 7, which holds a stored row
+  // the giver's page is in world 7
   let one = support.inputs()
-  // the giver also gives a quest on the map of world 8, which holds none, and "Second Man"
-  // gives a third quest there
-  let two = support.two_maps(first: 1, second: 1)
-  let three =
-    Inputs(
-      ..two,
-      quests: list.append(two.quests, [
-        thornmere_quest(
-          id: support.third_quest_id,
-          creature: support.second_anchor,
-        ),
-      ]),
-      pages: [
-        support.page(
-          name: "Second Man",
-          map: support.second_zone_name,
-          x: support.second_page_x,
-          z: support.second_page_z,
-        ),
-        ..two.pages
-      ],
-    )
   let in_seven = set.from_list([#(support.world, support.giver)])
   let in_eight = set.from_list([#(support.second_world, support.giver)])
-  let both_in_eight =
-    set.insert(in_eight, #(support.second_world, support.second_anchor))
   let stands = fn(quest_id, creature_id) { Stands(quest_id:, creature_id:) }
   let yields = fn(quest_id, creature_id, world_id) {
     AtItsCircle(quest_id:, creature_id:, world_id:)
@@ -179,40 +157,17 @@ pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test
   let rows = [
     #(
       "a circle places the giver in its page's world",
-      Inputs(..one, standing: in_seven),
+      Inputs(..one, circled: in_seven),
       [yields(support.quest_id, support.giver, support.world)],
     ),
     #(
       "a circle places it in another world only",
-      Inputs(..one, standing: in_eight),
+      Inputs(..one, circled: in_eight),
       [first],
     ),
     #(
-      "a circle would place it in a world that holds a stored row",
-      Inputs(..one, openable: in_seven),
-      [yields(support.quest_id, support.giver, support.world)],
-    ),
-    #(
-      "every candidate row of a world with no stored row would yield: they stay",
-      Inputs(..three, openable: both_in_eight),
-      [
-        first,
-        stands(support.second_quest_id, support.giver),
-        stands(support.third_quest_id, support.second_anchor),
-      ],
-    ),
-    #(
-      "one candidate of that world does not yield: the others do",
-      Inputs(..three, openable: in_eight),
-      [
-        first,
-        yields(support.second_quest_id, support.giver, support.second_world),
-        stands(support.third_quest_id, support.second_anchor),
-      ],
-    ),
-    #(
       "a circle places the giver where no ground is read",
-      Inputs(..one, standing: in_seven, grounds: dict.new()),
+      Inputs(..one, circled: in_seven, grounds: dict.new()),
       [yields(support.quest_id, support.giver, support.world)],
     ),
   ]
@@ -233,6 +188,236 @@ pub fn a_giver_a_client_circle_places_in_its_pages_world_gets_no_retail_row_test
       as { what <> ": a row is written for the standing quests alone" }
     assert retail_giver_spawn.ground_list(plan:) == ""
       as { what <> ": a giver at its circle waits for no ground" }
+  })
+}
+
+// ---------------------------------------------------------------- the circles that stand
+
+/// A circle of the model placement: it places `creature` in `world` where the world has a
+/// spawn row, until a row of the creature, or one of `also_taken_by` (each a world and a
+/// creature), takes it.
+type Circle {
+  Circle(world: Int, creature: Int, also_taken_by: List(#(Int, Int)))
+}
+
+/// A stand-in for the server's placement (`objective_spawn.place`), whose spawn rows are the
+/// scene's stored ones and the rows given.
+fn placement(
+  scene scene: Inputs,
+  circles circles: List(Circle),
+) -> fn(List(spawn.Row)) -> Result(Set(#(Int, Int)), Nil) {
+  fn(rows: List(spawn.Row)) {
+    let spawns =
+      list.append(
+        list.map(scene.stored, fn(row) { #(row.world_id, row.creature_id) }),
+        list.map(rows, fn(row) { #(row.world_id, row.creature_id) }),
+      )
+    let takes = fn(circle: Circle) {
+      [#(circle.world, circle.creature), ..circle.also_taken_by]
+      |> list.any(list.contains(spawns, _))
+    }
+    list.filter(circles, fn(circle) {
+      list.any(spawns, fn(row) { row.0 == circle.world }) && !takes(circle)
+    })
+    |> list.map(fn(circle) { #(circle.world, circle.creature) })
+    |> set.from_list
+    |> Ok
+  }
+}
+
+/// The plan of the scene over the model placement, as the import makes it.
+fn settled_plan(
+  scene scene: Inputs,
+  circles circles: List(Circle),
+) -> retail_giver_spawn.Plan {
+  let assert Ok(inputs) =
+    retail_giver_spawn.with_standing_circles(
+      inputs: scene,
+      placed: placement(scene:, circles:),
+    )
+    as "the model placement answers"
+  plan_of(inputs:)
+}
+
+/// The scene's first quest, given by the giver (9611), and a second, given by "Second Man"
+/// (4148), each with its page at one place of world 7.
+fn two_givers() -> Inputs {
+  Inputs(..support.mixed(), quests: [
+    support.quest(),
+    Quest(..support.quest(), id: support.second_quest_id, creatures: [
+      support.second_anchor,
+    ]),
+  ])
+}
+
+pub fn a_giver_whose_circle_another_row_takes_keeps_its_retail_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // both creatures receive a third quest, whose one circle stands the giver; "Second Man"
+  // gives a quest of its own, and its row serves that receiver
+  let both =
+    Quest(..support.quest(), id: support.third_quest_id, creatures: [
+      support.giver,
+      support.second_anchor,
+    ])
+  let scene = Inputs(..two_givers(), needs: [Need(role: Receiver, quest: both)])
+  let circle =
+    Circle(world: support.world, creature: support.giver, also_taken_by: [
+      #(support.world, support.second_anchor),
+    ])
+  let plan = settled_plan(scene:, circles: [circle])
+  assert plan.outcomes
+    == [
+      Stands(quest_id: support.quest_id, creature_id: support.giver),
+      Stands(
+        quest_id: support.second_quest_id,
+        creature_id: support.second_anchor,
+      ),
+    ]
+    as "the second creature's row takes the circle, so the first gets a row of its own"
+  assert list.map(plan.stands, fn(stand) { stand.row.creature_id })
+    == [support.second_anchor, support.giver]
+    as "a row is written for each"
+}
+
+pub fn a_giver_or_need_yields_only_to_a_circle_that_stands_once_the_rows_are_written_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let one_map = two_givers()
+  // the giver gives a quest in world 8 too, which holds no stored row
+  let two = support.two_maps(first: 1, second: 1)
+  // and "Second Man" gives a third quest there
+  let three =
+    Inputs(
+      ..two,
+      quests: list.append(two.quests, [
+        thornmere_quest(
+          id: support.third_quest_id,
+          creature: support.second_anchor,
+        ),
+      ]),
+      pages: [
+        support.page(
+          name: "Second Man",
+          map: support.second_zone_name,
+          x: support.second_page_x,
+          z: support.second_page_z,
+        ),
+        ..two.pages
+      ],
+    )
+  let namesake_quest =
+    Quest(..support.quest(), id: support.third_quest_id, creatures: [
+      support.namesake,
+    ])
+  let talk = Need(role: Talk(1), quest: namesake_quest)
+  let circle = fn(creature, also_taken_by) {
+    Circle(world: support.world, creature:, also_taken_by:)
+  }
+  let in_eight = fn(creature) {
+    Circle(world: support.second_world, creature:, also_taken_by: [])
+  }
+  let second_row = #(support.world, support.second_anchor)
+  let stands = fn(quest_id, creature_id) { Stands(quest_id:, creature_id:) }
+  let yields = fn(quest_id, creature_id, world_id) {
+    AtItsCircle(quest_id:, creature_id:, world_id:)
+  }
+  let first = stands(support.quest_id, support.giver)
+  let second = stands(support.second_quest_id, support.second_anchor)
+  let in_two = stands(support.second_quest_id, support.giver)
+  let third = stands(support.third_quest_id, support.second_anchor)
+  // #(what, the scene, the circles, each giver's outcome, each need's)
+  let rows = [
+    #(
+      "a circle the second creature's row leaves standing: the giver yields",
+      one_map,
+      [circle(support.giver, [])],
+      [yields(support.quest_id, support.giver, support.world), second],
+      [],
+    ),
+    #(
+      "a circle no giver or need concerns is taken: the rows are the same",
+      one_map,
+      [circle(support.giver, []), circle(22_115, [second_row])],
+      [yields(support.quest_id, support.giver, support.world), second],
+      [],
+    ),
+    #(
+      "a circle is taken only by the row the circle before it gave",
+      Inputs(
+        ..one_map,
+        quests: list.append(one_map.quests, [
+          Quest(..namesake_quest, id: support.third_quest_id),
+        ]),
+      ),
+      [
+        circle(support.giver, [second_row]),
+        circle(support.namesake, [#(support.world, support.giver)]),
+      ],
+      [first, second, stands(support.third_quest_id, support.namesake)],
+      [],
+    ),
+    #(
+      "the creature's row in another world takes it, as a checklist circle: a row in each",
+      two,
+      [circle(support.giver, [#(support.second_world, support.giver)])],
+      [first, in_two],
+      [],
+    ),
+    #(
+      "a need whose circle stands is served",
+      Inputs(..one_map, needs: [talk]),
+      [circle(support.namesake, [])],
+      [first, second],
+      [],
+    ),
+    #(
+      "a need whose circle a row takes is placed by its page",
+      Inputs(..one_map, needs: [talk]),
+      [circle(support.namesake, [second_row])],
+      [first, second],
+      [
+        NeedOutcome(
+          role: Talk(1),
+          outcome: stands(support.third_quest_id, support.namesake),
+        ),
+      ],
+    ),
+    #(
+      "every candidate row of a world with no stored row would yield: they stay",
+      three,
+      [in_eight(support.giver), in_eight(support.second_anchor)],
+      [first, in_two, third],
+      [],
+    ),
+    #(
+      "one candidate of that world does not yield: the others do",
+      three,
+      [in_eight(support.giver)],
+      [
+        first,
+        yields(support.second_quest_id, support.giver, support.second_world),
+        third,
+      ],
+      [],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, scene, circles, outcomes, needs) = row
+    let plan = settled_plan(scene:, circles:)
+    assert plan.outcomes == outcomes as what
+    assert plan.needs == needs as what
+    let assert Ok(placed) =
+      placement(scene:, circles:)(
+        list.map(plan.stands, fn(stand) { stand.row }),
+      )
+      as "the model placement answers"
+    assert list.all(plan.outcomes, fn(outcome) {
+      case outcome {
+        AtItsCircle(creature_id:, world_id:, ..) ->
+          set.contains(placed, #(world_id, creature_id))
+        Stands(..) | LeftOut(..) -> True
+      }
+    })
+      as { what <> ": each giver that yielded stands beside the written rows" }
   })
 }
 
@@ -324,28 +509,20 @@ pub fn a_receiver_the_world_database_or_a_circle_serves_gets_no_retail_row_test(
     )
   assert plan_of(inputs: namesake_stored) == nothing
     as "a stored row of any creature that fills the part serves it, in any world"
-  // the scene's stored row is in world 7, so a circle that needs a served world counts there
   let giver_in_seven = circles(world: support.world, creatures: [support.giver])
   let giver_in_eight =
     circles(world: support.second_world, creatures: [support.giver])
   list.each([Receiver, Kill(1), Talk(2), Use(3)], fn(role) {
-    list.each(
-      [
-        Inputs(..scene, standing: giver_in_seven),
-        Inputs(..scene, standing: giver_in_eight),
-        Inputs(..scene, openable: giver_in_seven),
-      ],
-      fn(circled) {
-        assert plan_of(inputs: Inputs(..circled, needs: [need(role:)]))
-          == nothing
-          as "a circle places the creature, so the page is not read"
-      },
-    )
+    list.each([giver_in_seven, giver_in_eight], fn(circled) {
+      assert plan_of(inputs: Inputs(..scene, circled:, needs: [need(role:)]))
+        == nothing
+        as "a circle places the creature, so the page is not read"
+    })
   })
   assert plan_of(
       inputs: Inputs(
         ..scene,
-        standing: circles(world: support.world, creatures: [support.namesake]),
+        circled: circles(world: support.world, creatures: [support.namesake]),
         needs: [Need(role: Receiver, quest: both)],
       ),
     )
@@ -353,33 +530,41 @@ pub fn a_receiver_the_world_database_or_a_circle_serves_gets_no_retail_row_test(
     as "a circle of any creature that fills the part serves it"
   let elsewhere = Quest(..support.quest(), id: support.second_quest_id)
   assert plan_of(
-      inputs: Inputs(..scene, standing: giver_in_seven, needs: [
+      inputs: Inputs(..scene, circled: giver_in_seven, needs: [
         need(role: Receiver),
         Need(role: Receiver, quest: elsewhere),
       ]),
     )
     == nothing
     as "a creature a client circle places gets no retail row for any quest"
+  // the scene's stored row is in world 7; world 8 holds none
+  let circle = fn(world, creature) {
+    Circle(world:, creature:, also_taken_by: [])
+  }
+  let receiver = Inputs(..scene, needs: [need(role: Receiver)])
+  assert settled_plan(scene: receiver, circles: [
+      circle(support.world, support.giver),
+    ])
+    == nothing
+    as "a circle in a world with a stored row serves it"
   let unserved =
-    Inputs(..scene, openable: giver_in_eight, needs: [need(role: Receiver)])
-  assert list.length(plan_of(inputs: unserved).stands) == 1
+    settled_plan(scene: receiver, circles: [
+      circle(support.second_world, support.giver),
+    ])
+  assert list.length(unserved.stands) == 1
     as "a circle in a world with no spawn places nothing"
   // a retail giver's row in world 8 serves that world's circles from then on
-  let two = support.two_maps(first: 1, second: 1)
   let opened =
-    Inputs(
-      ..two,
-      openable: circles(world: support.second_world, creatures: [
-        support.second_anchor,
-      ]),
-      needs: [
-        Need(
-          role: Receiver,
-          quest: Quest(..support.quest(), creatures: [support.second_anchor]),
-        ),
-      ],
-    )
-  assert plan_of(inputs: opened).needs == []
+    Inputs(..support.two_maps(first: 1, second: 1), needs: [
+      Need(
+        role: Receiver,
+        quest: Quest(..support.quest(), creatures: [support.second_anchor]),
+      ),
+    ])
+  assert settled_plan(scene: opened, circles: [
+      circle(support.second_world, support.second_anchor),
+    ]).needs
+    == []
     as "the circle's world holds a retail giver"
 }
 

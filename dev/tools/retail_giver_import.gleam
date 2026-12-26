@@ -410,15 +410,13 @@ pub fn inputs(
       grounds: dict.new(),
       looks: context.looks,
       factions: context.factions,
-      standing: set.new(),
-      openable: set.new(),
+      circled: set.new(),
     )
-  let worlds = retail_giver_spawn.worlds(inputs: bare)
-  use standing <- result.try(circles(stored))
-  use openable <- result.map(
-    circles(list.append(stored, list.map(worlds, inert_row))),
+  let grounds = context.grounds(retail_giver_spawn.worlds(inputs: bare))
+  retail_giver_spawn.with_standing_circles(
+    inputs: Inputs(..bare, grounds:),
+    placed: fn(rows) { circles(list.append(stored, rows)) },
   )
-  Inputs(..bare, grounds: context.grounds(worlds), standing:, openable:)
 }
 
 /// A stored spawn row as the rule reads it.
@@ -429,32 +427,6 @@ fn stored_of(row: spawn.Row) -> Stored {
     world_id: row.world_id,
     x: row.x,
     z: row.z,
-  )
-}
-
-/// A stored row of no creature (Creature2 holds no id 0), which stands nothing and serves no
-/// quest: it makes its world one the placement serves.
-fn inert_row(world_id: Int) -> spawn.Row {
-  spawn.Row(
-    id: SpawnId(0),
-    entity_type: 0,
-    creature_id: 0,
-    world_id:,
-    area_id: 0,
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-    rotation_x: 0.0,
-    rotation_y: 0.0,
-    rotation_z: 0.0,
-    display_info_id: 0,
-    outfit_info_id: 0,
-    faction_id: 0,
-    base_faction_id: 0,
-    world_object_id: 0,
-    world_socket_id: 0,
-    health: None,
-    level: None,
   )
 }
 

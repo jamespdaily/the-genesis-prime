@@ -1391,7 +1391,7 @@ pub fn a_need_a_click_kill_or_checklist_circle_serves_gets_no_retail_row_test() 
   let database = world_content_support.imported_database()
   let assert Ok(circles) = context.circles(content_support.connect(database:))
     as "the content rows of the placement read"
-  let assert Ok(standing) = circles(content_support.stored_spawns(database:))
+  let assert Ok(circled) = circles(content_support.stored_spawns(database:))
     as "the placement is made"
   // #(what, Quest2 id, the part, a creature of the part that the circle places). No part is
   // served by a choice or a collect circle alone over these tables.
@@ -1428,7 +1428,7 @@ pub fn a_need_a_click_kill_or_checklist_circle_serves_gets_no_retail_row_test() 
       )
     assert list.length(plan_of(inputs: scene).stands) == 1
       as { what <> ": with no circle the page stands it" }
-    assert plan_of(inputs: Inputs(..scene, standing:)).needs == []
+    assert plan_of(inputs: Inputs(..scene, circled:)).needs == []
       as { what <> ": the circle serves it, so it gets no row" }
   })
 }

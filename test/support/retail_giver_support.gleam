@@ -248,8 +248,7 @@ pub fn inputs() -> Inputs {
     grounds: dict.from_list([#(world, ground())]),
     looks: spawn.looks(tables:),
     factions: creature_faction.none(),
-    standing: set.new(),
-    openable: set.new(),
+    circled: set.new(),
   )
 }
 
