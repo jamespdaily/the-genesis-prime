@@ -489,6 +489,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             account_currencies: [],
             tradeskills: [],
             current_craft: None,
+            hidden_centres: [],
             achievements: [],
             path_missions: [],
             titles: [],

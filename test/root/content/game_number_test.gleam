@@ -39,6 +39,8 @@ fn seeded() -> List(Row) {
     Row(name: "aggro_range", value: 10.0, unit: "units"),
     Row(name: "aggro_threat", value: 1.0, unit: "threat"),
     Row(name: "chase_stop_fraction", value: 0.5, unit: "fraction"),
+    Row(name: "craft_hot_distance", value: 1.0, unit: "units"),
+    Row(name: "craft_warm_distance", value: 2.5, unit: "units"),
     Row(name: "daily_quest_reset_ms", value: 36_000_000.0, unit: "ms"),
     Row(name: "health_regen_fraction", value: 0.025, unit: "fraction"),
     Row(name: "health_regen_tick_ms", value: 500.0, unit: "ms"),
@@ -133,6 +135,8 @@ pub fn the_seeded_rows_select_into_the_numbers_a_fight_reads_test() -> Nil {
       loot_items_per_kill: 1,
       loot_stack_count: 1,
       refund_window_ms: 7_200_000,
+      craft_hot_distance: 1.0,
+      craft_warm_distance: 2.5,
     ))
 }
 
@@ -168,6 +172,20 @@ pub fn a_leash_range_not_above_the_aggro_range_is_refused_test() -> Nil {
   let assert Error(refusals) = game_number.select(rows:, sight_range:)
   assert names_of(refusals) == ["leash_range"]
     as "a creature at home with a player in its ring would leash at once"
+}
+
+pub fn a_warm_distance_not_above_the_hot_distance_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows =
+    list.map(seeded(), fn(row) {
+      case row.name {
+        "craft_warm_distance" -> Row(..row, value: 1.0)
+        _ -> row
+      }
+    })
+  let assert Error(refusals) = game_number.select(rows:, sight_range:)
+  assert names_of(refusals) == ["craft_warm_distance"]
+    as "a finish near a hidden circle would never be told warm"
 }
 
 /// The seeded rows with these two reset times, in milliseconds.
@@ -259,12 +277,12 @@ pub fn a_migrated_database_holds_the_seeded_numbers_test() -> Nil {
     content_game_number.rows(db: content_support.connect(database:))
     as "the query ran"
   assert rows == seeded()
-    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts and migration 0083's refund window, in name order"
+    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts and migration 0083's refund window and migration 0112's two hint distances, in name order"
   assert content_support.count(
       database:,
       sql: "select count(*) from game_number where source = 'server_choice'",
     )
-    == 24
+    == 26
     as "each is a server choice"
 }
 
@@ -556,6 +574,8 @@ pub fn the_numbers_put_under_a_key_are_read_back_test() -> Nil {
       loot_items_per_kill: 1,
       loot_stack_count: 1,
       refund_window_ms: 7_200_000,
+      craft_hot_distance: 1.0,
+      craft_warm_distance: 2.5,
     )
   content_game_number.put(key:, numbers:)
   assert content_game_number.numbers(key:) == numbers

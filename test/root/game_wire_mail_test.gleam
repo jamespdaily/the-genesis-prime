@@ -5,7 +5,7 @@
 ////   recipient's name and realm name, its subject and body, no money and no item; the open and
 ////   the delete name the mail ids.
 //// - `opcode.0x5a3`, `opcode.0x5a7`: a mail the client's window lists is a 0x05A3 entry with its
-////   id, subject, body, flags (0x28 unread, 0x2A read) and the sender's realm and character id;
+////   id, subject, body, flags (0 unread, 0x2 read) and the sender's realm and character id;
 ////   a recipient that is in the world is told by a 0x05A3 of that one mail with the new-mail
 ////   flag set, a recipient that was away finds the mail in the 0x05A3 of its entry with the flag
 ////   clear, and a delete is told by a 0x05A7 with the mail id.
@@ -51,8 +51,9 @@ const subject = "Hello"
 
 const body = "Welcome to Thayd."
 
-/// The flags of an unread plain mail in the 0x05A3 (`mail_support.entry`).
-const unread_flags = 0x28
+/// The flags of an unread mail a player sent in the 0x05A3: it may be returned and runs out, so
+/// none is set (`mail_support.sent_entry`).
+const unread_flags = 0
 
 /// The sender plays its character, holding credits, and reads the entry's burst.
 fn sender_plays(
@@ -363,6 +364,126 @@ pub fn an_item_and_money_mailed_at_a_mailbox_are_taken_and_kept_over_a_relog_tes
   assert kept.gift_amount == 0 && kept.attachments == []
   assert mail_store_support.credits_in(pool:, character_id: receiver_id) == 100
   assert tonics_stored(pool:, character: sender_id) == 0
+  game_client.close(game: sender)
+  game_client.close(game: receiver)
+  login_support.stop(started)
+}
+
+// Whole server: cash on delivery: no layer below holds the socket, the payment's write, the registry's watch that tells the seller in the world and the seller's next read together
+pub fn a_cod_mail_is_paid_and_the_seller_takes_the_money_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder: mailbox_folder,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(sender, sender_id) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Ab Cd",
+      class_id: 4,
+      level: 10,
+    )
+  let #(receiver, receiver_id) =
+    new_player_at_level(
+      started:,
+      number: 2,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 10,
+    )
+  beside(pool:, character: sender_id)
+  beside(pool:, character: receiver_id)
+  mail_store_support.set_credits_in(
+    pool:,
+    character_id: sender_id,
+    amount: 5000,
+  )
+  mail_store_support.set_credits_in(
+    pool:,
+    character_id: receiver_id,
+    amount: 1000,
+  )
+  let _stack =
+    mail_store_support.give_item_in(
+      pool:,
+      character_id: sender_id,
+      item2_id: tonic,
+      bag_index: 5,
+      stack_count: 20,
+    )
+  send_play(game: sender, character_id: sender_id)
+  let #(entry, sender_have) =
+    game_client.read_entry_kept(game: sender, have: <<>>)
+  let #(settled, sender_have) =
+    read_settled(time:, game: sender, have: sender_have)
+  let seen = list.append(entry, settled)
+  let sender_box = only_object_unit(frames: seen)
+  let assert [#(guid, 20)] = tonics(frames: entry)
+  // One stack, at once, for 200 credits on delivery: 1000 + 178 / 16 leave the purse.
+  let #(sent, sender_have) =
+    mail_bot.send_message(
+      game: sender,
+      have: sender_have,
+      message: MailSend(
+        ..mail_support.goods(gift: 0, guids: [guid], mailbox: sender_box),
+        recipient_name: "zed qu",
+        cash_on_delivery_amount: 200,
+      ),
+    )
+  assert sent.results == [] as "the send is stored"
+  assert mail_support.credit_totals_in(frames: sent.frames) == [3989]
+  send_play(game: receiver, character_id: receiver_id)
+  let #(entry, have) = game_client.read_entry_kept(game: receiver, have: <<>>)
+  let #(settled, have) = read_settled(time:, game: receiver, have:)
+  let seen = list.append(entry, settled)
+  let assert [mail] = mail_support.mails_in(frames: seen)
+  assert mail.cash_on_delivery_amount == 200
+  let box = only_object_unit(frames: seen)
+  let #(paid, have) =
+    mail_bot.pay(
+      game: receiver,
+      have:,
+      mail_id: mail.mail_id,
+      mailbox_unit_id: box,
+    )
+  assert paid.results
+    == [MailResult(action: 3, mail_id: mail.mail_id, result: 0)]
+  assert mail_support.credit_totals_in(frames: paid.frames) == [800]
+  let #(taken, _) =
+    mail_bot.take_item(
+      game: receiver,
+      have:,
+      mail_id: mail.mail_id,
+      position: 0,
+      mailbox_unit_id: box,
+    )
+  assert tonics(frames: taken.frames) == [#(guid, 20)]
+  // The seller, in the world, is told of the payment's mail and takes its money.
+  let #(told, sender_have) =
+    mail_bot.read_answer(game: sender, have: sender_have)
+  let assert [notice] = told.inboxes as "the seller is told"
+  let assert [payment] = notice.mails
+  assert notice.new_mail == 1
+    && payment.gift_amount == 200
+    && payment.subject_text_id == 175_766
+    && payment.body_text_id == 175_768
+    && payment.sender_character_id == receiver_id
+  let #(money, _) =
+    mail_bot.take_credits(
+      game: sender,
+      have: sender_have,
+      mail_id: payment.mail_id,
+      mailbox_unit_id: sender_box,
+    )
+  assert money.results
+    == [MailResult(action: 2, mail_id: payment.mail_id, result: 0)]
+  assert mail_support.credit_totals_in(frames: money.frames) == [4189]
   game_client.close(game: sender)
   game_client.close(game: receiver)
   login_support.stop(started)

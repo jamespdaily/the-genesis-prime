@@ -667,6 +667,9 @@ pub fn tradeskills_of(
   returned.rows
 }
 
+/// Cooking at no experience, the entry a load stores for a character that lacks it.
+pub const cooking = HeldTradeskill(tradeskill_id: 2, experience: 0, active: True)
+
 /// The achievement rows the character holds, in achievement id order, read straight from the
 /// database.
 pub fn achievements_of(

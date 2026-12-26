@@ -200,11 +200,11 @@ pub type Rolls {
 }
 
 /// An absorb pool on the struck unit (`Spell4Effects.effectType.29`): the cast effect that
-/// gave it, what is left of it and the damage types it takes as a mask (bit 1 Physical,
-/// 2 Tech, 4 Magic). A unit's pools are kept in start order, which is the order they
-/// soak in.
+/// gave it, what is left of it, the damage types it takes as a mask (bit 1 Physical, 2 Tech,
+/// 4 Magic) and the amount it began with. A unit's pools are kept in start order, which is the
+/// order they soak in.
 pub type Absorb {
-  Absorb(source: unit_properties.Source, left: Int, mask: Int)
+  Absorb(source: unit_properties.Source, left: Int, mask: Int, began_with: Int)
 }
 
 /// One landed blow as the go's target info carries it: the effect's row and

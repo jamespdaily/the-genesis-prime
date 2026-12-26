@@ -2220,11 +2220,8 @@ fn creature_facts(
     creature_control.armor_now(state: state.control, armor:)
     |> option.unwrap(0)
     |> int.to_float
-  let armor_maximum = case armor {
-    creature_combat.Armor(points:) -> int.to_float(points)
-    creature_combat.InfiniteArmor -> -1.0
-    creature_combat.NoArmor -> 0.0
-  }
+  let armor_maximum =
+    int.to_float(creature_combat.interrupt_armor_points(armor:))
   let #(caster_unit, caster) = case tell.striker {
     PlayerStriker(unit_id:, place:, ..) -> #(
       unit_id,

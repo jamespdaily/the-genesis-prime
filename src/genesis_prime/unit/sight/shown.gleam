@@ -730,6 +730,18 @@ pub fn with_player_at(
   })
 }
 
+/// The picture with the shown player in the group `group_id`, 0 for none, by its owner's
+/// `GroupChanged` news; a unit that is not a shown player is as it was.
+pub fn with_player_group(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+  group_id group_id: Int,
+) -> Picture {
+  with_player_state(picture:, unit_id:, change: fn(state) {
+    PlayerState(..state, group_id:)
+  })
+}
+
 /// The picture with the shown player's state changed; a unit that is not a shown player is
 /// as it was.
 fn with_player_state(

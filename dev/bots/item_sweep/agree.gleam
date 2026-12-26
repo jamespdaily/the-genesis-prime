@@ -25,7 +25,8 @@ pub type Gap {
   NoGroundPicked
   /// 89: the spell is cast at a creature of a target group, which the creature is not in.
   OtherTargetGroup
-  /// 180: an item earlier in the run taught the same schematic.
+  /// 180: the character knows the schematic: an item earlier in the run taught it, or a
+  /// tradeskill the character holds teaches it by itself (every character holds Cooking).
   SchematicTaught
   /// 1: item 74063 holds a Proxy effect and the server started no child cast inside the reply
   /// window.
@@ -74,7 +75,7 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(OutOfRange, 11),
   #(NoGroundPicked, 1),
   #(OtherTargetGroup, 19),
-  #(SchematicTaught, 1),
+  #(SchematicTaught, 2),
   #(NotInBag, 1),
   #(ToolOutOfSlot, 1),
   #(NoChildCast, 1),
@@ -85,7 +86,7 @@ pub const gap_counts: List(#(Gap, Int)) = [
 /// The number of "no target" answers of each class in the run.
 pub const hidden_counts: List(#(Hidden, Int)) = [
   #(LostBuff, 338),
-  #(LostSchematic, 245),
+  #(LostSchematic, 244),
   #(NoEffectRows, 119),
   #(OtherEffects, 7),
 ]
@@ -97,7 +98,7 @@ pub fn gap_count(gap gap: Gap) -> Int {
 
 /// Of the "no target" answers, the items the use removed (the sweep's `Removed` item) and the items
 /// it left in the bag (`Kept`: Item2.maxCharges 0).
-pub const hidden_consumed = 679
+pub const hidden_consumed = 678
 
 pub const hidden_kept = 30
 

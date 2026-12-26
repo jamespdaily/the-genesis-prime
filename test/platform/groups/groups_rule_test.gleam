@@ -15,7 +15,7 @@ import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule.{
   type Delivery, type GroupId, type State, ActionResult, Added, Card,
   FlagsChanged, GroupId, InviteResult, Invited, JoinRequested, Joined, Member,
-  Promoted, Removed, RequestResult, Roster, Token,
+  MemberValues, Promoted, Removed, RequestResult, Roster, Token,
 }
 import genesis_prime/platform/step/step.{
   CancelServiceTimer, Connection, ConnectionId, LogWarning, OwnEffect, Watch,
@@ -1576,4 +1576,199 @@ pub fn a_group_id_is_not_used_again_after_the_service_restarts_test() -> Nil {
   assert list.length(list.unique(before)) == 60
   assert list.all(after, fn(group) { number(group) > last })
     as "every id after the restart is past every one before it, so no other count of groups meets one"
+}
+
+/// The news timers the step starts, which wait 1,000 ms.
+fn news_timers(done: groups.Step) -> List(step.TimerId) {
+  list.filter_map(support.service_timers_started(done), fn(started) {
+    case started {
+      #(timer, 1000) -> Ok(timer)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn the_service_sends_each_online_member_one_message_a_second_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) = groups.group(size: 3)
+
+  // Two members change inside the second: one timer, and each report is taken at once.
+  let #(state, first) = groups.report(state:, number: 1, health: 900)
+  assert groups.to(done: first, number: 1) == [groups_rule.ReportTaken(1)]
+  let assert [timer] = news_timers(first) as "a change starts one timer"
+  let #(state, second) = groups.report(state:, number: 2, health: 800)
+  let #(state, again) = groups.report(state:, number: 2, health: 700)
+  assert news_timers(second) == [] && news_timers(again) == []
+    as "a timer is out"
+
+  let #(state, sent) = groups.fired(state:, timer:)
+  assert groups.news(done: sent, number: 1) == [[#(2, 700)]]
+    as "no news of itself"
+  assert groups.news(done: sent, number: 2) == [[#(1, 900)]]
+  assert groups.news(done: sent, number: 3) == [[#(1, 900), #(2, 700)]]
+    as "one message with all that changed, in the group's order"
+  assert groups.sent_count(sent) == 3
+  let #(state, nothing) = groups.fired(state:, timer:)
+  assert groups.sent_count(nothing) == 0 as "nothing is left to send"
+
+  // A member offline gets none.
+  let #(state, _) =
+    groups.told(
+      state:,
+      connection: 3,
+      command: groups_rule.Absent(groups.id(3)),
+    )
+  let #(state, changed) = groups.report(state:, number: 1, health: 600)
+  let assert [timer] = news_timers(changed) as "a new change starts a new timer"
+  let #(_, sent) = groups.fired(state:, timer:)
+  assert groups.news(done: sent, number: 2) == [[#(1, 600)]]
+  assert groups.sent_count(sent) == 1
+    as "neither the reporter nor the offline member"
+}
+
+/// Fires the one news timer `done` started.
+fn flushed(
+  state state: State,
+  done done: groups.Step,
+) -> #(State, groups.Step) {
+  let assert [timer] = news_timers(done) as "the change starts one news timer"
+  groups.fired(state:, timer:)
+}
+
+pub fn a_membership_change_sends_every_members_values_and_places_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, group) =
+    groups.group_of(state: groups.world([1, 2, 3]), leader: 1, members: [2])
+  let #(state, first) = groups.report(state:, number: 1, health: 100)
+  let #(state, _) = groups.report(state:, number: 2, health: 200)
+  let #(state, _) = flushed(state:, done: first)
+
+  // Joined and added: the new member is sent every value the others hold.
+  let #(state, joined) = groups.join(state:, inviter: 1, target: 3)
+  let #(state, sent) = flushed(state:, done: joined)
+  assert groups.news(done: sent, number: 3) == [[#(1, 100), #(2, 200)]]
+    as "the one who joined"
+  assert groups.news(done: sent, number: 1) == [[#(2, 200)]]
+  assert groups.news(done: sent, number: 2) == [[#(1, 100)]]
+    as "and the others again, whose places are by index"
+  let #(state, third) = groups.report(state:, number: 3, health: 300)
+  let #(state, _) = flushed(state:, done: third)
+
+  // A member who returns from character select is sent every value, its client being new.
+  let #(state, _) =
+    groups.told(
+      state:,
+      connection: 2,
+      command: groups_rule.Absent(groups.id(2)),
+    )
+  let #(state, back) =
+    groups.told(
+      state:,
+      connection: 2,
+      command: groups_rule.Present(groups.card(2)),
+    )
+  let #(state, sent) = flushed(state:, done: back)
+  assert groups.news(done: sent, number: 2) == [[#(1, 100), #(3, 300)]]
+    as "the member that joined again"
+
+  // Removed: the indices shift, so every place is sent again.
+  let #(state, kicked) =
+    groups.told(
+      state:,
+      connection: 1,
+      command: groups_rule.Kick(
+        from: groups.id(1),
+        group:,
+        member: groups.id(2),
+      ),
+    )
+  let #(_, sent) = flushed(state:, done: kicked)
+  assert groups.news(done: sent, number: 1) == [[#(3, 300)]]
+  assert groups.news(done: sent, number: 3) == [[#(1, 100)]]
+  assert groups.news(done: sent, number: 2) == [] as "the one removed gets none"
+}
+
+pub fn a_member_in_a_new_place_is_sent_the_others_again_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client gives a marker its place only as a 0x469 arrives, and only when its own zone is of
+  // the member's zone family then (0x140426bc0), so one who arrives needs the others' again.
+  let at_first = groups.values(number: 1, health: 100)
+  let reported = fn(state, values) {
+    groups.told(
+      state:,
+      connection: 1,
+      command: groups_rule.Report(from: groups.id(1), request: 9, values:),
+    )
+  }
+  let #(state, _) = groups.group(size: 3)
+  let #(state, first) = groups.report(state:, number: 2, health: 200)
+  let #(state, _) = flushed(state:, done: first)
+
+  let #(state, entered) = reported(state, at_first)
+  let #(state, sent) = flushed(state:, done: entered)
+  assert groups.news(done: sent, number: 1) == [[#(2, 200)]]
+    as "the first values of a stay"
+
+  let told_the_others = fn(values) {
+    let #(state, changed) = reported(state, values)
+    let #(_, sent) = flushed(state:, done: changed)
+    let assert [[#(1, 100), ..]] = groups.news(done: sent, number: 3)
+      as "the others are sent the one that changed"
+    groups.news(done: sent, number: 1)
+  }
+  assert told_the_others(MemberValues(..at_first, x: 50.0)) == []
+    as "a step inside the zone brings no news of the others"
+  assert told_the_others(MemberValues(..at_first, world_zone_id: 35))
+    == [[#(2, 200)]]
+    as "another zone"
+  assert told_the_others(MemberValues(..at_first, world_id: 1387))
+    == [[#(2, 200)]]
+    as "another world"
+  assert told_the_others(MemberValues(..at_first, terrain_loaded: False))
+    == [[#(2, 200)]]
+    as "a new stay in the same place, whose client loads"
+}
+
+pub fn a_report_that_comes_too_late_sends_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, group) = groups.group(size: 3)
+  // The control: a report in time does send.
+  let #(_, early) = groups.report(state:, number: 3, health: 1)
+  let assert [_] = news_timers(early) as "a report of a member starts the timer"
+
+  // After leaving.
+  let #(left, _) =
+    groups.told(
+      state:,
+      connection: 3,
+      command: groups_rule.Leave(from: groups.id(3), group:),
+    )
+  let #(_, late) = groups.report(state: left, number: 3, health: 1)
+  assert groups.to(done: late, number: 3) == [groups_rule.ReportTaken(3)]
+    as "taken, so the connection does not wait"
+  assert news_timers(late) == [] && groups.sent_count(late) == 1
+    as "after leaving, nothing is told the others"
+
+  // From an old connection, after the character logged in again on another.
+  let #(again, _) =
+    groups.told(
+      state:,
+      connection: 23,
+      command: groups_rule.Present(groups.card(3)),
+    )
+  let #(_, old) = groups.report(state: again, number: 3, health: 1)
+  assert groups.sent_count(old) == 0 && news_timers(old) == []
+    as "from an old connection"
+
+  // A timer for a group that is gone.
+  let #(state, reported) = groups.report(state:, number: 2, health: 1)
+  let assert [timer] = news_timers(reported)
+  let #(state, _) =
+    groups.told(
+      state:,
+      connection: 1,
+      command: groups_rule.Disband(from: groups.id(1), group:),
+    )
+  let #(_, gone) = groups.fired(state:, timer:)
+  assert groups.sent_count(gone) == 0 as "the group is gone"
 }

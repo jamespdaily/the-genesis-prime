@@ -3225,3 +3225,5 @@ Spell4	38794	Trogun's second auto-attack (migration 0115)	boss_ability_test, cre
 Spell4	44304	Gurka's Deadly Defilement (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	51965	Gurka's Arcane Bolt (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	51563	a state row behind a Veteran target gate (Spell4Effects 121550)	creature_attack_test
+TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
+TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test

@@ -12,6 +12,8 @@
 ////   1277 as record 1964 and variant 1278 as record 1992. Their circles, (-5.5, 3.5) and
 ////   (-5.0, 2.5) with radius 1.0, overlap.
 
+import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/data/table/id.{
   TradeskillAdditiveId, TradeskillId, TradeskillSchematic2Id,
@@ -21,6 +23,7 @@ import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_additive
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/grid_point
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
@@ -170,8 +173,9 @@ pub fn every_taught_variant_is_made_at_its_centre_by_a_player_who_knows_it_test(
           base:,
           marker: grid_point.new(x: variant.vector_x, y: variant.vector_y),
           known: set.from_list([variant.id]),
+          places: discovery.Places(character_id: 1, stored: dict.new()),
         )
-      made.id != variant.id
+      made.schematic.id != variant.id
     })
   assert list.map(missed, fn(pair) { { pair.1 }.id }) == []
     as "a marker at a variant's centre makes that variant"
@@ -225,8 +229,9 @@ pub fn where_two_circles_overlap_the_variant_first_in_the_tables_file_is_made_te
         base:,
         marker: grid_point.new(x: -5.25, y: 3.0),
         known: set.from_list([1278, 1280]),
+        places: discovery.Places(character_id: 1, stored: dict.new()),
       )
-    assert made.id == expected as name
+    assert made.schematic.id == expected as name
   })
 }
 
@@ -238,4 +243,35 @@ pub fn the_clients_file_holds_variant_1280_before_variant_1278_test() -> Nil {
   let place = store.place(entry: tradeskill_schematic2.entry(), tables:, id: _)
   assert #(place(1280), place(1278)) == #(Ok(1964), Ok(1992))
     as "the two variants' records in the client's file"
+}
+
+pub fn the_count_limit_is_ten_when_every_variant_is_known_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  // `0x1405e47c0`: GameFormula 1091's dataint0 (10) for a tradeskill with flags bit 3 when the
+  // character knows every variant or the recipe has none, else 1. Tradeskills 2, 16 and 17 have
+  // the flag; 12 does not. The fixture's variants of 272 are 273 and 274, of 32 201 and 204.
+  list.each(
+    [
+      #(272, [273, 274], 10, "every variant known"),
+      #(272, [273], 1, "one variant unknown"),
+      #(272, [], 1, "no variant known"),
+      #(32, [201, 204], 10, "Cooking, every hidden variant known"),
+      #(32, [201], 1, "Cooking, one hidden variant unknown"),
+      #(1243, [], 10, "a recipe with no variant"),
+      #(1462, [], 1, "a tradeskill without the flag"),
+    ],
+    fn(case_) {
+      let #(id, known, most, why) = case_
+      let assert Ok(schematic) =
+        tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(id))
+      let known = set.from_list(known)
+      assert craft.most_at_once(tables:, schematic:, knows: set.contains(
+          known,
+          _,
+        ))
+        == most
+        as why
+    },
+  )
 }

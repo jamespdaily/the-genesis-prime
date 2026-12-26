@@ -96,6 +96,8 @@ pub type UnitStart {
     /// The tier of each active tradeskill by tradeskill id as the character holds them at the
     /// start: the unit's own copy of them follows each tradeskills copy.
     tradeskill_tiers: Dict(Int, Int),
+    /// The group the character is in at the start (0 for none).
+    group_id: Int,
     revisions: Revisions,
     /// The counters of the connection's life the unit goes on from: the move sequence
     /// number, the number of its last report, the movement kinds already logged as not
