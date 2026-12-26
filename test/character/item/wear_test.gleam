@@ -11,22 +11,58 @@ import genesis_prime/character/item/wear
 import genesis_prime/platform/store/store.{DurabilityChange}
 import genesis_prime/shared/item/durability
 import support/character_tables
-import support/durability_support.{item}
+import support/durability_support
 import tools/owned_test
 
 pub fn a_death_wears_each_equipped_armor_and_weapon_and_nothing_else_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let items = [
-    item(guid: 1, item2_id: 13_154, location: 0, bag_index: 0, lost: 0),
-    item(guid: 2, item2_id: 37_683, location: 0, bag_index: 16, lost: 68),
+    durability_support.item(
+      guid: 1,
+      item2_id: 13_154,
+      location: 0,
+      bag_index: 0,
+      lost: 0,
+    ),
+    durability_support.item(
+      guid: 2,
+      item2_id: 37_683,
+      location: 0,
+      bag_index: 16,
+      lost: 68,
+    ),
     // A shield holds no durability.
-    item(guid: 3, item2_id: 91_747, location: 0, bag_index: 15, lost: 0),
+    durability_support.item(
+      guid: 3,
+      item2_id: 91_747,
+      location: 0,
+      bag_index: 15,
+      lost: 0,
+    ),
     // A broken item loses no more.
-    item(guid: 4, item2_id: 13_176, location: 0, bag_index: 1, lost: 25),
+    durability_support.item(
+      guid: 4,
+      item2_id: 13_176,
+      location: 0,
+      bag_index: 1,
+      lost: 25,
+    ),
     // In the bags, as an item offered in a trade is, and in the bank.
-    item(guid: 5, item2_id: 13_176, location: 1, bag_index: 0, lost: 0),
-    item(guid: 6, item2_id: 13_154, location: 2, bag_index: 0, lost: 0),
+    durability_support.item(
+      guid: 5,
+      item2_id: 13_176,
+      location: 1,
+      bag_index: 0,
+      lost: 0,
+    ),
+    durability_support.item(
+      guid: 6,
+      item2_id: 13_154,
+      location: 2,
+      bag_index: 0,
+      lost: 0,
+    ),
   ]
   assert wear.taken(tables:, items:, percent: 5)
     == [

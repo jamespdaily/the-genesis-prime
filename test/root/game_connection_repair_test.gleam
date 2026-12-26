@@ -20,14 +20,20 @@ import genesis_prime/platform/store/store.{DurabilityChange}
 import genesis_prime/unit/exchange.{type Request} as _
 import gleam/list
 import gleam/option.{None, Some}
-import support/durability_support.{item}
+import support/durability_support
 import support/game_connection_support as connection_support
 import support/vendor_support
 import tools/owned_test
 
 /// A worn armor that lost 12 of its 25 points.
 fn damaged_armor(guid guid: Int) {
-  item(guid:, item2_id: 13_154, location: 0, bag_index: 0, lost: 12)
+  durability_support.item(
+    guid:,
+    item2_id: 13_154,
+    location: 0,
+    bag_index: 0,
+    lost: 12,
+  )
 }
 
 /// The repair the step asks the store for: the credits held, the cost and the changes.
@@ -98,10 +104,34 @@ pub fn repairing_all_takes_the_sum_for_equipped_and_bag_items_and_leaves_the_ban
   use <- owned_test.run(60_000)
   let items = [
     damaged_armor(guid: 1),
-    item(guid: 2, item2_id: 13_176, location: 0, bag_index: 16, lost: 25),
-    item(guid: 3, item2_id: 13_176, location: 1, bag_index: 0, lost: 1),
-    item(guid: 4, item2_id: 13_154, location: 2, bag_index: 0, lost: 5),
-    item(guid: 5, item2_id: 13_154, location: 1, bag_index: 1, lost: 0),
+    durability_support.item(
+      guid: 2,
+      item2_id: 13_176,
+      location: 0,
+      bag_index: 16,
+      lost: 25,
+    ),
+    durability_support.item(
+      guid: 3,
+      item2_id: 13_176,
+      location: 1,
+      bag_index: 0,
+      lost: 1,
+    ),
+    durability_support.item(
+      guid: 4,
+      item2_id: 13_154,
+      location: 2,
+      bag_index: 0,
+      lost: 5,
+    ),
+    durability_support.item(
+      guid: 5,
+      item2_id: 13_154,
+      location: 1,
+      bag_index: 1,
+      lost: 0,
+    ),
   ]
   let state = durability_support.at_the_vendor(items:, credits: 200)
   let #(state, asked) =
@@ -131,9 +161,27 @@ pub fn a_repair_the_server_cannot_do_is_refused_with_its_code_test() -> Nil {
   use <- owned_test.run(60_000)
   let items = [
     damaged_armor(guid: 1),
-    item(guid: 2, item2_id: 13_154, location: 1, bag_index: 0, lost: 0),
-    item(guid: 3, item2_id: 13_154, location: 2, bag_index: 0, lost: 5),
-    item(guid: 4, item2_id: 13_154, location: 10, bag_index: 0, lost: 5),
+    durability_support.item(
+      guid: 2,
+      item2_id: 13_154,
+      location: 1,
+      bag_index: 0,
+      lost: 0,
+    ),
+    durability_support.item(
+      guid: 3,
+      item2_id: 13_154,
+      location: 2,
+      bag_index: 0,
+      lost: 5,
+    ),
+    durability_support.item(
+      guid: 4,
+      item2_id: 13_154,
+      location: 10,
+      bag_index: 0,
+      lost: 5,
+    ),
   ]
   let state = durability_support.at_the_vendor(items:, credits: 1000)
   let asked = fn(state, guid, guild, limit) {
@@ -164,7 +212,13 @@ pub fn a_repair_the_server_cannot_do_is_refused_with_its_code_test() -> Nil {
   let whole =
     durability_support.at_the_vendor(
       items: [
-        item(guid: 2, item2_id: 13_154, location: 1, bag_index: 0, lost: 0),
+        durability_support.item(
+          guid: 2,
+          item2_id: 13_154,
+          location: 1,
+          bag_index: 0,
+          lost: 0,
+        ),
       ],
       credits: 1000,
     )
@@ -209,7 +263,13 @@ pub fn a_repair_request_reads_three_64_bit_values_and_a_short_body_ends_the_conn
 pub fn a_sold_damaged_item_is_bought_back_still_damaged_test() -> Nil {
   use <- owned_test.run(60_000)
   let held =
-    item(guid: 1, item2_id: 13_176, location: 1, bag_index: 0, lost: 12)
+    durability_support.item(
+      guid: 1,
+      item2_id: 13_176,
+      location: 1,
+      bag_index: 0,
+      lost: 12,
+    )
   let state = durability_support.at_the_vendor(items: [held], credits: 100)
   let #(state, sale) =
     connection_support.sale_requested(
@@ -247,8 +307,20 @@ pub fn a_sold_damaged_item_is_bought_back_still_damaged_test() -> Nil {
 pub fn a_player_dies_and_repairs_all_at_a_vendor_in_the_clients_frame_order_test() -> Nil {
   use <- owned_test.run(60_000)
   let items = [
-    item(guid: 1, item2_id: 13_154, location: 0, bag_index: 0, lost: 0),
-    item(guid: 2, item2_id: 37_683, location: 0, bag_index: 16, lost: 0),
+    durability_support.item(
+      guid: 1,
+      item2_id: 13_154,
+      location: 0,
+      bag_index: 0,
+      lost: 0,
+    ),
+    durability_support.item(
+      guid: 2,
+      item2_id: 37_683,
+      location: 0,
+      bag_index: 16,
+      lost: 0,
+    ),
   ]
   let state = durability_support.at_the_vendor(items:, credits: 5000)
   let #(state, death) = connection_support.killed_asking(state)

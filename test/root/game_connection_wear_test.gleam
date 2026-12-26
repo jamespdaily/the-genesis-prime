@@ -18,7 +18,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/connection_rule_support as support
-import support/durability_support.{item}
+import support/durability_support
 import support/game_connection_support as connection_support
 import tools/owned_test
 
@@ -26,15 +26,27 @@ import tools/owned_test
 /// weapon in the bags.
 fn gear(armor_lost armor_lost: Int, weapon_lost weapon_lost: Int) {
   [
-    item(guid: 1, item2_id: 13_154, location: 0, bag_index: 0, lost: armor_lost),
-    item(
+    durability_support.item(
+      guid: 1,
+      item2_id: 13_154,
+      location: 0,
+      bag_index: 0,
+      lost: armor_lost,
+    ),
+    durability_support.item(
       guid: 2,
       item2_id: 37_683,
       location: 0,
       bag_index: 16,
       lost: weapon_lost,
     ),
-    item(guid: 3, item2_id: 13_176, location: 1, bag_index: 0, lost: 0),
+    durability_support.item(
+      guid: 3,
+      item2_id: 13_176,
+      location: 1,
+      bag_index: 0,
+      lost: 0,
+    ),
   ]
 }
 
@@ -146,9 +158,27 @@ pub fn a_player_who_enters_the_world_dead_wears_no_gear_again_test() -> Nil {
 pub fn an_item_is_sent_at_its_saved_durability_after_a_relog_test() -> Nil {
   use <- owned_test.run(60_000)
   let items = [
-    item(guid: 1, item2_id: 13_154, location: 0, bag_index: 0, lost: 5),
-    item(guid: 2, item2_id: 13_176, location: 1, bag_index: 0, lost: 25),
-    item(guid: 3, item2_id: 91_747, location: 1, bag_index: 1, lost: 0),
+    durability_support.item(
+      guid: 1,
+      item2_id: 13_154,
+      location: 0,
+      bag_index: 0,
+      lost: 5,
+    ),
+    durability_support.item(
+      guid: 2,
+      item2_id: 13_176,
+      location: 1,
+      bag_index: 0,
+      lost: 25,
+    ),
+    durability_support.item(
+      guid: 3,
+      item2_id: 91_747,
+      location: 1,
+      bag_index: 1,
+      lost: 0,
+    ),
   ]
   let #(_, entry) =
     durability_support.entered(items:, credits: 0, saved_health: None)
@@ -186,7 +216,13 @@ pub fn a_death_during_a_store_request_wears_the_gear_once_after_the_answer_test(
         state:,
         taken: buy,
         answer: store.Bought(amount: 970, made: [
-          item(guid: 900, item2_id: 12_044, location: 1, bag_index: 1, lost: 0),
+          durability_support.item(
+            guid: 900,
+            item2_id: 12_044,
+            location: 1,
+            bag_index: 1,
+            lost: 0,
+          ),
         ]),
       ),
       arrived: [

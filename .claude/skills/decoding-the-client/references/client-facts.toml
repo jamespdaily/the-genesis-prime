@@ -3437,17 +3437,17 @@ grade = "sure"
 
 ["vector.opcode.0x14d.body"]
 statement = "Message 0x14d's body read by the client: no bytes; the reader succeeds and reads nothing."
-proof = "client_oracle.py check 0x14d with no bytes: ACCEPTED whole, 0 bits read."
+proof = "client_oracle.py check 0x14d with no bytes: ACCEPTED whole, 0 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader is ReadEmptyBody: 0x14007d8e0 xor eax, eax and 0x14007d8ed ret, with no read call."
 grade = "sure"
 
 ["vector.opcode.0x1a7.body"]
 statement = "Message 0x1a7's body read by the client: the item guid 0x1122334455667788 and the float 0.96 (0x3F75C28F) are the 96 bits 88776655443322118fc2753f (12 bytes)."
-proof = "client_oracle.py check 0x1a7 88776655443322118fc2753f: ACCEPTED whole, 96 bits read."
+proof = "client_oracle.py check 0x1a7 88776655443322118fc2753f: ACCEPTED whole, 96 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader reads a 64-bit value and then a float: 0x14008efa8 call ReadUint64."
 grade = "sure"
 
 ["vector.opcode.0x247.durability_loss"]
 statement = "Message 0x247's body for a durability loss read by the client: the log type 29, the unit 77 and the float 0.05 are the 70 bits 5d130000403333530f (9 bytes)."
-proof = "client_oracle.py check 0x247 5d130000403333530f: ACCEPTED whole, 70 bits read, 2 padding bits."
+proof = "client_oracle.py check 0x247 5d130000403333530f: ACCEPTED whole, 70 bits read, 2 padding bits. test/data/message/durability_message_vector_test.gleam reads the same bytes. The type 29 reader reads the unit in 32 bits: 0x14009c9b5 mov r8d, 0x20."
 grade = "sure"
 
 ["vector.opcode.0x19b.body"]
