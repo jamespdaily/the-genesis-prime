@@ -545,7 +545,24 @@ pub fn a_command_prints_passed_or_what_the_server_sent_instead_test() -> Nil {
       #(
         trading(),
         TradeResulted(11, True),
-        printed("trade: ended, trade_result 11"),
+        printed("trade: done, the goods moved"),
+      ),
+      #(
+        trading(),
+        TradeResulted(13, True),
+        printed("trade: ended, trade_result 13"),
+      ),
+      // A swap the server could not make takes both commits back, 7 the inviter's and 9 the
+      // other's, and the trade stays open (`trades_rule.not_swapped`).
+      #(
+        trading() |> whispered("confirm") |> run(TradeResulted(6, False)),
+        TradeResulted(7, False),
+        printed("trade: the bot's commit was taken back, trade_result 7"),
+      ),
+      #(
+        trading() |> whispered("confirm") |> run(TradeResulted(6, False)),
+        TradeResulted(9, False),
+        [],
       ),
       #(holding(), TradeResulted(5, True), []),
       #(

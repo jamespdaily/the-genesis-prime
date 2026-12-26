@@ -18,8 +18,8 @@
 //// ends (a failure, with the reason) or it is killed. It prints one line for each command:
 //// `passed`, what the server sent instead, `not sent` while an earlier command of the same
 //// kind has no answer (a party, trade, mail or channel membership one; `cancel` goes past
-//// `offer` and `confirm`), or `no answer`. A party or a trade that ends with no command
-//// waiting is printed too.
+//// `offer` and `confirm`), or `no answer`. With no command waiting it also prints a party
+//// that ends, a trade that ends or is done, and its commit taken back.
 ////
 //// The person whispers it one of these:
 //// - `invite`: invites you to a party.
@@ -34,7 +34,8 @@
 //// - `channel say <text>`: speaks in the channel it joined last.
 //// - `channel leave`: leaves that channel.
 //// - `offer <item id> <credits>`: invites you to trade, if no trade is open, and offers both (0 for none).
-//// - `confirm`: commits to the trade; `passed` says the commit was taken, not that the goods moved.
+//// - `confirm`: commits to the trade; `passed` says the commit was taken, and `trade: done` or
+////   the commit taken back says whether the goods moved.
 //// - `cancel`: cancels the trade.
 //// - `mail <credits> <item id> [cod]`: mails you both (0 for no item); with `cod` the credits
 ////   are the price on delivery. Not while a trade is open.

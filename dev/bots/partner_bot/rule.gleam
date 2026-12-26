@@ -331,16 +331,39 @@ pub fn heard(
 fn unasked(state state: State, heard heard: Heard) -> List(Effect) {
   case heard {
     PartyLeft(reason:) -> [Print("party: left, " <> group_left(reason))]
-    TradeResulted(result:, ended: True) ->
-      case state.trade {
-        Some(_) -> [Print("trade: ended, " <> numbered("trade_result", result))]
-        None -> []
-      }
+    TradeResulted(result:, ended:) -> trade_unasked(state:, result:, ended:)
     AtCharacterSelect -> [
       Print("the server put the bot in character select"),
       Stop,
     ]
     _ -> []
+  }
+}
+
+/// What became of the bot's trade after its commit was taken, or by the person's own doing: the
+/// swap, the trade's end without one, or the bot's commit taken back, as a swap the server could
+/// not make does (`trades_rule.not_swapped`).
+fn trade_unasked(
+  state state: State,
+  result result: Int,
+  ended ended: Bool,
+) -> List(Effect) {
+  use <- bool.guard(state.trade == None, [])
+  let taken_back =
+    trades_rule.code(trades_rule.uncommitted_code(own_side(state)))
+  case ended {
+    True ->
+      case result == trades_rule.code(trades_rule.FinishedSuccess) {
+        True -> [Print("trade: done, the goods moved")]
+        False -> [Print("trade: ended, " <> numbered("trade_result", result))]
+      }
+    False if result == taken_back -> [
+      Print(
+        "trade: the bot's commit was taken back, "
+        <> numbered("trade_result", result),
+      ),
+    ]
+    False -> []
   }
 }
 
