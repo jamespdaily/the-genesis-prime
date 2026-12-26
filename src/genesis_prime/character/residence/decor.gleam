@@ -526,22 +526,16 @@ fn restated(
     when: info.value != entry.housing_decor_info_id,
     return: Error(cannot_modify),
   )
-  use placed <- result.try(case entry.decor_type {
-    0 -> Ok(None)
-    _ -> {
+  let asked = store.placed_type(number: entry.decor_type)
+  use placed <- result.try(case asked {
+    Ok(None) -> Ok(None)
+    Ok(Some(_)) | Error(Nil) -> {
       use row <- result.try(
         housing_decor_info.get(tables:, id: info)
         |> result.replace_error(cannot_modify),
       )
-      use placement <- result.try(placement_of(tables:, row:, entry:))
-      use _ <- result.try(linkable(
-        running:,
-        hook: hook_type(row.hook_type_id),
-        child: Some(held.decor_id),
-        before: option.then(held.placed, fn(placed) { placed.parent_decor_id }),
-        parent: placement.parent_decor_id,
-      ))
-      Ok(Some(placement))
+      stood(tables:, running:, row:, entry:, asked:, held: Some(held))
+      |> result.map(Some)
     }
   })
   use _ <- result.try(room(
@@ -592,19 +586,12 @@ fn bought(
   )
   let colour = entry.color_shift_id
   use _ <- result.try(known_colour(tables:, colour:))
-  use placed <- result.try(case entry.decor_type {
-    0 -> Ok(None)
-    _ -> {
-      use placement <- result.try(placement_of(tables:, row:, entry:))
-      use _ <- result.try(linkable(
-        running:,
-        hook: hook_type(row.hook_type_id),
-        child: None,
-        before: None,
-        parent: placement.parent_decor_id,
-      ))
-      Ok(Some(placement))
-    }
+  let asked = store.placed_type(number: entry.decor_type)
+  use placed <- result.try(case asked {
+    Ok(None) -> Ok(None)
+    Ok(Some(_)) | Error(Nil) ->
+      stood(tables:, running:, row:, entry:, asked:, held: None)
+      |> result.map(Some)
   })
   use <- bool.guard(
     when: list.length(at.decor) + list.length(running.added) >= at.owned_limit,
@@ -631,6 +618,29 @@ fn bought(
   ])
 }
 
+/// Where the entry stands the decor of `row`, its link included: the held decor `held`, or a
+/// purchase for none.
+fn stood(
+  tables tables: table_store.Tables,
+  running running: Running,
+  row row: HousingDecorInfo,
+  entry entry: DecorEntry,
+  asked asked: Result(Option(PlacedType), Nil),
+  held held: Option(HeldDecor),
+) -> Result(Placement, Int) {
+  use placement <- result.try(placement_of(tables:, row:, entry:, asked:))
+  use _ <- result.try(linkable(
+    running:,
+    hook: hook_type(row.hook_type_id),
+    child: option.map(held, fn(decor) { decor.decor_id }),
+    before: held
+      |> option.then(fn(decor) { decor.placed })
+      |> option.then(fn(placed) { placed.parent_decor_id }),
+    parent: placement.parent_decor_id,
+  ))
+  Ok(placement)
+}
+
 /// Where the entry stands a decor of `row`, or the code of the refusal: 29 for decor no house
 /// places freely, 24 for a type that is not its hook's or a scale outside the row's range, and 20
 /// for a float that is infinite or no number, a turn of no length, or a place or plot the
@@ -639,13 +649,14 @@ fn placement_of(
   tables tables: table_store.Tables,
   row row: HousingDecorInfo,
   entry entry: DecorEntry,
+  asked asked: Result(Option(PlacedType), Nil),
 ) -> Result(Placement, Int) {
   use placed_type <- result.try(
     placed_type_of(hook_type(row.hook_type_id))
     |> result.replace_error(cannot_modify),
   )
   use <- bool.guard(
-    when: entry.decor_type != store.placed_type_number(placed_type),
+    when: asked != Ok(Some(placed_type)),
     return: Error(not_allowed),
   )
   use scale <- result.try(finite(entry.scale))

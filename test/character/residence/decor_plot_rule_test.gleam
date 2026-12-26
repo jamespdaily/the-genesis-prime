@@ -38,12 +38,20 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/decor_entry_support
-import support/decor_rule_support.{
-  at, credits, held, judged, purse, realm, refused, residence_id, service_token,
-}
+import support/decor_rule_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/owned_test
+
+const credits = decor_rule_support.credits
+
+const purse = decor_rule_support.purse
+
+const realm = decor_rule_support.realm
+
+const residence_id = decor_rule_support.residence_id
+
+const service_token = decor_rule_support.service_token
 
 const change = 1
 
@@ -112,7 +120,7 @@ fn standing(
 }
 
 fn crated(number number: Int, info info: Int) -> HeldDecor {
-  held(decor_id: id(number), info:)
+  decor_rule_support.held(decor_id: id(number), info:)
 }
 
 fn placed(number number: Int, info info: Int, y y: Float) -> HeldDecor {
@@ -192,7 +200,7 @@ fn holding(
   tables tables: table_store.Tables,
   decor decor: List(HeldDecor),
 ) -> At {
-  At(..at(tables:), decor:)
+  At(..decor_rule_support.at(tables:), decor:)
 }
 
 /// Decor changed and nothing else.
@@ -267,12 +275,17 @@ pub fn a_crate_decor_is_placed_with_the_type_of_its_hook_test() {
           ),
         ),
       )
-    assert judged(tables:, at: owner, operation: change, entries: [entry])
+    assert decor_rule_support.judged(
+        tables:,
+        at: owner,
+        operation: change,
+        entries: [entry],
+      )
       == accepted([expected])
       as { "HousingDecorInfo " <> int.to_string(info) }
   })
   let place = fn(at: At, decor: HeldDecor, decor_type) {
-    judged(tables:, at:, operation: change, entries: [
+    decor_rule_support.judged(tables:, at:, operation: change, entries: [
       decor_entry_support.placed(
         entry: entry_of(decor),
         decor_type:,
@@ -283,10 +296,12 @@ pub fn a_crate_decor_is_placed_with_the_type_of_its_hook_test() {
     ])
   }
   let one = crated(number: 1, info: table)
-  assert place(owner, one, 6) == refused(not_allowed, Some(one.decor_id))
+  assert place(owner, one, 6)
+    == decor_rule_support.refused(not_allowed, Some(one.decor_id))
     as "a type that is not the hook's"
   let war = crated(number: 4, info: warplot)
-  assert place(owner, war, 7) == refused(cannot_modify, Some(war.decor_id))
+  assert place(owner, war, 7)
+    == decor_rule_support.refused(cannot_modify, Some(war.decor_id))
     as "warplot decor stands on no plot of a house"
   // No decor of hookTypeId 2 is in the fixture's rows: row 27 is given the hook type.
   fixture_tables.changed(
@@ -294,32 +309,42 @@ pub fn a_crate_decor_is_placed_with_the_type_of_its_hook_test() {
     table,
     [#("hookTypeId", Integer(2))],
     fn(tables) {
-      assert judged(tables:, at: owner, operation: change, entries: [
-          decor_entry_support.placed(
-            entry: entry_of(one),
-            decor_type: 2,
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-          ),
-        ])
-        == refused(cannot_modify, Some(one.decor_id))
+      assert decor_rule_support.judged(
+          tables:,
+          at: owner,
+          operation: change,
+          entries: [
+            decor_entry_support.placed(
+              entry: entry_of(one),
+              decor_type: 2,
+              x: 0.0,
+              y: 0.0,
+              z: 0.0,
+            ),
+          ],
+        )
+        == decor_rule_support.refused(cannot_modify, Some(one.decor_id))
         as "a decor on a hook"
     },
   )
   assert place(owner, crated(number: 9, info: table), 4)
-    == refused(cannot_modify, None)
+    == decor_rule_support.refused(cannot_modify, None)
     as "a decor that is not held"
-  assert judged(tables:, at: owner, operation: change, entries: [
-      decor_entry_support.placed(
-        entry: DecorEntry(..entry_of(one), housing_decor_info_id: landscape),
-        decor_type: 4,
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-      ),
-    ])
-    == refused(cannot_modify, Some(one.decor_id))
+  assert decor_rule_support.judged(
+      tables:,
+      at: owner,
+      operation: change,
+      entries: [
+        decor_entry_support.placed(
+          entry: DecorEntry(..entry_of(one), housing_decor_info_id: landscape),
+          decor_type: 4,
+          x: 0.0,
+          y: 0.0,
+          z: 0.0,
+        ),
+      ],
+    )
+    == decor_rule_support.refused(cannot_modify, Some(one.decor_id))
     as "another info id"
 }
 
@@ -359,7 +384,12 @@ pub fn a_move_turn_and_resize_keep_what_was_sent_test() {
         parent_decor_id: None,
       )),
     )
-  assert judged(tables:, at: owner, operation: change, entries: [entry])
+  assert decor_rule_support.judged(
+      tables:,
+      at: owner,
+      operation: change,
+      entries: [entry],
+    )
     == accepted([expected])
 }
 
@@ -375,7 +405,7 @@ pub fn a_scale_outside_the_rows_range_is_refused_test() {
   let resized = fn(number, info, scale) {
     let decor = placed(number:, info:, y: 0.0)
     let judged =
-      judged(tables:, at: owner, operation: change, entries: [
+      decor_rule_support.judged(tables:, at: owner, operation: change, entries: [
         DecorEntry(
           ..moved(decor, x: 1.0, y: 0.0),
           scale: float32.to_bits(scale),
@@ -430,7 +460,13 @@ pub fn a_place_the_plot_does_not_hold_is_refused_with_20_test() {
   }
   let owner = holding(tables:, decor: [one])
   let code = fn(at: At, entry) {
-    case refusals(judged(tables:, at:, operation: change, entries: [entry])) {
+    case
+      refusals(
+        decor_rule_support.judged(tables:, at:, operation: change, entries: [
+          entry,
+        ]),
+      )
+    {
       [] -> 0
       [Refusal(code:, ..), ..] -> code
     }
@@ -490,8 +526,13 @@ pub fn a_place_the_plot_does_not_hold_is_refused_with_20_test() {
       DecorEntry(..from_crate, rotation_w: bits),
     ]
     |> list.index_map(fn(entry, field) {
-      assert judged(tables:, at: owner, operation: change, entries: [entry])
-        == refused(bad_place, Some(one.decor_id))
+      assert decor_rule_support.judged(
+          tables:,
+          at: owner,
+          operation: change,
+          entries: [entry],
+        )
+        == decor_rule_support.refused(bad_place, Some(one.decor_id))
         as { "float " <> int.to_string(field) <> " as " <> int.to_string(bits) }
     })
   })
@@ -523,7 +564,7 @@ pub fn inside_and_outside_have_a_placed_limit_each_test() {
     let at = At(..holding(tables:, decor: [new, ..held]), placed_limits: limits)
     case
       refusals(
-        judged(tables:, at:, operation: change, entries: [
+        decor_rule_support.judged(tables:, at:, operation: change, entries: [
           moved(new, x: 0.0, y:),
         ]),
       )
@@ -559,7 +600,7 @@ pub fn each_limit_category_is_counted_as_the_client_counts_it_test() {
     let at = holding(tables:, decor: [new, ..held])
     case
       refusals(
-        judged(tables:, at:, operation: change, entries: [
+        decor_rule_support.judged(tables:, at:, operation: change, entries: [
           moved(new, x: 0.0, y:),
         ]),
       )
@@ -588,7 +629,7 @@ pub fn each_limit_category_is_counted_as_the_client_counts_it_test() {
   let first = crated(number: 901, info: light)
   let second = crated(number: 902, info: light)
   let message = fn(held, entries) {
-    judged(
+    decor_rule_support.judged(
       tables:,
       at: holding(tables:, decor: held),
       operation: change,
@@ -638,7 +679,7 @@ pub fn a_decor_at_a_full_limit_still_moves_and_crates_test() {
   let inside = many(from: 501, count: 500, info: table, y: -61.0)
   let assert [decor, ..] = outside as "a decor to move"
   let message = fn(held, entry) {
-    judged(
+    decor_rule_support.judged(
       tables:,
       at: At(..holding(tables:, decor: held), owned_limit: 2000),
       operation: change,
@@ -657,7 +698,7 @@ pub fn a_decor_at_a_full_limit_still_moves_and_crates_test() {
     == accepted([HeldDecor(..decor, placed: None)])
     as "into the crate"
   assert message(list.append(outside, inside), moved(decor, x: 0.0, y: -61.0))
-    == refused(too_many, Some(decor.decor_id))
+    == decor_rule_support.refused(too_many, Some(decor.decor_id))
     as "a move across to a full side"
   let over = [placed(number: 2000, info: table, y: 0.0), ..outside]
   assert refusals(message(over, moved(decor, x: 7.0, y: 1.0))) == []
@@ -674,7 +715,7 @@ pub fn a_link_needs_another_decor_of_the_plot_and_closes_no_ring_test() {
   let m = placed(number: 4, info: mannequin, y: 0.0)
   let k = crated(number: 5, info: table)
   let message = fn(held, entries) {
-    judged(
+    decor_rule_support.judged(
       tables:,
       at: holding(tables:, decor: held),
       operation: change,
@@ -702,7 +743,7 @@ pub fn a_link_needs_another_decor_of_the_plot_and_closes_no_ring_test() {
   |> list.each(fn(row) {
     let #(held, child, parent, reason) = row
     assert message(held, [link_to(child, parent)])
-      == refused(not_allowed, Some(child.decor_id))
+      == decor_rule_support.refused(not_allowed, Some(child.decor_id))
       as reason
   })
 
@@ -737,7 +778,7 @@ pub fn crating_clears_the_place_and_the_links_and_keeps_the_colour_test() {
   let b = linked(placed(number: 2, info: table, y: 1.0), to: Some(a.decor_id))
   let owner = holding(tables:, decor: [a, b])
   let message = fn(entries) {
-    judged(tables:, at: owner, operation: change, entries:)
+    decor_rule_support.judged(tables:, at: owner, operation: change, entries:)
   }
   let in_crate = HeldDecor(..a, placed: None)
   let unlinked = linked(b, to: None)
@@ -854,7 +895,7 @@ pub fn a_new_colour_on_an_owned_decor_is_charged_once_test() {
       [DecorEntry(..moved(plain, x: 3.0, y: 0.0), color_shift_id: 2)],
       [0],
     )
-    == refused(cannot_afford, Some(plain.decor_id))
+    == decor_rule_support.refused(cannot_afford, Some(plain.decor_id))
     as "one credit short: the decor does not move"
   let once = message(poor(100_000), [entry_of(red), entry_of(red)], [0, 0])
   assert refusals(once) == [] as "the second finds the colour stored"
@@ -902,16 +943,21 @@ pub fn a_decor_is_bought_straight_onto_the_plot_test() {
       account_currencies: [],
     )
   let message = fn(held, entries) {
-    judged(tables:, at: holding(tables:, decor: held), operation: buy, entries:)
+    decor_rule_support.judged(
+      tables:,
+      at: holding(tables:, decor: held),
+      operation: buy,
+      entries:,
+    )
   }
   assert message([], [new]) == Judged(change: Some(sold), refusals: [])
   let outside = many(from: 1, count: 500, info: table, y: 0.0)
-  assert message(outside, [new]) == refused(too_many, None)
+  assert message(outside, [new]) == decor_rule_support.refused(too_many, None)
     as "the outside is full, and nothing is paid"
   assert message([], [DecorEntry(..new, position_y: float32.to_bits(101.0))])
-    == refused(bad_place, None)
+    == decor_rule_support.refused(bad_place, None)
   let owned = list.repeat(crated(number: 1, info: table), 1000)
-  assert message(owned, [new]) == refused(full, None)
+  assert message(owned, [new]) == decor_rule_support.refused(full, None)
   let two = message(list.drop(owned, 1), [new, new])
   assert two == Judged(change: Some(sold), refusals: [Refusal(full, None)])
     as "the first of the two is the thousandth"
@@ -925,7 +971,7 @@ pub fn a_placed_decor_is_destroyed_and_its_children_stay_test() {
   let c = linked(placed(number: 3, info: table, y: 2.0), to: Some(a.decor_id))
   let owner = holding(tables:, decor: [a, b, c])
   let message = fn(at, operation, entries) {
-    judged(tables:, at:, operation:, entries:)
+    decor_rule_support.judged(tables:, at:, operation:, entries:)
   }
   let gone = message(owner, destroy, [entry_of(a)])
   let free_b = linked(b, to: None)
@@ -962,7 +1008,7 @@ pub fn a_placed_decor_is_destroyed_and_its_children_stay_test() {
 
   let later = At(..owner, decor: held)
   assert message(later, change, [link_to(free_b, a.decor_id)])
-    == refused(not_allowed, Some(b.decor_id))
+    == decor_rule_support.refused(not_allowed, Some(b.decor_id))
     as "a link to a decor the message before destroyed"
 }
 

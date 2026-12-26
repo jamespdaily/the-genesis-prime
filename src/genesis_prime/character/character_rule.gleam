@@ -4318,10 +4318,11 @@ fn decor_asked(
         )
       {
         Ok(_) -> []
-        Error(_) -> [
+        Error(code) -> [
           Log(
             level: LogDebug,
-            text: "edit mode of a residence the player does not hold",
+            text: "edit mode of a residence the player does not hold, result "
+              <> int.to_string(code),
           ),
         ]
       }

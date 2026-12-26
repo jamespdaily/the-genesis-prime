@@ -26,15 +26,24 @@ import genesis_prime/shared/item/item_charge
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import support/decor_rule_support.{
-  at, at_with, credits, entry, held, purse, realm, renown, service_token,
-  winterfest,
-}
+import support/decor_rule_support
 import support/fixture_tables
 import support/item_builder
 import support/planted_table.{Integer}
 import support/quest_support
 import tools/owned_test
+
+const credits = decor_rule_support.credits
+
+const purse = decor_rule_support.purse
+
+const realm = decor_rule_support.realm
+
+const renown = decor_rule_support.renown
+
+const service_token = decor_rule_support.service_token
+
+const winterfest = decor_rule_support.winterfest
 
 const not_sold = 31
 
@@ -77,7 +86,9 @@ fn bought(
     tables:,
     at:,
     operation: buy,
-    entries: list.map(infos, fn(info) { entry(info:, colour: 0) }),
+    entries: list.map(infos, fn(info) {
+      decor_rule_support.entry(info:, colour: 0)
+    }),
   )
 }
 
@@ -120,7 +131,7 @@ fn refused(code code: Int) -> Judged {
 pub fn the_catalogue_sells_the_rows_the_client_lists_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let exile = at(tables:)
+  let exile = decor_rule_support.at(tables:)
   // info id, what the server answers, why
   [
     #(27, sold(27, 0, [#(credits, purse - 5000)], []), "hookTypeId 12"),
@@ -139,11 +150,13 @@ pub fn the_catalogue_sells_the_rows_the_client_lists_test() {
     assert bought(tables:, at: exile, infos: [info]) == expected as reason
   })
   // With the prerequisite met the same rows are sold.
-  let dominion = at_with(tables:, faction_id: 166, achievements: [])
+  let dominion =
+    decor_rule_support.at_with(tables:, faction_id: 166, achievements: [])
   assert bought(tables:, at: dominion, infos: [588])
     == sold(588, 0, [#(credits, purse - 80_000)], [])
     as "the faction of prerequisite 18"
-  let achieved = at_with(tables:, faction_id: 167, achievements: [5744])
+  let achieved =
+    decor_rule_support.at_with(tables:, faction_id: 167, achievements: [5744])
   assert bought(tables:, at: achieved, infos: [1894])
     == sold(1894, 0, [#(renown, purse - 25_000)], [])
     as "a row of flags 12 is sold on the player's own plot"
@@ -162,7 +175,8 @@ pub fn the_catalogue_sells_the_rows_the_client_lists_test() {
 pub fn a_purchase_costs_the_rows_price_in_its_currency_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let achieved = at_with(tables:, faction_id: 167, achievements: [5743])
+  let achieved =
+    decor_rule_support.at_with(tables:, faction_id: 167, achievements: [5743])
   assert bought(tables:, at: achieved, infos: [27])
     == sold(27, 0, [#(credits, purse - 5000)], [])
     as "5,000 credits"
@@ -178,7 +192,11 @@ pub fn a_purchase_costs_the_rows_price_in_its_currency_test() {
     id: 2464,
     with: [#("prerequisiteIdUnlock", Integer(0))],
   )
-  assert bought(tables: winter, at: at(tables: winter), infos: [2464])
+  assert bought(
+      tables: winter,
+      at: decor_rule_support.at(tables: winter),
+      infos: [2464],
+    )
     == sold(2464, 0, [#(winterfest, purse - 10)], [])
     as "10 of currency 9"
 }
@@ -195,7 +213,7 @@ fn bought_in_colour(
     tables:,
     at:,
     operation: buy,
-    entries: [entry(info:, colour:)],
+    entries: [decor_rule_support.entry(info:, colour:)],
     pay_with_tokens: [tokens],
   )
 }
@@ -203,7 +221,7 @@ fn bought_in_colour(
 pub fn a_colour_adds_its_price_in_credits_or_one_token_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let exile = at(tables:)
+  let exile = decor_rule_support.at(tables:)
   assert bought_in_colour(tables:, at: exile, info: 27, colour: 0, tokens: 1)
     == sold(27, 0, [#(credits, purse - 5000)], [])
     as "no colour, so the token bit buys nothing"
@@ -225,7 +243,7 @@ pub fn a_colour_with_no_row_is_refused_test() {
   list.each([1, 999, 16_383], fn(colour) {
     assert bought_in_colour(
         tables:,
-        at: at(tables:),
+        at: decor_rule_support.at(tables:),
         info: 27,
         colour:,
         tokens: 0,
@@ -240,7 +258,7 @@ pub fn a_purchase_that_cannot_be_paid_is_refused_with_21_test() {
   let tables = fixture_tables.shared()
   let with_credits = fn(amount) {
     At(
-      ..at(tables:),
+      ..decor_rule_support.at(tables:),
       currencies: currency.from_held(held: [
         HeldCurrency(currency_type_id: credits, amount:),
       ]),
@@ -261,7 +279,7 @@ pub fn a_purchase_that_cannot_be_paid_is_refused_with_21_test() {
   assert bought_in_colour(
       tables:,
       at: At(
-        ..at(tables:),
+        ..decor_rule_support.at(tables:),
         account_currencies: account_currency.from_held(held: []),
       ),
       info: 27,
@@ -284,8 +302,8 @@ pub fn the_owned_limit_counts_crate_and_placed_test() {
     as "2 more for each point of reward property 31"
   let owning = fn(count, limit) {
     At(
-      ..at(tables:),
-      decor: list.repeat(held(decor_id: 1, info: 27), count),
+      ..decor_rule_support.at(tables:),
+      decor: list.repeat(decor_rule_support.held(decor_id: 1, info: 27), count),
       owned_limit: limit,
     )
   }
@@ -313,7 +331,7 @@ pub fn entries_of_one_message_are_judged_in_order_test() {
   let tables = fixture_tables.shared()
   let poor =
     At(
-      ..at(tables:),
+      ..decor_rule_support.at(tables:),
       currencies: currency.from_held(held: [
         HeldCurrency(currency_type_id: credits, amount: 6000),
       ]),
@@ -352,8 +370,8 @@ fn judged_one(
 pub fn a_change_of_another_residence_or_off_the_plot_is_refused_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let owner = at(tables:)
-  let asked = entry(info: 27, colour: 0)
+  let owner = decor_rule_support.at(tables:)
+  let asked = decor_rule_support.entry(info: 27, colour: 0)
   [
     #(
       owner,
@@ -380,10 +398,13 @@ pub fn a_change_of_another_residence_or_off_the_plot_is_refused_test() {
 pub fn operations_3_and_4_and_a_purchase_with_an_id_are_refused_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let lamp = held(decor_id: 5_000_000_000_000, info: 86)
-  let owner = At(..at(tables:), decor: [lamp])
+  let lamp = decor_rule_support.held(decor_id: 5_000_000_000_000, info: 86)
+  let owner = At(..decor_rule_support.at(tables:), decor: [lamp])
   let of_lamp =
-    DecorEntry(..entry(info: 86, colour: 0), decor_id: lamp.decor_id)
+    DecorEntry(
+      ..decor_rule_support.entry(info: 86, colour: 0),
+      decor_id: lamp.decor_id,
+    )
   list.each([3, 4, 5, 6, 7], fn(operation) {
     assert judged_one(tables:, at: owner, operation:, entry: of_lamp)
       == Judged(change: None, refusals: [Refusal(failed, Some(lamp.decor_id))])
@@ -401,7 +422,10 @@ pub fn operations_3_and_4_and_a_purchase_with_an_id_are_refused_test() {
       tables:,
       at: owner,
       operation: buy,
-      entry: DecorEntry(..entry(info: 27, colour: 0), decor_id: 5),
+      entry: DecorEntry(
+        ..decor_rule_support.entry(info: 27, colour: 0),
+        decor_id: 5,
+      ),
     )
     == refused(cannot_create)
     as "a purchase names no decor id"
@@ -410,11 +434,11 @@ pub fn operations_3_and_4_and_a_purchase_with_an_id_are_refused_test() {
 pub fn a_crate_decor_is_destroyed_and_pays_nothing_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let lamp = held(decor_id: 5_000_000_000_000, info: 86)
-  let chair = held(decor_id: 5_000_000_000_001, info: 27)
-  let owner = At(..at(tables:), decor: [lamp, chair])
+  let lamp = decor_rule_support.held(decor_id: 5_000_000_000_000, info: 86)
+  let chair = decor_rule_support.held(decor_id: 5_000_000_000_001, info: 27)
+  let owner = At(..decor_rule_support.at(tables:), decor: [lamp, chair])
   let of = fn(decor_id, info) {
-    DecorEntry(..entry(info:, colour: 0), decor_id:)
+    DecorEntry(..decor_rule_support.entry(info:, colour: 0), decor_id:)
   }
   assert judged_one(
       tables:,
@@ -483,7 +507,7 @@ fn item(item2 item2: Int, stack stack: Int) -> HeldItem {
 pub fn a_decor_item_becomes_one_crate_decor_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let owner = at(tables:)
+  let owner = decor_rule_support.at(tables:)
   let new = fn(info) { NewDecor(HousingDecorInfoId(info), 0, None) }
   // item, character, what the use gives, why
   [
@@ -522,7 +546,10 @@ pub fn a_decor_item_becomes_one_crate_decor_test() {
     ),
     #(
       item(15_082, 1),
-      At(..owner, decor: list.repeat(held(decor_id: 1, info: 27), 1000)),
+      At(
+        ..owner,
+        decor: list.repeat(decor_rule_support.held(decor_id: 1, info: 27), 1000),
+      ),
       Error(full),
       "the crate is full, so the item stays",
     ),

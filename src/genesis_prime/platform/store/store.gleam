@@ -634,12 +634,14 @@ pub fn placed_type_number(placed_type placed_type: PlacedType) -> Int {
   }
 }
 
-/// The placed decor's type of this number, `Error(Nil)` for any other, the crate's 0 among them.
-pub fn placed_type(number number: Int) -> Result(PlacedType, Nil) {
+/// Where a decor type number puts a decor: `None` for the crate's 0, the placed type of 4, 6
+/// and 8, and `Error(Nil)` for any other number.
+pub fn placed_type(number number: Int) -> Result(Option(PlacedType), Nil) {
   case number {
-    4 -> Ok(FreeDecor)
-    6 -> Ok(LandscapeDecor)
-    8 -> Ok(MannequinDecor)
+    0 -> Ok(None)
+    4 -> Ok(Some(FreeDecor))
+    6 -> Ok(Some(LandscapeDecor))
+    8 -> Ok(Some(MannequinDecor))
     _ -> Error(Nil)
   }
 }

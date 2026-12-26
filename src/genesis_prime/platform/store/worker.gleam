@@ -3041,13 +3041,23 @@ fn updated_decor(
   Ok(Nil)
 }
 
-/// A decor as its row holds it. Migration 0113 lets a row's type be 0, 4, 6 or 8.
+/// A decor as its row holds it.
 fn held_decor(row: sql.LoadCharacterDecorRow) -> store.HeldDecor {
-  let placed = case row.decor_type {
-    0 -> None
-    number -> {
-      let assert Ok(placed_type) = store.placed_type(number:)
-        as "the table's check lets no other decor type in"
+  store.HeldDecor(
+    decor_id: row.decor_id,
+    housing_decor_info_id: HousingDecorInfoId(row.housing_decor_info_id),
+    color_shift_id: row.color_shift_id,
+    placed: row_placement(row),
+  )
+}
+
+/// Where the row stands its decor, `None` for the crate's type 0. Migration 0113 lets a row's
+/// type be 0, 4, 6 or 8.
+fn row_placement(row: sql.LoadCharacterDecorRow) -> Option(store.Placement) {
+  case store.placed_type(number: row.decor_type) {
+    Error(Nil) -> panic as "the table's check lets no other decor type in"
+    Ok(None) -> None
+    Ok(Some(placed_type)) ->
       Some(
         store.Placement(
           placed_type:,
@@ -3071,14 +3081,7 @@ fn held_decor(row: sql.LoadCharacterDecorRow) -> store.HeldDecor {
           },
         ),
       )
-    }
   }
-  store.HeldDecor(
-    decor_id: row.decor_id,
-    housing_decor_info_id: HousingDecorInfoId(row.housing_decor_info_id),
-    color_shift_id: row.color_shift_id,
-    placed:,
-  )
 }
 
 /// Runs the player's residence's request: one transaction, the character's row lock
