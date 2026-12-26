@@ -62,16 +62,15 @@ pub fn a_sitting_records_each_sts_auth_and_game_connection_test() -> Nil {
       sitting.recorded(
         settings: server.Settings(
           ..settings,
-          game: server.Served(
-            ..settings.game,
-            settings: connection_state.Settings(
-              ..settings.game.settings,
+          game: server.Served(..settings.game, settings: fn() {
+            connection_state.Settings(
+              ..settings.game.settings(),
               game: game_settings.GameSettings(
-                ..settings.game.settings.game,
+                ..settings.game.settings().game,
                 character_slots: 14,
               ),
-            ),
-          ),
+            )
+          }),
         ),
         folder:,
         client_build: 16_042,
@@ -567,17 +566,16 @@ pub fn a_sitting_records_the_camp_countdown_and_the_dev_commands_setting_it_ran_
     sitting.recorded(
       settings: server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(
+            ..settings.game.settings(),
             game: game_settings.GameSettings(
               camp_countdown_ms: 20_000,
               character_slots: 14,
               dev_commands: True,
             ),
-          ),
-        ),
+          )
+        }),
       ),
       folder:,
       client_build: 16_042,

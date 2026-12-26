@@ -6,7 +6,8 @@
 
 -export([exports/1, message_queue_data/1, hang_up/2, hand_over_to_failing_transport/2,
          hand_over_closed_socket/2, kept_asks/1, socket_buffer/1,
-         socket_armed/1, bytes_received/1]).
+         socket_armed/1, bytes_received/1, rule_state/1, collected_memory/1,
+         listener_supervisor/1]).
 
 %% The functions a module exports, as {Name, Arity}, without the module's own
 %% module_info.
@@ -27,6 +28,32 @@ running(Pid) ->
      {open, Running}}
         = sys:get_state(Pid),
     Running.
+
+%% The state of an open connection's rule: the Running record's third field.
+rule_state(Pid) ->
+    element(4, running(Pid)).
+
+%% The bytes the process holds after a full collection, which leaves out what it
+%% only refers to in a persistent term.
+collected_memory(Pid) ->
+    true = erlang:garbage_collect(Pid),
+    {memory, Bytes} = process_info(Pid, memory),
+    Bytes.
+
+%% Ranch's embedded supervisor of the listener, which the server's tree started:
+%% the parent of the listener supervisor Ranch knows by the name. Result(Pid, Nil).
+listener_supervisor(Ref) ->
+    try ranch_server:get_listener_sup(Ref) of
+        Listener ->
+            case process_info(Listener, dictionary) of
+                {dictionary, Dictionary} ->
+                    [Parent | _] = proplists:get_value('$ancestors', Dictionary),
+                    {ok, Parent};
+                undefined -> {error, nil}
+            end
+    catch
+        error:badarg -> {error, nil}
+    end.
 
 %% How many asks an open connection keeps for a late answer or the end of
 %% their target: the Running record's kept asks, `platform/step/asking`'s `Kept`, whose one

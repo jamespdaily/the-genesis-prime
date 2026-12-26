@@ -197,6 +197,12 @@ pub fn loaded(
   )
 }
 
+/// The character once its play has judged what the saved state proves (`achievement_stands`):
+/// the state a test starts from when it reads what an event owes.
+pub fn judged(state state: character.State) -> character.State {
+  character.State(..state, stands: character.StandsJudged)
+}
+
 /// What the store's answer to a play of the character leads to on these tables,
 /// when it holds these items, saved experience (`None` for none) and quest rows.
 pub fn loaded_holding(
