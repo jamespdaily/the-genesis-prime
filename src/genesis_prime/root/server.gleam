@@ -744,23 +744,12 @@ pub fn tell_groups(
   name name: Name(Call(groups_rule.Message, groups_rule.Addressed)),
   request request: Request,
 ) -> Nil {
-  let told = case tell_route.kind_of(request:) {
-    tell_route.GroupsTellKind(message:) -> Ok(message)
-    tell_route.ChatTellKind(..)
-    | tell_route.GuildsTellKind(..)
-    | tell_route.ChannelsTellKind(..)
-    | tell_route.FriendTellKind(..)
-    | tell_route.GroupPeerTellKind(..)
-    | tell_route.GuildPeerTellKind(..)
-    | tell_route.TradesTellKind(..)
-    | tell_route.TraderTellKind(..)
-    | tell_route.UnitTellKind(..)
-    | tell_route.MapJoinKind(..)
-    | tell_route.WhoIndexTellKind(..)
-    | tell_route.WhoReadKind(..)
-    | tell_route.OtherKind -> Error(Nil)
-  }
-  tell_service(holder:, name:, told:, of: "groups")
+  tell_service(
+    holder:,
+    name:,
+    told: service_tell(request:).groups,
+    of: "groups",
+  )
 }
 
 /// Tells the trades service that a watch found what a connection's `TellTrades` says, as
@@ -770,37 +759,65 @@ pub fn tell_trades(
   name name: Name(Call(trades_rule.Message, trades_rule.Delivery)),
   request request: Request,
 ) -> Nil {
-  let told = case tell_route.kind_of(request:) {
-    tell_route.TradesTellKind(message:) -> Ok(message)
+  tell_service(
+    holder:,
+    name:,
+    told: service_tell(request:).trades,
+    of: "trades",
+  )
+}
+
+/// The message a request carries to each service that takes a connection's tells: at most one
+/// is there.
+type ServiceTell {
+  ServiceTell(
+    groups: Option(groups_rule.Message),
+    trades: Option(trades_rule.Message),
+    guilds: Option(guilds_rule.Message),
+    channels: Option(channels_rule.Message),
+  )
+}
+
+const no_service_tell =
+  ServiceTell(groups: None, trades: None, guilds: None, channels: None)
+
+/// The service message of a request. The one place that says which kind of tell goes to which
+/// service.
+fn service_tell(request request: Request) -> ServiceTell {
+  case tell_route.kind_of(request:) {
+    tell_route.GroupsTellKind(message:) ->
+      ServiceTell(..no_service_tell, groups: Some(message))
+    tell_route.TradesTellKind(message:) ->
+      ServiceTell(..no_service_tell, trades: Some(message))
+    tell_route.GuildsTellKind(message:) ->
+      ServiceTell(..no_service_tell, guilds: Some(message))
+    tell_route.ChannelsTellKind(message:) ->
+      ServiceTell(..no_service_tell, channels: Some(message))
     tell_route.ChatTellKind(..)
-    | tell_route.GuildsTellKind(..)
-    | tell_route.ChannelsTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GuildPeerTellKind(..)
-    | tell_route.GroupsTellKind(..)
     | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
     | tell_route.WhoReadKind(..)
-    | tell_route.OtherKind -> Error(Nil)
+    | tell_route.OtherKind -> no_service_tell
   }
-  tell_service(holder:, name:, told:, of: "trades")
 }
 
-/// Sends the service named `name` what a rule told it; `Error(Nil)` for a request that is no
+/// Sends the service named `name` what a rule told it; `None` for a request that is no
 /// message of that service.
 fn tell_service(
   holder holder: process.Pid,
   name name: Name(Call(message, delivery)),
-  told told: Result(message, Nil),
+  told told: Option(message),
   of kind: String,
 ) -> Nil {
   case told {
-    Ok(message) ->
+    Some(message) ->
       service.send_to_holder(holder:, name:, message: TellCall(message:))
-    Error(Nil) ->
+    None ->
       runtime.log(
         LogError,
         "a rule told the "
@@ -820,23 +837,12 @@ pub fn tell_guilds(
   name name: Name(Call(guilds_rule.Message, guilds_rule.Addressed)),
   request request: Request,
 ) -> Nil {
-  let told = case tell_route.kind_of(request:) {
-    tell_route.GuildsTellKind(message:) -> Ok(message)
-    tell_route.ChatTellKind(..)
-    | tell_route.FriendTellKind(..)
-    | tell_route.GroupPeerTellKind(..)
-    | tell_route.GuildPeerTellKind(..)
-    | tell_route.GroupsTellKind(..)
-    | tell_route.UnitTellKind(..)
-    | tell_route.MapJoinKind(..)
-    | tell_route.WhoIndexTellKind(..)
-    | tell_route.WhoReadKind(..)
-    | tell_route.TradesTellKind(..)
-    | tell_route.TraderTellKind(..)
-    | tell_route.ChannelsTellKind(..)
-    | tell_route.OtherKind -> Error(Nil)
-  }
-  tell_service(holder:, name:, told:, of: "guilds")
+  tell_service(
+    holder:,
+    name:,
+    told: service_tell(request:).guilds,
+    of: "guilds",
+  )
 }
 
 /// Tells the channels service that a watch found what a connection's `TellChannels` says, as
@@ -846,23 +852,12 @@ pub fn tell_channels(
   name name: Name(Call(channels_rule.Message, channels_rule.Addressed)),
   request request: Request,
 ) -> Nil {
-  let told = case tell_route.kind_of(request:) {
-    tell_route.ChannelsTellKind(message:) -> Ok(message)
-    tell_route.ChatTellKind(..)
-    | tell_route.FriendTellKind(..)
-    | tell_route.GroupPeerTellKind(..)
-    | tell_route.GuildPeerTellKind(..)
-    | tell_route.GroupsTellKind(..)
-    | tell_route.UnitTellKind(..)
-    | tell_route.MapJoinKind(..)
-    | tell_route.WhoIndexTellKind(..)
-    | tell_route.WhoReadKind(..)
-    | tell_route.TradesTellKind(..)
-    | tell_route.TraderTellKind(..)
-    | tell_route.GuildsTellKind(..)
-    | tell_route.OtherKind -> Error(Nil)
-  }
-  tell_service(holder:, name:, told:, of: "channels")
+  tell_service(
+    holder:,
+    name:,
+    told: service_tell(request:).channels,
+    of: "channels",
+  )
 }
 
 /// Tells the run of a map what the request says: that a player moved, is
