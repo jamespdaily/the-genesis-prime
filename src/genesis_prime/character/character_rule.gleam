@@ -166,13 +166,13 @@ import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/item/wearer
+import genesis_prime/character/item_store/item_store
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/keys/keys
 import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
-import genesis_prime/character/item_store/item_store
-import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
@@ -4820,14 +4820,7 @@ fn item_store_asked(
       },
     )
   let #(state, outs) =
-    intent_settled(
-      state:,
-      seq:,
-      before: logs,
-      frames:,
-      told: quiet,
-      copied: [],
-    )
+    intent_settled(state:, seq:, before: logs, frames:, told: quiet, copied: [])
   #(state, list.append(outs, carried))
 }
 

@@ -132,7 +132,13 @@ pub fn the_store_answers_match_the_clients_reader_test() -> Nil {
         [#(32, 10)],
         text("Offer"),
         text("Made up"),
-        [#(32, thirty), #(32, two), #(32, 4), #(64, 0x01DB000000000000), #(8, 0)],
+        [
+          #(32, thirty),
+          #(32, two),
+          #(32, 4),
+          #(64, 0x01DB000000000000),
+          #(8, 0),
+        ],
         // One price, then one thing.
         [#(32, 1), #(5, 6), #(32, two), #(2, 0), #(32, 0)],
         [#(64, 0), #(64, 0x01DB000000000000)],
@@ -200,8 +206,7 @@ pub fn the_store_messages_round_trip_test() -> Nil {
       long,
       StoreOfferPrice,
     )
-  let item =
-    qcheck.map2(message_support.unsigned_of(15), word, StoreOfferItem)
+  let item = qcheck.map2(message_support.unsigned_of(15), word, StoreOfferItem)
   let offer = {
     use #(offer_id, name, description) <- qcheck.bind(qcheck.tuple3(
       word,
@@ -257,7 +262,8 @@ pub fn the_store_messages_round_trip_test() -> Nil {
   }
   qcheck.given(message_support.few(tile), fn(tiles) {
     let message = StoreCatalogOffers(tiles)
-    let assert Ok(body) = store_catalog_offers.encode(message) as "0x98B encodes"
+    let assert Ok(body) = store_catalog_offers.encode(message)
+      as "0x98B encodes"
     assert store_catalog_offers.decode(body) == Ok(message)
   })
   let category =
@@ -270,8 +276,7 @@ pub fn the_store_messages_round_trip_test() -> Nil {
       message_support.unsigned_of(1),
       StoreCategory,
     )
-  let package =
-    qcheck.map5(word, written, word, word, word, StoreCoinPackage)
+  let package = qcheck.map5(word, written, word, word, word, StoreCoinPackage)
   qcheck.given(
     qcheck.tuple3(
       message_support.few(category),

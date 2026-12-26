@@ -22,11 +22,25 @@ pub type StoreCatalogOffers {
 
 /// The message as the bytes of its body, or the first field that cannot be
 /// written.
-pub fn encode(_message: StoreCatalogOffers) -> Result(BitArray, EncodeError) {
-  panic as "the store codec is a stub"
+pub fn encode(message: StoreCatalogOffers) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_array(
+    "groups",
+    message.groups,
+    32,
+    store_offer_group.write,
+  )
+  |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(StoreCatalogOffers, DecodeError) {
-  panic as "the store codec is a stub"
+pub fn decode(body: BitArray) -> Result(StoreCatalogOffers, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(groups, reader) <- result.try(bit_stream.read_array(
+    reader,
+    32,
+    store_offer_group.read,
+  ))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(StoreCatalogOffers(groups:))
 }

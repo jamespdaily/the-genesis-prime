@@ -6,13 +6,13 @@
 import bots/game_client
 import character/quest/tutorial_support
 import character/world_entry_support
-import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection

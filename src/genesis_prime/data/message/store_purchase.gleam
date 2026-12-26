@@ -30,11 +30,48 @@ pub type StorePurchase {
 
 /// The message as the bytes of its body, or the first field that cannot be
 /// written.
-pub fn encode(_message: StorePurchase) -> Result(BitArray, EncodeError) {
-  panic as "the store codec is a stub"
+pub fn encode(message: StorePurchase) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_unsigned("offer_id", message.offer_id, 32)
+  |> bit_stream.write_unsigned(
+    "account_currency_type_id",
+    message.account_currency_type_id,
+    5,
+  )
+  |> bit_stream.write_float32_bits("price", message.price)
+  |> bit_stream.write_unsigned("language_number", message.language_number, 14)
+  |> bit_stream.write_unsigned("category_id", message.category_id, 32)
+  |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
+  |> bit_stream.write_unsigned("character_id", message.character_id, 64)
+  |> bit_stream.write_unsigned("quantity", message.quantity, 32)
+  |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(StorePurchase, DecodeError) {
-  panic as "the store codec is a stub"
+pub fn decode(body: BitArray) -> Result(StorePurchase, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(offer_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(account_currency_type_id, reader) <- result.try(
+    bit_stream.read_unsigned(reader, 5),
+  )
+  use #(price, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(language_number, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    14,
+  ))
+  use #(category_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
+  use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use #(quantity, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(StorePurchase(
+    offer_id:,
+    account_currency_type_id:,
+    price:,
+    language_number:,
+    category_id:,
+    realm_id:,
+    character_id:,
+    quantity:,
+  ))
 }

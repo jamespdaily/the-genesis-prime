@@ -119,6 +119,11 @@
 //// - **The vendors** are checked against the client's Creature2 and Item2 rows
 ////   (genesis_prime/character/vendor/vendor): a vendor naming a creature, an item naming an Item2 row
 ////   the tables lack, or an item of a creature with no vendor row is refused.
+//// - **The item store's rows** are checked against the client's AccountItem and
+////   StoreDisplayInfo tables (genesis_prime/character/item_store/store_catalog): a category
+////   the client would not show, a tile or offer that names a missing row, or a price the
+////   client cannot be sent is refused. An offer the server cannot hand over is left out and
+////   counted in the log.
 //// - **Content-only tables.** The faction, outfit and world tables the selection
 ////   reads are read beside the server's own tables on the caller's heap
 ////   (`server_table.load_content_tables`: the creature tables are read where they
@@ -139,6 +144,7 @@
 //// | a query fails | the start stops with the database's reason |
 //// | the spawn file's import record changes during the load | the start stops with both records |
 
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective_units
@@ -181,6 +187,7 @@ import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -505,6 +512,15 @@ fn read(
   )
   use harvest_rows <- result.try(harvest_queried(db))
   use event_rows <- result.try(events_queried(db))
+  use store_rows <- result.try(
+    content_store_catalog.rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: content_store_catalog.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
     Ok(..) -> []
@@ -556,6 +572,8 @@ fn read(
       tables:,
     )
   let event_refusals = result.unwrap_error(events, or: [])
+  let shop = store_catalog.select(rows: store_rows, tables:)
+  let shop_refusals = result.unwrap_error(shop, or: [])
   let vendors =
     vendor.select(vendors: vendor_rows, items: vendor_item_rows, tables:)
   let vendor_refusals = case vendors {
@@ -721,6 +739,7 @@ fn read(
       bag_refusals,
       harvest_refusals,
       event_refusals,
+      shop_refusals,
     ])
   // The worlds are judged and put one at a time (`judge_spawns`), so the spawns of every world are
   // never held at once. With a refusal already known, no world is put; the worlds are still judged,
@@ -895,6 +914,17 @@ fn read(
       }
       case events {
         Ok(records) -> content_public_event.put(key:, records:)
+        Error(..) -> Nil
+      }
+      case shop {
+        Ok(catalog) -> {
+          runtime.log(
+            step.LogInfo,
+            store_catalog.coverage(catalog:),
+            step.no_one,
+          )
+          content_store_catalog.put(key:, catalog:)
+        }
         Error(..) -> Nil
       }
       case sets {

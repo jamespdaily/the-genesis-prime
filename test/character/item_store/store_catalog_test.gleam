@@ -42,9 +42,7 @@ pub fn a_bad_catalog_row_is_refused_by_name_test() -> Nil {
     as "the made-up rows pass the check"
   let assert Ok(_) =
     store_catalog.select(
-      rows: with_offer(
-        OfferRow(..offer, omnibits: support.at_list(16_777_216)),
-      ),
+      rows: with_offer(OfferRow(..offer, omnibits: support.at_list(16_777_216))),
       tables:,
     )
     as "the largest price a float holds exactly passes"
@@ -129,8 +127,7 @@ pub fn a_bad_catalog_row_is_refused_by_name_test() -> Nil {
     ),
   ]
   |> list.each(fn(bad) {
-    let assert Error(refusals) =
-      store_catalog.select(rows: bad.rows, tables:)
+    let assert Error(refusals) = store_catalog.select(rows: bad.rows, tables:)
       as { bad.name <> " is refused" }
     assert list.map(refusals, fn(one) { #(one.table, one.row) })
       == [#(bad.table, refusal.RowId(bad.id))]

@@ -22,11 +22,21 @@ pub type StoreError {
 
 /// The message as the bytes of its body, or the first field that cannot be
 /// written.
-pub fn encode(_message: StoreError) -> Result(BitArray, EncodeError) {
-  panic as "the store codec is a stub"
+pub fn encode(message: StoreError) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_unsigned(
+    "error",
+    store_error_code.to_value(message.error),
+    5,
+  )
+  |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(StoreError, DecodeError) {
-  panic as "the store codec is a stub"
+pub fn decode(body: BitArray) -> Result(StoreError, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(error, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
+  let error = store_error_code.from_value(error)
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(StoreError(error:))
 }

@@ -70,7 +70,9 @@ fn requested(catalog: store_catalog.Catalog) -> List(Frame) {
   })
 }
 
-fn offer_parts(frames: List(Frame)) -> List(store_catalog_offers.StoreCatalogOffers) {
+fn offer_parts(
+  frames: List(Frame),
+) -> List(store_catalog_offers.StoreCatalogOffers) {
   list.filter_map(frames, fn(frame) {
     case frame.message_id == store_catalog_offers.message_id {
       True -> {
@@ -120,26 +122,23 @@ pub fn every_tile_is_sent_once_in_parts_of_at_most_16000_bytes_test() -> Nil {
     int.range(from: 1, to: 41, with: [], run: fn(all, id) { [id, ..all] })
     |> list.reverse
   let tile = fn(id) {
-    GroupRow(
-      ..support.group(id:),
-      description: case id {
-        // One tile near the limit: 7,700 characters are 15,400 bytes.
-        20 -> string.repeat("b", 7700)
-        _ -> string.repeat("a", 1000)
-      },
-    )
+    GroupRow(..support.group(id:), description: case id {
+      // One tile near the limit: 7,700 characters are 15,400 bytes.
+      20 -> string.repeat("b", 7700)
+      _ -> string.repeat("a", 1000)
+    })
   }
   let frames =
     requested(
-      catalog_of(
-        Rows(
-          categories: support.rows().categories,
-          groups: list.map(ids, tile),
-          offers: list.map(ids, fn(id) { support.offer(id:, group: id) }),
-        ),
-      ),
+      catalog_of(Rows(
+        categories: support.rows().categories,
+        groups: list.map(ids, tile),
+        offers: list.map(ids, fn(id) { support.offer(id:, group: id) }),
+      )),
     )
-  assert list.all(frames, fn(frame) { bit_array.byte_size(frame.body) <= 16_000 })
+  assert list.all(frames, fn(frame) {
+    bit_array.byte_size(frame.body) <= 16_000
+  })
   let parts = offer_parts(frames)
   assert list.length(parts) > 1
   assert list.flat_map(parts, fn(part) {

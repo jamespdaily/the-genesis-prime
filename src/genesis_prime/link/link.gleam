@@ -31,6 +31,8 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_notice.{DisconnectNotice}
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/store_purchase
+import genesis_prime/data/message/store_purchase_for_character
 import genesis_prime/data/message/world_message.{type WorldMessage}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/character_select
@@ -60,6 +62,7 @@ import genesis_prime/platform/step/step.{
   Unwatch, Watch, WatchId, Write,
 }
 import genesis_prime/platform/store/store.{type AccountId}
+import genesis_prime/shared/item_store/purchase_refusal
 import genesis_prime/unit/exchange.{
   type Answer, type LinkMail, type Request, FromMap, FromPresence, FromTrades,
 }
@@ -433,13 +436,39 @@ fn select_intent(
       end_for(state:, text: "0x058F was sent a second time")
     intent_link.WorldCarried(carried:) ->
       case world_inner(carried:) {
-        Ok(whole) -> unhandled(state:, message_id: whole.message_id)
+        Ok(whole) -> carried_at_select(state:, whole:)
         Error(unopened) -> end_for(state:, text: describe_unopened(unopened:))
       }
     intent_link.Dropped(report:) ->
       case dropped.take(report:, tables: settings.tables, character_id: None) {
         Ok(Nil) -> #(state, [])
         Error(refusal) -> end_for(state:, text: dropped.describe(refusal:))
+      }
+  }
+}
+
+/// A world message the client sends inside 0x038C at character select. A store purchase is
+/// refused, as it is in the world, since the small store of that screen waits for a result
+/// (`Storefront.purchase_wait`); any other is unhandled.
+fn carried_at_select(
+  state state: State,
+  whole whole: Frame,
+) -> #(State, List(Out)) {
+  let purchase =
+    whole.message_id == store_purchase.message_id
+    || whole.message_id == store_purchase_for_character.message_id
+  case purchase {
+    False -> unhandled(state:, message_id: whole.message_id)
+    True ->
+      case
+        intent.for_character(message_id: whole.message_id, body: whole.body)
+      {
+        Error(refusal) ->
+          end_for(state:, text: intent_reader.describe(refusal:))
+        Ok(_) -> #(state, [
+          Log(level: step.LogWarning, text: purchase_refusal.text),
+          write(state:, frame: purchase_refusal.frame()),
+        ])
       }
   }
 }

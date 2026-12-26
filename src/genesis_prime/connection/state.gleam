@@ -3,12 +3,12 @@
 //// the asks, the notice and every ending, the save of the player's place, and
 //// the tells of news to the players who see the player.
 
-import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
 import genesis_prime/character/character_rule
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/tutorial.{type Chain}

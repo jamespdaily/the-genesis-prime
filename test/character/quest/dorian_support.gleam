@@ -4,12 +4,12 @@
 
 import character/quest/quest_turn_in_support
 import character/world_entry_support
-import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, type Rules, Rules, ToLink,
 }
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in

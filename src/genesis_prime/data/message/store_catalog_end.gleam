@@ -19,11 +19,14 @@ pub type StoreCatalogEnd {
 
 /// The message as the bytes of its body, or the first field that cannot be
 /// written.
-pub fn encode(__message: StoreCatalogEnd) -> Result(BitArray, EncodeError) {
-  panic as "the store codec is a stub"
+pub fn encode(_message: StoreCatalogEnd) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(StoreCatalogEnd, DecodeError) {
-  panic as "the store codec is a stub"
+pub fn decode(body: BitArray) -> Result(StoreCatalogEnd, DecodeError) {
+  bit_stream.new_reader(body)
+  |> bit_stream.finish_reading
+  |> result.replace(StoreCatalogEnd)
 }

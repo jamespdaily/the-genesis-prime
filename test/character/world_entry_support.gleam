@@ -3,7 +3,6 @@
 //// decided and the player it keeps.
 
 import character/quest/tutorial_support
-import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character
 import genesis_prime/character/character_rule.{
@@ -12,6 +11,7 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry

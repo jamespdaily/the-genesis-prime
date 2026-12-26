@@ -2337,7 +2337,8 @@ pub fn the_store_tables_refuse_a_broken_row_test() -> Nil {
     database:,
     sql: "insert into store_category values (27, 26, 1, true, 'n', 'd', 'server_choice'); insert into store_group values (1, 'n', 'd', 0, 0, '{27}', '{1}', 'server_choice')",
   )
-  let category = "insert into store_category values (28, 26, 1, true, 'n', 'd', "
+  let category =
+    "insert into store_category values (28, 26, 1, true, 'n', 'd', "
   let group = "insert into store_group values (2, 'n', 'd', 0, 0, "
   let offer = "insert into store_offer values (1, 1, 'n', 'd', 0, "
   let priced = offer <> "1, 1, null, null, null, null, "
@@ -2446,7 +2447,10 @@ pub fn the_store_catalog_loads_as_it_was_written_test() -> Nil {
       ],
     )
   let assert Ok(expected) =
-    store_catalog.select(rows: written, tables: character_tables.content_tables())
+    store_catalog.select(
+      rows: written,
+      tables: character_tables.content_tables(),
+    )
     as "the written rows pass the check"
   assert expected.listed == 2
   assert content_store_catalog.catalog(key:) == expected

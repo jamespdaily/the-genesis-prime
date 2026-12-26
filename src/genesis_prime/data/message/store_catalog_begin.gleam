@@ -31,13 +31,40 @@ pub type StoreCatalogBegin {
 
 /// The message as the bytes of its body, or the first field that cannot be
 /// written.
-pub fn encode(_message: StoreCatalogBegin) -> Result(BitArray, EncodeError) {
-  panic as "the store codec is a stub"
+pub fn encode(message: StoreCatalogBegin) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_array(
+    "categories",
+    message.categories,
+    32,
+    store_category.write,
+  )
+  |> bit_stream.write_unsigned("real_currency", message.real_currency, 3)
+  |> bit_stream.write_array(
+    "coin_packages",
+    message.coin_packages,
+    32,
+    store_coin_package.write,
+  )
+  |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(StoreCatalogBegin, DecodeError) {
-  panic as "the store codec is a stub"
+pub fn decode(body: BitArray) -> Result(StoreCatalogBegin, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(categories, reader) <- result.try(bit_stream.read_array(
+    reader,
+    32,
+    store_category.read,
+  ))
+  use #(real_currency, reader) <- result.try(bit_stream.read_unsigned(reader, 3))
+  use #(coin_packages, reader) <- result.try(bit_stream.read_array(
+    reader,
+    32,
+    store_coin_package.read,
+  ))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(StoreCatalogBegin(categories:, real_currency:, coin_packages:))
 }
 
 /// What this message's codec leaves unhandled, which the coverage measure prints.
