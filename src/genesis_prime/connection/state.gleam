@@ -8,12 +8,17 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
 import genesis_prime/character/character_rule
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/friendship/friend_status
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/world_entry
 import genesis_prime/connection/unit_handle
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -104,6 +109,8 @@ pub type Settings {
     /// (genesis_prime/character/character_rule).
     drops: DropLists,
     bag_contents: BagContents,
+    /// What the item store sells.
+    store_catalog: store_catalog.Catalog,
     /// What the harvest nodes give and the tools the quests hand out, from the content load
     /// (genesis_prime/root/content/harvest).
     harvest: Harvest,
@@ -308,10 +315,11 @@ pub type Status {
 ///                                 MovingItem, MovingSatchel, Buying, Selling, Granting, Spending, Summoning,
 ///                                 LeavingMap), and `character_ask.end_saves` says whether an end
 ///                                 of the connection saves the place meanwhile
-///          Looking(character, unit, row, realm)
+///          Looking(character, unit, what)
 ///                                 the character holds the player and asked the registry
 ///                                 whether the character of a looked-up row is online
-///                                 (`character_rule.Online`); it has no ask of its own out
+///                                 (`character_rule.Online`) or the who table for its friends'
+///                                 rows (`character_rule.ReadFriends`); it has no ask of its own out
 ///                                 (`character.asking` is `None`), and an end of the connection
 ///                                 saves the place meanwhile
 ///          Entering(entry, from)  no player is held yet, or the old one is gone: world entry's
@@ -321,16 +329,20 @@ pub type Status {
 pub type Waiting {
   /// The character's ask is out (`character.asking`).
   Asked(character: character.State, unit: unit_handle.Unit)
-  /// The registry's answer of whether the character of `row` is online is out, for the lookup the
-  /// player's character answers (`Online`, `realm` the one the client asked about).
-  Looking(
-    character: character.State,
-    unit: unit_handle.Unit,
-    row: store.CharacterInfo,
-    realm: Int,
-  )
+  /// A read the directory answers at once is out, for what `what` says.
+  Looking(character: character.State, unit: unit_handle.Unit, what: Lookup)
   /// World entry's ask is out: a play's load, fill and join, or a map change's join.
   Entering(entry: world_entry.State, from: EntryFrom)
+}
+
+/// What a wait in `Looking` is for.
+pub type Lookup {
+  /// Whether the character of `row` is online, for the 0x599 that answers the client's 0x597
+  /// `asked` (`character_rule.Online`).
+  Presence(row: store.CharacterInfo, asked: CharacterInfoRequest)
+  /// The who table's rows of the friends `character_ids`, for `reading`
+  /// (`character_rule.ReadFriends`).
+  FriendRows(character_ids: List(Int), reading: friend_status.Reading)
 }
 
 /// Where an entry into the world started, for what its refusal does.
@@ -410,6 +422,11 @@ pub const channel_retry_timer = TimerId(26)
 /// in the world (genesis_prime/character/market/commodity). Its number is the next free one after
 /// `channel_retry_timer`.
 pub const market_timer = TimerId(27)
+
+/// The timer of the next round of the friends' status, while the player is in the world and has
+/// a friend (genesis_prime/character/friendship/friend_status). Its number is the next free one
+/// after `market_timer`.
+pub const friend_round_timer = TimerId(28)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
@@ -515,6 +532,7 @@ const stay_timers = [
   who_resend_timer,
   mail_timer,
   market_timer,
+  friend_round_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -711,6 +729,17 @@ pub fn waits_to_ask_again(session session: Session) -> Bool {
   }
 }
 
+/// Whether the player is held for a camp's save that waits for its timer
+/// (`character.camp_held`): no ask is out, and the client's frames wait as they did during the
+/// ask.
+pub fn held_for_a_retry(session session: Session) -> Bool {
+  case character_of(session.status) {
+    Some(character.State(retry:, asking: None, ..)) ->
+      character.camp_held(retry)
+    Some(_) | None -> False
+  }
+}
+
 /// Whether `timer` is one of the stay's timers firing while the character is paused: the
 /// pause cancelled them, so it never fires.
 pub fn stay_timer_fired_paused(
@@ -779,9 +808,9 @@ fn with_held(
       let #(character, unit) = change(character, unit)
       Waiting(holder:, on: Asked(character:, unit:))
     }
-    Waiting(holder:, on: Looking(character:, unit:, row:, realm:)) -> {
+    Waiting(holder:, on: Looking(character:, unit:, what:)) -> {
       let #(character, unit) = change(character, unit)
-      Waiting(holder:, on: Looking(character:, unit:, row:, realm:))
+      Waiting(holder:, on: Looking(character:, unit:, what:))
     }
     NotPlaying | Waiting(on: Entering(..), ..) -> session.status
   }
@@ -808,6 +837,7 @@ pub fn character_rules(
     ),
     drops: session.settings.drops,
     bag_contents: session.settings.bag_contents,
+    store_catalog: session.settings.store_catalog,
     harvest: session.settings.harvest,
     bind_places: session.settings.bind_places,
     beaconed_missions: session.settings.loaded_spawns.beaconed,
@@ -922,32 +952,31 @@ pub fn asking_trades(
   )
 }
 
-/// The connection waits for the registry's answer of whether the character of `row` is online,
-/// with `within_ms` to be answered, after the effects `before`: the character has no ask out, so
-/// the status holds the row and the `realm` the answer is written for (`Presence`).
+/// The connection waits for the directory's answer to the read `what` names, with `within_ms` to
+/// be answered, after the effects `before`: the character has no ask out, so the status holds
+/// what the answer is for.
 pub fn looking(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   character character: character.State,
   entered entered: unit_handle.Unit,
-  row row: store.CharacterInfo,
-  realm realm: Int,
+  what what: Lookup,
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
 ) -> exchange.Handled(Session) {
+  let request = case what {
+    Presence(row:, ..) ->
+      exchange.AskPresence(folded_name: character_name.fold(name: row.name))
+    FriendRows(character_ids:, ..) -> exchange.AskFriends(character_ids:)
+  }
   ask_within(
     session: Session(
       ..session,
-      status: Waiting(
-        holder:,
-        on: Looking(character:, unit: entered, row:, realm:),
-      ),
+      status: Waiting(holder:, on: Looking(character:, unit: entered, what:)),
     ),
     now:,
-    request: connection_exchange.AskGame(
-      exchange.AskPresence(folded_name: character_name.fold(name: row.name)),
-    ),
+    request: connection_exchange.AskGame(request),
     before:,
     within_ms:,
   )
@@ -1093,6 +1122,8 @@ fn carried_save(
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)
+        | character_rule.ReadFriends(..)
+        | character_rule.StartsFriendRound(..)
         | character_rule.RunCommand(..)
         | character_rule.Goes(..)
         | character_rule.Fails(..)
@@ -1188,26 +1219,38 @@ pub fn end_with(
         ]),
         notice: ending.notice,
       )
-    None, Some(#(holder, character, entered)) ->
+    None, Some(#(holder, character, entered)) -> {
+      let #(session, started) =
+        end_begun(session:, now:, notice: ending.notice, within_ms:)
       saving(
-        session: Session(
-          ..session,
-          ending: Some(EndBegun(
-            by_ms: now.monotonic_ms + within_ms,
-            notice: ending.notice,
-          )),
-        ),
+        session:,
         now:,
         holder:,
         character:,
         entered:,
         notice: ending.notice,
-        before: list.append(reason_line, [
-          OwnEffect(StartTimer(timer: end_deadline_timer, after_ms: within_ms)),
-        ]),
+        before: list.append(reason_line, [started]),
         within_ms:,
       )
+    }
   }
+}
+
+/// The end of the connection begun at `now`, over within `within_ms` and then writing `notice`:
+/// the session that holds it and the effect that starts its deadline's timer.
+pub fn end_begun(
+  session session: Session,
+  now now: Now,
+  notice notice: Option(DisconnectReason),
+  within_ms within_ms: Int,
+) -> #(Session, Effect(ConnectionEffect(Request))) {
+  #(
+    Session(
+      ..session,
+      ending: Some(EndBegun(by_ms: now.monotonic_ms + within_ms, notice:)),
+    ),
+    OwnEffect(StartTimer(timer: end_deadline_timer, after_ms: within_ms)),
+  )
 }
 
 /// The end's deadline timer fired: the end has spent its time, with no ask answered that ended
@@ -1256,9 +1299,9 @@ pub fn end_retry_out_of_time(session session: Session, now now: Now) -> Bool {
   }
 }
 
-/// The warning of a periodic save whose ask got no answer in time and is waiting to be asked
-/// again, when the end that begins makes no save: the store may have committed it, so the line
-/// says it is unknown whether the place was saved.
+/// The warning of a periodic or a camp's save whose ask got no answer in time and is waiting to
+/// be asked again, when the end that begins makes no save: the store may have committed it, so
+/// the line says it is unknown whether the place was saved.
 fn unknown_before_the_end(
   session session: Session,
   character character: character.State,
@@ -1268,7 +1311,12 @@ fn unknown_before_the_end(
       saved: character_ask.MaybeSaved,
       then: after_save.Playing,
       ..,
-    )) -> [
+    ))
+    | Some(character.Retry(
+        saved: character_ask.MaybeSaved,
+        then: after_save.Camped,
+        ..,
+      )) -> [
       log(
         session:,
         level: LogWarning,

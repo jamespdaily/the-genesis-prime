@@ -8,9 +8,11 @@
 pub type Feature {
   Market
   Trade
+  FriendWindow
   HousingPlug
   HousingDecor
   Instance
+  ItemStore
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -46,6 +48,8 @@ pub const after_unit = [
   Route(0x018C, Trade, []),
   Route(0x0191, Trade, []),
   Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
+  Route(0x03BF, FriendWindow, []),
+  Route(0x03C8, FriendWindow, []),
   Route(0x0525, HousingPlug, []),
   Route(0x052F, HousingPlug, [LifeFact, PlaceFact]),
   Route(0x0510, HousingPlug, [PlaceFact]),
@@ -58,4 +62,7 @@ pub const after_unit = [
   Route(0x057C, Instance, [LifeFact]),
   Route(0x0719, Instance, [LifeFact]),
   Route(0x07B4, Instance, [LifeFact]),
+  Route(0x082D, ItemStore, []),
+  Route(0x082A, ItemStore, []),
+  Route(0x0828, ItemStore, []),
 ]

@@ -1695,8 +1695,8 @@ pub type AcceptRefusal {
 
 /// What a character info lookup asks the store.
 pub type InfoRequest {
-  /// The name, faction, class, path and level of the character with this id, whoever holds it:
-  /// a read by primary key that changes nothing (the character's `session_epoch` stays the
+  /// The name, faction, class, path, level and last save of the character with this id, whoever
+  /// holds it: a read by primary key that changes nothing (the character's `session_epoch` stays the
   /// one its login was told). A deleted character has no row. Answered by `ForInfo`.
   ReadInfo(character_id: CharacterId)
 }
@@ -1712,6 +1712,9 @@ pub type CharacterInfo {
     class_id: ClassId,
     path: Int,
     level: Int,
+    /// The time of the character's last save in Unix milliseconds: every save of its place
+    /// sets it, so it is when a character not in the world was last there.
+    last_saved_ms: Int,
   )
 }
 
@@ -2927,8 +2930,10 @@ pub type WorldAnswer {
   /// titles it owns (`titles`,
   /// by CharacterTitle id, a character's own only; none for a character with no row) and the
   /// crafting materials its supply satchel holds (`materials`, by TradeskillMaterial id; none
-  /// for a satchel that holds none) and its ignore and rival entries
+  /// for a satchel that holds none) and its entries about other characters
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
+  /// and, for each of those entries, what the character it names is in the character table
+  /// (`friend_cards`, in the same order)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
@@ -2975,6 +2980,7 @@ pub type WorldAnswer {
     account_items: List(HeldAccountItem),
     account_entitlements: List(HeldAccountEntitlement),
     friendships: List(HeldFriendship),
+    friend_cards: List(CharacterInfo),
     residence: Option(HeldResidence),
     decor: List(HeldDecor),
     rest_experience: Int,

@@ -36,6 +36,7 @@ import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -48,6 +49,7 @@ import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
@@ -104,6 +106,9 @@ pub type Intent {
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
+  /// What the client asks of the friends window beyond the entries, forwarded by the unit: the
+  /// zones of friends, or a note set by name.
+  FriendWindow(asked: FriendWindowAsked)
   /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
   /// 0x0453).
   Group(asked: group.Asked)
@@ -119,6 +124,8 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
+  /// The item store's catalog request and purchases.
+  ItemStore(asked: ItemStoreAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
   Decor(asked: HousingDecorAsked)
   /// 0x0510, the change of a plot's plug, or 0x0525, the ask for its list.

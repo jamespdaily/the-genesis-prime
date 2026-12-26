@@ -94,7 +94,12 @@ pub fn a_finished_written_cast_is_an_ended_hold_that_counts_for_is_held_not_for_
     ),
     #(
       "a create that lists the id as an ally's replaces it by a borrowed cast",
-      client_casts.borrow(casts: ended, cast_id:, ally_unit_id: ally),
+      client_casts.borrow(
+        casts: ended,
+        cast_id:,
+        ally_unit_id: ally,
+        kept: False,
+      ),
       Held(True, False, True, [], [], True),
     ),
     #(

@@ -100,6 +100,7 @@ import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_add_by_identity.{
   type FriendshipAddByIdentity,
 }
@@ -162,6 +163,7 @@ import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{type ItemSplit}
+import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
@@ -255,9 +257,11 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 pub type ClientRequest {
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
+  FriendWindow(asked: FriendWindowAsked)
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
   Instance(asked: InstanceAsked)
+  ItemStore(asked: ItemStoreAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -438,6 +442,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.FriendshipLocationsRequest(message:) ->
+      FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
+    client_message.FriendshipSetNoteByName(message:) ->
+      FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
     client_message.HousingVendorListRequest(message:) ->
       HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
     client_message.HousingDoorUse(message:) ->
@@ -462,6 +470,12 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Instance(instance_asked.SavedInstancesRequest(message:))
     client_message.SavedInstancesResetRequest(message:) ->
       Instance(instance_asked.SavedInstancesResetRequest(message:))
+    client_message.StoreCatalogRequest(message:) ->
+      ItemStore(item_store_asked.StoreCatalogRequest(message:))
+    client_message.StorePurchase(message:) ->
+      ItemStore(item_store_asked.StorePurchase(message:))
+    client_message.StorePurchaseForCharacter(message:) ->
+      ItemStore(item_store_asked.StorePurchaseForCharacter(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

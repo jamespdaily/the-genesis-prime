@@ -177,8 +177,9 @@ pub fn of_tiers(
   })
 }
 
-/// The castMethod the server does not cast (`cost.is_built`): its two planned abilities of
-/// the six classes (Defense Grid and Recursive Matrix) are refused 285, a gap that nothing counts.
+/// The castMethod the server casts for a field alone (`cost.is_built`): of its two planned
+/// abilities of the six classes Defense Grid is a field, and Recursive Matrix is refused 285, a
+/// gap that nothing counts.
 pub const unbuilt_cast_method = 10
 
 /// The result of a Focus cost the bot cannot pay (`0x1403b3320` case 0xe): the other costs

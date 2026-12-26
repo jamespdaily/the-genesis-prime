@@ -22,6 +22,7 @@ import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
@@ -39,6 +40,7 @@ import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/store/store
+import genesis_prime/platform/who_table.{LookedUp}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/sight/shown
 import gleam/dict
@@ -46,6 +48,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import support/achievement_support.{type Listed, Listed}
+import support/character_info_support
 import support/character_rule_driver_support.{Player} as driver
 import support/decor_entry_support
 import support/decor_rule_support
@@ -61,6 +64,7 @@ import support/path_unlock_support
 import support/planted_table.{Integer}
 import support/player_state_support
 import support/quest_walker_support
+import support/who_support
 import tools/owned_test
 
 /// The Prerequisite of the Soldier path and of the Settler path (type 52).
@@ -649,6 +653,84 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
       )
     assert marked == [] as "an ignore or a rival is no friend"
   })
+  // One who held a friend before achievements counted it: only the play judges that, so what
+  // happens to the friend, and its news, owes nothing.
+  let holding =
+    State(..start, friendships: [
+      friendship_support.entry(id: 11, other: 42, number: 0, note: ""),
+    ])
+  let ignored =
+    friendship_support.request("Yan", friendship_support.row_of(1), "")
+  list.each(
+    [
+      #(
+        "a friend removed",
+        friendship.Remove(
+          request: friendship_support.request(
+            "Yan",
+            friendship_support.friend_row(),
+            "",
+          ),
+          friendship_id: 11,
+        ),
+        [],
+      ),
+      #(
+        "a friend ignored",
+        friendship.Retype(request: ignored, friendship_id: 11),
+        [friendship_support.entry(id: 11, other: 42, number: 1, note: "")],
+      ),
+    ],
+    fn(row) {
+      let #(name, change, held) = row
+      let #(after, owed) =
+        then_saves(
+          state: State(..holding, asking: Some(character_ask.Listing(change:))),
+          rules:,
+          messages: [
+            friendships_answered(store.FriendshipSaved(friendship_id: 11)),
+          ],
+          of:,
+        )
+      assert after.friendships == held as { name <> " changes the held list" }
+      assert owed == [] as { name <> " owes nothing" }
+    },
+  )
+  let told_offline =
+    friend_status.presented(
+      state: holding.friends,
+      held: holding.friendships,
+      asked: character_info_support.request(
+        kind: 2,
+        realm: friendship_support.realm(),
+        character_id: 42,
+      ),
+      row: character_info_support.row(
+        character_id: 42,
+        name: "Yan",
+        faction_id: 166,
+        class_id: 1,
+        path: 0,
+        level: 10,
+      ),
+      online: False,
+    )
+  let came =
+    character_message.FriendsRead(
+      reading: friend_status.ForRound,
+      found: Ok(LookedUp(
+        players: [who_support.player(character: 42, name: "Yan")],
+        start: 1,
+        age_ms: 200_000,
+      )),
+    )
+  let watching = State(..holding, friends: told_offline)
+  let #(_, outs) = driver.steps(state: watching, rules:, messages: [came])
+  assert list.map(driver.link_frames(outs:), fn(frame) { frame.message_id })
+    == [0x03CA]
+    as "the round tells that the friend came online"
+  let #(_, owed) = then_saves(state: watching, rules:, messages: [came], of:)
+  assert owed == [] as "a friend's online news owes nothing"
 }
 
 const taxi_row = 4714
