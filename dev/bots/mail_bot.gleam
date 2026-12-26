@@ -17,7 +17,14 @@ import genesis_prime/data/message/mail_send.{type MailSend, MailSend}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/list
 import gleam/result
+
+/// The ten item guids of a send, as 0x0168 holds them: these first, then zeros.
+pub fn item_ids(guids guids: List(Int)) -> BitArray {
+  list.append(guids, list.repeat(0, 10 - list.length(guids)))
+  |> list.fold(<<>>, fn(ids, guid) { <<ids:bits, guid:size(64)-little>> })
+}
 
 /// What the server wrote in answer to an action, each message kind decoded in the order it came,
 /// and every frame as it came.

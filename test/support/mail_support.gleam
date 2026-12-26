@@ -8,6 +8,7 @@
 //// from the tests' own choices, which each test names.
 
 import bots/bot_frames
+import bots/mail_bot
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
@@ -174,8 +175,7 @@ pub fn message(
 /// The ten item ids of a send as the client writes them: each 64 bits, the low byte first, the
 /// unused ones 0.
 pub fn item_ids(guids guids: List(Int)) -> BitArray {
-  list.append(guids, list.repeat(0, 10 - list.length(guids)))
-  |> list.fold(<<>>, fn(ids, guid) { <<ids:bits, guid:size(64)-little>> })
+  mail_bot.item_ids(guids:)
 }
 
 /// The client's send to the recipient that carries `gift` credits and the items `guids` from the

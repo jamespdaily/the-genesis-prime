@@ -938,7 +938,7 @@ pub fn seat(
 
 /// `seat` for the bot whose character has this name (`--as`), on the account
 /// that name gives.
-fn seat_as(
+pub fn seat_as(
   pool pool: pog.Connection,
   near name: String,
   character_name character_name: String,
