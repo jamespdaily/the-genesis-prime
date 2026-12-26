@@ -201,6 +201,7 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/reward/contract_track.{
@@ -231,6 +232,7 @@ import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -1638,7 +1640,7 @@ pub fn joined(
           address:,
           incarnation:,
           clock_origin_ms:,
-          buildings: _,
+          buildings:,
         ) -> {
           let placement =
             Placement(
@@ -1648,7 +1650,7 @@ pub fn joined(
               unit:,
               loadout:,
               clock_origin_ms:,
-              buildings: [],
+              buildings:,
             )
           let worn = gear.of_items(tables:, items:, level: character.level)
           use max_health <- with_max_health(
@@ -1843,6 +1845,7 @@ pub fn joined(
                 place:,
                 residence:,
                 decor:,
+                buildings:,
                 tables:,
               ),
             ])
@@ -1891,6 +1894,7 @@ pub fn joined(
               daily_login_told: False,
               residence:,
               decor:,
+              props: decor_prop.entered(place:),
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
@@ -2750,7 +2754,14 @@ fn joining(
         ordinal: origin.ordinal,
         stamp: origin.stamp,
         writer: None,
-        plugs: [],
+        plugs: case residence {
+          Some(_) ->
+            case residence_map.on_a_plot(place:) {
+              True -> [skyplot_plots.building(tables:)]
+              False -> []
+            }
+          None -> []
+        },
       ),
     ),
   ])
@@ -2821,6 +2832,7 @@ fn housing_sent(
   place place: Place,
   residence residence: Option(store.HeldResidence),
   decor held_decor: List(store.HeldDecor),
+  buildings buildings: List(UnitCreatePlug),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
   let on_a_plot = residence_map.on_a_plot(place:)
@@ -2889,7 +2901,16 @@ fn housing_sent(
       }
     }
   }
-  list.append(messages, bar)
+  list.flatten([list.map(buildings, building_frame), messages, bar])
+}
+
+/// The 0x262 of a plot's building, ahead of the residence and its plots, so the client has
+/// the unit before the loading screen ends (`opcode.0x61`, `opcode.0x262.plug`).
+fn building_frame(building: UnitCreatePlug) -> Effect {
+  Send(Frame(
+    message_id: unit_create_plug.message_id,
+    body: bit_stream.must(building, unit_create_plug.encode),
+  ))
 }
 
 /// The 0x016C that puts the housing bar on bar 7 (`ActionBarShortcutSet.1553.send`). Every

@@ -810,6 +810,7 @@
 //// | a creature that is a claimed chair ends (`waiting_for_restart`, a run-only end) or expires | its claim ends with it, silently: its viewers get `Gone` or already lost the unit, and a next life of the spawn is a new chair at bit 0, so a claim in flight finds none and is refused (`creature_ending_frees_its_claim_test`) |
 //// | the map crashes and restarts while a chair is claimed | the claims are held in the map's state and never saved, so a restarted map starts with none; every connection of the run ended with it, and a player enters again with its seat cleared (`map_lost_rejoin_clears_seat_and_claiming_test`) |
 
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
   type Creature2Id, type Faction2Id, type PrerequisiteId, Faction2Id,
 }
@@ -822,17 +823,18 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/dungeon_copy
 import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
-  type Notice, type Outgoing, type Payload, type SpawnLookState, type Told,
-  Approached, Broadcast, CasterGone, ChairInUse, ClaimChair, CreatureNotStarted,
-  CreatureRefused, DoorStands, Expired, ForCharacter, FromCharacter, Gone, Join,
-  Joined, Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
-  NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
-  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
-  Relay, Relayed, ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy,
-  Snapshot, SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
-  SpawnRetiring, SpawnWaitingForRestart, StandProp, StartsUnit, StealthChanged,
-  Summon, Summoned, TellCreature, TellLanding, Tells, ToldCreature,
-  UnitFailedToStart, UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
+  type Notice, type Outgoing, type Payload, type Prop, type SpawnLookState,
+  type Told, Approached, Broadcast, CasterGone, ChairInUse, ClaimChair,
+  CreatureNotStarted, CreatureRefused, DoorStands, Expired, ForCharacter,
+  FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged, Look, Looked,
+  MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
+  ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerLook,
+  PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, ReleaseChair, Released,
+  RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
+  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
+  SpawnWaitingForRestart, StandProp, StartsUnit, StealthChanged, Summon,
+  Summoned, TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart,
+  UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew, WorldLink,
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
@@ -861,7 +863,9 @@ import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/creature/spawn_cell
-import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/creature/static_object.{
+  type StaticObject, StaticObject,
+}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -944,6 +948,7 @@ pub opaque type State {
     released_objects: Set(SpawnId),
     chairs: Dict(Int, UnitAddress),
     run_spawns: Dict(SpawnId, Spawn),
+    props: Dict(SpawnId, StandingProp),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
@@ -956,6 +961,13 @@ pub opaque type State {
     next_generation: Generation,
     started_ms: Int,
   )
+}
+
+/// A decor's prop that stands: the unit of its owner, the decor it is the prop of and its
+/// object. It has no process, and it is kept under the owner's unit address, so the leave of
+/// an older login takes only that login's props.
+type StandingProp {
+  StandingProp(owner: UnitAddress, decor_id: Int, object: StaticObject)
 }
 
 /// What a spawn that is not dormant has: a creature running, a creature told to
@@ -1091,7 +1103,12 @@ type Summoning {
 /// since no other player was told anything. No input comes between the step that starts the unit
 /// and its outcome, so the map as the join left it is the map the outcome meets.
 type StartingJoin {
-  StartingJoin(caller: CallerId, place: Place, player: Player)
+  StartingJoin(
+    caller: CallerId,
+    place: Place,
+    player: Player,
+    buildings: List(UnitCreatePlug),
+  )
 }
 
 /// Whether a player's client has finished loading the world: a creature fights
@@ -1201,6 +1218,7 @@ pub fn new(settings: Settings) -> State {
     released_objects: set.new(),
     chairs: dict.new(),
     run_spawns: dict.new(),
+    props: dict.new(),
     summoning: dict.new(),
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
@@ -1260,11 +1278,12 @@ pub fn step(
         ordinal:,
         stamp:,
         writer:,
-        plugs: _,
+        plugs:,
       ),
     )) ->
       joined(
         state:,
+        plugs:,
         caller:,
         joiner:,
         character:,
@@ -1344,7 +1363,14 @@ fn character_told(
     Released(unit_id:) -> released(state:, unit_id:, now_ms:)
     ClaimChair(unit:, chair_unit_id:) ->
       chair_claimed(state:, unit:, chair_unit_id:)
-    StandProp(..) | RemoveProp(..) -> #(state, Effects([]))
+    StandProp(unit:, prop:) -> prop_stood(state:, unit:, prop:, now_ms:)
+    RemoveProp(unit:, decor_id:) -> {
+      let #(state, effects) =
+        props_removed(state:, now_ms:, gone: fn(standing) {
+          standing.owner == unit && standing.decor_id == decor_id
+        })
+      #(state, Effects(effects))
+    }
     ReleaseChair(unit:, chair_unit_id:) ->
       chair_released(state:, unit:, chair_unit_id:)
     Say(from:, said:) -> line_said(state:, from:, said:)
@@ -1980,7 +2006,7 @@ fn doors_changed(
   use <- bool.guard(when: dict.is_empty(changed), return: [])
   use entry <- list.flat_map(players_in_order(state))
   use spawn <- list.filter_map(in_order({ entry.1 }.objects))
-  use object <- result.try(dict.get(state.settings.spawns.objects, spawn))
+  use object <- result.try(object_at(state:, spawn:))
   use stand <- result.try(dict.get(changed, object.creature_id))
   use unit_id <- result.map(dict.get(state.unit_of_spawn, spawn))
   notify(to: entry, notice: DoorStands(unit_id:, stand:))
@@ -2290,7 +2316,8 @@ fn started(state: State) -> #(State, QuietServiceStep(Outgoing)) {
 
 /// The next unit id, and the map that has given it. Ids start at 1 and go up to
 /// `unit_id_limit` less one, about a million, one for each player that joins,
-/// each spawn that first has a creature or object, each summoned spawn and each
+/// each plot building a join names, each spawn that first has a creature or object,
+/// each summoned spawn and each
 /// creature that crashed and is replaced (after its kind's respawn time). A busy
 /// map can reach the limit: 1,000 joins an hour give all of them in about 44
 /// days. A map that has given them all crashes, which ends its run and its
@@ -2406,10 +2433,11 @@ fn unit_started(
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.starting, watch) {
-    Ok(StartingJoin(caller:, place:, player:)) ->
+    Ok(StartingJoin(caller:, place:, player:, buildings:)) ->
       joined_with(
         state: State(..state, starting: dict.delete(state.starting, watch)),
         caller:,
+        buildings:,
         place:,
         now_ms:,
         player:,
@@ -2686,12 +2714,13 @@ fn timer_fired(
     when: state.event_timer.timer == Some(timer),
     return: fn() { events_due(state:, now_ms:) },
   )
+  // A released prop's id is a run-only one too, so the released objects are asked first.
   use <- bool.lazy_guard(
-    when: spawn_source.is_run_only_id(id: spawn),
-    return: fn() { summon_settled(state:, spawn:) },
+    when: set.contains(state.released_objects, spawn),
+    return: fn() { object_returned(state:, spawn:, now_ms:) },
   )
-  case set.contains(state.released_objects, spawn) {
-    True -> object_returned(state:, spawn:, now_ms:)
+  case spawn_source.is_run_only_id(id: spawn) {
+    True -> summon_settled(state:, spawn:)
     False -> restart_due(state:, spawn:)
   }
 }
@@ -2985,10 +3014,10 @@ fn chairs_freed_of(
   )
 }
 
-/// Whether `spawn` is a static object of the map's world that a use has not
+/// Whether `spawn` is a static object of the map (`object_at`) that a use has not
 /// released.
 fn releasable_object(state state: State, spawn spawn: SpawnId) -> Bool {
-  dict.has_key(state.settings.spawns.objects, spawn)
+  result.is_ok(object_at(state:, spawn:))
   && !set.contains(state.released_objects, spawn)
 }
 
@@ -3296,44 +3325,229 @@ fn world_in_sight(
   )
 }
 
-/// The stored creature spawns and static objects of the map's world within sight
-/// of `place`, through the cell index, but those whose visibility prerequisite is
-/// in `hidden` (`shown`) and the static objects a use released
-/// (`released_objects`). A run-only spawn names none.
+/// The stored creature spawns of the map's world within sight of `place`, through the cell
+/// index, but those whose visibility prerequisite is in `hidden` (`shown`), and the static
+/// objects in sight (`object_in_sight`): the stored ones through the cell index and the
+/// props, which it does not hold. A run-only spawn names no creature here.
 fn stored_in_sight(
   state state: State,
   place place: Place,
   hidden hidden: Set(PrerequisiteId),
 ) -> #(Set(SpawnId), Set(SpawnId)) {
   let spawns = state.settings.spawns
-  spawn_cell.near(
-    cells: spawns.cells,
-    x: start_place.x(place),
-    z: start_place.z(place),
-    range: sight.range,
+  let #(creatures, objects) =
+    spawn_cell.near(
+      cells: spawns.cells,
+      x: start_place.x(place),
+      z: start_place.z(place),
+      range: sight.range,
+    )
+    |> list.fold(#(set.new(), set.new()), fn(found, id) {
+      let #(creatures, objects) = found
+      case dict.get(spawns.by_id, id), dict.get(spawns.objects, id) {
+        Ok(spawn), _ ->
+          case
+            in_sight_of_spawn(spawns:, id:, spawn:, place:)
+            && shown(visibility: spawn.visibility, hidden:)
+          {
+            True -> #(set.insert(creatures, id), objects)
+            False -> found
+          }
+        Error(Nil), Ok(object) ->
+          case object_in_sight(state:, id:, object:, place:, hidden:) {
+            True -> #(creatures, set.insert(objects, id))
+            False -> found
+          }
+        Error(Nil), Error(Nil) -> found
+      }
+    })
+  #(
+    creatures,
+    dict.fold(state.props, objects, fn(objects, id, standing) {
+      case
+        object_in_sight(state:, id:, object: standing.object, place:, hidden:)
+      {
+        True -> set.insert(objects, id)
+        False -> objects
+      }
+    }),
   )
-  |> list.fold(#(set.new(), set.new()), fn(found, id) {
-    let #(creatures, objects) = found
-    case dict.get(spawns.by_id, id), dict.get(spawns.objects, id) {
-      Ok(spawn), _ ->
-        case
-          in_sight_of_spawn(spawns:, id:, spawn:, place:)
-          && shown(visibility: spawn.visibility, hidden:)
-        {
-          True -> #(set.insert(creatures, id), objects)
-          False -> found
-        }
-      Error(Nil), Ok(object) ->
-        case
-          sight.sees(place, object.place)
-          && shown(visibility: object.visibility, hidden:)
-          && !set.contains(state.released_objects, id)
-        {
-          True -> #(creatures, set.insert(objects, id))
-          False -> found
-        }
-      Error(Nil), Error(Nil) -> found
+}
+
+/// Whether the player at `place` sees the static object: it is within sight, its
+/// visibility prerequisite is not in `hidden` (`shown`) and no use released it
+/// (`released_objects`).
+fn object_in_sight(
+  state state: State,
+  id id: SpawnId,
+  object object: StaticObject,
+  place place: Place,
+  hidden hidden: Set(PrerequisiteId),
+) -> Bool {
+  sight.sees(place, object.place)
+  && shown(visibility: object.visibility, hidden:)
+  && !set.contains(state.released_objects, id)
+}
+
+/// The static object of the spawn: a prop's, or the map's world's.
+fn object_at(
+  state state: State,
+  spawn spawn: SpawnId,
+) -> Result(StaticObject, Nil) {
+  case dict.get(state.props, spawn) {
+    Ok(standing) -> Ok(standing.object)
+    Error(Nil) -> dict.get(state.settings.spawns.objects, spawn)
+  }
+}
+
+/// A decor's prop stands for its owner: its object is made (`spawn.prop_object`) under the
+/// next run-only id, linked to the decor's model when the character names one, in place of
+/// any unit the decor already has. Each player who sees it is sent `ObjectsSeen`, and then
+/// the owner is told the unit id (`PropStood`). A tell of a unit that is not in the map
+/// changes nothing: its `Leave` or end outran it.
+fn prop_stood(
+  state state: State,
+  unit unit: UnitAddress,
+  prop prop: Prop,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  use <- bool.guard(when: !dict.has_key(state.players, unit), return: #(
+    state,
+    Effects([]),
+  ))
+  let id = state.next_run_only_id
+  case
+    spawn.prop_object(
+      checks: state.settings.summons,
+      id:,
+      creature_id: prop.creature_id,
+      place: prop.place,
+    )
+  {
+    // Every class the character stands makes its unit, so this is a bug of the tables'
+    // checks: the decor stands nothing and the map goes on.
+    Error(error) -> #(
+      state,
+      Effects([
+        log_error(
+          state:,
+          about: about_unit(state:, address: unit),
+          text: "a decor's prop makes no unit: " <> spawn.describe(error:),
+        ),
+      ]),
+    )
+    Ok(object) -> {
+      let object = case prop.link {
+        Some(WorldLink(world_object_id:, world_socket_id:)) ->
+          StaticObject(..object, world_object_id:, world_socket_id:)
+        None -> object
+      }
+      let #(state, replaced) =
+        props_removed(state:, now_ms:, gone: fn(standing) {
+          standing.owner == unit && standing.decor_id == prop.decor_id
+        })
+      let state =
+        State(
+          ..state,
+          props: dict.insert(
+            state.props,
+            id,
+            StandingProp(owner: unit, decor_id: prop.decor_id, object:),
+          ),
+          next_run_only_id: spawn_source.run_only_id_after(id:),
+        )
+      let #(state, unit_id) = unit_of(state:, spawn: id)
+      let #(state, seen) =
+        object_changed(state:, spawn: id, now_ms:, sees: fn(player) {
+          object_in_sight(
+            state:,
+            id:,
+            object:,
+            place: player_unit.place(player.unit),
+            hidden: player.hidden,
+          )
+        })
+      let stood =
+        notice_to(
+          address: unit,
+          notice: ForCharacter(map_answer.PropStood(
+            decor_id: prop.decor_id,
+            unit_id:,
+          )),
+        )
+      #(state, Effects(list.flatten([replaced, seen, [stood]])))
     }
+  }
+}
+
+/// The props `gone` names are taken down, in spawn order: each player who shows one is sent
+/// `ObjectsUnseen` of its unit, its unit id is given up, and a claim of it as a chair ends
+/// with no news, since the client that sat in it stands itself when the unit is destroyed
+/// (`0x1404550d0`).
+fn props_removed(
+  state state: State,
+  now_ms now_ms: Int,
+  gone gone: fn(StandingProp) -> Bool,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let ids =
+    dict.to_list(state.props)
+    |> list.filter_map(fn(entry) {
+      case gone(entry.1) {
+        True -> Ok(entry.0)
+        False -> Error(Nil)
+      }
+    })
+    |> list.sort(compare_spawns)
+  let #(state, effects) =
+    list.map_fold(ids, state, fn(state, id) {
+      let #(state, unseen) =
+        object_changed(state:, spawn: id, now_ms:, sees: fn(_) { False })
+      let chairs = case dict.get(state.unit_of_spawn, id) {
+        Ok(unit_id) -> dict.delete(state.chairs, unit_id)
+        Error(Nil) -> state.chairs
+      }
+      #(
+        State(
+          ..state,
+          props: dict.delete(state.props, id),
+          unit_of_spawn: dict.delete(state.unit_of_spawn, id),
+          chairs:,
+        ),
+        unseen,
+      )
+    })
+  #(state, list.flatten(effects))
+}
+
+/// One static object decided for each player, in the order of their addresses: whether it
+/// `sees` the object set against whether it was shown it (`objects_decided`). The other
+/// objects each player shows stand as they were.
+fn object_changed(
+  state state: State,
+  spawn spawn: SpawnId,
+  sees sees: fn(Player) -> Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  list.fold(players_in_order(state), #(state, []), fn(held, entry) {
+    let #(state, effects) = held
+    let #(address, player) = entry
+    let was = case set.contains(player.objects, spawn) {
+      True -> set.from_list([spawn])
+      False -> set.new()
+    }
+    let #(now, objects) = case sees(player) {
+      True -> #(set.from_list([spawn]), set.insert(player.objects, spawn))
+      False -> #(set.new(), set.delete(player.objects, spawn))
+    }
+    let #(state, decided) =
+      objects_decided(state:, to: entry, was:, now:, now_ms:)
+    #(
+      State(
+        ..state,
+        players: dict.insert(state.players, address, Player(..player, objects:)),
+      ),
+      list.append(effects, decided),
+    )
   })
 }
 
@@ -3385,8 +3599,8 @@ fn objects_decided(
   let #(state, entered) =
     list.map_fold(in_order(set.difference(now, was)), state, fn(state, spawn) {
       let #(state, unit_id) = unit_of(state:, spawn:)
-      let assert Ok(object) = dict.get(state.settings.spawns.objects, spawn)
-        as "an object in sight is an object of the map's world"
+      let assert Ok(object) = object_at(state:, spawn:)
+        as "an object in sight is an object of the map"
       #(
         state,
         #(
@@ -4284,6 +4498,7 @@ fn joined(
   ordinal ordinal: Int,
   stamp stamp: Now,
   writer writer: Option(Writer),
+  plugs plugs: List(static_object.Plug),
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, removal) = case
@@ -4312,6 +4527,8 @@ fn joined(
       ordinal:,
       stamp:,
       writer:,
+      plugs:,
+      now_ms:,
     )
   #(state, effects_after(removal: list.append(removal, reset), joining:))
 }
@@ -4360,12 +4577,15 @@ fn joined_new(
   ordinal ordinal: Int,
   stamp stamp: Now,
   writer writer: Option(Writer),
+  plugs plugs: List(static_object.Plug),
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let tables = state.settings.tables
   case loadout_of(tables:, character:) {
     Error(reason) -> not_joined(state:, caller:, joiner:, character:, reason:)
     Ok(loadout) -> {
       let #(state, unit_id) = take_unit_id(state)
+      let #(state, buildings) = buildings_made(state:, plugs:, now_ms:)
       let #(state, address) = issue_address(state:, joiner:)
       let watch = WatchId(state.next_watch)
       let state = State(..state, next_watch: state.next_watch + 1)
@@ -4407,7 +4627,7 @@ fn joined_new(
             unit: player_unit.create(unit:, realm_id: state.settings.realm_id),
             loadout:,
             clock_origin_ms: state.started_ms,
-            buildings: [],
+            buildings:,
           ),
           link: joiner,
           ordinal:,
@@ -4420,7 +4640,7 @@ fn joined_new(
           starting: dict.insert(
             state.starting,
             watch,
-            StartingJoin(caller:, place:, player:),
+            StartingJoin(caller:, place:, player:, buildings:),
           ),
         ),
         Effects([
@@ -4429,6 +4649,24 @@ fn joined_new(
       )
     }
   }
+}
+
+/// The unit of each plot building the join names, each under the next unit id: it is the
+/// joiner's alone, so the map keeps nothing of it.
+fn buildings_made(
+  state state: State,
+  plugs plugs: List(static_object.Plug),
+  now_ms now_ms: Int,
+) -> #(State, List(UnitCreatePlug)) {
+  let server_time_estimate_start =
+    server_clock.server_time(origin_ms: state.started_ms, monotonic_ms: now_ms)
+  list.map_fold(plugs, state, fn(state, plug) {
+    let #(state, unit_id) = take_unit_id(state)
+    #(
+      state,
+      static_object.plug_create(plug:, unit_id:, server_time_estimate_start:),
+    )
+  })
 }
 
 /// The loadout of the character's class and faction, or why the character cannot
@@ -4488,6 +4726,7 @@ fn joined_with(
   place place: Place,
   now_ms now_ms: Int,
   player player: Player,
+  buildings buildings: List(UnitCreatePlug),
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let unit = player.unit
   let watch = player.watch
@@ -4557,7 +4796,7 @@ fn joined_with(
     Effects(
       list.flatten([
         [
-          OwnEffect(Reply(caller, answer(state:, unit:, address:))),
+          OwnEffect(Reply(caller, answer(state:, unit:, address:, buildings:))),
         ],
         object_effects,
         pairs,
@@ -4659,12 +4898,13 @@ fn sights_of_pair(
 }
 
 /// The answer to a join: the unit as message 0x262's record in the map's
-/// realm, the address the map issued for the join, the map's incarnation and the origin
-/// of its clock.
+/// realm, the address the map issued for the join, the map's incarnation, the origin
+/// of its clock and the units of the plot's buildings.
 fn answer(
   state state: State,
   unit unit: PlayerUnit,
   address address: UnitAddress,
+  buildings buildings: List(UnitCreatePlug),
 ) -> Outgoing {
   Joined(
     unit: player_unit.create(unit:, realm_id: state.settings.realm_id),
@@ -4672,7 +4912,7 @@ fn answer(
     address:,
     incarnation: state.settings.incarnation,
     clock_origin_ms: state.started_ms,
-    buildings: [],
+    buildings:,
   )
 }
 
@@ -4752,6 +4992,10 @@ fn without(
     False -> state
   }
   let #(state, chair_effects) = chairs_freed_of(state:, address:)
+  let #(state, prop_effects) =
+    props_removed(state:, now_ms:, gone: fn(standing) {
+      standing.owner == address
+    })
   let #(state, event_effects) =
     events_step(
       state:,
@@ -4798,6 +5042,7 @@ fn without(
           spawn_effects,
           caster_gone_sends(state:, address: player.address),
           chair_effects,
+          prop_effects,
         ]),
       ),
     ]),

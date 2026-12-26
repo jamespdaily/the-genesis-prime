@@ -553,6 +553,8 @@ pub type SpawnError {
   NoOutfitRow(outfit_info_id: Int)
   /// The row's world has no row in the client's World table (world 0 has none).
   InNoWorld(world_id: Int)
+  /// The creature of a decor's prop stands as a unit type that is no static object.
+  NoStaticUnitType(creature_id: Creature2Id, unit_type: Int)
   /// A started spawn or a sent object names a visibility prerequisite the
   /// Prerequisite table has no row for, or one that does not load
   /// (genesis_prime/shared/quest/prerequisite `load`).
@@ -1396,14 +1398,47 @@ pub fn summoned(
 }
 
 /// The object of a decor's active prop, under the run-only id `id`, or why the creature makes
-/// none.
+/// none: the creature's row at the place (`creature_row`) through the checks of a static
+/// object, of the unit type of its creation type (`creation_type.unit_type`), with its level
+/// and Base Health for every type, since a creature the client creates with no health is dead
+/// (`0x140457bc5`). A prop is shown to every player: a residence's world holds no index of
+/// visibility prerequisites.
 pub fn prop_object(
-  checks _checks: SummonChecks,
-  id _id: SpawnId,
-  creature_id _creature_id: Creature2Id,
+  checks checks: SummonChecks,
+  id id: SpawnId,
+  creature_id creature_id: Creature2Id,
   place place: Place,
 ) -> Result(StaticObject, SpawnError) {
-  Error(InNoWorld(world_id: start_place.world_id(place)))
+  let catalog = checks.catalog
+  use creature <- result.try(valid_creature(catalog:, creature_id:))
+  let number =
+    creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+  use unit_type <- result.try(case number {
+    0 -> Ok(static_object.Creature)
+    _ ->
+      static_object.unit_type_of(number)
+      |> result.replace_error(NoStaticUnitType(creature_id:, unit_type: number))
+  })
+  let row =
+    creature_row(
+      looks: catalog.looks,
+      factions: checks.factions,
+      id:,
+      creature:,
+      place:,
+      level: None,
+    )
+  use object <- result.try(object_checks(catalog:, row:, unit_type:))
+  use vitals <- result.map(creature_vitals(catalog:, creature:, row:))
+  static_object.StaticObject(
+    ..object,
+    level: Some(vitals.level),
+    health: Some(static_object.Health(
+      value: vitals.health,
+      max: vitals.max_health,
+    )),
+    visibility: None,
+  )
 }
 
 /// The row of a creature standing at a place, of the unit type its
@@ -1523,7 +1558,9 @@ type Judged {
 /// created dead, 13 and 32 are not, opcode.0x262.simple).
 fn created_dead(object: StaticObject) -> Bool {
   case object.unit_type {
-    static_object.Turret | static_object.SimpleCollidable ->
+    static_object.Creature
+    | static_object.Turret
+    | static_object.SimpleCollidable ->
       option.map(object.health, fn(health) { health.value })
       |> option.unwrap(0)
       == 0
@@ -2765,7 +2802,7 @@ fn grounded_in(
   }
 }
 
-/// The static object types in the coverage's order, by the type's number.
+/// The static object types a spawn row can be, in the coverage's order, by the type's number.
 pub const object_types = [
   static_object.Door,
   static_object.Collectible,
@@ -3057,7 +3094,9 @@ fn object_checks(
           )
         }),
       ))
-    static_object.Turret | static_object.SimpleCollidable ->
+    static_object.Creature
+    | static_object.Turret
+    | static_object.SimpleCollidable ->
       creature_vitals(catalog:, creature:, row:)
       |> result.map(fn(vitals) {
         #(
@@ -3577,9 +3616,9 @@ fn describe_left_out(reason: LeftOut) -> String {
   }
 }
 
-/// A sentence that says why a row fails the load, for the log and the message the
-/// start stops with.
-fn describe(error error: SpawnError) -> String {
+/// A sentence that says why a row fails the load or a prop makes no unit, for the log
+/// and the message the start stops with.
+pub fn describe(error error: SpawnError) -> String {
   case error {
     NoCreatureRow(creature_id: Creature2Id(creature_id)) ->
       "Creature2 " <> int.to_string(creature_id) <> " has no row"
@@ -3606,6 +3645,12 @@ fn describe(error error: SpawnError) -> String {
     NoOutfitRow(outfit_info_id:) ->
       "Creature2OutfitInfo " <> int.to_string(outfit_info_id) <> " has no row"
     InNoWorld(world_id:) -> "World " <> int.to_string(world_id) <> " has no row"
+    NoStaticUnitType(creature_id: Creature2Id(creature_id), unit_type:) ->
+      "Creature2 "
+      <> int.to_string(creature_id)
+      <> " stands as unit type "
+      <> int.to_string(unit_type)
+      <> ", which is no static object"
     NoVisibilityRow(
       creature_id: Creature2Id(creature_id),
       prerequisite_id:,

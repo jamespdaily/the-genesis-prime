@@ -81,6 +81,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
@@ -680,13 +681,23 @@ fn used_unit(
 
 /// The shown unit `unit_id` as the quest log remembers a use of it: by the spawn the
 /// picture holds for it (`shown.spawn_of`), with the unit id the release names.
-/// `Error(Nil)` for another player's.
+/// `Error(Nil)` for another player's, and for an object the map made for this run only, which
+/// is a decor's prop: a use of the player's own prop counts for no objective (marked guess:
+/// two prop creatures are in TargetGroups 11100 and 14236, and a player could else finish
+/// quests on their own plot).
 pub fn spawned_unit(
   shown one: shown.Shown,
   unit_id unit_id: Int,
 ) -> Result(objective_event.SpawnedUnit, Nil) {
-  use spawn_id <- result.map(shown.spawn_of(shown: one))
-  objective_event.SpawnedUnit(unit_id:, spawn_id:)
+  use spawn_id <- result.try(shown.spawn_of(shown: one))
+  let prop = case one {
+    shown.ShownObject(..) -> spawn_source.is_run_only_id(id: spawn_id)
+    shown.ShownPlayer(..) | shown.ShownCreature(..) -> False
+  }
+  case prop {
+    True -> Error(Nil)
+    False -> Ok(objective_event.SpawnedUnit(unit_id:, spawn_id:))
+  }
 }
 
 fn used_unit_at(

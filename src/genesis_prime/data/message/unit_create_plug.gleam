@@ -38,7 +38,7 @@ pub fn encode(message: UnitCreatePlug) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
   |> bit_stream.write_constant("unit_type", 15, 6)
-  |> bit_stream.write_unsigned("world_socket_id", message.world_socket_id, 16)
+  |> bit_stream.write_unsigned("world_socket_id", message.world_socket_id, 14)
   |> bit_stream.write_unsigned("world_id", message.world_id, 15)
   |> bit_stream.write_unsigned("field_6", message.field_6, 6)
   |> unit_create_tail.write(message.tail)
@@ -52,7 +52,7 @@ pub fn decode(body: BitArray) -> Result(UnitCreatePlug, DecodeError) {
   use reader <- result.try(bit_stream.read_constant(reader, "unit_type", 6, 15))
   use #(world_socket_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    16,
+    14,
   ))
   use #(world_id, reader) <- result.try(bit_stream.read_unsigned(reader, 15))
   use #(field_6, reader) <- result.try(bit_stream.read_unsigned(reader, 6))

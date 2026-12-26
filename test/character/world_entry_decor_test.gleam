@@ -283,7 +283,7 @@ pub fn a_join_of_the_plot_creates_its_buildings_unit_before_the_loading_ends_tes
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let plot = support.skyplot_place()
-  let #(_, played, unit) =
+  let #(_, played, _) =
     support.entry_holding_decor(
       tables:,
       character: player(),
@@ -307,7 +307,6 @@ pub fn a_join_of_the_plot_creates_its_buildings_unit_before_the_loading_ends_tes
       )
     asked
   }
-  let _ = unit
   [
     #(play_at(place: plot, residence: home()), 1, "a play"),
     #(rejoin(None, None), 2, "the Holocrypt"),

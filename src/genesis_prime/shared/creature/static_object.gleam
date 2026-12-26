@@ -43,6 +43,9 @@ import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_bind_point.{
   type UnitCreateBindPoint, UnitCreateBindPoint,
 }
+import genesis_prime/data/message/unit_create_creature.{
+  type UnitCreateCreature, UnitCreateCreature,
+}
 import genesis_prime/data/message/unit_create_door.{
   type UnitCreateDoor, UnitCreateDoor,
 }
@@ -72,9 +75,12 @@ import gleam/option.{type Option}
 import gleam/result
 
 /// The unit type of a static object, as message 0x262 numbers it
-/// (`0x140649e20`, `world_data.entity_type`): only these nine are static
+/// (`0x140649e20`, `world_data.entity_type`): only these ten are static
 /// objects, so no other type can be one.
 pub type UnitType {
+  /// Type 0: a decor's active prop of a creature, drawn and used as an object, with no
+  /// process. No spawn row makes one: `unit_type_of` gives none for 0.
+  Creature
   /// Type 4: a door, drawn from its Creature2 row alone.
   Door
   /// Type 8: something a player collects.
@@ -222,10 +228,11 @@ pub fn unit_type_of(entity_type entity_type: Int) -> Result(UnitType, Nil) {
   }
 }
 
-/// The 0x262's number of the type: 4, 8, 10, 11, 12, 13, 14, 19 or 32. The numbers 4,
+/// The 0x262's number of the type: 0, 4, 8, 10, 11, 12, 13, 14, 19 or 32. The numbers 4,
 /// 12, 14 and 19 are those of `unit_type_of`, from `opcode.0x262.type_data`.
 pub fn type_number(unit_type unit_type: UnitType) -> Int {
   case unit_type {
+    Creature -> 0
     Door -> 4
     Collectible -> static_unit_type.to_value(static_unit_type.Collectible)
     Simple -> static_unit_type.to_value(static_unit_type.Simple)
@@ -243,6 +250,8 @@ pub fn type_number(unit_type unit_type: UnitType) -> Int {
 /// 12, 14 and 19 each have a message of their own, and the types that read a quest
 /// checklist index share one.
 pub type Created {
+  /// Type 0 (`0x140095fb0`).
+  CreatedCreature(UnitCreateCreature)
   /// Types 8, 10, 11, 13 and 32 (`0x140095fb0`).
   CreatedWithChecklist(UnitCreateStatic)
   /// Type 4 (`0x140080d30`).
@@ -258,6 +267,7 @@ pub type Created {
 /// The id of the unit a 0x262 creates.
 pub fn unit_id(created created: Created) -> Int {
   case created {
+    CreatedCreature(message) -> message.unit_id
     CreatedWithChecklist(message) -> message.unit_id
     CreatedDoor(message) -> message.unit_id
     CreatedMailbox(message) -> message.unit_id
@@ -269,6 +279,7 @@ pub fn unit_id(created created: Created) -> Int {
 /// The Creature2 row a 0x262 draws its unit from.
 pub fn creature_id(created created: Created) -> Creature2Id {
   case created {
+    CreatedCreature(message) -> Creature2Id(message.creature_id)
     CreatedWithChecklist(message) -> Creature2Id(message.creature_id)
     CreatedDoor(message) -> Creature2Id(message.creature_id)
     CreatedMailbox(message) -> Creature2Id(message.creature_id)
@@ -281,6 +292,7 @@ pub fn creature_id(created created: Created) -> Creature2Id {
 /// for the others (the client's reader leaves it 0).
 pub fn checklist_index(created created: Created) -> Int {
   case created {
+    CreatedCreature(message) -> message.checklist_index
     CreatedWithChecklist(message) -> message.checklist_index
     CreatedDoor(_)
     | CreatedMailbox(_)
@@ -297,6 +309,7 @@ pub fn faction_id(created created: Created) -> Int {
 /// The tail every unit type's 0x262 ends with.
 fn tail_of(created created: Created) -> UnitCreateTail {
   case created {
+    CreatedCreature(message) -> message.tail
     CreatedWithChecklist(message) -> message.tail
     CreatedDoor(message) -> message.tail
     CreatedMailbox(message) -> message.tail
@@ -401,6 +414,13 @@ pub fn create(
     ))
   }
   case object.unit_type {
+    Creature ->
+      CreatedCreature(UnitCreateCreature(
+        unit_id:,
+        creature_id:,
+        checklist_index: object.checklist_index,
+        tail:,
+      ))
     Door ->
       CreatedDoor(UnitCreateDoor(
         unit_id:,

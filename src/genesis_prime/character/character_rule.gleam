@@ -181,6 +181,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -1609,6 +1610,7 @@ fn left_behind(
       ..state,
       retry:,
       loot_holder: loot_holder.cleared(holder: state.loot_holder),
+      props: decor_prop.Away,
     ),
     list.flatten([
       chat_outs,
@@ -4339,7 +4341,26 @@ fn decor_asked(
       )
     }
     // The client reports by itself where a prop or a door stands (`opcode.0x4e6`).
-    housing_decor_asked.HousingDecorPropReport(..) -> told([])
+    housing_decor_asked.HousingDecorPropReport(message) -> {
+      let #(props, asks) =
+        decor_prop.reported(
+          tables: rules.tables,
+          held: state.props,
+          report: message,
+          unit: state.unit,
+          realm_id: rules.realm_id,
+          residence: state.residence,
+          decor: state.decor,
+        )
+      intent_settled(
+        state: State(..state, props:),
+        seq:,
+        before: list.map(asks, tells_map(state:, told: _)),
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    }
     housing_decor_asked.HousingDecorItemUse(message:) ->
       case
         state.residence,
@@ -4516,25 +4537,30 @@ fn decor_answered(
           decor: decor_after,
           refusals:,
         )
-      let state = State(..state, account_currencies:, decor: decor_after)
-      items_left(
-        state:,
-        rules:,
-        now:,
-        facts:,
-        seq: Some(seq),
-        left: ItemsLeft(
-          logs: [],
-          frames: list.flatten([frames, decor_frames, refused]),
-          items:,
-          currencies:,
-          buyback: state.buyback,
-          spend_answered: None,
-          timer: fn(held) {
-            items_timer(before: held_before, after: held, now:)
-          },
-        ),
-      )
+      let #(props, taken) =
+        decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
+      let state =
+        State(..state, account_currencies:, decor: decor_after, props:)
+      let #(state, outs) =
+        items_left(
+          state:,
+          rules:,
+          now:,
+          facts:,
+          seq: Some(seq),
+          left: ItemsLeft(
+            logs: [],
+            frames: list.flatten([frames, decor_frames, refused]),
+            items:,
+            currencies:,
+            buyback: state.buyback,
+            spend_answered: None,
+            timer: fn(held) {
+              items_timer(before: held_before, after: held, now:)
+            },
+          ),
+        )
+      #(state, list.append(list.map(taken, tells_map(state:, told: _)), outs))
     }
   }
 }
@@ -5355,7 +5381,17 @@ fn event_taken(
           State(..state, claiming: None),
           [],
         )
-        map_answer.PropStood(..) -> #(state, [])
+        map_answer.PropStood(decor_id:, unit_id:) ->
+          writing(
+            state,
+            decor_prop.attached(
+              held: state.props,
+              realm_id: rules.realm_id,
+              residence: state.residence,
+              decor_id:,
+              unit_id:,
+            ),
+          )
       }
     character_message.TerrainReady(world_zone_id:) -> {
       let #(state, zoned) =

@@ -27417,7 +27417,7 @@ name = "DecorPlaceFromPlot"
 statement = "The point a decor's place is measured from. For a decor whose plot index is 0 it is the house on the house plot, where it stands and as it is turned. For any other plot index, 0x7fffffff (no plot) too, it is the middle of the house plot's square at height -715, turned by the property's facing (0x1405b0600). On the Skyplot property (HousingPropertyInfo 35) that middle is x 1472, z 1440."
 proof = "Saved C 0x1404c27a0.c (8eb22adb6de47956): 0x1404c2823 cmp dword ptr [r10 + 0x7c], 0x0 (the plot index of the entry, 0x1404bcb00.c and 0x1404c0060.c); index 0 -> 0x1404c282a mov rcx, qword ptr [r8 + 0x118] and 0x1404c2839 call qword ptr [rax + 0x38]; else 0x1405b0600. 0x1405b0600.c (49fd5a78aaad3411): the WorldSocket bounds divided by 2048, less 0.5, times 65536, halved sum; height the 4 bytes at 0x140b7a3d0, -715.0. table_rows WorldSocket 1159: bounds 1069, 1068, 1071, 1070, so x (1440 + 1504) / 2 = 1472, z (1408 + 1472) / 2 = 1440."
 grade = "fairly sure"
-gap = "Which way the property's facing turns the frame, and where the house of plot index 0 stands in the world, were not read; both are needed only to place a unit where a decor stands. A recorded 0x4e6 beside the 0x50b of the same decor would settle them."
+gap = "Which way the property's facing turns the frame was measured, not read (record opcode.0x4e6.frame), for facing 2 alone."
 name = "DecorPlotFrame"
 
 ["0x1404c19c0"]
@@ -27554,6 +27554,30 @@ proof = "0x1404c7179 lea eax, [r10-0x5] and 0x1404c7180 test eax, 0xfffffffa pic
 grade = "fairly sure"
 gap = "Read in this function and its caller; not run. Resizing a linked prop in play settles it."
 name = "KeepOrReplaceDecorObject"
+
+["HousingPropertyInfo.housingFacingEnum"]
+statement = "The house faces the way its property faces, 2 on the Skyplot (HousingPropertyInfo 35), and a player cannot turn it; the plug's World is the worldIdPlug column of the facing."
+proof = "0x1405af080 picks the inside row by the property's facing: 0x1405af16b mov ecx, dword ptr [rdi+0x14] then 0x1405af180 mov r8d, dword ptr [r14+4*rcx+0x14]. 0x1405b2b50 picks by the plot's sent facing (0x1405b2c85 mov ebx, dword ptr [rcx+0x8]). HousingPropertyInfo 35 housingFacingEnum 2; HousingPlugItem 531 names World 3281 at all four facings."
+grade = "fairly sure"
+gap = "That the plug's World column follows the facing is read from the column names and the two functions, not traced in the plug's load."
+
+["0x140479560.housing_kinds"]
+statement = "A creature whose activationFlags hold 0x4 offers the click HousingDoor (kind 6), one whose hold 0x100000 offers HousingMannequin (kind 80) and one whose hold 0x200000 offers Chair (kind 78)."
+proof = "Record 0x140479560 for the bits and their kinds; the names are the UTF-16 names of entries 6, 78 and 80 of the kind table 0x140c48150 (offset 0x38, 0x48 bytes an entry, record 0x140c48150), read from the client's bytes with client_pe.py: HousingDoor, Chair, HousingMannequin."
+grade = "fairly sure"
+gap = "Not run live."
+
+["opcode.0x4e6.frame"]
+statement = "On the Skyplot (facing 2) a decor stored at (x, y, z) off plot 0 is reported at (1472 + z, -715 + y, 1440 - x). On plot 0 the house plot's building moves the origin by its own map, for plug 531 to (1471.994, -715.834, 1440.000)."
+proof = "Sessions of the real client on this server, 2026-12-26, with stored decor on plot 0, plot 1 and no plot: off plot 0 the reports agree to 0.001; the pairs are the rows of test/character/residence/decor_prop_rule_test.gleam. The centre is record 0x1404c27a0."
+grade = "fairly sure"
+gap = "Another house building's offset on plot 0 was not measured."
+
+["Faction2.1277"]
+statement = "Faction2 1277 is named 'Neutral to Players, Friendly to NPCs'. The decor whose active prop is of this faction are the target dummies, decor 1778, 1779, 1781, 1782 and 1783."
+proof = "`table_rows -- Faction2 1277`: localizedTextIdName 531772, which `client_files.py text` reads as 'Neutral to Players, Friendly to NPCs'. `table_rows -- Creature2 65803 65804 65805 65806 65807`, the active props of those decor: factionId 1277 and the descriptions '... Target Dummy - Tier ...'."
+grade = "fairly sure"
+gap = "That the faction is what makes one a target dummy is read from its name and these rows; no client function was read for it."
 
 ["opcode.0x4ec"]
 statement = "Client to server: put all placed decor in the crate (HousingLib.CrateAllDecor). Fields: residence realm (14 bits), residence id (u64). The client sends it only for the player's own residence, or for the community residence when the player is the community's leader (rank 0), and only with the house plot in state 0, 1 or 5. The server must check the same."

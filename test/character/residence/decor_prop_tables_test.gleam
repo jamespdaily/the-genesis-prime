@@ -115,8 +115,8 @@ fn object_of(
 }
 
 pub fn every_decor_with_an_active_prop_names_a_creature_or_none_test() {
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  use <- owned_test.run(120_000)
   let tables = client_tables.shared()
   let rows = housing_decor_info.all(tables)
   assert list.length(propped(tables)) == 3738
@@ -127,8 +127,8 @@ pub fn every_decor_with_an_active_prop_names_a_creature_or_none_test() {
       as int.to_string(row.id)
     case named {
       True -> {
-        let _ = creature(tables, row)
-        Nil
+        assert creature(tables, row).id == row.creature2_id_active_prop
+          as int.to_string(row.id)
       }
       False -> Nil
     }
@@ -136,8 +136,8 @@ pub fn every_decor_with_an_active_prop_names_a_creature_or_none_test() {
 }
 
 pub fn every_served_prop_row_makes_its_unit_test() {
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  use <- owned_test.run(300_000)
   let tables = client_tables.shared()
   let rows = served(tables)
   assert list.length(rows) == served_rows
@@ -172,8 +172,8 @@ fn unit_type_number(creation_type: Int) -> Int {
 }
 
 pub fn every_served_chair_mailbox_and_device_prop_is_accepted_by_its_own_rule_test() {
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  use <- owned_test.run(300_000)
   let tables = client_tables.shared()
   let checks = checks()
   let of_class = fn(wanted) {
@@ -248,8 +248,9 @@ pub fn every_served_chair_mailbox_and_device_prop_is_accepted_by_its_own_rule_te
 }
 
 pub fn the_decor_gaps_name_every_class_that_is_not_served_test() {
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  use <- owned_test.run(120_000)
+  use <- unitest.tag("gaps")
   let tables = client_tables.shared()
   let counts = dict.from_list(class_counts(tables))
   let count = fn(class) { result.unwrap(dict.get(counts, class), 0) }
@@ -290,6 +291,7 @@ pub fn the_decor_gaps_name_every_class_that_is_not_served_test() {
 }
 
 pub fn a_prop_report_reads_no_world_facts_test() {
+  use <- owned_test.run(5000)
   let assert Ok(route) =
     list.find(client_route.after_unit, fn(route) { route.message_id == 0x04E6 })
     as "the report is routed to the character"

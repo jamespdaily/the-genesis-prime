@@ -107,6 +107,10 @@ pub type State {
     viewers: Dict(UnitAddress, player_address.Viewer),
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
+    /// The units of the plots' buildings its client was sent at the join
+    /// (`map_message.Joined.buildings`). Nothing is read of one, so it is no unit of `shown`:
+    /// only the map's `ObjectsUnseen` reaches it.
+    buildings: Set(Int),
     /// The unit id the player's target is, which the client's last 0x0185 named and the
     /// picture showed: none when it holds none (genesis_prime/unit/sight/held_target).
     held_target: Option(Int),
@@ -224,6 +228,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     clock_origin_ms: derived.clock_origin_ms,
     viewers: dict.new(),
     shown: dict.new(),
+    buildings: set.new(),
     held_target: None,
     facers: facers.new(),
     client_casts: client_casts.new(),
@@ -333,15 +338,20 @@ pub fn event_facts_of(
     quest_view.reads_units(view: entered.copies.quests.view, tables: tables)
   {
     True -> facts_of(entered:, now:)
-    False ->
-      unit_facts.Facts(
-        units: dict.new(),
-        life: player_life.own(life: entered.life),
-        control: own_control(entered:),
-        place: movement.place(state: entered.movement),
-        own_unit_id: entered.unit_id,
-      )
+    False -> own_facts_of(entered:)
   }
+}
+
+/// The facts of the player's own unit alone, with no unit of its picture: for news whose rule
+/// reads none, which arrives once for each prop of a plot.
+pub fn own_facts_of(entered entered: State) -> unit_facts.Facts {
+  unit_facts.Facts(
+    units: dict.new(),
+    life: player_life.own(life: entered.life),
+    control: own_control(entered:),
+    place: movement.place(state: entered.movement),
+    own_unit_id: entered.unit_id,
+  )
 }
 
 /// The unit with its report counter raised, and the report of the unit now: the place it stands

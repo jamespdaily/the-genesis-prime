@@ -2972,7 +2972,7 @@ summary = "creates a unit of type 15, a plot's plug: the plot's WorldSocket id, 
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 15, evidence = "0x140096fa0", named_by = "opcode.0x262" },
-  { name = "world_socket_id", kind = "unsigned", bits = 16, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
+  { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
   { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
   { name = "field_6", kind = "unsigned", bits = 6, evidence = "opcode.0x262.plug", open = "What does the client use the plug's 6-bit value for? Its reader was not traced; the server sends 63, the value bezgelor sends (opcode.0x262.plug)." },
   { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
@@ -5536,7 +5536,6 @@ name = "housing_decor_prop_report"
 direction = "client_to_server"
 feature = "housing_decor"
 process = "character_after_unit"
-reads = ["picture", "life", "place"]
 evidence = "opcode.0x4e6"
 summary = "where a decor's active prop or a house door stands, which the client reports by itself: the residence, the decor id, the HousingDecorInfo id, the state (0 loaded, 1 unloaded, 2 removed), the position and the rotation (opcode.0x4e6)"
 fields = [
