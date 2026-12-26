@@ -1984,6 +1984,7 @@ pub fn joined(
               guild:,
               channels:,
               trade: trade.new(),
+              store_requests: None,
               who:,
               reward_tracks:,
               daily_login:,

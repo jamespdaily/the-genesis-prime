@@ -5,8 +5,7 @@
 ////   (0x0244) are taken by every connection, and 0x038C is taken by the game
 ////   rule (`coverage/engine.handled_client_message_ids`); no rule names 0x0FFD,
 ////   0x0FFE or 0x0FFF (ids no rule takes).
-//// - No rule takes 0x0825, and it has no row in the tool's list of groups. Every
-////   id of that list is taken by a rule, so no line here shows a group.
+//// - No rule takes 0x0825 either, a message the client does send.
 //// - The folder is a planted session of two game connections and one cut
 ////   connection, written into a folder of its own and read back, as
 ////   `wire_client_message_test`'s recordings are.
@@ -99,7 +98,7 @@ fn planted_ranking(folder: String) -> #(List(String), List(String)) {
   #(ranking.lines, ranking.problems)
 }
 
-/// The words of a ranked line: its count, opcode, group and name.
+/// The words of a ranked line: its count, opcode and name.
 fn columns(line: String) -> List(String) {
   string.trim(line) |> string.split("  ")
 }
@@ -110,10 +109,10 @@ pub fn the_ranking_counts_each_unhandled_message_across_the_connections_most_fre
   let #(lines, _) = planted_ranking(folder)
   assert list.map(lines, columns)
     == [
-      ["3", "0x0FFF", "no group", "no decoder"],
-      ["2", "0x0FFD", "no group", "no decoder"],
-      ["2", "0x0FFE", "no group", "no decoder"],
-      ["1", "0x0825", "no group", "no decoder"],
+      ["3", "0x0FFF", "no decoder"],
+      ["2", "0x0FFD", "no decoder"],
+      ["2", "0x0FFE", "no decoder"],
+      ["1", "0x0825", "no decoder"],
     ]
     as "0x0FFF 3 times, 0x0FFD twice (once inside the carrier 0x038C), and 0x0FFE twice, listed by opcode among equals; the ping, the wrapper and the carrier are handled, and the server's write is no message of the client"
 }
@@ -127,10 +126,10 @@ pub fn the_counts_of_two_folders_are_added_test() -> Nil {
   let ranking = unhandled_ranking.rank([first, second])
   assert list.map(ranking.lines, columns)
     == [
-      ["6", "0x0FFF", "no group", "no decoder"],
-      ["4", "0x0FFD", "no group", "no decoder"],
-      ["4", "0x0FFE", "no group", "no decoder"],
-      ["2", "0x0825", "no group", "no decoder"],
+      ["6", "0x0FFF", "no decoder"],
+      ["4", "0x0FFD", "no decoder"],
+      ["4", "0x0FFE", "no decoder"],
+      ["2", "0x0825", "no decoder"],
     ]
     as "each folder's counts are added to the other's"
   assert list.length(ranking.problems) == 2
@@ -147,7 +146,7 @@ pub fn a_connection_whose_bytes_stop_is_named_and_the_messages_before_it_are_cou
   assert string.contains(sentence, "CutShort")
     as "the recording ends inside a frame"
   assert list.any(lines, fn(line) {
-    columns(line) == ["2", "0x0FFE", "no group", "no decoder"]
+    columns(line) == ["2", "0x0FFE", "no decoder"]
   })
     as "the 0x0FFE before the cut is counted, with the other connection's"
 }
@@ -208,7 +207,7 @@ pub fn a_recording_with_no_closing_line_is_counted_and_named_as_unfinished_test(
     as "a recording still being written reads up to its last whole line"
   let ranking = unhandled_ranking.rank([folder])
   let #(lines, notes) = #(ranking.lines, ranking.problems)
-  assert list.map(lines, columns) == [["2", "0x0FFF", "no group", "no decoder"]]
+  assert list.map(lines, columns) == [["2", "0x0FFF", "no decoder"]]
     as "the messages read before the end are counted"
   let assert [note] = notes as "one connection is unfinished"
   assert string.contains(note, "has no closing line yet")

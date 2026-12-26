@@ -2410,7 +2410,7 @@ pub fn the_store_catalog_loads_as_it_was_written_test() -> Nil {
     database:,
     sql: "insert into store_category values (28, 27, 5, false, 'Under', 'Second', 'server_choice'), (27, 26, 3, true, 'Top', 'First', 'server_choice');
       insert into store_group values (1, 'Tile', 'Words', 8, 159, '{27,28}', '{4,6}', 'server_choice');
-      insert into store_offer values (11, 1, 'Second offer', 'Two', 1, null, null, null, 1590, 2560, 37.5, '{726,85}', '{2,3}', 'server_choice'), (10, 1, 'First offer', 'One', 4, 5, 8, 12.5, null, null, null, '{28}', '{1}', 'server_choice')",
+      insert into store_offer values (11, 1, 'Second offer', 'Two', 1, null, null, null, 900, 1200, 25.0, '{726,85}', '{2,3}', 'server_choice'), (10, 1, 'First offer', 'One', 4, 5, 8, 12.5, null, null, null, '{28}', '{1}', 'server_choice')",
   )
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil)
@@ -2440,7 +2440,7 @@ pub fn the_store_catalog_loads_as_it_was_written_test() -> Nil {
           "Two",
           1,
           CostRow(None, None, None),
-          CostRow(Some(1590), Some(2560), Some(37.5)),
+          CostRow(Some(900), Some(1200), Some(25.0)),
           [726, 85],
           [2, 3],
         ),

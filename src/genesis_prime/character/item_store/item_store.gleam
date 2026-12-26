@@ -2,7 +2,8 @@
 //// the request and the catalog the server started with in, the frames and log lines out.
 ////
 //// ```
-//// 0x82D ─▶ 0x988 (categories), 0x98B (tiles, in parts), 0x987     (no offer: 0x98A 0)
+//// 0x82D ─▶ 0x988 (categories), 0x98B (tiles, in parts), 0x987
+////          (no offer, or asked too often: 0x98A 0)
 //// 0x82A, 0x828 ─▶ 0x98C, no
 //// ```
 ////
@@ -16,7 +17,7 @@
 //// | a slow player | a part of 16,000 bytes needs about 8 KB a second, or the write closes the connection as for any frame |
 //// | the connection ends during the answer | nothing is held outside it; the next open asks again |
 //// | an offer ends while the client holds it | the client drops it; a new request gives 14 more days |
-//// | the request is sent many times | each is answered in turn on the player's own connection |
+//// | the request is sent many times | `request_burst` are answered at once and then `requests_a_second`; each one over that gets 0x98A 0, whose button asks again, and the client keeps the catalog it holds (`opcode.0x98a`) |
 
 import genesis_prime/character/item_store/store_catalog.{type Catalog}
 import genesis_prime/data/gap
@@ -32,14 +33,26 @@ import genesis_prime/data/message/store_offer_group.{
   type StoreOfferGroup, StoreOfferGroup,
 }
 import genesis_prime/data/message/store_offer_price.{StoreOfferPrice}
+import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
+import genesis_prime/platform/step/step.{
+  type LogLevel, type Now, LogDebug, LogWarning,
+}
 import genesis_prime/shared/item_store/purchase_refusal
 import gleam/list
+import gleam/option.{type Option, Some}
 
 /// How long after an answer its offers and prices end: 14 days in FILETIME's units of
 /// 100 ns. A server choice, under the 24.8 days the client's wait can count (`0x14044da90`).
 const offers_last = 12_096_000_000_000
+
+/// The most catalogs a player is sent at once, and how many a second after that. The client
+/// asks only when its store is not ready or is old (`Storefront.open`), so these bind no
+/// real client. A guess the server makes: a request is a few bytes and its answer hundreds of
+/// thousands, so without a limit one client could keep its connection's process encoding.
+const request_burst = 5
+
+const requests_a_second = 1
 
 /// What the rule asks to have carried out.
 pub type Effect {
@@ -47,37 +60,60 @@ pub type Effect {
   Log(level: LogLevel, text: String)
 }
 
-/// The client's store request, judged against the catalog at the FILETIME `now_filetime`.
+/// The client's store request, judged against the catalog at `now`, and what is left of the
+/// player's catalog requests after it (`None`: none was made yet).
 /// The language number each request carries is not used: the list holds one language.
 pub fn asked(
   asked asked: ItemStoreAsked,
   catalog catalog: Catalog,
-  now_filetime now_filetime: Int,
-) -> List(Effect) {
+  requests requests: Option(Allowance),
+  now now: Now,
+) -> #(Option(Allowance), List(Effect)) {
   case asked {
-    item_store_asked.StoreCatalogRequest(..) ->
-      list.map(answer(catalog:, until: now_filetime + offers_last), Send)
+    item_store_asked.StoreCatalogRequest(..) -> {
+      let left =
+        option.lazy_unwrap(requests, fn() {
+          client_connection.fixed_allowance(
+            burst: request_burst,
+            per_second: requests_a_second,
+            now_ms: now.monotonic_ms,
+          )
+        })
+      case client_connection.spend(allowance: left, now_ms: now.monotonic_ms) {
+        Ok(left) -> #(
+          Some(left),
+          list.map(answer(catalog:, until: now.filetime + offers_last), Send),
+        )
+        Error(Nil) -> #(Some(left), [
+          Log(level: LogDebug, text: "store catalog asked for too often"),
+          Send(unavailable()),
+        ])
+      }
+    }
     item_store_asked.StorePurchase(..)
-    | item_store_asked.StorePurchaseForCharacter(..) -> [
+    | item_store_asked.StorePurchaseForCharacter(..) -> #(requests, [
       Log(level: LogWarning, text: purchase_refusal.text),
       Send(purchase_refusal.frame()),
-    ]
+    ])
   }
+}
+
+/// The store error that says the catalog is unavailable.
+fn unavailable() -> Frame {
+  Frame(
+    message_id: store_error.message_id,
+    body: bit_stream.must(
+      StoreError(error: store_error_code.CatalogUnavailable),
+      store_error.encode,
+    ),
+  )
 }
 
 /// The catalog's messages, every offer and price ending at the FILETIME `until`, or the
 /// store error of a store with no offer.
 fn answer(catalog catalog: Catalog, until until: Int) -> List(Frame) {
   case catalog.parts {
-    [] -> [
-      Frame(
-        message_id: store_error.message_id,
-        body: bit_stream.must(
-          StoreError(error: store_error_code.CatalogUnavailable),
-          store_error.encode,
-        ),
-      ),
-    ]
+    [] -> [unavailable()]
     parts -> {
       let begin =
         Frame(

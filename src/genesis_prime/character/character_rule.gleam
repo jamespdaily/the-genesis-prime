@@ -4798,7 +4798,7 @@ fn forwarded(
 }
 
 /// The client's store request: it is answered at once from the catalog the server started
-/// with.
+/// with, within the limit the state keeps (`item_store.asked`).
 fn item_store_asked(
   state state: State,
   rules rules: Rules,
@@ -4806,20 +4806,21 @@ fn item_store_asked(
   seq seq: Int,
   asked asked: ItemStoreAsked,
 ) -> #(State, List(Out)) {
-  let #(logs, frames, carried) =
-    sorted(
-      effects: item_store.asked(
-        asked:,
-        catalog: rules.store_catalog,
-        now_filetime: now.filetime,
-      ),
-      by: fn(effect) {
-        case effect {
-          item_store.Log(level:, text:) -> AsLine(level:, text:)
-          item_store.Send(frame:) -> AsFrame(frame:)
-        }
-      },
+  let #(store_requests, effects) =
+    item_store.asked(
+      asked:,
+      catalog: rules.store_catalog,
+      requests: state.store_requests,
+      now:,
     )
+  let state = State(..state, store_requests:)
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        item_store.Log(level:, text:) -> AsLine(level:, text:)
+        item_store.Send(frame:) -> AsFrame(frame:)
+      }
+    })
   let #(state, outs) =
     intent_settled(state:, seq:, before: logs, frames:, told: quiet, copied: [])
   #(state, list.append(outs, carried))

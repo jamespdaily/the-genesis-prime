@@ -31,7 +31,7 @@ fn list_of(offers: List(String)) -> String {
 fn offer(id: Int, thing: Int) -> String {
   "{\"id\":"
   <> int.to_string(id)
-  <> ",\"name\":\"Offer\",\"description\":\"Words\",\"list_premium\":2560.0,\"list_alternative\":8,\"display_flags\":1,\"prices\":[{\"currency\":11,\"price\":1590.0,\"discount\":37.5,\"discount_type\":2},{\"currency\":6,\"price\":8.0}],\"items\":[["
+  <> ",\"name\":\"Offer\",\"description\":\"Words\",\"list_premium\":1200.0,\"list_alternative\":8,\"display_flags\":1,\"prices\":[{\"currency\":11,\"price\":900.0,\"discount\":25,\"discount_type\":2},{\"currency\":6,\"price\":8.0}],\"items\":[["
   <> int.to_string(thing)
   <> ",2]]}"
 }
@@ -77,7 +77,7 @@ fn stored(database: String) -> List(String) {
 }
 
 fn row(id: Int) -> String {
-  int.to_string(id) <> ":8:8:1590:2560:37.5:{28}:{2}:reported_retail_record"
+  int.to_string(id) <> ":8:8:900:1200:25:{28}:{2}:reported_retail_record"
 }
 
 pub fn the_import_replaces_the_whole_list_or_nothing_test() -> Nil {

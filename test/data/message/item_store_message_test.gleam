@@ -51,11 +51,11 @@ pub fn the_store_requests_decode_from_the_clients_bits_test() -> Nil {
     decode: store_catalog_request.decode,
   )
   let shared = [
-    #(32, 1534),
+    #(32, 10),
     #(5, 11),
     #(32, thirty),
     #(14, 1),
-    #(32, 35),
+    #(32, 27),
     #(14, 7),
     #(64, 0x0102030405060708),
     #(32, 1),
@@ -63,7 +63,7 @@ pub fn the_store_requests_decode_from_the_clients_bits_test() -> Nil {
   message_support.assert_codec(
     name: "0x82A",
     body: message_support.packed(shared),
-    value: StorePurchase(1534, 11, thirty, 1, 35, 7, 0x0102030405060708, 1),
+    value: StorePurchase(10, 11, thirty, 1, 27, 7, 0x0102030405060708, 1),
     encode: store_purchase.encode,
     decode: store_purchase.decode,
   )
@@ -77,11 +77,11 @@ pub fn the_store_requests_decode_from_the_clients_bits_test() -> Nil {
       ]),
     ),
     value: StorePurchaseForCharacter(
-      1534,
+      10,
       11,
       thirty,
       1,
-      35,
+      27,
       7,
       0x0102030405060708,
       1,
