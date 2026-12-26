@@ -33,7 +33,7 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
-import genesis_prime/shared/creature/creature_special.{type Row, Ref, Row}
+import genesis_prime/shared/creature/creature_special.{type Row, Row}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
@@ -88,6 +88,7 @@ fn refused_on(
 ) -> List(refusal.Refusal) {
   let assert Error(refusals) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: rows,
@@ -133,7 +134,8 @@ pub fn the_rows_for_the_five_creatures_load_as_their_kinds_specials_test() -> Ni
       #(25_979, 55_330),
     ],
     fn(row) {
-      assert specials(row.0) == [Ref(spell4_id: row.1, cooldown_ms: 10_000)]
+      assert specials(row.0)
+        == [creature_special.ordinary(spell4_id: row.1, cooldown_ms: 10_000)]
         as "the creature's retail ability (Jabbithole, Abilities tab) with the guessed cooldown"
     },
   )
@@ -180,6 +182,7 @@ pub fn a_cooldown_below_the_strike_deadline_is_refused_test() -> Nil {
     as "the refusal names the cooldown and the deadline"
   let assert Ok(_) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [Row(..special(spell4_id: 55_317), cooldown_ms: deadline)],
@@ -205,6 +208,7 @@ pub fn a_special_with_a_cast_time_of_0_loads_when_its_plan_reads_it_test() -> Ni
       let #(spell4_id, creature_id, what) = row
       let assert Ok(_) =
         creature_kind.select(
+          boss_rows: [],
           no_strike: set.new(),
           rows: [default_row],
           special_rows: [
@@ -438,6 +442,7 @@ pub fn a_cast_with_two_damage_gos_loads_and_holds_after_its_last_go_test() -> Ni
   // (`table_rows -- Spell4Effects spellId=55635`, `-- SpellPhase spell4IdOwner=55635`).
   let assert Ok(_) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 55_635)],
@@ -514,6 +519,7 @@ pub fn a_cast_that_strikes_before_its_last_go_loads_test() -> Nil {
   // (`table_rows -- Spell4Effects spellId=55632`, `-- SpellPhase spell4IdOwner=55632`).
   let assert Ok(_) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 55_632)],
@@ -580,6 +586,7 @@ pub fn a_special_with_some_strike_gos_that_can_never_strike_loads_and_strikes_at
   // row and can never strike; go 1 does (the server's choice, per go).
   let assert Ok(_) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 80_315)],
@@ -604,6 +611,7 @@ pub fn a_delay_row_behind_a_prerequisite_is_refused_test() -> Nil {
     )
     let assert Error(refusals) =
       creature_kind.select(
+        boss_rows: [],
         no_strike: set.new(),
         rows: [default_row],
         special_rows: [special(spell4_id: 55_317)],
@@ -640,6 +648,7 @@ fn refused_when(
     Refusal(table: "creature_special", row: RowId(12_212), rule:),
   ]) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id:)],
@@ -669,6 +678,7 @@ pub fn a_target_conditions_row_that_masks_no_state_loads_the_special_test() -> N
   ])
   let assert Ok(kinds) =
     creature_kind.taken(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 55_317)],
@@ -677,7 +687,7 @@ pub fn a_target_conditions_row_that_masks_no_state_loads_the_special_test() -> N
     )
     as "the default row is taken"
   assert creature_kind.kind_of(kinds:, creature2_id: 12_212).specials
-    == [Ref(spell4_id: 55_317, cooldown_ms: 10_000)]
+    == [creature_special.ordinary(spell4_id: 55_317, cooldown_ms: 10_000)]
     as "a target row that masks no state leaves the special loaded"
   assert refused_over(tables:, creature_id: 12_212, spell4_ids: [55_317]) == []
     as "the load refuses nothing of the special"
@@ -792,6 +802,7 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
     )
     let assert Ok(kinds) =
       creature_kind.taken(
+        boss_rows: [],
         no_strike: set.new(),
         rows: [default_row],
         special_rows: [special(spell4_id: 55_317)],
@@ -800,7 +811,7 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
       )
       as "the default row is taken"
     assert creature_kind.kind_of(kinds:, creature2_id: 12_212).specials
-      == [Ref(spell4_id: 55_317, cooldown_ms: 10_000)]
+      == [creature_special.ordinary(spell4_id: 55_317, cooldown_ms: 10_000)]
       as {
         "Earthen Roar is taken with parameter type "
         <> int.to_string(kind)
@@ -824,6 +835,7 @@ pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() 
   ]
   let assert Ok(kinds) =
     creature_kind.taken(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: rows,
@@ -832,7 +844,7 @@ pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() 
     )
     as "the default row is taken"
   assert creature_kind.kind_of(kinds:, creature2_id: 12_212).specials
-    == [Ref(spell4_id: 55_317, cooldown_ms: 10_000)]
+    == [creature_special.ordinary(spell4_id: 55_317, cooldown_ms: 10_000)]
     as "the row the load takes keeps its special"
   assert creature_kind.kind_of(kinds:, creature2_id: 13_118).specials == []
     as "the refused row leaves none"
@@ -933,6 +945,7 @@ fn refused_over(
     })
   case
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: rows,
@@ -1457,7 +1470,12 @@ pub fn a_forced_move_row_on_a_player_carries_no_throw_test() -> Nil {
   // only as the server's own throw (`Spell4Effects.effectType.3.player`), which this load does
   // not build: the row is skipped, so the strike carries no state and no throw for it.
   let tables = client_tables.with_content_tables()
-  assert creature_attack.states_named(tables:, spell4_id: 49_813, go: 1)
+  assert creature_attack.states_named(
+      reading: creature_attack.Ordinary,
+      tables:,
+      spell4_id: 49_813,
+      go: 1,
+    )
     == Ok([])
     as "the move row aimed at a foe adds no state to its go"
   let strikes =
@@ -1497,7 +1515,12 @@ pub fn a_state_or_move_row_the_load_does_not_read_is_refused_naming_it_test() ->
   ]
   list.each(table, fn(decision) {
     let #(spell4_id, go, row_id, why) = decision
-    assert creature_attack.states_named(tables:, spell4_id:, go:)
+    assert creature_attack.states_named(
+        reading: creature_attack.Ordinary,
+        tables:,
+        spell4_id:,
+        go:,
+      )
       == Error(creature_attack.StateRowRefused(spell4_effects_id: row_id, why:))
       as {
         "Spell4 "
@@ -1532,6 +1555,7 @@ fn knockdown_row_refused_with(
     })
   use tables <- fixture_tables.changes(edits:)
   creature_attack.states_named(
+    reading: creature_attack.Ordinary,
     tables: character_tables.content_over(tables),
     spell4_id: 52_150,
     go: 0,
@@ -1690,7 +1714,14 @@ fn state_refusals_without_their_cause(
   let sources = spell_plan.sources_of(tables:)
   let refused =
     list.filter_map(plain_specials(tables:), fn(spell4_id) {
-      case creature_attack.special_checked(tables:, sources:, spell4_id:) {
+      case
+        creature_attack.special_checked(
+          reading: creature_attack.Ordinary,
+          tables:,
+          sources:,
+          spell4_id:,
+        )
+      {
         Error(creature_attack.StateRowRefused(spell4_effects_id:, why:)) ->
           Ok(#(spell4_id, spell4_effects_id, why))
         Ok(Nil) | Error(_) -> Error(Nil)
@@ -1756,6 +1787,7 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
       #(
         spell4_id,
         creature_special.refusal_of(
+          reading: creature_attack.Ordinary,
           row: Row(..special(spell4_id:), creature_id: 12_212),
           tables:,
           sources:,
@@ -1812,7 +1844,12 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
         let carried =
           list.flat_map(gos, fn(go) {
             let assert Ok(states) =
-              creature_attack.states_named(tables:, spell4_id:, go:)
+              creature_attack.states_named(
+                reading: creature_attack.Ordinary,
+                tables:,
+                spell4_id:,
+                go:,
+              )
               as {
                 "the taken Spell4 "
                 <> int.to_string(spell4_id)
@@ -1967,6 +2004,7 @@ pub fn a_creature_field_special_is_cast_as_before_test() -> Nil {
   assert spell_plan.go_times_ms(spell:) == [200] as "one go, at the cast time"
   let assert Ok(_) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [special(spell4_id: 47_518)],
@@ -2111,6 +2149,7 @@ pub fn a_move_row_the_load_does_not_carry_is_refused_naming_it_test() -> Nil {
   )
   let still = character_tables.content_over(still)
   assert creature_attack.special_checked(
+      reading: creature_attack.Ordinary,
       tables: still,
       sources: spell_plan.sources_of(tables: still),
       spell4_id: 35_556,
@@ -2129,6 +2168,7 @@ pub fn a_move_row_the_load_does_not_carry_is_refused_naming_it_test() -> Nil {
     )
     let tables = character_tables.content_over(tables)
     assert creature_attack.special_checked(
+        reading: creature_attack.Ordinary,
         tables:,
         sources: spell_plan.sources_of(tables:),
         spell4_id:,

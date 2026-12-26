@@ -53,6 +53,7 @@ import genesis_prime/data/table/map_zone
 import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/world_zone
+import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/spell/spell_plan
@@ -677,6 +678,7 @@ fn special_loads(
     )
   case
     creature_special.refusal_of(
+      reading: creature_attack.Ordinary,
       row:,
       tables: context.tables,
       sources: context.sources,

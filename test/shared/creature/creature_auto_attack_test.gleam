@@ -57,6 +57,7 @@ fn yeti_auto(spell4_id spell4_id: Int, order_index order_index: Int) -> Row {
 fn kinds_of(rows rows: List(Row)) -> creature_kind.Kinds {
   let assert Ok(kinds) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
@@ -71,6 +72,7 @@ fn kinds_of(rows rows: List(Row)) -> creature_kind.Kinds {
 fn refused(rows rows: List(Row)) -> List(refusal.Refusal) {
   let assert Error(refusals) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
@@ -113,6 +115,7 @@ pub fn a_creature_with_no_auto_attack_rows_keeps_the_default_attack_test() -> Ni
   // its own beside Yeti Snowstalker's.
   let assert Ok(kinds) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [
@@ -142,6 +145,7 @@ pub fn a_creature_with_autos_and_a_special_loads_both_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(kinds) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [
@@ -163,7 +167,7 @@ pub fn a_creature_with_autos_and_a_special_loads_both_test() -> Nil {
   assert oxian.attack_spell4_id == Spell4Id(32_761)
     && oxian.alternate_spell4_ids == [Spell4Id(32_762)]
     && oxian.specials
-    == [creature_special.Ref(spell4_id: 55_308, cooldown_ms: 10_000)]
+    == [creature_special.ordinary(spell4_id: 55_308, cooldown_ms: 10_000)]
     as "the autos in turn and the special, in the one kind"
 }
 
@@ -215,6 +219,7 @@ pub fn an_auto_attack_the_attack_rule_does_not_evaluate_is_refused_with_its_reas
     ])
     let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
       creature_kind.select(
+        boss_rows: [],
         no_strike: set.new(),
         rows: [default_row],
         special_rows: [],
@@ -236,6 +241,7 @@ pub fn an_auto_attack_the_attack_rule_does_not_evaluate_is_refused_with_its_reas
     )
     let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
       creature_kind.select(
+        boss_rows: [],
         no_strike: set.new(),
         rows: [default_row],
         special_rows: [],
@@ -284,6 +290,7 @@ pub fn an_auto_attack_reading_dexterity_technology_or_magic_is_taken_at_the_kind
     )
     let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
       creature_kind.select(
+        boss_rows: [],
         no_strike: set.new(),
         rows: [default_row],
         special_rows: [],
@@ -315,6 +322,7 @@ pub fn an_auto_attack_with_an_unread_damage_formula_is_refused_at_the_kind_load_
     )
     let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
       creature_kind.select(
+        boss_rows: [],
         no_strike: set.new(),
         rows: [default_row],
         special_rows: [],
@@ -331,6 +339,7 @@ pub fn an_auto_attack_with_an_unread_damage_formula_is_refused_at_the_kind_load_
     as "the refusal names the spell, the effect, the parameter the creature formula does not read and the difficulty"
   let assert Ok(kinds) =
     creature_kind.taken(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
@@ -360,6 +369,7 @@ pub fn a_creature_with_a_kind_row_and_auto_attack_rows_is_refused_test() -> Nil 
     Refusal(table: "creature_auto_attack", row: RowId(51_126), rule:),
   ]) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row, kind_row],
       special_rows: [],
@@ -381,6 +391,7 @@ pub fn the_kinds_taken_keep_the_autos_the_load_takes_beside_a_refusal_test() -> 
   ]
   let assert Ok(kinds) =
     creature_kind.taken(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
