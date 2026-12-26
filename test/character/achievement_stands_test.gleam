@@ -48,8 +48,11 @@ const item = 14_892
 /// The achievements the test reads: the fixture's tier row and the added ones.
 const read = [
   1470, 20_001, 20_002, 20_004, 20_005, 20_006, 20_007, 20_008, 20_009, 20_010,
-  20_011,
+  20_011, 20_012,
 ]
+
+/// The use of the held item, which ticks 20_012: an event no saved state proves.
+const used = achievement_earn.ItemUsed(item2_id: item)
 
 fn with_rows(body: fn(table_store.Tables) -> Nil) -> Nil {
   achievement_support.with_listed(
@@ -74,6 +77,7 @@ fn with_rows(body: fn(table_store.Tables) -> Nil) -> Nil {
         objects: [quest],
         value: 1,
       ),
+      achievement_support.item_use_listing(id: 20_012, items: [item]),
     ],
     body:,
   )
@@ -200,30 +204,129 @@ pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_te
   })
 }
 
-pub fn a_judging_with_no_answer_is_judged_again_with_the_next_event_test() -> Nil {
+/// The changes of each achievement judging the outs ask of the store, of those in `read`.
+fn judgings(outs outs: List(Out)) -> List(List(store.HeldAchievement)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Ask(kind: character_ask.JudgingAchievements(changes:), ..) ->
+        Ok(
+          list.filter(changes, fn(change) {
+            list.contains(read, change.achievement_id)
+          }),
+        )
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The character after the store gave the ask that is out no answer, and what the rule did then.
+fn unanswered(
+  state state: State,
+  rules rules: character_rule.Rules,
+) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    character_message.Answered(outcome: character_ask.NoAnswerInTime),
+  ])
+}
+
+/// The character after the store saved the ask that is out, and what the rule did then.
+fn saved(
+  state state: State,
+  rules rules: character_rule.Rules,
+) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    driver.an_achievements_answer(answer: store.AchievementsSaved),
+  ])
+}
+
+/// The 0x00AF messages the outs send.
+fn told(outs outs: List(Out)) {
+  world_entry_support.achievement_updates(frames: driver.link_frames(outs:))
+}
+
+/// A play whose judging the store gave no answer: the character then, the rules and every entry
+/// the play asked the store to save.
+fn lost_judging(
+  tables tables: table_store.Tables,
+) -> #(State, character_rule.Rules, List(store.HeldAchievement)) {
+  let #(state, rules, _) = played(tables:)
+  let #(asking, first) = end(state:, rules:)
+  let assert [proved] = driver.achievement_changes(outs: first)
+    as "the play judges"
+  let #(lost, _) = unanswered(state: asking, rules:)
+  #(lost, rules, proved)
+}
+
+pub fn a_lost_judging_is_asked_again_alone_with_the_next_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_rows
+  let #(lost, rules, proved) = lost_judging(tables:)
+  // A later boundary, so a judging made again at that moment would complete at another time.
+  let #(again, outs) =
+    driver.steps_at(
+      state: State(..lost, achievements_owed: [used]),
+      rules:,
+      ms: 5000,
+      messages: [loot.end_of_input()],
+    )
+  assert driver.achievement_changes(outs:) == [proved]
+    as "the judged rows alone, with the words and the time of the first ask"
+  assert driver.achievement_saves(outs:) == []
+    as "as a judging, which the player did not ask for"
+  let #(silent, outs) = unanswered(state: again, rules:)
+  let assert [character_rule.Log(level: LogWarning, ..)] = outs
+    as "no answer again: one warning, and the player plays on"
+  assert !character.owes_completion(state: silent)
+    as "nothing more is asked until another event"
+  let #(_, outs) = end(state: silent, rules:)
+  assert driver.achievement_changes(outs:) == []
+    as "the event owed to the lost ask is dropped"
+}
+
+pub fn an_answered_second_judging_tells_its_rows_then_saves_the_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_rows
+  let #(lost, rules, proved) = lost_judging(tables:)
+  let #(again, _) = end(state: State(..lost, achievements_owed: [used]), rules:)
+  let #(judged, outs) = saved(state: again, rules:)
+  assert told(outs:) == [achievement_support.update_of(proved)]
+    as "the judged rows are told in one 0x00AF"
+  let #(saving, outs) = end(state: judged, rules:)
+  let event = [achievement_support.met(id: 20_012)]
+  assert driver.achievement_saves(outs:)
+    == [driver.achievement_ask_for(state: saving, rules:, changes: event)]
+    as "then the event is saved in a save of its own, as the player's"
+  let #(_, outs) = saved(state: saving, rules:)
+  assert told(outs:) == [achievement_support.update_of(event)] as "and told"
+}
+
+pub fn an_event_owed_when_the_judging_fails_makes_no_second_ask_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_rows
   let #(state, rules, _) = played(tables:)
-  let #(asking, first) = end(state:, rules:)
-  let assert [proved] = saves(outs: first) as "the play judges"
-  let #(lost, _) =
-    driver.steps(state: asking, rules:, messages: [
-      character_message.Answered(outcome: character_ask.NoAnswerInTime),
-    ])
-  // The store may hold the judged rows, and a save replaces a row whole, so a save of the event
-  // alone could take away what the lost one stored.
-  let event = achievement_earn.LevelReached(level: 10)
-  let #(again, outs) =
-    end(state: State(..lost, achievements_owed: [event]), rules:)
-  assert saves(outs:) == [proved]
-    as "the next event's save holds the judged rows too"
-  let #(answered, _) =
-    driver.steps(state: again, rules:, messages: [
-      driver.an_achievements_answer(answer: store.AchievementsSaved),
-    ])
-  let #(_, outs) =
-    end(state: State(..answered, achievements_owed: [event]), rules:)
-  assert saves(outs:) == [] as "and once it is answered nothing is judged again"
+  let #(asking, _) = end(state:, rules:)
+  // The event comes while the judging's save is out, so it is owed when no answer comes.
+  let #(failed, _) =
+    unanswered(state: State(..asking, achievements_owed: [used]), rules:)
+  let #(_, outs) = end(state: failed, rules:)
+  assert driver.achievement_changes(outs:) == []
+    as "the boundary after the failure asks nothing of a store that is away"
+}
+
+pub fn a_store_that_never_answers_never_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_rows
+  let #(lost, rules, _) = lost_judging(tables:)
+  list.fold([1, 2, 3, 4, 5], lost, fn(state, _event) {
+    let #(asking, outs) =
+      end(state: State(..state, achievements_owed: [used]), rules:)
+    assert list.length(driver.achievement_changes(outs:)) == 1
+      as "one ask for the event"
+    let #(state, outs) = unanswered(state: asking, rules:)
+    assert !driver.ends(outs:) as "the connection goes on"
+    state
+  })
+  Nil
 }
 
 pub fn a_turn_in_after_a_judging_with_no_answer_judges_again_test() -> Nil {

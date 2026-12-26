@@ -21,6 +21,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option
@@ -263,4 +264,127 @@ pub fn a_taught_recipe_feeds_the_recipe_checklist_and_its_reward_test() -> Nil {
     ])
   let #(_, next) = end(state: rewarded, rules:)
   assert learns(outs: next) == [other] as "and its reward is learned in turn"
+}
+
+/// The achievement saves the outs ask of the store, of the two the test adds: whether each is a
+/// judging, which the player did not ask for, and its entries.
+fn reward_saves(
+  outs outs: List(Out),
+) -> List(#(Bool, List(store.HeldAchievement))) {
+  let added = fn(changes: List(store.HeldAchievement)) {
+    list.filter(changes, fn(change) {
+      list.contains([20_001, 20_002], change.achievement_id)
+    })
+  }
+  list.filter_map(outs, fn(out) {
+    case out {
+      Ask(kind: character_ask.JudgingAchievements(changes:), ..) ->
+        Ok(#(True, added(changes)))
+      Ask(kind: character_ask.SavingAchievements(changes:), ..) ->
+        Ok(#(False, added(changes)))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn the_checklists_of_reward_recipes_are_judged_once_when_the_queue_is_empty_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.schematic_listing(20_001, [reward]),
+    achievement_support.schematic_listing(20_002, [other]),
+  ])
+  let #(state, rules) = crafter(tables:)
+  let complete = fn(filetime) {
+    list.map([20_001, 20_002], fn(id) {
+      store.HeldAchievement(
+        achievement_id: id,
+        word_a: 1,
+        word_b: 0,
+        completed_filetime: filetime,
+      )
+    })
+  }
+  // The store's answers come five seconds after the entry, so the two moments differ.
+  let answered = fn(asking) {
+    driver.steps_at(state: asking, rules:, ms: 5000, messages: [
+      learn_answer(answer: store.Added),
+    ]).0
+  }
+  list.each(
+    [
+      #(
+        "in play, complete from the first learn",
+        state.stands,
+        world_entry_support.after(ms: 5000).filetime,
+      ),
+      #(
+        "at a play that still owes its judging, complete from the play",
+        character.StandsOwed(played_filetime: world_entry_support.filetime),
+        world_entry_support.filetime,
+      ),
+    ],
+    fn(row) {
+      let #(which, stands, filetime) = row
+      let queued = State(..state, stands:, recipes_owed: [reward, other])
+      let #(first, _) = end(state: queued, rules:)
+      let #(second, outs) = end(state: answered(first), rules:)
+      assert learns(outs:) == [other] && reward_saves(outs:) == []
+        as { which <> ": the queue is drained before any achievement is asked" }
+      let #(judging, outs) = end(state: answered(second), rules:)
+      assert reward_saves(outs:) == [#(True, complete(filetime))]
+        as { which <> ": one judging holds both checklists" }
+      let #(judged, _) =
+        driver.steps(state: judging, rules:, messages: [
+          driver.an_achievements_answer(answer: store.AchievementsSaved),
+        ])
+      let #(_, outs) = end(state: judged, rules:)
+      assert reward_saves(outs:) == [] as { which <> ": and nothing after it" }
+    },
+  )
+}
+
+pub fn a_reward_recipes_tick_with_no_answer_is_earned_at_the_next_play_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.schematic_listing(20_001, [reward]),
+  ])
+  let #(state, rules) = crafter(tables:)
+  let #(asking, _) = end(state: State(..state, recipes_owed: [reward]), rules:)
+  let #(learned, _) =
+    driver.steps(state: asking, rules:, messages: [
+      learn_answer(answer: store.Added),
+    ])
+  let #(saving, outs) = end(state: learned, rules:)
+  let assert [#(_, [_])] = reward_saves(outs:) as "the checklist is ticked"
+  let #(_, outs) =
+    driver.steps(state: saving, rules:, messages: [
+      character_message.Answered(outcome: character_ask.NoAnswerInTime),
+    ])
+  let assert [character_rule.Log(level: LogWarning, ..)] = outs
+    as "one warning, and the player plays on"
+  // The next play holds the recipe the store stored and no entry of the achievement.
+  let #(_, played, _) =
+    world_entry_support.entry_with_achievements(
+      tables:,
+      character: world_entry_support.character(
+        class: 1,
+        faction: driver.player_faction,
+        level: 10,
+      ),
+      achievements: [],
+    )
+  let #(_, outs) =
+    end(state: State(..played, schematics: set.from_list([reward])), rules:)
+  assert reward_saves(outs:)
+    == [
+      #(True, [
+        store.HeldAchievement(
+          achievement_id: 20_001,
+          word_a: 1,
+          word_b: 0,
+          completed_filetime: world_entry_support.filetime,
+        ),
+      ]),
+    ]
+    as "the next play earns it"
 }
