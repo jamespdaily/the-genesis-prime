@@ -279,7 +279,6 @@ fn rejoins(map map: MapId, group_id group_id: Int) -> MapId {
       connection: ConnectionId(1),
       card: groups.card(1),
       map:,
-      now_ms: 0,
     )
   let held = case group_id {
     0 -> None

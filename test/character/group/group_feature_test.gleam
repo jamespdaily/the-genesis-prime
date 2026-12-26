@@ -295,7 +295,6 @@ pub fn group_feature_only_an_entry_in_a_groups_copy_awaits_no_group_test() -> Ni
           connection: ConnectionId(1),
           card: groups.card(1),
           map:,
-          now_ms: 0,
         )
       assert #(why, told_groups(entry))
         == #(why, [Present(card: groups.card(1), awaits_answer:)])
@@ -424,7 +423,6 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
       connection:,
       card: groups.card(2),
       map: map_id.MapId(world_id: 870, instance: 0),
-      now_ms: 0,
     )
   let holder =
     Player(..player(2, []), connection:, card: groups.card(2), ignored: [])
@@ -477,11 +475,7 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
   ]
   list.each(deliveries, fn(delivery) {
     let taken = fn(to) {
-      group.delivered(
-        group: state,
-        addressed: Addressed(to:, delivery:),
-        now_ms: 0,
-      ).1
+      group.delivered(group: state, addressed: Addressed(to:, delivery:)).1
     }
     assert taken(groups.id(1)) == [] as "for the character it played before"
     assert list.length(feature_support.frames(taken(groups.id(2)))) == 1

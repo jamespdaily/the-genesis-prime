@@ -43,8 +43,10 @@
 ////   no group.
 //// - A restart of the groups service counts nobody out (a marked guess): the end of its watch
 ////   and its answers to the watch after do not judge, except a `Joined`.
-//// - A map change and a map crash keep the countdown and its moment; one that passed between
-////   two maps moves the player as it arrives. A camp drops it.
+//// - An arrival in the same copy again, after a map change or a map crash, starts the countdown
+////   again: the client closes the window at every world change (`0x1403b6de0.resets`) and
+////   counts 30 seconds from each 0x689, so the player always sees the time it has. A camp drops
+////   it.
 ////
 //// ```
 //// unit ── MemberReport ──▶ Report(request) ──▶ groups ── ReportTaken(request) ──▶ the next
@@ -194,9 +196,9 @@ pub type Reporting {
 }
 
 /// The countdown after which the player is moved out of the dungeon copy it stands in: the
-/// copy, the monotonic time it is due and its number.
+/// copy and its number.
 pub type Removal {
-  Removal(copy: MapId, due_ms: Int, number: Int)
+  Removal(copy: MapId, number: Int)
 }
 
 /// The group the client shows, the invite it shows, the watch on the service, the tells to
@@ -319,14 +321,13 @@ pub fn starting(next_watch next_watch: Int) -> State {
 
 /// The character of `card` entered the world in `map`, or arrived in it after a map change: the
 /// service is watched and told, unless it was told before; an entry into a group's copy awaits
-/// its answer. An arrival in another map than the countdown's copy ends the countdown, one past
-/// its moment moves the player, and a player in a group is sent the record of its own place.
+/// its answer. An arrival in another map than the countdown's copy ends the countdown, one in
+/// that copy starts it again, and a player in a group is sent the record of its own place.
 pub fn entered(
   group group: State,
   connection connection: ConnectionId,
   card card: Card,
   map map: MapId,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let stands = State(..group, stands: Some(map))
   case group.service {
@@ -338,12 +339,15 @@ pub fn entered(
       present(group: State(..stands, awaiting_entry:), connection:, card:)
     }
     Up(..) | Down(..) -> {
-      let #(stands, over) = case stands.removal {
+      let #(stands, countdown) = case stands.removal {
         Some(removal) if removal.copy != map -> countdown_ended(group: stands)
-        Some(removal) if now_ms >= removal.due_ms -> #(stands, [MovesOut])
-        Some(_) | None -> #(stands, [])
+        Some(removal) -> {
+          let #(stands, begun) = countdown_began(group: stands, map:)
+          #(stands, [Shell(CancelsRemoval(number: removal.number)), ..begun])
+        }
+        None -> #(stands, [])
       }
-      #(stands, list.append(over, own_place(stands)))
+      #(stands, list.append(countdown, own_place(stands)))
     }
   }
 }
@@ -413,14 +417,14 @@ fn countdown_ended(group group: State) -> #(State, List(Effect)) {
 /// Whether the player may stay where it stands: the countdown begins in the copy of a group it
 /// is not in, goes on if it already runs for that copy, and ends anywhere it may stay. Between
 /// two maps nothing is judged.
-fn judged(group group: State, now_ms now_ms: Int) -> #(State, List(Effect)) {
+fn judged(group group: State) -> #(State, List(Effect)) {
   use map <- unless_between_maps(group)
   case residence_map.stand(map:) {
     residence_map.GroupCopy(group_id:) ->
       case group_id == held_id(group:), group.removal {
         True, _ -> countdown_ended(group:)
         False, Some(removal) if removal.copy == map -> #(group, [])
-        False, _ -> countdown_began(group:, map:, now_ms:)
+        False, _ -> countdown_began(group:, map:)
       }
     residence_map.OwnCopy | residence_map.NoDungeonCopy ->
       countdown_ended(group:)
@@ -440,10 +444,9 @@ fn unless_between_maps(
 fn countdown_began(
   group group: State,
   map map: MapId,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let number = group.removals + 1
-  let removal = Removal(copy: map, due_ms: now_ms + removal_ms, number:)
+  let removal = Removal(copy: map, number:)
   #(State(..group, removal: Some(removal), removals: number), [
     sent(
       pending_removal_start.message_id,
@@ -749,11 +752,10 @@ pub fn held_id(group group: State) -> Int {
 pub fn delivered(
   group group: State,
   addressed addressed: Addressed,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case group.service {
     Up(me:, ..) if me == addressed.to ->
-      delivery_judged(group:, me:, delivery: addressed.delivery, now_ms:)
+      delivery_judged(group:, me:, delivery: addressed.delivery)
     Up(..) | Down(..) | Unwatched -> #(group, [])
   }
 }
@@ -1128,12 +1130,11 @@ fn delivery_judged(
   group group: State,
   me me: Identity,
   delivery delivery: groups_rule.Delivery,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(group, effects) = deliver(group:, me:, delivery:)
   let judging = fn(place: List(Effect)) {
     let #(group, countdown) =
-      judged(group: State(..group, awaiting_entry: False), now_ms:)
+      judged(group: State(..group, awaiting_entry: False))
     #(group, list.flatten([effects, place, countdown]))
   }
   case delivery {

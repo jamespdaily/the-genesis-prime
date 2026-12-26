@@ -1162,7 +1162,6 @@ fn taken(
           connection: rules.connection,
           card: group_player(state:, rules:, own_realm:).card,
           map:,
-          now_ms: now.monotonic_ms,
         ),
       )
     character_message.EntranceAsked(from:, visit:, world_id:) ->
@@ -1190,11 +1189,7 @@ fn taken(
     character_message.GroupDelivered(addressed:) ->
       group_decided(
         state:,
-        decided: group.delivered(
-          group: state.group,
-          addressed:,
-          now_ms: now.monotonic_ms,
-        ),
+        decided: group.delivered(group: state.group, addressed:),
       )
     character_message.ChannelsEntered ->
       channels_decided(

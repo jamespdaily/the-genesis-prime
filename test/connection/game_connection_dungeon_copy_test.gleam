@@ -5,9 +5,10 @@
 //// - `opcode.0x689`: the removal window. `GameFormula 1123`: 30,000 ms.
 //// - `opcode.0x1b3`: the Holocrypt goes to the dungeon's start.
 //// - The issue's decisions: a login enters the copy it was saved in while the copy is in use,
-////   which it asks with the time of its save, and stands at the return place at any other end; a countdown keeps its moment through a
-////   new map of the same copy, and ends with a camp. An answer that comes late never reaches
-////   the rule: the shell drops it by its tag (genesis_prime/platform/step/asking).
+////   which it asks with the time of its save, and stands at the return place at any other end;
+////   a countdown starts again with its window in a new map of the same copy, and ends with a
+////   camp. An answer that comes late never reaches the rule: the shell drops it by its tag
+////   (genesis_prime/platform/step/asking).
 
 import character/world_entry_support
 import genesis_prime/character/message as character_message
@@ -178,20 +179,7 @@ fn counted_out() -> #(game_connection.State, TimerId) {
       state,
       groups_rule.Left(group: GroupId(3), reason: group_remove_reason.Left),
     )
-  assert list.contains(
-    support.written_ids(left),
-    pending_removal_start.message_id,
-  )
-    as "the removal window"
-  let assert [timer] =
-    list.filter_map(rule_support.effects_of(left), fn(effect) {
-      case effect {
-        OwnEffect(StartTimer(timer:, after_ms: 30_000)) -> Ok(timer)
-        _ -> Error(Nil)
-      }
-    })
-    as "and its 30 seconds"
-  #(state, timer)
+  #(state, window_opened(left, "the removal window"))
 }
 
 fn fired(
@@ -270,13 +258,14 @@ fn map_lost(state: game_connection.State) -> State {
   answered(asking, support.place_saved())
 }
 
-/// The join asked, taken by a map of the copy: no second window, and the countdown's timer
-/// runs on.
+/// The join asked, taken by a map of the copy: the client closed the window at the world
+/// change (`0x1403b6de0.resets`), so it is sent again with 30 seconds anew, and the countdown's
+/// old timer `timer` is cancelled. The state, and the new timer.
 fn joined_again(
   joining: State,
   timer: TimerId,
   why: String,
-) -> game_connection.State {
+) -> #(game_connection.State, TimerId) {
   assert #(why, join_asked(joining.1).0) == #(why, group_copy)
   let #(state, joined) =
     departures_support.joined_in_map(
@@ -284,30 +273,47 @@ fn joined_again(
       joining: joining.1,
       map: group_copy,
     )
-  assert !list.contains(
-    support.written_ids(joined),
+  let anew = window_opened(joined, why)
+  assert list.contains(rule_support.timers_cancelled(joined), timer) as why
+  #(state, anew)
+}
+
+/// The timer of the 30 seconds that the step opened the removal window with.
+fn window_opened(taken: ConnectionStep(Request), why: String) -> TimerId {
+  assert list.contains(
+    support.written_ids(taken),
     pending_removal_start.message_id,
   )
     as why
-  assert !list.contains(rule_support.timers_cancelled(joined), timer) as why
-  state
+  let assert [timer] =
+    list.filter_map(rule_support.effects_of(taken), fn(effect) {
+      case effect {
+        OwnEffect(StartTimer(timer:, after_ms: 30_000)) -> Ok(timer)
+        _ -> Error(Nil)
+      }
+    })
+    as why
+  timer
 }
 
-pub fn a_countdown_keeps_its_moment_through_a_new_map_and_ends_with_a_camp_test() -> Nil {
+pub fn a_countdown_starts_again_in_a_new_map_and_ends_with_a_camp_test() -> Nil {
   use <- owned_test.run(60_000)
   // The Holocrypt, a move to another place of the dungeon.
   let #(state, timer) = counted_out()
   let asking = unit_says(state, start_move())
   assert leaves(asking.1)
-  let state = joined_again(answered(asking, from_map(Left)), timer, "Holocrypt")
-  assert leaves(fired(state, timer).1) as "the same countdown ends it"
+  let #(state, anew) =
+    joined_again(answered(asking, from_map(Left)), timer, "Holocrypt")
+  assert !leaves(fired(state, timer).1) as "the old countdown is over"
+  assert leaves(fired(state, anew).1) as "the new one ends it"
 
   // A lost map.
   let #(state, timer) = counted_out()
-  let state = joined_again(map_lost(state), timer, "a lost map")
-  assert leaves(fired(state, timer).1)
+  let #(state, anew) = joined_again(map_lost(state), timer, "a lost map")
+  assert leaves(fired(state, anew).1)
 
-  // The moment passes between the two maps: the player goes as it arrives.
+  // The old countdown's 30 seconds pass between the two maps: the player is shown the window
+  // again as it arrives, and not moved without one.
   let #(state, _) = counted_out()
   let asking = unit_says(state, start_move())
   let joining = answered(asking, from_map(Left))
@@ -325,7 +331,8 @@ pub fn a_countdown_keeps_its_moment_through_a_new_map_and_ends_with_a_camp_test(
         event: OwnEvent(step.Answered(ask: ask.ask, outcome: from_map(answer))),
       ),
     )
-  assert leaves(arrived) as "due between two maps"
+  let _anew = window_opened(arrived, "30 seconds between two maps")
+  assert !leaves(arrived)
 
   // A camp.
   let #(state, timer) = counted_out()

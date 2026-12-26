@@ -17,7 +17,6 @@ pub fn up(number number: Int) -> State {
       connection: ConnectionId(number),
       card: groups.card(number),
       map: map_id.MapId(world_id: 870, instance: 0),
-      now_ms: 0,
     )
   state
 }
@@ -42,7 +41,7 @@ pub fn delivered(
   delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   let to = groups.id(1)
-  group.delivered(group: state, addressed: Addressed(to:, delivery:), now_ms: 0)
+  group.delivered(group: state, addressed: Addressed(to:, delivery:))
 }
 
 /// The feature after the crash of the service it watches, and what the crash writes.

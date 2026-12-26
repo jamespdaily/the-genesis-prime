@@ -40,7 +40,6 @@ fn arrives(state: State, map: MapId) -> #(State, List(Effect)) {
     connection: ConnectionId(1),
     card: groups.card(1),
     map:,
-    now_ms: 1000,
   )
 }
 

@@ -622,7 +622,7 @@ fn deliver(server: Server, number: Int) -> Server {
           carried(
             server,
             number,
-            group.delivered(group: held.feature, addressed:, now_ms: 0),
+            group.delivered(group: held.feature, addressed:),
           )
         ServiceGone(watch:) ->
           case
@@ -661,7 +661,6 @@ fn enter(server: Server, number: Int) -> Server {
           connection: ConnectionId(held.connection),
           card: groups.card(number),
           map: map_id.MapId(world_id: 870, instance: 0),
-          now_ms: 0,
         ),
       )
   }
