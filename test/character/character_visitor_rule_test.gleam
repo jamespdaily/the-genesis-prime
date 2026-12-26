@@ -11,7 +11,7 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
@@ -49,6 +49,7 @@ import support/decor_rule_support
 import support/facts_support
 import support/house_door_support
 import support/item_builder
+import support/path_unlock_support
 import support/visit_support
 import tools/owned_test
 
@@ -110,15 +111,6 @@ fn entry_of_the_home(
   )
 }
 
-fn asked_of_the_store(outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 pub fn a_visitors_entry_sends_the_visited_home_alone_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, unit, rules) = visit_support.a_resident()
@@ -170,7 +162,7 @@ pub fn a_visitors_entry_sends_the_visited_home_alone_test() -> Nil {
     as "the housing bar"
   // The stay's first read of the home.
   let #(asking, outs) = visit_support.fired(joined, rules:)
-  assert asked_of_the_store(outs)
+  assert path_unlock_support.asked(outs)
     == [
       store.Homes(store.ReadHome(
         residence_id: visit_support.visited_id,
@@ -304,7 +296,7 @@ pub fn a_visitor_changes_nothing_of_a_home_test() -> Nil {
               intent:,
               place: world_entry_support.skyplot_place(),
             )
-          assert asked_of_the_store(outs) == [] as name
+          assert path_unlock_support.asked(outs) == [] as name
           assert driver.all_frames(outs) == [decor.result_frame(code:)] as name
           assert after.decor == state.decor as name
         },
@@ -540,7 +532,7 @@ pub fn a_home_read_with_no_answer_keeps_the_player_test() -> Nil {
       ),
     ])
   let #(asking, outs) = visit_support.fired(changed, rules:)
-  assert asked_of_the_store(outs)
+  assert path_unlock_support.asked(outs)
     == [
       store.Homes(store.ReadHome(
         residence_id: visit_support.visited_id,

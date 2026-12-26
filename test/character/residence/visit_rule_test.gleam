@@ -7,6 +7,7 @@
 //// - `opcode.0x4de.decor_entry` and `0x1403dc9f0.socket`: an entry with the info id 0 removes
 ////   the decor of its id.
 
+import bots/bot_frames
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/visit.{type Visit, type Visitor}
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
@@ -381,19 +382,8 @@ pub fn a_visitor_reads_a_changed_home_once_for_many_changes_test() -> Nil {
 
 /// The decor entries of the 0x04DE frames, in order.
 fn entries(frames: List(Frame)) -> List(DecorEntry) {
-  list.flat_map(bodies(frames, housing_decor.message_id), fn(body) {
-    let assert Ok(message) = housing_decor.decode(body)
-    message.decor
-  })
-}
-
-fn bodies(frames: List(Frame), message_id: Int) -> List(BitArray) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == message_id {
-      True -> Ok(frame.body)
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(frames, housing_decor.message_id, housing_decor.decode)
+  |> list.flat_map(fn(message) { message.decor })
 }
 
 fn entry(held: HeldDecor) -> DecorEntry {
@@ -452,8 +442,18 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
   let house_frames =
     house.frames(tables:, realm_id: realm, owner: 42, residence: housed())
   assert list.take(frames, 2) == house_frames
-  assert list.length(bodies(frames, housing_residences.message_id)) == 1
-  assert list.length(bodies(frames, housing_plots.message_id)) == 1
+  assert list.length(bot_frames.decoded(
+      frames,
+      housing_residences.message_id,
+      housing_residences.decode,
+    ))
+    == 1
+  assert list.length(bot_frames.decoded(
+      frames,
+      housing_plots.message_id,
+      housing_plots.decode,
+    ))
+    == 1
   assert entries(frames) == [entry(moved_to(b))]
   assert plug == Some(house.building(tables:, residence: housed()))
   assert replaced
