@@ -98,7 +98,7 @@ pub const page_z = 400.0
 pub const ground_height = 120.0
 
 /// Why the scene's giver is left out when its world has no ground at the page's place.
-pub const no_ground = NoGroundRead(world_id: 7, x: 300.0, z: 400.0)
+pub const no_ground = NoGroundRead(world_id: world, x: page_x, z: page_z)
 
 /// The client's tables of the fixture: 925 Creature2 rows.
 pub fn tables() -> store.Tables {
@@ -188,7 +188,9 @@ pub fn giver_page_on_the_second_map(locations count: Int) -> Page {
 
 /// The scene's quest, given by the giver.
 pub fn quest() -> Quest {
-  Quest(id: quest_id, zone_id: zone, zone_name:, parents: [], creatures: [giver])
+  Quest(id: quest_id, zone_id: zone, zone_name:, parent_names: [], creatures: [
+    giver,
+  ])
 }
 
 /// The ground with a chunk at the giver's place and nowhere else.
@@ -261,7 +263,7 @@ pub fn two_maps(first first: Int, second second: Int) -> Inputs {
         id: second_quest_id,
         zone_id: second_zone,
         zone_name: second_zone_name,
-        parents: [],
+        parent_names: [],
         creatures: [giver],
       ),
     ],
@@ -293,7 +295,7 @@ pub fn two_maps(first first: Int, second second: Int) -> Inputs {
 pub fn mixed() -> Inputs {
   let scene = inputs()
   let of = fn(id, creatures) {
-    Quest(id:, zone_id: zone, zone_name:, parents: [], creatures:)
+    Quest(id:, zone_id: zone, zone_name:, parent_names: [], creatures:)
   }
   Inputs(
     ..scene,

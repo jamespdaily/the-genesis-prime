@@ -19,11 +19,8 @@ import tools/owned_test
 import tools/retail_giver_spawn.{
   type Inputs, type Need, type Role, Inputs, Kill, LeftOut, Need, NeedOutcome,
   NoGroundRead, Plan, Quest, Receiver, Stands, Stored, Talk, TwoGiverCreatures,
-  TwoPositions, Use, Zone,
+  TwoPositions, Use,
 }
-
-/// The zone above the scene's quest zone in these tests.
-const above = 701
 
 fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
   retail_giver_spawn.plan(inputs:)
@@ -31,9 +28,7 @@ fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
 
 /// The scene's quest in a zone of this name under the zone "Alderwood".
 fn under_alderwood(zone_name zone_name: String) -> retail_giver_spawn.Quest {
-  Quest(..support.quest(), zone_name:, parents: [
-    Zone(id: above, name: support.zone_name),
-  ])
+  Quest(..support.quest(), zone_name:, parent_names: [support.zone_name])
 }
 
 pub fn a_giver_on_its_parent_zones_map_stands_test() -> Nil {
@@ -55,15 +50,14 @@ pub fn a_giver_on_its_parent_zones_map_stands_test() -> Nil {
   })
   // a zone above the parent counts as well
   let grandchild =
-    Quest(..support.quest(), zone_name: "Alderwood Caves", parents: [
-      Zone(id: 702, name: "Alderwood Deeps"),
-      Zone(id: above, name: support.zone_name),
+    Quest(..support.quest(), zone_name: "Alderwood Caves", parent_names: [
+      "Alderwood Deeps",
+      support.zone_name,
     ])
   assert plan_of(inputs: Inputs(..scene, quests: [grandchild])).outcomes
     == [Stands(quest_id: support.quest_id, creature_id: support.giver)]
     as "the second zone above holds the page"
-  let nameless =
-    Quest(..support.quest(), zone_name: "", parents: [Zone(id: above, name: "")])
+  let nameless = Quest(..support.quest(), zone_name: "", parent_names: [""])
   assert plan_of(inputs: Inputs(..scene, quests: [nameless]))
     == support.left_out(why: retail_giver_spawn.NoZoneName)
     as "no zone of the chain has a name"
@@ -75,9 +69,9 @@ pub fn the_nearest_zone_with_a_page_wins_over_its_parent_test() -> Nil {
   let scene = support.two_maps(first: 1, second: 1)
   // the quest's own zone is no map's name: of the two zones above it that are, the nearer wins
   let nephew =
-    Quest(..support.quest(), zone_name: "Alderwood Caves", parents: [
-      Zone(id: 702, name: support.second_zone_name),
-      Zone(id: above, name: support.zone_name),
+    Quest(..support.quest(), zone_name: "Alderwood Caves", parent_names: [
+      support.second_zone_name,
+      support.zone_name,
     ])
   let assert [nearer] =
     plan_of(inputs: Inputs(..scene, quests: [nephew])).stands

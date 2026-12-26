@@ -23,8 +23,9 @@
 //// of them; `--dry-run` writes nothing;
 //// `--accept-smaller-read` lets a read under half of the active rows through.
 //// `--missing-ground FILE` writes to FILE the places that wait for ground, which
-//// `python3.13 -I scripts/data/terrain_extract.py --also FILE` takes; run the import again after. It never runs on a
-//// database it is not pointed at: point PGDATABASE at the database to change.
+//// `python3.13 -I scripts/data/terrain_extract.py --also FILE` takes; run the import again
+//// after. It never runs on a database it is not pointed at: point PGDATABASE at the database to
+//// change.
 
 import argv
 import envoy

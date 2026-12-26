@@ -110,29 +110,19 @@ pub fn of_tables(
   spawned spawned: Dict(Int, Set(Int)),
 ) -> List(Expectation) {
   let creatures = creature2.all(tables)
-  let givers = index_of(creatures, creature_quest.given_quest_ids)
-  let receivers = index_of(creatures, creature_quest.received_quest_ids)
+  let givers =
+    creature_quest.creatures_by_quest(creatures, creature_quest.given_quest_ids)
+  let receivers =
+    creature_quest.creatures_by_quest(
+      creatures,
+      creature_quest.received_quest_ids,
+    )
   list.map(quest2.all(tables), expectation(
     givers:,
     receivers:,
     spawned:,
     row: _,
   ))
-}
-
-/// The creatures that list each quest, by Quest2 id, each list in Creature2 id order.
-fn index_of(
-  creatures: List(creature2.Creature2),
-  listed: fn(creature2.Creature2) -> List(Int),
-) -> Dict(Int, List(Int)) {
-  list.fold(list.reverse(creatures), dict.new(), fn(index, creature) {
-    let creature_id = { creature2.id(creature) }.value
-    list.fold(listed(creature), index, fn(index, quest_id) {
-      dict.upsert(index, quest_id, fn(held) {
-        [creature_id, ..option.unwrap(held, [])]
-      })
-    })
-  })
 }
 
 fn expectation(

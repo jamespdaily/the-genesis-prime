@@ -242,7 +242,7 @@ pub fn the_ground_is_asked_for_only_the_worlds_of_maps_a_judged_quest_names_test
         id: support.second_quest_id,
         zone_id: support.second_zone,
         zone_name: support.second_zone_name,
-        parents: [],
+        parent_names: [],
         creatures: [support.anchor],
       ),
       // judged, on a map of two worlds, where no stand can be tied
@@ -250,7 +250,7 @@ pub fn the_ground_is_asked_for_only_the_worlds_of_maps_a_judged_quest_names_test
         id: support.third_quest_id,
         zone_id: 19,
         zone_name: "Stormtalon's Lair",
-        parents: [],
+        parent_names: [],
         creatures: [support.giver],
       ),
     ])

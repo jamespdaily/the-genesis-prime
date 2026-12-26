@@ -3,10 +3,8 @@
 //// the client's tables and the real ground.
 
 import bots/quest_walk
-import bots/quest_walk/expect
 import data/world/terrain_support
 import envoy
-import gleam/list
 import support/client_tables
 import support/quest_walk_support
 import support/retail_giver_support
@@ -31,20 +29,14 @@ pub fn the_walker_completes_a_quest_given_by_a_retail_stand_test() -> Nil {
     )
   let seat = quest_walk_support.seat(world:)
   // Quest2 6149 "Meet the Team", in Farside
-  let lines =
-    quest_walk_support.expectations(world:)
-    |> list.filter(fn(expectation) {
-      case expectation {
-        expect.Walkable(plan:) -> plan.quest_id == 6149
-        expect.Unwalkable(quest_id:, ..) -> quest_id == 6149
-      }
-    })
-    |> list.map(quest_walk.line_of(
-      seat:,
-      expectation: _,
-      prepare: quest_walk.by_chat,
-    ))
+  let assert Ok([expectation]) =
+    quest_walk.chosen(
+      request: quest_walk.Request(quests: quest_walk.Only(ids: [6149])),
+      from: quest_walk_support.expectations(world:),
+    )
+    as "the quest has its expectation"
+  let line =
+    quest_walk.line_of(seat:, expectation:, prepare: quest_walk.by_chat)
   quest_walk_support.stop(world:)
-  let assert [line] = lines as "the quest has its line"
   assert #(line.word, line.detail) == #("completed", "-")
 }

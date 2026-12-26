@@ -90,8 +90,9 @@ pub type Mode {
 }
 
 /// What the run reads of the client's tables and the ground: the quests with a creature giver,
-/// the receivers and targets of every quest, every Creature2 row with its name text, the looks and chosen factions, and the ground of the
-/// worlds given (`grounds` is asked once, with the worlds a stand may be in).
+/// the receivers and targets of every quest, every Creature2 row with its name text, the looks
+/// and chosen factions, and the ground of the worlds given (`grounds` is asked once, with the
+/// worlds a stand may be in).
 pub type Context {
   Context(
     quests: List(Quest),
@@ -619,21 +620,21 @@ pub fn describe(failure failure: Failure) -> String {
   }
 }
 
-/// The line of one outcome: the quest, the part (nothing for its giver) and what became of it.
+/// The line of one outcome: the quest, the part (none for its giver) and what became of it.
 fn outcome_line(
   stands stands: List(Stand),
-  part part: String,
+  role role: Option(retail_giver_spawn.Role),
   outcome outcome: retail_giver_spawn.Outcome,
 ) -> String {
   let #(quest_id, became) = case outcome {
     retail_giver_spawn.Stands(quest_id:, creature_id:) -> {
-      let label = case part {
-        "" ->
+      let label = case role {
+        None ->
           giver_class.standing_label(mark: retail_giver_spawn.quest_mark(
             stands:,
             quest_id:,
           ))
-        _ -> "stands"
+        Some(_) -> "stands"
       }
       #(quest_id, label <> " (creature " <> int.to_string(creature_id) <> ")")
     }
@@ -641,6 +642,10 @@ fn outcome_line(
       quest_id,
       "left out, " <> giver_class.reason_label(why:),
     )
+  }
+  let part = case role {
+    None -> ""
+    Some(role) -> " " <> part_label(role:)
   }
   "quest " <> int.to_string(quest_id) <> part <> ": " <> became
 }
@@ -698,14 +703,10 @@ pub fn report(
     True ->
       list.append(
         list.map(done.plan.outcomes, fn(outcome) {
-          outcome_line(stands:, part: "", outcome:)
+          outcome_line(stands:, role: None, outcome:)
         }),
         list.map(done.plan.needs, fn(need) {
-          outcome_line(
-            stands:,
-            part: " " <> part_label(role: need.role),
-            outcome: need.outcome,
-          )
+          outcome_line(stands:, role: Some(need.role), outcome: need.outcome)
         }),
       )
   }

@@ -12,7 +12,8 @@ Reads: Patch/ClientData.index and .archive (a ClientData.index of any build but 
 tables in $GENESIS_TABLE_DIR, and the `spawn` table of the database named by $GENESIS_TERRAIN_DATABASE (no
 default: a database with an older seed would leave out the squares of every row stored since, so it is refused
 unset), and with --also the places of FILE, one `world,x,z` line each (`tools/import_retail_giver
---missing-ground` writes it for the stands that wait for ground). Writes: the terrain folder, $GENESIS_TERRAIN_DIR, else $GENESIS_HOME/terrain, else
+--missing-ground` writes it for the stands that wait for ground).
+Writes: the terrain folder, $GENESIS_TERRAIN_DIR, else $GENESIS_HOME/terrain, else
 ~/.genesis-prime/terrain; one folder inside this repository or any git working tree is refused, as the
 client's data never goes into one. The folder is replaced as a whole, so one that holds files and no
 state.json was not made by this tool and is refused. Two runs at once are not guarded.
@@ -356,9 +357,10 @@ def listed_places(path: Path) -> list[tuple[int, float, float]]:
     for number, line in enumerate(lines, 1):
         try:
             world, x, z = line.split(",")
-            places.append((int(world), float(x), float(z)))
-            if not (math.isfinite(places[-1][1]) and math.isfinite(places[-1][2])):
+            place = (int(world), float(x), float(z))
+            if not (math.isfinite(place[1]) and math.isfinite(place[2])):
                 raise ValueError("not a finite place")
+            places.append(place)
         except ValueError:
             raise Refused("%s line %d is not `world,x,z`: %r" % (path, number, line)) from None
     return places
@@ -381,8 +383,10 @@ def wanted_files(
 ) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int], list[tuple[int, int, int]]]:
     """The area files to read, keyed by their .heights path (`<name>/<rrcc>.heights`) with the area file's
     index entry: those of each spawn square and its 8 neighbours, and of the squares each circle's disc
-    reaches (reach_squares, not the 8 neighbours). Also the report's counts: the spawn squares and the circles'
-    centre squares with no area file in the index (each square once, in a world with an asset row), and the
+    reaches (reach_squares, not the 8 neighbours). The square of each of `places` (world id, x, z) is taken as
+    a spawn square's is. Also the report's counts: the spawn squares and the circles' centre squares with no
+    area file in the index (each square once, in a world with an asset row), the listed places with none (every
+    place counted, those in a world with no asset row among them), and the
     worlds with no asset row or no area file at all. Also the (world id, area row, area column) of each circle
     centre square with no area file in the index that is no spawn square, sorted: the same squares the count
     holds, which state.json keeps so a test can tell a stand with no file from a square the extractor missed."""
@@ -395,7 +399,7 @@ def wanted_files(
     centres = {(circle.world_id, *cell(circle.x, circle.z)) for circle in circles}
     wanted: dict[str, extract_tables.IndexedFile] = {}
     spawn_squares_without_file = 0
-    places_without_file = len(listed_squares)
+    filed: set[tuple[int, int, int]] = set()
     circles_without_file: list[tuple[int, int, int]] = []
     worlds_without_file = 0
     every = reached | squares | centres | set(listed_squares)
@@ -411,7 +415,7 @@ def wanted_files(
             _, row, column = square
             area = by_lower.get("%s/%s.%02x%02x.area" % (folder.lower(), name.lower(), row, column))
             if area is not None:
-                places_without_file -= listed_squares.count(square)
+                filed.add(square)
             if area is not None and square in reached:
                 wanted["%s/%02x%02x.heights" % (name, row, column)] = area
                 found = True
@@ -424,7 +428,7 @@ def wanted_files(
         "spawn squares with no area file": spawn_squares_without_file,
         "circle squares with no area file": len(circles_without_file),
         "worlds with no area file": worlds_without_file,
-        "listed places with no area file": places_without_file,
+        "listed places with no area file": sum(square not in filed for square in listed_squares),
     }, circles_without_file
 
 

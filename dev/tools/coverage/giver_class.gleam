@@ -2,16 +2,9 @@
 //// and the receivers and targets nothing serves, by what the retail giver import does for each
 //// (`tools/retail_giver_spawn`).
 ////
-//// ```
-//// quest ─▶ a giver has a stored row, of any unit type ─▶ not counted
-////       ─▶ the quest's zone has no name               ─▶ left out: no zone name
-////       ─▶ no plain page's first location is on the zone's map ─▶ left out: no page on the map
-////       ─▶ the matching pages are of 2 or more giver creatures ─▶ left out: two giver creatures
-////       ─▶ the matching pages' first locations are 2 or more places ─▶ left out: two positions
-////       ─▶ the map is not tied to one world           ─▶ left out: map not tied
-////       ─▶ no ground height at the place              ─▶ left out: no ground read
-////       ─▶ otherwise                                  ─▶ stands
-//// ```
+//// A giver with a stored row, and a receiver or target a stored row or a client circle serves,
+//// is not counted; every other one stands or is left out for the first reason that holds, in the
+//// order of `retail_giver_spawn`'s diagram.
 ////
 //// The measure asks the import's rule (`retail_giver_spawn.plan`), so it cannot disagree with
 //// what the import writes. The standing quests are split by the stands' marks: a stand at the
