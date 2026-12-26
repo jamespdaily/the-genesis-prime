@@ -25,12 +25,16 @@
 ////   those tests run only where `GENESIS_JABBITHOLE_DIR` names the record.
 
 import data/world/terrain_support
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain
+import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/float
@@ -40,6 +44,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
+import shared/creature/spawn_support
 import simplifile
 import support/client_tables
 import support/content_support
@@ -1158,7 +1163,7 @@ pub fn a_run_over_a_table_with_no_stored_row_stops_and_says_why_the_giver_would_
 
 // ---------------------------------------------------------------- the real record
 
-pub fn the_join_reproduces_154_quests_and_84_giver_creatures_test() -> Nil {
+pub fn the_join_stands_286_quests_of_123_giver_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1194,15 +1199,17 @@ pub fn the_stands_of_the_real_record_are_in_the_worlds_the_clients_join_gives_th
     |> dict.to_list
     |> list.map(fn(entry) { #(entry.0, list.length(entry.1)) })
     |> list.sort(by: fn(one, other) { int.compare(one.0, other.0) })
-  // ground files of other worlds would add stands in them; the seven worlds the stands were in
-  // before the join keep theirs, so no row moves
-  let in_known_worlds =
-    list.filter(counted, fn(entry) {
+  // the seven worlds the stands were in before the join keep theirs, so no row moves; the ground
+  // files of the other worlds add the stands in those
+  let #(in_known_worlds, in_newly_tied_worlds) =
+    list.partition(counted, fn(entry) {
       list.key_find(support.first_position_stands_by_world, entry.0)
       != Error(Nil)
     })
   assert in_known_worlds == support.first_position_stands_by_world
     as "the stands in the seven worlds are the counted ones in each"
+  assert in_newly_tied_worlds == support.newly_tied_stands_by_world
+    as "the other stands are the counted ones in the worlds the client's join tied"
   list.each(real.plan.stands, fn(stand) {
     let map = string.lowercase(string.trim(stand.location.map))
     assert dict.get(real.inputs.map_worlds, map)
@@ -1307,7 +1314,7 @@ pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_un
     as "creature 37872 is listed"
 }
 
-pub fn the_stacks_count_13_places_of_one_name_and_4_places_of_other_names_and_the_vetting_list_holds_38_creatures_test() -> Nil {
+pub fn the_stacks_count_18_places_of_one_name_and_4_places_of_other_names_and_the_vetting_list_holds_48_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1380,7 +1387,7 @@ pub fn every_written_position_has_a_ground_chunk_and_its_square_is_read_by_the_l
   assert list.all(rows, fn(row) { row.y != 0.0 }) as "no row is at height 0"
   // the squares the load already read before the import: those of the world database's rows
   let read_before =
-    world_content_support.stored_rows()
+    real.stored
     |> list.filter_map(fn(row) { square_in_world(row:) })
     |> set.from_list
   let #(in_read, in_added) =
@@ -1402,7 +1409,7 @@ fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
   |> result.map(fn(square) { #(row.world_id, square) })
 }
 
-pub fn the_real_record_marks_103_quests_and_leaves_51_unmarked_test() -> Nil {
+pub fn the_real_record_marks_174_quests_and_leaves_112_unmarked_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1437,7 +1444,7 @@ pub fn the_real_record_marks_103_quests_and_leaves_51_unmarked_test() -> Nil {
     as "the unmarked quests have the counted creatures"
   assert set.size(set.union(creatures_of(marked), creatures_of(unmarked)))
     == support.first_position_creatures
-    as "which together are the counted 84, a creature standing on two maps in both"
+    as "which together are the counted creatures, a creature standing on two maps in both"
   let #(marked_stands, unmarked_stands) =
     retail_giver_spawn.by_mark(stands: real.plan.stands)
   assert list.length(marked_stands) == support.first_position_marked_stands
@@ -1457,7 +1464,55 @@ pub fn the_real_record_marks_103_quests_and_leaves_51_unmarked_test() -> Nil {
       support.first_position_median_locations,
       support.first_position_median_locations,
     ]
-    as "and the median of the 58 marks is the counted one"
+    as "and the median of the marks is the counted one"
+}
+
+pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let database = support.real_written()
+  let written = support.written_ids(database:)
+  let after = content_support.stored_spawns(database:)
+  let #(givers, before) =
+    list.partition(after, fn(row) { set.contains(written, row.id) })
+  // The units the placement stands, by id: the ground moves a unit's height, never its id.
+  let placed = fn(stored: List(spawn.Row)) {
+    objective_spawn.place(
+      tables: client_tables.with_content_tables(),
+      stored:,
+      factions: creature_faction.none(),
+      kinds: spawn_support.turret_kinds(),
+      kills: content_support.objective_ids(table: kill_objective.table),
+      clicks: content_support.objective_ids(table: click_objective.table),
+      grounds: dict.new(),
+    )
+    |> objective_spawn.rows_of
+    |> list.map(fn(row) { #(row.id, row.world_id) })
+    |> dict.from_list
+  }
+  let placed_before = placed(before)
+  let placed_after = placed(after)
+  // What leaves and what comes are counted apart: a written row takes the place of a stand it
+  // serves, and it opens a world no stored spawn was in to the units the placement stands only
+  // beside a stored one.
+  let served = dict.drop(placed_before, dict.keys(placed_after))
+  assert dict.size(served) == support.first_position_served_stands
+    as "the written rows serve the counted stands, which are no longer placed"
+  let worlds_of = fn(rows: List(spawn.Row)) {
+    set.from_list(list.map(rows, fn(row) { row.world_id }))
+  }
+  let opened_worlds =
+    set.difference(from: worlds_of(givers), minus: worlds_of(before))
+  assert opened_worlds == set.from_list(support.first_position_opened_worlds)
+    as "the written rows are the first stored spawns of the counted worlds"
+  let opened = dict.drop(placed_after, dict.keys(placed_before))
+  assert dict.size(opened) == support.first_position_opened_units
+    as "the counted units are placed that were not before the import"
+  assert set.is_subset(set.from_list(dict.values(opened)), of: opened_worlds)
+    as "each of them in one of those worlds, so no other world gains a unit"
 }
 
 pub fn every_marked_stand_of_the_real_record_carries_its_pages_location_count_test() -> Nil {

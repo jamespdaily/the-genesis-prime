@@ -336,7 +336,7 @@ pub type StepGroup {
   /// circle's radius of it.
   StepPlaced
   /// A choice no terminal names whose circles are all in the training world, or a checklist
-  /// objective of no quest: the placement stands nothing for it.
+  /// objective of no quest that no group above fits: the placement stands nothing for it.
   StepNoRule
 }
 

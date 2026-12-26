@@ -1396,53 +1396,32 @@ create view content_import as select file, rows, imported_at, case when nextval(
   assert content_support.terms(key) == [] as "a refused load puts no term"
 }
 
-pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test() -> Nil {
-  // deadline: the shared load takes about 20 s and this test's own load as long, with the import
+pub fn the_load_holds_every_row_the_giver_import_wrote_test() -> Nil {
+  // deadline: this test's own load takes about 20 s, with the two imports before it
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
   use <- unitest.guard(retail_giver_support.jabbithole_present())
-  // The terms are counted over the spawn.tsv the pin names, as the test above.
+  // The written rows are counted over the spawn.tsv the pin names, as the test above.
   use <- unitest.guard(
     world_content_support.spawn_file_sha256()
     == world_content_support.pinned_spawn_sha256,
   )
-  let before = world_content_support.world_content()
-  let ids_before = content_spawn.loaded_spawns(key: before.key).ids
-  // The load over the same world database after the giver import has written its rows: the
-  // counted stands (`retail_giver_support.first_position_stands`).
+  // The load over the world database after the giver import has written its rows: the counted
+  // stands (`retail_giver_support.first_position_stands`).
   let after =
     world_content_support.world_content_after(
       retail_giver_support.write_the_real_record,
     )
-  let written =
-    content_support.psql(
-      database: after.database,
-      sql: "select id from spawn where source = 'retail_record' and import_id is not null order by id",
-    )
-    |> string.split("\n")
-    |> list.filter(fn(line) { line != "" })
-    |> list.map(fn(line) {
-      let assert Ok(id) = int.parse(line) as "a spawn row's id is a number"
-      SpawnId(id)
-    })
-  assert list.length(written) == retail_giver_support.first_position_stands
+  let written = retail_giver_support.written_ids(database: after.database)
+  assert set.size(written) == retail_giver_support.first_position_stands
     as "the import wrote the counted places the giver creatures stand at"
-  let ids_after = content_spawn.loaded_spawns(key: after.key).ids
-  assert list.all(written, fn(id) { set.contains(ids_after, id) })
+  assert set.is_subset(
+    written,
+    of: content_spawn.loaded_spawns(key: after.key).ids,
+  )
     as "the load holds every written row, started or not"
-  // A receiver stand a written row serves is no longer placed (a placed id is `spawn_id.is_placed`).
-  let placed = fn(ids: set.Set(spawn_id.SpawnId)) {
-    set.size(set.filter(ids, fn(id) { spawn_id.is_placed(id:) }))
-  }
-  let served = placed(ids_before) - placed(ids_after)
-  assert served == retail_giver_support.first_position_served_receiver_stands
-    as "the written rows serve the counted receiver stands, which are no longer placed"
-  assert set.size(ids_after) - set.size(ids_before)
-    == retail_giver_support.first_position_stands
-    - retail_giver_support.first_position_served_receiver_stands
-    as "so the ids grow by the written rows less those"
 }
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {
