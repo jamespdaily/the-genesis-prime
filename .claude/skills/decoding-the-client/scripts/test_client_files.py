@@ -39,10 +39,10 @@ TEXT_COLUMNS = [
     "localizedTextIdLASTier",
 ]
 # The column type numbers of game_table.column_type: 3 a 32-bit integer, 4 a float, 11 a boolean, 20 a 64-bit
-# integer, 130 a string.
-TYPE = {"i32": 3, "f32": 4, "bool": 11, "i64": 20, "string": 130}
-SIZE = {"i32": 4, "f32": 4, "bool": 4, "i64": 8, "string": 8}
-PACK = {"i32": "<i", "f32": "<f", "bool": "<I", "i64": "<q"}
+# integer, 130 a string. 9 is no type of the client's: a reader's test plants it to be refused.
+TYPE = {"i32": 3, "f32": 4, "bool": 11, "i64": 20, "string": 130, "unknown": 9}
+SIZE = {"i32": 4, "f32": 4, "bool": 4, "i64": 8, "string": 8, "unknown": 4}
+PACK = {"i32": "<i", "f32": "<f", "bool": "<I", "i64": "<q", "unknown": "<I"}
 
 PULSE_BLAST = "Deal $(eff=79090.input0pct) physical damage and generate $(eff=95337.data02rawint) Volatility."
 SPELL_SURGE = "Requires $(spell=47273.lasData00) Spell Power. While active, $(spell=72652) drains Focus."

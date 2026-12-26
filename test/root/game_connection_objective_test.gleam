@@ -54,10 +54,10 @@ import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/quest_log as quest_message
-import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/platform/socket/exchange.{AskStore} as _
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -67,7 +67,9 @@ import genesis_prime/platform/store/store.{
   PlaceSaved, SavePlace, World,
 }
 import genesis_prime/shared/creature/spawn.{type Row}
-import genesis_prime/shared/creature/static_object.{StaticObject}
+import genesis_prime/shared/creature/static_object.{
+  type StaticObject, StaticObject,
+}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/dict
 import gleam/int
@@ -128,25 +130,40 @@ fn seeing_a_use_target(
     connection_support.entered_with_quests(quests: [
       quest_support.accepted(quest_id: quest, progress: [0]),
     ])
+  use place <- seeing_objects(state:, east: 5.0)
+  [
+    #(
+      StaticObject(
+        ..spawn_support.holoring(number: unit, place:),
+        creature_id: Creature2Id(creature_id),
+        display_info_id:,
+      ),
+      unit,
+    ),
+  ]
+}
+
+/// `state` once its player, standing `east` of where `world_character()` is saved, sees the
+/// objects, each with its unit id, that `objects` makes at the place the player stands.
+fn seeing_objects(
+  state state: game_connection.State,
+  east east: Float,
+  objects objects: fn(Place) -> List(#(StaticObject, Int)),
+) -> game_connection.State {
   let place =
     connection_support.standing_at(
-      x: 29.128599166870117 +. 5.0,
+      x: 29.128599166870117 +. east,
       y: -853.87158203125,
       z: -560.18798828125,
     )
   connection_support.feed(
     state:,
     event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [
-        spawn_support.seen(
-          object: StaticObject(
-            ..spawn_support.holoring(number: unit, place:),
-            creature_id: Creature2Id(creature_id),
-            display_info_id:,
-          ),
-          unit_id: unit,
-        ),
-      ]),
+      ObjectsSeen(
+        units: list.map(objects(place), fn(seen) {
+          spawn_support.seen(object: seen.0, unit_id: seen.1)
+        }),
+      ),
     ),
   ).0
 }
@@ -174,29 +191,16 @@ fn seeing_spawns(
 ) -> game_connection.State {
   let #(state, _) =
     connection_support.entered_with_quests_in(settings:, quests: rows)
-  let place =
-    connection_support.standing_at(
-      x: 29.128599166870117 +. 2.7,
-      y: -853.87158203125,
-      z: -560.18798828125,
-    )
-  connection_support.feed(
-    state:,
-    event: connection_support.sent_by_the_map(
-      ObjectsSeen(
-        units: list.map(objects, fn(seen) {
-          spawn_support.seen(
-            object: StaticObject(
-              ..spawn_support.holoring(number: seen.0, place:),
-              creature_id: Creature2Id(seen.2),
-              display_info_id: seen.3,
-            ),
-            unit_id: seen.1,
-          )
-        }),
-      ),
+  use place <- seeing_objects(state:, east: 2.7)
+  use seen <- list.map(objects)
+  #(
+    StaticObject(
+      ..spawn_support.holoring(number: seen.0, place:),
+      creature_id: Creature2Id(seen.2),
+      display_info_id: seen.3,
     ),
-  ).0
+    seen.1,
+  )
 }
 
 fn ids_of(steps steps: List(step.ConnectionStep(Request))) -> List(Int) {
@@ -547,23 +551,15 @@ fn placed_checklist_unit(
   ])
   let tables = character_tables.content_over(tables: changed)
   let units =
-    list.filter(
-      collect.placed_in(tables:, worlds: [3460]).checklist_rows,
-      fn(row: Row) { row.creature_id == creature },
+    collect.checklist_units(
+      placed: collect.placed_in(tables:, worlds: [3460]),
+      creature:,
     )
   let assert [first, ..] = units as "the placement stands the units"
-  let assert Ok(of) = creature2.get(tables, Creature2Id(creature))
-    as "the creature has a row"
   let given =
     checklist_index.assign(
       tables:,
-      candidates: list.map(units, fn(row: Row) {
-        spawn.checklist_candidate(
-          spawn_id: row.id,
-          creature: of,
-          faction_id: row.faction_id,
-        )
-      }),
+      candidates: collect.candidates_of(tables:, rows: units),
     )
   let assert Ok(index) = dict.get(given, first.id)
     as "a unit of a checklist has an index"
@@ -578,30 +574,20 @@ fn seeing_the_placed_unit(
 ) -> game_connection.State {
   let #(row, index) = placed
   let #(state, _) = connection_support.entered_with_quests(quests: [quest])
-  let place =
-    connection_support.standing_at(
-      x: 29.128599166870117 +. 2.7,
-      y: -853.87158203125,
-      z: -560.18798828125,
-    )
-  connection_support.feed(
-    state:,
-    event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [
-        spawn_support.seen(
-          object: StaticObject(
-            ..spawn_support.holoring(number: unit, place:),
-            creature_id: Creature2Id(row.creature_id),
-            faction_id: row.faction_id,
-            base_faction_id: row.faction_id,
-            display_info_id: row.display_info_id,
-            checklist_index: index,
-          ),
-          unit_id: unit,
-        ),
-      ]),
+  use place <- seeing_objects(state:, east: 2.7)
+  [
+    #(
+      StaticObject(
+        ..spawn_support.holoring(number: unit, place:),
+        creature_id: Creature2Id(row.creature_id),
+        faction_id: row.faction_id,
+        base_faction_id: row.faction_id,
+        display_info_id: row.display_info_id,
+        checklist_index: index,
+      ),
+      unit,
     ),
-  ).0
+  ]
 }
 
 pub fn a_placed_units_click_counts_for_its_objective_test() -> Nil {

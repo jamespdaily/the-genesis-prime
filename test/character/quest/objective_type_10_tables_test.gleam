@@ -243,8 +243,6 @@ pub fn the_gap_names_the_type_10_rows_whose_group_may_hold_fewer_units_than_thei
         <> " never reaches its count"
       }
   })
-  // The one-unit objective 16438 has its count of units since the placement stands checklist
-  // units (`objective_spawn`), so the line asks only about the spawn data of those still short.
   assert list.any(rule.gaps(), fn(entry) {
     string.contains(entry.missing, "the world database's spawns for them")
   })

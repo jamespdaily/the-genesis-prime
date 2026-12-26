@@ -42,7 +42,7 @@ import gleam/result
 import gleam/set.{type Set}
 
 /// The bits of the server's mask.
-pub const mask_bits = 32
+const mask_bits = 32
 
 /// A spawn the index may be given to, and the unit as the client's group test reads
 /// it.

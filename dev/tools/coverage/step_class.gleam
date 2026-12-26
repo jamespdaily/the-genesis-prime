@@ -3,7 +3,7 @@
 //// creature.
 ////
 //// ```
-//// objective ─▶ a checklist                          ─▶ no rule
+//// objective ─▶ a checklist                          ─▶ a checklist's groups, below
 ////           ─▶ names no circle                      ─▶ without a circle
 ////           ─▶ its creature or group is not usable  ─▶ no creature row / names no creature
 ////           ─▶ a circle has no WorldLocation2 row   ─▶ circle without a row
@@ -12,11 +12,20 @@
 ////           ─▶ a stored row is in every circle's world ─▶ served
 ////           ─▶ a pair of it is stood                ─▶ placed
 ////           ─▶ otherwise (a choice no terminal names, in the training world) ─▶ no rule
+////
+//// checklist ─▶ counts more units than a mask holds  ─▶ count over indexes
+////           ─▶ names no circle                      ─▶ without a circle
+////           ─▶ its group lists no creature to stand ─▶ group not read / names no creature
+////           ─▶ a stored row of its group's creature ─▶ served
+////           ─▶ a unit stands, and a quest holds it  ─▶ placed
+////           ─▶ no unit stands                       ─▶ why the first was left out
+////           ─▶ otherwise (no quest holds it)        ─▶ no rule
 //// ```
 ////
 //// The measure asks `objective_spawn.step_outcomes`, so it cannot disagree with the placement.
 //// An objective is closed when it is placed or served; a quest is closed when each of its
-//// talk, use and choice objectives is.
+//// talk, use and choice objectives is. A checklist objective is in the groups and in no
+//// quest count.
 
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
@@ -121,7 +130,9 @@ pub fn group_label(group group: StepGroup) -> String {
     objective_spawn.StepNoRule ->
       "a choice no terminal names, in the training world, or a checklist of no quest: the placement has no rule"
     objective_spawn.StepCountOverIndexes ->
-      "a checklist that counts more units than the 32 checklist indexes of a mask"
+      "a checklist that counts more units than the "
+      <> int.to_string(quest_row.mask_bits)
+      <> " checklist indexes of a mask"
     objective_spawn.StepGroupNotRead ->
       "a checklist whose group is no list of creatures or is the client's test group"
   }

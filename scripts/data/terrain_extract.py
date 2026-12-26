@@ -49,6 +49,7 @@ file's path and index SHA-1 and the SHA-1 of the file written, and the circle sq
 """
 
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -95,6 +96,7 @@ AREA_LIMIT = 0x7F
 CIRCLE_PAD = 32.0  # a marked guess, reach_squares
 CIRCLE_OBJECTIVE_TYPES = (3, 10, 12, 14, 18, 23)  # QuestObjective types whose markers a creature stands at, quest_circles
 INDICATORS = ["worldLocationsIdIndicator0%d" % number for number in range(4)]
+TABLES = ("World", "WorldLocation2", "QuestObjective", "Quest2")  # the client tables the extractor reads
 DEFAULT_DATABASE = "genesis_play"
 
 
@@ -311,6 +313,16 @@ def cell(x: float, z: float) -> tuple[int, int]:
     return AREA_ORIGIN + math.floor(z / AREA_SIZE), AREA_ORIGIN + math.floor(x / AREA_SIZE)
 
 
+def squares_in(world_id: int, first: tuple[int, int], last: tuple[int, int]) -> set[tuple[int, int, int]]:
+    """The (world id, area row, area column) of the squares of the box from `first` to `last` (row, column),
+    rows and columns 0 to AREA_LIMIT only."""
+    return {
+        (world_id, row, column)
+        for row in range(max(first[0], 0), min(last[0], AREA_LIMIT) + 1)
+        for column in range(max(first[1], 0), min(last[1], AREA_LIMIT) + 1)
+    }
+
+
 def reach_squares(circle: Circle) -> set[tuple[int, int, int]]:
     """The (world id, area row, area column) of every square the circle's disc reaches, rows and columns 0 to
     AREA_LIMIT only: the squares the box of its radius plus CIRCLE_PAD around its
@@ -318,13 +330,7 @@ def reach_squares(circle: Circle) -> set[tuple[int, int, int]]:
     centre (objective_spawn.ring_radius), and one 32-unit chunk covers the ring's widening for many units; a
     stand outside it reads no ground and keeps the circle's own height."""
     reach = circle.radius + CIRCLE_PAD
-    first_row, first_column = cell(circle.x - reach, circle.z - reach)
-    last_row, last_column = cell(circle.x + reach, circle.z + reach)
-    return {
-        (circle.world_id, row, column)
-        for row in range(max(first_row, 0), min(last_row, AREA_LIMIT) + 1)
-        for column in range(max(first_column, 0), min(last_column, AREA_LIMIT) + 1)
-    }
+    return squares_in(circle.world_id, cell(circle.x - reach, circle.z - reach), cell(circle.x + reach, circle.z + reach))
 
 
 def spawn_squares(database: str) -> set[tuple[int, int, int]]:
@@ -352,18 +358,14 @@ def wanted_files(
     by_lower = {path.lower(): file for path, file in listed.items()}
     near: set[tuple[int, int, int]] = set()
     for world_id, row, column in squares:
-        near.update(
-            (world_id, near_row, near_column)
-            for near_row in range(max(row - 1, 0), min(row + 1, AREA_LIMIT) + 1)
-            for near_column in range(max(column - 1, 0), min(column + 1, AREA_LIMIT) + 1)
-        )
+        near |= squares_in(world_id, (row - 1, column - 1), (row + 1, column + 1))
     reached = near.union(*(reach_squares(circle) for circle in circles))
     centres = {(circle.world_id, *cell(circle.x, circle.z)) for circle in circles}
     wanted: dict[str, extract_tables.IndexedFile] = {}
-    without_file = {"spawn squares": 0}
+    spawn_squares_without_file = 0
     circles_without_file: list[tuple[int, int, int]] = []
     worlds_without_file = 0
-    for world_id in sorted({world for world, _, _ in reached | squares | centres}):
+    for world_id, in_world in itertools.groupby(sorted(reached | squares | centres), key=lambda square: square[0]):
         asset = assets.get(world_id)
         if asset is None:
             worlds_without_file += 1
@@ -371,21 +373,19 @@ def wanted_files(
         folder = asset.replace("\\", "/")
         name = folder.rsplit("/", 1)[-1]
         found = False
-        for square in sorted(reached | squares | centres):
-            if square[0] != world_id:
-                continue
+        for square in in_world:
             _, row, column = square
             area = by_lower.get("%s/%s.%02x%02x.area" % (folder.lower(), name.lower(), row, column))
             if area is not None and square in reached:
                 wanted["%s/%02x%02x.heights" % (name, row, column)] = area
                 found = True
             elif area is None:
-                without_file["spawn squares"] += square in squares
+                spawn_squares_without_file += square in squares
                 if square in centres and square not in squares:
                     circles_without_file.append(square)
         worlds_without_file += not found
     return wanted, {
-        "spawn squares with no area file": without_file["spawn squares"],
+        "spawn squares with no area file": spawn_squares_without_file,
         "circle squares with no area file": len(circles_without_file),
         "worlds with no area file": worlds_without_file,
     }, circles_without_file
@@ -485,7 +485,7 @@ def main() -> int:
         index = (patch / extract_tables.INDEX_NAME).read_bytes()
         extract_tables.require_target_build(index)
         tables = {}
-        for table in ("World", "WorldLocation2", "QuestObjective", "Quest2"):
+        for table in TABLES:
             table_path = extract_tables.table_folder(os.environ) / (table + ".tbl")
             if not table_path.is_file():
                 raise Refused("no %s.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % (table, table_path.parent))

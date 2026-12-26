@@ -54,7 +54,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/checklist_index.{type Candidate}
+import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
@@ -852,18 +852,6 @@ pub fn a_ring_slot_stands_on_the_ground_read_at_it_when_its_marker_is_on_the_gro
   })
 }
 
-/// The shortest distance across (x, z) between two of the rows, as an infinity when
-/// fewer than two stand.
-fn nearest_pair(rows rows: List(Row)) -> Float {
-  list.fold(list.combination_pairs(rows), 1.0e30, fn(least, pair) {
-    let #(one, other) = pair
-    float.min(
-      least,
-      terrain_support.distance(across: one.x -. other.x, down: one.z -. other.z),
-    )
-  })
-}
-
 /// The 32-bit float a row's position is, the least a gap can lose in the rounding of two
 /// positions of magnitude up to 8192 (a unit in the last place there is 0.00098).
 const float32_slack = 0.001
@@ -921,7 +909,8 @@ pub fn units_of_one_creature_at_one_marker_stand_at_least_a_metre_apart_test() -
     }
     list.each([near(80.833504, 426.11499), near(114.16, 428.62701)], fn(group) {
       assert list.length(group) == slots as "k units stand at each marker"
-      assert slots == 1 || nearest_pair(rows: group) >=. 1.0 -. float32_slack
+      assert slots == 1
+        || collect.nearest_pair(rows: group) >=. 1.0 -. float32_slack
         as {
           "the units of "
           <> int.to_string(slots)
@@ -1717,23 +1706,6 @@ pub fn a_placed_id_survives_every_change_of_the_real_stored_rows_test() -> Nil {
     as "marker 40836's Creature2 51440 is a kill row and a click row, with ids of their own"
 }
 
-/// The spawns of the rows as the checklist index reads them (`spawn.checklist_candidate`).
-fn candidates_of(
-  tables tables: store.Tables,
-  rows rows: List(Row),
-) -> List(Candidate) {
-  list.map(rows, fn(row: Row) {
-    let assert Ok(creature) =
-      creature2.get(tables, Creature2Id(row.creature_id))
-      as "the client holds the creature of every row"
-    spawn.checklist_candidate(
-      spawn_id: row.id,
-      creature:,
-      faction_id: row.faction_id,
-    )
-  })
-}
-
 pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_the_stored_ones_test() -> Nil {
   // deadline: 20 s measured: the world database is imported, and the client's tables placed over and the checklist indexes of every spawn assigned once
   use <- owned_test.run(60_000)
@@ -1753,7 +1725,7 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
     )
   let placed_rows = list.append(placed.rows, placed.click_rows)
   let candidates =
-    candidates_of(tables:, rows: list.append(stored, placed_rows))
+    collect.candidates_of(tables:, rows: list.append(stored, placed_rows))
   let indexes = checklist_index.assign(tables:, candidates:)
   let targets =
     checklist_index.checklists(tables:, candidates:)
@@ -1807,7 +1779,7 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
       clicks: content_support.objective_ids(table: click_objective.table),
     )
   let candidates =
-    candidates_of(
+    collect.candidates_of(
       tables:,
       rows: list.append(stored, objective_spawn.rows_of(placed)),
     )
@@ -1984,12 +1956,13 @@ fn one_objective(
         let own_circles =
           place_objective.markers(tables:, objective:)
           |> list.filter(fn(marker) { marker.world_id == world_id })
+          |> list.map(fn(marker) { #(marker, most_units_at(placed:, marker:)) })
         let own_rows =
           list.count(placed.rows, fn(row: Row) {
             row.world_id == world_id
             && list.contains(free, row.creature_id)
-            && list.any(own_circles, fn(marker) {
-              stands_in(row:, marker:, units: most_units_at(placed:, marker:))
+            && list.any(own_circles, fn(circle) {
+              stands_in(row:, marker: circle.0, units: circle.1)
             })
           })
         assert free == [] || own_rows >= objective.count
@@ -4311,15 +4284,12 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
         |> order.break_tie(int.compare(a.id, b.id))
       })
       |> list.first
+    let units = most_units_at(placed:, marker: circle)
     let stands_in_the_circle =
       list.count(placed.stand_rows, fn(row: Row) {
         row.creature_id == chosen.id
         && row.world_id == circle.world_id
-        && stands_in(
-          row:,
-          marker: circle,
-          units: most_units_at(placed:, marker: circle),
-        )
+        && stands_in(row:, marker: circle, units:)
       })
     assert stands_in_the_circle <= 1
       as {

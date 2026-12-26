@@ -2,7 +2,8 @@
 reaches, the files wanted for spawn squares and circles, the refusal of a table it cannot read, and that a
 second run finds the folder current only while the wanted files are the ones written.
 
-The planted tests build small game tables in the client's layout (game_table.file) and a small index and
+The planted tests build small game tables in the client's layout (game_table.file,
+by test_client_files.game_table) and a small index and
 archive (Planted, of scripts/setup/test_extract_tables.py). One test reads the client's real tables and index
 and is skipped where they are not installed. The names end in _test, as the step's test list gives them, so
 load_tests below collects them (unittest collects only names that start with test)."""
@@ -21,58 +22,23 @@ sys.path.insert(0, str(HERE.parent / "setup"))
 import extract_tables  # noqa: E402
 import terrain_extract as te  # noqa: E402
 from decompiled import Refused  # noqa: E402
+from test_client_files import game_table  # noqa: E402
 from test_extract_tables import Planted  # noqa: E402
 
 BUILD = 16042
 EMPTY_AREA = struct.pack("<II", te.AREA_MAGIC, 0)
 
 
-def plant_table(columns: list[tuple[str, int]], rows: list[tuple]) -> bytes:
-    """A game table file holding the columns (name, type) and rows, in the layout game_table.file gives: the
-    0x60 header (magic, then at 0x18 the record size, column count, column table, record count, text block
-    size and its place), the column entries of 24 bytes, the names padded to 16, then the records and the
-    texts of a type 130 column (an offset into the block, from the block's start)."""
-    places = []
-    place = 0
-    for _, type_number in columns:
-        size = 8 if type_number in (20, 130) else 4
-        place = (place + size - 1) // size * size
-        places.append(place)
-        place += size
-    record_size = (place + 7) // 8 * 8
-    entries = b""
-    names = b""
-    for (name, type_number) in columns:
-        encoded = name.encode("utf-16-le") + b"\0\0"
-        entries += struct.pack("<IIQH", len(encoded) // 2, 0, len(names), type_number) + bytes(6)
-        names += encoded
-    column_bytes = entries.ljust((len(entries) + 15) // 16 * 16, b"\0")
-    names_end = len(column_bytes) + len(names)
-    block_at = (names_end + 15) // 16 * 16
-    texts = b""
-    records = b""
-    for row in rows:
-        record = bytearray(record_size)
-        for (name, type_number), at, value in zip(columns, places, row):
-            if type_number == 4:
-                struct.pack_into("<f", record, at, value)
-            elif type_number == 130:
-                struct.pack_into("<Q", record, at, len(rows) * record_size + len(texts))
-                texts += value.encode("utf-16-le") + b"\0\0"
-            else:
-                struct.pack_into("<I", record, at, value)
-        records += bytes(record)
-    block = records + texts
-    header = bytearray(te.client_files.HEADER_END)
-    header[:4] = te.client_files.TABLE_MAGIC
-    struct.pack_into("<QQQQQQ", header, 0x18, record_size, len(columns), 0, len(rows), len(block), block_at)
-    body = (column_bytes + names).ljust(block_at, b"\0") + block
-    return bytes(header) + body
+def plant_table(columns: list[tuple[str, str]], rows: list[tuple]) -> bytes:
+    """A game table file holding these columns (name, kind of test_client_files.TYPE) and rows, each a tuple in
+    column order, as test_client_files.game_table builds it."""
+    names = [name for name, _ in columns]
+    return game_table("Planted", columns, [dict(zip(names, row)) for row in rows])
 
 
-OBJECTIVE_COLUMNS = [("ID", 3), ("type", 3)] + [(column, 3) for column in te.INDICATORS]
-QUEST_COLUMNS = [("ID", 3), ("WorldLocation2IdReceiver", 3), ("worldLocation2IdAltReceiver00", 3)]
-LOCATION_COLUMNS = [("ID", 3), ("radius", 4), ("worldId", 3), ("position0", 4), ("position2", 4)]
+OBJECTIVE_COLUMNS = [("ID", "i32"), ("type", "i32")] + [(column, "i32") for column in te.INDICATORS]
+QUEST_COLUMNS = [("ID", "i32"), ("WorldLocation2IdReceiver", "i32"), ("worldLocation2IdAltReceiver00", "i32")]
+LOCATION_COLUMNS = [("ID", "i32"), ("radius", "f32"), ("worldId", "i32"), ("position0", "f32"), ("position2", "f32")]
 
 
 def location_rows(ids: list[int]) -> list[tuple]:
@@ -193,17 +159,17 @@ class CircleTest(unittest.TestCase):
         objectives = plant_table(OBJECTIVE_COLUMNS, [(1, 3, 101, 0, 0, 0)])
         quests = plant_table(QUEST_COLUMNS, [(1, 107, 108)])
         without_radius = plant_table(
-            [("ID", 3), ("worldId", 3), ("position0", 4), ("position2", 4)], [(101, 7, 1.0, 2.0)]
+            [("ID", "i32"), ("worldId", "i32"), ("position0", "f32"), ("position2", "f32")], [(101, 7, 1.0, 2.0)]
         )
         with self.assertRaisesRegex(Refused, r"WorldLocation2\.tbl lacks a radius \(type 4\) column"):
             te.quest_circles(objectives, quests, without_radius)
-        unknown_type = plant_table(LOCATION_COLUMNS + [("mystery", 9)], [(101, 1.0, 7, 1.0, 2.0, 0)])
+        unknown_type = plant_table(LOCATION_COLUMNS + [("mystery", "unknown")], [(101, 1.0, 7, 1.0, 2.0, 0)])
         with self.assertRaisesRegex(Refused, r"WorldLocation2\.tbl column 5 \(mystery\) has type 9"):
             te.quest_circles(objectives, quests, unknown_type)
         # The same table without the unknown column is read, and so is a text column (World.tbl's assetPath).
         circles, _ = te.quest_circles(objectives, quests, plant_table(LOCATION_COLUMNS, [(101, 1.0, 7, 1.0, 2.0)]))
         self.assertEqual(circles, [te.Circle(101, 7, 1.0, 2.0, 1.0)])
-        world = plant_table([("ID", 3), ("assetPath", 130)], [(3, "Map\\Alpha"), (4, "Map\\Beta")])
+        world = plant_table([("ID", "i32"), ("assetPath", "string")], [(3, "Map\\Alpha"), (4, "Map\\Beta")])
         self.assertEqual(te.world_assets(world), {3: "Map\\Alpha", 4: "Map\\Beta"})
 
     def a_second_run_with_nothing_changed_is_current_and_a_new_circle_makes_it_extract_again_test(self):
@@ -249,7 +215,7 @@ def real_data_present() -> bool:
         return False
     tables = extract_tables.table_folder(os.environ)
     patch = extract_tables.patch_folder(os.environ)
-    names = [tables / (name + ".tbl") for name in ("World", "WorldLocation2", "QuestObjective", "Quest2")]
+    names = [tables / (name + ".tbl") for name in te.TABLES]
     return all(path.is_file() for path in names) and (patch / extract_tables.INDEX_NAME).is_file()
 
 
@@ -264,7 +230,7 @@ class RealTablesTest(unittest.TestCase):
     def the_real_tables_name_circles_whose_centre_squares_are_all_wanted_test(self):
         tables = extract_tables.table_folder(os.environ)
         patch = extract_tables.patch_folder(os.environ)
-        read = {name: (tables / (name + ".tbl")).read_bytes() for name in ("World", "WorldLocation2", "QuestObjective", "Quest2")}
+        read = {name: (tables / (name + ".tbl")).read_bytes() for name in te.TABLES}
         circles, missing = te.quest_circles(read["QuestObjective"], read["Quest2"], read["WorldLocation2"])
         self.assertEqual(missing, IDS_WITH_NO_ROW)
         self.assertNotEqual(circles, [])
