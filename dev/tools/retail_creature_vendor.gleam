@@ -35,6 +35,7 @@ import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
+import genesis_prime/unit/sight/frames
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -274,7 +275,7 @@ fn check_row(
     Error(vendor.NoItemRow(..)) -> Error(UnknownItem(item2_id:, url:))
     Error(vendor.NoBuyLot(..)) -> Ok(Error(NoBuyLot))
     Error(vendor.NoPrice(error: item_price.OtherCurrency(..))) ->
-      Ok(Error(currencies_of(tables:, item2_id:)))
+      currencies_of(tables:, item2_id:, url:) |> result.map(Error)
     Error(vendor.NoPrice(..)) -> Ok(Error(NoPrice))
     // a deprecated item has no price to disagree with
     Ok(None) -> Ok(Ok(Stock(position:, item2_id:, deprecated: True)))
@@ -290,9 +291,12 @@ fn check_row(
 fn currencies_of(
   tables tables: store.Tables,
   item2_id item2_id: Int,
-) -> RowReason {
-  let assert Ok(item) = item2.get(tables:, id: Item2Id(item2_id))
-    as "the load's check read the row"
+  url url: String,
+) -> Result(RowReason, Refusal) {
+  use item <- result.map(
+    item2.get(tables:, id: Item2Id(item2_id))
+    |> result.replace_error(UnknownItem(item2_id:, url:)),
+  )
   let names = fn(number) {
     currency_kind.names_a_currency(currency_kind.kind_of(number:))
   }
@@ -375,29 +379,8 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
   let zero = Counts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
   list.fold(outcomes, zero, fn(counts, outcome) {
     case outcome {
-      Sells(mark:, stock:, left_out:, ..) -> {
-        let sold = list.count(stock, fn(row) { !row.deprecated })
-        let reason = fn(wanted) {
-          list.count(left_out, fn(found) { found == wanted })
-        }
-        Counts(
-          ..counts,
-          with_a_list: counts.with_a_list + 1,
-          with_a_list_marked: counts.with_a_list_marked
-            + bool_count(mark != NotAVendor),
-          sell_something: counts.sell_something + bool_count(sold > 0),
-          largest_stock: int.max(counts.largest_stock, sold),
-          rows: counts.rows + list.length(stock) + list.length(left_out),
-          stocked: counts.stocked + sold,
-          deprecated: counts.deprecated + list.length(stock) - sold,
-          one_currency: counts.one_currency + reason(OneCurrency),
-          two_currencies: counts.two_currencies + reason(TwoCurrencies),
-          record_priced_otherwise: counts.record_priced_otherwise
-            + reason(RecordPricedOtherwise),
-          no_buy_lot: counts.no_buy_lot + reason(NoBuyLot),
-          no_price: counts.no_price + reason(NoPrice),
-        )
-      }
+      Sells(mark:, stock:, left_out:, ..) ->
+        counted_list(counts:, mark:, stock:, left_out:)
       EmptyShop(..) ->
         Counts(
           ..counts,
@@ -415,11 +398,34 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
   })
 }
 
-fn bool_count(holds: Bool) -> Int {
-  case holds {
-    True -> 1
-    False -> 0
+/// The counts with one more creature that takes a list, and its rows.
+fn counted_list(
+  counts counts: Counts,
+  mark mark: Mark,
+  stock stock: List(Stock),
+  left_out left_out: List(RowReason),
+) -> Counts {
+  let sold = list.count(stock, fn(row) { !row.deprecated })
+  let reason = fn(wanted) {
+    list.count(left_out, fn(found) { found == wanted })
   }
+  Counts(
+    ..counts,
+    with_a_list: counts.with_a_list + 1,
+    with_a_list_marked: counts.with_a_list_marked
+      + frames.bit(mark != NotAVendor),
+    sell_something: counts.sell_something + frames.bit(sold > 0),
+    largest_stock: int.max(counts.largest_stock, sold),
+    rows: counts.rows + list.length(stock) + list.length(left_out),
+    stocked: counts.stocked + sold,
+    deprecated: counts.deprecated + list.length(stock) - sold,
+    one_currency: counts.one_currency + reason(OneCurrency),
+    two_currencies: counts.two_currencies + reason(TwoCurrencies),
+    record_priced_otherwise: counts.record_priced_otherwise
+      + reason(RecordPricedOtherwise),
+    no_buy_lot: counts.no_buy_lot + reason(NoBuyLot),
+    no_price: counts.no_price + reason(NoPrice),
+  )
 }
 
 /// The `--list` line of each creature that takes a list or that the client marks as a vendor:

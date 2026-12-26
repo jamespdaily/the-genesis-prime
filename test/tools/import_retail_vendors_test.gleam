@@ -246,7 +246,7 @@ pub fn a_dry_run_of_the_vendor_import_writes_nothing_test() -> Nil {
 }
 
 pub fn the_content_load_takes_every_row_the_vendor_import_writes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = planted()
   let assert Ok(_) = run(database:, pages: [anns_page()], mode: accept)
     as "the run finishes"

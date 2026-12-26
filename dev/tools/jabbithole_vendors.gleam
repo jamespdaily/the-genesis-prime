@@ -57,18 +57,13 @@ fn sells_decoder() -> decode.Decoder(List(Row)) {
   use tables <- decode.then(decode.optionally_at(
     ["tabs", "Sells"],
     [],
-    decode.list(table_decoder()),
+    decode.list(decode.at(["rows"], decode.list(row_decoder()))),
   ))
   case tables {
     [] -> decode.success([])
     [rows] -> decode.success(rows)
     [_, _, ..] -> decode.failure([], "one Sells table")
   }
-}
-
-fn table_decoder() -> decode.Decoder(List(Row)) {
-  use rows <- decode.field("rows", decode.list(row_decoder()))
-  decode.success(rows)
 }
 
 fn row_decoder() -> decode.Decoder(Row) {
