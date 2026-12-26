@@ -422,10 +422,9 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
   let inside = matched(group_copy(9))
   // The party ends for the player, as the service sends it.
   let ended_party = fn(scene) {
-    steps(scene, [
-      left_group(scene, 9),
-      finder(scene, finder_rule.MatchLeft),
-    ])
+    let #(scene, left) = steps(scene, [left_group(scene, 9)])
+    let #(scene, told) = steps(scene, [finder(scene, finder_rule.MatchLeft)])
+    #(scene, list.append(left, told))
   }
   list.each([False, True], fn(dead) {
     let #(scene, outs) = steps(inside, [presses(scenes.leave_match(), dead:)])

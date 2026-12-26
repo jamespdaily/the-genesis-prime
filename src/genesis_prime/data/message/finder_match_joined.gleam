@@ -25,7 +25,7 @@ pub fn encode(message: FinderMatchJoined) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned(
     "matching_game_map_id",
     message.matching_game_map_id,
-    1,
+    14,
   )
   |> bit_stream.finish
 }
@@ -35,7 +35,7 @@ pub fn decode(body: BitArray) -> Result(FinderMatchJoined, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(matching_game_map_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    14,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderMatchJoined(matching_game_map_id:))

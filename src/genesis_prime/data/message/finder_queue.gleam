@@ -30,38 +30,38 @@ pub type FinderQueue {
 /// written.
 pub fn encode(message: FinderQueue) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("match_type", message.match_type, 1)
+  |> bit_stream.write_unsigned("match_type", message.match_type, 5)
   |> bit_stream.write_unsigned_array(
     "matching_game_map_ids",
     message.matching_game_map_ids,
-    1,
-    1,
+    32,
+    32,
   )
   |> bit_stream.write_unsigned(
     "matching_game_type_id",
     message.matching_game_type_id,
-    1,
+    14,
   )
-  |> bit_stream.write_unsigned("queue_flags", message.queue_flags, 1)
-  |> bit_stream.write_unsigned("roles", message.roles, 1)
-  |> bit_stream.write_unsigned("prime_level", message.prime_level, 1)
+  |> bit_stream.write_unsigned("queue_flags", message.queue_flags, 32)
+  |> bit_stream.write_unsigned("roles", message.roles, 32)
+  |> bit_stream.write_unsigned("prime_level", message.prime_level, 32)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FinderQueue, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   use #(matching_game_map_ids, reader) <- result.try(
-    bit_stream.read_unsigned_array(reader, 1, 1),
+    bit_stream.read_unsigned_array(reader, 32, 32),
   )
   use #(matching_game_type_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    14,
   ))
-  use #(queue_flags, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(roles, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(prime_level, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(queue_flags, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(roles, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(prime_level, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderQueue(
     match_type:,

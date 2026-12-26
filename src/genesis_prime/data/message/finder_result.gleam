@@ -23,16 +23,16 @@ pub type FinderResult {
 /// written.
 pub fn encode(message: FinderResult) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("result", message.result, 1)
-  |> bit_stream.write_unsigned("status", message.status, 1)
+  |> bit_stream.write_unsigned("result", message.result, 6)
+  |> bit_stream.write_unsigned("status", message.status, 4)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FinderResult, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(result, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(status, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(result, reader) <- result.try(bit_stream.read_unsigned(reader, 6))
+  use #(status, reader) <- result.try(bit_stream.read_unsigned(reader, 4))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderResult(result:, status:))
 }

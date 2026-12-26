@@ -60,8 +60,8 @@ import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type QuietServiceInput,
   type QuietServiceStep, type TimerId, type WatchId, CancelServiceTimer,
-  Connection, Effects, Log, LogInfo, LogLine, LogWarning, OwnEffect, Rule,
-  StartServiceTimer, Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
+  Connection, Effects, Log, LogError, LogInfo, LogLine, LogWarning, OwnEffect,
+  Rule, StartServiceTimer, Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
 }
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -347,8 +347,7 @@ pub fn rule(
       start:,
       // `GameFormula.618`.
       ready_ms: 60_000,
-      // A guess the server makes, taken from bezgelor's short start.
-      short_ms: 45_000,
+      short_ms: finder_rule.short_wait_ms,
     ),
     new:,
     step:,
@@ -531,6 +530,7 @@ fn present(
         ..ended
       ])
       |> then(rejoin(_, card, awaits_answer))
+      |> then(finding(_, finder_rule.shown(_, identity)))
     }
   }
 }
@@ -546,6 +546,9 @@ fn absent(state state: State, identity identity: Identity) -> Done {
 /// end.
 fn replaced(state state: State, identity identity: Identity) -> Done {
   use state <- then(forget_connection(state:, identity:))
+  use state <- then(
+    finding(state, finder_rule.gone(_, identity, replaced: True)),
+  )
   use state <- then(cancel_waiting(state, identity))
   cancel_requests(state, fn(request) {
     result.map(dict.get(state.groups, request.group), fn(roster) {
@@ -654,6 +657,7 @@ fn offline(state: State, identity: Identity) -> Done {
     }
   }
   flagged
+  |> then(finding(_, finder_rule.gone(_, identity, replaced: False)))
   |> then(cancel_waiting(_, identity))
 }
 
@@ -1064,16 +1068,23 @@ fn cancel_requests(state: State, which: fn(JoinRequest) -> Bool) -> Done {
   })
 }
 
-/// The news timer sends what is marked. Any other is an invite's or a join request's: both
-/// are numbered from the counter it shares and their timer has that number, so it names at
-/// most one of them; an answered one's names none.
+/// The news timer sends what is marked, and the group finder takes the timers it numbered.
+/// Any other is an invite's or a join request's: all are numbered from the counter they share
+/// and their timer has that number, so it names at most one of them; an answered one's names
+/// none.
 fn timer_fired(state state: State, timer timer: TimerId) -> Done {
   let TimerId(number) = timer
   case state.news_timer == Some(number) {
     True -> send_news(State(..state, news_timer: None))
-    False ->
-      end_invite(state, InviteId(number))
-      |> then(end_request(_, Token(number)))
+    False -> {
+      let finder = finder_rule.numbering(state.finder, state.next_number)
+      case finder_rule.timer(state: finder, number:) {
+        Ok(done) -> finding(state, fn(_) { done })
+        Error(Nil) ->
+          end_invite(state, InviteId(number))
+          |> then(end_request(_, Token(number)))
+      }
+    }
   }
 }
 
@@ -1083,14 +1094,16 @@ fn timer_fired(state state: State, timer timer: TimerId) -> Done {
 fn join(state state: State, inviter inviter: Card, card card: Card) -> Done {
   case group_of(state:, identity: inviter.identity) {
     Ok(roster) -> add_member(state:, roster:, card:)
-    Error(Nil) -> create_group(state:, leader: inviter, second: card)
+    Error(Nil) -> create_group(state:, leader: inviter, others: [card])
   }
 }
 
+/// A new group of `leader` and the `others`, each of whom leaves what it holds of the group
+/// finder.
 fn create_group(
   state state: State,
   leader leader: Card,
-  second second: Card,
+  others others: List(Card),
 ) -> Done {
   let state = State(..state, groups_made: state.groups_made + 1)
   let roster =
@@ -1100,16 +1113,18 @@ fn create_group(
       max_size: state.settings.max_size,
       members: [
         Member(card: leader, flags: leader_flags),
-        Member(card: second, flags: 0),
+        ..list.map(others, Member(card: _, flags: 0))
       ],
     )
+  let identities = list.map([leader, ..others], fn(card) { card.identity })
   let member_of =
-    state.member_of
-    |> dict.insert(leader.identity, roster.group)
-    |> dict.insert(second.identity, roster.group)
+    list.fold(identities, state.member_of, fn(member_of, identity) {
+      dict.insert(member_of, identity, roster.group)
+    })
   let state = put_group(state: State(..state, member_of:), roster:)
   let delivery = Joined(roster:)
   #(state, to_members(state:, members: roster.members, delivery:))
+  |> then(finding(_, finder_rule.joined(_, identities)))
 }
 
 fn add_member(
@@ -1131,6 +1146,7 @@ fn add_member(
     ),
   )
   |> then(mark_group(_, roster.group))
+  |> then(finding(_, finder_rule.joined(_, [card.identity])))
 }
 
 /// Takes `identity` out of the group: the lead passes to the first to have joined, a group
@@ -1168,6 +1184,7 @@ fn remove_member(
       |> then(drop_if_nobody_is_here(_, group))
       // The indices shift with a member gone, so every member's values are news again.
       |> then(mark_group(_, group))
+      |> then(finding(_, finder_rule.parted(_, identity)))
     }
   }
   #(state, list.append(gone, rest))
@@ -1224,7 +1241,14 @@ fn drop_group(state: State, group: GroupId) -> Done {
         }
       })
     let groups = dict.delete(state.groups, group)
-    #(State(..state, member_of:, groups:), [])
+    list.fold(
+      members,
+      #(State(..state, member_of:, groups:), []),
+      fn(done, member) {
+        use state <- then(done)
+        finding(state, finder_rule.parted(_, member.card.identity))
+      },
+    )
   })
 }
 
@@ -1506,20 +1530,79 @@ fn marked_values(state: State, roster: Roster) -> List(Changed) {
 
 // ---- the group finder ----
 
+/// What a character asks of the finder. A match of two or more is a party, so to leave it is
+/// to leave the party.
 fn found(
   state state: State,
   card card: Card,
   ask ask: finder_rule.Ask,
 ) -> Done {
-  let #(finder, _effects) =
-    finder_rule.ask(
-      state: state.finder,
-      player: card.identity,
-      card:,
-      ask:,
-      grouped: dict.has_key(state.member_of, card.identity),
-    )
-  #(State(..state, finder:), [])
+  let identity = card.identity
+  case
+    ask,
+    finder_rule.held(state: state.finder, player: identity),
+    group_of(state:, identity:)
+  {
+    finder_rule.LeaveMatch, finder_rule.Matched(alone: False), Ok(roster) ->
+      remove_member(
+        state:,
+        roster:,
+        identity:,
+        reason: group_remove_reason.Left,
+      )
+    _, _, _ ->
+      finding(state, finder_rule.ask(
+        state: _,
+        player: identity,
+        card:,
+        ask:,
+        grouped: dict.has_key(state.member_of, identity),
+      ))
+  }
+}
+
+/// Runs the finder on its state, its timers numbered from the service's count, and carries out
+/// what it decided.
+fn finding(
+  state: State,
+  decide: fn(finder_rule.State(Identity, Card)) ->
+    #(
+      finder_rule.State(Identity, Card),
+      List(finder_rule.Effect(Identity, Card)),
+    ),
+) -> Done {
+  let #(finder, effects) =
+    decide(finder_rule.numbering(state.finder, state.next_number))
+  let state =
+    State(..state, finder:, next_number: finder_rule.next_number(finder))
+  carried_finds(state, effects)
+}
+
+fn carried_finds(
+  state: State,
+  effects: List(finder_rule.Effect(Identity, Card)),
+) -> Done {
+  list.fold(effects, #(state, []), fn(done, effect) {
+    use state <- then(done)
+    case effect {
+      finder_rule.Tell(to:, notice:) -> #(
+        state,
+        send(state:, to:, delivery: Finder(notice:)),
+      )
+      finder_rule.StartTimer(number:, after_ms:) -> #(state, [
+        start_timer(number:, after_ms:),
+      ])
+      finder_rule.CancelTimer(number:) -> #(state, [cancel_timer(number)])
+      finder_rule.Form(cards: [leader, ..others]) ->
+        create_group(state:, leader:, others:)
+      finder_rule.Form(cards: []) -> #(state, [
+        log(LogError, "the group finder formed a party of no one"),
+      ])
+      finder_rule.Ignored(why:) -> #(state, [
+        log(LogInfo, "the groups service ignored " <> why),
+      ])
+    }
+  })
 }
 
 // ---- the state ----

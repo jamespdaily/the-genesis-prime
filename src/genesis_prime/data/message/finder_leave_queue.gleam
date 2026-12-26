@@ -23,14 +23,14 @@ pub type FinderLeaveQueue {
 /// written.
 pub fn encode(message: FinderLeaveQueue) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("match_type", message.match_type, 1)
+  |> bit_stream.write_unsigned("match_type", message.match_type, 5)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FinderLeaveQueue, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderLeaveQueue(match_type:))
 }

@@ -23,23 +23,23 @@ pub type FinderMatchReady {
 /// written.
 pub fn encode(message: FinderMatchReady) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("match_type", message.match_type, 1)
-  |> bit_stream.write_unsigned("allies_waiting", message.allies_waiting, 1)
-  |> bit_stream.write_unsigned("enemies_waiting", message.enemies_waiting, 1)
+  |> bit_stream.write_unsigned("match_type", message.match_type, 5)
+  |> bit_stream.write_unsigned("allies_waiting", message.allies_waiting, 32)
+  |> bit_stream.write_unsigned("enemies_waiting", message.enemies_waiting, 32)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FinderMatchReady, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   use #(allies_waiting, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    32,
   ))
   use #(enemies_waiting, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    32,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderMatchReady(match_type:, allies_waiting:, enemies_waiting:))

@@ -769,6 +769,7 @@ fn sent_by(
     | character_message.TitleShowRequested(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
+    | character_message.MatchMoved(..)
     | character_message.QuestDone(..)
     | character_message.Timer(..)
     | character_message.Completing(..)
@@ -956,6 +957,8 @@ fn taken(
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, now:, credited:, told: None)
+    character_message.MatchMoved(copy:, facts:) ->
+      match_moved(state:, rules:, facts:, copy:)
     character_message.HeldChanged(facts:) ->
       held_changed(state:, rules:, now:, facts:)
     character_message.QuestDone(facts:, quest_id:) ->
@@ -3868,18 +3871,31 @@ fn finder_taken(
       dead: facts.life.dead,
       stands: state.group.stands,
     )
-  let #(state, outs) =
-    group_decided(
-      state:,
-      decided: group.finder_asked(
-        group: state.group,
-        connection: rules.connection,
-        card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
-        player:,
-        asked:,
-      ),
+  let #(decided, effects) =
+    group.finder_asked(
+      group: state.group,
+      connection: rules.connection,
+      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+      player:,
+      asked:,
     )
-  #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
+  // A frame written here answers the client's message, so it settles it.
+  let answers =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        group.Send(frame:) -> Ok(frame)
+        _ -> Error(Nil)
+      }
+    })
+  let rest =
+    list.filter(effects, fn(effect) {
+      case effect {
+        group.Send(..) -> False
+        _ -> True
+      }
+    })
+  let #(state, outs) = group_decided(state:, decided: #(decided, rest))
+  #(state, [ToLink(link_message.Settled(seq:, frames: answers)), ..outs])
 }
 
 /// 0x443 about the player itself, none before it entered the world.
@@ -4017,7 +4033,10 @@ fn reset_next(
         ),
       ])
     }
-    [], character_ask.ByDialog(..) -> #(state, [])
+    [], character_ask.ByDialog(..) | [], character_ask.ByMatch(..) -> #(
+      state,
+      [],
+    )
   }
 }
 
@@ -4034,6 +4053,9 @@ fn reset_answered(
   case asker {
     character_ask.ByCommand(..) ->
       reset_next(state:, asker:, worlds: rest, kept: kept || !done)
+    // A copy that would not reset is entered as it is.
+    character_ask.ByMatch(copy:) ->
+      fired(state:, trigger: character_message.MatchMove(copy:))
     character_ask.ByDialog(visit:) -> #(state, [
       ToUnit(unit_message.ResetAnswered(
         from: state.address,
@@ -4066,10 +4088,7 @@ fn group_decided(
           state,
           AsCarried(ToUnit(unit_message.MovedOut(from: state.address))),
         )
-        group.Enters(..) -> #(
-          state,
-          AsLine(level: LogWarning, text: "a move into a match"),
-        )
+        group.Enters(..) -> #(state, AsNothing)
         group.CopiesToUnit(group_id:) -> {
           let #(state, out, _) =
             copy_sent(state:, change: GroupChanged(group_id:), before: [])
@@ -4079,7 +4098,71 @@ fn group_decided(
     })
   let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   let #(state, written) = writing(state:, frames:)
-  #(state, list.flatten([logs, written, carried]))
+  // A move into a match's copy asks a map or the unit, so it is decided after the rest.
+  list.fold(
+    effects,
+    #(state, list.flatten([logs, written, carried])),
+    fn(done, effect) {
+      case effect {
+        group.Enters(copy:, reset:) -> {
+          let #(state, outs) = entering_match(state: done.0, copy:, reset:)
+          #(state, list.append(done.1, outs))
+        }
+        _ -> done
+      }
+    },
+  )
+}
+
+/// Whether the player is between two maps, so no move can be made now.
+fn between_maps(state: State) -> Bool {
+  state.paused || option.is_some(state.leaving) || state.unit_ended
+}
+
+/// The move into the copy `copy` of the player's match is to be made. The copy of a player
+/// alone is asked to reset first when `reset`; one with the player inside is left as it is by
+/// the finder, which then asks no move. A player between two maps is owed the move.
+fn entering_match(
+  state state: State,
+  copy copy: MapId,
+  reset reset: Bool,
+) -> #(State, List(Out)) {
+  case between_maps(state), reset {
+    True, _ -> #(
+      State(..state, group: group.owes_move(state.group, copy:, reset:)),
+      [],
+    )
+    False, True ->
+      reset_next(
+        state:,
+        asker: character_ask.ByMatch(copy:),
+        worlds: [copy.world_id],
+        kept: False,
+      )
+    False, False -> fired(state:, trigger: character_message.MatchMove(copy:))
+  }
+}
+
+/// The unit's facts for a move into a match's copy came: a living player whose match it still
+/// is goes there as Sync to Group takes one to its group's copy.
+fn match_moved(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  copy copy: MapId,
+) -> #(State, List(Out)) {
+  let wanted =
+    !facts.life.dead
+    && group.matched_in(state.group, copy:)
+    && state.group.stands != Some(copy)
+  case wanted, between_maps(state) {
+    False, _ -> #(state, [])
+    True, True -> #(
+      State(..state, group: group.owes_move(state.group, copy:, reset: False)),
+      [],
+    )
+    True, False -> synced_to(state:, rules:, facts:, copy:)
+  }
 }
 
 /// What the guild feature reads of this character.
@@ -12815,7 +12898,8 @@ fn answered_by_a_probe_out(
   case trigger {
     character_message.ItemExpiry
     | character_message.OwedCompletion
-    | character_message.HeldChange ->
+    | character_message.HeldChange
+    | character_message.MatchMove(..) ->
       list.any(probing, fn(out) { out.trigger == trigger })
     character_message.ItemGiven(..)
     | character_message.QuestFinished(..)
@@ -12894,6 +12978,8 @@ fn input_of(
     character_message.QuestFinished(quest_id:) ->
       character_message.QuestDone(facts:, quest_id:)
     character_message.HeldChange -> character_message.HeldChanged(facts:)
+    character_message.MatchMove(copy:) ->
+      character_message.MatchMoved(copy:, facts:)
     character_message.Went(..) ->
       panic as "a `!go` is not an input of the character: `faced` gives the host its facts"
     character_message.Placed(..) ->

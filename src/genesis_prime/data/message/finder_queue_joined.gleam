@@ -32,57 +32,57 @@ pub type FinderQueueJoined {
 /// written.
 pub fn encode(message: FinderQueueJoined) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("match_type", message.match_type, 1)
+  |> bit_stream.write_unsigned("match_type", message.match_type, 5)
   |> bit_stream.write_unsigned_array(
     "matching_game_map_ids",
     message.matching_game_map_ids,
-    1,
-    1,
+    32,
+    32,
   )
   |> bit_stream.write_unsigned(
     "matching_game_type_id",
     message.matching_game_type_id,
-    1,
+    14,
   )
-  |> bit_stream.write_unsigned("queue_flags", message.queue_flags, 1)
+  |> bit_stream.write_unsigned("queue_flags", message.queue_flags, 32)
   |> bit_stream.write_unsigned(
     "queued_match_type",
     message.queued_match_type,
-    1,
+    5,
   )
   |> bit_stream.write_unsigned("as_group", message.as_group, 1)
-  |> bit_stream.write_unsigned("time_in_queue_ms", message.time_in_queue_ms, 1)
-  |> bit_stream.write_unsigned("average_wait_ms", message.average_wait_ms, 1)
-  |> bit_stream.write_unsigned("roles", message.roles, 1)
+  |> bit_stream.write_unsigned("time_in_queue_ms", message.time_in_queue_ms, 32)
+  |> bit_stream.write_unsigned("average_wait_ms", message.average_wait_ms, 32)
+  |> bit_stream.write_unsigned("roles", message.roles, 32)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FinderQueueJoined, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   use #(matching_game_map_ids, reader) <- result.try(
-    bit_stream.read_unsigned_array(reader, 1, 1),
+    bit_stream.read_unsigned_array(reader, 32, 32),
   )
   use #(matching_game_type_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    14,
   ))
-  use #(queue_flags, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(queue_flags, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(queued_match_type, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    5,
   ))
   use #(as_group, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
   use #(time_in_queue_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    32,
   ))
   use #(average_wait_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    32,
   ))
-  use #(roles, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(roles, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderQueueJoined(
     match_type:,

@@ -43,13 +43,13 @@ pub type FinderState {
 /// written.
 pub fn encode(message: FinderState) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("status", message.status, 1)
+  |> bit_stream.write_unsigned("status", message.status, 4)
   |> bit_stream.write_unsigned(
     "joined_match_type",
     message.joined_match_type,
-    1,
+    5,
   )
-  |> bit_stream.write_unsigned("ready_match_type", message.ready_match_type, 1)
+  |> bit_stream.write_unsigned("ready_match_type", message.ready_match_type, 5)
   |> bit_stream.write_unsigned(
     "queued_battleground",
     message.queued_battleground,
@@ -112,14 +112,14 @@ pub fn encode(message: FinderState) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FinderState, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(status, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(status, reader) <- result.try(bit_stream.read_unsigned(reader, 4))
   use #(joined_match_type, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    5,
   ))
   use #(ready_match_type, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    5,
   ))
   use #(queued_battleground, reader) <- result.try(bit_stream.read_unsigned(
     reader,

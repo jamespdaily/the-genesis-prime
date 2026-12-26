@@ -243,6 +243,9 @@ pub type Message {
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: unit_facts.Facts)
+  /// The player is moved into the copy `copy` of its group finder's match, with the unit's
+  /// `facts`: a dead player is not moved, and one between two maps is owed the move.
+  MatchMoved(copy: MapId, facts: unit_facts.Facts)
   /// A development command's `!quest N done`: unless the log holds quest `quest_id` finished
   /// (a Completed entry of the current period) the entry is made Completed at now, the client is
   /// told state 3, the quest deadline timer moves with the log, what that opens is counted
@@ -533,6 +536,8 @@ pub type Trigger {
   QuestFinished(quest_id: Int)
   /// What the player holds changed in a way a development command decides (`HeldChanged`).
   HeldChange
+  /// The move into the copy `copy` of the player's match (`MatchMoved`).
+  MatchMove(copy: MapId)
   /// A development command's `!go` to `destination`: the character gives the host the facts the
   /// unit read (`Goes`), which the command's checks read (genesis_prime/character/chat/dev_command).
   Went(destination: dev_command.Destination)
