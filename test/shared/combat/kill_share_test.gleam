@@ -1,7 +1,8 @@
 //// Who a kill is owed to (`genesis_prime/shared/combat/kill_share`). The rows come from
 //// Jim's decisions on the party's kills (2026-12-22 and 2026-12-25) and bezgelor's
 //// `group/zone_hooks.ex` `credited` and `quest_credited`; that a paid hitter counts near or
-//// far, dead or alive, is a marked guess. The corpse is at the origin of the test place.
+//// far, dead or alive, and that a dead first hitter with no living member near gives a first-hit
+//// creature to the next hitter, are marked guesses. The corpse is at the origin of the test place.
 
 import genesis_prime/platform/address/unit_address
 import genesis_prime/shared/combat/kill_credit.{Full, QuestOnly}
@@ -167,18 +168,58 @@ pub fn a_kill_is_owed_to_the_hitters_and_their_party_test() -> Nil {
     ),
     #("a dead killer is paid", [hit(1, 0)], [dead(1, 1.0, 0)], FirstHit, [1]),
     #(
-      "a member that struck second and lies dead is not paid for a first-hit creature",
-      [hit(1, 7), hit(2, 7)],
-      [member(1, 1.0, 7), dead(2, 2.0, 7)],
+      "each member of the first hitter's party that struck is paid, dead or far, and a dead one that did not strike is not",
+      [hit(1, 7), hit(2, 7), hit(3, 7)],
+      [
+        member(1, 1.0, 7),
+        dead(2, 2.0, 7),
+        member(3, 500.0, 7),
+        dead(4, 4.0, 7),
+      ],
+      FirstHit,
+      [1, 2, 3],
+    ),
+    #(
+      "a first hitter that lies dead with no party gives the kill to the next hitter",
+      [hit(1, 0), hit(3, 0)],
+      [dead(1, 1.0, 0), member(3, 3.0, 0)],
+      FirstHit,
+      [3],
+    ),
+    #(
+      "a dead first hitter with a living member at 100.0 keeps the kill",
+      [hit(1, 7), hit(3, 0)],
+      [dead(1, 1.0, 7), member(2, 100.0, 7), member(3, 3.0, 0)],
+      FirstHit,
+      [1, 2],
+    ),
+    #(
+      "a dead first hitter whose living member is at 100.1 gives it to the next hitter",
+      [hit(1, 7), hit(3, 0)],
+      [dead(1, 1.0, 7), member(2, 100.1, 7), member(3, 3.0, 0)],
+      FirstHit,
+      [3],
+    ),
+    #(
+      "the next hitter is dead too: the one after it is paid",
+      [hit(1, 0), hit(2, 0), hit(3, 0)],
+      [dead(1, 1.0, 0), dead(2, 2.0, 0), member(3, 3.0, 0)],
+      FirstHit,
+      [3],
+    ),
+    #(
+      "every hitter is dead: the first hitter keeps the kill",
+      [hit(1, 0), hit(2, 0)],
+      [dead(1, 1.0, 0), dead(2, 2.0, 0)],
       FirstHit,
       [1],
     ),
     #(
-      "a first hitter that lies dead keeps the kill from the player who finished it",
-      [hit(1, 0), hit(3, 0)],
-      [dead(1, 1.0, 0), member(3, 3.0, 0)],
+      "a first hitter gone from the map whose one member there struck and lies dead gives the kill to the next living hitter",
+      [hit(1, 7), hit(2, 7), hit(3, 0)],
+      [dead(2, 2.0, 7), member(3, 3.0, 0)],
       FirstHit,
-      [1],
+      [3],
     ),
     #(
       // The map passes a creature that does not fight as open.
@@ -220,6 +261,14 @@ pub fn in_a_dungeon_a_dead_or_far_member_is_owed_the_quest_only_test() -> Nil {
   assert shares(hits:, members:, rule: FirstHit, dungeon: False)
     == #([1, 4], [])
     as "outside a dungeon they are owed nothing"
+  assert shares(
+      hits: [hit(1, 7), hit(2, 7)],
+      members:,
+      rule: FirstHit,
+      dungeon: True,
+    )
+    == #([1, 2, 4], [3, 5])
+    as "the dead member that struck is paid in full"
   // A hitter in a dungeon is paid in full, not quest only as well.
   assert shares(
       hits: [hit(2, 7)],
@@ -333,6 +382,12 @@ pub fn no_player_is_owed_a_kill_twice_and_a_party_never_costs_its_hitter_test() 
         as "no player is owed twice"
       assert list.any(owed, fn(one) { one.1 == Full })
         as "with the killer in the map someone is paid in full"
+      let living = fn(address) {
+        list.any(members, fn(one) { one.address == address && one.alive })
+      }
+      assert !list.any(hits, fn(one) { !one.away && living(one.address) })
+        || list.any(owed, fn(one) { one.1 == Full && living(one.0) })
+        as "while a hitter still stands, the dead alone never take the kill"
       case hits {
         [only] -> {
           assert list.key_find(owed, only.address) == Ok(Full)

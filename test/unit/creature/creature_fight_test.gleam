@@ -14529,6 +14529,15 @@ pub fn the_hits_end_with_the_fight_and_an_unseen_later_hitter_is_dropped_test() 
       message: creature_news_support.unseen(by: ConnectionId(2)),
     )
   assert hit_numbers(later) == [#(5, False)] as "a later hitter is dropped"
+  // A death drops nobody: who is paid of the dead is the map's rule (`kill_share_test`).
+  let #(died, _) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert hit_numbers(died) == [#(5, False), #(2, False)]
+    as "a hitter that dies stays a hitter"
   // Both gone: the creature leashes and forgets them.
   let #(leashed, _) =
     tell(

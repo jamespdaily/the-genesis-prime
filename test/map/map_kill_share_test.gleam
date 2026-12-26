@@ -159,6 +159,32 @@ pub fn the_map_sends_each_player_owed_its_own_credit_once_test() -> Nil {
     )
   assert #(sent.share, sent.checklist_index) == #(Full, 3)
   the_shares_by_world()
+  the_first_hitters_life()
+}
+
+/// Player 1 struck first and died, and player 2, in no group either, struck after it: the
+/// kill of a first-hit creature is player 2's while player 1 lies dead, and player 1's when it
+/// woke before the kill.
+fn the_first_hitters_life() -> Nil {
+  let state =
+    map_with(MapId(world_id: 3460, instance: 0), [#(1, 1.0, 0), #(2, 2.0, 0)])
+  let first = map_support.unit(state:, connection: 1)
+  let next = map_support.unit(state:, connection: 2)
+  let paid = fn(state) {
+    shared(
+      state,
+      creature_id: first_hit_creature,
+      hits: [hit(first, 0), hit(next, 0)],
+      fights: True,
+      life_offset: 0,
+    )
+    |> list.map(fn(one) { one.0 })
+  }
+  let #(dead, _) = spawns.life(state:, at_ms: 6500, connection: 1, alive: False)
+  assert paid(dead) == [step.Unit(next)] as "the first hitter lies dead"
+  let #(woken, _) =
+    spawns.life(state: dead, at_ms: 6600, connection: 1, alive: True)
+  assert paid(woken) == [step.Unit(first)] as "it woke before the kill"
 }
 
 /// Player 1 struck. Player 2 of its group lies dead beside the corpse, player 3 is far off and

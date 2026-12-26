@@ -9,8 +9,8 @@ import genesis_prime/data/world/start_place.{type Place}
 pub type Share {
   /// Quests, collect items, loot, experience, achievements, path and challenge.
   Full
-  /// Quest objectives, quest collect items and path missions only: a member of a dungeon copy
-  /// who is dead or far from the kill (a guess of this server for the path missions; Jim for
+  /// Quest objectives, quest collect items and path missions only: a player in a dungeon copy
+  /// who did not hit the creature and is dead or far from the kill (a guess of this server for the path missions; Jim for
   /// the quest credit). It earns no achievement and counts for no challenge (a guess).
   QuestOnly
 }

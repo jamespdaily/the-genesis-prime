@@ -199,7 +199,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 1, type 2 and type 5 progress of a kill owed for quests only: a member of a dungeon copy who is dead or far from the kill gets nothing, a server guess",
+      missing: "type 1, type 2 and type 5 progress of a kill owed for quests only: a member of a dungeon copy who did not hit the creature and is dead or far from the kill gets nothing, a server guess",
     ),
     gap.Entry(
       area: "Achievements",

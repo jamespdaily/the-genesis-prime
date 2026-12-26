@@ -4325,7 +4325,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "a quest collect item owed to a member of a dungeon copy that is dead or far from the kill goes to its bags, and is lost when they are full",
+      missing: "a quest collect item owed to a member of a dungeon copy that did not hit the creature and is dead or far from the kill goes to its bags, and is lost when they are full",
     ),
     gap.Entry(
       area: "Groups",
