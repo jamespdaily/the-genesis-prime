@@ -190,10 +190,8 @@ pub fn derivation() -> table_store.Derivation {
   use _tables <- table_store.derivation(key: doors_key)
   door_refusal(all())
   |> result.map_error(fn(refusal) {
-    case refusal {
-      TwoDoorRules(creature:) ->
-        "Creature2 " <> int.to_string(creature.value) <> " has two door rules"
-    }
+    let TwoDoorRules(creature:) = refusal
+    "Creature2 " <> int.to_string(creature.value) <> " has two door rules"
   })
 }
 
