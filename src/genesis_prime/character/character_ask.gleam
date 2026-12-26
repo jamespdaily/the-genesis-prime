@@ -25,12 +25,12 @@
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                        RemovalUnanswered   instead, for the delete of an item that
-////                                                ran out (a `MovingItem` with no `seq`): it is asked
-////                                                again as `save_retry.decide` says, and the player stays
 ////                                                (a spend: the store may have committed the spend and
 ////                                                its recipes together, so the next entry reads both;
 ////                                                no copy and no 0x085F is sent)
+////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
+////                                                that ran out: a warning, the item stays and its
+////                                                timer asks again, as the player asked for nothing
 //// Learning    an answer of the schematics ─▶ ReadLearning   (Added, AlreadyStored, NotHeld, SchematicRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -848,9 +848,6 @@ pub type Next {
   /// to say whether the same request is asked again, and `saved` what a warning says of the place
   /// when it is not.
   SaveUnanswered(outcome: save_retry.Outcome, saved: Saved)
-  /// The delete of an item that ran out got no answer: it is asked again as `save_retry.decide`
-  /// says, and the player stays.
-  RemovalUnanswered(facts: unit_facts.Facts, outcome: save_retry.Outcome)
   /// The connection ends with reason 8 and the ask's pending work is discarded. The end saves
   /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
   /// the log from before it, and the store may be committing it).
@@ -863,6 +860,9 @@ pub type Next {
   /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
   /// or purse waits on its answer.
   MailUnlisted(text: String)
+  /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
+  /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
+  ExpiryUnanswered(text: String)
   /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
   /// player plays on, so a store that is away disconnects no player for it.
   OwedAgain(text: String)
@@ -1135,7 +1135,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             outcome: save_retry.Unavailable,
           )
         store.ForItems(answer:), ExpectsItems(read:)
-        | store.ForItems(answer:), ExpectsRemoval(read:, ..)
+        | store.ForItems(answer:), ExpectsExpiry(read:)
         -> ReadStore(reading: read(answer))
         store.ForMove(answer:), ExpectsMove(read:) ->
           ReadStore(reading: read(answer))
@@ -1232,11 +1232,9 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// that group: an answer of any other group is none the kind asked for.
 type Expects {
   ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
-  /// The items' answer to the delete of an item that ran out, asked with `facts`.
-  ExpectsRemoval(
-    facts: unit_facts.Facts,
-    read: fn(store.ItemsAnswer) -> Reading,
-  )
+  /// The items' answer to the delete of an item that ran out, which is no action of the
+  /// player's (`inventory.removes_expired`).
+  ExpectsExpiry(read: fn(store.ItemsAnswer) -> Reading)
   /// The items' answer to a swap, or none: the trades service is told of either.
   ExpectsSwap(read: fn(Result(store.ItemsAnswer, Nil)) -> Reading)
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
@@ -1276,13 +1274,13 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadResettingAmps(saved:, frames:, seq:, answer:)
       })
-    MovingItem(moving:, facts:, seq: Some(_) as seq) ->
-      ExpectsItems(fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) })
-    // No intent of the client behind it: the item ran out (`character_rule` `expiring`).
-    MovingItem(moving:, facts:, seq: None) ->
-      ExpectsRemoval(facts:, read: fn(answer) {
-        ReadMovingItem(moving:, facts:, seq: None, answer:)
-      })
+    MovingItem(moving:, facts:, seq:) -> {
+      let read = fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) }
+      case inventory.removes_expired(moving.change) {
+        True -> ExpectsExpiry(read:)
+        False -> ExpectsItems(read:)
+      }
+    }
     MovingSatchel(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
         ReadMovingSatchel(moving:, facts:, seq:, answer:)
@@ -1673,8 +1671,9 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
 }
 
 /// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`,
-/// the listing of the mail after the entry's is left to the mail timer, and a save the next play
-/// owes again is left to it (`owed_at_a_play`). Any other is lost,
+/// the delete of an item that ran out is left to the item timer, the listing of the mail after
+/// the entry's to the mail timer, and a save the next play owes again to that play
+/// (`owed_at_a_play`). Any other is lost,
 /// with the player's place saved by the connection's end unless the ask's own request saved it
 /// (a turn-in's, an AMP reset's), for the store may be committing it.
 fn without_answer(
@@ -1686,7 +1685,7 @@ fn without_answer(
   case expects(kind:) {
     // Nobody knows whether the swap is stored, which the trades service is told before the end.
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
-    ExpectsRemoval(facts:, ..) -> RemovalUnanswered(facts:, outcome:)
+    ExpectsExpiry(..) -> ExpiryUnanswered(text: what(kind:) <> ": " <> why)
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
     ExpectsMarket(asking:, intent:, ..) -> {

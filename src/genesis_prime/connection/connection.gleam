@@ -115,7 +115,10 @@ pub opaque type State {
 /// or the store's then the map's) and the waits between the claims a Sessions
 /// that is not running gets, `claim_retries` of `claim_wait_ms`. A rate's burst
 /// must hold what a client sends at its rate through that
-/// (`genesis_prime/platform/client_connection.bucket`).
+/// (`genesis_prime/platform/client_connection.bucket`). One hold is not counted: a camp's save
+/// that is asked again holds the frames up to 29 s in an outage. A client that sends more in it
+/// than the burst or `client_connection.held_limit` holds is ended, and that end saves the place
+/// as any end does.
 pub fn longest_wait_ms(ask_deadline_ms ask_deadline_ms: Int) -> Int {
   2 * ask_deadline_ms + game_link.claim_wait_ms * game_link.claim_retries
 }
@@ -412,7 +415,7 @@ fn input_settled(
 /// (`game_link.asking`) or the rest's. A connection whose end has begun takes no more frames,
 /// whether its save waits for the unit's report, for the store or for its retry timer: what the
 /// client sends then is not heard. The frames wait too while the player is held for a camp's save
-/// or an item's delete that waits to be asked again (`state.held_for_a_retry`).
+/// that waits to be asked again (`state.held_for_a_retry`).
 fn asking(session: Session) -> Bool {
   game_link.asking(session.linking)
   || session.ending != None

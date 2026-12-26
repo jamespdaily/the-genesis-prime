@@ -25,8 +25,7 @@
 //// | `StoppedWaiting` | `Retry` while more than `retry_wait_ms` is left | `Done`: the stop follows and saves fresh (a camp's character stops waiting before it asks here) |
 ////
 //// While a camp's save waits the player is held in the stay: the client's frames wait and only
-//// an end replaces the save. The delete of an item that ran out is asked again the same way, as
-//// `Camp` (`character_rule` `removal_unanswered`).
+//// an end replaces the save.
 ////
 //// A passed deadline: an end's budget spent (in an ask or in the wait) is a `GiveUp`, and an
 //// end's retry timer that fires with no time left asks nothing. A dead process: the connection's

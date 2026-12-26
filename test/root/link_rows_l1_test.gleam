@@ -970,8 +970,11 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
           answered(character_ask.Mapped(answer: map_message.Left)),
           driver.unit_ended(unit),
         ])
+      // The stay's timers are cancelled as the unit is gone, for a claim made again while the
+      // camp waited starts them again.
       assert outs
         == [
+          character_rule.CancelsStayTimers,
           ToLink(
             link_message.ToSelect(frames: [
               frame.Frame(message_id: 0x0594, body: <<1>>),

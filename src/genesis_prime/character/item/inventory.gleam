@@ -1660,6 +1660,16 @@ pub fn expiring(items items: List(HeldItem), item item: HeldItem) -> Moving {
   )
 }
 
+/// Whether the change is the removal of an item that ran out, which no action of the player's
+/// asked for.
+pub fn removes_expired(change change: Change) -> Bool {
+  case change {
+    Deleted(by: RemovedByExpiry, ..) -> True
+    Deleted(by: RemovedByPlayer, ..) | Moved(..) | Split(..) | Merged(..) ->
+      False
+  }
+}
+
 /// What a change that was not saved did not do, for the log.
 pub fn not_done(change: Change) -> String {
   case change {

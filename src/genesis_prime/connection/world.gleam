@@ -768,10 +768,7 @@ fn recovered(
   case connection_state.recovery_begun(recoveries: session.recoveries, now:) {
     Error(Nil) ->
       connection_state.end_with(
-        session: Session(
-          ..session,
-          status: in_world_status(session:, holder:),
-        ),
+        session: Session(..session, status: in_world_status(session:, holder:)),
         now:,
         ending: character_message.Ending(
           log: option.Some(#(
@@ -1269,7 +1266,7 @@ fn entry_not_answered(
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
     | character_ask.SaveUnanswered(..)
-    | character_ask.RemovalUnanswered(..)
+    | character_ask.ExpiryUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
   }

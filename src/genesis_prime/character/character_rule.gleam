@@ -1059,7 +1059,7 @@ fn taken(
                     leaving: character.Leaving(..leaving, ended: True),
                   )
                 Some(_) | None ->
-                  case camp_held(state:) {
+                  case character.camp_held(state.retry) {
                     // The camp goes on: its save is held, and the leave that follows it finds
                     // the unit ended.
                     True -> #(state, [])
@@ -1383,9 +1383,9 @@ fn taken(
       }
     character_message.Pause ->
       case state.retry, state.asking {
-        // A periodic save or an item's delete waiting to be asked again is dropped with the
-        // stay: its claim begins a new one. An end's is kept, for its notice waits for it, and
-        // a camp's, for the player leaves after it.
+        // A periodic save waiting to be asked again is dropped with the stay: its claim begins
+        // a new one. An end's is kept, for its notice waits for it, and a camp's, for the player
+        // leaves after it.
         Some(_), None ->
           case save_held(state:) {
             True -> #(State(..state, paused: True), [])
@@ -1449,7 +1449,7 @@ fn move_taken(
       Log(level: LogInfo, text: "a move of a player already leaving its map"),
     ])
     False, None ->
-      case camp_held(state:) {
+      case character.camp_held(state.retry) {
         True -> #(state, [
           Log(level: LogInfo, text: "a move of a player who camps"),
         ])
@@ -1659,9 +1659,8 @@ fn left_behind(
     chat_decided(state:, chat: state.chat, effects: chat.left(state.chat))
   let #(state, trade_outs) =
     trade_decided(state:, decided: trade.left(trade: state.trade))
-  // A periodic save's wait ends with the stay, and an item's delete (its timer is not a stay
-  // timer, for an end's wait must outlast a pause and a lost map); an end's or a camp's wait
-  // goes on.
+  // A periodic save's wait ends with the stay (its timer is not a stay timer, for an end's wait
+  // must outlast a pause and a lost map); an end's or a camp's wait goes on.
   let #(retry, cancelled_wait) = case state.retry, save_held(state:) {
     Some(_), False -> #(None, [CancelsSaveRetry])
     Some(_), True | None, _ -> #(state.retry, [])
@@ -1746,16 +1745,19 @@ fn leave_progressed(
   }
 }
 
-/// The old unit ended after the map's `Left`: the camp takes the player off the who list and
-/// ends with `ToSelect` and the map watch dropped, a map change goes on to `Joins`. An end of the
-/// unit before `Left` is answered waits for the answer (the unit's end follows its last message,
-/// and the answer comes first); a unit that ends with no leave out is `final`'s unexpected end.
+/// The old unit ended after the map's `Left`: the stay's timers are cancelled, the camp takes
+/// the player off the who list and ends with `ToSelect` and the map watch dropped, a map change
+/// goes on to `Joins`. A claim made again while the leave waited started the timers again, and
+/// one that fires where no player is ends the connection, as does one still running when the next
+/// entry starts it. An end of the unit before `Left` is answered waits for the answer (the unit's
+/// end follows its last message, and the answer comes first); a unit that ends with no leave out
+/// is `final`'s unexpected end.
 fn unit_gone(
   state state: State,
   rules rules: Rules,
   then then: character_ask.AfterLeave,
 ) -> #(State, List(Out)) {
-  case then {
+  let #(state, outs) = case then {
     character_ask.ToCharacterSelect -> {
       let #(state, told) =
         who_decided(
@@ -1772,6 +1774,7 @@ fn unit_gone(
       Joins(place:, health:, told:),
     ])
   }
+  #(state, [CancelsStayTimers, ..outs])
 }
 
 /// The ask the character has out ended: the table says what next
@@ -1804,8 +1807,10 @@ fn answered(
           market_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
-        character_ask.RemovalUnanswered(facts:, outcome:) ->
-          removal_unanswered(state:, facts:, outcome:)
+        character_ask.ExpiryUnanswered(text:) -> #(state, [
+          Log(level: LogWarning, text:),
+          ..items_asked_later()
+        ])
         character_ask.Lost(..) as next
         | character_ask.Unanswered(..) as next
         | character_ask.Stopped as next
@@ -3592,8 +3597,7 @@ fn decided(
   let state = State(..state, retry: None)
   let tries = case held {
     Some(character.Retry(tries:, ..)) -> tries
-    // A save's ask holds its own request, never an item's delete.
-    Some(character.RemovalRetry(..)) | None -> 1
+    None -> 1
   }
   let gives_up = fn(reason) {
     after_save(
@@ -3632,9 +3636,7 @@ fn decided(
           list.append(lines, [CancelsSaveRetry, StartsSaveRetry(after_ms:)]),
         )
       }
-    save_retry.Retry(..), Some(character.RemovalRetry(..))
-    | save_retry.Retry(..), None
-    -> gives_up(save_retry.reason(outcome:))
+    save_retry.Retry(..), None -> gives_up(save_retry.reason(outcome:))
     save_retry.GiveUp(reason:), _ -> gives_up(reason)
   }
 }
@@ -3660,15 +3662,7 @@ fn end_save_held(state state: State) -> Bool {
 
 /// Whether an end's or a camp's save is held: it outlasts a pause, a lost map and the stay's end.
 fn save_held(state state: State) -> Bool {
-  end_save_held(state:) || camp_held(state:)
-}
-
-/// Whether a camp's save is held: the player has given up the stay and leaves after it.
-fn camp_held(state state: State) -> Bool {
-  case state.retry {
-    Some(character.Retry(then: after_save.Camped, ..)) -> True
-    Some(_) | None -> False
-  }
+  end_save_held(state:) || character.camp_held(state.retry)
 }
 
 /// What a log says when a report would be saved while an end's or a camp's save is held.
@@ -3696,7 +3690,7 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
-    | character_ask.RemovalUnanswered(..) ->
+    | character_ask.ExpiryUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3734,7 +3728,7 @@ fn ended_without_a_save(
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
-    | character_ask.RemovalUnanswered(..) ->
+    | character_ask.ExpiryUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -11503,35 +11497,26 @@ fn settle_answered(
 
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
 /// player's own delete is, with the reason Expired. A firing before the earliest moment, or
-/// after the item left, only starts the timer again. While a delete waits to be asked again a
-/// firing asks nothing: the retry's timer makes it.
+/// after the item left, only starts the timer again. A paused player is asked nothing, as the
+/// claim made again starts the timer, and neither is one who is leaving with a save held: the
+/// next entry's load deletes the item (`delete_expired_character_items.sql`).
 fn expiring(
   state state: State,
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  case state.retry {
-    Some(character.RemovalRetry(..)) -> #(state, [])
-    Some(character.Retry(..)) | None ->
-      removing_expired(state:, rules:, now:, facts:)
-  }
-}
-
-/// The delete of the first held item whose moment has come.
-fn removing_expired(
-  state state: State,
-  rules rules: Rules,
-  now now: Now,
-  facts facts: unit_facts.Facts,
-) -> #(State, List(Out)) {
+  use <- bool.guard(
+    when: state.paused || save_held(state:),
+    return: #(state, []),
+  )
   case
     item_expiry.due(
       items: state.items,
       now_unix_ms: step.unix_milliseconds(now:),
     )
   {
-    [] -> refunds_closed(state: removal_over(state:), now:)
+    [] -> refunds_closed(state:, now:)
     [item, ..] -> {
       let moving = inventory.expiring(items: state.items, item:)
       asks_store(
@@ -11545,56 +11530,6 @@ fn removing_expired(
         kind: character_ask.MovingItem(moving:, facts:, seq: None),
       )
     }
-  }
-}
-
-/// The state with no delete waiting to be asked again.
-fn removal_over(state state: State) -> State {
-  case state.retry {
-    Some(character.RemovalRetry(..)) -> State(..state, retry: None)
-    Some(character.Retry(..)) | None -> state
-  }
-}
-
-/// The delete of an item that ran out got no answer: it is made again after a wait, as often as a
-/// camp's save is asked, and the player stays. A pause or a held save ends the stay's part of
-/// it: the next stay's item timer finds the item. After the last ask the item stays held, and
-/// its timer fires again a save period later.
-fn removal_unanswered(
-  state state: State,
-  facts facts: unit_facts.Facts,
-  outcome outcome: save_retry.Outcome,
-) -> #(State, List(Out)) {
-  let tries = case state.retry {
-    Some(character.RemovalRetry(tries:, ..)) -> tries
-    Some(character.Retry(..)) | None -> 1
-  }
-  let not_deleted =
-    Log(
-      level: LogWarning,
-      text: "the item was not deleted: " <> save_retry.reason(outcome:),
-    )
-  use <- bool.guard(when: state.paused || save_held(state:), return: #(
-    removal_over(state:),
-    [not_deleted],
-  ))
-  case
-    save_retry.decide(why: save_retry.Camp, outcome:, time_left_ms: 0, tries:)
-  {
-    save_retry.Retry(after_ms:) -> #(
-      State(..state, retry: Some(character.RemovalRetry(facts:, tries:))),
-      [CancelsSaveRetry, StartsSaveRetry(after_ms:)],
-    )
-    save_retry.Done | save_retry.GiveUp(..) -> #(removal_over(state:), [
-      not_deleted,
-      MovesDeadline(timer: OfItems, move: deadline_timer.CancelDeadlineTimer),
-      MovesDeadline(
-        timer: OfItems,
-        move: deadline_timer.StartDeadlineTimer(
-          after_ms: place_save.save_period_ms,
-        ),
-      ),
-    ])
   }
 }
 
@@ -11625,6 +11560,21 @@ fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
       #(state, list.append(copied, items_restarted(items:, now:)))
     }
   }
+}
+
+/// The item timer set a save period later, after a delete of an item that ran out that left the
+/// item held: it is asked again, and cannot spin. The timer is cancelled first, as in
+/// `items_restarted`.
+fn items_asked_later() -> List(Out) {
+  [
+    MovesDeadline(timer: OfItems, move: deadline_timer.CancelDeadlineTimer),
+    MovesDeadline(
+      timer: OfItems,
+      move: deadline_timer.StartDeadlineTimer(
+        after_ms: place_save.save_period_ms,
+      ),
+    ),
+  ]
 }
 
 /// The timer for the earliest moment of `items`, started again by a firing: the timer that fired
@@ -12090,7 +12040,9 @@ type ItemsLeft {
 
 /// The store answered a move, a merge, a split or a delete. An item that ran out is deleted by
 /// the timer's own ask: the timer goes on to the next moment, or tries again later when the
-/// store did not delete the item.
+/// store refused the delete. A delete of it that found no row is the item gone: an earlier ask
+/// whose answer was lost deleted it, or a newer login holds the character, whose load deletes
+/// it (`delete_expired_character_items.sql`).
 fn move_answered(
   state state: State,
   rules rules: Rules,
@@ -12100,13 +12052,19 @@ fn move_answered(
   seq seq: Option(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  // A delete made again that finds no row: an earlier ask of it removed the item. While one
-  // waits no other change of an item is out, for the client's frames are held.
-  let answer = case state.retry, answer {
-    Some(character.RemovalRetry(..)), store.ItemsNotSaved -> store.ItemsSaved
-    Some(_), _ | None, _ -> answer
+  let #(answer, no_row) = case
+    inventory.removes_expired(moving.change) && answer == store.ItemsNotSaved
+  {
+    True -> #(store.ItemsSaved, [
+      Log(
+        level: LogWarning,
+        text: "the store deleted no row of the item "
+          <> int.to_string(moving.guid)
+          <> " that ran out, so it leaves the client",
+      ),
+    ])
+    False -> #(answer, [])
   }
-  let state = removal_over(state:)
   let held_before = state.items
   let #(items, effects) =
     inventory.answered(
@@ -12132,16 +12090,7 @@ fn move_answered(
         | store.RewardTrackClaimed(..)
         | store.RewardTrackAlreadyClaimed(..)
         | store.DailyLoginAlreadyClaimed(..)
-        | store.CurrencySet(..) -> fn(_) {
-          [
-            MovesDeadline(
-              timer: OfItems,
-              move: deadline_timer.StartDeadlineTimer(
-                after_ms: place_save.save_period_ms,
-              ),
-            ),
-          ]
-        }
+        | store.CurrencySet(..) -> fn(_) { items_asked_later() }
       }
     inventory.Moved(..)
     | inventory.Merged(..)
@@ -12157,7 +12106,7 @@ fn move_answered(
     facts:,
     seq:,
     left: ItemsLeft(
-      logs:,
+      logs: list.append(no_row, logs),
       frames:,
       items:,
       currencies: state.currencies,
@@ -12478,9 +12427,6 @@ fn timer_fired(
     character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.MarketTimer -> market_due(state:, rules:)
     character_message.SaveTimer -> {
-      // A tick already on its way when a camp cancelled the stay's timers starts none again:
-      // the player leaves once the camp's save is over.
-      use <- bool.guard(when: camp_held(state:), return: #(state, []))
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
     }
@@ -12644,9 +12590,9 @@ fn pull(
   // Nothing saves the place while an end's save is held: a new save takes a higher number and
   // supersedes the request the end's notice waits for.
   use <- bool.guard(when: end_save_held(state:), return: #(state, []))
-  // Nor is a periodic save made while the player is held for a camp's save or an item's delete.
+  // Nor is a periodic save made while the player is held for a camp's save.
   use <- bool.guard(
-    when: then == after_save.Playing && character.holds_the_player(state.retry),
+    when: then == after_save.Playing && character.camp_held(state.retry),
     return: #(state, []),
   )
   use <- bool.lazy_guard(when: state.unit_ended, return: fn() {
@@ -13155,8 +13101,8 @@ fn saved_or_skipped(
 
 /// The save retry timer fired: when `state.retry` still holds the request, and an end has time
 /// left, the same request is asked again (`Ask` with the same epoch and save sequence); an end
-/// with no time left gives up (`save_retry.decide`); an item's delete is made again from the
-/// items held; a firing after the retry was cancelled or superseded asks nothing.
+/// with no time left gives up (`save_retry.decide`); a firing after the retry was cancelled or
+/// superseded asks nothing.
 fn retry_due(
   state state: State,
   rules rules: Rules,
@@ -13196,24 +13142,14 @@ fn retry_due(
           )
         }
       }
-    Some(character.RemovalRetry(facts:, tries:)), None ->
-      removing_expired(
-        state: State(
-          ..state,
-          retry: Some(character.RemovalRetry(facts:, tries: tries + 1)),
-        ),
-        rules:,
-        now:,
-        facts:,
-      )
     // A firing after its wait was cancelled asks nothing.
     None, _ -> dropped(state:, what: "a save retry")
     // A firing while another ask is out asks nothing. An end's request is kept and its wait
-    // starts again, for the end's notice waits for that save, as are a camp's and an item's
-    // delete, which the player is held for; a periodic save's request is dropped: the next save
-    // tick saves the place afresh.
+    // starts again, for the end's notice waits for that save, as is a camp's, which the player
+    // is held for; a periodic save's request is dropped: the next save tick saves the place
+    // afresh.
     Some(_), Some(_) ->
-      case end_save_held(state:) || character.holds_the_player(state.retry) {
+      case save_held(state:) {
         True -> #(state, [
           CancelsSaveRetry,
           StartsSaveRetry(after_ms: save_retry.retry_wait_ms),

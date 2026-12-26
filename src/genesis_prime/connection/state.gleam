@@ -711,12 +711,13 @@ pub fn waits_to_ask_again(session session: Session) -> Bool {
   }
 }
 
-/// Whether the player is held for a retry that waits for its timer (`character.holds_the_player`):
-/// no ask is out, and the client's frames wait as they did during the ask.
+/// Whether the player is held for a camp's save that waits for its timer
+/// (`character.camp_held`): no ask is out, and the client's frames wait as they did during the
+/// ask.
 pub fn held_for_a_retry(session session: Session) -> Bool {
   case character_of(session.status) {
     Some(character.State(retry:, ..)) ->
-      waits_to_ask_again(session:) && character.holds_the_player(retry)
+      waits_to_ask_again(session:) && character.camp_held(retry)
     None -> False
   }
 }
