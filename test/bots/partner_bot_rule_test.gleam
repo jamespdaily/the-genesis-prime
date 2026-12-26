@@ -39,7 +39,6 @@ import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import support/mail_support
 import tools/group_details
 import tools/owned_test
 
@@ -82,17 +81,25 @@ fn guild(id: Int, guild_type: Int) -> GuildData {
   GuildData(..blank, guild_id: id, guild_type:)
 }
 
+/// A mail of a character, written out here because `mail_support.entry` builds the server's whole
+/// settings for its realm id, which the rule does not read.
 fn mail(id: Int, sender: Int, gift: Int, cod: Int, attached: Int) -> MailEntry {
   MailEntry(
-    ..mail_support.entry(
-      mail_id: id,
-      sender:,
-      subject: "s",
-      body: "b",
-      read: False,
-    ),
+    mail_id: id,
+    sender_type: 0,
+    text_value: 0,
+    subject: "s",
+    body: "b",
+    subject_text_id: 0,
+    body_text_id: 0,
+    creature_id: 0,
+    gift_currency_type: 1,
     gift_amount: gift,
     cash_on_delivery_amount: cod,
+    expiry_days: 0,
+    flags: 0x28,
+    sender_realm_id: 1,
+    sender_character_id: sender,
     attachments: list.repeat(
       MailAttachment(
         item_id: 14_974,
