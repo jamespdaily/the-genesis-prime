@@ -275,10 +275,10 @@ pub type Source {
   OfEvent(event_id: PublicEventId)
 }
 
-/// A turn-in the store is asked to save: what it rewards, the log with it Completed, the
-/// experience and level after the gain, the credits held and the credits after the reward
-/// (capped), where each item goes and the achievement entries the completion changes, with
-/// their whole new words. The rule leaves the entries empty: they are made when the store is
+/// A turn-in the store is asked to save: what it rewards, the log after it (a quest's with it
+/// Completed, an event's unchanged), the experience and level after the gain, the credits
+/// held and the credits after the reward (capped), where each item goes and the achievement
+/// entries the completion changes, with their whole new words. The rule leaves the entries empty: they are made when the store is
 /// asked, once the entropy that rolls the items is drawn.
 pub type TurnIn {
   TurnIn(

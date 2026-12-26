@@ -13,7 +13,6 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, LogError, OwnEvent, ServiceTimerFired, TimerId, Told,
 }
-
 import genesis_prime/shared/public_event/news.{Ended, Joined, Left, Marked}
 import gleam/list
 import map/map_support

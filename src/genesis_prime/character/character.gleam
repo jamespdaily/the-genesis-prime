@@ -430,10 +430,10 @@ pub type Won {
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, the pay of a won public event, a home a housing quest owes, a title or a reward recipe the character lacks, the
-/// judging of the saved state a play owes, what it owes achievement credit for, the kills and
-/// uses not yet counted for the path missions, or an item a kill owes. The connection fires the
-/// completion only when this holds, so the facts are built only then.
+/// owes, the pay of a won public event, a home a housing quest owes, a title or a reward recipe
+/// the character lacks, the judging of the saved state a play owes, what it owes achievement
+/// credit for, the kills and uses not yet counted for the path missions, or an item a kill owes.
+/// The connection fires the completion only when this holds, so the facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,

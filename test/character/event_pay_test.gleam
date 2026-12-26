@@ -5,13 +5,15 @@
 
 import character/event_pay_support as pay
 import character/quest/dorian_support
+import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/data/table/id.{PublicEventId}
 import genesis_prime/data/world/event_medal.{
-  Bronze, Gold, NoMedal, Silver, Speed, Unranked,
+  Bronze, Gold, NoMedal, Reward, Silver, Speed, Unranked,
 }
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
@@ -19,6 +21,7 @@ import gleam/int
 import gleam/list
 import gleam/string
 import support/character_rule_driver_support as driver
+import support/character_tables
 import tools/owned_test
 
 /// CombatFloater.CodeEnumExpReason 17, PublicEvent (the record `CombatFloater.CodeEnumExpReason`).
@@ -213,4 +216,23 @@ pub fn a_refused_pay_changes_nothing_test() -> Nil {
     assert state.experience == before.experience as why
     assert state.currencies == before.currencies as why
   })
+}
+
+pub fn a_pay_still_owed_outlives_a_join_from_inside_the_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, played, entered) =
+    world_entry_support.entry_with_titles(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 4, faction: 166, level: 3),
+      titles: [],
+    )
+  let won =
+    character.Won(
+      event_id: PublicEventId(262),
+      reward: Reward(kind: Speed, tier: Gold),
+    )
+  let owing = character.State(..played, events_won: [won])
+  let #(rejoined, _, _) =
+    world_entry_support.rejoined(character: owing, entered:)
+  assert rejoined.events_won == [won]
 }

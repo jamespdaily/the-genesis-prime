@@ -16,8 +16,8 @@
 //// counts the units of the record that are slain, or, where the record holds none, the
 //// creatures of its group a participant kills (event 401). A unit the event **brought** counts
 //// once whoever struck it, since it does not come back; a **stored** unit counts only when a
-//// participant shares in its kill, and stays in the world after the run. A unit is named by its `Key`, so
-//// word of a creature of an earlier run changes nothing.
+//// participant shares in its kill, and stays in the world after the run. A unit is named by
+//// its `Key`, so word of a creature of an earlier run changes nothing.
 ////
 //// An open-world run's end also says how each participant **stands**: the points the kills
 //// owed to it made, which leave with it, and the medal they earn by the event's reward type
@@ -978,8 +978,8 @@ fn move_all(
 /// world, and then each participant in `owed` earns a kill's points (that everyone the kill
 /// is owed to earns them is a guess). The run's unit is slain: a brought one whoever struck
 /// it, since it does not come back, a stored one only when a participant is in `by`. A goal
-/// of the world's creatures counts it when a participant is in `by`. A unit the run already
-/// holds as slain changes nothing.
+/// of the world's creatures counts it when a participant is in `by`. A kill that scores on
+/// neither, and one of a unit the run already holds as slain, changes nothing.
 fn kill(
   state: State,
   tracked: Tracked,
@@ -1004,10 +1004,8 @@ fn kill(
       let scores =
         result.is_ok(held)
         || list.any(live.objectives, counts_in_the_world(plans, _, unit))
-      let live = case scores {
-        True -> scored(live, owed)
-        False -> live
-      }
+      use <- bool.guard(when: !scores, return: #(tracked, []))
+      let live = scored(live, owed)
       let live = case held {
         Ok(#(number, held)) if !held.borrowed || taken ->
           mark_slain(live, number, held)
@@ -1607,8 +1605,7 @@ fn standing_at(
       let players = list.length(participants)
       let total_points =
         int.sum(list.map(participants, fn(taken) { taken.points }))
-      let all_succeeded =
-        list.all(live.objectives, fn(progress) { progress.status == Succeeded })
+      let all_succeeded = needed_succeeded(tracked, live.objectives)
       fn(player) {
         let points = points_of(live, player)
         let showing =
@@ -1637,20 +1634,23 @@ fn standing_at(
 /// An objective whose success ends the event has succeeded; with no such objective, every
 /// one the event needs has.
 fn won(tracked: Tracked, objectives: List(Progress)) -> Bool {
-  let succeeded = fn(progress: Progress) { progress.status == Succeeded }
   case list.filter(objectives, fn(progress) { has(progress.objective, wins) }) {
-    [] ->
-      list.all(objectives, fn(progress) {
-        let waited = case tracked.rules {
-          OpenWorld(plans:, ..) ->
-            result.map(plan_of(plans, progress), fn(plan) { plan.needed })
-            != Ok(False)
-          DungeonRun(..) -> True
-        }
-        !waited || has(progress.objective, optional) || succeeded(progress)
-      })
-    winning -> list.any(winning, succeeded)
+    [] -> needed_succeeded(tracked, objectives)
+    winning -> list.any(winning, fn(progress) { progress.status == Succeeded })
   }
+}
+
+/// Whether every objective the event needs has succeeded.
+fn needed_succeeded(tracked: Tracked, objectives: List(Progress)) -> Bool {
+  list.all(objectives, fn(progress) {
+    let waited = case tracked.rules {
+      OpenWorld(plans:, ..) ->
+        result.map(plan_of(plans, progress), fn(plan) { plan.needed })
+        != Ok(False)
+      DungeonRun(..) -> True
+    }
+    !waited || has(progress.objective, optional) || progress.status == Succeeded
+  })
 }
 
 fn has(objective: Objective, flag: Int) -> Bool {

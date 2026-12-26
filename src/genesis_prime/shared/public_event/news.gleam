@@ -90,9 +90,8 @@ pub type Who {
 }
 
 /// A player that was in an event when it ended, with its team and the points the kills owed
-/// to it made.
-/// The client leaves out an entry whose team has no PublicEventTeam row (`0x1405f0f90`), so
-/// the team is the one the player joined with.
+/// to it made. The client leaves out an entry whose team has no PublicEventTeam row
+/// (`0x1405f0f90`), so the team is the one the player joined with.
 pub type Participant {
   Participant(who: Who, team_id: Int, points: Int)
 }

@@ -53,7 +53,7 @@ pub fn a_medal_follows_the_reward_type_test() -> Nil {
     #(Individual, shared(0), NoMedal),
     #(Individual, showing(), Gold),
     #(Individual, Showing(..showing(), points: 0, total_points: 0), NoMedal),
-    // Completion: gold when every goal succeeded, else bronze.
+    // Completion: gold when every goal the event needs succeeded, else bronze.
     #(Completion, showing(), Gold),
     #(Completion, Showing(..showing(), all_succeeded: False), Bronze),
     // No reward type, no medal.

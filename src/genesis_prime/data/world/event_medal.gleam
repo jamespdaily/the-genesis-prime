@@ -38,7 +38,7 @@ pub type Showing {
     points: Int,
     total_points: Int,
     players: Int,
-    /// Whether every goal of the run succeeded.
+    /// Whether every goal the event needs succeeded.
     all_succeeded: Bool,
   )
 }
@@ -84,7 +84,7 @@ pub fn tier(kind kind: Kind, showing showing: Showing) -> Tier {
     Unranked -> NoMedal
     Speed -> speed_tier(showing)
     Individual -> individual_tier(showing)
-    // Gold for a run with every goal done, else bronze (a guess).
+    // Gold for a run with every goal the event needs done, else bronze (a guess).
     Completion ->
       case showing.all_succeeded {
         True -> Gold

@@ -6,12 +6,13 @@
 
 import genesis_prime/data/table/id.{PublicEventId}
 import genesis_prime/data/world/event_medal.{
-  Bronze, Gold, Individual, NoMedal, Reward,
+  Bronze, Completion, Gold, Individual, NoMedal, Reward,
 }
 import genesis_prime/data/world/public_event.{Area, Record}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/public_event.{
-  type Input, type Key, type State, Camped, Key, Killed, Loaded, Moved, Removed,
+  type Input, type Key, type State, Camped, Due, Key, Killed, Loaded, Moved,
+  Removed, UnitSlain,
 } as _
 import genesis_prime/shared/public_event/news.{
   type News, type Standing, Ended, Participant, Standing,
@@ -267,5 +268,51 @@ pub fn a_brought_unit_counts_whoever_struck_it_test() -> Nil {
       own_points: 0,
       participants: [participant(1, 0)],
     )
+    as why
+}
+
+pub fn a_completion_event_gives_gold_for_every_goal_it_waits_for_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Event 100: its timed win (255), which it does not wait for, and its last wave (360) each
+  // end it as won, so the two never both succeed.
+  let arena =
+    record_of.map_of(
+      event: record_of.event(100),
+      record: Record(
+        ..record_of.record(
+          event_id: 100,
+          start: Area(record_of.here()),
+          goals: [
+            record_of.bonus(255, step: 1),
+            record_of.goal(341, step: 1),
+            record_of.goal(360, step: 2),
+          ],
+          units: list.append(
+            record_of.brought(341, creature: 11_791, from: 1, count: 1),
+            record_of.brought(360, creature: 11_791, from: 2, count: 1),
+          ),
+        ),
+        reward: Completion,
+      ),
+    )
+  let slain = fn(unit: Int, at_ms: Int) {
+    #(at_ms, UnitSlain(Key(event_id: PublicEventId(100), run: 1, unit:)))
+  }
+  let rows = [
+    #(
+      "every wave is slain before the time",
+      [slain(1, 1000), slain(2, 2000)],
+      Gold,
+    ),
+    #(
+      "the time is up with a wave left",
+      [slain(1, 1000), #(600_000, Due([]))],
+      Bronze,
+    ),
+  ]
+  use row <- list.each(rows)
+  let #(why, inputs, tier) = row
+  assert standing_of(arena, [#(0, loaded(1)), ..inputs], 1).reward
+    == Reward(kind: Completion, tier:)
     as why
 }
