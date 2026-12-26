@@ -26,6 +26,7 @@ import bots/socket_read
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/language_file
@@ -4036,6 +4037,7 @@ pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() ->
           book:,
           learned: set.new(),
           tables: fixture_tables.shared(),
+          places: discovery.Places(character_id: 1, stored: dict.new()),
         ),
       ]),
       sitting,
@@ -4080,6 +4082,7 @@ pub fn a_bot_told_it_holds_two_trades_learns_by_a_swap_test() -> Nil {
           book:,
           learned: set.new(),
           tables: fixture_tables.shared(),
+          places: discovery.Places(character_id: 1, stored: dict.new()),
         )
       ],
       sitting,

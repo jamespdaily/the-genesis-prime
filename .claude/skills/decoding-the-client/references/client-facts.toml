@@ -12439,10 +12439,25 @@ proof = "Same reader as 0x35c (0x14008f100: 15, 32, 32 bits at 0x14008f125, 0x14
 grade = "sure"
 
 ["opcode.0x85f"]
-statement = "Message 0x85f, world server to client: a crafting recipe the character has learned. Body: the tradeskill id, 32 bits, the TradeskillSchematic2 id, 32 bits, and two floats, 32 bits each. The client looks the schematic up in TradeskillSchematic2 and does nothing when the table has no row. Otherwise it appends the schematic and the two floats to the discovered list of the tradeskill the row names (its tradeSkillId), then appends the schematic to the learned list under the message's own tradeskill id with no check for a duplicate (so a second message for a known recipe doubles the entry), and, only when the row's output item has an Item2 row and the message's tradeskill is not 22, writes the chat line of text 46116 and raises CraftingSchematicLearned. What the two floats mean for a recipe an item taught is not read."
+statement = "Message 0x85f, world server to client: a crafting recipe the character has learned. Body: the tradeskill id, 32 bits, the TradeskillSchematic2 id, 32 bits, and two floats, 32 bits each. The client looks the schematic up in TradeskillSchematic2 and does nothing when the table has no row. Otherwise it appends the schematic and the two floats to the discovered list of the tradeskill the row names (its tradeSkillId), then appends the schematic to the learned list under the message's own tradeskill id with no check for a duplicate (so a second message for a known recipe doubles the entry), and, only when the row's output item has an Item2 row and the message's tradeskill is not 22, writes the chat line of text 46116 and raises CraftingSchematicLearned. What the two floats mean: record opcode.0x85f.floats."
 proof = "Reader 0x1400a3c60 (saved C 8eb22adb6de47956): ReadBits32 with 0x20 into word 0 and into word 1, then ReadFloat into words 2 and 3 (calls at 0x1400a3c8e, 0x1400a3ca4, 0x1400a3cb4, 0x1400a3cc4); registered at 0x14006c290 line 1035 with a 16-byte record. HandleWorldMessage 0x1403ec6a0 case at 0x1403ec95b calls 0x1403b6760 (call at 0x1403ec961), which looks the row up by word 1 (0x140245c00), appends {word 1, word 2, word 3} at the discovered list's +0x58 (0x1405e7080) and calls 0x1405e5900 with word 0 and word 1, which appends word 1 to the list of the tradeskill word 0 (0x1405e6000, then 0x140003460) and tests `(int)param_2 != 0x16` before the chat line and the event. `gleam run -m tools/table_rows -- TradeskillSchematic2 374` prints a row of tradeSkillId 17; ids 1914 and 3352 print no row."
 grade = "fairly sure"
-gap = "The two floats' meaning for a recipe an item taught, the append of 0x140003460 (read as an append with no test, by its use in 0x1405e5900) and the login list 0x856 that holds the learned ids at login are not read here."
+gap = "The append of 0x140003460 (read as an append with no test, by its use in 0x1405e5900) and the login list 0x856 that holds the learned ids at login are not read here."
+
+["opcode.0x85f.floats"]
+statement = "The two floats of a 0x85f, and of each discovered entry of a 0x856, are the centre (X, then Y) of the variant they name. The client reads them back only for a discoverable variant (flags bit 1): it draws the variant's circle there and tests the marker against it. For any other recipe it uses the row's vectorX and vectorY. A discoverable variant's own vectorX and vectorY are distances, so sending those puts its circle in the wrong place."
+proof = "0x1403b6760 stores the two floats with the id (record opcode.0x85f); 0x1405e5f20 finds the 12-byte entry of an id (0x1405e5fa0 to 0x1405e5fae, stride 0xc from the list at +0x58); 0x14059e9a0 takes them in place of the row's pair and pushes them as fVectorX and fVectorY (0x14059f324, 0x14059f757, 0x14059f79a); 0x1405a0050.c (b94a1e3e5c2b3902) takes them for a row whose flags hold bit 1 and measures the marker's distance to them, at most the row's radius."
+grade = "sure"
+
+["CraftingLib.CodeEnumCraftingDiscoveryHotCold"]
+statement = "The Lua values of CodeEnumCraftingDiscoveryHotCold: Cold 0, Warm 1, Hot 2, Success 3. They are the hot-or-cold value of message 0x853, for which 3 also means that no hot-or-cold event is raised."
+proof = "0x1405a33e3 lea of the name at 0x140b20d88; 0x1405a3420 'Cold' with 0.0 (0x1405a3446); 0x1405a347d 'Warm' with the double 0x3ff0000000000000 (0x1405a3496); 0x1405a34d8 'Hot' with 0x4000000000000000 (0x1405a34f1); 0x1405a3533 'Success' with 0x4008000000000000 (0x1405a354c). The value 3 test: record 0x1405e6690."
+grade = "sure"
+
+["CraftingLib.CodeEnumCraftingDirection"]
+statement = "The Lua values of CodeEnumCraftingDirection: None 0, N 1, NE 2, E 3, SE 4, S 5, SW 6, W 7, NW 8. The stock grid window has an arrow for 1 to 8 only and joins the arrow's name to a suffix of the hot-or-cold value, so a hot-or-cold of 0 to 2 with direction 0 is a Lua error there."
+proof = "0x1405a3203 lea of the name at 0x140b20d68; 0x1405a3240 to 0x1405a3276 set nine rows from the table at 0x140c2e780, each a UTF-16 name and a value, 16 bytes a row (the file's bytes: the nine names above with 0 to 8). CraftingGrid.lua 104 to 114 (ktHotOrColdToSprite, N to NW) and 340 (the join)."
+grade = "sure"
 
 ["0x1405e4cd0"]
 statement = "The handler of message 0x856 (the login's list of a character's tradeskill state): it builds the profession records the message holds, then reads the message's list of learned TradeskillSchematic2 ids and its list of discovered entries (an id and two floats each). For each id of either list it looks the row up in TradeskillSchematic2 and skips an id that has no row; for a row it appends the id to the learned list of the row's tradeskill, or the entry to that tradeskill's discovered list, with no test for a duplicate. It ends by raising ProfessionsLoaded and ProfessionUpdated."
@@ -22413,10 +22428,9 @@ grade = "fairly sure"
 gap = "The location writer's bit widths are not re-read here; the 0x149 record's reading of 0x1400a8c80 applies. The server's reply is not decoded."
 
 ["0x14059e9a0"]
-statement = "Builds the Lua tables of a tradeskill's schematics for the crafting UI: per schematic row its nSchematicId, bIsKnown, bIsUndiscovered and the discovery fields, with the tradeskill's own fVectorX and fVectorY. For each schematic row it first sets a pair of floats from the row's vectorX and vectorY, and, for a row whose flag word at offset 0x20 has bit 2 set and whose id is in the list the caller passes, replaces the pair with the two floats stored for that id in the tradeskill's discovered list (0x1405e5f20), when that finds one."
-proof = "Saved C 0x14059e9a0.c (73a2c399c3faf4ef): line 392 local_1a8 = the row's words 0x14 and 0x15 (offsets 0x50 and 0x54, vectorX and vectorY by `gleam run -m tools/table_rows -- TradeskillSchematic2 --columns`); lines 397 to 514 the branch on bit 2 of word 8 and on the id being in the caller's list (uVar21, set at lines 290 to 300 by a walk of param_6's list), whose else arm calls 0x1405e5f20 with &local_1a8 as its output; the strings L\"nSchematicId\" (line 328), L\"bIsKnown\" (369), L\"bIsUndiscovered\" and L\"fDiscoveryAngle\" are pushed in the same loop."
-grade = "fairly sure"
-gap = "Where the pair in local_1a8 goes after line 514 is not read: the saved C holds no other use of local_1a8 or of the word after it, so the decompiler may have dropped one. The loop's fields were not all matched to the Lua names. Reading the function's instructions for a use of the stack slot would settle it."
+statement = "Builds the Lua tables of a tradeskill's schematics for the crafting UI: per schematic row its nSchematicId, bIsKnown, bIsUndiscovered, and for a variant its centre (fVectorX, fVectorY) and its fRadius. The centre is the row's vectorX and vectorY; for a discoverable variant (flags bit 1) the player knows, it is the two floats stored for it in the tradeskill's discovered list, when there is an entry. A discoverable variant the player does not know has a zone in place of a centre: fDiscoveryAngle is discoverableAngle when above 0, else discoverableQuadrant times 90 plus 45, in degrees; fDiscoveryDistanceMin is vectorX less the discovery radius and fDiscoveryDistanceMax is vectorY plus it, the discovery radius being the row's radius times a tradeskill bonus and the fifth float of 0x854. So for a discoverable variant the columns vectorX and vectorY are distances of its centre from the origin, not coordinates."
+proof = "Saved C 0x14059e9a0.c (b94a1e3e5c2b3902) and the listing: 0x14059f2d6 testb 2 on the row's flags, 0x14059f2db and 0x14059f2e1 load vectorY and vectorX into the pair, 0x14059f305 the known test, 0x14059f324 call 0x1405e5f20 with the pair as its output; 0x14059f757 and 0x14059f79a push the pair as fVectorX and fVectorY. Zone: 0x14059f3c3 and 0x14059f3ce test discoverableAngle against 0; the constants 90.0 at 0x140b7a0d4 and 45.0 at 0x140b7a0a0; 0x14059f367 and 0x14059f36d multiply the radius; 0x14059f546 subtracts it from vectorX and 0x14059f602 adds it to vectorY. 0x1405a0050 measures the marker's distance to the same pair."
+grade = "sure"
 name = "PushTradeskillSchematicTables"
 
 ["0x1405e5f20"]
@@ -23494,6 +23508,16 @@ grade = "sure"
 ["vector.opcode.0x450.body"]
 statement = "Message 0x450's body read by the client: group id 11259375, the value 0, the identity realm 7 character 153 and the reason 1 (Kicked), are the 178 bits efcdab00 00000000 00000000 07402600 00000000 004000 (23 bytes), which the reader takes back whole."
 proof = "The client's own reader 0x140083790 run through scripts/client_oracle.py check 1104 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 178, total_bits 184. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x936.body"]
+statement = "Message 0x936's body read by the client: unit id 4097 and group id 5, are the 96 bits 01100000 05000000 00000000 (12 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140098280 run through scripts/client_oracle.py check 0x936 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 96, total_bits 96. test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x936.body_no_group"]
+statement = "Message 0x936's body read by the client: unit id 4097 and group id 0 (no group), are the 96 bits 01100000 00000000 00000000 (12 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140098280 run through scripts/client_oracle.py check 0x936 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 96, total_bits 96. test/data/message/group_message_vector_test.gleam asserts them."
 grade = "sure"
 
 ["vector.opcode.0x42d.body"]
@@ -26781,7 +26805,7 @@ gap = "The part after 0x14043ee7b (first zone below the parent) and 0x1403c9450 
 statement = "Message 0x936, world server to client: a unit's group changed. Body: unit id (32 bits), group id (64 bits; 0 for none). An unknown unit is ignored. It sets the unit's group id and raises UnitGroupChanged. The client sets that id in two places only: here and when 0x262 makes the unit. So the id in 0x262 is enough for a unit that arrives already grouped, and 0x936 must go to every client that has the player's unit, the player's own included, when the player joins, leaves or changes group."
 proof = "Entry for 0x936 in the case table at 0x1403f1344 (bytes at 0x1403f3698: d4d93e00) gives 0x1403ed9d4. 0x1403ed9d9 call FindUnit; 0x1403ed9e4 jz (ignored); 0x1403ed9ea mov rax, qword ptr [rdi + 0x8]; 0x1403ed9fc mov qword ptr [rcx + 0x18a0], rax; 0x1403ed9f5 'UnitGroupChanged' (bytes at 0x140afb768). Unit creation 0x140456960: 0x140456aac (0), 0x140456c61 and 0x140457013 (the message's group id). Search of all saved C for a write of that place: no other function writes it on a unit. Reader 0x140098280."
 grade = "fairly sure"
-gap = "The search covers functions with saved C, by the place's offset. Not run in the client's own reader."
+gap = "The search covers functions with saved C, by the place's offset. The client's own reader takes the 96-bit body whole (vector.opcode.0x936.body); what the handler does with it is read, not run."
 
 ["0x140660d00"]
 name = "UnitIsInYourGroup"

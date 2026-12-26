@@ -21,6 +21,9 @@
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
 //// Copy(revision, GuildChanged(nameplate), before)
 ////   ─▶ `before`, 0x4ae and 0x4d4 for the player, the news `GuildChanged` to each viewer; the record holds them
+//// Copy(revision, GroupChanged(id), before)
+////   ─▶ `before`, 0x936 for the player, the news `GroupChanged` to each viewer, `GroupChanged`
+////      to the map; the unit's record holds id
 //// Copy(revision, TradeskillsChanged(tiers), before)
 ////   ─▶ `before` only: `copies` holds the tiers
 //// ```
@@ -40,14 +43,16 @@
 
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
-  type Bars, type Change, BarsChanged, GearChanged, GuildChanged, ItemsChanged,
-  LevelChanged, PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
+  type Bars, type Change, BarsChanged, GearChanged, GroupChanged, GuildChanged,
+  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, TitleChanged,
+  TradeskillsChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -119,6 +124,7 @@ pub fn applied(
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
         GuildChanged(nameplate:) -> Ok(guilded(held:, nameplate:, written:))
+        GroupChanged(group_id:) -> Ok(grouped(held:, group_id:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
         ItemsChanged(..) ->
@@ -147,8 +153,7 @@ pub fn applied(
   }
 }
 
-/// A copy of the title applied: the unit's record holds it, the player's own client is told
-/// (0x189 names the unit's own id, which a body shows too), then the map relays it to each viewer.
+/// A copy of the title applied: the unit's record holds it, and 0x189 and the news tell it.
 fn titled(
   held held: unit_state.State,
   title_id title_id: Int,
@@ -156,22 +161,12 @@ fn titled(
 ) -> Copied {
   let state =
     unit_state.State(..held, unit: UnitCreatePlayer(..held.unit, title_id:))
-  Copied(
+  seen_by_others(
     state:,
-    outs: list.flatten([
-      written,
-      [
-        out.Write(connection_frames.unit_title_frame(
-          unit_id: held.unit_id,
-          title_id:,
-        )),
-        unit_tell.broadcast(
-          entered: state,
-          news: unit_news.TitleChanged(title_id:),
-        ),
-      ],
-    ]),
-    standing: False,
+    written:,
+    frame: connection_frames.unit_title_frame(unit_id: held.unit_id, title_id:),
+    news: unit_news.TitleChanged(title_id:),
+    also: [],
   )
 }
 
@@ -208,6 +203,50 @@ fn guilded(
           news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
         ),
       ],
+    ]),
+    standing: False,
+  )
+}
+
+/// A copy of the group applied: as `titled`, with 0x936, and the map told the id its player is
+/// in.
+fn grouped(
+  held held: unit_state.State,
+  group_id group_id: Int,
+  written written: List(Out),
+) -> Copied {
+  let state =
+    unit_state.State(..held, unit: UnitCreatePlayer(..held.unit, group_id:))
+  seen_by_others(
+    state:,
+    written:,
+    frame: connection_frames.unit_group_frame(unit_id: held.unit_id, group_id:),
+    news: unit_news.GroupChanged(group_id:),
+    also: [
+      unit_tell.to_the_map(told: map_message.GroupChanged(
+        unit: held.address,
+        group_id:,
+      )),
+    ],
+  )
+}
+
+/// A copy of what others see of the player, which the unit's record in `state` holds: after
+/// `written`, the player's own client is told by `frame` (it names the unit's own id, which a
+/// body shows too), then the map relays `news` to each viewer, then `also`.
+fn seen_by_others(
+  state state: unit_state.State,
+  written written: List(Out),
+  frame frame: Frame,
+  news news: unit_news.News,
+  also also: List(Out),
+) -> Copied {
+  Copied(
+    state:,
+    outs: list.flatten([
+      written,
+      [out.Write(frame), unit_tell.broadcast(entered: state, news:)],
+      also,
     ]),
     standing: False,
   )

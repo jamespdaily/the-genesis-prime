@@ -93,6 +93,8 @@ pub fn the_unit_of_the_live_character_is_the_clients_1120_bits_test() -> Nil {
     unit_create_player.encode(
       UnitCreatePlayer(
         ..unit,
+        // The vector was taken with premium tier 0; the tier sent is `premium_tier_test`'s.
+        premium_tier: 0,
         tail: UnitCreateTail(
           ..unit.tail,
           stats: [unit_fields.integer_stat(stat_id: 0, value: 136)],

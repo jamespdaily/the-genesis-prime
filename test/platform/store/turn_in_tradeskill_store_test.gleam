@@ -141,6 +141,7 @@ pub fn a_turn_in_saves_tradeskill_experience_with_the_rest_in_one_transaction_te
     )
     == [
       entry(id: 1, experience: 109, active: False),
+      account_store_support.cooking,
       entry(id: 12, experience: 4_294_967_295, active: True),
       entry(id: 21, experience: 0, active: True),
     ]
@@ -175,7 +176,7 @@ pub fn a_refused_tradeskill_row_rolls_back_the_turn_in_test() -> Nil {
       pool: store.pool,
       character_id: mine,
     )
-    == []
+    == [account_store_support.cooking]
     as "the entry before the refused one is not kept"
   assert quests_of(store:, account:, character_id: mine) == []
     as "and the quest row is not kept either"
@@ -207,7 +208,7 @@ pub fn a_refused_tradeskill_row_rolls_back_the_turn_in_test() -> Nil {
       pool: store.pool,
       character_id: mine,
     )
-    == [good]
+    == [good, account_store_support.cooking]
     as "and it writes the entry"
   account_store_support.stop(store)
 }

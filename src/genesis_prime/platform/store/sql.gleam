@@ -3696,6 +3696,59 @@ from unnest($2::int[], $3::text[], $4::int[]) as rank(rank_index, name, permissi
   |> pog.execute(db)
 }
 
+/// A row you get from running the `insert_hidden_centres` query
+/// defined in `./src/genesis_prime/platform/store/sql/insert_hidden_centres.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type InsertHiddenCentresRow {
+  InsertHiddenCentresRow(tradeskill_schematic2_id: Int)
+}
+
+/// Keeps where the character `$1` has its hidden circles: the recipes `$2` (TradeskillSchematic2
+/// ids) at `$3`, `$4` (three lists of one length). A circle the character holds already is left
+/// where it is. The rows it returns are those it stored.
+///
+/// The statement runs in the transaction of a grid craft's finish, after
+/// lock_character_for_save.sql and delete_current_craft.sql, which checks the epoch.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_hidden_centres(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: List(Int),
+  arg_3: List(Float),
+  arg_4: List(Float),
+) -> Result(pog.Returned(InsertHiddenCentresRow), pog.QueryError) {
+  let decoder = {
+    use tradeskill_schematic2_id <- decode.field(0, decode.int)
+    decode.success(InsertHiddenCentresRow(tradeskill_schematic2_id:))
+  }
+
+  "-- Keeps where the character `$1` has its hidden circles: the recipes `$2` (TradeskillSchematic2
+-- ids) at `$3`, `$4` (three lists of one length). A circle the character holds already is left
+-- where it is. The rows it returns are those it stored.
+--
+-- The statement runs in the transaction of a grid craft's finish, after
+-- lock_character_for_save.sql and delete_current_craft.sql, which checks the epoch.
+insert into character_hidden_centre (character_id, tradeskill_schematic2_id, centre_x, centre_y)
+select $1, entry.schematic_id, entry.centre_x, entry.centre_y
+from unnest($2::int[], $3::real[], $4::real[]) as entry (schematic_id, centre_x, centre_y)
+on conflict do nothing
+returning tradeskill_schematic2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `join_or_create_chat_channel` query
 /// defined in `./src/genesis_prime/platform/store/sql/join_or_create_chat_channel.sql`.
 ///
@@ -3916,15 +3969,16 @@ pub type LearnCharacterSchematicsRow {
 }
 
 /// Stores the recipes `$2` (TradeskillSchematic2 ids) for the character `$1`, in the same
-/// transaction as the spend of an item that taught them, after the spend statement
-/// (spend_character_item.sql or delete_character_item.sql) matched: the caller runs it only then,
-/// so the item's change and the recipes are saved together or not at all. A recipe the character
+/// transaction as the change that taught them, after its statement matched: the spend of an item
+/// (spend_character_item.sql or delete_character_item.sql), or the finish of a grid craft that
+/// found a hidden recipe (delete_current_craft.sql). The change and the recipes are saved
+/// together or not at all. A recipe the character
 /// holds already is kept (on conflict do nothing), so a retry is safe. An id the table's check
 /// refuses (character_schematic_id_is_positive) raises, which rolls the whole transaction back,
 /// the spend with it. The rows it returns are the recipes it stored.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
-/// login that is raising the epoch; the spend statement before it has already checked the epoch.
+/// login that is raising the epoch; the statement before it has already checked the epoch.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -3940,15 +3994,16 @@ pub fn learn_character_schematics(
   }
 
   "-- Stores the recipes `$2` (TradeskillSchematic2 ids) for the character `$1`, in the same
--- transaction as the spend of an item that taught them, after the spend statement
--- (spend_character_item.sql or delete_character_item.sql) matched: the caller runs it only then,
--- so the item's change and the recipes are saved together or not at all. A recipe the character
+-- transaction as the change that taught them, after its statement matched: the spend of an item
+-- (spend_character_item.sql or delete_character_item.sql), or the finish of a grid craft that
+-- found a hidden recipe (delete_current_craft.sql). The change and the recipes are saved
+-- together or not at all. A recipe the character
 -- holds already is kept (on conflict do nothing), so a retry is safe. An id the table's check
 -- refuses (character_schematic_id_is_positive) raises, which rolls the whole transaction back,
 -- the spend with it. The rows it returns are the recipes it stored.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
--- login that is raising the epoch; the spend statement before it has already checked the epoch.
+-- login that is raising the epoch; the statement before it has already checked the epoch.
 insert into character_schematic (character_id, tradeskill_schematic2_id)
 select $1, recipe
 from unnest($2::int[]) as recipe
@@ -6495,6 +6550,52 @@ where member.character_id = any($1::bigint[]);
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_hidden_centres` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_hidden_centres.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadHiddenCentresRow {
+  LoadHiddenCentresRow(
+    tradeskill_schematic2_id: Int,
+    centre_x: Float,
+    centre_y: Float,
+  )
+}
+
+/// Where the hidden circles of the character `$1` lie, those it has tried for, in id order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_hidden_centres(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadHiddenCentresRow), pog.QueryError) {
+  let decoder = {
+    use tradeskill_schematic2_id <- decode.field(0, decode.int)
+    use centre_x <- decode.field(1, decode.float)
+    use centre_y <- decode.field(2, decode.float)
+    decode.success(LoadHiddenCentresRow(
+      tradeskill_schematic2_id:,
+      centre_x:,
+      centre_y:,
+    ))
+  }
+
+  "-- Where the hidden circles of the character `$1` lie, those it has tried for, in id order.
+select tradeskill_schematic2_id, centre_x, centre_y
+from character_hidden_centre
+where character_id = $1
+order by tradeskill_schematic2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

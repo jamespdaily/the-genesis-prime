@@ -553,8 +553,8 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
         character_ask.Learning(message: SchematicLearned(
           tradeskill_id: 17,
           tradeskill_schematic2_id: 374,
-          field_3: 0,
-          field_4: 0,
+          centre_x: 0,
+          centre_y: 0,
         )),
         "the learn of the recipe 374: the answer is none a learn asked for",
       ),

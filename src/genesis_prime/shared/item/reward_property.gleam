@@ -309,10 +309,6 @@ pub fn gaps() -> List(gap.Entry) {
         area:,
         missing: "MoneyTradeLimit, which the client reads for the money a trade may hold, has no Hybrid row and so is not sent",
       ),
-      gap.Entry(
-        area:,
-        missing: "the premium tier of the 0x262 player block is 0 while 0x097F sends 1; the client reads that 0x262 field in ChallengeLog and CraftingGrid (lua.AccountItemLib.GetPremiumTier.users), and what they do at tier 0 was not traced",
-      ),
     ],
   ])
 }

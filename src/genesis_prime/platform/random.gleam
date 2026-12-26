@@ -61,6 +61,15 @@ pub fn scaled(word word: Int, count count: Int) -> Int {
   word * count / 4_294_967_296
 }
 
+/// The two fractions below 1 that the first 8 bytes make, for a draw that takes two, as a point
+/// in an area does. Fewer bytes are no draw.
+pub fn fraction_pair(bytes bytes: BitArray) -> #(Float, Float) {
+  case words(bytes:) {
+    [first, second, ..] -> #(fraction(first), fraction(second))
+    _ -> panic as "a pair of fractions takes 8 bytes"
+  }
+}
+
 /// The 32-bit numbers the bytes make, big-endian, one for each 4 bytes; bytes left over
 /// after the last whole number are dropped. A draw is such a number (`fraction`).
 pub fn words(bytes bytes: BitArray) -> List(Int) {

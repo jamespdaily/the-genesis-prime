@@ -111,6 +111,7 @@ import genesis_prime/platform/migration.{
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
+import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/market_requests
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
@@ -891,6 +892,8 @@ fn grid_craft(
       experience_after:,
       satchel_in:,
       placed:,
+      centres:,
+      found:,
     ) -> {
       let character_id = store.character_id_number(character_id)
       use <- bool.lazy_guard(
@@ -914,6 +917,12 @@ fn grid_craft(
           )
         },
         then: fn(connection) {
+          use _ <- result.try(kept_discoveries(
+            connection:,
+            character_id:,
+            centres:,
+            found:,
+          ))
           craft_statement(
             connection:,
             account_id:,
@@ -953,6 +962,33 @@ fn grid_craft(
       |> grid_craft_answer(saved: fn(_, _) { store.CraftAbandoned })
     }
   }
+}
+
+/// What a grid craft's finish keeps of hidden recipes, in its transaction: each circle the
+/// character holds none of yet, and the recipe it found, when it found one.
+fn kept_discoveries(
+  connection connection: pog.Connection,
+  character_id character_id: Int,
+  centres centres: List(store.HiddenCentre),
+  found found: Option(Int),
+) -> Result(Nil, pog.QueryError) {
+  use _ <- result.try(
+    stored_unless_empty(
+      list.map(centres, fn(kept) { kept.tradeskill_schematic2_id }),
+      fn(variants) {
+        sql.insert_hidden_centres(
+          connection,
+          character_id,
+          variants,
+          list.map(centres, fn(kept) { grid_point.x(kept.centre) }),
+          list.map(centres, fn(kept) { grid_point.y(kept.centre) }),
+        )
+      },
+    ),
+  )
+  stored_unless_empty(option.values([found]), fn(recipes) {
+    sql.learn_character_schematics(connection, character_id, recipes)
+  })
 }
 
 /// The answer to a grid craft's save from what its statements gave.
@@ -5268,6 +5304,44 @@ fn held_account_currency(
   )
 }
 
+/// The tradeskills a load hands on, in id order: the stored ones and the hobby the character
+/// lacks (`hobby.lacked`), which is stored here, in the load's transaction, under the epoch the
+/// load raised.
+fn with_hobby(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  loaded loaded: List(sql.LoadCharacterRow),
+  stored stored: List(sql.LoadCharacterTradeskillsRow),
+) -> Result(List(store.HeldTradeskill), pog.QueryError) {
+  let held =
+    list.map(stored, fn(row) {
+      store.HeldTradeskill(
+        tradeskill_id: row.tradeskill_id,
+        experience: row.experience,
+        active: row.active,
+      )
+    })
+  case loaded, hobby.lacked(held:) {
+    [character], [_, ..] as lacked -> {
+      use _ <- result.try(sql.save_character_tradeskills(
+        connection,
+        character_id,
+        account_id,
+        character.session_epoch,
+        list.map(lacked, fn(entry) { entry.tradeskill_id }),
+        list.map(lacked, fn(entry) { entry.experience }),
+        list.map(lacked, fn(entry) { entry.active }),
+      ))
+      Ok(
+        list.append(held, lacked)
+        |> list.sort(fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) }),
+      )
+    }
+    _, _ -> Ok(held)
+  }
+}
+
 /// The rows of one kind (items, quests, currencies, action slots) of the character a
 /// load found: `read` runs only when the load found exactly one character, and no
 /// character gives no rows. A failed read is passed on, so the transaction ends.
@@ -5373,6 +5447,18 @@ fn load_character(
           sql.load_character_tradeskills(connection, character_id)
         }),
       )
+      use held_tradeskills <- result.try(with_hobby(
+        connection:,
+        account_id:,
+        character_id:,
+        loaded: loaded.rows,
+        stored: tradeskill_rows.rows,
+      ))
+      use hidden_centre_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_hidden_centres(connection, character_id)
+        }),
+      )
       use current_craft_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_current_craft(connection, character_id)
@@ -5449,7 +5535,8 @@ fn load_character(
             schematics: schematic_rows.rows,
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
-            tradeskills: tradeskill_rows.rows,
+            tradeskills: held_tradeskills,
+            hidden_centres: hidden_centre_rows.rows,
             current_crafts: current_craft_rows.rows,
             achievements: achievement_rows.rows,
             path_missions: path_mission_rows.rows,
@@ -5483,7 +5570,8 @@ fn load_character(
         schematics: schematic_rows,
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
-        tradeskills: tradeskill_rows,
+        tradeskills: held_tradeskills,
+        hidden_centres: hidden_centre_rows,
         current_crafts: current_craft_rows,
         achievements: achievement_rows,
         path_missions: path_mission_rows,
@@ -5593,6 +5681,12 @@ fn load_character(
           account_currency_rows,
           held_account_currency,
         ),
+        hidden_centres: list.map(hidden_centre_rows, fn(row) {
+          store.HiddenCentre(
+            tradeskill_schematic2_id: row.tradeskill_schematic2_id,
+            centre: grid_point.new(x: row.centre_x, y: row.centre_y),
+          )
+        }),
         current_craft: current_craft_rows
           |> list.first
           |> option.from_result
@@ -5605,13 +5699,7 @@ fn load_character(
               marker: grid_point.new(x: row.marker_x, y: row.marker_y),
             )
           }),
-        tradeskills: list.map(tradeskill_rows, fn(row) {
-          store.HeldTradeskill(
-            tradeskill_id: row.tradeskill_id,
-            experience: row.experience,
-            active: row.active,
-          )
-        }),
+        tradeskills: held_tradeskills,
         achievements: list.map(achievement_rows, fn(row) {
           store.HeldAchievement(
             achievement_id: row.achievement_id,
@@ -5689,7 +5777,8 @@ type LoadRow {
     schematics: List(sql.LoadCharacterSchematicsRow),
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
-    tradeskills: List(sql.LoadCharacterTradeskillsRow),
+    tradeskills: List(store.HeldTradeskill),
+    hidden_centres: List(sql.LoadHiddenCentresRow),
     current_crafts: List(sql.LoadCurrentCraftRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
     path_missions: List(sql.LoadCharacterPathMissionsRow),

@@ -3234,3 +3234,5 @@ Creature2	59285	a commodity broker	commodity_table_test
 Creature2	59287	a commodity broker	commodity_table_test
 Creature2	59451	a commodity broker	commodity_table_test
 Creature2	71193	a commodity broker	commodity_table_test
+TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
+TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test

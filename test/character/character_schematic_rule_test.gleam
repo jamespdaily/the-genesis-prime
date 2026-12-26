@@ -511,8 +511,8 @@ pub fn the_frame_carries_the_rows_own_vector_floats_test() -> Nil {
         message: character_message.Answered(Answered(ForItems(ItemsSaved))),
       )
     let assert [message] = framed(outs:)
-    assert message.field_3 == float32.to_bits(x)
-      && message.field_4 == float32.to_bits(y)
+    assert message.centre_x == float32.to_bits(x)
+      && message.centre_y == float32.to_bits(y)
       as "the frame's two floats are the row's vectorX and vectorY"
   })
 }

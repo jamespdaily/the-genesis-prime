@@ -247,6 +247,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             account_currencies: [],
             tradeskills: [],
             current_craft: None,
+            hidden_centres: [],
             achievements: [],
             path_missions: [],
             titles: [],
@@ -280,7 +281,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.world_entry_written_ids()
+    == game_connection_support.entry_ids_with_no_tradeskill()
     as "the same messages as at the first entry"
   assert game_connection_support.player_in(taken).unit_id != first_unit
     && game_connection_support.player_in(taken).unit_id == 6

@@ -76,22 +76,29 @@ pub fn a_learned_tradeskill_is_in_the_login_list_after_a_relog_test() -> Nil {
     as "the client is told tradeskill 1, no experience, active"
   // The relog: the next login's load gives the row back, and the play sends it in a 0x856.
   assert store_support.tradeskills_found(stored:)
-    == [HeldTradeskill(tradeskill_id: 1, experience: 0, active: True)]
-    as "the next login's load holds the entry the store saved"
+    == [
+      HeldTradeskill(tradeskill_id: 1, experience: 0, active: True),
+      HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    ]
+    as "the next login's load holds the entry the store saved, and Cooking"
   let #(effects, character) =
     world_entry_support.entry_after_the_stored_load(
       tables: character_tables.shared(),
       answer: store_support.found(stored:),
     )
   assert character.tradeskills
-    == [HeldTradeskill(tradeskill_id: 1, experience: 0, active: True)]
-    as "the character holds the stored entry"
+    == [
+      HeldTradeskill(tradeskill_id: 1, experience: 0, active: True),
+      HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+    ]
+    as "the character holds the stored entry and Cooking"
   let assert [listing] =
     world_entry_support.professions_lists(frames: world_entry_support.frames_of(
       effects:,
     ))
     as "the play sends one 0x856"
-  assert listing.professions == [update.entry]
+  assert listing.professions
+    == [update.entry, ProfessionEntry(..update.entry, tradeskill_id: 2)]
     as "the list holds the entry active with its experience, as the 0x0860 told it"
   account_store_support.stop(stored.store)
 }

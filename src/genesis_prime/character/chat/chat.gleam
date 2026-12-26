@@ -85,6 +85,7 @@ import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
   type Line, type Said, type Speaker, type Tell, Line, Speaker,
 }
+import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/top_zone.{type TopZones}
 import gleam/bool
@@ -938,7 +939,7 @@ pub fn system_line_frame(text text: String) -> Frame {
         cross_faction: 0,
         field_14: 0,
         unit_id: 0,
-        premium_tier: 0,
+        premium_tier: reward_property.signature_tier,
       ),
       chat_line.encode,
     )
@@ -1198,7 +1199,7 @@ fn accepted_as(
         name:,
         realm_name: "",
         unit_id: chat.speaker.unit_id,
-        premium_tier: 0,
+        premium_tier: reward_property.signature_tier,
       ),
       chat_line_accepted.encode,
     )

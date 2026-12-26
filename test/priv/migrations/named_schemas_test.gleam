@@ -42,6 +42,7 @@ const table_schemas = [
   #("character_currency", "character"),
   #("character_current_craft", "character"),
   #("character_friendship", "character"),
+  #("character_hidden_centre", "character"),
   #("character_item", "character"),
   #("character_key_binding", "character"),
   #("character_mail", "character"),
