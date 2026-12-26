@@ -49,7 +49,7 @@ pub const after_unit = [
   Route(0x04E7, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x053C, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04EC, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
-  Route(0x04E6, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x04E6, HousingDecor, []),
   Route(0x0411, Instance, [LifeFact]),
   Route(0x057C, Instance, [LifeFact]),
   Route(0x0719, Instance, [LifeFact]),

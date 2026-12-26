@@ -37,16 +37,23 @@
 //// - Every other field as every spawned unit's (`unit_fields.spawned_tail`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_bind_point.{
   type UnitCreateBindPoint, UnitCreateBindPoint,
+}
+import genesis_prime/data/message/unit_create_creature.{
+  type UnitCreateCreature, UnitCreateCreature,
 }
 import genesis_prime/data/message/unit_create_door.{
   type UnitCreateDoor, UnitCreateDoor,
 }
 import genesis_prime/data/message/unit_create_mailbox.{
   type UnitCreateMailbox, UnitCreateMailbox,
+}
+import genesis_prime/data/message/unit_create_plug.{
+  type UnitCreatePlug, UnitCreatePlug,
 }
 import genesis_prime/data/message/unit_create_portal.{
   type UnitCreatePortal, UnitCreatePortal,
@@ -55,6 +62,7 @@ import genesis_prime/data/message/unit_create_static.{
   type UnitCreateStatic, UnitCreateStatic,
 }
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/table/id.{
   type Creature2Id, type PrerequisiteId, Creature2Id,
 }
@@ -67,9 +75,12 @@ import gleam/option.{type Option}
 import gleam/result
 
 /// The unit type of a static object, as message 0x262 numbers it
-/// (`0x140649e20`, `world_data.entity_type`): only these nine are static
+/// (`0x140649e20`, `world_data.entity_type`): only these ten are static
 /// objects, so no other type can be one.
 pub type UnitType {
+  /// Type 0: a decor's active prop of a creature, drawn and used as an object, with no
+  /// process. No spawn row makes one: `unit_type_of` gives none for 0.
+  Creature
   /// Type 4: a door, drawn from its Creature2 row alone.
   Door
   /// Type 8: something a player collects.
@@ -105,6 +116,49 @@ pub fn stand_state(stand: DoorStand) -> Int {
     DoorOpen -> 4
   }
 }
+
+/// A plug of a plot the player is shown: the plot's WorldSocket id and the plug's World id.
+pub type Plug {
+  Plug(world_socket_id: Int, world_id: Int)
+}
+
+/// Message 0x262 for the plug as unit `unit_id`, stamped with `server_time_estimate_start`:
+/// no stat, no id and the place 0, 0, 0, as the unit only loads the plug's world
+/// (`opcode.0x262.plug`).
+pub fn plug_create(
+  plug plug: Plug,
+  unit_id unit_id: Int,
+  server_time_estimate_start server_time_estimate_start: Int,
+) -> UnitCreatePlug {
+  UnitCreatePlug(
+    unit_id:,
+    world_socket_id: plug.world_socket_id,
+    world_id: plug.world_id,
+    field_6: plug_field_6,
+    tail: unit_fields.spawned_tail(
+      create_flags: 0,
+      interrupt_armor: option.None,
+      health: option.None,
+      level: option.None,
+      base_health: option.None,
+      standing: #(
+        UnitPositionCommand(x: 0, y: 0, z: 0, blends: 0),
+        MovementRotation(yaw: 0, pitch: 0, roll: 0, blends: 0),
+      ),
+      faction_id: 0,
+      base_faction_id: 0,
+      world_object_id: 0,
+      world_socket_id: 0,
+      display_info_id: 0,
+      outfit_info_id: 0,
+      server_time_estimate_start:,
+    ),
+  )
+}
+
+/// The 6-bit value of a plug's 0x262, whose use is not traced: bezgelor's value, a marked
+/// guess (`opcode.0x262.plug`).
+const plug_field_6 = 63
 
 /// One static object's spawn and the values its 0x262 carries, so the 0x262
 /// needs no table at run time.
@@ -174,10 +228,11 @@ pub fn unit_type_of(entity_type entity_type: Int) -> Result(UnitType, Nil) {
   }
 }
 
-/// The 0x262's number of the type: 4, 8, 10, 11, 12, 13, 14, 19 or 32. The numbers 4,
+/// The 0x262's number of the type: 0, 4, 8, 10, 11, 12, 13, 14, 19 or 32. The numbers 4,
 /// 12, 14 and 19 are those of `unit_type_of`, from `opcode.0x262.type_data`.
 pub fn type_number(unit_type unit_type: UnitType) -> Int {
   case unit_type {
+    Creature -> 0
     Door -> 4
     Collectible -> static_unit_type.to_value(static_unit_type.Collectible)
     Simple -> static_unit_type.to_value(static_unit_type.Simple)
@@ -195,6 +250,8 @@ pub fn type_number(unit_type unit_type: UnitType) -> Int {
 /// 12, 14 and 19 each have a message of their own, and the types that read a quest
 /// checklist index share one.
 pub type Created {
+  /// Type 0 (`0x140095fb0`).
+  CreatedCreature(UnitCreateCreature)
   /// Types 8, 10, 11, 13 and 32 (`0x140095fb0`).
   CreatedWithChecklist(UnitCreateStatic)
   /// Type 4 (`0x140080d30`).
@@ -210,6 +267,7 @@ pub type Created {
 /// The id of the unit a 0x262 creates.
 pub fn unit_id(created created: Created) -> Int {
   case created {
+    CreatedCreature(message) -> message.unit_id
     CreatedWithChecklist(message) -> message.unit_id
     CreatedDoor(message) -> message.unit_id
     CreatedMailbox(message) -> message.unit_id
@@ -221,6 +279,7 @@ pub fn unit_id(created created: Created) -> Int {
 /// The Creature2 row a 0x262 draws its unit from.
 pub fn creature_id(created created: Created) -> Creature2Id {
   case created {
+    CreatedCreature(message) -> Creature2Id(message.creature_id)
     CreatedWithChecklist(message) -> Creature2Id(message.creature_id)
     CreatedDoor(message) -> Creature2Id(message.creature_id)
     CreatedMailbox(message) -> Creature2Id(message.creature_id)
@@ -233,6 +292,7 @@ pub fn creature_id(created created: Created) -> Creature2Id {
 /// for the others (the client's reader leaves it 0).
 pub fn checklist_index(created created: Created) -> Int {
   case created {
+    CreatedCreature(message) -> message.checklist_index
     CreatedWithChecklist(message) -> message.checklist_index
     CreatedDoor(_)
     | CreatedMailbox(_)
@@ -249,6 +309,7 @@ pub fn faction_id(created created: Created) -> Int {
 /// The tail every unit type's 0x262 ends with.
 fn tail_of(created created: Created) -> UnitCreateTail {
   case created {
+    CreatedCreature(message) -> message.tail
     CreatedWithChecklist(message) -> message.tail
     CreatedDoor(message) -> message.tail
     CreatedMailbox(message) -> message.tail
@@ -353,6 +414,13 @@ pub fn create(
     ))
   }
   case object.unit_type {
+    Creature ->
+      CreatedCreature(UnitCreateCreature(
+        unit_id:,
+        creature_id:,
+        checklist_index: object.checklist_index,
+        tail:,
+      ))
     Door ->
       CreatedDoor(UnitCreateDoor(
         unit_id:,

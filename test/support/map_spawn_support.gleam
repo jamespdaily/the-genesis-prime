@@ -344,6 +344,7 @@ pub fn join_unstarted_of(
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
         writer:,
+        plugs: [],
       ),
     )),
   )
@@ -733,6 +734,11 @@ pub fn said(message: map_message.Outgoing) -> String {
           "Chair claimed " <> int.to_string(chair_unit_id)
         map_answer.ChairRefused(chair_unit_id:) ->
           "Chair refused " <> int.to_string(chair_unit_id)
+        map_answer.PropStood(decor_id:, unit_id:) ->
+          "Prop "
+          <> int.to_string(decor_id)
+          <> " stood "
+          <> int.to_string(unit_id)
       }
     map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
       "Door "

@@ -3,23 +3,33 @@
 //// sends (`opcode.0x50b`, `opcode.0x4de.decor_entry`).
 
 import genesis_prime/character/account_currency
+import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask.{type Outcome}
+import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/wearer
+import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/decor.{
   type At, type Judged, At, Judged, Refusal,
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
+import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{
   type HeldDecor, type PlacedType, type Placement, DecorPosition, DecorRotation,
   HeldAccountCurrency, HeldAchievement, HeldCurrency, HeldDecor, HeldResidence,
   Placement,
 }
+import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import shared/spell/ability_book_support
+import support/character_rule_driver_support as driver
 import support/decor_entry_support
+import support/facts_support
 import support/quest_support
 
 pub const realm = 3
@@ -149,4 +159,32 @@ pub fn judged(
 /// again as it is stored.
 pub fn refused(code code: Int, decor_id decor_id: Option(Int)) -> Judged {
   Judged(change: None, refusals: [Refusal(code:, decor_id:)])
+}
+
+/// The player's intent about its decor, read by the unit at `place`.
+pub fn asks(
+  state state: State,
+  rules rules: Rules,
+  asked asked: HousingDecorAsked,
+  place place: Place,
+) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.Decor(asked:),
+      facts: unit_facts.Facts(..facts_support.none(), place:),
+    ),
+  ])
+}
+
+/// The store's answer, and the unit's applying of every copy it brings.
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  outcome outcome: Outcome,
+) -> #(State, List(Out)) {
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
+  let #(state, applied) = driver.applied_each(state:, rules:, outs:)
+  #(state, list.append(outs, applied))
 }

@@ -669,7 +669,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     as "one place for each bind point whose creature has a spawn row"
   assert list.all(objects, fn(object) {
     case object.unit_type {
-      static_object.Turret | static_object.SimpleCollidable ->
+      static_object.Creature
+      | static_object.Turret
+      | static_object.SimpleCollidable ->
         case object.health {
           Some(static_object.Health(value:, ..)) -> value > 0
           None -> False

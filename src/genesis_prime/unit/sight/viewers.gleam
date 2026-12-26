@@ -260,7 +260,8 @@ import gleam/result
 import gleam/set
 
 /// The map's answer to a tell of the character, handed to the character as the map sent it,
-/// with the facts the unit holds now.
+/// with the facts the unit holds now; a prop's unit with the unit's own alone, since its rule
+/// reads none and a plot holds up to 1,000 props.
 fn map_answered(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -269,11 +270,11 @@ fn map_answered(
 ) -> Out {
   out.ToCharacter(message: character_message.Event(
     from: entered.address,
-    facts: unit_state.event_facts_of(
-      entered:,
-      tables: unit_settings.tables,
-      now:,
-    ),
+    facts: case answer {
+      map_answer.PropStood(..) -> unit_state.own_facts_of(entered:)
+      map_answer.ChairClaimed(..) | map_answer.ChairRefused(..) ->
+        unit_state.event_facts_of(entered:, tables: unit_settings.tables, now:)
+    },
     event: character_message.MapAnswered(answer:),
   ))
 }
@@ -475,7 +476,7 @@ pub fn map_sent(
         list.partition(unit_ids, fn(unit_id) {
           names_own_unit(entered:, unit_id:)
         })
-      let shown_ids = list.filter(named, dict.has_key(entered.shown, _))
+      let shown_ids = list.filter(named, on_client(entered:, unit_id: _))
       let #(forgotten, removals) =
         list.fold(shown_ids, #(entered, []), fn(so_far, unit_id) {
           let #(entered, removals) = so_far
@@ -1755,7 +1756,7 @@ pub fn unit_removed(
   keeping keeping: List(Int),
 ) -> #(unit_state.State, Removal) {
   let forgotten = unit_forgotten(entered:, unit_id:)
-  use <- bool.guard(when: !dict.has_key(entered.shown, unit_id), return: #(
+  use <- bool.guard(when: !on_client(entered:, unit_id:), return: #(
     forgotten,
     Removal(written: [], ended: []),
   ))
@@ -1778,6 +1779,13 @@ pub fn unit_removed(
       ended:,
     ),
   )
+}
+
+/// Whether the player's client holds the unit: one its picture shows, or a plot's building.
+/// A building counts so that an `ObjectsUnseen` of it is written; nothing sends one.
+fn on_client(entered entered: unit_state.State, unit_id unit_id: Int) -> Bool {
+  dict.has_key(entered.shown, unit_id)
+  || set.contains(entered.buildings, unit_id)
 }
 
 /// 0x7fe for each cast of the unit that this client was sent the start of and no
@@ -2091,6 +2099,7 @@ fn unit_forgotten(
       unit_id:,
       change: dict.delete(_, unit_id),
     ),
+    buildings: set.delete(entered.buildings, unit_id),
     client_casts: client_casts.unit_forgotten(
       casts: entered.client_casts,
       unit_id:,

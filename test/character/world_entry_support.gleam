@@ -34,6 +34,7 @@ import genesis_prime/data/message/owned_titles
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
 import genesis_prime/data/message/taxi_nodes_unlocked
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
@@ -1890,6 +1891,29 @@ pub fn joined_state_in_realm(
   address address: Int,
   realm_id realm_id: Int,
 ) -> world_entry.Joined {
+  joined_state_building(
+    state:,
+    tables:,
+    character:,
+    place:,
+    now:,
+    address:,
+    realm_id:,
+    buildings: [],
+  )
+}
+
+/// `joined_state_in_realm` where the map made these plug units for the join.
+pub fn joined_state_building(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+  character character: Character,
+  place place: Place,
+  now now: Now,
+  address address: Int,
+  realm_id realm_id: Int,
+  buildings buildings: List(UnitCreatePlug),
+) -> world_entry.Joined {
   let unit =
     unit_support.novice_unit(tables:, character:, place:, unit_id: 1, body: [])
   let assert Ok(joined) =
@@ -1901,6 +1925,7 @@ pub fn joined_state_in_realm(
         address: map_support.address(number: address),
         incarnation: 1,
         clock_origin_ms: 0,
+        buildings:,
       ),
       realm_id:,
       next_whisper: 1,

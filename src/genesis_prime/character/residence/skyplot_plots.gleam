@@ -14,15 +14,21 @@
 ////   gives 4 (then 5) and any state else gives 3, which fails the readiness. The stage indexes the
 ////   build's eight model entries (`build + 0x44 + stage * 4`), so a stage outside them reads past
 ////   the array.
+//// - The house plot's building is a unit of type 15 (Plug): the client loads the plug's world,
+////   and then the plot's decor, only from it (`opcode.0x262.plug`, `0x1403dc9f0`).
 //// - A table that cannot build the plots fails the load, as every game table row the server
 ////   reads does.
 
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/data/table/housing_build.{type HousingBuild}
 import genesis_prime/data/table/housing_plot_info
-import genesis_prime/data/table/housing_plug_item
-import genesis_prime/data/table/id.{HousingBuildId, HousingPlugItemId}
+import genesis_prime/data/table/housing_plug_item.{type HousingPlugItem}
+import genesis_prime/data/table/housing_property_info
+import genesis_prime/data/table/id.{
+  HousingBuildId, HousingPlotInfoId, HousingPlugItemId, HousingPropertyInfoId,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/creature/static_object.{type Plug, Plug}
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -58,6 +64,7 @@ pub type PlotsError {
   PlugMissing(plug_item_id: Int)
   BuildMissing(plug_item_id: Int, build_id: Int)
   StageOutsideBuild(build_id: Int, stage: Int, models: Int)
+  PropertyMissing(property_id: Int)
 }
 
 /// The words of a load failure.
@@ -87,6 +94,8 @@ fn describe(error: PlotsError) -> String {
       <> int.to_string(models)
       <> " model entries of HousingBuild "
       <> int.to_string(build_id)
+    PropertyMissing(property_id:) ->
+      "no HousingPropertyInfo row " <> int.to_string(property_id)
   }
 }
 
@@ -167,6 +176,68 @@ pub fn plots_of(
     ),
     ..list.map(others, empty)
   ])
+}
+
+/// The plug of the house plot's building: the plot's WorldSocket, and the plug's World at the
+/// property's facing, which is the way the house faces
+/// (`HousingPropertyInfo.housingFacingEnum`); or why the tables cannot give them.
+pub fn building_of(
+  tables tables: table_store.Tables,
+  property_id property_id: Int,
+) -> Result(Plug, PlotsError) {
+  use plots <- result.try(plots_of(
+    tables:,
+    property_id:,
+    house_stage: house_build_stage,
+  ))
+  use house <- result.try(
+    list.first(plots) |> result.replace_error(NoPlots(property_id:)),
+  )
+  use info <- result.try(
+    housing_plot_info.get(tables:, id: HousingPlotInfoId(house.plot_info_id))
+    |> result.replace_error(NoPlots(property_id:)),
+  )
+  use plug <- result.try(
+    housing_plug_item.get(tables:, id: HousingPlugItemId(house.plug_item_id))
+    |> result.replace_error(PlugMissing(plug_item_id: house.plug_item_id)),
+  )
+  use property <- result.map(
+    housing_property_info.get(tables:, id: HousingPropertyInfoId(property_id))
+    |> result.replace_error(PropertyMissing(property_id:)),
+  )
+  Plug(
+    world_socket_id: info.world_socket_id,
+    world_id: plug_world(plug:, facing: property.housing_facing_enum),
+  )
+}
+
+/// The World of a plug at a facing: the client's four columns, the last for any other value.
+fn plug_world(plug plug: HousingPlugItem, facing facing: Int) -> Int {
+  case facing {
+    0 -> plug.world_id_plug00
+    1 -> plug.world_id_plug01
+    2 -> plug.world_id_plug02
+    _ -> plug.world_id_plug03
+  }
+}
+
+/// The house plot's building as the tables' load builds it once.
+pub fn building_derivation() -> table_store.Derivation {
+  table_store.derivation(key: building_key, build: fn(tables) {
+    building_of(
+      tables:,
+      property_id: skyplot_property.skyplot(tables:).property_id,
+    )
+    |> result.map_error(describe)
+  })
+}
+
+const building_key: table_store.DerivedKey(Plug) =
+  table_store.DerivedKey("SkyplotHouseBuilding")
+
+/// The house plot's building the load built.
+pub fn building(tables tables: table_store.Tables) -> Plug {
+  table_store.derived(tables:, key: building_key)
 }
 
 /// The plots as the tables' load builds them once, from the Skyplot property the load found.
