@@ -26,6 +26,7 @@ import genesis_prime/data/message/chat_channel_owner_request.{
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/chat/chat_channel
+import genesis_prime/unit/sight/frames
 import gleam/list
 
 /// The wire type of a custom channel.
@@ -108,10 +109,7 @@ pub fn mute(
       channel_type: custom(),
       channel_id:,
       character_name: name,
-      muted: case on {
-        True -> 1
-        False -> 0
-      },
+      muted: frames.bit(on),
     )),
   )
 }

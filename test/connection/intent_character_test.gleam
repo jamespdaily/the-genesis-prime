@@ -51,6 +51,12 @@ import genesis_prime/data/message/chat_channel_join_request.{
 import genesis_prime/data/message/chat_channel_kick_request.{
   ChatChannelKickRequest,
 }
+import genesis_prime/data/message/chat_channel_leave_request.{
+  ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  ChatChannelListRequest,
+}
 import genesis_prime/data/message/chat_channel_moderator_request.{
   ChatChannelModeratorRequest,
 }
@@ -62,12 +68,6 @@ import genesis_prime/data/message/chat_channel_owner_request.{
 }
 import genesis_prime/data/message/chat_channel_password_request.{
   ChatChannelPasswordRequest,
-}
-import genesis_prime/data/message/chat_channel_leave_request.{
-  ChatChannelLeaveRequest,
-}
-import genesis_prime/data/message/chat_channel_list_request.{
-  ChatChannelListRequest,
 }
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/client_route
@@ -177,6 +177,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import support/channels_rule_support
 import support/message_support
 import support/routed_message
 import tools/owned_test
@@ -1173,7 +1174,11 @@ fn rows() -> List(Row) {
     Row(
       0x01BD,
       bit_stream.must(
-        ChatChannelKickRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane"),
+        ChatChannelKickRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+        ),
         chat_channel_kick_request.encode,
       ),
       character.Channel(asked: channel_rule.Kick(
@@ -1187,7 +1192,12 @@ fn rows() -> List(Row) {
     Row(
       0x01CD,
       bit_stream.must(
-        ChatChannelModeratorRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane", moderator: 1),
+        ChatChannelModeratorRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+          moderator: 1,
+        ),
         chat_channel_moderator_request.encode,
       ),
       character.Channel(asked: channel_rule.SetModerator(
@@ -1202,7 +1212,12 @@ fn rows() -> List(Row) {
     Row(
       0x01CE,
       bit_stream.must(
-        ChatChannelMuteRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane", muted: 1),
+        ChatChannelMuteRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+          muted: 1,
+        ),
         chat_channel_mute_request.encode,
       ),
       character.Channel(asked: channel_rule.SetMute(
@@ -1217,7 +1232,11 @@ fn rows() -> List(Row) {
     Row(
       0x01CF,
       bit_stream.must(
-        ChatChannelOwnerRequest(channel_type: 18, channel_id: 77, character_name: "Bex Vane"),
+        ChatChannelOwnerRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+        ),
         chat_channel_owner_request.encode,
       ),
       character.Channel(asked: channel_rule.PassOwner(
@@ -1231,7 +1250,11 @@ fn rows() -> List(Row) {
     Row(
       0x01D0,
       bit_stream.must(
-        ChatChannelPasswordRequest(channel_type: 18, channel_id: 77, password: "seven"),
+        ChatChannelPasswordRequest(
+          channel_type: 18,
+          channel_id: 77,
+          password: "seven",
+        ),
         chat_channel_password_request.encode,
       ),
       character.Channel(asked: channel_rule.SetPassword(
@@ -1571,10 +1594,9 @@ pub fn the_channel_moderation_requests_are_read_as_the_client_writes_them_test()
   // id (64), a text and, for two of them, 1 bit (`opcode.0x1bd`, `opcode.0x1cd`,
   // `opcode.0x1ce`, `opcode.0x1cf`, `opcode.0x1d0`).
   let name = "Abe Cd"
-  let body = fn(text, bits) {
-    message_support.packed(
-      list.flatten([[#(14, 18), #(64, 77)], text_bits(text:), bits]),
-    )
+  let named = channels_rule_support.named_body(77, _)
+  let switched = fn(text, bit) {
+    channels_rule_support.switched_body(77, text, bit)
   }
   let moderator = fn(on) {
     channel_rule.SetModerator(channel_type: 18, channel_id: 77, name:, on:)
@@ -1589,21 +1611,21 @@ pub fn the_channel_moderation_requests_are_read_as_the_client_writes_them_test()
     #(
       "kick",
       0x01BD,
-      body(name, []),
+      named(name),
       channel_rule.Kick(channel_type: 18, channel_id: 77, name:),
     ),
-    #("moderator", 0x01CD, body(name, [#(1, 1)]), moderator(True)),
-    #("no moderator", 0x01CD, body(name, [#(1, 0)]), moderator(False)),
-    #("mute", 0x01CE, body(name, [#(1, 1)]), mute(name, True)),
-    #("unmute the channel", 0x01CE, body("", [#(1, 0)]), mute("", False)),
+    #("moderator", 0x01CD, switched(name, 1), moderator(True)),
+    #("no moderator", 0x01CD, switched(name, 0), moderator(False)),
+    #("mute", 0x01CE, switched(name, 1), mute(name, True)),
+    #("unmute the channel", 0x01CE, switched("", 0), mute("", False)),
     #(
       "owner",
       0x01CF,
-      body(name, []),
+      named(name),
       channel_rule.PassOwner(channel_type: 18, channel_id: 77, name:),
     ),
-    #("password", 0x01D0, body("pw", []), password("pw")),
-    #("no password", 0x01D0, body("", []), password("")),
+    #("password", 0x01D0, named("pw"), password("pw")),
+    #("no password", 0x01D0, named(""), password("")),
   ]
   |> list.each(fn(row) {
     let #(case_name, message_id, body, request) = row
