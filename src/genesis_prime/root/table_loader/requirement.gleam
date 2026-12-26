@@ -15,6 +15,7 @@ import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
+import genesis_prime/character/residence/decor
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
@@ -104,6 +105,7 @@ pub fn all() -> List(store.Requirement) {
     hit_radius.requirements(),
     class_attack.requirements(),
     currency.requirements(),
+    decor.requirements(),
     vendor_sale.requirements(),
     quest_turn_in.requirements(),
     collect_source.requirements(),

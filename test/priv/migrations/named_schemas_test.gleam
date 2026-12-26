@@ -61,6 +61,7 @@ const table_schemas = [
   #("mail_item", "character"),
   #("market_order", "character"),
   #("residence", "character"),
+  #("residence_decor", "character"),
   #("service_writer", "character"),
   #("support_report", "character"),
   #("arrival_objective", "content"),

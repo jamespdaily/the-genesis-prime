@@ -4,8 +4,8 @@
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{
-  type CharacterCustomizationLabelId, type ClassId, type Item2Id, type RaceId,
-  CharacterCustomizationLabelId,
+  type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
+  type Item2Id, type RaceId, CharacterCustomizationLabelId,
 }
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
@@ -615,6 +615,22 @@ pub type HeldResidence {
   HeldResidence(residence_id: Int, housing_property_info_id: Int)
 }
 
+/// One decor in a character's crate (`residence_decor`): its decor id, which is its identity for
+/// every later message and is never used again, its HousingDecorInfo id and its colour shift id,
+/// 0 for none.
+pub type HeldDecor {
+  HeldDecor(
+    decor_id: Int,
+    housing_decor_info_id: HousingDecorInfoId,
+    color_shift_id: Int,
+  )
+}
+
+/// A decor before the store gives it an id.
+pub type NewDecor {
+  NewDecor(housing_decor_info_id: HousingDecorInfoId, color_shift_id: Int)
+}
+
 /// A character's experience on each of the four paths, in the order of the client's 0x6BC
 /// (`opcode.0x6bc`): Soldier, Settler, Scientist, Explorer. Each is a total the client keeps in
 /// a 32-bit word, and the server holds 0 to 2,147,483,647, the most that word holds when read
@@ -666,7 +682,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -689,6 +705,7 @@ pub type Request {
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+  Decor(request: DecorRequest)
   Guilds(request: GuildsRequest)
   Market(request: MarketRequest)
 }
@@ -1166,9 +1183,12 @@ pub type MailRequest {
 /// What the custom chat channels ask the store. Each write is one transaction that decides all
 /// its checks in the database, so two asks at once never both pass a check the first one's
 /// write would fail: the character, the channel and the target are named by their ids, and no
-/// request names the login's epoch, since the chat service is the one writer. A refusal of a
-/// check is `ChatRefused` with the number the client names for it (`ChatRefusal`); a refusal of
-/// a constraint is `ChatConstraintRefused` with its name.
+/// request names the login's epoch, since the channels service is the one writer. A join and a
+/// leave name the service's writer `epoch`, which each settle raises
+/// (genesis_prime/platform/store/service_writer): one that names an older epoch changes nothing
+/// and is answered `ChatStale`. A refusal of a check is `ChatRefused` with the number the client
+/// names for it (`ChatRefusal`); a refusal of a constraint is `ChatConstraintRefused` with its
+/// name.
 ///
 /// Who may do what, and the order of a join's checks, are rules the client does not state (its
 /// senders' local checks are unread). Their lead is bezgelor's chat core
@@ -1183,18 +1203,21 @@ pub type ChatRequest {
   /// (bezgelor's lead, see the type):
   /// the character is in fewer than `chat_channel_limit` channels (`TooManyChatChannels`), the
   /// character is not a member of the channel (`AlreadyChatMember`), and the channel's password
-  /// is empty or equals `password` (`WrongChatPassword`). Answered with `ChatJoined`, or
-  /// `ChatRefused`.
+  /// is empty or equals `password` (`WrongChatPassword`). The member's number is `number` when
+  /// it is from 1 to 99 and no channel of the character has it, else the lowest that is free.
+  /// Answered with `ChatJoined`, `ChatRefused` or `ChatStale`.
   JoinChatChannel(
+    epoch: Int,
     character_id: CharacterId,
     name: String,
     password: Option(String),
+    number: Int,
   )
   /// The character leaves the channel. When it was the owner, ownership passes to a moderator,
   /// else to the member who joined first (the lowest character id when they joined at one
-  /// instant); a channel left with no member is deleted. Answered with `ChatLeft`, or
-  /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`.
-  LeaveChatChannel(character_id: CharacterId, channel_id: Int)
+  /// instant); a channel left with no member is deleted. Answered with `ChatLeft`,
+  /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`, or `ChatStale`.
+  LeaveChatChannel(epoch: Int, character_id: CharacterId, channel_id: Int)
   /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the
   /// type; the client's action 6, Kicked). Nothing bans it, so it may
   /// join again at once. A moderator may kick the owner, and the owner rule above then runs.
@@ -1242,14 +1265,24 @@ pub type ChatRequest {
   /// without a channel's password: a read that takes no lock and changes nothing. Answered with
   /// `ChatMemberships`.
   LoadChatMemberships(character_ids: List(CharacterId))
-  /// The members of the channel, ordered by when they joined, then character id, with their
-  /// names and flags: a read that takes no lock and changes nothing. A channel that is not
-  /// there has none. Answered with `ChatMembers`.
-  ListChatMembers(channel_id: Int)
+  /// Raises the service's writer epoch and then reads the places of the characters and the
+  /// present owner of each of the channels, in one transaction, so what is read has every write
+  /// that named an older epoch, or that write will change nothing. Answered with `ChatSettled`.
+  SettleChatChannels(character_ids: List(CharacterId), channel_ids: List(Int))
+  /// The members of the channel as `asker` is shown them, ordered by when they joined, then
+  /// character id, with their names and flags: the first `chat_member_list_limit`, and the
+  /// asker's own row when it joined after those. A read that takes no lock and changes nothing.
+  /// A channel that is not there, or that `asker` is not in, has none. Answered with
+  /// `ChatMembers`.
+  ListChatMembers(channel_id: Int, asker: CharacterId)
 }
 
 /// The most channels one character is in: this project's own guess, as the client states none.
 pub const chat_channel_limit = 20
+
+/// The most members one list shows before the asker's own row: this project's own guess, so
+/// that a channel of any size answers in one frame.
+pub const chat_member_list_limit = 1000
 
 /// Why a chat request changed nothing. The numbers are the client's ChatChannelResult values
 /// that it prints for each.
@@ -1270,8 +1303,8 @@ pub type ChatRefusal {
   TooManyChatChannels
 }
 
-/// A character's place in a channel, as the flag word of the client's channel list shows it:
-/// owner, moderator and muted.
+/// A character's place in a channel, as the flag word of the client's channel list shows it
+/// (owner, moderator and muted), and the number the client is asked to give it.
 pub type ChatMembership {
   ChatMembership(
     character_id: CharacterId,
@@ -1280,7 +1313,13 @@ pub type ChatMembership {
     is_owner: Bool,
     is_moderator: Bool,
     is_muted: Bool,
+    number: Int,
   )
+}
+
+/// The member that owns a channel.
+pub type ChatOwner {
+  ChatOwner(channel_id: Int, member: ChatMember)
 }
 
 /// A member of a channel as its list shows them: the character, its name and its flags.
@@ -1356,6 +1395,38 @@ pub type ResidenceRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     housing_property_info_id: Int,
+  )
+}
+
+/// What the player's decor asks the store. Each request is one transaction on the character's row
+/// lock that changes rows only while the character's `session_epoch` is still `session_epoch`,
+/// and changes everything it names or nothing. Both are answered by `ForDecor`.
+pub type DecorRequest {
+  /// Adds the decor `added` to the crate of the residence `residence_id` and destroys the crate
+  /// decor `removed` of it, and sets each currency of the character (`currencies`) and each
+  /// account currency (`account_currencies`, whose `currency_type_id` is the AccountCurrencyType
+  /// id) from the total held to the total after.
+  SaveDecor(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    residence_id: Int,
+    added: List(NewDecor),
+    removed: List(Int),
+    currencies: List(CurrencyChange),
+    account_currencies: List(CurrencyChange),
+  )
+  /// Takes one of the stack of the bag item `item`, as the character holds it, and adds the decor
+  /// `decor` to the crate of the residence `residence_id`: the stack is lowered to `stack_count`,
+  /// or the item is deleted when there is none.
+  CrateDecorItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    residence_id: Int,
+    item: HeldItem,
+    stack_count: Option(Int),
+    decor: NewDecor,
   )
 }
 
@@ -2333,6 +2404,7 @@ pub type Answer {
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
+  ForDecor(answer: DecorAnswer)
   ForGuilds(answer: GuildsAnswer)
   ForMarket(answer: MarketAnswer)
 }
@@ -2378,6 +2450,18 @@ pub type MailAnswer {
   MailRemoved(mail_ids: List(Int))
 }
 
+/// What the store answers a `DecorRequest`.
+pub type DecorAnswer {
+  /// Everything the request named is stored; `added` are the new decor rows, in the request's
+  /// order.
+  DecorSaved(added: List(HeldDecor))
+  /// Nothing was changed: a later login raised the character's `session_epoch` past the
+  /// request's, or the residence, the purse, the item or a decor is not as the request names it.
+  DecorNotSaved
+  /// The database refused the write for the constraint of this name, so nothing was stored.
+  DecorRefused(constraint: String)
+}
+
 /// What the store answers a key bindings request.
 pub type KeySetsAnswer {
   /// The bindings of a `LoadKeySet`, in the order of their action ids.
@@ -2417,6 +2501,15 @@ pub type ChatAnswer {
   ChatMemberships(memberships: List(ChatMembership))
   /// The answer to a member list.
   ChatMembers(members: List(ChatMember))
+  /// The answer to a settle: the writer epoch the next writes name, the characters' places and
+  /// the owners of those of the channels that are there.
+  ChatSettled(
+    epoch: Int,
+    memberships: List(ChatMembership),
+    owners: List(ChatOwner),
+  )
+  /// A settle came before the write, which changed nothing.
+  ChatStale
 }
 
 /// What the store answers a `SettleCharacter`.
@@ -2660,7 +2753,8 @@ pub type WorldAnswer {
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
   /// (`account_entitlements`, in id order) and the residence it holds (`residence`; `None` for
-  /// a character that holds none)
+  /// a character that holds none) and the decor in that residence's crate (`decor`, in decor id
+  /// order)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
   /// 0 on every path for a character with none saved) and the paths it has unlocked
@@ -2702,6 +2796,7 @@ pub type WorldAnswer {
     account_entitlements: List(HeldAccountEntitlement),
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
+    decor: List(HeldDecor),
     rest_experience: Int,
     path_experience: PathExperience,
     unlocked_paths: Int,

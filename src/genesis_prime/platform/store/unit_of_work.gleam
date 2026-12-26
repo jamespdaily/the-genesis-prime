@@ -221,21 +221,32 @@ pub fn attempt_transaction(
 }
 
 /// One request as one transaction on the character's row lock (lock_character_for_save.sql):
-/// `work` runs after the lock and its error rolls all of it back. No row is a `work` that
-/// changed nothing.
+/// `work` runs after the lock and its error rolls all of it back. `Unchanged` answers `not_held`,
+/// a refusing check or key `refused` of its constraint, and `Error(Nil)` is the database away.
 pub fn on_character_lock(
   pool pool: Pool,
   account_id account_id: Int,
   character_id character_id: Int,
+  not_held not_held: answer,
+  refused refused: fn(String) -> answer,
   work work: fn(pog.Connection) -> Result(answer, RolledBack),
-) -> Result(List(answer), Failure) {
-  attempt_transaction(fn() {
-    in_unit(pool, fn(connection) {
-      use _ <- result.try(
-        sql.lock_character_for_save(connection, character_id, account_id)
-        |> result.map_error(Failed),
-      )
-      result.map(work(connection), one)
+) -> Result(answer, Nil) {
+  let attempted =
+    attempt_transaction(fn() {
+      in_unit(pool, fn(connection) {
+        use _ <- result.try(
+          sql.lock_character_for_save(connection, character_id, account_id)
+          |> result.map_error(Failed),
+        )
+        result.map(work(connection), one)
+      })
     })
-  })
+  case attempted {
+    Ok([answer]) -> Ok(answer)
+    Ok([]) -> Ok(not_held)
+    Ok(_) -> panic as "a transaction gives one answer"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
 }

@@ -317,6 +317,7 @@ fn pool(cast_id cast_id: Int, left left: Int, mask mask: Int) -> hit.Absorb {
     ),
     left:,
     mask:,
+    began_with: left,
   )
 }
 
@@ -444,11 +445,14 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
   }
   assert apply(20)
     == #(20, 100, [
-      pool(cast_id: 1, left: 10, mask: 7),
+      hit.Absorb(..pool(cast_id: 1, left: 30, mask: 7), left: 10),
       pool(cast_id: 2, left: 50, mask: 7),
     ])
     as "20 is taken by the oldest pool alone, which keeps 10"
-  assert apply(60) == #(60, 100, [pool(cast_id: 2, left: 20, mask: 7)])
+  assert apply(60)
+    == #(60, 100, [
+      hit.Absorb(..pool(cast_id: 2, left: 50, mask: 7), left: 20),
+    ])
     as "60: the oldest gives its 30 and is dropped, the next gives 30 and keeps 20"
   assert apply(100) == #(80, 80, [])
     as "100: 30 and 50 soaked, both dropped, and the other 20 reaches the health"
@@ -466,7 +470,7 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
   assert absorbs
     == [
       pool(cast_id: 1, left: 30, mask: 1),
-      pool(cast_id: 2, left: 30, mask: 4),
+      hit.Absorb(..pool(cast_id: 2, left: 50, mask: 4), left: 30),
     ]
     as "the oldest pool's mask does not hold Magic, so the next pool takes the blow"
 }

@@ -1889,7 +1889,7 @@ summary = "the server's refusal or report on a line the client sent, on the line
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
   { name = "chat_message_id", kind = "unsigned", bits = 16, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
 ]
 
@@ -1906,18 +1906,117 @@ fields = [
 ]
 
 [[message]]
+id = 0x01B5
+name = "chat_channel_action_taken"
+direction = "server_to_client"
+evidence = "opcode.0x1b5"
+summary = "a moderation action on a chat channel the client holds, which it prints: the channel, the actor's name, the name acted on and the action"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1b5", named_by = "opcode.0x1b5" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1b5", named_by = "opcode.0x1b5" },
+  { name = "actor_name", kind = "wide_text", evidence = "opcode.0x1b5", named_by = "opcode.0x1b5" },
+  { name = "acted_on_name", kind = "wide_text", evidence = "opcode.0x1b5", named_by = "opcode.0x1b5" },
+  { name = "action", kind = "unsigned", bits = 4, evidence = "opcode.0x1b5", named_by = "opcode.0x1b5", values_type = "ChatChannelAction", values = [ { value = 1, name = "pass_owner", evidence = "lua.ChatSystemLib.ChatChannelAction" }, { value = 2, name = "add_moderator", evidence = "lua.ChatSystemLib.ChatChannelAction" }, { value = 3, name = "remove_moderator", evidence = "lua.ChatSystemLib.ChatChannelAction" }, { value = 4, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelAction" }, { value = 5, name = "unmuted", evidence = "lua.ChatSystemLib.ChatChannelAction" }, { value = 6, name = "kicked", evidence = "lua.ChatSystemLib.ChatChannelAction" }, { value = 8, name = "add_password", evidence = "lua.ChatSystemLib.ChatChannelAction" }, { value = 9, name = "remove_password", evidence = "lua.ChatSystemLib.ChatChannelAction" } ] },
+]
+
+[[message]]
+id = 0x01B7
+name = "chat_channel_flags"
+direction = "server_to_client"
+evidence = "opcode.0x1b7"
+summary = "the player's own standing on a chat channel the client holds: its flag word, which replaces the one the join gave"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1b7", named_by = "opcode.0x1b7" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1b7", named_by = "opcode.0x1b7" },
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "opcode.0x1b7", named_by = "opcode.0x1b7" },
+]
+
+[[message]]
+id = 0x01BA
+name = "chat_channel_join_request"
+direction = "client_to_server"
+evidence = "opcode.0x1ba"
+summary = "the client asks to join a chat channel by name, with a password (empty for none) and the command number the player asks for (0 for none)"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1ba", named_by = "opcode.0x1ba" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x1ba", named_by = "opcode.0x1ba" },
+  { name = "password", kind = "wide_text", evidence = "opcode.0x1ba", named_by = "opcode.0x1ba" },
+  { name = "command_number", kind = "unsigned", bits = 32, evidence = "opcode.0x1ba", named_by = "opcode.0x1ba" },
+]
+
+[[message]]
+id = 0x01BB
+name = "chat_channel_join_failed"
+direction = "server_to_client"
+evidence = "opcode.0x1bb"
+summary = "a join request was refused: the channel's type and the name asked for, and why"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x1bb", named_by = "opcode.0x1bb" },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+]
+
+[[message]]
+id = 0x01BE
+name = "chat_channel_leave_request"
+direction = "client_to_server"
+evidence = "opcode.0x1be"
+summary = "the client asks to leave a chat channel it holds"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1be", named_by = "opcode.0x1be" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1be", named_by = "opcode.0x1be" },
+]
+
+[[message]]
+id = 0x01BF
+name = "chat_channel_left"
+direction = "server_to_client"
+evidence = "opcode.0x1bf"
+summary = "takes a chat channel from the client: the channel and why (0 a plain leave, 1 kicked, 2 banned)"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1bf", named_by = "opcode.0x1bf" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1bf", named_by = "opcode.0x1bf" },
+  { name = "reason", kind = "unsigned", bits = 2, evidence = "opcode.0x1bf", named_by = "opcode.0x1bf" },
+]
+
+[[message]]
+id = 0x01C0
+name = "chat_channel_members"
+direction = "server_to_client"
+evidence = "opcode.0x1c0"
+summary = "the member list of a chat channel the client holds: the names, then each one's flag word in the same order, then a bit the client never reads"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1c0", named_by = "opcode.0x1c0" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1c0", named_by = "opcode.0x1c0" },
+  { name = "names", kind = "array", count_bits = 32, element = "wide_text", evidence = "opcode.0x1c0", named_by = "opcode.0x1c0" },
+  { name = "member_flags", kind = "array", counted_by = "names", element = "unsigned", element_bits = 32, evidence = "opcode.0x1c0", named_by = "opcode.0x1c0" },
+  { name = "trailing_bit", kind = "unsigned", bits = 1, evidence = "opcode.0x1c0", named_by = "opcode.0x1c0", safe_by = "opcode.0x1c0" },
+]
+
+[[message]]
+id = 0x01D2
+name = "chat_channel_list_request"
+direction = "client_to_server"
+evidence = "opcode.0x1d2"
+summary = "the client asks for the member list of a chat channel it holds"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d2", named_by = "opcode.0x1d2" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d2", named_by = "opcode.0x1d2" },
+]
+
+[[message]]
 id = 0x01BC
 name = "chat_channel_joined"
 direction = "server_to_client"
 evidence = "opcode.0x1bc"
-summary = "joins a chat channel the client does not make itself (a channel type whose ChatChannel row has flag 0x80, such as Zone): the channel's type and id, a name and a slot the client uses only for type 18, and two values the client never reads"
+summary = "joins a chat channel the client does not make itself (a channel type whose ChatChannel row has flag 0x80, such as Zone or Custom): the channel's type and id, a name and a flag word the client uses only for type 18, a value the client never reads, and the command number the player is asked to speak with"
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1bc", named_by = "opcode.0x1bc" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1bc", named_by = "opcode.0x1bc" },
   { name = "name", kind = "wide_text", evidence = "opcode.0x1bc", named_by = "opcode.0x1bc" },
   { name = "unread_4", kind = "unsigned", bits = 32, evidence = "opcode.0x1bc", named_by = "opcode.0x1bc.unread_values", safe_by = "opcode.0x1bc" },
-  { name = "custom_channel_slot", kind = "unsigned", bits = 32, evidence = "opcode.0x1bc", named_by = "opcode.0x1bc", safe_by = "opcode.0x1bc" },
-  { name = "unread_6", kind = "unsigned", bits = 32, evidence = "opcode.0x1bc", named_by = "opcode.0x1bc.unread_values", safe_by = "opcode.0x1bc" },
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "opcode.0x1bc", named_by = "opcode.0x1bc" },
+  { name = "command_number", kind = "unsigned", bits = 32, evidence = "opcode.0x1bc", named_by = "opcode.0x1bc" },
 ]
 
 [[message]]
@@ -5103,6 +5202,76 @@ fields = [
   { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140098280", named_by = "opcode.0x936" },
 ]
 
+[[record]]
+name = "group_identity"
+evidence = "0x1400852f0"
+summary = "one character as a list of a group message names it: a realm id and a character id"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "0x1400852f0" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "0x1400852f0" },
+]
+
+[[record]]
+name = "group_position"
+evidence = "opcode.0x469"
+summary = "where one group member stands: three 32-bit floats"
+fields = [
+  { name = "x", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "y", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "z", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+]
+
+[[message]]
+id = 0x0466
+name = "group_member_stats"
+direction = "server_to_client"
+evidence = "opcode.0x466"
+summary = "one group member's changing values, which the client shows for a member it has no unit for: it writes them into the member it holds, so a character that is not in the group it names crashes the client (0x140607490)"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "level", kind = "unsigned", bits = 7, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "effective_level", kind = "unsigned", bits = 7, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "group_finder_mask", kind = "unsigned", bits = 17, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "unnamed_value", kind = "unsigned", bits = 16, evidence = "opcode.0x466", open = "What is the half float after the group finder mask? The client keeps it with the member and no reader of the kept value was found (opcode.0x466)." },
+  { name = "stat_1", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_2", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_3", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_4", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_5", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "interrupt_armor", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_interrupt_armor", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "absorption", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_absorption", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "mana", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_mana", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "healing_absorb", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_healing_absorb", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "phases_in", kind = "unsigned", bits = 32, evidence = "opcode.0x466", named_by = "0x140744860" },
+  { name = "phases_seen", kind = "unsigned", bits = 32, evidence = "opcode.0x466", named_by = "0x140744860" },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "opcode.0x466", named_by = "0x140607490" },
+]
+
+[[message]]
+id = 0x0469
+name = "group_member_positions"
+direction = "server_to_client"
+evidence = "opcode.0x469"
+summary = "where group members of one world stand, for the map and minimap: the identities, then each member's position, flags and WorldZone id in their order"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "members", kind = "array", count_bits = 32, element = "group_identity", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "positions", kind = "array", counted_by = "members", element = "group_position", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "world_zone_ids", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "flags", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+]
+
 [[message]]
 id = 0x078E
 name = "title_show_request"
@@ -5354,6 +5523,74 @@ fields = [
   { name = "build_stage", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "0x1405a9a00" },
   { name = "build_bonus", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client do with the build bonus? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
   { name = "build_start_time", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client do with the build start time? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+]
+
+[[record]]
+name = "decor_entry"
+evidence = "opcode.0x4de.decor_entry"
+summary = "one decor in the client's wire order, the same 700 bits in 0x04DE and 0x050B: the residence realm and id, the decor id, the decor type (0 crate, 4 and 6 free placed, 8 mannequin), the mannequin word, the two hook words, the plot index (0x7fffffff for none), the scale, the position, the rotation quaternion, the HousingDecorInfo id (0 removes the decor), the unit id of its active prop, the parent decor id and the colour shift id (opcode.0x4de.decor_entry)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "decor_type", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "mannequin_word", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "hook_index", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "second_hook_choice", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "plot_index", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "scale", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_x", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_y", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_z", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_x", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_y", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_z", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_w", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "housing_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "active_prop_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "parent_decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "color_shift_id", kind = "unsigned", bits = 14, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+]
+
+[[message]]
+id = 0x04DE
+name = "housing_decor"
+direction = "server_to_client"
+evidence = "opcode.0x4de"
+summary = "decor of one residence: a 32-bit count, the number of messages that follow with more, then the decor; a remaining above 0 holds the loading screen, and a count of 0 must not be sent (opcode.0x4de.count_zero)"
+fields = [
+  { name = "decor_count", kind = "unsigned", bits = 32, evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+  { name = "messages_remaining", kind = "unsigned", bits = 32, evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+  { name = "decor", kind = "array", count_field = "decor_count", element = "decor_entry", evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+]
+
+[[message]]
+id = 0x050B
+name = "housing_decor_update"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x50b"
+summary = "every change of decor the player makes: the operation (0 buys, 1 changes, 2 destroys), a 32-bit count, the decor, then one bit for each that says whether a colour is paid with service tokens (opcode.0x50b)"
+fields = [
+  { name = "operation", kind = "unsigned", bits = 3, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "entry_count", kind = "unsigned", bits = 32, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "entries", kind = "array", count_field = "entry_count", element = "decor_entry", evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "pay_with_tokens", kind = "array", counted_by = "entries", element = "unsigned", element_bits = 1, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+]
+
+[[message]]
+id = 0x04E7
+name = "housing_decor_item_use"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x4e7"
+summary = "the player used a decor item from the bags, to turn it into decor in the crate: the item's GUID (opcode.0x4e7)"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x4e7", named_by = "opcode.0x4e7" },
 ]
 
 [[message]]

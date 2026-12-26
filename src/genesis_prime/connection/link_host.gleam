@@ -208,6 +208,7 @@ fn to_character(
     | character_message.UnitFailed(..)
     | character_message.UnitLost(..)
     | character_message.Faced(..)
+    | character_message.MemberReport(..)
     | character_message.Fired(..)
     | character_message.MapChange(..)
     | character_message.Save(..)
@@ -227,6 +228,9 @@ fn to_character(
     | character_message.GroupAsked(..)
     | character_message.GroupTold(..)
     | character_message.GroupDelivered(..)
+    | character_message.ChannelsEntered
+    | character_message.ChannelAsked(..)
+    | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
     | character_message.GuildTold(..)

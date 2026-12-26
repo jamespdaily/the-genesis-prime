@@ -842,6 +842,7 @@ fn select_answered(
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForDecor(..)))
     | step.Answer(FromStore(store.ForGuilds(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
     step.Answer(FromHandOff(..)) ->

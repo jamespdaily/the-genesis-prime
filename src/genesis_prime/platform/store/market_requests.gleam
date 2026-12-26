@@ -22,7 +22,7 @@ import genesis_prime/platform/market/order_book
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/platform/store/unit_of_work.{
-  type Pool, type RolledBack, Failed, Refused, Unexpected, Unreachable,
+  type Pool, type RolledBack, Failed,
 }
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -106,32 +106,22 @@ fn write(
 ) -> Result(store.MarketAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let checked = fn(connection) {
-    use _ <- result.try(
-      unit_of_work.changed(sql.check_market_login(
-        connection,
-        character_id,
-        account_id,
-        store.session_epoch_number(session_epoch),
-      )),
-    )
-    work(connection)
-  }
-  case
-    unit_of_work.on_character_lock(
-      pool:,
-      account_id:,
-      character_id:,
-      work: checked,
-    )
-  {
-    Ok([answer]) -> Ok(answer)
-    Ok([]) -> Ok(store.MarketNotHeld)
-    Ok(_) -> panic as "a market request gives one answer"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(store.MarketRefused(constraint:))
-    Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
-  }
+  use connection <- unit_of_work.on_character_lock(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.MarketNotHeld,
+    refused: fn(constraint) { store.MarketRefused(constraint:) },
+  )
+  use _ <- result.try(
+    unit_of_work.changed(sql.check_market_login(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+    )),
+  )
+  work(connection)
 }
 
 /// A waiting order as the book's reads give it.

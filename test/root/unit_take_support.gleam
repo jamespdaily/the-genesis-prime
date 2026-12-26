@@ -149,10 +149,18 @@ pub fn with_news(
 pub fn settled(
   state state: unit_state.State,
 ) -> #(unit_state.State, List(Out)) {
+  settled_at(state:, monotonic_ms: world_entry_support.now().monotonic_ms)
+}
+
+/// `settled` at the monotonic time `monotonic_ms`.
+pub fn settled_at(
+  state state: unit_state.State,
+  monotonic_ms monotonic_ms: Int,
+) -> #(unit_state.State, List(Out)) {
   unit_take.settled(
     state:,
     unit_settings: the_unit_settings(),
-    now: world_entry_support.now(),
+    now: Now(..world_entry_support.now(), monotonic_ms:),
   )
 }
 

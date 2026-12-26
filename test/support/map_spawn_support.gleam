@@ -628,10 +628,12 @@ pub fn creatures_told(
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.GuildChannel(..)
+      | step.CustomChannel(..)
       | step.WhoIndex
       | step.WhoTable
       | step.Groups
       | step.Guilds
+      | step.Channels
       | step.Trades -> Error(Nil)
     }
   })

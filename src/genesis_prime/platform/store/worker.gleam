@@ -72,6 +72,8 @@
 //// - **A settled residence is one statement** (settle_character.sql) after the character's row
 ////   lock, fenced by the epoch: it inserts the one residence a character holds, or answers the
 ////   one it holds; the load reads it with the character (load_character_residence.sql).
+//// - **A change of decor is one transaction** on the character's row lock, its statements fenced
+////   by the epoch; the load reads the residence's decor (load_character_decor.sql).
 //// - **The time of a create and of a save is the caller's**: each writes the Unix milliseconds
 ////   it is given into `last_saved_at` (create_character.sql, save_place.sql) and the load
 ////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
@@ -81,7 +83,9 @@
 ////   every check in one statement, so two asks at once never both pass a check. Locks are taken
 ////   in this order on every path, so none waits in a cycle: the character's row, then the name,
 ////   then channel rows (lowest id first when several), then the member rows a statement changes.
-////   A join takes the character's row lock (lock_character_for_chat.sql), a lock on the folded
+////   A join and a leave first hold the channels service's writer epoch for share
+////   (`service_writer.fenced`), which a settle raises, so each commits before the settle reads
+////   or changes nothing. A join takes the character's row lock (lock_character_for_chat.sql), a lock on the folded
 ////   name (lock_chat_name.sql) and then makes or joins the channel
 ////   (join_or_create_chat_channel.sql), which takes the found channel's row lock. A leave, a
 ////   kick, a mute, a moderator change and a password change take the channel's row lock
@@ -101,7 +105,9 @@
 ////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
-import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
+import genesis_prime/data/table/id.{
+  type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
+}
 import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
@@ -113,6 +119,7 @@ import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/market_requests
+import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest, type Answer,
@@ -657,6 +664,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Decor(request:) ->
+      decor(pool, request)
+      |> result.map(store.ForDecor)
     store.Guilds(request:) ->
       guild_requests.run(pool, request) |> result.map(store.ForGuilds)
     store.Market(request:) ->
@@ -1877,25 +1887,22 @@ fn emptied_gift(
   |> result.replace(Nil)
 }
 
-/// One mail request as one transaction on the character's row lock
-/// (`unit_of_work.on_character_lock`). `Unchanged` answers `MailNotHeld`, a refusing check or key
-/// `MailRefused`, and `Error(Nil)` is the database away.
+/// One mail request as one transaction on the character's row lock: `Unchanged` answers
+/// `MailNotHeld` and a refusing check or key `MailRefused` (`unit_of_work.on_character_lock`).
 fn mail_transaction(
   pool pool: Pool,
   account_id account_id: Int,
   character_id character_id: Int,
   work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
 ) -> Result(store.MailAnswer, Nil) {
-  case
-    unit_of_work.on_character_lock(pool:, account_id:, character_id:, work:)
-  {
-    Ok([answer]) -> Ok(answer)
-    Ok([]) -> Ok(store.MailNotHeld)
-    Ok(_) -> panic as "a mail request gives one answer"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
-    Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
-  }
+  unit_of_work.on_character_lock(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.MailNotHeld,
+    refused: store.MailRefused,
+    work:,
+  )
 }
 
 /// The row locks of the character's mails among `mail_ids` (lock_mail.sql).
@@ -2231,45 +2238,48 @@ fn chat(
   request: store.ChatRequest,
 ) -> Result(store.ChatAnswer, Nil) {
   case request {
-    store.JoinChatChannel(character_id:, name:, password:) -> {
+    store.JoinChatChannel(
+      epoch:,
+      character_id:,
+      name:,
+      password:,
+      number: wanted,
+    ) -> {
       let number = store.character_id_number(character_id)
-      chat_unit(pool, fn(connection) {
-        use _ <- result.try(sql.lock_character_for_chat(connection, number))
-        use _ <- result.try(sql.lock_chat_name(connection, name))
-        sql.join_or_create_chat_channel(
-          connection,
-          number,
-          name,
-          option.unwrap(password, ""),
-          store.chat_channel_limit,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          let sql.JoinOrCreateChatChannelRow(
-            result:,
-            channel_id:,
-            name:,
-            is_owner:,
-          ) = row
-          case result {
+      fenced_chat_write(
+        pool,
+        epoch,
+        fn(connection) {
+          use _ <- result.try(sql.lock_character_for_chat(connection, number))
+          use _ <- result.try(sql.lock_chat_name(connection, name))
+          sql.join_or_create_chat_channel(
+            connection,
+            number,
+            name,
+            option.unwrap(password, ""),
+            store.chat_channel_limit,
+            wanted,
+          )
+        },
+        fn(row: sql.JoinOrCreateChatChannelRow) {
+          case row.result {
             0 ->
               store.ChatJoined(store.ChatMembership(
                 character_id:,
-                channel_id:,
-                name:,
-                is_owner:,
+                channel_id: row.channel_id,
+                name: row.name,
+                is_owner: row.is_owner,
                 is_moderator: False,
                 is_muted: False,
+                number: row.slot,
               ))
             result -> chat_result(result)
           }
         },
-        refused: store.ChatConstraintRefused,
       )
     }
-    store.LeaveChatChannel(character_id:, channel_id:) ->
-      leaving_channel(pool, character_id, channel_id)
+    store.LeaveChatChannel(epoch:, character_id:, channel_id:) ->
+      leaving_channel(pool, epoch, character_id, channel_id)
     store.KickChatMember(character_id:, channel_id:, target_id:) ->
       changing_channel(pool, character_id, channel_id, target_id, Kicked, "")
     store.SetChatModerator(character_id:, channel_id:, target_id:, moderator:) ->
@@ -2333,29 +2343,25 @@ fn chat(
           )
         }),
       )
-      store.ChatMemberships(
-        list.map(rows, fn(row) {
-          store.ChatMembership(
-            character_id: store.character_id(row.character_id),
-            channel_id: row.channel_id,
-            name: row.name,
-            is_owner: row.is_owner,
-            is_moderator: row.is_moderator,
-            is_muted: row.is_muted,
-          )
-        }),
-      )
+      store.ChatMemberships(list.map(rows, chat_membership))
     }
-    store.ListChatMembers(channel_id:) -> {
+    store.SettleChatChannels(character_ids:, channel_ids:) ->
+      settle_chat(pool, character_ids, channel_ids)
+    store.ListChatMembers(channel_id:, asker:) -> {
       use rows <- result.map(
         unit_of_work.query(fn() {
-          sql.list_chat_members(pool.connection, channel_id)
+          sql.list_chat_members(
+            pool.connection,
+            channel_id,
+            store.character_id_number(asker),
+            store.chat_member_list_limit,
+          )
         }),
       )
       store.ChatMembers(
         list.map(rows, fn(row) {
-          store.ChatMember(
-            character_id: store.character_id(row.character_id),
+          chat_member(
+            character_id: row.character_id,
             name: row.name,
             is_owner: row.is_owner,
             is_moderator: row.is_moderator,
@@ -2365,6 +2371,109 @@ fn chat(
       )
     }
   }
+}
+
+/// The channels service's name in the writer epochs (genesis_prime/platform/store/service_writer).
+const channels_writer = "channels"
+
+/// Raises the channels service's writer epoch and then reads the characters' places and the
+/// channels' owners (`service_writer.settle`).
+fn settle_chat(
+  pool: Pool,
+  character_ids: List(store.CharacterId),
+  channel_ids: List(Int),
+) -> Result(store.ChatAnswer, Nil) {
+  let ids = list.map(character_ids, store.character_id_number)
+  use answers <- result.map(
+    unit_of_work.query(fn() {
+      service_writer.settle(
+        pool:,
+        service: channels_writer,
+        read: fn(connection) {
+          use memberships <- result.try(sql.load_chat_memberships(
+            connection,
+            ids,
+          ))
+          use owners <- result.map(sql.load_chat_owners(connection, channel_ids))
+          #(memberships.rows, owners.rows)
+        },
+      )
+    }),
+  )
+  let #(epoch, #(memberships, owners)) = case answers {
+    [answer] -> answer
+    _ -> panic as "a settle gives one answer"
+  }
+  store.ChatSettled(
+    epoch:,
+    memberships: list.map(memberships, chat_membership),
+    owners: list.map(owners, chat_owner),
+  )
+}
+
+fn chat_membership(row: sql.LoadChatMembershipsRow) -> store.ChatMembership {
+  store.ChatMembership(
+    character_id: store.character_id(row.character_id),
+    channel_id: row.channel_id,
+    name: row.name,
+    is_owner: row.is_owner,
+    is_moderator: row.is_moderator,
+    is_muted: row.is_muted,
+    number: row.slot,
+  )
+}
+
+fn chat_owner(row: sql.LoadChatOwnersRow) -> store.ChatOwner {
+  store.ChatOwner(
+    channel_id: row.channel_id,
+    member: chat_member(
+      character_id: row.character_id,
+      name: row.name,
+      is_owner: True,
+      is_moderator: row.is_moderator,
+      is_muted: row.is_muted,
+    ),
+  )
+}
+
+fn chat_member(
+  character_id character_id: Int,
+  name name: String,
+  is_owner is_owner: Bool,
+  is_moderator is_moderator: Bool,
+  is_muted is_muted: Bool,
+) -> store.ChatMember {
+  store.ChatMember(
+    character_id: store.character_id(character_id),
+    name:,
+    is_owner:,
+    is_moderator:,
+    is_muted:,
+  )
+}
+
+/// A write of the channels service in one unit of work, fenced by its writer epoch
+/// (`service_writer.fenced`): `answer` reads the one row `work` gives, and an older epoch is
+/// `ChatStale`.
+fn fenced_chat_write(
+  pool: Pool,
+  epoch: Int,
+  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
+  answer: fn(row) -> store.ChatAnswer,
+) -> Result(store.ChatAnswer, Nil) {
+  unit_of_work.attempt(fn() {
+    service_writer.fenced(pool:, service: channels_writer, epoch:, work:)
+  })
+  |> one_row_answer(
+    answer: fn(fenced) {
+      case fenced {
+        service_writer.Stale -> store.ChatStale
+        service_writer.Ran(pog.Returned(rows: [row], ..)) -> answer(row)
+        service_writer.Ran(_) -> panic as "a chat write returns exactly one row"
+      }
+    },
+    refused: store.ChatConstraintRefused,
+  )
 }
 
 /// The client's ChatChannelAction values (client-facts.toml, "lua.ChatSystemLib.ChatChannelAction"),
@@ -2448,64 +2557,46 @@ fn pass_chat_owner(
   }
 }
 
-/// The member that holds the ownership in the rows of a channel's members after an owner's
-/// leave. No rows is a channel the leave deleted. Rows with no owner are a state the trigger never
-/// leaves (migration 0092), so it crashes.
-fn new_owner_of(
-  rows: List(sql.ListChatMembersRow),
-) -> Option(store.ChatMember) {
-  case rows {
-    [] -> None
-    _ ->
-      case list.find(rows, fn(row) { row.is_owner }) {
-        Ok(row) ->
-          Some(store.ChatMember(
-            character_id: store.character_id(row.character_id),
-            name: row.name,
-            is_owner: row.is_owner,
-            is_moderator: row.is_moderator,
-            is_muted: row.is_muted,
-          ))
-        Error(Nil) -> panic as "an owner's leave leaves members with an owner"
-      }
-  }
-}
-
-/// A leave of a channel in one transaction: the channel's row lock, the leave and, when the
-/// leaver was the owner, the members list. The table's trigger has passed the ownership on by the
-/// time the list is read, so the member that holds it now is the new owner; none when the channel
+/// A leave of a channel in one fenced write: the channel's row lock, the leave and, when the
+/// leaver was the owner, the owner's row. The table's trigger has passed the ownership on by the
+/// time it is read, so the member that holds it now is the new owner; none when the channel
 /// was deleted with the leaver's row.
 fn leaving_channel(
   pool: Pool,
+  epoch: Int,
   character_id: CharacterId,
   channel_id: Int,
 ) -> Result(store.ChatAnswer, Nil) {
-  chat_unit(pool, fn(connection) {
-    use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
-    use left <- result.try(sql.leave_chat_channel(
-      connection,
-      channel_id,
-      store.character_id_number(character_id),
-    ))
-    case left.rows {
-      [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
-        sql.list_chat_members(connection, channel_id)
-        |> result.map(fn(members) {
-          let new_owner = new_owner_of(members.rows)
-          pog.Returned(count: 1, rows: [#(0, new_owner)])
-        })
-      [row] -> Ok(pog.Returned(count: 1, rows: [#(row.result, None)]))
-      _ -> panic as "the leave statement returns exactly one row"
-    }
-  })
-  |> one_row_answer(
-    answer: fn(left) {
+  fenced_chat_write(
+    pool,
+    epoch,
+    fn(connection) {
+      use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+      use left <- result.try(sql.leave_chat_channel(
+        connection,
+        channel_id,
+        store.character_id_number(character_id),
+      ))
+      case left.rows {
+        [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
+          sql.load_chat_owners(connection, [channel_id])
+          |> result.map(fn(owners) {
+            let new_owner =
+              list.first(owners.rows)
+              |> option.from_result
+              |> option.map(fn(row) { chat_owner(row).member })
+            unit_of_work.one(#(0, new_owner))
+          })
+        [row] -> Ok(unit_of_work.one(#(row.result, None)))
+        _ -> panic as "the leave statement returns exactly one row"
+      }
+    },
+    fn(left) {
       case left {
         #(0, new_owner) -> store.ChatLeft(new_owner:)
         #(result, _) -> chat_result(result)
       }
     },
-    refused: store.ChatConstraintRefused,
   )
 }
 
@@ -2614,6 +2705,203 @@ fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
       }
     },
     refused: BindRefused,
+  )
+}
+
+/// Runs one of the player's decor's requests as one transaction on the character's row lock, so
+/// the decor, the money and the bag item are stored together or not at all.
+///
+/// ```text
+/// SaveDecor      ─▶ set_currency / set_account_currency, each ─▶ insert_residence_decor
+///                   ─▶ delete_residence_decor
+/// CrateDecorItem ─▶ delete_character_item or spend_character_item ─▶ insert_residence_decor
+/// a statement that changes fewer rows than asked ─▶ all of it back (`DecorNotSaved`)
+/// ```
+fn decor(
+  pool: Pool,
+  request: store.DecorRequest,
+) -> Result(store.DecorAnswer, Nil) {
+  let AccountId(account_id) = request.account_id
+  let character_id = store.character_id_number(request.character_id)
+  let session_epoch = store.session_epoch_number(request.session_epoch)
+  use connection <- unit_of_work.on_character_lock(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.DecorNotSaved,
+    refused: fn(constraint) { store.DecorRefused(constraint:) },
+  )
+  case request {
+    store.SaveDecor(
+      residence_id:,
+      added:,
+      removed:,
+      currencies:,
+      account_currencies:,
+      ..,
+    ) -> {
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currencies:,
+      ))
+      use _ <- result.try(
+        list.try_map(account_currencies, fn(change) {
+          unit_of_work.changed(sql.set_account_currency(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            change.currency_type_id,
+            change.held,
+            change.after,
+          ))
+        }),
+      )
+      use made <- result.try(added_decor(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        residence_id:,
+        decor: added,
+      ))
+      let saved = store.DecorSaved(added: made)
+      use <- bool.guard(removed == [], Ok(saved))
+      use destroyed <- result.try(
+        sql.delete_residence_decor(
+          connection,
+          character_id,
+          account_id,
+          session_epoch,
+          residence_id,
+          removed,
+        )
+        |> result.map_error(Failed),
+      )
+      use <- bool.guard(
+        list.length(destroyed.rows) != list.length(removed),
+        Error(Unchanged),
+      )
+      Ok(saved)
+    }
+    store.CrateDecorItem(residence_id:, item:, stack_count:, decor:, ..) -> {
+      use _ <- result.try(case stack_count {
+        None ->
+          unit_of_work.changed(sql.delete_character_item(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            item.item_guid,
+            item.location,
+            item.bag_index,
+            item.stack_count,
+            item.words.charges,
+          ))
+          |> result.replace(Nil)
+        Some(left) ->
+          unit_of_work.changed(sql.spend_character_item(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            item.item_guid,
+            item.location,
+            item.bag_index,
+            item.stack_count,
+            left,
+            item.words.charges,
+            item.words.charges,
+          ))
+          |> result.replace(Nil)
+      })
+      use made <- result.map(
+        added_decor(
+          connection:,
+          account_id:,
+          character_id:,
+          session_epoch:,
+          residence_id:,
+          decor: [decor],
+        ),
+      )
+      store.DecorSaved(added: made)
+    }
+  }
+}
+
+/// Each currency set from what the login holds to its new total (set_currency.sql); `Unchanged`
+/// when one is not as held or a later login holds the character.
+fn set_currencies(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  currencies currencies: List(store.CurrencyChange),
+) -> Result(Nil, RolledBack) {
+  list.try_each(currencies, fn(change) {
+    unit_of_work.changed(sql.set_currency(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      change.currency_type_id,
+      change.held,
+      change.after,
+    ))
+  })
+}
+
+/// The new crate decor of a residence in the order given (insert_residence_decor.sql);
+/// `Unchanged` when the residence is not the character's or a later login holds it. No decor
+/// runs no statement.
+fn added_decor(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  residence_id residence_id: Int,
+  decor decor: List(store.NewDecor),
+) -> Result(List(store.HeldDecor), RolledBack) {
+  use <- bool.guard(decor == [], Ok([]))
+  use returned <- result.try(
+    sql.insert_residence_decor(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      residence_id,
+      list.map(decor, fn(new) {
+        let HousingDecorInfoId(number) = new.housing_decor_info_id
+        number
+      }),
+      list.map(decor, fn(new) { new.color_shift_id }),
+    )
+    |> result.map_error(Failed),
+  )
+  use <- bool.guard(
+    list.length(returned.rows) != list.length(decor),
+    Error(Unchanged),
+  )
+  Ok(
+    list.map(returned.rows, fn(row) {
+      held_decor(row.decor_id, row.housing_decor_info_id, row.color_shift_id)
+    }),
+  )
+}
+
+fn held_decor(
+  decor_id: Int,
+  housing_decor_info_id: Int,
+  color_shift_id: Int,
+) -> store.HeldDecor {
+  store.HeldDecor(
+    decor_id:,
+    housing_decor_info_id: HousingDecorInfoId(housing_decor_info_id),
+    color_shift_id:,
   )
 }
 
@@ -3186,25 +3474,13 @@ fn turn_in_quest(
         |> result.map_error(Failed),
       )
       use <- bool.guard(rewarded.rows == [], Error(Unchanged))
-      use _ <- result.try(
-        list.try_fold(currencies, Nil, fn(_, change) {
-          case
-            sql.set_currency(
-              connection,
-              character_id,
-              account_id,
-              store.session_epoch_number(session_epoch),
-              change.currency_type_id,
-              change.held,
-              change.after,
-            )
-          {
-            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
-            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
-            Error(error) -> Error(Failed(error))
-          }
-        }),
-      )
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch: store.session_epoch_number(session_epoch),
+        currencies:,
+      ))
       use added <- result.try(case account_currencies {
         [] -> Ok([])
         _ ->
@@ -5494,6 +5770,11 @@ fn load_character(
           sql.load_character_residence(connection, character_id)
         }),
       )
+      use decor_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_decor(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -5544,6 +5825,7 @@ fn load_character(
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
             residences: residence_rows.rows,
+            decor: decor_rows.rows,
             account_currencies: account_currency_rows.rows,
             daily_logins: daily_login_rows.rows,
             generic_unlocks: generic_unlock_rows.rows,
@@ -5579,6 +5861,7 @@ fn load_character(
         satchel: satchel_rows,
         friendships: friendship_rows,
         residences: residence_rows,
+        decor: decor_rows,
         account_currencies: account_currency_rows,
         account_items: account_item_rows,
         daily_logins: daily_login_rows,
@@ -5744,6 +6027,13 @@ fn load_character(
           _ ->
             panic as "a character's residence is unique, so a read returns at most one"
         },
+        decor: list.map(decor_rows, fn(row) {
+          held_decor(
+            row.decor_id,
+            row.housing_decor_info_id,
+            row.color_shift_id,
+          )
+        }),
         rest_experience: row.rest_experience,
         path_experience: store.PathExperience(
           soldier: row.soldier_experience,
@@ -5786,6 +6076,7 @@ type LoadRow {
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
     residences: List(sql.LoadCharacterResidenceRow),
+    decor: List(sql.LoadCharacterDecorRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
     daily_logins: List(sql.LoadAccountDailyLoginRow),
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),

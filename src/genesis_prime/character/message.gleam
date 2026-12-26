@@ -12,6 +12,7 @@
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
+//// unit ─ MemberReport(from, values) ─▶ character ─ Report ─▶ groups service
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
@@ -55,6 +56,8 @@ import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/channels/channel_rule
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
@@ -274,6 +277,9 @@ pub type Message {
   Answered(outcome: Outcome)
   /// The unit `from` answers `ReportNow(request)` with its place and health.
   Reported(from: UnitAddress, request: Int, report: Report)
+  /// The unit `from` gives the values its group's other members are shown: the character
+  /// passes them to the groups service.
+  MemberReport(from: UnitAddress, values: groups_rule.MemberValues)
   /// The report period passed with no answer to `ReportNow(request)`.
   ReportLate(request: Int)
   /// The unit `from` camped: its last report. The character saves it and goes on with the
@@ -380,6 +386,14 @@ pub type Message {
   GuildAsked(request: GuildOperationRequest, own_realm: Int)
   /// The guilds service's delivery to this connection.
   GuildDelivered(addressed: guilds_rule.Addressed)
+  /// The player entered the world: the custom channels feature watches the channels service and
+  /// tells it the character is there.
+  ChannelsEntered
+  /// The client's join, leave or member list of a chat channel (0x01BA, 0x01BE, 0x01D2), read.
+  ChannelAsked(request: channel_rule.Request)
+  /// The channels service's delivery to this connection, or what a custom channel's group was
+  /// sent.
+  ChannelDelivered(addressed: channels_rule.Addressed)
   /// What another connection told this one about a guild invite: the invite itself, or a reply
   /// to the invite this character sent (genesis_prime/shared/guild/guild_tell).
   GuildTold(tell: guild_tell.Tell)
@@ -468,6 +482,8 @@ pub type Timer {
   GroupRetryTimer
   /// The wait after the guilds service was lost is over.
   GuildRetryTimer
+  /// The wait after the channels service was lost is over.
+  ChannelRetryTimer
   /// The held guild invite numbered `invite` has waited out its time.
   GuildInviteTimer(invite: Int)
   /// The timer that tells the who index the row again fired.

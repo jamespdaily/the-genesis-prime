@@ -210,3 +210,4 @@ insert into character_action_slot (character_id, action_set, slot, spell4_base_i
 insert into character_action_slot (character_id, action_set, slot, spell4_base_id) values (31, 0, 9, null);
 insert into character_action_slot (character_id, action_set, slot, spell4_base_id) values (31, 0, 10, null);
 insert into character_action_slot (character_id, action_set, slot, spell4_base_id) values (31, 0, 11, null);
+select setval(pg_get_serial_sequence('character_mail', 'mail_id'), 1, false);

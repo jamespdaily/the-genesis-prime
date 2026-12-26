@@ -762,7 +762,8 @@ pub fn a_modifier_row_whose_factors_read_the_caster_holds_its_formula_and_value_
     row.factor
   }
   assert held(99_075, []) == None as "no parameter"
-  assert held(99_076, parameter_columns(slot: "0", kind: 12, value: 0.0)) == None
+  assert held(99_076, parameter_columns(slot: "0", kind: 12, value: 0.0))
+    == None
     as "a parameter with no factor"
   assert held(99_077, parameter_columns(slot: "0", kind: 0, value: 0.1)) == None
     as "a factor on kind 0, which names no parameter"
@@ -795,15 +796,13 @@ pub fn a_modifier_row_whose_multiplier_is_0_and_holds_a_factor_is_refused_test()
     let #(id, property, parameters) = case_
     let planned =
       spell_tables.planned_strike(
-        rows: spell_tables.rows_with_effect(effect: modifier_row(
-          id:,
-          target_flags: 1,
-          columns: [
+        rows: spell_tables.rows_with_effect(
+          effect: modifier_row(id:, target_flags: 1, columns: [
             #("dataBits00", Integer(property)),
             #("dataBits02", Integer(0)),
             ..parameters
-          ],
-        )),
+          ]),
+        ),
       )
     let assert Error(error) = planned as "the row is refused"
     assert error
@@ -824,24 +823,24 @@ pub fn a_modifier_row_whose_multiplier_is_0_and_holds_a_factor_is_refused_test()
   // The controls: a multiplier of 0 with no factor plans (row 67777's shape), and a
   // factor on a multiplier that is not 0 plans.
   assert result.is_ok(
-      spell_tables.planned_strike(
-        rows: spell_tables.rows_with_effect(effect: modifier_row(
-          id: 99_083,
-          target_flags: 1,
-          columns: [#("dataBits02", Integer(0))],
-        )),
+    spell_tables.planned_strike(
+      rows: spell_tables.rows_with_effect(
+        effect: modifier_row(id: 99_083, target_flags: 1, columns: [
+          #("dataBits02", Integer(0)),
+        ]),
       ),
-    )
+    ),
+  )
     as "a multiplier of 0 with no factor"
   assert result.is_ok(
-      spell_tables.planned_strike(
-        rows: spell_tables.rows_with_effect(effect: modifier_row(
-          id: 99_084,
-          target_flags: 1,
-          columns: parameter_columns(slot: "0", kind: 18, value: 0.5),
-        )),
-      ),
-    )
+    spell_tables.planned_strike(
+      rows: spell_tables.rows_with_effect(effect: modifier_row(
+        id: 99_084,
+        target_flags: 1,
+        columns: parameter_columns(slot: "0", kind: 18, value: 0.5),
+      )),
+    ),
+  )
     as "a multiplier of 1.0 with a factor"
 }
 
@@ -853,15 +852,13 @@ pub fn a_modifier_row_with_a_target_vital_factor_is_refused_test() -> Nil {
   // names for a modifier.
   let planned =
     spell_tables.planned_strike(
-      rows: spell_tables.rows_with_effect(effect: modifier_row(
-        id: 99_085,
-        target_flags: 1,
-        columns: [
+      rows: spell_tables.rows_with_effect(
+        effect: modifier_row(id: 99_085, target_flags: 1, columns: [
           #("dataBits00", Integer(41)),
           #("dataBits02", Integer(1_073_741_824)),
           ..parameter_columns(slot: "0", kind: 15, value: 2.0)
-        ],
-      )),
+        ]),
+      ),
     )
   let assert Error(error) = planned as "the row is refused"
   assert error
