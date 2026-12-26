@@ -2388,9 +2388,9 @@ pub fn a_delete_names_its_reason_test() -> Nil {
     #(
       expiry_deletes,
       ItemsNotSaved,
-      [],
-      None,
-      "a removal the store did not save is no action of the player's: no 0x56A",
+      [0x0148],
+      Some(26),
+      "a removal that found no row is the item gone: removed, with no 0x56A",
     ),
     #(
       expiry_deletes,
@@ -2421,8 +2421,8 @@ pub fn a_delete_names_its_reason_test() -> Nil {
       None -> True
     }
       as why
-    assert { left == items } == { answer != ItemsSaved }
-      as { why <> ": the items are as they were unless the delete is saved" }
+    assert { left == items } == { reason == None }
+      as { why <> ": the items are as they were unless the item is gone" }
   })
 }
 

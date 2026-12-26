@@ -1576,12 +1576,12 @@ pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
           }
         })
       let rest = list.filter(outs, fn(out) { !is_log(out) })
-      // A refusal of a periodic or an end save also says the place was not saved
-      // (`save_retry.decide` gives up); a camp's save goes on to the map's leave and says
-      // only the fault.
+      // A refusal of a periodic, an end or a camp save also says the place was not saved
+      // (`save_retry.decide` gives up).
       let lines = case answer, then {
         store.PlaceRefused(..), after_save.Playing
         | store.PlaceRefused(..), after_save.Leaving(..)
+        | store.PlaceRefused(..), after_save.Camped
         -> list.append(lines, [LogWarning])
         _, _ -> lines
       }
@@ -3742,44 +3742,49 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   assert moving.leaving
     == Some(character.Leaving(unit:, then: join_at, left: False, ended: False))
     as "the move's leave is held"
-  // Both orders of the map's answer and the unit's end. Source: R6.
+  // Both orders of the map's answer and the unit's end. Source: R6. The leave cancels the stay's
+  // timers as the unit is gone, for a claim made again while it waited starts them again.
   let ended = driver.unit_ended(unit)
   let rows = [
     #("camp, Left then the unit's end", camped, [answered(mapped), ended], [
+      "timers",
       "to select",
     ]),
     #("camp, the unit's end then Left", camped, [ended, answered(mapped)], [
+      "timers",
       "to select",
     ]),
     #(
       "camp, the map not running",
       camped,
       [answered(character_ask.NotRunning), ended],
-      ["to select"],
+      ["timers", "to select"],
     ),
     #(
       "camp, the map ended before it answered",
       camped,
       [answered(character_ask.EndedBeforeAnswer), ended],
-      ["to select"],
+      ["timers", "to select"],
     ),
     #("move, Left then the unit's end", moving, [answered(mapped), ended], [
+      "timers",
       "joins",
     ]),
     #("move, the unit's end then Left", moving, [ended, answered(mapped)], [
+      "timers",
       "joins",
     ]),
     #(
       "move, the map not running",
       moving,
       [answered(character_ask.NotRunning), ended],
-      ["joins"],
+      ["timers", "joins"],
     ),
     #(
       "move, the map ended before it answered",
       moving,
       [answered(character_ask.EndedBeforeAnswer), ended],
-      ["joins"],
+      ["timers", "joins"],
     ),
   ]
   list.each(rows, fn(row) {
@@ -4916,22 +4921,27 @@ pub fn a_leave_already_started_wins_over_a_map_lost_test() -> Nil {
   }
   // Order 1: the leave started, then the map's loss arrives. The loss is the old unit's end, so
   // the leave goes on to where it was going; nothing is saved and no rejoin is made.
+  // The leave that goes on cancels the stay's timers first, as the unit is gone.
   let rows = [
     #("a camp whose map answered", leaving(to_select, True), [lost], [
+      "timers",
       "to select",
     ]),
-    #("a move whose map answered", leaving(join_at, True), [lost], ["joins"]),
+    #("a move whose map answered", leaving(join_at, True), [lost], [
+      "timers",
+      "joins",
+    ]),
     #(
       "a camp whose map has not answered",
       leaving(to_select, False),
       [lost, answered(character_ask.NotRunning)],
-      ["to select"],
+      ["timers", "to select"],
     ),
     #(
       "a move whose map has not answered",
       leaving(join_at, False),
       [lost, answered(character_ask.NotRunning)],
-      ["joins"],
+      ["timers", "joins"],
     ),
   ]
   list.each(rows, fn(row) {
@@ -4988,7 +4998,7 @@ pub fn a_leave_already_started_wins_over_a_map_lost_test() -> Nil {
     driver.steps(state: camped, rules:, messages: [
       answered(character_ask.NotRunning),
     ])
-  assert leave_words(outs) == ["to select"] && done.leaving == None
+  assert leave_words(outs) == ["timers", "to select"] && done.leaving == None
     as "the camp ends at the map's answer"
 }
 
