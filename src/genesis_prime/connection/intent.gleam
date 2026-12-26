@@ -238,6 +238,9 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.InstanceSettingsChosen(message: choice) ->
       ByUnit(unit.PortalChosen(choice:))
     client_request.InstanceSettingsClosed(..) -> ByUnit(unit.PortalDialogClosed)
+    client_request.InstanceResetRequest(message: choice) ->
+      ByUnit(unit.PortalReset(choice:))
+    client_request.Instance(asked:) -> ByCharacter(character.Instance(asked:))
     client_request.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_request.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_request.RapidTransportRequest(message: press) ->

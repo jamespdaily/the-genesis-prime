@@ -119,6 +119,7 @@ import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
 import genesis_prime/data/message/graphics_report.{type GraphicsReport}
+import genesis_prime/data/message/group_instance_goto.{type GroupInstanceGoto}
 import genesis_prime/data/message/group_invite.{type GroupInvite}
 import genesis_prime/data/message/group_invite_response.{
   type GroupInviteResponse,
@@ -151,6 +152,9 @@ import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
+import genesis_prime/data/message/instance_reset_request.{
+  type InstanceResetRequest,
+}
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen,
 }
@@ -181,6 +185,9 @@ import genesis_prime/data/message/own_commodity_orders_request.{
 }
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
+import genesis_prime/data/message/pending_removal_leave.{
+  type PendingRemovalLeave,
+}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
@@ -209,6 +216,12 @@ import genesis_prime/data/message/reward_rotation_request.{
 }
 import genesis_prime/data/message/reward_track_claim_request.{
   type RewardTrackClaimRequest,
+}
+import genesis_prime/data/message/saved_instances_request.{
+  type SavedInstancesRequest,
+}
+import genesis_prime/data/message/saved_instances_reset_request.{
+  type SavedInstancesResetRequest,
 }
 import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
@@ -425,6 +438,11 @@ pub type ClientMessage {
   EmoteRequest(message: EmoteRequest)
   InstanceSettingsChosen(message: InstanceSettingsChosen)
   InstanceSettingsClosed(message: InstanceSettingsClosed)
+  InstanceResetRequest(message: InstanceResetRequest)
+  GroupInstanceGoto(message: GroupInstanceGoto)
+  PendingRemovalLeave(message: PendingRemovalLeave)
+  SavedInstancesRequest(message: SavedInstancesRequest)
+  SavedInstancesResetRequest(message: SavedInstancesResetRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -915,6 +933,36 @@ pub fn decode(
         instance_settings_closed.decode,
         InstanceSettingsClosed,
       )
+    0x0153 ->
+      decoded(
+        body,
+        message_id,
+        instance_reset_request.decode,
+        InstanceResetRequest,
+      )
+    0x0411 ->
+      decoded(body, message_id, group_instance_goto.decode, GroupInstanceGoto)
+    0x057C ->
+      decoded(
+        body,
+        message_id,
+        pending_removal_leave.decode,
+        PendingRemovalLeave,
+      )
+    0x0719 ->
+      decoded(
+        body,
+        message_id,
+        saved_instances_request.decode,
+        SavedInstancesRequest,
+      )
+    0x07B4 ->
+      decoded(
+        body,
+        message_id,
+        saved_instances_reset_request.decode,
+        SavedInstancesResetRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1099,6 +1147,12 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     EmoteRequest(message:) -> emote_request.encode(message)
     InstanceSettingsChosen(message:) -> instance_settings_chosen.encode(message)
     InstanceSettingsClosed(message:) -> instance_settings_closed.encode(message)
+    InstanceResetRequest(message:) -> instance_reset_request.encode(message)
+    GroupInstanceGoto(message:) -> group_instance_goto.encode(message)
+    PendingRemovalLeave(message:) -> pending_removal_leave.encode(message)
+    SavedInstancesRequest(message:) -> saved_instances_request.encode(message)
+    SavedInstancesResetRequest(message:) ->
+      saved_instances_reset_request.encode(message)
   }
 }
 
@@ -1267,6 +1321,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     EmoteRequest(..) -> emote_request.message_id
     InstanceSettingsChosen(..) -> instance_settings_chosen.message_id
     InstanceSettingsClosed(..) -> instance_settings_closed.message_id
+    InstanceResetRequest(..) -> instance_reset_request.message_id
+    GroupInstanceGoto(..) -> group_instance_goto.message_id
+    PendingRemovalLeave(..) -> pending_removal_leave.message_id
+    SavedInstancesRequest(..) -> saved_instances_request.message_id
+    SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
   }
 }
 
@@ -1434,7 +1493,12 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | ChairSitRequest(..)
     | EmoteRequest(..)
     | InstanceSettingsChosen(..)
-    | InstanceSettingsClosed(..) -> None
+    | InstanceSettingsClosed(..)
+    | InstanceResetRequest(..)
+    | GroupInstanceGoto(..)
+    | PendingRemovalLeave(..)
+    | SavedInstancesRequest(..)
+    | SavedInstancesResetRequest(..) -> None
   }
 }
 
@@ -1603,6 +1667,11 @@ pub fn name(message: ClientMessage) -> String {
     EmoteRequest(..) -> "emote_request"
     InstanceSettingsChosen(..) -> "instance_settings_chosen"
     InstanceSettingsClosed(..) -> "instance_settings_closed"
+    InstanceResetRequest(..) -> "instance_reset_request"
+    GroupInstanceGoto(..) -> "group_instance_goto"
+    PendingRemovalLeave(..) -> "pending_removal_leave"
+    SavedInstancesRequest(..) -> "saved_instances_request"
+    SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
   }
 }
 

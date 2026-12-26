@@ -111,7 +111,7 @@ fn character(name name: String) -> GroupCharacter {
     word_10: 10,
     word_11: 11,
     word_12: 12,
-    place: GroupPlace(realm_id: 3, zone_id: 4, map_id: 5, phase_id: 6),
+    place: GroupPlace(realm_id: 3, world_id: 4, map_id: 5, phase_id: 6),
     unnamed_flag: 1,
     unnamed_value_b: 7,
     unnamed_value_c: 8,

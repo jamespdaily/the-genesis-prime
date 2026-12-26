@@ -199,6 +199,10 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
 ////                                                connection ends, the place saved
+//// Visiting, Resetting  an answer of a dungeon's copy ─▶ ReadMap   (CopyUse, CopyReset)
+////             not running, ended, no answer in time ─▶ ReadMap of the answer the copy would
+////                                        give: not in use; not reset, save that a copy no map
+////                                        runs is as new
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -263,6 +267,13 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
+
+/// Who asked for a reset: the dialog of the visit `visit`, or the command `/resetinstances`,
+/// forwarded as `seq`.
+pub type ResetAsker {
+  ByDialog(visit: Int)
+  ByCommand(seq: Int)
+}
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
 /// follows it.
@@ -469,6 +480,10 @@ pub type Kind {
   /// The store is asked for the character a play loads or fills (`world_entry` `LoadCharacter`,
   /// `FillCharges`). The entry's own state is the host's (`Waiting`'s `Joining` case).
   Loading
+  /// Whether the owner's copy of a dungeon is in use, asked for the dialog of the visit `visit`.
+  Visiting(visit: Int)
+  /// A copy of the dungeon `world_id` is asked to reset, and then those of `rest`.
+  Resetting(asker: ResetAsker, world_id: Int, rest: List(Int), kept: Bool)
   /// The map is asked to take the character in (`map_message.Join`): a play's, or a map
   /// change's after the old unit's end. The entry's own state is the host's.
   Joining
@@ -898,6 +913,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
+    | Visiting(..)
+    | Resetting(..)
     | Loading
     | Joining
     | Informing(..)
@@ -988,7 +1005,9 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Decorating(..)
     | Readying
     | Swapping(..)
-    | Summoning(..) -> True
+    | Summoning(..)
+    | Visiting(..)
+    | Resetting(..) -> True
   }
 }
 
@@ -997,6 +1016,21 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case kind {
     Summoning(..) -> next_of_the_map_or_entry(kind:, ask: Summon, outcome:)
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
+    Visiting(..) ->
+      next_of_the_copy(
+        kind:,
+        outcome:,
+        unheard: map_message.CopyUse(False),
+        gone: map_message.CopyUse(False),
+      )
+    // A copy no map runs is as new as a reset makes it.
+    Resetting(..) ->
+      next_of_the_copy(
+        kind:,
+        outcome:,
+        unheard: map_message.CopyReset(False),
+        gone: map_message.CopyReset(True),
+      )
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
@@ -1368,7 +1402,12 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsGuilds(fn(answer) {
         ReadFoundingGuild(founding:, held:, seq:, answer:)
       })
-    Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
+    Summoning(..)
+    | LeavingMap(..)
+    | Visiting(..)
+    | Resetting(..)
+    | Loading
+    | Joining -> ExpectsNone
   }
 }
 
@@ -1424,6 +1463,26 @@ fn next_of_the_map_or_entry(
         -> ReadMap(answer:)
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
+  }
+}
+
+/// What an ask about a dungeon's copy does at `outcome`: none ends the connection. A copy no
+/// map runs answers `gone`, and one that did not answer `unheard`.
+fn next_of_the_copy(
+  kind kind: Kind,
+  outcome outcome: Outcome,
+  unheard unheard: map_message.Outgoing,
+  gone gone: map_message.Outgoing,
+) -> Next {
+  case kind, outcome {
+    _, StoppedWaiting -> Stopped
+    _, NotRunning -> ReadMap(answer: gone)
+    _, EndedBeforeAnswer | _, NoAnswerInTime -> ReadMap(answer: unheard)
+    Visiting(..), Mapped(answer: map_message.CopyUse(..) as answer)
+    | Resetting(..), Mapped(answer: map_message.CopyReset(..) as answer)
+    -> ReadMap(answer:)
+    _, Mapped(..) | _, Answered(..) | _, Readied(..) | _, Misdirected ->
+      not_asked(kind:)
   }
 }
 
@@ -1507,6 +1566,8 @@ fn what(kind kind: Kind) -> String {
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
     Decorating(..) -> "a change of decor"
+    Visiting(..) -> "the entrance's question about a dungeon copy"
+    Resetting(..) -> "the reset of a dungeon copy"
   }
 }
 
@@ -1588,7 +1649,9 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
-    | Marketing(..) -> False
+    | Marketing(..)
+    | Visiting(..)
+    | Resetting(..) -> False
   }
 }
 
@@ -1723,6 +1786,7 @@ fn not_asked(kind kind: Kind) -> Next {
       NotAsked(text: "the answer is none the leave of the map asked for")
     Loading | Joining ->
       NotAsked(text: "the answer is none world entry asked for")
+    Visiting(..) | Resetting(..) -> asked_for(kind:, asked: "a dungeon copy")
   }
 }
 
