@@ -133,6 +133,29 @@ pub fn different_sells_lists_are_not_guessed_between_and_identical_ones_give_the
   assert stock_of(outcome(name: "Ann", areas: [100], pages: [first, same]))
     == [Stock(position: 1, item2_id: 12_044, deprecated: False)]
     as "identical lists count as one"
+  let ordered = page(name: "Ann", url: "page/one", items: [12_044, 14_838])
+  let reordered = page(name: "Ann", url: "page/two", items: [14_838, 12_044])
+  assert stock_of(
+      outcome(name: "Ann", areas: [100], pages: [reordered, ordered]),
+    )
+    == [
+      Stock(position: 1, item2_id: 12_044, deprecated: False),
+      Stock(position: 2, item2_id: 14_838, deprecated: False),
+    ]
+    as "the same items in another order are one list, in the first address's order"
+  let priced_otherwise =
+    Page(..reordered, rows: [
+      Row(item2_id: 14_838, cost: OtherCost),
+      Row(item2_id: 12_044, cost: OtherCost),
+    ])
+  assert stock_of(
+      outcome(name: "Ann", areas: [100], pages: [priced_otherwise, ordered]),
+    )
+    == [
+      Stock(position: 1, item2_id: 12_044, deprecated: False),
+      Stock(position: 2, item2_id: 14_838, deprecated: False),
+    ]
+    as "and the first address's cost cells decide its rows"
   let far = Page(..same, zone: 16)
   assert stock_of(outcome(name: "Ann", areas: [100, 200], pages: [first, far]))
     == [Stock(position: 1, item2_id: 12_044, deprecated: False)]
@@ -182,6 +205,7 @@ pub fn a_credit_item_the_record_prices_outside_credits_is_left_out_test() -> Nil
       Row(item2_id: 12_044, cost: OtherCost),
       Row(item2_id: 14_838, cost: InCredits),
       Row(item2_id: 20_791, cost: NoCost),
+      Row(item2_id: 12_078, cost: OtherCost),
     ])
   let assert Sells(stock:, left_out:, ..) =
     outcome(name: "Ann", areas: [100], pages: [listed])
@@ -189,8 +213,9 @@ pub fn a_credit_item_the_record_prices_outside_credits_is_left_out_test() -> Nil
     == [
       Stock(position: 2, item2_id: 14_838, deprecated: False),
       Stock(position: 3, item2_id: 20_791, deprecated: False),
+      Stock(position: 4, item2_id: 12_078, deprecated: True),
     ]
-    as "a cell with no cost says nothing against the client's price"
+    as "a cell with no cost says nothing against the client's price, and a deprecated item has none to disagree with"
   assert left_out == [RecordPricedOtherwise]
 }
 
@@ -202,6 +227,9 @@ pub fn a_marked_vendor_without_a_list_gets_an_empty_vendor_unless_its_marker_is_
       #("VendorArmor", Shop),
       #("VendorTradeskill", Crafting),
       #("Vendor", Shop),
+      #("VendorFlight", NotAVendor),
+      #("VendorHousing", NotAVendor),
+      #("VendorFortune", NotAVendor),
       #("Trainer", NotAVendor),
       #("", NotAVendor),
     ],

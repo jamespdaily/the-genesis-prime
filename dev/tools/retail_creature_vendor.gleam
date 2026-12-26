@@ -11,8 +11,9 @@
 ////             ─▶ otherwise ─▶ Unsold
 //// ```
 ////
-//// - **Several different lists are not guessed between.** Identical lists on several pages
-////   count as one.
+//// - **Several different lists are not guessed between.** Pages that sell the same items count
+////   as one list, though their order and cost cells differ; the first page by address gives
+////   both.
 //// - **A row's position** is its place on the page, from 1, so a row the load takes later keeps
 ////   the other rows' positions.
 //// - **The load's own check decides a row** (`vendor.check_item`): a row it would refuse is left
@@ -20,6 +21,9 @@
 //// - **The record says only which currency sold an item,** never its price: its coin prices
 ////   are from an older price curve than the client's. A row the client prices in credits that
 ////   the record shows sold for something else is left out.
+//// - **A shop is a MiniMapMarker whose Lua name starts `Vendor`,** but for the flight, housing
+////   and fortunes markers, whose windows are not a vendor's (the server's guess), and the
+////   crafting marker.
 //// - **A creature the client marks as a shop and no list covers** opens an empty window, where
 ////   a player can sell and repair. Creatures marked for crafting get none, the server's guess,
 ////   until the tradeskill trainers are checked.
@@ -34,7 +38,7 @@ import genesis_prime/data/table/loader/store
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -47,7 +51,8 @@ import tools/retail_zone_match.{type Geography}
 /// What the client's mini map marker says of a creature.
 pub type Mark {
   NotAVendor
-  /// A marker whose Lua name starts `Vendor`, but for the crafting vendors.
+  /// A marker whose Lua name starts `Vendor`, but for the flight, housing, fortunes and
+  /// crafting ones.
   Shop
   /// The `VendorTradeskill` marker.
   Crafting
@@ -152,6 +157,7 @@ pub type Counts {
 pub fn mark_of(lua_name lua_name: String) -> Mark {
   case lua_name {
     "VendorTradeskill" -> Crafting
+    "VendorFlight" | "VendorHousing" | "VendorFortune" -> NotAVendor
     "Vendor" <> _ -> Shop
     _ -> NotAVendor
   }
@@ -203,19 +209,19 @@ fn outcome_of(
         Unsold(creature_id: creature.id, mark: creature.mark, why:)
     })
   }
-  case matching, list.unique(list.map(matching, fn(page) { page.rows })) {
+  let lists = list.map(matching, items_of) |> list.unique
+  case matching, lists {
     [], _ ->
       case named {
         [] -> no_list(NoPageOfTheName)
         [_, ..] -> no_list(NoPageInTheZones)
       }
-    [first, ..], [rows] -> {
+    [first, ..], [_] -> {
       let every_spawn_held =
         list.all(spawns, fn(spawn) { list.any(matching, holds(_, spawn)) })
       case every_spawn_held {
         False -> no_list(SpawnOutsideTheZones)
-        True ->
-          sells(inputs:, creature:, pages: matching, url: first.url, rows:)
+        True -> sells(inputs:, creature:, pages: matching, taken: first)
       }
     }
     _, _ ->
@@ -223,18 +229,27 @@ fn outcome_of(
   }
 }
 
+/// The items a page sells, in item order: what two lists are compared by.
+fn items_of(page: Page) -> List(Int) {
+  list.map(page.rows, fn(row) { row.item2_id }) |> list.sort(int.compare)
+}
+
 /// The creature's list, each row at its place on the page: stocked or left out.
 fn sells(
   inputs inputs: Inputs,
   creature creature: Creature,
   pages pages: List(Page),
-  url url: String,
-  rows rows: List(Row),
+  taken taken: Page,
 ) -> Result(Outcome, Refusal) {
   use checked <- result.map(
-    list.index_map(rows, fn(row, index) { #(index + 1, row) })
+    list.index_map(taken.rows, fn(row, index) { #(index + 1, row) })
     |> list.try_map(fn(entry) {
-      check_row(tables: inputs.tables, position: entry.0, row: entry.1, url:)
+      check_row(
+        tables: inputs.tables,
+        position: entry.0,
+        row: entry.1,
+        url: taken.url,
+      )
     }),
   )
   let #(stock, left_out) = result.partition(checked)
@@ -261,11 +276,12 @@ fn check_row(
     Error(vendor.NoPrice(error: item_price.OtherCurrency(..))) ->
       Ok(Error(currencies_of(tables:, item2_id:)))
     Error(vendor.NoPrice(..)) -> Ok(Error(NoPrice))
-    Ok(price) ->
+    // a deprecated item has no price to disagree with
+    Ok(None) -> Ok(Ok(Stock(position:, item2_id:, deprecated: True)))
+    Ok(Some(_)) ->
       Ok(case row.cost {
         OtherCost -> Error(RecordPricedOtherwise)
-        InCredits | NoCost ->
-          Ok(Stock(position:, item2_id:, deprecated: price == None))
+        InCredits | NoCost -> Ok(Stock(position:, item2_id:, deprecated: False))
       })
   }
 }
@@ -460,6 +476,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Vendor stock",
       missing: "an item the client prices in credits that retail sold for another currency or an item: no vendor stocks it",
+    ),
+    gap.Entry(
+      area: "Vendor stock",
+      missing: "a window for a creature the client marks as a flight, housing or fortunes vendor that the retail record has no list for",
     ),
     gap.Entry(
       area: "Vendor stock",

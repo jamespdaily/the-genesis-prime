@@ -6783,6 +6783,12 @@ proof = "GetCreatureProperty 0x1404585c0 decompiled: for a property above 99 the
 grade = "fairly sure"
 gap = "That 0x1401f9bd0 returns the row count is inferred from the table (101 rows, last id 101), not read in the table class."
 
+["Creature2.creature2AffiliationId"]
+statement = "A creature's affiliation names a mini map marker (Creature2Affiliation.miniMapMarkerId, then MiniMapMarker.luaName), and the markers of the vendors are those whose Lua name starts 'Vendor': General, Armor, Consumable, ElderGem, Flight, Housing, Mount, Renown, Reputation, ResourceConversion, Tradeskill, Weapon, PvPArena, PvPBattlegrounds, PvPWarplots and Fortune. 1,239 of the 56,369 creatures hold one, the client's only sign in its tables that a creature trades."
+proof = "`gleam run -m tools/table_rows -- MiniMapMarker` (ids 73 to 87 and 97 hold the Vendor names) and `-- Creature2Affiliation` (175 rows name one of them); Creature2.tbl column 'creature2AffiliationId' counted over all 56,369 records: 1,239."
+grade = "fairly sure"
+gap = "Table data only: no client code was read for what the client does with the marker, so whether a Flight, Housing or Fortune marked creature opens a vendor window is not known."
+
 ["Creature2.creature2ArcheTypeId"]
 statement = "A creature's properties use three multiplier rows, looked up by the creature's archetype (Creature2ArcheType, unitPropertyMultiplier at the property id, for properties below 197), difficulty (Creature2Difficulty) and tier (Creature2Tier). For example Creature2 73464 (Virtual Battle Beast: archetype 1, difficulty 1, tier 1) at level 1 has Base Health 135.97028 x 1.0 x 0.387 x 1.0 = 52.6205 (float32 at each step)."
 proof = "GetCreatureProperty 0x1404585c0 decompiled: 0x1401f60a0 ('Creature2ArcheType', multiplier at row 0x10 + 4 x id), 0x1401f64e0 ('Creature2Difficulty', 0x18 + 4 x id), 0x1401f6920 ('Creature2Tier', 4 + 4 x id), matching each table's column offsets in `table_rows -- <Table> --columns`. Rows: `table_rows -- Creature2 73464`, `Creature2ArcheType 1`, `Creature2Difficulty 1`, `Creature2Tier 1`, `CreatureLevel 1`."

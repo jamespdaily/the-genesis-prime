@@ -1,7 +1,8 @@
 //// The creatures that sell, and what each sells: a creature of the `vendor` table
 //// shows the client its bag icon (create flag 4) and answers a right-click with its
 //// stock (genesis_prime/character/interaction). The client's tables hold no stock, so the
-//// stock is the content table `vendor_item`, a retail record (genesis_prime/root/content/vendor).
+//// stock is the content table `vendor_item`, a retail record that `tools/import_retail_vendors`
+//// writes (genesis_prime/root/content/vendor).
 ////
 //// ```
 //// content.load: vendor rows, item rows ─▶ select(…, tables) ─▶ Vendors | refusals (the load stops)
