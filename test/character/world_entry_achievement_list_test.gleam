@@ -252,8 +252,8 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
       "counts no type 2 row (a marked guess: all 90 retail texts",
     ),
     #(
-      "type 42 and type 54 progress of a character already",
-      "is missing: a row completes only by a level rise or a reputation gain",
+      "type 42 progress of a standing that fell below the row's level",
+      "is not made up",
     ),
     #("type 75 progress of the 3 rows", "no single event of credits earned"),
     #(
@@ -277,10 +277,6 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
       "Achievement 7194, is a listed meta that lists 6 guild achievements, so it can never complete",
     ),
     #(
-      "type 7 progress of the achievements a character completed before the earn rule",
-      "a meta reads only the completions of its own batch",
-    ),
-    #(
       "type 9 and type 80 slots that the client's item cache leaves out",
       "which Item2 rows the loader refuses is not read",
     ),
@@ -301,8 +297,8 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
       "the server has no crafting",
     ),
     #(
-      "type 9 and type 80 progress of an item the character already holds",
-      "ticks nothing",
+      "type 9 progress of an item gained and gone",
+      "a play judges only the items the character then holds",
     ),
     #("effect 92", "no cast plays it"),
     #("type 5 progress in play", "so a kill of them cannot happen in play"),
@@ -314,6 +310,10 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
     #("type 8 progress of zones 1301 and 1327", "no WorldLocation2 row"),
     #("296 guild achievements", "the guild's and not the player's"),
   ]
+  assert !list.any(entered, fn(entry) {
+    string.contains(entry.missing, "not backfilled")
+  })
+    as "no line says that what a character did earlier is never counted"
   list.each(rows, fn(row) {
     let #(subject, reason) = row
     let assert Ok(entry) =
@@ -377,16 +377,12 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
   list.each(
     [
       #(
-        "type 44 progress of a recipe the character already holds",
-        "whose answer was not seen",
-      ),
-      #(
         "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
         "a save the store refuses is not tried again",
       ),
       #(
         "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
-        "a recipe is learned once, so the slot it owed stays unset",
+        "the next play judges again what the saved state still proves",
       ),
       #("type 44 progress of the 24 rows", "exactly 1"),
       #("type 44 progress of a recipe", "no item teaches"),

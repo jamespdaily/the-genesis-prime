@@ -1,0 +1,170 @@
+//// A play judges the achievements the saved state already proves, once, at its first idle
+//// boundary (`achievement_stands`, `character_rule.achievements_started`): a level, a reputation,
+//// a tier, a recipe, a quest, a completed achievement and a held item. An event that left no
+//// state (a kill, a craft, a use) is not judged. That the server judges at a play is its own
+//// choice: the client holds no rule for what raises an achievement's progress.
+
+import character/character_loot_support as loot
+import character/world_entry_support
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask.{SavingAchievements}
+import genesis_prime/character/character_rule.{type Out, Ask}
+import genesis_prime/character/quest/quest_log
+import genesis_prime/character/reputation_standing
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
+import gleam/int
+import gleam/list
+import gleam/set
+import support/achievement_support
+import support/character_rule_driver_support as driver
+import support/item_builder
+import support/quest_support
+import tools/owned_test
+
+/// The fixture's quest, which may be taken once.
+const quest = 10_520
+
+/// Faction2 261, a faction of the fixture, and the reputation of its level 10.
+const faction = 261
+
+const reputation = 32_000.0
+
+/// The fixture's type 37 row of tradeskill 16's first tier.
+const first_tier_row = 1470
+
+const recipe = 3296
+
+const item = 14_892
+
+/// The achievements the test reads: the fixture's tier row and the added ones.
+const read = [
+  1470, 20_001, 20_002, 20_004, 20_005, 20_006, 20_007, 20_008, 20_009, 20_010,
+  20_011,
+]
+
+fn with_rows(body: fn(table_store.Tables) -> Nil) -> Nil {
+  achievement_support.with_listed(
+    listed: [
+      achievement_support.level_listing(id: 20_001, level: 10),
+      achievement_support.standing_listing(id: 20_002, faction:, level: 10),
+      achievement_support.schematic_listing(id: 20_004, schematics: [recipe]),
+      achievement_support.listing(id: 20_005, quests: [quest]),
+      achievement_support.meta_listing(id: 20_006, achievements: [20_007]),
+      achievement_support.listing(id: 20_007, quests: [900_001]),
+      achievement_support.item_gain_listing(id: 20_008, items: [item]),
+      achievement_support.object_listing(
+        id: 20_009,
+        type_id: 3,
+        object: 0,
+        value: 1,
+      ),
+      achievement_support.level_listing(id: 20_010, level: 5),
+      achievement_support.valued_listing(
+        id: 20_011,
+        type_id: 45,
+        objects: [quest],
+        value: 1,
+      ),
+    ],
+    body:,
+  )
+}
+
+/// The changes of the achievements that the outs ask the store to save, of those in `read`.
+fn saves(outs outs: List(Out)) -> List(List(store.HeldAchievement)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Ask(kind: SavingAchievements(changes:), ..) ->
+        Ok(
+          list.filter(changes, fn(change) {
+            list.contains(read, change.achievement_id)
+          }),
+        )
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// A play of a level 10 character whose saved state proves every row but what is already held
+/// complete.
+fn played(tables tables: table_store.Tables) {
+  let character =
+    world_entry_support.character(
+      class: 1,
+      faction: driver.player_faction,
+      level: 10,
+    )
+  let #(_, played, entered) =
+    world_entry_support.entry_with_achievements(
+      tables:,
+      character:,
+      achievements: [
+        achievement_support.met(id: 20_007),
+        achievement_support.met(id: 20_010),
+      ],
+    )
+  let assert Ok(quests) =
+    quest_log.from_rows(
+      rows: [quest_support.completed(quest_id: quest, at: 1000)],
+      tables:,
+    )
+    as "the completed quest is one the tables hold"
+  let state =
+    State(
+      ..played,
+      quests:,
+      standings: reputation_standing.from_held(held: [
+        store.HeldReputation(faction2_id: faction, value: reputation),
+      ]),
+      tradeskills: [
+        store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
+      ],
+      schematics: set.from_list([recipe]),
+      items: [
+        store.HeldItem(..item_builder.held_item(), item2_id: Item2Id(item)),
+      ],
+    )
+  #(
+    state,
+    world_entry_support.character_rules(character: state, tables:),
+    entered,
+  )
+}
+
+fn end(state state: State, rules rules: character_rule.Rules) {
+  driver.steps(state:, rules:, messages: [loot.end_of_input()])
+}
+
+pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_rows
+  let #(state, rules, entered) = played(tables:)
+  assert character.owes_completion(state:)
+    as "the connection fires the end of an input for the play"
+  let #(judged, outs) = end(state:, rules:)
+  assert saves(outs:)
+    == [
+      list.map(
+        [
+          first_tier_row, 20_001, 20_002, 20_004, 20_005, 20_006, 20_008, 20_009,
+          20_011,
+        ]
+          |> list.sort(int.compare),
+        achievement_support.met,
+      ),
+    ]
+    as "one save holds the level, standing, tier, recipe, quest, meta, held item and quest count rows, and not the rows already complete"
+  let #(_, again) = end(state: State(..judged, asking: state.asking), rules:)
+  assert saves(outs: again) == [] as "a later boundary judges nothing"
+
+  let #(joined, _, _) =
+    world_entry_support.rejoined(
+      character: State(..judged, asking: state.asking),
+      entered:,
+    )
+  let #(_, after_join) = end(state: joined, rules:)
+  assert saves(outs: after_join) == []
+    as "a join from inside the world judges nothing"
+}

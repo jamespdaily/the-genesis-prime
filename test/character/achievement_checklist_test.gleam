@@ -256,13 +256,13 @@ pub fn the_real_type_7_rows_are_indexed_and_a_listed_achievement_that_cannot_com
     && string.contains(line, "lists 6 guild achievements")
   })
     as "one gap line states the 41 rows of 5 metas, and names the one listed meta that can never complete with its 6 guild achievements"
-  assert list.any(printed, fn(line) {
+  assert !list.any(printed, fn(line) {
     string.contains(
       line,
       "type 7 progress of the achievements a character completed before the earn rule",
     )
   })
-    as "a gap line states that a meta does not read an achievement completed before the earn rule"
+    as "no gap line says a meta does not read an achievement completed earlier: a play judges it"
   assert list.any(printed, fn(line) {
     string.contains(
       line,

@@ -313,6 +313,13 @@ pub fn a_reload_after_a_lost_answer_or_a_lost_save_pays_once_test() -> Nil {
     as "a committed recipe is listed once and no 0x85F follows"
   assert list.contains(play.listed, 1471) && !list.contains(play.updated, 1471)
     as "a committed achievement is in the 0xAE and in no 0xAF"
+  // The play judges what the saved state proves, the tradeskill's first tier, and saves it.
+  assert list.count(play.updated, fn(id) { id == 1470 }) == 1
+    && !list.contains(play.listed, 1470)
+    as "an achievement the play judges is told in one 0xAF"
+  let next = played(tables:, stored: committed)
+  assert list.contains(next.listed, 1470) && !list.contains(next.updated, 1470)
+    as "and the next play lists it in the 0xAE and tells no 0xAF"
   account_store_support.stop(committed.store)
   // The recipe's save did not commit: the play teaches it.
   let lost = stored_rewarded(recipe_saved: False)
