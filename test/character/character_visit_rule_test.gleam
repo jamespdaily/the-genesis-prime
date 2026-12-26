@@ -14,11 +14,9 @@ import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/visit
 import genesis_prime/data/message/recall_action
-import genesis_prime/data/message/visit_home_request.{VisitHomeRequest}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/socket/exchange.{AskGame, FromStore} as _
-import genesis_prime/platform/step/step
+import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/store/store.{HomeFound}
 import genesis_prime/unit/exchange.{AskMap}
 import genesis_prime/unit/message as unit_message
@@ -179,43 +177,7 @@ pub fn every_way_home_joins_the_own_plot_test() -> Nil {
 /// The development command `!go` to a place of the Skyplot, from a visit made as a client makes
 /// it: the connection's way home.
 fn a_go_from_a_visit_joins_the_own_plot() -> Nil {
-  // The player settles and goes to its own plot, where a visit starts.
-  let own = visit_support.map_of(visit_support.own_id)
-  let settled =
-    dev_support.in_world_22(saved_health: None)
-    |> dev_support.settled(residence: visit_support.own())
-  let #(state, leaving) = dev_support.said(state: settled, text: "!go 17419")
-  let #(state, joining) = dev_support.left_the_map(state:, leaving:)
-  let #(start, _) = departures_support.joined_in_map(state:, joining:, map: own)
-  let assert Ok(body) =
-    visit_home_request.encode(VisitHomeRequest(
-      unused: 0,
-      character_realm: 0,
-      character_id: 0,
-      character_name: "Bea Owner",
-      community_realm: 0,
-      community_id: 0,
-      community_name: "",
-    ))
-  let #(state, asking) =
-    support.read(
-      start,
-      support.world_message(message_id: visit_home_request.message_id, body:),
-    )
-  let #(state, leaving) =
-    support.answer(
-      state:,
-      taken: asking,
-      outcome: step.Answer(
-        FromStore(
-          store.ForHomes(HomeFound(
-            home: visit_support.home(visit_support.yard()),
-            ignored: False,
-          )),
-        ),
-      ),
-    )
-  let #(state, joining) = dev_support.left_the_map(state:, leaving:)
+  let #(state, joining) = visit_support.a_connection_joining_a_visit()
   let visited = visit_support.map_of(visit_support.visited_id)
   let assert AskGame(AskMap(map:, ..)) = support.ask_request(joining)
   assert map == visited as "the visit joins the visited map"

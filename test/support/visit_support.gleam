@@ -9,6 +9,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/residence/visit.{type Visit}
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
@@ -16,20 +17,26 @@ import genesis_prime/data/message/visit_home_request.{VisitHomeRequest}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldResidence, type Home, HeldResidence, Home,
   HousedResidence,
 }
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import root/game_connection_dev_command_support as dev_support
+import shared/player/departures_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/decor_rule_support
 import support/facts_support
+import support/game_connection_support as connection_support
 
 /// The player's own residence, and the one it visits.
 pub const own_id = 7
@@ -230,4 +237,49 @@ pub fn results(outs outs: List(Out)) -> List(#(Int, String)) {
       False -> Error(Nil)
     }
   })
+}
+
+/// A connection whose player settled a home, stood on it and asked to visit the home
+/// `visit_support.yard`, as a client does: the state, and the step that asks the visited map to
+/// take the player.
+pub fn a_connection_joining_a_visit() -> #(
+  game_connection.State,
+  ConnectionStep(Request),
+) {
+  let settled =
+    dev_support.in_world_22(saved_health: None)
+    |> dev_support.settled(residence: own())
+  let #(state, leaving) = dev_support.said(state: settled, text: "!go 17419")
+  let #(state, joining) = dev_support.left_the_map(state:, leaving:)
+  let #(state, _) =
+    departures_support.joined_in_map(state:, joining:, map: map_of(own_id))
+  let assert Ok(body) =
+    visit_home_request.encode(VisitHomeRequest(
+      unused: 0,
+      character_realm: 0,
+      character_id: 0,
+      character_name: "Bea Owner",
+      community_realm: 0,
+      community_id: 0,
+      community_name: "",
+    ))
+  let #(state, asking) =
+    connection_support.read(
+      state,
+      connection_support.world_message(
+        message_id: visit_home_request.message_id,
+        body:,
+      ),
+    )
+  let #(state, leaving) =
+    connection_support.answer(
+      state:,
+      taken: asking,
+      outcome: step.Answer(
+        FromStore(
+          store.ForHomes(store.HomeFound(home: home(yard()), ignored: False)),
+        ),
+      ),
+    )
+  dev_support.left_the_map(state:, leaving:)
 }

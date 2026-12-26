@@ -19,6 +19,7 @@ import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/visit
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport, HousingDecorPropReport,
@@ -35,13 +36,14 @@ import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/decor_rule_support
 import support/facts_support
 import support/house_door_support.{type Door, type House}
+import support/visit_support
 import tools/owned_test
 
 const residence_id = 9
@@ -490,6 +492,30 @@ pub fn using_the_door_moves_the_player_to_the_other_side_test() {
       as reason
     assert driver.all_frames(outs) == [] as "the move's frames are the unit's"
   })
+  // A visitor, who holds no home, presses a door of the house it visits.
+  let #(state, rules) = with_both_doors(house: low)
+  let assert Some(visited) = state.residence
+  let visitor =
+    State(
+      ..state,
+      residence: None,
+      visiting: visit.Entering(home: visit_support.home(visited)),
+    )
+  let #(_, outs) =
+    presses(
+      state: visitor,
+      rules:,
+      residence_id:,
+      place: beside(low.outside),
+      dead: False,
+    )
+  let assert [place] = placed_at(outs) as "a visited house's door"
+  assert house_door_support.at_door(
+    place:,
+    plot: support.skyplot_place(),
+    door: low.inside,
+  )
+    as "a visited house's door"
 }
 
 pub fn a_door_press_the_client_could_not_send_moves_nobody_test() {
