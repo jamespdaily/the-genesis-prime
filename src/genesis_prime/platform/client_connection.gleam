@@ -145,6 +145,19 @@ pub fn allowance(bucket bucket: Bucket, now_ms now_ms: Int) -> Allowance {
   Allowance(bucket:, thousandths: bucket.burst * 1000, as_of_ms: now_ms)
 }
 
+/// The full allowance at `now_ms` of a bucket whose numbers a rule fixes in its code, for
+/// frames that wait on no ask, so a refused bucket is a bug.
+pub fn fixed_allowance(
+  burst burst: Int,
+  per_second per_second: Int,
+  now_ms now_ms: Int,
+) -> Allowance {
+  case bucket(burst:, per_second:, longest_wait_ms: 0) {
+    Ok(bucket) -> allowance(bucket:, now_ms:)
+    Error(refused) -> panic as describe_refusal(refused:)
+  }
+}
+
 /// One whole request taken from the bucket, refilled to the monotonic time `now_ms`;
 /// `Error(Nil)` when it holds less than one.
 pub fn spend(

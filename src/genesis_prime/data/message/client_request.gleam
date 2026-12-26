@@ -35,6 +35,15 @@ import genesis_prime/data/message/character_info_request.{
 import genesis_prime/data/message/character_select_start.{
   type CharacterSelectStart,
 }
+import genesis_prime/data/message/chat_channel_join_request.{
+  type ChatChannelJoinRequest,
+}
+import genesis_prime/data/message/chat_channel_leave_request.{
+  type ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  type ChatChannelListRequest,
+}
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
@@ -269,6 +278,9 @@ pub type ClientRequest {
   FellBelowFloor(message: FellBelowFloor)
   SendChatLine(message: SendChatLine)
   SendWhisper(message: SendWhisper)
+  ChatChannelJoinRequest(message: ChatChannelJoinRequest)
+  ChatChannelLeaveRequest(message: ChatChannelLeaveRequest)
+  ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
   CastAbilityAtPoint(message: CastAbilityAtPoint)
@@ -440,6 +452,12 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.FellBelowFloor(message:) -> FellBelowFloor(message:)
     client_message.SendChatLine(message:) -> SendChatLine(message:)
     client_message.SendWhisper(message:) -> SendWhisper(message:)
+    client_message.ChatChannelJoinRequest(message:) ->
+      ChatChannelJoinRequest(message:)
+    client_message.ChatChannelLeaveRequest(message:) ->
+      ChatChannelLeaveRequest(message:)
+    client_message.ChatChannelListRequest(message:) ->
+      ChatChannelListRequest(message:)
     client_message.WhoRequest(message:) -> WhoRequest(message:)
     client_message.CastAbility(message:) -> CastAbility(message:)
     client_message.CastAbilityAtPoint(message:) -> CastAbilityAtPoint(message:)

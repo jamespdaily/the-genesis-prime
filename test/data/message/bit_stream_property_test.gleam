@@ -298,8 +298,7 @@ pub fn a_count_of_records_above_the_bits_left_is_refused_before_reading_items_te
       read_item: reads_nothing,
     )
     as "a count that the bits left can hold is read"
-  assert list.length(items) == bytes * 8
-    as "every counted item is read"
+  assert list.length(items) == bytes * 8 as "every counted item is read"
 }
 
 /// An array whose count is an unsigned field before it, as the reward track

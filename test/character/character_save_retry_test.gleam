@@ -213,14 +213,18 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
       as { name <> ": the end's save is not ended or replaced" }
     assert !cancels_the_wait(outs:) as { name <> ": the end's wait is kept" }
     assert !list.contains(outs, character_rule.CancelsStayTimers)
-      as { name <> ": the stay's timers are not given up: the end's wait goes on" }
+      as {
+        name <> ": the stay's timers are not given up: the end's wait goes on"
+      }
     assert !list.any(outs, fn(out) {
       case out {
         character_rule.Log(text:, ..) -> string.contains(text, "is saved")
         _ -> False
       }
     })
-      as { name <> ": no line says a report is saved, for the end's save is held" }
+      as {
+        name <> ": no line says a report is saved, for the end's save is held"
+      }
     // The wait's request is still the one that is asked when its timer fires.
     let #(_, fired) =
       driver.steps_at(state: after, rules:, ms: 2000, messages: [

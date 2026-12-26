@@ -3,6 +3,7 @@
 //// writes any length, and `encrypted_frame.wrap` refuses an inner body over
 //// `largest_inner_body` (131,058 bytes), which ends the player's connection.
 
+import genesis_prime/data/message/chat_channel_members.{ChatChannelMembers}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/quest_active.{QuestActive}
@@ -30,12 +31,14 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/string
 import support/client_tables
 import support/game_connection_support as connection_support
 import support/number_support
@@ -208,4 +211,23 @@ pub fn the_widest_quest_log_the_tables_allow_fits_one_frame_test() -> Nil {
   assert list.length(log.known) + list.length(log.active) == list.length(quests)
   let assert Ok(body) = quest_log.encode(log)
   assert connection_support.wraps(Frame(message_id: quest_log.message_id, body:))
+}
+
+pub fn the_largest_member_list_of_a_channel_fits_one_frame_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The cut and the asker's own row, each name at the 32 characters the character table allows
+  // (migration 0002), in letters the client reads as two bytes.
+  let members = store.chat_member_list_limit + 1
+  let assert Ok(body) =
+    chat_channel_members.encode(ChatChannelMembers(
+      channel_type: 18,
+      channel_id: 1,
+      names: list.repeat(string.repeat("\u{416}", times: 32), times: members),
+      member_flags: list.repeat(1, times: members),
+      trailing_bit: 0,
+    ))
+  assert connection_support.wraps(Frame(
+    message_id: chat_channel_members.message_id,
+    body:,
+  ))
 }

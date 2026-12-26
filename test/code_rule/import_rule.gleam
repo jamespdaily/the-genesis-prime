@@ -476,7 +476,7 @@ pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
 /// removes, and a new feature's tells raise it.
-pub const rewrap_pairs_length = 72
+pub const rewrap_pairs_length = 74
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
@@ -523,9 +523,11 @@ pub fn rule_name(rule rule: Rule) -> String {
   }
 }
 
-/// The modules, by path, whose service rule may ask: the guilds service's asks the store.
+/// The modules, by path, whose service rule may ask: the guilds service's and the channels
+/// service's ask the store.
 const askers: List(String) = [
   "src/genesis_prime/platform/guilds/guilds_service.gleam",
+  "src/genesis_prime/platform/channels/channels_service.gleam",
 ]
 
 /// The files that may make a character id, each with its reason.
@@ -653,6 +655,7 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
+  #("character/chat/custom_channels", [0x01BA, 0x01BE, 0x01D2]),
 ]
 
 /// `unit_fact_features` and the features whose messages name them in the message schema, each
