@@ -32,7 +32,7 @@ import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
-import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/platform/login/guid
@@ -85,6 +85,23 @@ import support/place_support
 import support/planted_table
 import tools/import_world_data
 import tools/open_wait
+
+/// Kills the run of the map `map` that the server's Maps holds, starting one if none does.
+pub fn crash_map(
+  started started: login_support.Started,
+  map map: MapId,
+) -> Nil {
+  let assert Ok(found) =
+    open_wait.named("Maps to answer the find", fn() {
+      world_map_registry.find_or_start(
+        started.settings.world.maps,
+        map,
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+      )
+    })
+    as "the map runs"
+  process.kill(found.pid)
+}
 
 /// The 16 bytes the client shows as its session key: the wire bytes of the
 /// GUID the hand-off holds.

@@ -119,6 +119,10 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/housing_decor_item_use.{
+  type HousingDecorItemUse,
+}
+import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -352,6 +356,8 @@ pub type ClientMessage {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  HousingDecorUpdate(message: HousingDecorUpdate)
+  HousingDecorItemUse(message: HousingDecorItemUse)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -708,6 +714,15 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x050B ->
+      decoded(body, message_id, housing_decor_update.decode, HousingDecorUpdate)
+    0x04E7 ->
+      decoded(
+        body,
+        message_id,
+        housing_decor_item_use.decode,
+        HousingDecorItemUse,
+      )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -946,6 +961,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
+    HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1106,6 +1123,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    HousingDecorUpdate(..) -> housing_decor_update.message_id
+    HousingDecorItemUse(..) -> housing_decor_item_use.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1263,6 +1282,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
     | CharacterInfoRequest(..)
+    | HousingDecorUpdate(..)
+    | HousingDecorItemUse(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1420,6 +1441,8 @@ pub fn name(message: ClientMessage) -> String {
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    HousingDecorUpdate(..) -> "housing_decor_update"
+    HousingDecorItemUse(..) -> "housing_decor_item_use"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"

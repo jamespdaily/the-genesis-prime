@@ -198,6 +198,9 @@ pub type Feature {
   /// The press or hold of an ability or the cancel of a cast
   /// (genesis_prime/unit/cast/cast).
   Cast
+  /// A change of the player's decor, or the use of a decor item from the bags
+  /// (genesis_prime/character/residence/decor).
+  HousingDecor
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
@@ -1449,13 +1452,14 @@ fn rows() -> List(Row) {
 /// The row of a message the schema gives to its feature after the unit: the client sends it
 /// inside 0x038C with the player in the world.
 fn after_unit_row(route: client_route.Route) -> Row {
-  // A second feature in the schema makes this pattern inexhaustive, so the compiler asks here
-  // for its own.
-  let client_route.Trade = route.feature
+  let feature = case route.feature {
+    client_route.Trade -> Trade
+    client_route.HousingDecor -> HousingDecor
+  }
   Row(
     message_id: route.message_id,
     arrival: InsideWorldMessage,
-    feature: Trade,
+    feature:,
     owner: CharacterAfterUnit,
     reads: route.reads,
     taken_in: [AtWorld],

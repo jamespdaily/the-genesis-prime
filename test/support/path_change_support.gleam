@@ -234,6 +234,22 @@ pub fn told_path(
   told_copy(unit:, unit_settings:, revision:, change: copy.PathChanged(path:))
 }
 
+/// The unit told its group is `group_id` (0 for none) as the copy of `revision`, by the
+/// character it is attached to.
+pub fn told_group(
+  unit unit: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  revision revision: Int,
+  group_id group_id: Int,
+) -> #(unit_state.State, List(unit_out.Out)) {
+  told_copy(
+    unit:,
+    unit_settings:,
+    revision:,
+    change: copy.GroupChanged(group_id:),
+  )
+}
+
 /// The frames the unit's outs write, in order.
 pub fn written(outs outs: List(unit_out.Out)) -> List(Frame) {
   list.filter_map(outs, fn(out) {

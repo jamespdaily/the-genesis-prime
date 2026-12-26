@@ -19,7 +19,7 @@
 import genesis_prime/platform/group_registry
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import gleam/dict
-import gleam/erlang/process.{type Pid}
+import gleam/erlang/process.{type Pid, type Subject}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -293,6 +293,14 @@ pub type Ages {
     samples: Int,
     fewest_found: Int,
   )
+}
+
+/// Everything that waits on `subject` now, before `found`, the newest first.
+pub fn drain(subject: Subject(a), found: List(a)) -> List(a) {
+  case process.receive(subject, within: 0) {
+    Ok(item) -> drain(subject, [item, ..found])
+    Error(Nil) -> found
+  }
 }
 
 /// The finder of the connections of a Ranch listener; a listener that is not running raises,

@@ -22,6 +22,7 @@ import genesis_prime/data/table/character_customization_label
 import genesis_prime/data/table/character_title
 import genesis_prime/data/table/chat_channel
 import genesis_prime/data/table/class
+import genesis_prime/data/table/color_shift
 import genesis_prime/data/table/communicator_messages
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_arche_type
@@ -51,6 +52,7 @@ import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/generic_unlock_set
 import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/housing_build
+import genesis_prime/data/table/housing_decor_info
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
 import genesis_prime/data/table/housing_plot_info
@@ -285,6 +287,8 @@ import genesis_prime/root/table_loader/requirement
 ///   property a character's residence stands on (genesis_prime/character/residence/skyplot_property).
 /// - HousingPlotInfo, HousingPlugItem and HousingBuild: the plots of that property and the build
 ///   its house plot's plug gives (genesis_prime/character/residence/skyplot_plots).
+/// - HousingDecorInfo and ColorShift: the decor the client's catalogue lists, its price and the
+///   colours a decor may be given (genesis_prime/character/residence/decor).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -341,7 +345,9 @@ pub fn entries() -> List(store.Entry) {
     generic_unlock_entry.entry(),
     generic_unlock_set.entry(),
     guild_standard_part.entry(),
+    color_shift.entry(),
     housing_build.entry(),
+    housing_decor_info.entry(),
     housing_map_info.entry(),
     housing_neighborhood_info.entry(),
     housing_plot_info.entry(),

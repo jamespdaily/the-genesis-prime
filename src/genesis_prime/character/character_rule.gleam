@@ -180,6 +180,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -233,10 +234,9 @@ import genesis_prime/data/message/generic_unlock_request.{
 }
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
-import genesis_prime/data/message/group_stat
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
-import genesis_prime/data/message/housing_result.{HousingResult}
+import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
@@ -265,7 +265,7 @@ import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/random
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
@@ -357,6 +357,8 @@ pub type Rules {
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.
     realm_name: String,
+    /// The realm's id, which the client's residence records and decor name.
+    realm_id: Int,
     /// The connection a whisper's replies are told to.
     connection: ConnectionId,
     /// Whether a `!` line is a development command.
@@ -708,6 +710,7 @@ fn sent_by(
     | character_message.Camped(from:, ..)
     | character_message.MapEnded(from:, ..)
     | character_message.Faced(from:, ..)
+    | character_message.MemberReport(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
     | character_message.MapLost(..)
@@ -953,6 +956,19 @@ fn taken(
     character_message.SaveRetry -> retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       reported(state:, rules:, now:, from:, request:, report:)
+    character_message.MemberReport(from:, values:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a member report")
+        True ->
+          group_decided(
+            state:,
+            decided: group.reported(
+              group: state.group,
+              connection: rules.connection,
+              values:,
+            ),
+          )
+      }
     character_message.ReportLate(request:) ->
       report_late(state:, rules:, now:, request:)
     character_message.Camped(from:, report:) ->
@@ -1488,15 +1504,8 @@ fn leave_plot_taken(
 /// whose empty name makes the client print "You are not a homeowner." The handler reads neither
 /// the realm nor the 64-bit id (`opcode.0x536`), so both are 0.
 fn not_a_homeowner_told(state state: State) -> #(State, List(Out)) {
-  let body =
-    bit_stream.must(
-      HousingResult(realm: 0, field_2: 0, name: "", result: 5),
-      housing_result.encode,
-    )
   let #(state, written) =
-    writing(state:, frames: [
-      Frame(message_id: housing_result.message_id, body:),
-    ])
+    writing(state:, frames: [decor.result_frame(code: decor.no_home)])
   #(state, [
     Log(level: LogInfo, text: "a hologram use told a player with no home"),
     ..written
@@ -1947,6 +1956,8 @@ fn read_store(
       key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
+    character_ask.ReadDecor(save:, answer:) ->
+      decor_answered(state:, rules:, now:, save:, answer:)
     character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
       settle_answered(state:, answer:)
     character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
@@ -2977,6 +2988,7 @@ fn read_map(
     | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
+    | character_ask.Decorating(..)
     | character_ask.Readying
     | character_ask.Swapping(..)
     | character_ask.Loading ->
@@ -3345,7 +3357,6 @@ fn group_player(
   rules rules: Rules,
   own_realm own_realm: Int,
 ) -> group.Player {
-  let stat = group_stat.GroupStat(value_16: 0, value_8: 0)
   group.Player(
     connection: rules.connection,
     card: groups_rule.Card(
@@ -3364,11 +3375,11 @@ fn group_player(
         path: state.loaded.path,
         unnamed_bits: 0,
         member_id: 0,
-        stat_1: stat,
-        stat_2: stat,
-        stat_3: stat,
-        stat_4: stat,
-        stat_5: stat,
+        stat_1: group.no_stat,
+        stat_2: group.no_stat,
+        stat_3: group.no_stat,
+        stat_4: group.no_stat,
+        stat_5: group.no_stat,
         mentoring_realm_id: 0,
         mentoring_character_id: 0,
         unnamed_value_a: 0,
@@ -4131,6 +4142,260 @@ fn forwarded(
       )
     intent_character.Trade(asked:) ->
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.Decor(asked:) ->
+      decor_asked(state:, rules:, seq:, facts:, asked:)
+  }
+}
+
+/// A change of decor (0x050B) or the use of a decor item (0x04E7), judged against the character
+/// as it is now (`decor`). What is accepted is saved before the client is told.
+fn decor_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: HousingDecorAsked,
+) -> #(State, List(Out)) {
+  let at = decor_at(state:, rules:, place: facts.place)
+  let told = fn(frames) {
+    intent_settled(state:, seq:, before: [], frames:, told: quiet, copied: [])
+  }
+  let saved = fn(request, save) {
+    asks_store(
+      state:,
+      request: store.Decor(request),
+      kind: character_ask.Decorating(save:),
+    )
+  }
+  case asked {
+    housing_decor_asked.HousingDecorUpdate(message:) -> {
+      let judged =
+        decor.judge(
+          tables: rules.tables,
+          at:,
+          operation: message.operation,
+          entries: message.entries,
+          pay_with_tokens: message.pay_with_tokens,
+        )
+      case judged.change, state.residence {
+        // A change is accepted only with a residence.
+        Some(change), Some(residence) ->
+          saved(
+            store.SaveDecor(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              residence_id: residence.residence_id,
+              added: change.added,
+              removed: list.map(change.removed, fn(held) { held.decor_id }),
+              currencies: change.currencies,
+              account_currencies: change.account_currencies,
+            ),
+            decor.SavingChange(change:, refusals: judged.refusals, facts:, seq:),
+          )
+        _, _ ->
+          told(decor.refusal_frames(
+            realm_id: rules.realm_id,
+            residence: state.residence,
+            refusals: judged.refusals,
+          ))
+      }
+    }
+    housing_decor_asked.HousingDecorItemUse(message:) ->
+      case
+        state.residence,
+        item_lookup.held_with_guid(items: state.items, guid: message.item_guid)
+      {
+        None, _ -> told([decor.result_frame(code: decor.no_home)])
+        Some(_), None -> told([decor.result_frame(code: decor.not_sold)])
+        Some(residence), Some(item) -> {
+          use <- unless_offered(
+            state:,
+            guids: [item.item_guid],
+            refused: fn(guid) { told([busy_frame(guid)]) },
+          )
+          case decor.crate_item(tables: rules.tables, at:, item:) {
+            Error(code) -> told([decor.result_frame(code:)])
+            Ok(#(spend, new)) ->
+              saved(
+                store.CrateDecorItem(
+                  account_id: rules.account_id,
+                  character_id: state.character_id,
+                  session_epoch: state.saves.session_epoch,
+                  residence_id: residence.residence_id,
+                  item:,
+                  stack_count: case spend {
+                    item_charge.StackLowered(stack_count:) -> Some(stack_count)
+                    item_charge.Gone
+                    | item_charge.ChargeLowered(..)
+                    | item_charge.NothingToSpend -> None
+                  },
+                  decor: new,
+                ),
+                decor.SavingItem(item:, spend:, facts:, seq:),
+              )
+          }
+        }
+      }
+  }
+}
+
+fn decor_at(
+  state state: State,
+  rules rules: Rules,
+  place place: start_place.Place,
+) -> decor.At {
+  decor.At(
+    residence: state.residence,
+    realm_id: rules.realm_id,
+    on_plot: residence_map.on_a_plot(place:),
+    decor: state.decor,
+    currencies: state.currencies,
+    account_currencies: state.account_currencies,
+    owned_limit: decor.owned_limit(
+      tables: rules.tables,
+      reward_decor: reward_property.owned_decor_reward(
+        tables: rules.tables,
+        system: reward_property.hybrid_system,
+        tier: reward_property.signature_tier,
+      ),
+    ),
+    wearer: wearer_of(state:, rules:, place:),
+    quests: quest_log.view(log: state.quests),
+  )
+}
+
+/// The store's answer to a change of decor or the use of a decor item. A save stored is the
+/// character's from here: the client hears of the money or the item, then of its decor when it
+/// is on its plot, then of the entries of the message that were refused. A save the store did
+/// not make changes nothing and answers HousingResult 1.
+fn decor_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  save save: decor.Save,
+  answer answer: store.DecorAnswer,
+) -> #(State, List(Out)) {
+  let #(facts, seq) = #(save.facts, save.seq)
+  let refused = case save {
+    decor.SavingChange(refusals:, ..) ->
+      decor.refusal_frames(
+        realm_id: rules.realm_id,
+        residence: state.residence,
+        refusals:,
+      )
+    decor.SavingItem(..) -> []
+  }
+  let unsaved = fn(why) {
+    intent_settled(
+      state:,
+      seq:,
+      before: [
+        Log(level: LogWarning, text: "a change of decor was not saved: " <> why),
+      ],
+      frames: [decor.result_frame(code: decor.failed), ..refused],
+      told: quiet,
+      copied: [],
+    )
+  }
+  case answer {
+    store.DecorNotSaved -> unsaved("the store holds something else")
+    store.DecorRefused(constraint:) ->
+      unsaved("the database refused it by " <> constraint)
+    store.DecorSaved(added:) -> {
+      let held_before = state.items
+      let #(removed, items, currencies, account_currencies, frames) = case
+        save
+      {
+        decor.SavingChange(change:, ..) -> #(
+          change.removed,
+          state.items,
+          list.fold(change.currencies, state.currencies, fn(held, total) {
+            currency.with_amount(
+              currencies: held,
+              currency_type_id: total.currency_type_id,
+              total: total.after,
+            )
+          }),
+          list.fold(
+            change.account_currencies,
+            state.account_currencies,
+            fn(held, total) {
+              account_currency.saved_total(
+                account_currencies: held,
+                account_currency_type_id: total.currency_type_id,
+                amount: total.after,
+              )
+            },
+          ),
+          list.append(
+            list.map(change.currencies, fn(total) {
+              currency.changed_frame(
+                currency_type_id: total.currency_type_id,
+                total: total.after,
+              )
+            }),
+            list.map(change.account_currencies, fn(total) {
+              account_currency.total_frame(
+                account_currency_type_id: total.currency_type_id,
+                total: total.after,
+              )
+            }),
+          ),
+        )
+        decor.SavingItem(item:, spend:, ..) -> {
+          let #(items, item_frame) =
+            item_charge.spent(items: state.items, item:, spend:)
+          #(
+            [],
+            items,
+            state.currencies,
+            state.account_currencies,
+            option.values([item_frame]),
+          )
+        }
+      }
+      let decor_frames = case
+        residence_map.on_a_plot(place: facts.place),
+        state.residence
+      {
+        True, Some(residence) ->
+          decor.changed_frames(
+            realm_id: rules.realm_id,
+            residence:,
+            added:,
+            removed:,
+          )
+        _, _ -> []
+      }
+      let state =
+        State(
+          ..state,
+          account_currencies:,
+          decor: list.append(
+            list.filter(state.decor, fn(held) { !list.contains(removed, held) }),
+            added,
+          ),
+        )
+      items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: Some(seq),
+        left: ItemsLeft(
+          logs: [],
+          frames: list.flatten([frames, decor_frames, refused]),
+          items:,
+          currencies:,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(held) {
+            items_timer(before: held_before, after: held, now:)
+          },
+        ),
+      )
+    }
   }
 }
 

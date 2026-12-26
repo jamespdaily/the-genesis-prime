@@ -760,6 +760,7 @@ pub fn character_rules(
     loadout: character.loadout,
     account_id: holder.account_id,
     realm_name: session.settings.realm_name,
+    realm_id: session.settings.realm_id,
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
     given_entitlements: account_entitlement.given(

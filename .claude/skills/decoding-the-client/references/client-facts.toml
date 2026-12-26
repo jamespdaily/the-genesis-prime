@@ -2475,6 +2475,11 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile."
 name = "StartWorldSession"
 
+["0x1403e2c86"]
+statement = "Each world session starts with both of the player's own phase words at 1 (bit 0 alone): the two that GroupLib.GetMemberVisibility tests a group member's words against (record 0x140744860). The game object is built anew for every message 0xad, so words set by an earlier 0x171 do not carry over. Until a 0x171 arrives, a member's two phase words of message 0x466 must both hold bit 0 for bCanISee and bCanSeeMe to be true."
+proof = "Values: 0x1403e29eb mov ecx, 1; 0x1403e2a06 mov esi, ecx (ecx not written between); 0x1403e2c86 mov dword ptr [rbx + 0x674c], esi; 0x1403e2c8c mov qword ptr [rbx + 0x6750], rsi, a 64-bit store: 1 at 0x6750 and 0 at 0x6754, message 0x172's first word. Path: every instruction from 0x1403e2a06 to 0x1403e2c86 read (llvm-objdump): no branch, no other write of rsi, and no direct jump in the client lands inside. Its calls 0x1403b55e0 (saves rsi 0x1403b55e5, restores 0x1403b5722) and 0x140008410 (saves 0x140008424, restores 0x14000846b) keep rsi; 0x1407e4830 is memset. Run: `emulate` 0x1403e29eb to 0x1403e2c93, those three calls answered by stand-ins, the object filled with ff, rsi 7 and then ffffffffffffffff at the start: both runs leave 01000000 01000000 00000000 from 0x674c. Later in the constructor nothing stores to either word by offset. Lifetime: 0x1400343bc in StartWorldSession 0x140034330 is the constructor's only call, on a fresh 0x8020-byte block; its only caller is HandleMessage00AD 0x140022510 (record 0x140034330). Tests of the words: 0x140744926 and 0x140744a09."
+grade = "sure"
+
 ["0x1400360f0"]
 statement = "Shows the loading screen for a world: loads the loading screen's font, shader, cursor, progress bar and tip textures, then the world's own loading picture and model (the World row's screenPath and screenModelPath), or UI_CRB_WorldID51_LoadScreen and PRP_Loading_Temp_000 when the row or the file is missing."
 proof = "Decompiled: the texts UI_CRB_LoadingProgress.tex and UI_CRB_LoadingTipBack.tex; 0x14024acc0 with the world id; the row's words 0x18 and 0x20 as text offsets (World.tbl columns screenPath and screenModelPath); defaults UI_CRB_WorldID51_LoadScreen.tex and PRP_Loading_Temp_000.m3."
@@ -23520,6 +23525,16 @@ statement = "Message 0x936's body read by the client: unit id 4097 and group id 
 proof = "The client's own reader 0x140098280 run through scripts/client_oracle.py check 0x936 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 96, total_bits 96. test/data/message/group_message_vector_test.gleam asserts them."
 grade = "sure"
 
+["vector.opcode.0x466.body"]
+statement = "Message 0x466's body read by the client: group id 11259375, the identity realm 7 character 153, level 12, effective level 13, group finder mask 5, the half float field's bits 9, the five stat entries (100, 1) to (104, 5), the half floats 1000, 1200, 300, 400, 2, 3, 50, 60, 500, 1000, 7 and 8, the phase words 3 and 5 and path 2, are the 568 bits efcdab00 00000000 07402600 00000000 0000a351 00200180 0c20a00c 40c00c60 e00c8000 0da0007a 0c960c96 0bc80b00 08400848 0a700afa 0b7a0ce0 08006900 0000a000 000040 (71 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083d30 run through scripts/client_oracle.py check 0x466 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 568, total_bits 568. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x469.body"]
+statement = "Message 0x469's body read by the client: group id 11259375, World id 870, the count 2, the identities realm 7 characters 153 and 154, the positions (1.5, -2.25, 3.0) and (100.0, 200.0, -300.5), the WorldZone ids 1417 and 35 and the flags words 2 and 0, are the 587 bits efcdab00 00000000 66030100 00800320 13000000 000000e0 00d00400 00000000 00000000 fe010080 00060000 02020040 16020040 1a0200b2 1c4e2c00 00180100 00100000 00000000 0000 (74 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084030 run through scripts/client_oracle.py check 0x469 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 587, total_bits 592. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them. The reader cannot tell the two 32-bit lists apart (record 0x140426bc0)."
+grade = "sure"
+
 ["vector.opcode.0x42d.body"]
 statement = "Message 0x42d's body read by the client: group id 11259375 and the reason 3 (Left), are the 68 bits efcdab00 00000000 03 (9 bytes), which the reader takes back whole."
 proof = "The client's own reader 0x140084570 run through scripts/client_oracle.py check 1069 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 68, total_bits 72. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
@@ -26703,10 +26718,9 @@ proof = "0x140602c49 mov edx, dword ptr [rdx + 0x10]; 0x140602c4c call SetGroupM
 grade = "sure"
 
 ["opcode.0x469"]
-statement = "Message 0x469, world server to client: the positions of group members, for the map. Body: group id (64 bits); World id (15 bits); a 32-bit count; then four lists of that length, one after another: identities (14-bit realm id, 64-bit character id), positions (three floats), flags (32 bits: bit 0 in PvP combat, bit 1 in PvE combat), WorldZone ids (32 bits). One message covers one world."
-proof = "Entry for 0x469 in the case table at 0x1403f1344 gives 0x1403f0723. Reader 0x140084030: 0x140084069 group id; 0x14008407a 15 bits; 0x140084094 count; 0x1400840de call ReadRealmCharacterId; 0x14008412f call 0x1400a8a30; 0x14008416d and 0x1400841ab lists of 32-bit values. Meanings: record 0x140426bc0."
-grade = "fairly sure"
-gap = "Not run in the client's own reader. The client holds no send rate; the rate is the server's own marked guess (bezgelor sends each second, its own choice)."
+statement = "Message 0x469, world server to client: the positions of group members, for the map. Body: group id (64 bits); World id (15 bits); a 32-bit count; then four lists of that length, one after another: identities (14-bit realm id, 64-bit character id), positions (three floats), WorldZone ids (32 bits), flags (32 bits: bit 0 in PvP combat, bit 1 in PvE combat). One message covers one world. No send rate was found in the client."
+proof = "Entry for 0x469 in the case table at 0x1403f1344 gives 0x1403f0723. Reader 0x140084030: 0x140084069 group id; 0x14008407a 15 bits; 0x140084094 count; 0x1400840de call ReadRealmCharacterId; 0x14008412f call 0x1400a8a30; 0x14008416d the first 32-bit list, kept at record +0x20; 0x1400841ab the second, kept at +0x28. Case 0x1403f0723: 0x1403f0760 mov rax, [rdi+0x20] goes to [rsp+0x28] (argument 6); 0x1403f0769 mov rax, [rdi+0x28] goes to [rsp+0x20] (argument 5). Handler 0x140426bc0: argument 5 is tested with 1 (0x140426f54, bInCombatPvp) and 2 (0x140427051, bInCombatPve), so the second list is the flags; argument 6 is read at 0x140427263 as the zone passed to 0x14043edc0, so the first list is the WorldZone ids."
+grade = "sure"
 
 ["0x140426bc0"]
 name = "HandleGroupPositions"
@@ -27334,6 +27348,106 @@ grade = "fairly sure"
 gap = "Read from the decompile, not run."
 
 # Housing: decor and props (2026-12-22)
+
+["0x140735880"]
+statement = "HousingLib.GetDecorCatalogList's body: the decor the Vendor window lists. On a warplot it lists the HousingDecorInfo rows of hookTypeId 53. Anywhere else it lists the rows of hookTypeId 12, 54 and 22, in that order. The list comes from the client's own table, so the server sends no catalogue. See 0x140734230 for which rows of a hook type are left out."
+proof = "Saved C 0x140735880.c (8eb22adb6de47956). 0x1407358f7 mov edx, 0xc; 0x1407358fc call 0x140734230; 0x140735906 mov edx, 0x36; 0x14073590e call 0x140734230; 0x140735918 mov edx, 0x16; the other branch 0x140735922 mov edx, 0x35; both end at 0x140735927 call 0x140734230."
+grade = "sure"
+name = "GetDecorCatalogList"
+
+["0x1406ad5f0"]
+statement = "Adds one HousingDecorInfo row to a list for Lua. When the row's prerequisiteIdUnlock is not 0 and the player does not meet that prerequisite, it adds nothing. So a locked decor is not in the vendor's list."
+proof = "Saved C 0x1406ad5f0.c (6ba38d868f75acff). 0x1406ad5fb mov r8d, dword ptr [rdx + 0x24] (prerequisiteIdUnlock, the tenth column); 0x1406ad605 test r8d, r8d; 0x1406ad608 je 0x1406ad63d; 0x1406ad62d call qword ptr [r10 + 0x18] (the prerequisite check for the player); 0x1406ad631 test eax, eax; 0x1406ad633 jne 0x1406ad63d; else it returns at 0x1406ad63c."
+grade = "sure"
+name = "AddDecorInfoRowIfUnlocked"
+
+["0x1406aa5a0"]
+statement = "The most decor a residence can own, placed and in the crate together (GetMaxOwnedDecor). On the player's own plot: GameFormula 1035's dataint0 (1,000) plus 2 for each point of reward property 31."
+proof = "Saved C 0x1406aa5a0.c (73a2c399c3faf4ef). 0x1406aa61b mov ecx, 0x40b; 0x1406aa66a lea edx, [r8 + 0x1f] (the reward property); 0x1406aa673 lea r11d, [r11 + 2*rax]. table_rows GameFormula 1035: dataint0 1000, dataint01 100, dataint02 5000."
+grade = "sure"
+name = "GetMaxOwnedDecor"
+
+["0x1404ca3f0"]
+statement = "Whether a decor may be linked to a parent. No parent is always allowed. A decor may not be its own parent, and a link that would close a ring of parents is refused."
+proof = "Saved C 0x1404ca3f0.c (8eb22adb6de47956). 0x1404ca409 test r9, r9; 0x1404ca40e lea eax, [r9 + 0x1] (no parent: 1); 0x1404ca423 cmp r9, qword ptr [r8 + 0x58]; 0x1404ca429 xor eax, eax (its own id: 0); then it walks the parents two at a time through 0x1404c9e20."
+grade = "sure"
+name = "DecorLinkAllowed"
+
+["0x140734230"]
+statement = "Adds the HousingDecorInfo rows of one hookTypeId to the vendor's list. A row is left out when bit 0 (value 1) of its flags is set: such decor is never sold in the window. A row with bit 3 (value 8) set is left out when the residence is a community (type 5), and listed on a player's own plot. A row is also left out when its unlock prerequisite is not met (0x1406ad5f0). So the server may sell exactly the rows that pass these tests, whatever id a purchase names."
+proof = "Saved C 0x140734230.c (b94a1e3e5c2b3902). 0x14073455c cmp dword ptr [r13 + 0x8], r14d (hookTypeId against the argument); 0x1407344be test al, 0x1; 0x1407344c6 test al, 0x8; 0x1407344d3 cmp dword ptr [rdi + 0x30], 0x5 (the residence type); 0x1407345ee call 0x1406ad5f0."
+grade = "fairly sure"
+gap = "The meaning of the other flag bits (2 and 4) was not read; they do not decide the list. The order of the tests was read from the saved C, not run."
+name = "AddDecorCatalogRowsOfHookType"
+
+["0x1404b8680"]
+statement = "The price of giving a decor a colour (HousingLib.GetDecorColorPrice, and the confirm button). Paid in money: GameFormula 2369's dataint0, 100,000 credits. Paid with tokens: its dataint01, 1 service token (account currency type 9). The price is the same for every ColorShift row. It is added to the decor's own price on a purchase, and paid alone when an owned decor gets a new colour. Taking a colour off costs nothing."
+proof = "Saved C 0x1404b8680.c (73a2c399c3faf4ef). Tokens: 0x1404b86de mov ecx, 0x941; 0x1404b86e9 call 0x140200220 (the GameFormula row); 0x1404b86f3 mov eax, dword ptr [rax + 0x8]; 0x1404b86f6 mov dword ptr [rbx + 0x14], 0x9. Money: 0x1404b8759 mov ecx, 0x941; 0x1404b876e mov ecx, dword ptr [rax + 0x4]. table_rows GameFormula 2369: dataint0 100000, dataint01 1. HousingDecorate.lua 2027-2065 shows the colour price beside the decor's price and shows none for colour 0; 2721-2766 labels both buttons of an owned decor with this price. Text 766684: 'Removing a color-shift is free, but you will have to repurchase this color if you want to reapply it in the future.' Text 766368: 'Color-Shift Cost'."
+grade = "fairly sure"
+gap = "That the server adds the colour price to the decor's price is read from the window, which shows both, not from a recording of a paid purchase."
+name = "DecorColorPrice"
+
+["0x1406a9e20"]
+statement = "The most decor that can stand inside the house now (GetCurrentMaxPlacedDecorInterior): GameFormula 1178's dataint0 (500) plus the player's value of reward property 31. Decor inside and decor outside have a limit each, so a plot can hold 1,000 placed decor. HousingPlotType.maxPlacedDecor is not the number the window shows. GetMaxPlacedDecorInterior (0x1406aa0c0) is another number: the limit with every licence bought."
+proof = "Saved C 0x1406a9e20.c (73a2c399c3faf4ef). 0x1406a9e6c mov ecx, 0x49a; 0x1406a9ebb lea edx, [r8 + 0x1f]; 0x1406a9ebf call 0x1403abfe0 (the property's value). The name is the string of its pair at 0x140c5da10, that of 0x1406aa0c0 the string of the pair at 0x140c5da30. table_rows GameFormula 1178: dataint0 500."
+grade = "fairly sure"
+gap = "The client only shows this limit; it does not test it before it sends a placement, so what the retail server did at the limit is not read here."
+name = "GetCurrentMaxPlacedDecorInterior"
+
+["0x1406a9f10"]
+statement = "The most decor that can stand outside the house now (GetCurrentMaxPlacedDecorExterior): on the player's own plot GameFormula 1097's dataint0 (500) plus the player's value of reward property 31, on a community plot its dataint01 (4,000), on a warplot GameFormula 1035's row instead."
+proof = "Saved C 0x1406a9f10.c (73a2c399c3faf4ef). 0x1406a9f52 cmp dword ptr [rax + 0x14], 0x7; 0x1406a9f76 mov ecx, 0x40b; 0x1406a9fba cmp dword ptr [rdx + 0x30], 0x5; 0x1406a9fde mov ecx, 0x449; 0x1406aa034 mov ecx, 0x449; 0x1406aa083 lea edx, [r8 + 0x1f]; 0x1406aa087 call 0x1403abfe0. The name is the string of its pair at 0x140c5da20. table_rows GameFormula 1097: dataint0 500, dataint01 4000."
+grade = "fairly sure"
+gap = "As 0x1406a9e20."
+name = "GetCurrentMaxPlacedDecorExterior"
+
+["0x1404c7dd0"]
+statement = "Counts the placed decor of one HousingDecorLimitCategory. Category 2 (lights) is counted apart for inside and outside the house. Every other category is counted over the whole plot, inside and outside together. The limit is HousingDecorLimitCategory.decorLimit: 5 mannequins (row 1), 40 lights (row 2), 1 special (row 3), 50 of row 4. The Decorate window shows the first three only."
+proof = "Saved C 0x1404c7dd0.c (8eb22adb6de47956). 0x1404c7de2 cmp edx, 0x2; 0x1404c7de5 jne 0x1404c7efe (one count kept per category, raised as a decor is placed, 0x1404c72b0.c line 187, and lowered as it leaves, 0x1404c78e0.c line 27). Limit: 0x1406aa903 call 0x1402041e0 (the row). table_rows HousingDecorLimitCategory 1 to 4: 5, 40, 1, 50. HousingDecorate.lua 957-966."
+grade = "fairly sure"
+gap = "Row 4 has no name in the client. Of its 3,486 HousingDecorInfo rows 3,430 have an active prop, and the names read are of people ('Exile Guard (Male, Style 1)', text 705493), so it is taken as the limit on people. The client tests no category limit before it sends a placement."
+name = "CountPlacedDecorOfCategory"
+
+["0x1404c63d0"]
+statement = "The place a decor entry carries: the decor's position and rotation measured from the plot, never from another decor. A decor linked to a parent also carries its own place from the plot, so the server can keep the numbers as sent and moves no child when a parent moves: the client sends an entry for each. The point it is measured from is 0x1404c27a0."
+proof = "Saved C 0x1404c63d0.c (8eb22adb6de47956): 0x1404c63fb call 0x1404c27a0 (the plot's frame); 0x1404c6415 call 0x1401afc20 (its inverse); 0x1404c642b call qword ptr [r9 + 0x90] (the decor's place in the world); 0x1404c646a call 0x1401afb10 (the product). The filler of 0x50b takes it: 0x1404b89a0, 0x1404b8a9c call qword ptr [rax + 0xa8], slot 0xa8 of the table at 0x140b68950 (bytes at 0x140b689f8: 0x1404c63d0). Children are sent one by one: 0x1406afb18 call 0x1406b0f90."
+grade = "fairly sure"
+gap = "Read from the code, not from a recorded 0x50b of a linked decor."
+name = "DecorPlaceFromPlot"
+
+["0x1404c27a0"]
+statement = "The point a decor's place is measured from. For a decor whose plot index is 0 it is the house on the house plot, where it stands and as it is turned. For any other plot index, 0x7fffffff (no plot) too, it is the middle of the house plot's square at height -715, turned by the property's facing (0x1405b0600). On the Skyplot property (HousingPropertyInfo 35) that middle is x 1472, z 1440."
+proof = "Saved C 0x1404c27a0.c (8eb22adb6de47956): 0x1404c2823 cmp dword ptr [r10 + 0x7c], 0x0 (the plot index of the entry, 0x1404bcb00.c and 0x1404c0060.c); index 0 -> 0x1404c282a mov rcx, qword ptr [r8 + 0x118] and 0x1404c2839 call qword ptr [rax + 0x38]; else 0x1405b0600. 0x1405b0600.c (49fd5a78aaad3411): the WorldSocket bounds divided by 2048, less 0.5, times 65536, halved sum; height the 4 bytes at 0x140b7a3d0, -715.0. table_rows WorldSocket 1159: bounds 1069, 1068, 1071, 1070, so x (1440 + 1504) / 2 = 1472, z (1408 + 1472) / 2 = 1440."
+grade = "fairly sure"
+gap = "Which way the property's facing turns the frame, and where the house of plot index 0 stands in the world, were not read; both are needed only to place a unit where a decor stands. A recorded 0x4e6 beside the 0x50b of the same decor would settle them."
+name = "DecorPlotFrame"
+
+["0x1404c19c0"]
+statement = "Puts a decor in the world and files it as inside or outside the house. It is outside when its height, measured as its entry carries it, is at or above GameFormula 1099's datafloat0 (-60), or when it is a warplot decor (type 7) at any height. Otherwise it is inside. The two placed limits and the light limit use this split."
+proof = "Saved C 0x1404c19c0.c (73a2c399c3faf4ef). 0x1404c1bca mov ecx, 0x44b (the GameFormula row); 0x1404c1bfe call qword ptr [rax + 0xb0] (the place from the plot, 0x1404c6490); 0x1404c1c09 comiss xmm0, xmm6; 0x1404c1c16 cmp dword ptr [rbx + 0x80], 0x6 (the client's kind 6, decor type 7: warplot decor). table_rows GameFormula 1099: datafloat0 -60.0, datafloat01 -300.0."
+grade = "fairly sure"
+gap = "Decor on hooks (type 2) and house parts take another path and are not filed here."
+name = "PlaceDecorInWorld"
+
+["0x1404c2a60"]
+statement = "Whether a decor may stand where the player holds it, tested on the client before it sends the place. Outside, its height from the plot must be above -60 (GameFormula 1099 datafloat0) and at most 100 (GameFormula 976 datafloat0). Inside, it must be below -60. The ground under it must be the property's own zone (HousingPropertyInfo.worldZoneId) where the ground has a zone. It must not overlap a box 20 high and 10 wide at one place of the property. A place that fails sends nothing and raises GenericError 0x67."
+proof = "Saved C 0x1404c2a60.c (73a2c399c3faf4ef). 0x1404c2ea3 mov ecx, 0x3d0; 0x1404c2ed6 mov ecx, 0x44b; 0x1404c2f0a comiss xmm6, dword ptr [rax + 0x34]; 0x1404c2f10 comiss xmm6, dword ptr [r12 + 0x34]; 0x1404c2f5a comiss xmm0, xmm6; 0x1404c2f5f comiss xmm0, xmm7; 0x1404c2faa mov eax, dword ptr [rax + 0x1c] (worldZoneId); 0x1404c2fad cmp dword ptr [rbp + 0x1c], eax. The box: 0x1404c2bce mov ecx, 0x305 and 0x1404c2c18 mov ecx, 0x304, GameFormula 773 and 772, datafloat0 20.0 and 10.0. table_rows GameFormula 976: datafloat0 100.0. The error: 0x1404b945a call 0x1403cc530 with 0x67."
+grade = "fairly sure"
+gap = "Which place the box stands on was not proven (the row it reads is reached from the property and looks like its entry place), and the second overlap test 0x1404c3730 was not read."
+name = "DecorMayStandHere"
+
+["opcode.0x50b.colour"]
+statement = "When 0x50b operation 1 carries a colour. Decor:Place refuses to send a changed colour other than 0, so a new colour goes out only from the paid confirm button, with the token bit the player chose. A change to colour 0 goes out with a plain Place and costs nothing. So the server charges an operation 1 entry exactly when its colour is not 0 and is not the stored one, and the entry may move the decor at the same time."
+proof = "Decor:Place 0x1406af9f0: 0x1406afa50 mov eax, dword ptr [rax + 0x2a0]; 0x1406afa5a cmp eax, dword ptr [rbx + 0x2a4]; 0x1406afa69 mov edx, 0x67; 0x1406afa6e call 0x1403cc530. The confirm sends every selected decor with the bit: saved C 0x1404b8110.c (73a2c399c3faf4ef) calls 0x1404b92a0 with its third argument, and 0x1404b958d lea rcx, [r14 + 0x2f8] and 0x1404b959c call 0x140003460 queue it. HousingDecorate.lua 2697-2706 (remove: SetColor(0), Place) and 2744, 2766 (DecorColorShift with false or true)."
+grade = "fairly sure"
+gap = "Read from the code, not from a recorded purchase of a colour."
+
+["0x1405aaeb0"]
+statement = "What the client does with a selected decor when a housing result refuses a decor change: it drops the selection, clears the preview and refreshes the residence. It does not ask the server for the decor's old place."
+proof = "Saved C 0x1405aaeb0.c (73a2c399c3faf4ef): it walks the selection, calls 0x1404c94c0 for each preview, releases the selection and calls 0x1405afe10 for the current residence; it holds no send."
+grade = "fairly sure"
+gap = "Whether a refused move leaves the decor drawn at the new place until the next 0x4de was not read; the server sends the stored entry after a refusal, which is right in both cases."
+name = "DropDecorSelection"
 
 ["opcode.0x4de.decor_entry"]
 statement = "One decor entry, 700 bits, the same in 0x4de (server) and 0x50b (client). In order: residence realm (14 bits), residence id (u64), decor id (u64), decor type (u32), mannequin word (u32), hook index (u32), second hook choice (u32), plot index (u32), scale (float), position x y z (floats), rotation quaternion x y z w (floats), HousingDecorInfo id (u32), unit id of the decor's active prop (u32), parent decor id (u64), colour shift id (14 bits). Decor types: 0 in the crate, 2 on a hook, 4 free placed (HousingDecorInfo hookTypeId 12), 6 the second free-placed kind (hookTypeId 22), 7 upright only (hookTypeId 53, keeps yaw and scale 1), 8 mannequin (hookTypeId 54, scale 1). The client also reads type 3, but no sender of it was found. An entry of any other type is skipped, so the player never sees that decor. The mannequin word holds the slot in its low 16 bits (0xffff for none) and the pose in its high 16; for other decor the client hands back what it was given. The plot index is the plot whose square holds the position, 0x7fffffff for none. The prop's unit id is read only when the info row's creature2IdActiveProp is not 0."

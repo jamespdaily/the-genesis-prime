@@ -72,6 +72,8 @@
 //// - **A settled residence is one statement** (settle_character.sql) after the character's row
 ////   lock, fenced by the epoch: it inserts the one residence a character holds, or answers the
 ////   one it holds; the load reads it with the character (load_character_residence.sql).
+//// - **A change of decor is one transaction** on the character's row lock, its statements fenced
+////   by the epoch; the load reads the residence's decor (load_character_decor.sql).
 //// - **The time of a create and of a save is the caller's**: each writes the Unix milliseconds
 ////   it is given into `last_saved_at` (create_character.sql, save_place.sql) and the load
 ////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
@@ -101,7 +103,9 @@
 ////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
-import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
+import genesis_prime/data/table/id.{
+  type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
+}
 import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
@@ -655,6 +659,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Decor(request:) ->
+      decor(pool, request)
+      |> result.map(store.ForDecor)
     store.Guilds(request:) ->
       guild_requests.run(pool, request) |> result.map(store.ForGuilds)
   }
@@ -1873,15 +1880,35 @@ fn emptied_gift(
   |> result.replace(Nil)
 }
 
-/// One mail request as one transaction on the character's row lock: `work` runs after the lock
-/// and its error rolls all of it back. `Unchanged` answers `MailNotHeld`, a refusing check or key
-/// `MailRefused`, and `Error(Nil)` is the database away.
+/// One mail request as one transaction on the character's row lock: `Unchanged` answers
+/// `MailNotHeld` and a refusing check or key `MailRefused` (`character_transaction`).
 fn mail_transaction(
   pool pool: Pool,
   account_id account_id: Int,
   character_id character_id: Int,
   work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
 ) -> Result(store.MailAnswer, Nil) {
+  character_transaction(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.MailNotHeld,
+    refused: store.MailRefused,
+    work:,
+  )
+}
+
+/// One transaction on the character's row lock: `work` runs after the lock and its error rolls
+/// all of it back. `Unchanged` answers `not_held`, a refusing check or key `refused` of its
+/// constraint, and `Error(Nil)` is the database away.
+fn character_transaction(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  not_held not_held: answer,
+  refused refused: fn(String) -> answer,
+  work work: fn(pog.Connection) -> Result(answer, RolledBack),
+) -> Result(answer, Nil) {
   let transaction = fn() {
     unit_of_work.in_unit(pool, fn(connection) {
       use _ <- result.try(
@@ -1893,10 +1920,10 @@ fn mail_transaction(
   }
   case attempt_transaction(transaction) {
     Ok([answer]) -> Ok(answer)
-    Ok([]) -> Ok(store.MailNotHeld)
-    Ok(_) -> panic as "a mail request gives one answer"
+    Ok([]) -> Ok(not_held)
+    Ok(_) -> panic as "a transaction gives one answer"
     Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
     Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
   }
 }
@@ -2627,6 +2654,203 @@ fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
   )
 }
 
+/// Runs one of the player's decor's requests as one transaction on the character's row lock, so
+/// the decor, the money and the bag item are stored together or not at all.
+///
+/// ```text
+/// SaveDecor      ─▶ set_currency / set_account_currency, each ─▶ insert_residence_decor
+///                   ─▶ delete_residence_decor
+/// CrateDecorItem ─▶ delete_character_item or spend_character_item ─▶ insert_residence_decor
+/// a statement that changes fewer rows than asked ─▶ all of it back (`DecorNotSaved`)
+/// ```
+fn decor(
+  pool: Pool,
+  request: store.DecorRequest,
+) -> Result(store.DecorAnswer, Nil) {
+  let AccountId(account_id) = request.account_id
+  let character_id = store.character_id_number(request.character_id)
+  let session_epoch = store.session_epoch_number(request.session_epoch)
+  use connection <- character_transaction(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.DecorNotSaved,
+    refused: fn(constraint) { store.DecorRefused(constraint:) },
+  )
+  case request {
+    store.SaveDecor(
+      residence_id:,
+      added:,
+      removed:,
+      currencies:,
+      account_currencies:,
+      ..,
+    ) -> {
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currencies:,
+      ))
+      use _ <- result.try(
+        list.try_map(account_currencies, fn(change) {
+          changed(sql.set_account_currency(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            change.currency_type_id,
+            change.held,
+            change.after,
+          ))
+        }),
+      )
+      use made <- result.try(added_decor(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        residence_id:,
+        decor: added,
+      ))
+      let saved = store.DecorSaved(added: made)
+      use <- bool.guard(removed == [], Ok(saved))
+      use destroyed <- result.try(
+        sql.delete_residence_decor(
+          connection,
+          character_id,
+          account_id,
+          session_epoch,
+          residence_id,
+          removed,
+        )
+        |> result.map_error(Failed),
+      )
+      use <- bool.guard(
+        list.length(destroyed.rows) != list.length(removed),
+        Error(Unchanged),
+      )
+      Ok(saved)
+    }
+    store.CrateDecorItem(residence_id:, item:, stack_count:, decor:, ..) -> {
+      use _ <- result.try(case stack_count {
+        None ->
+          changed(sql.delete_character_item(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            item.item_guid,
+            item.location,
+            item.bag_index,
+            item.stack_count,
+            item.words.charges,
+          ))
+          |> result.replace(Nil)
+        Some(left) ->
+          changed(sql.spend_character_item(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            item.item_guid,
+            item.location,
+            item.bag_index,
+            item.stack_count,
+            left,
+            item.words.charges,
+            item.words.charges,
+          ))
+          |> result.replace(Nil)
+      })
+      use made <- result.map(
+        added_decor(
+          connection:,
+          account_id:,
+          character_id:,
+          session_epoch:,
+          residence_id:,
+          decor: [decor],
+        ),
+      )
+      store.DecorSaved(added: made)
+    }
+  }
+}
+
+/// Each currency set from what the login holds to its new total (set_currency.sql); `Unchanged`
+/// when one is not as held or a later login holds the character.
+fn set_currencies(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  currencies currencies: List(store.CurrencyChange),
+) -> Result(Nil, RolledBack) {
+  list.try_each(currencies, fn(change) {
+    changed(sql.set_currency(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      change.currency_type_id,
+      change.held,
+      change.after,
+    ))
+  })
+}
+
+/// The new crate decor of a residence in the order given (insert_residence_decor.sql);
+/// `Unchanged` when the residence is not the character's or a later login holds it. No decor
+/// runs no statement.
+fn added_decor(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  residence_id residence_id: Int,
+  decor decor: List(store.NewDecor),
+) -> Result(List(store.HeldDecor), RolledBack) {
+  use <- bool.guard(decor == [], Ok([]))
+  use returned <- result.try(
+    sql.insert_residence_decor(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      residence_id,
+      list.map(decor, fn(new) {
+        let HousingDecorInfoId(number) = new.housing_decor_info_id
+        number
+      }),
+      list.map(decor, fn(new) { new.color_shift_id }),
+    )
+    |> result.map_error(Failed),
+  )
+  use <- bool.guard(
+    list.length(returned.rows) != list.length(decor),
+    Error(Unchanged),
+  )
+  Ok(
+    list.map(returned.rows, fn(row) {
+      held_decor(row.decor_id, row.housing_decor_info_id, row.color_shift_id)
+    }),
+  )
+}
+
+fn held_decor(
+  decor_id: Int,
+  housing_decor_info_id: Int,
+  color_shift_id: Int,
+) -> store.HeldDecor {
+  store.HeldDecor(
+    decor_id:,
+    housing_decor_info_id: HousingDecorInfoId(housing_decor_info_id),
+    color_shift_id:,
+  )
+}
+
 /// Runs the player's residence's request: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then settle_character.sql, which names the account, the
 /// character, the epoch and the property. A residence made is `ResidenceSettled`, the one the
@@ -3196,25 +3420,13 @@ fn turn_in_quest(
         |> result.map_error(Failed),
       )
       use <- bool.guard(rewarded.rows == [], Error(Unchanged))
-      use _ <- result.try(
-        list.try_fold(currencies, Nil, fn(_, change) {
-          case
-            sql.set_currency(
-              connection,
-              character_id,
-              account_id,
-              store.session_epoch_number(session_epoch),
-              change.currency_type_id,
-              change.held,
-              change.after,
-            )
-          {
-            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
-            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
-            Error(error) -> Error(Failed(error))
-          }
-        }),
-      )
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch: store.session_epoch_number(session_epoch),
+        currencies:,
+      ))
       use added <- result.try(case account_currencies {
         [] -> Ok([])
         _ ->
@@ -5528,6 +5740,11 @@ fn load_character(
           sql.load_character_residence(connection, character_id)
         }),
       )
+      use decor_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_decor(connection, character_id)
+        }),
+      )
       use account_currency_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_currencies(connection, account_id)
@@ -5578,6 +5795,7 @@ fn load_character(
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
             residences: residence_rows.rows,
+            decor: decor_rows.rows,
             account_currencies: account_currency_rows.rows,
             daily_logins: daily_login_rows.rows,
             generic_unlocks: generic_unlock_rows.rows,
@@ -5613,6 +5831,7 @@ fn load_character(
         satchel: satchel_rows,
         friendships: friendship_rows,
         residences: residence_rows,
+        decor: decor_rows,
         account_currencies: account_currency_rows,
         account_items: account_item_rows,
         daily_logins: daily_login_rows,
@@ -5778,6 +5997,13 @@ fn load_character(
           _ ->
             panic as "a character's residence is unique, so a read returns at most one"
         },
+        decor: list.map(decor_rows, fn(row) {
+          held_decor(
+            row.decor_id,
+            row.housing_decor_info_id,
+            row.color_shift_id,
+          )
+        }),
         rest_experience: row.rest_experience,
         path_experience: store.PathExperience(
           soldier: row.soldier_experience,
@@ -5820,6 +6046,7 @@ type LoadRow {
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
     residences: List(sql.LoadCharacterResidenceRow),
+    decor: List(sql.LoadCharacterDecorRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
     daily_logins: List(sql.LoadAccountDailyLoginRow),
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
