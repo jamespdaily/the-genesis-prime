@@ -7166,6 +7166,8 @@ fn reached_by(
             gates_passed:,
             target_verdict:,
           )
+        // The area's part of a heal reaches the caster by the strike's answer alone, so the
+        // caster's place in the round is left out of the units the aim names.
         spell_plan.HealEffect(heal: row) ->
           reach_units(
             walk: caster_taken(walk:, planned:, row:, caster:, struck:),
@@ -7178,7 +7180,7 @@ fn reached_by(
               <> int.to_string(row.effect_id.value),
             caster:,
             live:,
-            struck:,
+            struck: cast_gate.without_the_caster(struck:),
             gates_passed:,
             target_verdict:,
           )

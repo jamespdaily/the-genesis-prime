@@ -3948,21 +3948,15 @@ pub fn a_spell_that_holds_a_proxy_naming_its_spell_in_data_bits01_beside_a_rando
   // (dataBits00 0, Snare 77118 in dataBits01, tickTime 500): planned, the field ticking on the
   // foes in it. Field Probes 41398's field 41404 holds a hit row on the cast's target (so
   // FixedAtTarget) and the Proxy 92875 naming the beneficial 77068 (mechanic 4, flags 11):
-  // refused as for allies (`table_rows -- Spell4Effects 131274 92875 -- Spell4 77118 77068`).
+  // planned, the field ticking on the allies in it
+  // (`table_rows -- Spell4Effects 131274 92875 -- Spell4 77118 77068`).
   assert planned(38_279) as "Restrictor is planned"
   assert !list.any(left_out, fn(one) { one.spell4_id == 38_279 })
     as "and is not listed unplanned"
   assert planned(58_868) as "Nullifier stays planned"
-  let assert Ok(field_probes) =
-    list.find(left_out, fn(one) { one.spell4_id == 41_398 })
-    as "Field Probes stays unplanned"
-  let sentence = spell_plan.describe(error: field_probes.error)
-  list.each(["Proxy effect 92875", "Spell4 row 77068", "allies"], fn(part) {
-    assert string.contains(sentence, part)
-      as { "Field Probes' refusal names " <> part <> ": " <> sentence }
-  })
-  assert spell_plan.refusal_of(error: field_probes.error).outcome
-    == spell_plan.LeavesOut
+  assert planned(41_404) as "Field Probes' field is planned"
+  assert !list.any(left_out, fn(one) { one.spell4_id == 41_398 })
+    as "and Field Probes is not listed unplanned"
 }
 
 pub fn a_shape_8_with_a_box_is_refused_by_name_for_a_creature_test() -> Nil {

@@ -171,7 +171,7 @@ fn effect_rolls_needed(
                   aim: row.aim,
                   caster:,
                   primary_target:,
-                  area: area_units(struck:, caster:),
+                  area: hit_units(struck:),
                 ),
                 fn(unit_id) { !heal_answered(kind:, struck:, unit_id:) },
               ),
@@ -1318,8 +1318,19 @@ pub fn caster_counted(struck struck: List(Struck)) -> Bool {
   })
 }
 
+/// The round without the caster's place in it.
+pub fn without_the_caster(struck struck: List(Struck)) -> List(Struck) {
+  list.filter(struck, fn(one) {
+    case one {
+      Hit(unit: HitCaster(..), ..) -> False
+      Hit(..) | Immune(..) | Deflected(..) -> True
+    }
+  })
+}
+
 /// The units of the go's area that a row aimed at the area reaches: the units the round hit,
-/// then the caster when the area counted it.
+/// then the caster when the area counted it. A heal row takes the caster from the strike
+/// instead (`caster_took`).
 fn area_units(struck struck: List(Struck), caster caster: Int) -> List(Int) {
   case caster_counted(struck:) {
     True -> list.append(hit_units(struck:), [caster])
