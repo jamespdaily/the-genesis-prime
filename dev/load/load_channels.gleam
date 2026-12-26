@@ -61,7 +61,9 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import gleam/string
+import load/load_group_news
 import load/load_guilds
 import load/load_judged.{type Condition, Condition, Judged}
 import load/load_queue
@@ -610,14 +612,17 @@ fn stalled(world: World) -> Nil {
 fn actions(world: World) -> List(#(Int, Action)) {
   let every_ms = 1000 / requests_per_second
   let asked =
-    list.map(count(from: 0, to: window_ms / every_ms - 1), fn(n) {
-      let half = n / 2
-      let action = case n % 2 {
-        0 -> change(world, half)
-        _ -> members(world, half)
-      }
-      #(n * every_ms, action)
-    })
+    list.map(
+      load_group_news.count(from: 0, to: window_ms / every_ms - 1),
+      fn(n) {
+        let half = n / 2
+        let action = case n % 2 {
+          0 -> change(world, half)
+          _ -> members(world, half)
+        }
+        #(n * every_ms, action)
+      },
+    )
   let room_owner = 1
   let full = [
     #(line_at_ms, SayInRoom),
@@ -782,7 +787,7 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
     supervisor.new(supervisor.OneForOne)
     |> supervisor.add(who_table.supervised(settings.who.table)),
   )
-  let rows = list.map(count(from: 1, to: players), who_row)
+  let rows = list.map(load_group_news.count(from: 1, to: players), who_row)
   list.each(rows, fn(row) {
     load_wait_lock.expect(
       who_table.apply(
@@ -808,12 +813,17 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
   let sampler = load_queue.start_mailboxes(finder:, read_cap: 0)
   let cpu_before = cpu_ms()
   let in_turn =
-    list.map(count(from: 1, to: who_reads_in_turn), fn(_) { read() })
+    list.map(load_group_news.count(from: 1, to: who_reads_in_turn), fn(_) {
+      read()
+    })
   let cpu_us = { cpu_ms() - cpu_before } * 1000 / who_reads_in_turn
   let begin_ms = runtime.monotonic_ms()
   let paced =
     list.map(
-      count(from: 0, to: who_per_second * who_window_ms / 1000 - 1),
+      load_group_news.count(
+        from: 0,
+        to: who_per_second * who_window_ms / 1000 - 1,
+      ),
       fn(n) {
         process.sleep(int.max(
           0,
@@ -912,7 +922,7 @@ fn read_who(
   let started = monotonic_us()
   let found =
     who_table.select(table, who.conditions(tables:, asker:, request:))
-    |> result_or_nil
+    |> result.replace_error(Nil)
   let #(_state, effects) =
     who_list.found(state: who_list.new(), tables:, asker:, request:, found:)
   let took = monotonic_us() - started
@@ -923,13 +933,6 @@ fn read_who(
   let response =
     load_wait_lock.expect(who_response.decode(frame.body), "the answer decodes")
   #(took, list.length(response.entries))
-}
-
-fn result_or_nil(read: Result(a, b)) -> Result(a, Nil) {
-  case read {
-    Ok(value) -> Ok(value)
-    Error(_) -> Error(Nil)
-  }
 }
 
 // The server, its rows and the stand-ins.
@@ -1128,11 +1131,6 @@ fn service_pid(settings: server.Settings) -> Pid {
   )
 }
 
-/// The numbers from `from` to `to`.
-fn count(from from: Int, to to: Int) -> List(Int) {
-  int.range(from: to, to: from - 1, with: [], run: list.prepend)
-}
-
 /// A stand-in for each player, each a member of the registry, by its number.
 fn stand_ins(
   world world: World,
@@ -1191,7 +1189,7 @@ fn tell(
 /// Every player enters, at the storm's rate.
 fn enter_all(stands: Dict(Int, Subject(Command))) -> Nil {
   let begin_ms = runtime.monotonic_ms()
-  list.each(count(from: 1, to: players), fn(number) {
+  list.each(load_group_news.count(from: 1, to: players), fn(number) {
     process.sleep(int.max(
       0,
       begin_ms
@@ -1463,10 +1461,12 @@ fn stop_sampling(sampling: Sampling) -> Sampled {
   )
 }
 
+/// The most messages a sample found waiting.
 fn peak(mailboxes: load_queue.Mailboxes) -> Int {
-  list.fold(load_queue.queued_series(mailboxes:), 0, fn(most, sample) {
-    int.max(most, sample.1)
-  })
+  case load_queue.peak(series: load_queue.queued_series(mailboxes:)) {
+    Ok(load_queue.Second(longest:, ..)) -> longest
+    Error(Nil) -> panic as "the sampler took a sample"
+  }
 }
 
 /// The fewest processes a sample of the service found.

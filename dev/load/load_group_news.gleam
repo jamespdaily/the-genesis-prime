@@ -334,7 +334,8 @@ fn sends(arrivals: List(Int)) -> List(Int) {
 }
 
 /// The whole numbers from `from` to `to`, both in.
-fn count(from from: Int, to to: Int) -> List(Int) {
+/// The numbers from `from` to `to`.
+pub fn count(from from: Int, to to: Int) -> List(Int) {
   int.range(from: to, to: from - 1, with: [], run: list.prepend)
 }
 
