@@ -1,8 +1,9 @@
 //// What the tests of the retail drop and vendor records share: lines of Jabbithole's
 //// `npcs.jsonl` as the file writes them (one page to a line, its Drops tab one table to each
 //// game version and each row's "Drop chance" a text with the share, the drops and the kills,
-//// and its Sells tab), and the planted places, creatures and spawns the join reads.
+//// and its Sells tab or the older "Sells items" one), and the planted places, creatures and spawns the join reads.
 
+import genesis_prime/data/kind/creation_type
 import genesis_prime/data/table/creature2_difficulty
 import gleam/int
 import gleam/json.{type Json}
@@ -13,6 +14,7 @@ import gleam/string
 import support/character_tables
 import support/content_support
 import tools/retail_creature_drops
+import tools/retail_creature_vendor
 import tools/retail_zone_match
 
 /// One row of a Drops table: the item, the text of its "Drop chance" and the drops and
@@ -315,6 +317,22 @@ pub fn context(
     difficulties: difficulties(),
     geography: geography(),
     item2_ids: item2_ids(),
+  )
+}
+
+/// A creature of the vendor import's rule with no window of its own, to change with record
+/// update.
+pub fn vendor_creature(
+  id id: Int,
+  name name: String,
+  mark mark: retail_creature_vendor.Mark,
+) -> retail_creature_vendor.Creature {
+  retail_creature_vendor.Creature(
+    id:,
+    name:,
+    mark:,
+    activation_flags: 0,
+    creation_type: creation_type.NonPlayer,
   )
 }
 

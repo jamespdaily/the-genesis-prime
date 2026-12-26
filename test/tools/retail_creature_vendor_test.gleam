@@ -11,6 +11,8 @@
 ////   81325 sells a lot of 0, 17194 has a tradeskill additive and 12078 is deprecated.
 //// - A MiniMapMarker row whose Lua name starts `Vendor` marks a vendor. That the crafting
 ////   vendors (`VendorTradeskill`) get no empty window is the server's guess.
+//// - A creature with a bank bit (`Creature2.activationFlags.bank`) or of creation type 12 (a
+////   mailbox) has a window the client would pass over for the vendor's (0x14047a060).
 
 import genesis_prime/data/kind/creation_type
 import genesis_prime/data/table/id.{Item2Id}
@@ -41,21 +43,6 @@ fn page(name name: String, url url: String, items items: List(Int)) -> Page {
   )
 }
 
-/// A creature with no window of its own.
-fn plain_creature(
-  id id: Int,
-  name name: String,
-  mark mark: Mark,
-) -> retail_creature_vendor.Creature {
-  Creature(
-    id:,
-    name:,
-    mark:,
-    activation_flags: 0,
-    creation_type: creation_type.NonPlayer,
-  )
-}
-
 fn inputs(
   creatures creatures: List(#(Int, String, Mark)),
   pages pages: List(Page),
@@ -63,7 +50,11 @@ fn inputs(
   retail_creature_vendor.Inputs(
     pages:,
     creatures: list.map(creatures, fn(creature) {
-      plain_creature(id: creature.0, name: creature.1, mark: creature.2)
+      support.vendor_creature(
+        id: creature.0,
+        name: creature.1,
+        mark: creature.2,
+      )
     }),
     geography: support.geography(),
     tables: character_tables.shared(),
@@ -283,7 +274,7 @@ pub fn a_marked_vendor_without_a_list_gets_an_empty_vendor_unless_its_marker_is_
       Unsold(creature_id: 3, because: NotMarked, why: NoPageOfTheName),
     ]
     as "only the spawned shop gets an empty window"
-  let shop = plain_creature(id: 1, name: "Ann", mark: Shop)
+  let shop = support.vendor_creature(id: 1, name: "Ann", mark: Shop)
   list.each(
     [
       #(Creature(..shop, activation_flags: 0x1), "a bank"),

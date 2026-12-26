@@ -10,7 +10,6 @@
 ////   (Item2.flags 0x4000), which the content load leaves out of a stock.
 
 import genesis_prime/character/vendor/vendor
-import genesis_prime/data/kind/creation_type
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/root/content/vendor as content_vendor
 import gleam/int
@@ -22,7 +21,7 @@ import support/retail_drops_support.{Barter, Coin, Sold, Written} as support
 import tools/dev_database
 import tools/jabbithole_page
 import tools/owned_test
-import tools/retail_creature_vendor.{Creature, NotAVendor, Shop}
+import tools/retail_creature_vendor.{NotAVendor, Shop}
 import tools/retail_drop_import.{DryRun, Write}
 import tools/retail_vendor_import
 
@@ -38,27 +37,12 @@ fn context() -> retail_creature_vendor.Inputs {
   retail_creature_vendor.Inputs(
     pages: [],
     creatures: [
-      creature(id: windward, name: "Windward", mark: NotAVendor),
-      creature(id: ann, name: "Ann", mark: NotAVendor),
-      creature(id: cid, name: "Cid", mark: Shop),
+      support.vendor_creature(id: windward, name: "Windward", mark: NotAVendor),
+      support.vendor_creature(id: ann, name: "Ann", mark: NotAVendor),
+      support.vendor_creature(id: cid, name: "Cid", mark: Shop),
     ],
     geography: support.geography(),
     tables: character_tables.shared(),
-  )
-}
-
-/// A creature with no window of its own.
-fn creature(
-  id id: Int,
-  name name: String,
-  mark mark: retail_creature_vendor.Mark,
-) -> retail_creature_vendor.Creature {
-  Creature(
-    id:,
-    name:,
-    mark:,
-    activation_flags: 0,
-    creation_type: creation_type.NonPlayer,
   )
 }
 
