@@ -15,13 +15,19 @@ create(Name) ->
     nil.
 
 %% `{ok, {looked_up, Players, Start, AgeMs}}`: the players of the rows of `CharacterIds`, one
-%% `ets:lookup` each, or `{error, table_gone}`.
+%% `ets:lookup` each, or `{error, table_gone}`, also for a table read between the two steps of
+%% `create`, which has no start yet.
 look_up(Name, CharacterIds) ->
     try
-        [{started, SinceMs, Start}] = ets:lookup(Name, started),
-        Players = [element(4, Row) || CharacterId <- CharacterIds,
-                                      {_, Row} <- ets:lookup(Name, CharacterId)],
-        {ok, {looked_up, Players, Start, erlang:monotonic_time(millisecond) - SinceMs}}
+        case ets:lookup(Name, started) of
+            [] ->
+                {error, table_gone};
+            [{started, SinceMs, Start}] ->
+                Players = [element(4, Row) || CharacterId <- CharacterIds,
+                                              {_, Row} <- ets:lookup(Name, CharacterId)],
+                {ok, {looked_up, Players, Start,
+                      erlang:monotonic_time(millisecond) - SinceMs}}
+        end
     catch
         error:badarg -> {error, table_gone}
     end.

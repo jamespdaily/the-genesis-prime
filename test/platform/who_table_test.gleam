@@ -21,6 +21,8 @@ import genesis_prime/platform/who_table.{
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/who.{type WhoPlayer, WhoPlayer}
+import gleam/dynamic.{type Dynamic}
+import gleam/erlang/atom.{type Atom}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
 import gleam/list
@@ -491,5 +493,20 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
   event_wait.until("the table's process to end with its supervisor", fn() {
     process.named(table) == Error(Nil)
   })
+  assert who_table.look_up(table, [7]) == Error(TableGone)
+}
+
+@external(erlang, "ets", "new")
+fn new_ets(
+  name name: Name(Command(player)),
+  options options: List(Atom),
+) -> Dynamic
+
+/// The table's process makes the table and then writes its start, and any process may read
+/// between the two: that read finds no table, and the reader goes on.
+pub fn a_look_up_before_the_start_is_written_finds_no_table_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let table = process.new_name("who_table_test")
+  let _made = new_ets(name: table, options: [atom.create("named_table")])
   assert who_table.look_up(table, [7]) == Error(TableGone)
 }
