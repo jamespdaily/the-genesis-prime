@@ -71,8 +71,8 @@
 //// spell's phases, each with the strike its damage rows name or none:
 ////
 //// ```
-//// the attack tick, the target in reach of the attack `chosen` (the first ready special that
-//// reaches it, else the attack), no round open:
+//// the attack tick, the target in reach of the attack `chosen` (the first due special whose
+//// health window holds the creature's health, else the attack), no round open:
 ////                                                         a creature that can move turns to face the target:
 ////                                                         ─0x638 (a kind 14 turn in place)─────────────────▶
 ////                                                         round = Charging(CastEnds generation, go 0, no entries);
@@ -2407,7 +2407,8 @@ fn strikes(
   let assert Fighting(..) as fighting = state.status
     as "a creature strikes only while Fighting"
   let spell4_id = attack.spell4_id
-  // An attack with no cast time has no telegraph: the importer writes no telegraphed instant.
+  // The strike is of the target alone, also for the spells with no cast time that draw a
+  // telegraph (Spell4 37281), whose entries this start does not tell.
   let start =
     Start(
       aim: area.pose_of(place: here),

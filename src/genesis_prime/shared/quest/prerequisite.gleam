@@ -807,6 +807,9 @@ pub type Seen {
   /// holds: type 40 is decided, and every other condition that reads the unit's own state,
   /// the death state apart (`dead`, set on its own), is not read, as for `PlaceOnly`.
   PlaceAndHealth
+  /// No unit: the world difficulty is decided, a nested row by its own conditions, and every
+  /// other condition is not read.
+  WorldAlone
 }
 
 /// The subject of a unit the caster struck, for a target-side check (a Proxy's target apply
@@ -1058,12 +1061,14 @@ pub fn of_difficulty(difficulty difficulty: Int) -> Subject {
   Subject(..bare_subject(), difficulty: Some(compared_difficulty(difficulty:)))
 }
 
-/// A subject that holds only the world difficulty the server tells: a creature spell's row
-/// behind a type 143 condition is checked against it at the load
+/// A subject that holds only the world difficulty the server tells (`WorldAlone`): the gate of
+/// a creature spell's row passes or fails at the load when the world decides it, whoever is
+/// struck, and is `NotRead` when another condition does
 /// (genesis_prime/shared/creature/creature_attack).
 pub fn of_world() -> Subject {
   Subject(
     ..bare_subject(),
+    seen: WorldAlone,
     checker: Some(Checker(
       items: [],
       materials: [],
@@ -2582,7 +2587,7 @@ pub fn unread_on_a_struck_unit(
         prerequisite_type,
       ]
       NestedRow(row:) -> unread_on_a_struck_unit(prerequisite: row)
-      UnitDeath | UnitHeldState | WhoItIs | ReadElsewhere -> []
+      UnitDeath | UnitHeldState | WhoItIs | World | ReadElsewhere -> []
     }
   })
   |> list.unique
@@ -2620,6 +2625,8 @@ type Reading {
   WhoItIs
   /// A row the condition nests.
   NestedRow(row: Prerequisite)
+  /// The difficulty of the world (143), which no unit holds.
+  World
   /// A roll, the second unit's casts, the player's own facts, or a condition the server
   /// does not read: nothing the unit holds.
   ReadElsewhere
@@ -2646,6 +2653,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     UnderGroup(..) -> CastsHeld(prerequisite_type: 129)
     EffectHeld(..) -> CastsHeld(prerequisite_type: 102)
     IsCreature(..) | IsPlayer(..) -> WhoItIs
+    WorldDifficulty(..) -> World
     InTargetGroup(tree:, ..) ->
       case list.any(target_group.kinds_read(tree:), reads_faction) {
         True -> OwnState(prerequisite_type: 44)
@@ -2675,7 +2683,6 @@ fn reading_of(condition condition: Condition) -> Reading {
     | EntitlementCount(..)
     | ActionSetOpen(..)
     | ItemHeld(..)
-    | WorldDifficulty(..)
     | WorldPrimeLevel(..)
     | InDuel(..)
     | HealthyGamingState(..)
@@ -2719,7 +2726,7 @@ fn held_by_the_unit(reading reading: Reading) -> Bool {
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
     CastsHeld(prerequisite_type:) ->
       list.contains(ledger_types, prerequisite_type)
-    ReadElsewhere -> False
+    World | ReadElsewhere -> False
   }
 }
 
@@ -2813,6 +2820,20 @@ fn condition_check(
       rolls,
       NotRead(prerequisite_type:),
     )
+    WorldAlone, _ ->
+      case reading_of(condition:) {
+        World | NestedRow(..) ->
+          condition_decided(condition:, subject:, rolls:, purpose:)
+        OwnState(prerequisite_type:) | CastsHeld(prerequisite_type:) -> #(
+          rolls,
+          NotRead(prerequisite_type:),
+        )
+        // These readings hold no type, and the one caller reads none.
+        UnitDeath | UnitHeldState | WhoItIs | ReadElsewhere -> #(
+          rolls,
+          NotRead(prerequisite_type: 0),
+        )
+      }
     PlaceOnly, None | PlaceAndHealth, None | WholeUnit, _ ->
       condition_decided(condition:, subject:, rolls:, purpose:)
   }

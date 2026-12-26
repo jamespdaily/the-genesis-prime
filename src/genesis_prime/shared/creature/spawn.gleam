@@ -1674,6 +1674,7 @@ fn special_plans(
               SpecialPlan(
                 spell:,
                 effects: creature_attack.cast_rows(
+                  tables:,
                   effects: spell_plan.effects_of(sources:, spell4_id:),
                   reading:,
                 ),

@@ -221,6 +221,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
+      missing: "Grond's two auto-attacks (Spell4 37281 and 37282) draw a cone of 18 m for 800 ms, and the server strikes his target alone as the cone appears: a player cannot step out of it, and another player in it is not hit",
+    ),
+    gap.Entry(
+      area: "Boss fights",
       missing: "a boss has no action at a change of health but the specials it may cast there: no phase, no invulnerable or stationary time, no random target, no adds, no barks, no door shut in the fight and no leash of its own",
     ),
     gap.Entry(

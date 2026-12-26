@@ -7,10 +7,11 @@
 --
 -- The client names no spell for a creature and no time a cast is made at. A spell is the
 -- boss's by the encounter tag of its `Spell4.description` (e444 Grond, e446 Drokk, e449
--- Trogun, e453 Gurka). Guesses, every one of them: `first_ms` and `every_ms` of the specials,
--- and the health window of Spell4 39201, are another server's (bezgelor), except those of
--- Spell4 51965, which the retail page of Gurka lists and bezgelor does not cast; the order of
--- two specials of one boss is this server's.
+-- Trogun, e453 Gurka), except Spell4 51965, whose tag is an Osun's and which Gurka's retail
+-- page lists. Guesses, every one of them: `first_ms` and `every_ms` of the specials,
+-- and the health window of Spell4 39201, are another server's (bezgelor); those of Spell4
+-- 51965, which bezgelor does not cast, and the order of two specials of one boss are this
+-- server's.
 --
 -- Gap: the kits leave out each spell that needs a child cast (Grond's Bellow 37585, Thrash
 -- 37315 and Mutilate 37223, Drokk's Suppression Wave 59041, Trogun's Forgemaster's Call 52512

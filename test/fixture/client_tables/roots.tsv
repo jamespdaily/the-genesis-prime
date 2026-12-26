@@ -3247,3 +3247,7 @@ Achievement	5743	prerequisite 36569 wants it	decor_rule_test
 Achievement	5744	prerequisite 36568 wants it	decor_rule_test
 TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
 TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test
+Prerequisite	26482	a Normal world beside another nested gate: the target gate of Spell4Effects 75446	creature_attack_test
+Prerequisite	26483	a Veteran world beside another nested gate: the target gate of Spell4Effects 158937	creature_attack_test
+Prerequisite	29501	a Normal world and no player: the target gate of Spell4Effects 75203	creature_attack_test
+Prerequisite	29502	a Veteran world and no player: the target gate of Spell4Effects 178565	creature_attack_test

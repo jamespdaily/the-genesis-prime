@@ -31,9 +31,9 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/creature/creature_attack.{
-  BossKit, FormulaNotRead, MultiplierNotFinite, NoTargetConditionsRow, Ordinary,
-  OtherEffectType, StateBehindPrerequisite, StateRowRefused,
-  StateWithoutDuration, TargetStatesNotRead,
+  BossKit, FormulaNotRead, MultiplierNotFinite, NoStrikePhase,
+  NoTargetConditionsRow, Ordinary, OtherEffectType, StateBehindPrerequisite,
+  StateRowRefused, StateWithoutDuration, TargetStatesNotRead,
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/crowd_control
@@ -457,6 +457,44 @@ pub fn a_normal_creatures_strike_carries_the_normal_damage_rows_and_no_veteran_r
   )
   assert boss_damage_rows(tables: changed, spell4_id: 40_118) == [88_849]
     as "a target gate of another type leaves the row as it was"
+  // A gate that needs a Veteran world and more fails in a Normal one whatever the rest says.
+  list.each(
+    [
+      #(29_502, [], "a Veteran condition beside another drops the row"),
+      #(26_483, [], "and so does one in a nested row"),
+      #(29_501, [88_849], "a Normal condition beside another keeps it"),
+      #(26_482, [88_849], "and so does one in a nested row"),
+    ],
+    fn(row) {
+      let #(gate, rows, reason) = row
+      use changed <- fixture_tables.changed(
+        table: "Spell4Effects",
+        id: 88_849,
+        with: [#("prerequisiteIdTargetApply", Integer(gate))],
+      )
+      assert boss_damage_rows(tables: changed, spell4_id: 40_118) == rows
+        as reason
+    },
+  )
+}
+
+pub fn a_special_whose_damage_rows_are_all_of_a_veteran_world_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: the Normal damage row of Spell4 39342 behind the Veteran gate of its other one,
+  // as the one damage row of Spell4 72508 is.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 91_222,
+    with: [#("prerequisiteIdTargetApply", Integer(14_893))],
+  )
+  assert creature_attack.special_checked(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id: 39_342,
+      reading: BossKit,
+    )
+    == Error(NoStrikePhase(spell4_id: 39_342))
+    as "a cast that would strike for nothing is no special"
 }
 
 pub fn a_state_row_behind_a_world_difficulty_gate_is_dropped_or_carried_by_the_gate_test() -> Nil {
@@ -478,6 +516,7 @@ pub fn a_state_row_behind_a_world_difficulty_gate_is_dropped_or_carried_by_the_g
     [
       #(14_893, 0, Ok([]), "a Veteran target gate drops the row"),
       #(0, 14_893, Ok([]), "a Veteran caster gate drops the row"),
+      #(26_483, 0, Ok([]), "a Veteran condition in a nested row drops it"),
       #(14_409, 0, carried, "a Normal target gate carries it"),
       #(0, 23_170, carried, "a Normal caster gate carries it"),
       #(
