@@ -179,12 +179,14 @@ pub fn every_way_home_joins_the_own_plot_test() -> Nil {
 /// The development command `!go` to a place of the Skyplot, from a visit made as a client makes
 /// it: the connection's way home.
 fn a_go_from_a_visit_joins_the_own_plot() -> Nil {
-  let start =
-    dev_support.in_world_at_place_in_map(
-      place: world_entry_support.skyplot_place(),
-      map: visit_support.map_of(visit_support.own_id),
-    )
+  // The player settles and goes to its own plot, where a visit starts.
+  let own = visit_support.map_of(visit_support.own_id)
+  let settled =
+    dev_support.in_world_22(saved_health: None)
     |> dev_support.settled(residence: visit_support.own())
+  let #(state, leaving) = dev_support.said(state: settled, text: "!go 17419")
+  let #(state, joining) = dev_support.left_the_map(state:, leaving:)
+  let #(start, _) = departures_support.joined_in_map(state:, joining:, map: own)
   let assert Ok(body) =
     visit_home_request.encode(VisitHomeRequest(
       unused: 0,

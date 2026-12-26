@@ -82,7 +82,10 @@ fn sent_again(
         ),
       )),
     ])
-    character_message.Ordered, _ -> #(cleared, [
+    character_message.Ordered, _
+    | character_message.ToHome, _
+    | character_message.ToVisit(..), _
+    -> #(cleared, [
       out.ToCharacter(message: character_message.MapChange(
         from: cleared.address,
         move:,

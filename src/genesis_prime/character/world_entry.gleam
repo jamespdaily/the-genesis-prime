@@ -205,7 +205,9 @@ import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/house_door
+import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
+import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track.{
   type TrackOwner, TrackOwner,
@@ -316,6 +318,9 @@ pub opaque type State {
     outside: Place,
     enter: fn(Place, Option(MapId)) -> Loaded,
   )
+  /// A play saved on a plot that is not the player's own: the store is asked whose home it
+  /// is, and `then` goes on with its answer, or with `None` when it gave none.
+  Finding(then: fn(Option(store.HomeAnswer), Dict(Int, Place)) -> Loaded)
   /// The store is asked to store the charges of the items the load found with none
   /// (`store.FillCharges`); the rest is what the join needs once it answers, `items` being
   /// every item the character holds, with the charges the fill gives.
@@ -414,6 +419,8 @@ pub opaque type State {
     place: Place,
     moving: Bool,
     saves: character.Saves,
+    /// Whose home the place is on, when it is a plot of another player's.
+    visiting: visit.Visit,
     /// At the Holocrypt's join, the character's address and its barrier, which it keeps (a held
     /// frame, an intent unsettled) through the join until the new unit is attached
     /// (`character_rule.attached`); a play has none and starts a barrier of its own.
@@ -649,7 +656,7 @@ fn start_or_fault(
         origin:,
       ))
     }
-    Loading(..) | Placing(..) | Filling(..) -> Error(NoJoin)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(NoJoin)
   }
 }
 
@@ -781,7 +788,8 @@ pub fn frames_of(effects effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Warn(..) -> Error(Nil)
+      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Warn(..) ->
+        Error(Nil)
     }
   })
 }
@@ -791,7 +799,8 @@ pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Warn(text:) -> Ok(text)
-      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Send(..) -> Error(Nil)
+      AskStore(..) | AskMap(..) | AskCopy(..) | AskHome(..) | Send(..) ->
+        Error(Nil)
     }
   })
 }
@@ -803,6 +812,8 @@ pub type Awaiting {
   AwaitingMap
   /// The copy of a dungeon the character was saved in.
   AwaitingCopy
+  /// The home the character was saved on.
+  AwaitingHome
 }
 
 /// The client's request to play, 0x07DD, read for this account: the store is
@@ -829,7 +840,7 @@ pub fn take(
 pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
   case entry {
     Joining(group:, ..) -> Ok(group)
-    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -840,7 +851,7 @@ pub fn channels_held(
   case entry {
     Joining(channels:, character:, ..) ->
       Ok(#(channels, character.character_id, character.name))
-    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -850,7 +861,7 @@ pub fn guild_held(
 ) -> Result(#(guild.State, store.CharacterId), Nil) {
   case entry {
     Joining(guild:, character:, ..) -> Ok(#(guild, character.character_id))
-    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -860,6 +871,7 @@ pub fn awaiting(state state: State) -> Awaiting {
     Loading(..) | Filling(..) -> AwaitingStore
     Joining(..) -> AwaitingMap
     Placing(..) -> AwaitingCopy
+    Finding(..) -> AwaitingHome
   }
 }
 
@@ -876,17 +888,85 @@ pub fn copy_answered(
         True -> enter(place, Some(copy))
         False -> enter(outside, None)
       })
-    Loading(..) | Filling(..) | Joining(..) -> Error(Nil)
+    Loading(..) | Finding(..) | Filling(..) | Joining(..) -> Error(Nil)
   }
 }
 
 /// The answer to the ask of the home a saved place names, `None` when the store gave none.
 pub fn home_answered(
-  state _state: State,
-  answer _answer: Option(store.HomeAnswer),
-  bind_places _bind_places: Dict(Int, Place),
+  state state: State,
+  answer answer: Option(store.HomeAnswer),
+  bind_places bind_places: Dict(Int, Place),
 ) -> Result(Loaded, Nil) {
-  Error(Nil)
+  case state {
+    Finding(then:) -> Ok(then(answer, bind_places))
+    Loading(..) | Placing(..) | Filling(..) | Joining(..) -> Error(Nil)
+  }
+}
+
+/// A play whose saved place lies on a plot goes on once the store says whose home it is. The
+/// player is back on that home while it is still there and lets the player in. Otherwise it
+/// arrives on its own plot, and with no home of its own it goes where the exit pad would
+/// take it. A place kept in a dungeon leads outside it, as a save with no copy does.
+fn at_the_saved_home(
+  tables tables: table_store.Tables,
+  character character: Character,
+  place saved: Place,
+  residence residence: Option(store.HeldResidence),
+  instance instance: Int,
+  return_place return_place: Option(Place),
+  bind_point_id bind_point_id: Int,
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  enter enter: fn(Place, Option(MapId), visit.Visit) -> Loaded,
+) -> Loaded {
+  let then = fn(answer, bind_places) {
+    let at_home = fn(place, held) { enter(place, held, visit.NotVisiting) }
+    case answer, residence {
+      Some(store.HomeFound(home:, ignored: False)), _ ->
+        enter(
+          house_door.entry_place(
+            tables:,
+            residence: Some(home.residence),
+            saved:,
+          ),
+          None,
+          visit.Entering(home:),
+        )
+      _, Some(_) -> at_home(skyplot_property.skyplot(tables).entry, None)
+      _, None ->
+        case
+          plot_exit.destination(
+            map: MapId(world_id: residence_map.skyplot_world_id, instance: 0),
+            alive: True,
+            held: return_place,
+            bind_point_id:,
+            faction_id: character.faction_id,
+            bind_places:,
+          )
+        {
+          Error(_) ->
+            Fault(
+              text: "a play of character "
+              <> int.to_string(store.character_id_number(character.character_id))
+              <> ", saved on a home that is gone, finds no place to go to",
+            )
+          Ok(place) ->
+            at_the_saved_copy(
+              tables:,
+              place:,
+              copy: None,
+              saved_at_unix_ms:,
+              enter: at_home,
+            )
+        }
+    }
+  }
+  Join(state: Finding(then:), effects: [
+    AskHome(request: store.FindHome(
+      by: store.ByResidence(residence_id: instance),
+      reader: character.character_id,
+    )),
+  ])
 }
 
 /// The character saved at `place`, at `saved_at_unix_ms`, goes on by `enter`. A place in a
@@ -1257,6 +1337,7 @@ pub fn loaded(
     | Filling(..), store.CharacterLoaded(..)
     | Filling(..), store.NotTheAccounts
     | Placing(..), _
+    | Finding(..), _
     | Joining(..), _
     -> Error(Nil)
   }
@@ -1551,7 +1632,11 @@ fn joining_a_play(
           )
         }
         Ok(track_entries) -> {
-          let enter = fn(place: Place, held: Option(MapId)) {
+          let enter = fn(
+            place: Place,
+            held: Option(MapId),
+            visiting: visit.Visit,
+          ) {
             case
               joining(
                 character:,
@@ -1566,6 +1651,7 @@ fn joining_a_play(
                   asked: None,
                   acknowledged: None,
                 ),
+                visiting:,
                 previous: None,
                 saved_health:,
                 experience:,
@@ -1666,7 +1752,33 @@ fn joining_a_play(
                 )
             }
           }
-          at_the_saved_copy(tables:, place:, copy:, saved_at_unix_ms:, enter:)
+          // A save on a plot names an instance only for another player's home; a player with no
+          // home of its own has no plot but another's.
+          case
+            residence_map.on_a_plot(place: saved_place)
+            && { option.is_some(copy) || option.is_none(residence) }
+          {
+            True ->
+              at_the_saved_home(
+                tables:,
+                character:,
+                place: saved_place,
+                residence:,
+                instance: option.unwrap(copy, 0),
+                return_place:,
+                bind_point_id: bind_point.held,
+                saved_at_unix_ms:,
+                enter:,
+              )
+            False ->
+              at_the_saved_copy(
+                tables:,
+                place:,
+                copy:,
+                saved_at_unix_ms:,
+                enter: fn(place, held) { enter(place, held, visit.NotVisiting) },
+              )
+          }
         }
       }
     }
@@ -1698,6 +1810,7 @@ pub fn joined(
       place:,
       moving:,
       saves:,
+      visiting:,
       previous:,
       saved_health:,
       experience:,
@@ -1956,6 +2069,7 @@ pub fn joined(
                 realm_id:,
                 place:,
                 residence:,
+                visiting:,
                 decor:,
                 buildings:,
                 tables:,
@@ -2007,7 +2121,7 @@ pub fn joined(
               residence:,
               decor:,
               props: decor_prop.entered(place:),
-              visiting: visit.NotVisiting,
+              visiting:,
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
@@ -2027,7 +2141,7 @@ pub fn joined(
                 ),
                 next_whisper:,
               ),
-              saves: Saves(..saves, copy: saved_copy(map:)),
+              saves: Saves(..saves, copy: saved_copy(map:, visiting:)),
               unit: address,
               address: carried_character,
               loadout:,
@@ -2137,16 +2251,20 @@ pub fn joined(
         | map_message.CopyReset(..) -> Error(Nil)
       }
     }
-    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
-/// The copy of a dungeon the map `map` is, which a place save writes; `None` for any other
-/// map.
-fn saved_copy(map map: MapId) -> Option(Int) {
-  case residence_map.stand(map:) {
-    residence_map.NoDungeonCopy -> None
-    residence_map.OwnCopy | residence_map.GroupCopy(..) -> Some(map.instance)
+/// The map a place save of the stay names by its instance: a dungeon's copy, or a visited
+/// home's; `None` for any other map.
+fn saved_copy(map map: MapId, visiting visiting: visit.Visit) -> Option(MapId) {
+  case residence_map.stand(map:), visiting {
+    residence_map.NoDungeonCopy, visit.NotVisiting -> None
+    residence_map.NoDungeonCopy, visit.Entering(..)
+    | residence_map.NoDungeonCopy, visit.Shown(..)
+    | residence_map.OwnCopy, _
+    | residence_map.GroupCopy(..), _
+    -> Some(map)
   }
 }
 
@@ -2727,6 +2845,7 @@ pub fn rejoining(
     held: character.group.stands,
     moving:,
     saves: character.saves,
+    visiting: visit.stayed(visit: character.visiting),
     previous: Some(#(character.address, character.barrier)),
     saved_health: health,
     experience: character.experience,
@@ -2790,6 +2909,7 @@ fn joining(
   held held: Option(MapId),
   moving moving: Bool,
   saves saves: character.Saves,
+  visiting visiting: visit.Visit,
   previous previous: Option(#(CharacterAddress, Barrier)),
   saved_health saved_health: Option(Int),
   experience experience: Int,
@@ -2834,11 +2954,12 @@ fn joining(
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
+  let stood = visit.stood_on(visit: visiting, own: residence)
   let map =
     residence_map.map_of(
       tables:,
       place:,
-      residence:,
+      residence: stood,
       character_id: character.character_id,
       group_id: group.held_id(group:),
       held:,
@@ -2861,6 +2982,7 @@ fn joining(
       place:,
       moving:,
       saves:,
+      visiting:,
       previous:,
       saved_health:,
       experience:,
@@ -2917,7 +3039,7 @@ fn joining(
         ordinal: origin.ordinal,
         stamp: origin.stamp,
         writer: None,
-        plugs: case residence, residence_map.on_a_plot(place:) {
+        plugs: case stood, residence_map.on_a_plot(place:) {
           Some(held), True -> [house.building(tables:, residence: held)]
           Some(_), False | None, _ -> []
         },
@@ -2975,6 +3097,8 @@ const housing_shortcut_set = 1553
 ///   Escape button puts a player back at the plot's arrival place, a visitor as an owner
 ///   (`opcode.0x16c`, `ActionBarShortcutSet.1553.send`). The 0x00AD of the next world change
 ///   empties the bar, so leaving sends nothing.
+/// - An entry onto another player's home sends none of its 0x04DF, 0x04E1 and 0x04DE: the
+///   home is read once the player is in it (genesis_prime/character/residence/visit).
 /// - 0x010E (`housing_basics_frame`) is sent at every entry, not at a play only, because a
 ///   residence can be settled after the play (`opcode.0x10e`).
 /// - The 0x04DF record names the player as the owner (the client's own residence is the one
@@ -2989,6 +3113,7 @@ fn housing_sent(
   realm_id realm_id: Int,
   place place: Place,
   residence residence: Option(store.HeldResidence),
+  visiting visiting: visit.Visit,
   decor held_decor: List(store.HeldDecor),
   buildings buildings: List(UnitCreatePlug),
   tables tables: table_store.Tables,
@@ -3002,9 +3127,9 @@ fn housing_sent(
     None -> []
     Some(held) -> {
       let basics = Send(housing_basics_frame(held))
-      case on_a_plot {
-        False -> [basics]
-        True -> {
+      case on_a_plot, visiting {
+        False, _ | True, visit.Entering(..) | True, visit.Shown(..) -> [basics]
+        True, visit.NotVisiting -> {
           let frames =
             list.append(
               house.frames(tables:, realm_id:, owner:, residence: held),
@@ -3185,10 +3310,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Housing entry",
       missing: "the house plot's build progress: a house stands at once, sent as build state 4 and stage 0 with no build animation",
-    ),
-    gap.Entry(
-      area: "Housing entry",
-      missing: "a stored place in the Skyplot with no residence: the character joins instance 0 and is sent no housing message, so the client's loading screen does not end",
     ),
     gap.Entry(
       area: "Housing entry",

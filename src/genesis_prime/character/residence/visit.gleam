@@ -13,6 +13,7 @@
 import genesis_prime/character/character_name
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
+import genesis_prime/data/gap
 import genesis_prime/data/message/housing_visit_asked.{
   type HousingVisitAsked, TakeMeHomeRequest, VisitHomeRequest,
 }
@@ -101,6 +102,20 @@ pub type Read {
   Unshown(code: Int, name: String)
   /// The player is shown what it was shown.
   Kept(visit: Visit)
+}
+
+/// What the server does not do for a visit of another player's home.
+pub fn gaps() -> List(gap.Entry) {
+  list.map(
+    [
+      "every home is open to every player of the realm, of either faction: no privacy a player sets is kept or applied, a marked guess",
+      "a visit of a community's home: it is refused with HousingResult 23, a marked guess",
+      "the HousingResult a refused visit answers where the client's texts name no cause (15 for a visit asked off a plot; 23 for a dead player, a target no record names, one of another realm, none or several targets and a store that gave no answer): marked guesses",
+      "a house the owner changes around a visitor who is inside it: the visitor is put at the plot's arrival place, a marked guess",
+      "the achievements for having many visitors at once: no visitor is counted",
+    ],
+    fn(missing) { gap.Entry(area: "Housing visit", missing:) },
+  )
 }
 
 /// The home the player stands on when it stands on a plot: the visited one, or else its own.
@@ -219,6 +234,19 @@ pub fn found(
     }
     store.HomeRead(..) ->
       panic as "the store answered whose home with a read of one"
+  }
+}
+
+/// No answer to whose home was asked for.
+pub fn unanswered(visitor visitor: Visitor) -> Judged {
+  refused_own(visitor, unvisitable)
+}
+
+/// The visit as a new stay on the same plot holds it: the home is read again.
+pub fn stayed(visit visit: Visit) -> Visit {
+  case visit {
+    NotVisiting -> NotVisiting
+    Entering(home:) | Shown(home:, ..) -> Entering(home:)
   }
 }
 

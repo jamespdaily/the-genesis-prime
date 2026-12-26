@@ -193,6 +193,7 @@ import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
+import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track.{
   type TrackOwner, TrackOwner,
 }
@@ -248,6 +249,7 @@ import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
+import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
@@ -426,6 +428,8 @@ pub type Deadline {
   OfMail
   /// The next moment one of the player's commodity orders runs out.
   OfMarket
+  /// The read of the visited home, gathering its owner's changes (`visit`).
+  OfVisit
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -748,6 +752,7 @@ fn sent_by(
     | character_message.Resume
     | character_message.Forwarded(..)
     | character_message.Expiring(..)
+    | character_message.VisitReading(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
@@ -821,6 +826,7 @@ fn taken(
         True -> event_taken(state:, rules:, now:, facts:, event:)
       }
     character_message.Expiring(facts:) -> expiring(state:, rules:, now:, facts:)
+    character_message.VisitReading(facts:) -> visit_due(state:, facts:)
     character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:) ->
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
@@ -1447,6 +1453,7 @@ fn move_taken(
         place: move.place,
         health: move.health,
         told: move.told,
+        kind: move.kind,
       )
   }
 }
@@ -1456,6 +1463,7 @@ fn ordered_to(
   state state: State,
   place place: Place,
   health health: Int,
+  kind kind: character_message.MoveKind,
 ) -> #(State, List(Out)) {
   move_taken(
     state:,
@@ -1463,7 +1471,7 @@ fn ordered_to(
       place:,
       health: Some(health),
       told: None,
-      kind: character_message.Ordered,
+      kind:,
     ),
   )
 }
@@ -1511,7 +1519,8 @@ fn recall_taken(
             <> int.to_string(id)
             <> " has no bind place",
           )
-        _, Ok(place) -> ordered_to(state:, place:, health:)
+        _, Ok(place) ->
+          ordered_to(state:, place:, health:, kind: character_message.Ordered)
       }
     recall_action.RecallHouse -> {
       let entry = skyplot_property.skyplot(tables: rules.tables).entry
@@ -1550,7 +1559,12 @@ fn recall_taken(
                 from:,
               ),
             )
-          ordered_to(state: State(..state, saves:), place: entry, health:)
+          ordered_to(
+            state: State(..state, saves:),
+            place: entry,
+            health:,
+            kind: character_message.ToHome,
+          )
         }
       }
     }
@@ -1592,7 +1606,8 @@ fn leave_plot_taken(
         text: "a leave of a plot was refused: " <> plot_exit.why(refusal:),
       ),
     ])
-    Ok(place) -> ordered_to(state:, place:, health:)
+    Ok(place) ->
+      ordered_to(state:, place:, health:, kind: character_message.Ordered)
   }
 }
 
@@ -1619,7 +1634,36 @@ fn map_change_taken(
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
+  kind kind: character_message.MoveKind,
 ) -> #(State, List(Out)) {
+  // The move says which home's plot the next stay is on: a move the server itself orders keeps
+  // the visit only while it stays on the plots (the Holocrypt's).
+  let visiting = case kind {
+    character_message.ToVisit(home:) -> visit.Entering(home:)
+    character_message.ToHome -> visit.NotVisiting
+    character_message.Ordered | character_message.Landing ->
+      case residence_map.on_a_plot(place:) {
+        True -> visit.stayed(visit: state.visiting)
+        False -> visit.NotVisiting
+      }
+  }
+  // The move's own saves name the home it goes to, not the one it leaves.
+  let copy = case visiting {
+    visit.Entering(home:) | visit.Shown(home:, ..) ->
+      Some(MapId(
+        world_id: residence_map.skyplot_world_id,
+        instance: home.residence.residence_id,
+      ))
+    visit.NotVisiting ->
+      case kind {
+        character_message.ToHome -> None
+        character_message.ToVisit(..)
+        | character_message.Ordered
+        | character_message.Landing -> state.saves.copy
+      }
+  }
+  let state =
+    State(..state, visiting:, saves: character.Saves(..state.saves, copy:))
   // A move to another world leaves the dungeon copy the player stands in, which closes the
   // countdown's window before the client changes world.
   let world_id = start_place.world_id(place)
@@ -1892,6 +1936,10 @@ fn read_store(
   reading reading: character_ask.Reading,
 ) -> #(State, List(Out)) {
   case reading {
+    character_ask.ReadHomeFound(by:, name:, seq:, facts:, answer:) ->
+      home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
+    character_ask.ReadHomeRead(rows:, facts:, answer:) ->
+      home_read(state:, rules:, rows:, facts:, answer:)
     character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
       turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
     character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
@@ -3361,6 +3409,8 @@ fn read_map(
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
     | character_ask.Decorating(..)
+    | character_ask.FindingHome(..)
+    | character_ask.ReadingHome(..)
     | character_ask.Readying
     | character_ask.Swapping(..)
     | character_ask.Loading ->
@@ -3882,6 +3932,7 @@ fn synced_to(
           place:,
           health: Some(facts.life.saved_health),
           told: None,
+          kind: character_message.Ordered,
         )
       #(state, list.append(departed, moved))
     }
@@ -4787,15 +4838,8 @@ fn forwarded(
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.HousingVisit(..) ->
-      intent_settled(
-        state:,
-        seq:,
-        before: [],
-        frames: [],
-        told: quiet,
-        copied: [],
-      )
+    intent_character.HousingVisit(asked:) ->
+      visit_asked(state:, rules:, seq:, facts:, asked:)
   }
 }
 
@@ -4819,7 +4863,7 @@ fn plug_asked(
       let pressed =
         house_door.press(
           tables: rules.tables,
-          held: state.residence,
+          held: visit.stood_on(visit: state.visiting, own: state.residence),
           realm_id: rules.realm_id,
           asked: message,
           standing: decor_prop.doors(held: state.props),
@@ -4878,6 +4922,244 @@ fn plug_asked(
           )
       }
     }
+  }
+}
+
+/// A press of a visit or of the way home (`visit.judge`): the store is asked whose home a name
+/// or an identity is, or the player goes home, or is told why not.
+fn visit_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: HousingVisitAsked,
+) -> #(State, List(Out)) {
+  case visit.judge(asked:, visitor: visitor_of(state:, rules:, facts:)) {
+    visit.Searches(by:, name:) ->
+      asks_store(
+        state:,
+        request: store.Homes(store.FindHome(by:, reader: state.character_id)),
+        kind: character_ask.FindingHome(by:, name:, seq:, facts:),
+      )
+    judged -> home_judged(state:, rules:, seq:, facts:, judged:)
+  }
+}
+
+/// The player as a visit is judged for it, its unit's facts beside.
+fn visitor_of(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+) -> visit.Visitor {
+  visit.Visitor(
+    visit: state.visiting,
+    residence: state.residence,
+    character_id: state.character_id,
+    name: state.loaded.name,
+    realm_id: rules.realm_id,
+    on_a_plot: residence_map.on_a_plot(place: facts.place),
+    dead: facts.life.dead,
+  )
+}
+
+/// The store's answer to whose home was pressed for.
+fn home_found(
+  state state: State,
+  rules rules: Rules,
+  by by: store.HomeBy,
+  name name: String,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let visitor = visitor_of(state:, rules:, facts:)
+  let judged = case answer {
+    Some(answer) -> visit.found(answer:, by:, name:, visitor:)
+    None -> visit.unanswered(visitor:)
+  }
+  let #(state, outs) = home_judged(state:, rules:, seq:, facts:, judged:)
+  #(state, list.append(unanswered_logged(answer:), outs))
+}
+
+/// The line of a read of a home the store gave no answer to.
+fn unanswered_logged(answer answer: Option(store.HomeAnswer)) -> List(Out) {
+  case answer {
+    Some(_) -> []
+    None -> [
+      Log(level: LogWarning, text: "the store gave no answer about a home"),
+    ]
+  }
+}
+
+/// What a press for a home comes to, the intent settled and the player moved.
+fn home_judged(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  judged judged: visit.Judged,
+) -> #(State, List(Out)) {
+  let settled = fn(before, frames) {
+    intent_settled(state:, seq:, before:, frames:, told: quiet, copied: [])
+  }
+  let goes = fn(kind) {
+    let #(state, told) = settled([], [])
+    let #(state, moved) =
+      to_plots(state:, rules:, health: facts.life.saved_health, kind:)
+    #(state, list.append(told, moved))
+  }
+  case judged {
+    visit.Refused(code:, name:) ->
+      settled([], [decor.named_result_frame(code:, name:)])
+    visit.Stays(why:) ->
+      settled([Log(level: LogInfo, text: "a visit moved nobody: " <> why)], [])
+    visit.GoesHome -> goes(character_message.ToHome)
+    visit.Joins(home:) -> goes(character_message.ToVisit(home:))
+    visit.Searches(..) ->
+      panic as "the store is asked before what it answers is judged"
+  }
+}
+
+/// The move to where one arrives on a plot.
+fn to_plots(
+  state state: State,
+  rules rules: Rules,
+  health health: Int,
+  kind kind: character_message.MoveKind,
+) -> #(State, List(Out)) {
+  let place = skyplot_property.skyplot(tables: rules.tables).entry
+  ordered_to(state:, place:, health:, kind:)
+}
+
+/// The visit's timer fired: the store is asked for what the visit needs of the home.
+fn visit_due(
+  state state: State,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let #(visiting, request) =
+    visit.due(visit: state.visiting, reader: state.character_id)
+  let state = State(..state, visiting:)
+  case request {
+    Some(store.ReadHome(rows:, ..) as request) ->
+      asks_store(
+        state:,
+        request: store.Homes(request),
+        kind: character_ask.ReadingHome(rows:, facts:),
+      )
+    Some(store.FindHome(..)) -> panic as "a visit's timer reads a home"
+    None -> #(state, [])
+  }
+}
+
+/// The store's answer to a read of the visited home (`visit.read`).
+fn home_read(
+  state state: State,
+  rules rules: Rules,
+  rows rows: store.HomeRows,
+  facts facts: unit_facts.Facts,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let read =
+    visit.read(
+      tables: rules.tables,
+      visit: state.visiting,
+      visitor: visitor_of(state:, rules:, facts:),
+      rows:,
+      answer:,
+    )
+  let logged = unanswered_logged(answer:)
+  case read {
+    visit.Kept(visit: visiting) -> #(State(..state, visiting:), logged)
+    visit.Unshown(code:, name:) -> {
+      let refused =
+        ToLink(
+          link_message.Frames(frames: [decor.named_result_frame(code:, name:)]),
+        )
+      let #(state, moved) =
+        to_plots(
+          state:,
+          rules:,
+          health: facts.life.saved_health,
+          kind: character_message.ToHome,
+        )
+      #(state, list.flatten([logged, [refused], moved]))
+    }
+    visit.Showing(visit: visiting, frames:, plug:, replaced:) -> {
+      // A house that is gone takes its doors with it, and a player inside is put out onto the
+      // plot, a marked guess.
+      let #(props, put_out) = case replaced {
+        False -> #(state.props, [])
+        True -> #(
+          decor_prop.house_changed(held: state.props, unit: state.unit).0,
+          case decor.inside_at(tables: rules.tables, place: facts.place) {
+            True -> [
+              ToUnit(unit_message.Place(
+                from: state.address,
+                place: skyplot_property.skyplot(tables: rules.tables).entry,
+              )),
+            ]
+            False -> []
+          },
+        )
+      }
+      let state = State(..state, visiting:, props:)
+      let sent = case frames {
+        [] -> []
+        _ -> [ToLink(link_message.Frames(frames:))]
+      }
+      let stood =
+        list.map(option.values([plug]), fn(plug) {
+          tells_map(
+            state:,
+            told: map_message.StandPlugs(unit: state.unit, plugs: [plug]),
+          )
+        })
+      #(state, list.flatten([sent, stood, put_out]))
+    }
+  }
+}
+
+/// Whether a player at `place` is on its own plot, where its changes show and are told.
+fn at_home(state state: State, place place: start_place.Place) -> Bool {
+  residence_map.on_a_plot(place:) && state.visiting == visit.NotVisiting
+}
+
+/// The residence whose decor may be sent again to the client: none on another's plot, where
+/// the client holds that home alone.
+fn own_on_screen(state state: State) -> Option(store.HeldResidence) {
+  case state.visiting {
+    visit.NotVisiting -> state.residence
+    visit.Entering(..) | visit.Shown(..) -> None
+  }
+}
+
+/// What a saved change of the own plot tells who visits it: the decor that now stands other
+/// than before, the decor that stands no more, and whether the house is another.
+fn plot_changed(
+  unit unit: unit_address.UnitAddress,
+  save save: decor.Save,
+  change change: decor.Change,
+  added added: List(store.HeldDecor),
+) -> List(map_message.CharacterTold) {
+  let stands = fn(held: store.HeldDecor) { option.is_some(held.placed) }
+  let ids = fn(held: List(store.HeldDecor)) {
+    list.map(held, fn(held) { held.decor_id })
+  }
+  let #(placed, crated) = list.partition(change.changed, stands)
+  let placed = ids(list.append(list.filter(added, stands), placed))
+  let gone = ids(list.append(crated, change.removed))
+  let house = case save {
+    decor.SavingPlug(..) -> True
+    decor.SavingChange(..) | decor.SavingItem(..) -> False
+  }
+  case placed, gone, house {
+    [], [], False -> []
+    _, _, _ -> [
+      map_message.PlotChanged(
+        unit:,
+        change: map_answer.PlotChange(placed:, gone:, house:),
+      ),
+    ]
   }
 }
 
@@ -4940,7 +5222,7 @@ fn decor_asked(
         _, _ ->
           told(decor.refusal_frames(
             realm_id: rules.realm_id,
-            residence: state.residence,
+            residence: own_on_screen(state:),
             decor: state.decor,
             refusals: judged.refusals,
           ))
@@ -4996,8 +5278,9 @@ fn decor_asked(
           report: message,
           unit: state.unit,
           realm_id: rules.realm_id,
-          residence: state.residence,
-          decor: state.decor,
+          residence: visit.stood_on(visit: state.visiting, own: state.residence),
+          decor: visit.shown_decor(visit: state.visiting, own: state.decor),
+          visiting: state.visiting != visit.NotVisiting,
         )
       intent_settled(
         state: State(..state, props:),
@@ -5064,7 +5347,7 @@ fn decor_at(
   decor.At(
     residence: state.residence,
     realm_id: rules.realm_id,
-    on_plot: residence_map.on_a_plot(place:),
+    on_plot: at_home(state:, place:),
     decor: state.decor,
     currencies: state.currencies,
     account_currencies: state.account_currencies,
@@ -5175,7 +5458,7 @@ fn decor_answered(
           }),
           item_frames,
         ])
-      let on_a_plot = residence_map.on_a_plot(place: facts.place)
+      let at_home = at_home(state:, place: facts.place)
       // The residence as the save left it.
       let residence = case save {
         decor.SavingPlug(plug:, ..) ->
@@ -5184,10 +5467,7 @@ fn decor_answered(
       }
       // On a plot the client hears of the decor. A new plug's house and plots follow for it,
       // and its building goes to the map.
-      let #(decor_frames, house_frames, house_told) = case
-        on_a_plot,
-        residence
-      {
+      let #(decor_frames, house_frames, house_told) = case at_home, residence {
         True, Some(residence) -> {
           let decor_frames =
             decor.changed_frames(
@@ -5224,17 +5504,32 @@ fn decor_answered(
       let refused =
         decor.refusal_frames(
           realm_id: rules.realm_id,
-          residence: state.residence,
+          residence: own_on_screen(state:),
           decor: decor_after,
           refusals:,
         )
-      let #(props, taken) =
-        decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
+      // The props and doors held are those of the plot stood on: on another's, a change of the
+      // own decor takes none down, and the map there is told of none.
+      let #(props, taken) = case state.visiting {
+        visit.NotVisiting ->
+          decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
+        visit.Entering(..) | visit.Shown(..) -> #(state.props, [])
+      }
       // A new plug, or none, has other doors than the house before it.
-      let #(props, doors_gone) = case save {
-        decor.SavingPlug(..) ->
+      let #(props, doors_gone) = case save, state.visiting {
+        decor.SavingPlug(..), visit.NotVisiting ->
           decor_prop.house_changed(held: props, unit: state.unit)
-        decor.SavingChange(..) | decor.SavingItem(..) -> #(props, [])
+        decor.SavingPlug(..), visit.Entering(..)
+        | decor.SavingPlug(..), visit.Shown(..)
+        | decor.SavingChange(..), _
+        | decor.SavingItem(..), _
+        -> #(props, [])
+      }
+      // The map is told of the change first, so that no visitor reads it too early for the
+      // units it moves.
+      let changed = case at_home {
+        True -> plot_changed(unit: state.unit, save:, change:, added:)
+        False -> []
       }
       let state =
         State(
@@ -5278,10 +5573,10 @@ fn decor_answered(
       #(
         state,
         list.flatten([
-          list.map(list.flatten([taken, doors_gone, house_told]), tells_map(
-            state:,
-            told: _,
-          )),
+          list.map(
+            list.flatten([changed, taken, doors_gone, house_told]),
+            tells_map(state:, told: _),
+          ),
           outs,
           place_saved,
         ]),
@@ -6106,14 +6401,29 @@ fn event_taken(
           State(..state, claiming: None),
           [],
         )
-        map_answer.PlotChanged(change: _) -> #(state, [])
+        map_answer.PlotChanged(change:) -> {
+          let #(visiting, start) = visit.changed(visit: state.visiting, change:)
+          let moves = case start {
+            Some(after_ms) -> [
+              MovesDeadline(
+                timer: OfVisit,
+                move: deadline_timer.StartDeadlineTimer(after_ms:),
+              ),
+            ]
+            None -> []
+          }
+          #(State(..state, visiting:), moves)
+        }
         map_answer.PropStood(decor_id:, unit_id:) ->
           writing(
             state,
             decor_prop.attached(
               held: state.props,
               realm_id: rules.realm_id,
-              residence: state.residence,
+              residence: visit.stood_on(
+                visit: state.visiting,
+                own: state.residence,
+              ),
               decor_id:,
               unit_id:,
             ),
@@ -8317,7 +8627,8 @@ fn fare_paid_answered(
           ]),
         )
         character_ask.RapidTransport(place:, health:) -> {
-          let #(state, moved) = ordered_to(state:, place:, health:)
+          let #(state, moved) =
+            ordered_to(state:, place:, health:, kind: character_message.Ordered)
           #(state, list.append(written, moved))
         }
       }
@@ -12359,7 +12670,6 @@ fn timer_fired(
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.MarketTimer -> market_due(state:, rules:)
-    character_message.VisitTimer -> #(state, [])
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
@@ -12769,6 +13079,7 @@ fn answered_by_a_probe_out(
   case trigger {
     character_message.ItemExpiry
     | character_message.OwedCompletion
+    | character_message.VisitDue
     | character_message.HeldChange ->
       list.any(probing, fn(out) { out.trigger == trigger })
     character_message.ItemGiven(..)
@@ -12842,6 +13153,7 @@ fn input_of(
 ) -> character_message.Message {
   case trigger {
     character_message.ItemExpiry -> character_message.Expiring(facts:)
+    character_message.VisitDue -> character_message.VisitReading(facts:)
     character_message.OwedCompletion -> character_message.Completing(facts:)
     character_message.ItemGiven(item2_id:, count:, logged_as:) ->
       character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:)

@@ -252,6 +252,7 @@ pub fn reported(
   realm_id realm_id: Int,
   residence residence: Option(HeldResidence),
   decor held_decor: List(HeldDecor),
+  visiting visiting: Bool,
 ) -> #(Held, List(map_message.CharacterTold), Option(String)) {
   case held {
     Away -> #(held, [], None)
@@ -265,7 +266,11 @@ pub fn reported(
             residence_realm: report.residence_realm,
             residence_id: report.residence_id,
           )
-          |> result.replace_error(Some(AnotherResidence)),
+          // A removal may come after the player left the home it is of, and says nothing.
+          |> result.replace_error(case report.state {
+            1 | 2 -> None
+            _ -> Some(AnotherResidence)
+          }),
         )
         let is_door =
           house_door.is_door(
@@ -283,6 +288,12 @@ pub fn reported(
         }
         |> result.map(fn(taken) {
           let #(units, told) = taken
+          // A visitor's client removing a prop says nothing of the decor itself, so the map is
+          // told of no removal: the unit stands while the owner's decor does.
+          let told = case visiting, report.state {
+            True, 2 -> []
+            _, _ -> told
+          }
           case is_door {
             True -> #(OnPlot(standing:, doors: units, logged:), told)
             False -> #(OnPlot(standing: units, doors:, logged:), told)

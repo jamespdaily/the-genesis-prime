@@ -47,9 +47,9 @@ import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
-import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/store/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
@@ -485,21 +485,26 @@ pub type Saves {
   Saves(
     session_epoch: SessionEpoch,
     return_place: Option(Place),
-    /// The instance of the dungeon copy the stay's map is, `None` for any other map: a place save
-    /// writes it beside the place.
-    copy: Option(Int),
+    /// The stay's map when its instance says where a login goes back to, a dungeon copy or a
+    /// visited home, `None` for any other map: a place save writes the instance beside the
+    /// place.
+    copy: Option(MapId),
     save_sequence: Int,
     asked: Option(MoveRequest),
     acknowledged: Option(MoveRequest),
   )
 }
 
-/// The dungeon copy a save of `place` writes: the stay's, for a place in a dungeon. The
-/// stay's map is named at its join, so the save of a move out of the dungeon writes none.
+/// The instance a save of `place` writes: the stay's, for a place in the world of the stay's
+/// map. The map is named at its join, so the save of a move to another world writes none.
 pub fn copy_beside(saves saves: Saves, place place: Place) -> Option(Int) {
-  case dungeon.by_world(start_place.world_id(place)) {
-    Ok(_) -> saves.copy
-    Error(Nil) -> None
+  case saves.copy {
+    Some(map) ->
+      case map.world_id == start_place.world_id(place) {
+        True -> Some(map.instance)
+        False -> None
+      }
+    None -> None
   }
 }
 
