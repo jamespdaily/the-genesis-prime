@@ -165,6 +165,8 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.FriendWindow(asked:) ->
       ByCharacter(character.FriendWindow(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
+    client_request.HousingPlug(asked:) ->
+      ByCharacter(character.HousingPlug(asked:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->

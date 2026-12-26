@@ -53,8 +53,8 @@ pub type Placement {
     loadout: Loadout,
     clock_origin_ms: Int,
     /// The 0x262 of each plug of the plot the unit enters (`map_message.Joined.buildings`):
-    /// the unit holds their ids, so it is ready to write the 0x355 of an `ObjectsUnseen` that
-    /// names one. Nothing sends that notice for a building.
+    /// the unit holds their ids, so it writes the 0x355 of the `ObjectsUnseen` that names one
+    /// when another plug replaces it.
     buildings: List(UnitCreatePlug),
   )
 }

@@ -114,10 +114,9 @@ pub type State {
     viewers: Dict(UnitAddress, player_address.Viewer),
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
-    /// The units of the plots' buildings its client was sent at the join
-    /// (`map_message.Joined.buildings`). Nothing is read of one, so it is no unit of `shown`:
-    /// only the map's `ObjectsUnseen` reaches it. The unit is ready for that notice, and
-    /// nothing sends it for a building.
+    /// The units of the plots' buildings its client was sent, at the join
+    /// (`map_message.Joined.buildings`) or since (`map_message.PlugsStood`). Nothing is read of
+    /// one, so it is no unit of `shown`: only the map's `ObjectsUnseen` reaches it.
     buildings: Set(Int),
     /// The unit id the player's target is, which the client's last 0x0185 named and the
     /// picture showed: none when it holds none (genesis_prime/unit/sight/held_target).

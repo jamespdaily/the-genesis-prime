@@ -142,6 +142,7 @@ import genesis_prime/data/message/guild_operation_request.{
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -256,6 +257,7 @@ pub type ClientRequest {
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
   FriendWindow(asked: FriendWindowAsked)
+  HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
   Instance(asked: InstanceAsked)
   Ping(message: Ping)
@@ -442,6 +444,12 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
     client_message.FriendshipSetNoteByName(message:) ->
       FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
+    client_message.HousingVendorListRequest(message:) ->
+      HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
+    client_message.HousingDoorUse(message:) ->
+      HousingPlug(housing_plug_asked.HousingDoorUse(message:))
+    client_message.HousingPlugUpdate(message:) ->
+      HousingPlug(housing_plug_asked.HousingPlugUpdate(message:))
     client_message.HousingDecorUpdate(message:) ->
       HousingDecor(housing_decor_asked.HousingDecorUpdate(message:))
     client_message.HousingDecorItemUse(message:) ->
