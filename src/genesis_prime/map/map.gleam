@@ -1799,10 +1799,7 @@ fn landing_told(
     True -> #(
       state,
       Effects([
-        OwnEffect(Send(
-          to: Unit(to),
-          message: Relayed(delivered: map_message.Landed(landing:)),
-        )),
+        delivered_to(to:, delivered: map_message.Landed(landing:)),
       ]),
     )
     False -> #(state, Effects([]))
@@ -1826,10 +1823,7 @@ fn line_said(
           state,
           Effects(
             list.map(relaying_viewers(state:, from:, owner:), fn(viewer) {
-              OwnEffect(Send(
-                to: Unit(viewer),
-                message: Relayed(delivered: map_message.Said(said:)),
-              ))
+              delivered_to(to: viewer, delivered: map_message.Said(said:))
             }),
           ),
         )
@@ -2026,12 +2020,8 @@ fn kill_shared(
     Effects(sent),
   ))
   let strikers =
-    list.filter_map(hits, fn(hit) {
-      case in_run(state:, address: hit.address) {
-        True -> Ok(hit.address)
-        False -> Error(Nil)
-      }
-    })
+    list.map(hits, fn(hit) { hit.address })
+    |> list.filter(in_run(state:, address: _))
   let paid =
     list.filter_map(owed, fn(one) {
       case one.1 {

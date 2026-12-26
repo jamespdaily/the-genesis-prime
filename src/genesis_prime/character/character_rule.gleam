@@ -5733,16 +5733,16 @@ fn event_taken(
         )
       let before = state.quests
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
+      let state =
+        path_subjects_owed(state:, rules:, subjects: [
+          path_mission.Killed(unit: slain),
+        ])
       case credit.share {
         // A collect item of such a kill has no corpse to lie on: it goes to the bags, as for
         // a use.
         kill_credit.QuestOnly -> {
           let state =
             collect_owed_by(state:, rules:, log: before, event:, corpse: None)
-          let state =
-            path_subjects_owed(state:, rules:, subjects: [
-              path_mission.Killed(unit: slain),
-            ])
           event_outs(state:, told:)
         }
         kill_credit.Full ->
@@ -5851,8 +5851,8 @@ fn event_taken(
   }
 }
 
-/// What a kill owed in full gives besides the quest objectives already counted: the drops,
-/// the collect items on the corpse, the achievements, the path missions, the challenge and the
+/// What a kill owed in full gives besides the quest objectives and path missions already
+/// counted: the drops, the collect items on the corpse, the achievements, the challenge and the
 /// experience. `before` is the quest log as it was before the kill.
 fn killed_in_full(
   state state: State,
@@ -5877,10 +5877,6 @@ fn killed_in_full(
     achievements_owed_by(state:, rules:, subjects: [
       achievement_earn.Creature(credit.creature_id.value),
       achievement_earn.KilledUnit(unit: slain),
-    ])
-  let state =
-    path_subjects_owed(state:, rules:, subjects: [
-      path_mission.Killed(unit: slain),
     ])
   // The kill counts for the challenge the player has started, whose frames go before the
   // experience's.

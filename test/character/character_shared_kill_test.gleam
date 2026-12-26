@@ -15,7 +15,7 @@ import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/store/store.{PathExperience}
 import genesis_prime/shared/combat/kill_credit.{
-  type Share, Credit, Full, QuestOnly,
+  type Credit, type Share, Credit, Full, QuestOnly,
 }
 import genesis_prime/shared/combat/kill_share.{Hit, Member}
 import genesis_prime/shared/creature/first_hit
@@ -57,6 +57,24 @@ const stimpack = 14_838
 /// An item of the Coldburrow Xenobreeder's page (`loot.xenobreeder_page`).
 const other_drop = 8195
 
+/// The credit for a kill of this creature, owed with `share`, its checklist index `index`.
+fn credit_of(
+  creature creature: Int,
+  share share: Share,
+  index index: Int,
+) -> Credit {
+  Credit(
+    unit_id: driver.killed_unit_id,
+    creature_id: Creature2Id(creature),
+    faction_id: Faction2Id(219),
+    level: 1,
+    place: place_support.live_character_place(),
+    corpse_for_ms: driver.corpse_for_ms,
+    share:,
+    checklist_index: index,
+  )
+}
+
 /// A kill of this creature owed to the player of `from` with `share`, the creature's
 /// checklist index `index`, told with no picture of the creature.
 fn owed(
@@ -68,16 +86,7 @@ fn owed(
   character_message.Event(
     from:,
     facts: facts_support.none(),
-    event: character_message.Killed(credit: Credit(
-      unit_id: driver.killed_unit_id,
-      creature_id: Creature2Id(creature),
-      faction_id: Faction2Id(219),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: driver.corpse_for_ms,
-      share:,
-      checklist_index: index,
-    )),
+    event: character_message.Killed(credit: credit_of(creature:, share:, index:)),
   )
 }
 
@@ -360,16 +369,7 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
           level: entered.character.loaded.level,
           rest_experience: entered.character.rest_experience,
         ),
-        credit: Credit(
-          unit_id: driver.killed_unit_id,
-          creature_id: Creature2Id(beast),
-          faction_id: Faction2Id(219),
-          level: 1,
-          place: place_support.live_character_place(),
-          corpse_for_ms: driver.corpse_for_ms,
-          share:,
-          checklist_index: 0,
-        ),
+        credit: credit_of(creature: beast, share:, index: 0),
         tables:,
         numbers: rules.numbers,
       )

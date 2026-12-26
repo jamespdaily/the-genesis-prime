@@ -610,22 +610,6 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
     as "the kill starts the corpse timer for the kind's respawn time"
 }
 
-/// The kills the step shares with its map.
-fn shares(
-  taken: QuietServiceStep(creature.Outgoing),
-) -> List(creature.Outgoing) {
-  list.filter(creature_news_support.to_the_map(taken), fn(sent) {
-    case sent {
-      creature.KillShared(..) -> True
-      creature.Relay(..)
-      | creature.Snapshot(..)
-      | creature.Expired(..)
-      | creature.Slain(..)
-      | creature.Broadcast(..) -> False
-    }
-  })
-}
-
 /// The hit of the player of `strike_of`: connection 2's unit 1, in no group.
 fn striker_of_two() -> kill_share.Hit {
   kill_share.Hit(
@@ -646,7 +630,7 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
       at_ms: 6000,
       event: OwnEvent(Told(strike_of(damage: 10, cast_id: 1))),
     )
-  assert shares(taken) == []
+  assert creature_news_support.kills_shared(taken) == []
     as "hit.Landed killed bit: a strike that leaves the creature standing is no kill"
   let #(dead, taken) =
     feed(
@@ -654,7 +638,7 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
       at_ms: 6100,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
     )
-  assert shares(taken)
+  assert creature_news_support.kills_shared(taken)
     == [
       creature.KillShared(
         life: 3,
@@ -679,7 +663,7 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
       at_ms: 6200,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 3))),
     )
-  assert shares(taken) == []
+  assert creature_news_support.kills_shared(taken) == []
     as "a strike on the corpse is refused as dead (Refused(Dead)) and credits nothing"
 }
 
@@ -695,7 +679,9 @@ pub fn a_killing_blow_credits_the_killer_with_the_corpse_place_and_time_test() -
       at_ms: 6100,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
     )
-  let assert [creature.KillShared(credit:, ..)] = shares(taken) as "one kill"
+  let assert [creature.KillShared(credit:, ..)] =
+    creature_news_support.kills_shared(taken)
+    as "one kill"
   place_support.assert_place(
     place: credit.place,
     world: start_place.world_id(spawn.place),
@@ -734,7 +720,7 @@ pub fn a_creature_that_never_fights_still_dies_of_a_killing_strike_and_sends_the
       at_ms: 6000,
       event: OwnEvent(Told(strike_of(damage: 10, cast_id: 1))),
     )
-  assert shares(taken) == []
+  assert creature_news_support.kills_shared(taken) == []
     as "a strike of 10 against 52 health leaves it standing and credits nothing"
   assert list.contains(kinds_of(outgoing(taken)), "answer to 2")
     as "the strike lands: a creature that fights no one is still a target"
@@ -744,7 +730,8 @@ pub fn a_creature_that_never_fights_still_dies_of_a_killing_strike_and_sends_the
       at_ms: 6100,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
     )
-  let assert [creature.KillShared(hits:, fights:, ..)] = shares(taken)
+  let assert [creature.KillShared(hits:, fights:, ..)] =
+    creature_news_support.kills_shared(taken)
     as "the killing blow tells the map once"
   assert #(hits, fights) == #([striker_of_two()], False)
     as "the striker is its one hitter, and the map is told the creature does not fight"
@@ -2702,7 +2689,7 @@ pub fn a_despawn_sends_no_health_death_or_credit_test() -> Nil {
       message: despawn_at(delay_ms: 0, went_at_ms: 6000),
     )
   assert health_news(taken) == [] as "no 0x937"
-  assert shares(taken) == [] as "no kill is shared"
+  assert creature_news_support.kills_shared(taken) == [] as "no kill is shared"
   assert kinds_of(outgoing(taken))
     |> list.filter(fn(kind) {
       kind != "other" && !string.starts_with(kind, "tag to ")
@@ -5501,22 +5488,16 @@ fn blow_of(
 fn shared_kill(
   taken: QuietServiceStep(creature.Outgoing),
 ) -> #(List(#(Int, Int, Bool)), Bool, Credit) {
-  let assert [found] =
-    list.filter_map(creature_news_support.to_the_map(taken), fn(sent) {
-      case sent {
-        creature.KillShared(hits:, fights:, credit:, ..) ->
-          Ok(#(
-            list.map(hits, fn(one) {
-              #(unit_address.rank(address: one.address), one.group_id, one.away)
-            }),
-            fights,
-            credit,
-          ))
-        _ -> Error(Nil)
-      }
-    })
+  let assert [creature.KillShared(hits:, fights:, credit:, ..)] =
+    creature_news_support.kills_shared(taken)
     as "the kill is shared once"
-  found
+  #(
+    list.map(hits, fn(one) {
+      #(unit_address.rank(address: one.address), one.group_id, one.away)
+    }),
+    fights,
+    credit,
+  )
 }
 
 pub fn a_first_strike_that_kills_owns_the_kill_test() -> Nil {

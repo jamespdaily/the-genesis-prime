@@ -370,14 +370,6 @@ fn strike_of(
   ))
 }
 
-/// Whether the step tells the map of a kill to share.
-fn shares_a_kill(taken: QuietServiceStep(creature.Outgoing)) -> Bool {
-  list.any(creature_news_support.said_to_the_map(taken), string.starts_with(
-    _,
-    "share of ",
-  ))
-}
-
 /// The tells of the step to players in the fight, by connection.
 fn fights_told(
   taken: QuietServiceStep(creature.Outgoing),
@@ -5103,7 +5095,8 @@ pub fn a_damaging_strike_on_a_guarded_turret_takes_no_health_test() -> Nil {
   assert answers_of(lethal)
     == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "damage past its health takes nothing too"
-  assert !shares_a_kill(lethal) && !list.contains(said(lethal), "0x88c to 2")
+  assert creature_news_support.kills_shared(lethal) == []
+    && !list.contains(said(lethal), "0x88c to 2")
     as "and kills nothing"
 }
 
@@ -5324,7 +5317,7 @@ pub fn a_turret_killed_while_opened_gives_its_kill_credit_test() -> Nil {
   let #(state, stunned) = stunned_at(state: held.state, at_ms: 4000)
   let #(_, killed) =
     tell(state:, at_ms: 5000, message: damaging(damage: 1_000_000))
-  assert shares_a_kill(killed)
+  assert creature_news_support.kills_shared(killed) != []
     as "the turret dies of the strike, which tells the map of its kill"
   let assert [_, _, CastStarted(start: opening), ..] = news_named(stunned, 2)
     as "the opening's cast is the third news of the interrupt"

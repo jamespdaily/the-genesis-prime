@@ -2072,20 +2072,20 @@ fn joined(
       })
     False -> list.append(state.hits, [hit])
   }
-  let tagged = case tag_news(hits) == tag_news(state.hits) {
+  let joined = State(..state, hits:)
+  let tagged = case tag_news(joined) == tag_news(state) {
     True -> []
-    False -> [ToViewers(tag_news(hits))]
+    False -> [ToViewers(tag_news(joined))]
   }
-  #(State(..state, hits:), tagged)
+  #(joined, tagged)
 }
 
-/// The news of 0x93e for these hits: the first hitter's unit and group, 0 and 0 for none.
-fn tag_news(hits: List(kill_share.Hit)) -> News {
-  case hits {
-    [first, ..] ->
-      unit_news.Tagged(tagger_unit_id: first.unit_id, group_id: first.group_id)
-    [] -> unit_news.Tagged(tagger_unit_id: 0, group_id: 0)
-  }
+/// The news of 0x93e for the state's tag.
+fn tag_news(state: State) -> News {
+  unit_news.Tagged(
+    tagger_unit_id: tagger_of(state:),
+    group_id: tag_group_of(state:),
+  )
 }
 
 /// The hits once the creature no longer sees the player of `by`: the first hitter is marked
@@ -2110,7 +2110,10 @@ fn lost_sight(state state: State, by by: UnitAddress) -> State {
 fn untagged(state state: State) -> #(State, List(Effect)) {
   case state.hits {
     [] -> #(state, [])
-    [_, ..] -> #(State(..state, hits: []), [ToViewers(tag_news([]))])
+    [_, ..] -> {
+      let cleared = State(..state, hits: [])
+      #(cleared, [ToViewers(tag_news(cleared))])
+    }
   }
 }
 

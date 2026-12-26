@@ -74,31 +74,15 @@ fn shared(
 ) -> List(#(step.Address, Credit)) {
   let #(_, life) = spawns.creature_of(state:, spawn: 1)
   let #(_, taken) =
-    spawns.feed(
+    spawns.share_kill(
       state:,
       at_ms: 7000,
-      event: OwnEvent(
-        Told(
-          message: map_message.Tells(map_message.KillShared(
-            life: life + life_offset,
-            credit: credit(state, creature_id),
-            hits:,
-            fights:,
-          )),
-        ),
-      ),
+      life: life + life_offset,
+      credit: credit(state, creature_id),
+      hits:,
+      fights:,
     )
-  list.filter_map(spawns.sends(taken), fn(sent) {
-    case sent {
-      #(
-        to,
-        map_message.Relayed(delivered: map_message.Tell(payload: map_message.KillCredit(
-          credit:,
-        ))),
-      ) -> Ok(#(to, credit))
-      _ -> Error(Nil)
-    }
-  })
+  spawns.credits_sent(taken)
 }
 
 pub fn the_map_sends_each_player_owed_its_own_credit_once_test() -> Nil {

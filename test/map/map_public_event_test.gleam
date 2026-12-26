@@ -13,7 +13,7 @@ import genesis_prime/data/world/public_event.{Area, Circle, Stored, UnitRecord}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, Told,
+  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId,
 }
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/kill_share.{type Hit, Hit}
@@ -299,19 +299,13 @@ fn shared_kill(
   hits hits: List(Int),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
-  spawns.feed(
+  spawns.share_kill(
     state:,
     at_ms:,
-    event: OwnEvent(
-      Told(
-        message: map_message.Tells(map_message.KillShared(
-          life:,
-          credit: news_of.credit(unit_id:, creature_id:, faction_id:),
-          hits: hits_of(state, hits),
-          fights: True,
-        )),
-      ),
-    ),
+    life:,
+    credit: news_of.credit(unit_id:, creature_id:, faction_id:),
+    hits: hits_of(state, hits),
+    fights: True,
   )
 }
 
@@ -319,17 +313,7 @@ fn shared_kill(
 fn credited(
   taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(step.Address) {
-  list.filter_map(spawns.sends(taken), fn(sent) {
-    case sent {
-      #(
-        to,
-        map_message.Relayed(delivered: map_message.Tell(
-          payload: map_message.KillCredit(..),
-        )),
-      ) -> Ok(to)
-      _ -> Error(Nil)
-    }
-  })
+  list.map(spawns.credits_sent(taken), fn(sent) { sent.0 })
 }
 
 /// Event 238, which uses the stored beast 5 metres east, in an area no walk of the test leaves.

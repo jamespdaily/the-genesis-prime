@@ -19,7 +19,7 @@ import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/public_event as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/platform/step/step.{type QuietServiceStep}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/public_event/news.{
@@ -221,19 +221,13 @@ pub fn relay_kill(
       group_id: 0,
       away: False,
     )
-  spawns.feed(
+  spawns.share_kill(
     state:,
     at_ms:,
-    event: OwnEvent(
-      Told(
-        message: map_message.Tells(map_message.KillShared(
-          life:,
-          credit: credit(unit_id:, creature_id:, faction_id:),
-          hits: [hitter],
-          fights: True,
-        )),
-      ),
-    ),
+    life:,
+    credit: credit(unit_id:, creature_id:, faction_id:),
+    hits: [hitter],
+    fights: True,
   )
 }
 

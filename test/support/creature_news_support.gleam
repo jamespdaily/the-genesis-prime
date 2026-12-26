@@ -117,6 +117,18 @@ pub fn to_the_map(
   })
 }
 
+/// The kills the step tells its map to share (`KillShared`), in order.
+pub fn kills_shared(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(creature.Outgoing) {
+  list.filter(to_the_map(taken), fn(sent) {
+    case sent {
+      creature.KillShared(..) -> True
+      _ -> False
+    }
+  })
+}
+
 /// The news of the snapshots the step sends the map, in the order each viewer writes them: the picture of the
 /// creature (its create, then the path it walks).
 pub fn snapshot_burst(
