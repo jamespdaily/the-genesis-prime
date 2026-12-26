@@ -1089,6 +1089,13 @@ pub fn entry_answered(
                   )
                 })
                 |> result.unwrap(#(session, []))
+              let #(session, uninvited) =
+                world_entry.invites_held(entry:)
+                |> result.map(connection_character.invites_left(
+                  session:,
+                  held: _,
+                ))
+                |> result.unwrap(#(session, []))
               // No map takes the player, so it is in the world no more.
               let unlisted =
                 connection_character.who_effect(effect: who_list.exit(
@@ -1098,7 +1105,7 @@ pub fn entry_answered(
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
-                ..list.flatten([left, unguilded, unchannelled])
+                ..list.flatten([left, unguilded, unchannelled, uninvited])
               ])
             }
           }

@@ -612,7 +612,18 @@ fn set_note_by_name(
   own_realm own_realm: Int,
   realm_name realm_name: String,
 ) -> Plan {
-  Settled(effects: [])
+  let request =
+    Request(name: message.name, mark: Friend, note: message.note, own_realm:)
+  use <- bool.guard(
+    when: note_refused(note: message.note),
+    return: Settled(effects: refuse(request:, refusal: InvalidNote)),
+  )
+  named(
+    request:,
+    sent_realm: message.realm_name,
+    then: NoteAs(request:),
+    realm_name:,
+  )
 }
 
 /// The checks of a request by name that need no store: the realm the client sent, then the length

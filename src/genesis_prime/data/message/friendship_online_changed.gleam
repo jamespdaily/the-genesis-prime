@@ -30,7 +30,7 @@ pub fn encode(
   message: FriendshipOnlineChanged,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("realm_id", message.realm_id, 16)
+  |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
   |> bit_stream.write_unsigned("character_id", message.character_id, 64)
   |> bit_stream.write_float32_bits("last_online_days", message.last_online_days)
   |> bit_stream.finish
@@ -39,7 +39,7 @@ pub fn encode(
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FriendshipOnlineChanged, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(last_online_days, reader) <- result.try(bit_stream.read_float32_bits(
     reader,

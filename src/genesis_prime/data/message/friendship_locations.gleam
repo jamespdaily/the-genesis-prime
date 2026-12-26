@@ -27,7 +27,7 @@ pub fn encode(message: FriendshipLocations) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned_array(
     "friendship_ids",
     message.friendship_ids,
-    16,
+    8,
     64,
   )
   |> bit_stream.write_unsigned_array_like(
@@ -44,7 +44,7 @@ pub fn decode(body: BitArray) -> Result(FriendshipLocations, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(friendship_ids, reader) <- result.try(bit_stream.read_unsigned_array(
     reader,
-    16,
+    8,
     64,
   ))
   use #(world_zone_ids, reader) <- result.try(

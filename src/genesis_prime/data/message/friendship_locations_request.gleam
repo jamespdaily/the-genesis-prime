@@ -34,7 +34,7 @@ pub fn encode(
   |> bit_stream.write_array(
     "account_identities",
     message.account_identities,
-    16,
+    8,
     group_identity.write,
   )
   |> bit_stream.write_unsigned_array(
@@ -53,7 +53,7 @@ pub fn decode(
   let reader = bit_stream.new_reader(body)
   use #(account_identities, reader) <- result.try(bit_stream.read_array(
     reader,
-    16,
+    8,
     group_identity.read,
   ))
   use #(friendship_ids, reader) <- result.try(bit_stream.read_unsigned_array(

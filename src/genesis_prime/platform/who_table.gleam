@@ -139,12 +139,11 @@ pub fn read_all(
 
 /// The players of the characters `character_ids` that have a row, each read by its key so that
 /// no other row is touched, with the table's start and age: `TableGone` when it is not there.
+@external(erlang, "genesis_prime_who_table_ffi", "look_up")
 pub fn look_up(
-  name _name: Name(Command(player)),
-  character_ids _character_ids: List(Int),
-) -> Result(LookedUp(player), TableGone) {
-  Error(TableGone)
-}
+  name name: Name(Command(player)),
+  character_ids character_ids: List(Int),
+) -> Result(LookedUp(player), TableGone)
 
 /// The players that meet every condition of one of the groups, chosen inside the table, so
 /// that no other row is copied out of it: `TableGone` when it is not there.

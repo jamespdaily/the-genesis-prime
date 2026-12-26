@@ -26,7 +26,7 @@ pub fn encode(
   message: FriendshipLevelChanged,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("realm_id", message.realm_id, 16)
+  |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
   |> bit_stream.write_unsigned("character_id", message.character_id, 64)
   |> bit_stream.write_unsigned("level", message.level, 32)
   |> bit_stream.finish
@@ -35,7 +35,7 @@ pub fn encode(
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(FriendshipLevelChanged, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(level, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))

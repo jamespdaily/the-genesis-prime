@@ -18,7 +18,7 @@ pub fn offline_days(
   last_saved_ms last_saved_ms: Int,
   now_ms now_ms: Int,
 ) -> Float {
-  0.0
+  days_ago(int.max(now_ms - last_saved_ms, least_age_ms))
 }
 
 /// A time `age_ms` in the past as the client reads it: in days, below 0.0.

@@ -57,7 +57,7 @@ pub const round_ms = 5000
 /// (genesis_prime/platform/who_index), so that a player still in the world has been told again.
 /// That wait is itself a guess.
 pub fn table_wait_ms() -> Int {
-  0
+  2 * who_index.resend_ms
 }
 
 /// What the client was last told of a friend: in the world at this level, or not in it.
@@ -116,7 +116,15 @@ pub type Answer {
 
 /// The state of a character that has just been loaded, with the friends' rows the store read.
 pub fn loaded(cards cards: List(CharacterInfo)) -> State {
-  State(friends: dict.new(), timer: Away)
+  let friends =
+    list.fold(cards, dict.new(), fn(friends, card) {
+      dict.insert(
+        friends,
+        store.character_id_number(card.character_id),
+        Friend(told: None, card: Some(card), seen: None),
+      )
+    })
+  State(friends:, timer: Away)
 }
 
 /// The character ids of the friends the held list has.
@@ -134,13 +142,13 @@ pub fn is_friend(
   held held: List(HeldFriendship),
   character_id character_id: Int,
 ) -> Bool {
-  False
+  list.contains(friend_ids(held:), character_id)
 }
 
 /// The wait of the first round of the character `own`: its id spreads the characters that entered
 /// together over one period. A guess.
 pub fn first_delay_ms(own own: Int) -> Int {
-  0
+  1 + own % round_ms
 }
 
 /// The character is in the world, holding `held`: the rounds start when it has a friend.
@@ -159,7 +167,14 @@ pub fn held_changed(
   own own: Int,
   held held: List(HeldFriendship),
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  let ids = friend_ids(held:)
+  let state = State(..state, friends: dict.take(state.friends, ids))
+  case state.timer, ids {
+    Idle, [_, ..] -> #(State(..state, timer: Running), [
+      Start(after_ms: first_delay_ms(own:)),
+    ])
+    Idle, [] | Away, _ | Running, _ -> #(state, [])
+  }
 }
 
 /// The character left the world, or its stay is paused: the host cancels the timer, and what the
@@ -173,7 +188,14 @@ pub fn fired(
   state state: State,
   held held: List(HeldFriendship),
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  case state.timer, friend_ids(held:) {
+    Away, _ -> #(state, [])
+    Idle, [] | Running, [] -> #(State(..state, timer: Idle), [])
+    Idle, ids | Running, ids -> #(State(..state, timer: Running), [
+      Start(after_ms: round_ms),
+      Read(character_ids: ids, reading: ForRound),
+    ])
+  }
 }
 
 /// The card of the player of a row of the who table: a character in the world now was last there
@@ -288,7 +310,49 @@ pub fn round(
   now_ms now_ms: Int,
   realm_id realm_id: Int,
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  let state = rows_read(state:, found:, now_ms:)
+  let #(state, effects) =
+    list.fold(friend_ids(held:), #(state, []), fn(done, character_id) {
+      let #(state, effects) = done
+      let friend = friend_of(state:, character_id:)
+      let #(friend, sent) = case row_in(found:, character_id:), friend.told {
+        Ok(player), Some(ToldOffline) -> #(
+          Friend(..friend, told: Some(ToldOnline(level: player.level))),
+          [online_changed(realm_id:, character_id:, days: 0.0)],
+        )
+        Ok(player), Some(ToldOnline(level:)) if level != player.level -> #(
+          Friend(..friend, told: Some(ToldOnline(level: player.level))),
+          [
+            Send(Frame(
+              message_id: friendship_level_changed.message_id,
+              body: bit_stream.must(
+                FriendshipLevelChanged(
+                  realm_id:,
+                  character_id:,
+                  level: player.level,
+                ),
+                friendship_level_changed.encode,
+              ),
+            )),
+          ],
+        )
+        Error(Nil), Some(ToldOnline(..)) ->
+          case offline(friend:, found:) {
+            True -> #(gone(friend:, now_ms:), [
+              online_changed(
+                realm_id:,
+                character_id:,
+                days: last_online.offline_days(last_saved_ms: now_ms, now_ms:),
+              ),
+            ])
+            False -> #(friend, [])
+          }
+        Ok(..), Some(ToldOnline(..)) | Ok(..), None -> #(friend, [])
+        Error(Nil), Some(ToldOffline) | Error(Nil), None -> #(friend, [])
+      }
+      #(held_as(state:, character_id:, friend:), list.append(effects, sent))
+    })
+  #(state, effects)
 }
 
 /// How the 0x597 of the friend `character_id` is answered, from the read at `now_ms`; what the
@@ -299,7 +363,32 @@ pub fn informed(
   found found: Result(LookedUp(WhoPlayer), Nil),
   now_ms now_ms: Int,
 ) -> #(State, Answer) {
-  #(state, Unread)
+  let state = rows_read(state:, found:, now_ms:)
+  let friend = friend_of(state:, character_id:)
+  case row_in(found:, character_id:), friend.card {
+    Ok(player), _ -> {
+      let friend =
+        Friend(..friend, told: Some(ToldOnline(level: player.level)))
+      #(
+        held_as(state:, character_id:, friend:),
+        Answered(row: card_of(player:, now_ms:), online: True),
+      )
+    }
+    Error(Nil), None -> #(state, Unread)
+    Error(Nil), Some(card) ->
+      case offline(friend:, found:) {
+        False -> #(state, Lookup(row: card))
+        True -> {
+          let friend = gone(friend:, now_ms:)
+          let row = option.unwrap(friend.card, card)
+          let friend = Friend(..friend, told: Some(ToldOffline))
+          #(
+            held_as(state:, character_id:, friend:),
+            Answered(row:, online: False),
+          )
+        }
+      }
+  }
 }
 
 /// The 0x599 of `row` was written with `online` from the registry's answer: for a friend, the row
@@ -310,7 +399,22 @@ pub fn presented(
   row row: CharacterInfo,
   online online: Bool,
 ) -> State {
-  state
+  let character_id = store.character_id_number(row.character_id)
+  case is_friend(held:, character_id:) {
+    False -> state
+    True -> {
+      let told = case online {
+        True -> ToldOnline(level: row.level)
+        False -> ToldOffline
+      }
+      let friend = friend_of(state:, character_id:)
+      held_as(
+        state:,
+        character_id:,
+        friend: Friend(..friend, told: Some(told), card: Some(row)),
+      )
+    }
+  }
 }
 
 /// The friendship id and character id of each friend the client's 0x3BF `friendship_ids` asks
@@ -319,7 +423,16 @@ pub fn asked_friends(
   held held: List(HeldFriendship),
   friendship_ids friendship_ids: List(Int),
 ) -> List(#(Int, Int)) {
-  []
+  list.filter_map(friendship_ids, fn(friendship_id) {
+    list.find_map(held, fn(entry) {
+      case
+        entry.friendship_id == friendship_id && friendship.is_friend(entry:)
+      {
+        True -> Ok(#(friendship_id, entry.other_character_id))
+        False -> Error(Nil)
+      }
+    })
+  })
 }
 
 /// The 0x3C0 that answers a 0x3BF, from the read at `now_ms`: the zone of each asked friend that
@@ -330,5 +443,24 @@ pub fn locations(
   found found: Result(LookedUp(WhoPlayer), Nil),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  let state = rows_read(state:, found:, now_ms:)
+  let #(friendship_ids, world_zone_ids) =
+    list.filter_map(asked, fn(friend) {
+      let #(friendship_id, character_id) = friend
+      case row_in(found:, character_id:) {
+        Ok(player) if player.world_zone_id != 0 ->
+          Ok(#(friendship_id, player.world_zone_id))
+        Ok(..) | Error(Nil) -> Error(Nil)
+      }
+    })
+    |> list.unzip
+  #(state, [
+    Send(Frame(
+      message_id: friendship_locations.message_id,
+      body: bit_stream.must(
+        FriendshipLocations(friendship_ids:, world_zone_ids:),
+        friendship_locations.encode,
+      ),
+    )),
+  ])
 }
