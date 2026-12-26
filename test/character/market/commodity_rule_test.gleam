@@ -60,6 +60,7 @@ import genesis_prime/shared/item/reward_property
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
+import platform/store/stack_store_support
 import support/character_rule_driver_support as driver
 import support/character_support
 import support/character_tables
@@ -359,6 +360,15 @@ pub fn only_plain_stacks_are_sold_bags_before_satchel_test() -> Nil {
         "an expiry",
         stack_item,
         store.ItemWords(..words, expires_at_unix_ms: Some(9)),
+        words,
+      ),
+      #(
+        "a power core",
+        stack_item,
+        store.ItemWords(
+          ..words,
+          crafted: Some(stack_store_support.crafted(maker: 1)),
+        ),
         words,
       ),
     ],
