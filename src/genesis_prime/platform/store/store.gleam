@@ -646,6 +646,9 @@ pub fn placed_type(number number: Int) -> Result(Option(PlacedType), Nil) {
   }
 }
 
+/// The plot index of a decor on no plot (`opcode.0x4de.decor_entry`).
+pub const no_plot = 0x7fffffff
+
 /// A position measured from the plot, y the height (`0x1404c63d0`).
 pub type DecorPosition {
   DecorPosition(x: Float, y: Float, z: Float)
@@ -662,7 +665,7 @@ pub type Placement {
     placed_type: PlacedType,
     /// The client's 32-bit mannequin word, handed back as it was given.
     mannequin_word: Int,
-    /// The plot the decor stands on, 0x7fffffff for none.
+    /// The plot the decor stands on, `no_plot` for none.
     plot_index: Int,
     scale: Float,
     position: DecorPosition,

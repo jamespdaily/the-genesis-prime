@@ -16,13 +16,10 @@ import bots/bot_frames
 import bots/game_client.{type Game}
 import character/world_entry_support
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor
 import genesis_prime/data/message/housing_decor_crate_all.{HousingDecorCrateAll}
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
-import genesis_prime/data/message/housing_decor_prop_report.{
-  HousingDecorPropReport,
-}
+import genesis_prime/data/message/housing_decor_prop_report
 import genesis_prime/data/message/housing_decor_update
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_residences
@@ -273,7 +270,7 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
   login_support.stop(started)
 }
 
-// Whole server: the three new messages in a client flow no other test walks; the bytes, the real transaction and the relog need a socket and a database
+// Whole server: edit mode, Crate All and the prop report in a client flow no other test walks; the bytes, the real transaction and the relog need a socket and a database
 pub fn the_owner_places_moves_crates_all_and_relogs_test() -> Nil {
   use <- owned_test.run(60_000)
   let Owner(time:, started:, pool:, port:, game:, character:) =
@@ -329,19 +326,12 @@ pub fn the_owner_places_moves_crates_all_and_relogs_test() -> Nil {
     body: edit,
   )
   let assert Ok(report) =
-    housing_decor_prop_report.encode(HousingDecorPropReport(
-      residence_realm: realm,
+    housing_decor_prop_report.encode(decor_entry_support.prop_report(
+      realm:,
       residence_id:,
       decor_id: residence_id,
-      housing_decor_info_id: 0,
+      info: 0,
       state: 0,
-      position_x: 0,
-      position_y: 0,
-      position_z: 0,
-      rotation_x: 0,
-      rotation_y: 0,
-      rotation_z: 0,
-      rotation_w: float32.to_bits(1.0),
     ))
   game_client.send_world(
     game:,

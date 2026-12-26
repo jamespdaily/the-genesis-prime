@@ -4232,8 +4232,8 @@ fn forwarded(
   }
 }
 
-/// A change of decor (0x050B) or the use of a decor item (0x04E7), judged against the character
-/// as it is now (`decor`). What is accepted is saved before the client is told.
+/// What the client asks of housing decor, judged against the character as it is now (`decor`).
+/// What is accepted is saved before the client is told.
 fn decor_asked(
   state state: State,
   rules rules: Rules,
@@ -4241,7 +4241,9 @@ fn decor_asked(
   facts facts: unit_facts.Facts,
   asked asked: HousingDecorAsked,
 ) -> #(State, List(Out)) {
-  let at = decor_at(state:, rules:, place: facts.place)
+  // Built only where it is judged: the client reports each prop and door it loads (0x04E6),
+  // which judges nothing.
+  let at = fn() { decor_at(state:, rules:, place: facts.place) }
   let told = fn(frames) {
     intent_settled(state:, seq:, before: [], frames:, told: quiet, copied: [])
   }
@@ -4277,7 +4279,7 @@ fn decor_asked(
       let judged =
         decor.judge(
           tables: rules.tables,
-          at:,
+          at: at(),
           operation: message.operation,
           entries: message.entries,
           pay_with_tokens: message.pay_with_tokens,
@@ -4298,7 +4300,7 @@ fn decor_asked(
     housing_decor_asked.HousingDecorCrateAll(message:) ->
       case
         decor.crate_all(
-          at:,
+          at: at(),
           residence_realm: message.residence_realm,
           residence_id: message.residence_id,
         ),
@@ -4312,7 +4314,7 @@ fn decor_asked(
     housing_decor_asked.HousingEditMode(message:) -> {
       let logs = case
         decor.own_residence(
-          at:,
+          at: at(),
           residence_realm: message.residence_realm,
           residence_id: message.residence_id,
         )
@@ -4350,7 +4352,7 @@ fn decor_asked(
             guids: [item.item_guid],
             refused: fn(guid) { told([busy_frame(guid)]) },
           )
-          case decor.crate_item(tables: rules.tables, at:, item:) {
+          case decor.crate_item(tables: rules.tables, at: at(), item:) {
             Error(code) -> told([decor.result_frame(code:)])
             Ok(#(spend, new)) ->
               saved(
@@ -4442,70 +4444,56 @@ fn decor_answered(
       unsaved("the database refused it by " <> constraint)
     store.DecorSaved(added:) -> {
       let held_before = state.items
-      let #(
-        decor_after,
-        sent,
-        removed,
-        refusals,
-        items,
-        currencies,
-        account_currencies,
-        frames,
-      ) = case save {
+      let #(change, refusals, items, item_frames) = case save {
         decor.SavingChange(change:, refusals:, ..) -> #(
-          decor.applied(held: state.decor, change:, added:),
-          list.append(added, change.changed),
-          change.removed,
+          change,
           refusals,
           state.items,
-          list.fold(change.currencies, state.currencies, fn(held, total) {
-            currency.with_amount(
-              currencies: held,
-              currency_type_id: total.currency_type_id,
-              total: total.after,
-            )
-          }),
-          list.fold(
-            change.account_currencies,
-            state.account_currencies,
-            fn(held, total) {
-              account_currency.saved_total(
-                account_currencies: held,
-                account_currency_type_id: total.currency_type_id,
-                amount: total.after,
-              )
-            },
-          ),
-          list.append(
-            list.map(change.currencies, fn(total) {
-              currency.changed_frame(
-                currency_type_id: total.currency_type_id,
-                total: total.after,
-              )
-            }),
-            list.map(change.account_currencies, fn(total) {
-              account_currency.total_frame(
-                account_currency_type_id: total.currency_type_id,
-                total: total.after,
-              )
-            }),
-          ),
+          [],
         )
         decor.SavingItem(item:, spend:, ..) -> {
           let #(items, item_frame) =
             item_charge.spent(items: state.items, item:, spend:)
-          #(
-            list.append(state.decor, added),
-            added,
-            [],
-            [],
-            items,
-            state.currencies,
-            state.account_currencies,
-            option.values([item_frame]),
-          )
+          #(decor.no_change, [], items, option.values([item_frame]))
         }
       }
+      let decor_after = decor.applied(held: state.decor, change:, added:)
+      let currencies =
+        list.fold(change.currencies, state.currencies, fn(held, total) {
+          currency.with_amount(
+            currencies: held,
+            currency_type_id: total.currency_type_id,
+            total: total.after,
+          )
+        })
+      let account_currencies =
+        list.fold(
+          change.account_currencies,
+          state.account_currencies,
+          fn(held, total) {
+            account_currency.saved_total(
+              account_currencies: held,
+              account_currency_type_id: total.currency_type_id,
+              amount: total.after,
+            )
+          },
+        )
+      let frames =
+        list.flatten([
+          list.map(change.currencies, fn(total) {
+            currency.changed_frame(
+              currency_type_id: total.currency_type_id,
+              total: total.after,
+            )
+          }),
+          list.map(change.account_currencies, fn(total) {
+            account_currency.total_frame(
+              account_currency_type_id: total.currency_type_id,
+              total: total.after,
+            )
+          }),
+          item_frames,
+        ])
       let decor_frames = case
         residence_map.on_a_plot(place: facts.place),
         state.residence
@@ -4514,8 +4502,8 @@ fn decor_answered(
           decor.changed_frames(
             realm_id: rules.realm_id,
             residence:,
-            held: sent,
-            removed:,
+            held: list.append(added, change.changed),
+            removed: change.removed,
           )
         _, _ -> []
       }

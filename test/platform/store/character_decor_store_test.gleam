@@ -26,6 +26,7 @@ import platform/store/account_store_support.{type Store}
 import platform/store/craft_store_support
 import pog
 import support/database_support
+import support/decor_rule_support
 import tools/owned_test
 
 const the_property = 35
@@ -394,15 +395,7 @@ pub fn decor_goes_with_its_character_and_its_ids_miss_every_door_test() {
 
 /// Where a decor stands: at this x, on the ground, with no turn and scale 1.
 fn standing(x x: Float) -> Placement {
-  Placement(
-    placed_type: FreeDecor,
-    mannequin_word: 0,
-    plot_index: 0,
-    scale: 1.0,
-    position: DecorPosition(x:, y: 0.0, z: 0.0),
-    rotation: DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
-    parent_decor_id: None,
-  )
+  decor_rule_support.placement(placed_type: FreeDecor, x:, y: 0.0)
 }
 
 fn placed_new(

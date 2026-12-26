@@ -12,8 +12,9 @@ import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{
-  type HeldDecor, HeldAccountCurrency, HeldAchievement, HeldCurrency, HeldDecor,
-  HeldResidence,
+  type HeldDecor, type PlacedType, type Placement, DecorPosition, DecorRotation,
+  HeldAccountCurrency, HeldAchievement, HeldCurrency, HeldDecor, HeldResidence,
+  Placement,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -108,6 +109,23 @@ pub fn held(decor_id decor_id: Int, info info: Int) -> HeldDecor {
     housing_decor_info_id: HousingDecorInfoId(info),
     color_shift_id: 0,
     placed: None,
+  )
+}
+
+/// Where a decor stands at this x and height on plot 0, with no turn, scale 1 and no link.
+pub fn placement(
+  placed_type placed_type: PlacedType,
+  x x: Float,
+  y y: Float,
+) -> Placement {
+  Placement(
+    placed_type:,
+    mannequin_word: 0,
+    plot_index: 0,
+    scale: 1.0,
+    position: DecorPosition(x:, y:, z: 0.0),
+    rotation: DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
+    parent_decor_id: None,
   )
 }
 

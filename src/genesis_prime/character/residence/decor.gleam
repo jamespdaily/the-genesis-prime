@@ -110,6 +110,16 @@ pub type Change {
   )
 }
 
+/// A change of nothing.
+pub const no_change =
+  Change(
+    added: [],
+    changed: [],
+    removed: [],
+    currencies: [],
+    account_currencies: [],
+  )
+
 /// An entry the server refused: the client's HousingResult code, and the id of the held decor
 /// whose stored entry the client gets again, none for a purchase.
 pub type Refusal {
@@ -184,32 +194,16 @@ fn operation_of(number: Int) -> Result(Operation, Nil) {
   }
 }
 
-/// What a HousingDecorInfo row's hookTypeId makes of a decor on a house's plot.
-type HookType {
-  FreeHook
-  LandscapeHook
-  MannequinHook
-  /// A hook's, a wallpaper's and warplot decor, which no house places freely.
-  OtherHook(id: Int)
-}
-
-fn hook_type(id: Int) -> HookType {
-  case id {
-    12 -> FreeHook
-    22 -> LandscapeHook
-    54 -> MannequinHook
-    other -> OtherHook(id: other)
-  }
-}
-
-/// The decor type a decor of this hook is placed as (`opcode.0x4de.decor_entry`); the hooks that
-/// have one are the hooks the catalogue lists (`0x140735880`).
-fn placed_type_of(hook: HookType) -> Result(PlacedType, Nil) {
-  case hook {
-    FreeHook -> Ok(FreeDecor)
-    LandscapeHook -> Ok(LandscapeDecor)
-    MannequinHook -> Ok(MannequinDecor)
-    OtherHook(..) -> Error(Nil)
+/// The decor type a decor of this hookTypeId is placed as on a house's plot
+/// (`opcode.0x4de.decor_entry`); the hooks that have one are the hooks the catalogue lists
+/// (`0x140735880`). Every other decor, a hook's, a wallpaper's and warplot decor among them, no
+/// house places freely.
+fn placed_type_of(hook_type_id: Int) -> Result(PlacedType, Nil) {
+  case hook_type_id {
+    12 -> Ok(FreeDecor)
+    22 -> Ok(LandscapeDecor)
+    54 -> Ok(MannequinDecor)
+    _ -> Error(Nil)
   }
 }
 
@@ -250,10 +244,7 @@ const credits = 1
 
 const service_token = 9
 
-/// The plot index of a decor on no plot, and the rotation w of no turn as its 32 bits
-/// (`opcode.0x4de.decor_entry`).
-const no_plot = 0x7fffffff
-
+/// The rotation w of no turn as its 32 bits (`opcode.0x4de.decor_entry`).
 const no_turn_w = 0x3F800000
 
 /// How many decor one 0x04DE carries: a marked guess.
@@ -526,18 +517,14 @@ fn restated(
     when: info.value != entry.housing_decor_info_id,
     return: Error(cannot_modify),
   )
-  let asked = store.placed_type(number: entry.decor_type)
-  use placed <- result.try(case asked {
-    Ok(None) -> Ok(None)
-    Ok(Some(_)) | Error(Nil) -> {
-      use row <- result.try(
-        housing_decor_info.get(tables:, id: info)
-        |> result.replace_error(cannot_modify),
-      )
-      stood(tables:, running:, row:, entry:, asked:, held: Some(held))
-      |> result.map(Some)
-    }
-  })
+  use placed <- result.try(stood(
+    tables:,
+    running:,
+    row: housing_decor_info.get(tables:, id: info)
+      |> result.replace_error(cannot_modify),
+    entry:,
+    held: Some(held),
+  ))
   use _ <- result.try(room(
     tables:,
     at:,
@@ -586,13 +573,13 @@ fn bought(
   )
   let colour = entry.color_shift_id
   use _ <- result.try(known_colour(tables:, colour:))
-  let asked = store.placed_type(number: entry.decor_type)
-  use placed <- result.try(case asked {
-    Ok(None) -> Ok(None)
-    Ok(Some(_)) | Error(Nil) ->
-      stood(tables:, running:, row:, entry:, asked:, held: None)
-      |> result.map(Some)
-  })
+  use placed <- result.try(stood(
+    tables:,
+    running:,
+    row: Ok(row),
+    entry:,
+    held: None,
+  ))
   use <- bool.guard(
     when: list.length(at.decor) + list.length(running.added) >= at.owned_limit,
     return: Error(full),
@@ -619,26 +606,30 @@ fn bought(
 }
 
 /// Where the entry stands the decor of `row`, its link included: the held decor `held`, or a
-/// purchase for none.
+/// purchase for none. `None` for the crate's type 0, which needs no row.
 fn stood(
   tables tables: table_store.Tables,
   running running: Running,
-  row row: HousingDecorInfo,
+  row row: Result(HousingDecorInfo, Int),
   entry entry: DecorEntry,
-  asked asked: Result(Option(PlacedType), Nil),
   held held: Option(HeldDecor),
-) -> Result(Placement, Int) {
-  use placement <- result.try(placement_of(tables:, row:, entry:, asked:))
+) -> Result(Option(Placement), Int) {
+  use <- bool.guard(
+    when: store.placed_type(number: entry.decor_type) == Ok(None),
+    return: Ok(None),
+  )
+  use row <- result.try(row)
+  use placement <- result.try(placement_of(tables:, row:, entry:))
   use _ <- result.try(linkable(
     running:,
-    hook: hook_type(row.hook_type_id),
+    placed_type: placement.placed_type,
     child: option.map(held, fn(decor) { decor.decor_id }),
     before: held
       |> option.then(fn(decor) { decor.placed })
       |> option.then(fn(placed) { placed.parent_decor_id }),
     parent: placement.parent_decor_id,
   ))
-  Ok(placement)
+  Ok(Some(placement))
 }
 
 /// Where the entry stands a decor of `row`, or the code of the refusal: 29 for decor no house
@@ -649,14 +640,13 @@ fn placement_of(
   tables tables: table_store.Tables,
   row row: HousingDecorInfo,
   entry entry: DecorEntry,
-  asked asked: Result(Option(PlacedType), Nil),
 ) -> Result(Placement, Int) {
   use placed_type <- result.try(
-    placed_type_of(hook_type(row.hook_type_id))
+    placed_type_of(row.hook_type_id)
     |> result.replace_error(cannot_modify),
   )
   use <- bool.guard(
-    when: asked != Ok(Some(placed_type)),
+    when: store.placed_type(number: entry.decor_type) != Ok(Some(placed_type)),
     return: Error(not_allowed),
   )
   use scale <- result.try(finite(entry.scale))
@@ -679,7 +669,7 @@ fn placement_of(
   )
   use <- bool.guard(
     when: !{
-      entry.plot_index == no_plot
+      entry.plot_index == store.no_plot
       || list.any(skyplot_plots.plots(tables:), fn(plot) {
         plot.index == entry.plot_index
       })
@@ -751,20 +741,20 @@ fn sized(
 /// ring.
 fn linkable(
   running running: Running,
-  hook hook: HookType,
+  placed_type placed_type: PlacedType,
   child child: Option(Int),
   before before: Option(Int),
   parent parent: Option(Int),
 ) -> Result(Nil, Int) {
   use <- bool.guard(when: parent == before, return: Ok(Nil))
-  case parent, hook {
+  case parent, placed_type {
     None, _ -> Ok(Nil)
-    Some(parent), FreeHook | Some(parent), LandscapeHook ->
+    Some(parent), FreeDecor | Some(parent), LandscapeDecor ->
       case stands_clear_of(decor: running.decor, parent:, child:) {
         True -> Ok(Nil)
         False -> Error(not_allowed)
       }
-    Some(_), MannequinHook | Some(_), OtherHook(..) -> Error(not_allowed)
+    Some(_), MannequinDecor -> Error(not_allowed)
   }
 }
 
@@ -983,16 +973,7 @@ pub fn crate_all(
     })
   case crated {
     [] -> None
-    changed ->
-      Some(
-        Change(
-          added: [],
-          changed:,
-          removed: [],
-          currencies: [],
-          account_currencies: [],
-        ),
-      )
+    changed -> Some(Change(..no_change, changed:))
   }
 }
 
@@ -1019,7 +1000,7 @@ fn sold_row(
     housing_decor_info.get(tables:, id:) |> result.replace_error(not_sold),
   )
   case
-    result.is_ok(placed_type_of(hook_type(row.hook_type_id)))
+    result.is_ok(placed_type_of(row.hook_type_id))
     && int.bitwise_and(row.flags, never_sold_flag) == 0
   {
     True -> Ok(row)
@@ -1104,7 +1085,7 @@ fn entry_of(
       mannequin_word: 0,
       hook_index: 0,
       second_hook_choice: 0,
-      plot_index: no_plot,
+      plot_index: store.no_plot,
       scale: 0,
       position_x: 0,
       position_y: 0,

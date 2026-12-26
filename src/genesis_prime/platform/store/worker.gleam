@@ -2919,7 +2919,7 @@ fn decor_columns(placed: Option(store.Placement)) -> DecorColumns {
       DecorColumns(
         decor_type: 0,
         mannequin_word: 0,
-        plot_index: 0x7fffffff,
+        plot_index: store.no_plot,
         scale: 0.0,
         position: store.DecorPosition(x: 0.0, y: 0.0, z: 0.0),
         rotation: store.DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),

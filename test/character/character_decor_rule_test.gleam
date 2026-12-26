@@ -33,9 +33,6 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor.{HousingDecor}
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
-import genesis_prime/data/message/housing_decor_prop_report.{
-  HousingDecorPropReport,
-}
 import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_result.{HousingResult}
@@ -44,8 +41,8 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type HeldDecor, CurrencyChange, DecorPosition, DecorRotation, ForDecor,
-  FreeDecor, HeldDecor, HeldItem, NewDecor, Placement,
+  type HeldDecor, CurrencyChange, ForDecor, FreeDecor, HeldDecor, HeldItem,
+  NewDecor, Placement,
 }
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/unit/unit_facts
@@ -54,6 +51,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
 import support/decor_entry_support
+import support/decor_rule_support
 import support/facts_support
 import support/item_builder
 import support/path_unlock_support
@@ -500,31 +498,18 @@ fn standing(
 ) -> HeldDecor {
   HeldDecor(
     ..held(decor_id, 27, 0),
-    placed: Some(Placement(
-      placed_type: FreeDecor,
-      mannequin_word: 0,
-      plot_index: 0,
-      scale: 1.0,
-      position: DecorPosition(x:, y: 0.0, z: 0.0),
-      rotation: DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
-      parent_decor_id: parent,
-    )),
+    placed: Some(
+      Placement(
+        ..decor_rule_support.placement(placed_type: FreeDecor, x:, y: 0.0),
+        parent_decor_id: parent,
+      ),
+    ),
   )
 }
 
 /// The wire entry of `decor` as it stands.
 fn stood_entry(decor decor: HeldDecor) -> DecorEntry {
-  let assert Some(placement) = decor.placed as "a placed decor"
-  decor_entry.DecorEntry(
-    ..decor_entry_support.placed(
-      entry: entry(27, decor.decor_id, decor.color_shift_id),
-      decor_type: 4,
-      x: placement.position.x,
-      y: placement.position.y,
-      z: placement.position.z,
-    ),
-    parent_decor_id: option.unwrap(placement.parent_decor_id, 0),
-  )
+  decor_entry_support.held_entry(realm:, residence_id:, held: decor)
 }
 
 fn changes(
@@ -561,19 +546,12 @@ pub fn edit_mode_and_prop_reports_change_nothing_test() {
   let lamp = standing(1_099_511_627_776, 0.0, None)
   let #(state, rules) = owning(decor: [lamp], credits_held: 100_000)
   let report = fn(decor_id, info, status) {
-    housing_decor_asked.HousingDecorPropReport(HousingDecorPropReport(
-      residence_realm: realm,
+    housing_decor_asked.HousingDecorPropReport(decor_entry_support.prop_report(
+      realm:,
       residence_id:,
       decor_id:,
-      housing_decor_info_id: info,
+      info:,
       state: status,
-      position_x: 0,
-      position_y: 0,
-      position_z: 0,
-      rotation_x: 0,
-      rotation_y: 0,
-      rotation_z: 0,
-      rotation_w: float32.to_bits(1.0),
     ))
   }
   let edit = fn(enabled) {

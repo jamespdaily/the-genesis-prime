@@ -20,8 +20,7 @@
 import genesis_prime/character/account_currency
 import genesis_prime/character/item/currency
 import genesis_prime/character/residence/decor.{
-  type At, type Change, type Judged, type Refusal, At, Change, Judged,
-  PlacedLimits, Refusal,
+  type At, type Change, type Judged, At, Change, Judged, PlacedLimits, Refusal,
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
 import genesis_prime/data/message/float32
@@ -30,9 +29,9 @@ import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type HeldDecor, type PlacedType, type Placement, CurrencyChange, DecorPosition,
-  DecorRotation, FreeDecor, HeldCurrency, HeldDecor, HeldResidence,
-  LandscapeDecor, MannequinDecor, NewDecor, Placement,
+  type HeldDecor, type PlacedType, CurrencyChange, DecorPosition, DecorRotation,
+  FreeDecor, HeldCurrency, HeldDecor, HeldResidence, LandscapeDecor,
+  MannequinDecor, NewDecor, Placement,
 }
 import gleam/int
 import gleam/list
@@ -102,23 +101,6 @@ fn id(number: Int) -> Int {
   1_099_511_627_776 + number
 }
 
-/// Where a decor stands at this height and x, with no turn and scale 1 on plot 0.
-fn standing(
-  placed_type placed_type: PlacedType,
-  x x: Float,
-  y y: Float,
-) -> Placement {
-  Placement(
-    placed_type:,
-    mannequin_word: 0,
-    plot_index: 0,
-    scale: 1.0,
-    position: DecorPosition(x:, y:, z: 0.0),
-    rotation: DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
-    parent_decor_id: None,
-  )
-}
-
 fn crated(number number: Int, info info: Int) -> HeldDecor {
   decor_rule_support.held(decor_id: id(number), info:)
 }
@@ -126,7 +108,11 @@ fn crated(number number: Int, info info: Int) -> HeldDecor {
 fn placed(number number: Int, info info: Int, y y: Float) -> HeldDecor {
   HeldDecor(
     ..crated(number:, info:),
-    placed: Some(standing(placed_type: type_of(info), x: 0.0, y:)),
+    placed: Some(decor_rule_support.placement(
+      placed_type: type_of(info),
+      x: 0.0,
+      y:,
+    )),
   )
 }
 
@@ -146,31 +132,9 @@ fn linked(decor decor: HeldDecor, to parent: Option(Int)) -> HeldDecor {
   )
 }
 
-/// The entry that names `held` as it stands: its id, info id, colour and, placed, its type and
-/// place.
+/// The entry that names `held` as it stands.
 fn entry_of(held held: HeldDecor) -> DecorEntry {
-  let named =
-    decor_entry_support.crate_entry(
-      realm:,
-      residence_id:,
-      decor_id: held.decor_id,
-      info: held.housing_decor_info_id.value,
-      colour: held.color_shift_id,
-    )
-  case held.placed {
-    None -> named
-    Some(placement) ->
-      DecorEntry(
-        ..decor_entry_support.placed(
-          entry: named,
-          decor_type: store.placed_type_number(placement.placed_type),
-          x: placement.position.x,
-          y: placement.position.y,
-          z: placement.position.z,
-        ),
-        parent_decor_id: option.unwrap(placement.parent_decor_id, 0),
-      )
-  }
+  decor_entry_support.held_entry(realm:, residence_id:, held:)
 }
 
 /// The entry that stands `held` at this height and x.
@@ -178,7 +142,7 @@ fn moved(held held: HeldDecor, x x: Float, y y: Float) -> DecorEntry {
   entry_of(
     HeldDecor(
       ..held,
-      placed: Some(standing(
+      placed: Some(decor_rule_support.placement(
         placed_type: type_of(held.housing_decor_info_id.value),
         x:,
         y:,
@@ -218,9 +182,32 @@ fn accepted(decor decor: List(HeldDecor)) -> Judged {
   Judged(change: Some(changed(decor:)), refusals: [])
 }
 
-/// The refusals of the message's entries, in order.
-fn refusals(judged judged: Judged) -> List(Refusal) {
-  judged.refusals
+/// The code the change of this one entry is refused with, 0 for none.
+fn refusal_code(
+  tables tables: table_store.Tables,
+  at at: At,
+  entry entry: DecorEntry,
+) -> Int {
+  let judged =
+    decor_rule_support.judged(tables:, at:, operation: change, entries: [entry])
+  case judged.refusals {
+    [] -> 0
+    [Refusal(code:, ..), ..] -> code
+  }
+}
+
+/// What a change of these entries gives the character on its plot holding `decor`.
+fn change_on(
+  tables tables: table_store.Tables,
+  decor decor: List(HeldDecor),
+  entries entries: List(DecorEntry),
+) -> Judged {
+  decor_rule_support.judged(
+    tables:,
+    at: holding(tables:, decor:),
+    operation: change,
+    entries:,
+  )
 }
 
 /// The decor the message changed, as it leaves each one.
@@ -270,7 +257,11 @@ pub fn a_crate_decor_is_placed_with_the_type_of_its_hook_test() {
         ..decor,
         placed: Some(
           Placement(
-            ..standing(placed_type: type_of(info), x: 10.0, y: 5.0),
+            ..decor_rule_support.placement(
+              placed_type: type_of(info),
+              x: 10.0,
+              y: 5.0,
+            ),
             position: DecorPosition(x: 10.0, y: 5.0, z: -3.0),
           ),
         ),
@@ -459,18 +450,7 @@ pub fn a_place_the_plot_does_not_hold_is_refused_with_20_test() {
     DecorEntry(..from_crate, position_y: float32.to_bits(y))
   }
   let owner = holding(tables:, decor: [one])
-  let code = fn(at: At, entry) {
-    case
-      refusals(
-        decor_rule_support.judged(tables:, at:, operation: change, entries: [
-          entry,
-        ]),
-      )
-    {
-      [] -> 0
-      [Refusal(code:, ..), ..] -> code
-    }
-  }
+  let code = fn(at, entry) { refusal_code(tables:, at:, entry:) }
   [
     #(at_height(100.0), 0, "the highest"),
     #(at_height(100.1), bad_place, "above it"),
@@ -562,16 +542,7 @@ pub fn inside_and_outside_have_a_placed_limit_each_test() {
   let new = crated(number: 0, info: table)
   let code = fn(held: List(HeldDecor), limits, y) {
     let at = At(..holding(tables:, decor: [new, ..held]), placed_limits: limits)
-    case
-      refusals(
-        decor_rule_support.judged(tables:, at:, operation: change, entries: [
-          moved(new, x: 0.0, y:),
-        ]),
-      )
-    {
-      [] -> 0
-      [Refusal(code:, ..), ..] -> code
-    }
+    refusal_code(tables:, at:, entry: moved(new, x: 0.0, y:))
   }
   let limits = PlacedLimits(inside: 500, outside: 500)
   // 499 above the ground and one at -60, which is outside.
@@ -598,16 +569,7 @@ pub fn each_limit_category_is_counted_as_the_client_counts_it_test() {
   let stood = fn(held: List(HeldDecor), info, y) {
     let new = crated(number: 0, info:)
     let at = holding(tables:, decor: [new, ..held])
-    case
-      refusals(
-        decor_rule_support.judged(tables:, at:, operation: change, entries: [
-          moved(new, x: 0.0, y:),
-        ]),
-      )
-    {
-      [] -> 0
-      [Refusal(code:, ..), ..] -> code
-    }
+    refusal_code(tables:, at:, entry: moved(new, x: 0.0, y:))
   }
   let lights = many(from: 1, count: 40, info: light, y: 0.0)
   assert stood(list.take(lights, 39), light, 0.0) == 0 as "the 40th light"
@@ -628,20 +590,13 @@ pub fn each_limit_category_is_counted_as_the_client_counts_it_test() {
   // Two of one message against one free place.
   let first = crated(number: 901, info: light)
   let second = crated(number: 902, info: light)
-  let message = fn(held, entries) {
-    decor_rule_support.judged(
-      tables:,
-      at: holding(tables:, decor: held),
-      operation: change,
-      entries:,
-    )
-  }
+  let message = fn(held, entries) { change_on(tables:, decor: held, entries:) }
   let two =
     message([first, second, ..list.take(lights, 39)], [
       moved(first, x: 0.0, y: 0.0),
       moved(second, x: 0.0, y: 0.0),
     ])
-  assert refusals(two) == [Refusal(too_many, Some(second.decor_id))]
+  assert two.refusals == [Refusal(too_many, Some(second.decor_id))]
     as "the first light takes the last place"
   let first = crated(number: 901, info: table)
   let second = crated(number: 902, info: table)
@@ -651,20 +606,20 @@ pub fn each_limit_category_is_counted_as_the_client_counts_it_test() {
       moved(first, x: 0.0, y: 0.0),
       moved(second, x: 0.0, y: 0.0),
     ])
-  assert refusals(two) == [Refusal(too_many, Some(second.decor_id))]
+  assert two.refusals == [Refusal(too_many, Some(second.decor_id))]
     as "the first decor is the 500th"
   let assert [taken, ..] = nearly_full as "a decor to take off"
   let at_the_limit = [first, ..many(from: 1, count: 500, info: table, y: 0.0)]
   let swapped =
     message(at_the_limit, [crating(taken), moved(first, x: 0.0, y: 0.0)])
-  assert refusals(swapped) == []
+  assert swapped.refusals == []
     as "crating one frees its place for the next entry"
   let freed_nothing =
     message(at_the_limit, [
       DecorEntry(..crating(taken), housing_decor_info_id: light),
       moved(first, x: 0.0, y: 0.0),
     ])
-  assert refusals(freed_nothing)
+  assert freed_nothing.refusals
     == [
       Refusal(cannot_modify, Some(taken.decor_id)),
       Refusal(too_many, Some(first.decor_id)),
@@ -690,7 +645,11 @@ pub fn a_decor_at_a_full_limit_still_moves_and_crates_test() {
     == accepted([
       HeldDecor(
         ..decor,
-        placed: Some(standing(placed_type: FreeDecor, x: 7.0, y: 1.0)),
+        placed: Some(decor_rule_support.placement(
+          placed_type: FreeDecor,
+          x: 7.0,
+          y: 1.0,
+        )),
       ),
     ])
     as "a move on its side"
@@ -701,9 +660,9 @@ pub fn a_decor_at_a_full_limit_still_moves_and_crates_test() {
     == decor_rule_support.refused(too_many, Some(decor.decor_id))
     as "a move across to a full side"
   let over = [placed(number: 2000, info: table, y: 0.0), ..outside]
-  assert refusals(message(over, moved(decor, x: 7.0, y: 1.0))) == []
+  assert message(over, moved(decor, x: 7.0, y: 1.0)).refusals == []
     as "a decor over the limit moves on its side"
-  assert refusals(message(over, crating(decor))) == []
+  assert message(over, crating(decor)).refusals == []
 }
 
 pub fn a_link_needs_another_decor_of_the_plot_and_closes_no_ring_test() {
@@ -714,14 +673,7 @@ pub fn a_link_needs_another_decor_of_the_plot_and_closes_no_ring_test() {
   let c = placed(number: 3, info: landscape, y: 0.0)
   let m = placed(number: 4, info: mannequin, y: 0.0)
   let k = crated(number: 5, info: table)
-  let message = fn(held, entries) {
-    decor_rule_support.judged(
-      tables:,
-      at: holding(tables:, decor: held),
-      operation: change,
-      entries:,
-    )
-  }
+  let message = fn(held, entries) { change_on(tables:, decor: held, entries:) }
   let all = [a, b, c, m, k]
   assert message(all, [link_to(b, a.decor_id)])
     == accepted([linked(b, to: Some(a.decor_id))])
@@ -748,7 +700,7 @@ pub fn a_link_needs_another_decor_of_the_plot_and_closes_no_ring_test() {
   })
 
   let two = message([a, b], [link_to(a, b.decor_id), link_to(b, a.decor_id)])
-  assert refusals(two) == [Refusal(not_allowed, Some(b.decor_id))]
+  assert two.refusals == [Refusal(not_allowed, Some(b.decor_id))]
   assert changes(two) == [linked(a, to: Some(b.decor_id))]
     as "the first link stands, the second would close the ring"
   let turned_round =
@@ -756,11 +708,11 @@ pub fn a_link_needs_another_decor_of_the_plot_and_closes_no_ring_test() {
       link_to(a, 0),
       link_to(b, a.decor_id),
     ])
-  assert refusals(turned_round) == []
+  assert turned_round.refusals == []
   assert changes(turned_round) == [a, linked(b, to: Some(a.decor_id))]
     as "once A is unlinked, B links to it"
   let crated_parent = message([a, b], [crating(b), link_to(a, b.decor_id)])
-  assert refusals(crated_parent) == [Refusal(not_allowed, Some(a.decor_id))]
+  assert crated_parent.refusals == [Refusal(not_allowed, Some(a.decor_id))]
     as "the parent went into the crate first"
   let three =
     message([a, b, c], [
@@ -768,7 +720,7 @@ pub fn a_link_needs_another_decor_of_the_plot_and_closes_no_ring_test() {
       link_to(b, c.decor_id),
       link_to(c, a.decor_id),
     ])
-  assert refusals(three) == [Refusal(not_allowed, Some(c.decor_id))]
+  assert three.refusals == [Refusal(not_allowed, Some(c.decor_id))]
 }
 
 pub fn crating_clears_the_place_and_the_links_and_keeps_the_colour_test() {
@@ -804,7 +756,11 @@ pub fn crating_clears_the_place_and_the_links_and_keeps_the_colour_test() {
     == accepted([
       HeldDecor(
         ..a,
-        placed: Some(standing(placed_type: FreeDecor, x: 4.0, y: 0.0)),
+        placed: Some(decor_rule_support.placement(
+          placed_type: FreeDecor,
+          x: 4.0,
+          y: 0.0,
+        )),
       ),
       unlinked,
     ])
@@ -868,7 +824,11 @@ pub fn a_new_colour_on_an_owned_decor_is_charged_once_test() {
   let stands =
     HeldDecor(
       ..red,
-      placed: Some(standing(placed_type: FreeDecor, x: 3.0, y: 0.0)),
+      placed: Some(decor_rule_support.placement(
+        placed_type: FreeDecor,
+        x: 3.0,
+        y: 0.0,
+      )),
     )
   assert message(has_red, [moved_red], [0]) == paid([stands], None, None)
     as "the stored colour again is free"
@@ -898,11 +858,11 @@ pub fn a_new_colour_on_an_owned_decor_is_charged_once_test() {
     == decor_rule_support.refused(cannot_afford, Some(plain.decor_id))
     as "one credit short: the decor does not move"
   let once = message(poor(100_000), [entry_of(red), entry_of(red)], [0, 0])
-  assert refusals(once) == [] as "the second finds the colour stored"
+  assert once.refusals == [] as "the second finds the colour stored"
   assert changes(once) == [red]
   let two =
     message(poor(100_000), [entry_of(red), entry_of(coloured(other, 2))], [0, 0])
-  assert refusals(two) == [Refusal(cannot_afford, Some(other.decor_id))]
+  assert two.refusals == [Refusal(cannot_afford, Some(other.decor_id))]
   assert changes(two) == [red]
 }
 
@@ -919,7 +879,7 @@ pub fn a_decor_is_bought_straight_onto_the_plot_test() {
     )
   let stands =
     Placement(
-      ..standing(placed_type: FreeDecor, x: 10.0, y: 5.0),
+      ..decor_rule_support.placement(placed_type: FreeDecor, x: 10.0, y: 5.0),
       position: DecorPosition(x: 10.0, y: 5.0, z: -3.0),
     )
   let bought =
@@ -1022,7 +982,11 @@ pub fn crate_all_crates_every_placed_decor_test() {
       decor_id: id(2),
       placed: Some(
         Placement(
-          ..standing(placed_type: FreeDecor, x: 0.0, y: -61.0),
+          ..decor_rule_support.placement(
+            placed_type: FreeDecor,
+            x: 0.0,
+            y: -61.0,
+          ),
           plot_index: no_plot,
           parent_decor_id: Some(a.decor_id),
         ),

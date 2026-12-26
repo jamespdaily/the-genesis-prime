@@ -15,22 +15,20 @@
 import character/world_entry_support
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/housing_decor_crate_all.{HousingDecorCrateAll}
-import genesis_prime/data/message/housing_decor_prop_report.{
-  HousingDecorPropReport,
-}
+import genesis_prime/data/message/housing_decor_prop_report
 import genesis_prime/data/message/housing_decor_update
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{
-  type HeldDecor, Character, CurrencyChange, DecorPosition, DecorRotation,
-  ForDecor, FreeDecor, HeldDecor, Placement,
+  type HeldDecor, Character, CurrencyChange, ForDecor, FreeDecor, HeldDecor,
 }
 import genesis_prime/unit/exchange.{type Request} as _
 import gleam/list
 import gleam/option.{None, Some}
 import support/connection_rule_support as rule_support
 import support/decor_entry_support
+import support/decor_rule_support
 import support/game_connection_support as support
 import tools/owned_test
 
@@ -42,14 +40,10 @@ fn standing(decor_id decor_id: Int, x x: Float) -> HeldDecor {
     decor_id:,
     housing_decor_info_id: HousingDecorInfoId(27),
     color_shift_id: 0,
-    placed: Some(Placement(
+    placed: Some(decor_rule_support.placement(
       placed_type: FreeDecor,
-      mannequin_word: 0,
-      plot_index: 0,
-      scale: 1.0,
-      position: DecorPosition(x:, y: 0.0, z: 0.0),
-      rotation: DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
-      parent_decor_id: None,
+      x:,
+      y: 0.0,
     )),
   )
 }
@@ -172,19 +166,12 @@ pub fn a_change_waits_while_a_decor_save_is_out_test() {
 
 fn report(decor_id: Int, state: Int) -> BitArray {
   let assert Ok(body) =
-    housing_decor_prop_report.encode(HousingDecorPropReport(
-      residence_realm: support.settings().realm_id,
+    housing_decor_prop_report.encode(decor_entry_support.prop_report(
+      realm: support.settings().realm_id,
       residence_id:,
       decor_id:,
-      housing_decor_info_id: 27,
+      info: 27,
       state:,
-      position_x: 0,
-      position_y: 0,
-      position_z: 0,
-      rotation_x: 0,
-      rotation_y: 0,
-      rotation_z: 0,
-      rotation_w: 0x3F800000,
     ))
     as "the 0x04E6 encodes"
   support.world_message(message_id: housing_decor_prop_report.message_id, body:)
@@ -196,7 +183,7 @@ pub fn a_prop_report_before_the_world_is_entered_ends_no_connection_test() {
   let #(state, taken) =
     support.read(decorating(), update(2, entry(a_id, 0.0, 0)))
   let #(state, _) = support.answer(state:, taken:, outcome: saved())
-  let #(state, _) =
+  let state =
     list.fold(
       [
         #(residence_id, 0, "the outside door"),
@@ -204,14 +191,14 @@ pub fn a_prop_report_before_the_world_is_entered_ends_no_connection_test() {
         #(0, 2, "a part of the house"),
         #(a_id, 2, "a decor just destroyed"),
       ],
-      #(state, Nil),
-      fn(so_far, row) {
+      state,
+      fn(state, row) {
         let #(decor_id, status, reason) = row
-        let #(state, taken) = support.read(so_far.0, report(decor_id, status))
+        let #(state, taken) = support.read(state, report(decor_id, status))
         assert support.written_ids(taken) == [] as reason
         assert rule_support.asked(taken) == None as reason
         assert !rule_support.stops(taken) as reason
-        #(state, Nil)
+        state
       },
     )
   // The connection takes the next change.
