@@ -634,13 +634,25 @@ fn deliver(server: Server, number: Int) -> Server {
   }
 }
 
+/// The player `number` enters the world. The character is a new one, with a barrier of its own,
+/// and its client comes from character select with no group.
 fn enter(server: Server, number: Int) -> Server {
   let held = client(server, number)
+  let fresh = new_client(held.connection)
   case held.in_world {
     True -> server
     False ->
       carried(
-        put(server, number, Client(..held, in_world: True)),
+        put(
+          server,
+          number,
+          Client(
+            ..fresh,
+            feature: held.feature,
+            inbox: held.inbox,
+            in_world: True,
+          ),
+        ),
         number,
         group.entered(
           group: held.feature,
@@ -732,12 +744,9 @@ fn took(server: Server, event: #(Int, Int, Int)) -> Server {
               group: held.feature,
               connection: ConnectionId(held.connection),
             )
-          let server =
-            put(
-              server,
-              a,
-              Client(..held, in_world: False, group: None, members: []),
-            )
+          // The client holds its group until character select, so the frames a level held can
+          // still reach it; `enter` is what ends that.
+          let server = put(server, a, Client(..held, in_world: False))
           carried(server, a, done)
         }
         False -> server
