@@ -231,7 +231,6 @@ import genesis_prime/data/message/generic_unlock_request.{
 }
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
-import genesis_prime/data/message/group_stat
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_result.{HousingResult}
@@ -3303,7 +3302,6 @@ fn group_player(
   rules rules: Rules,
   own_realm own_realm: Int,
 ) -> group.Player {
-  let stat = group_stat.GroupStat(value_16: 0, value_8: 0)
   group.Player(
     connection: rules.connection,
     card: groups_rule.Card(
@@ -3322,11 +3320,11 @@ fn group_player(
         path: state.loaded.path,
         unnamed_bits: 0,
         member_id: 0,
-        stat_1: stat,
-        stat_2: stat,
-        stat_3: stat,
-        stat_4: stat,
-        stat_5: stat,
+        stat_1: group.no_stat,
+        stat_2: group.no_stat,
+        stat_3: group.no_stat,
+        stat_4: group.no_stat,
+        stat_5: group.no_stat,
         mentoring_realm_id: 0,
         mentoring_character_id: 0,
         unnamed_value_a: 0,

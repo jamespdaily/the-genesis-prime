@@ -108,6 +108,15 @@ const retry_ms = 5000
 /// The group flags of an ordinary party: bit 0 set, bit 1 (a raid) clear (`GroupFlags.bits`).
 const party_flags = 1
 
+/// The flag of 0x469 for a member in PvE combat: bit 1 (`0x140426bc0`).
+const pve_combat_flag = 2
+
+/// A phase word of 0x466 with bit 0 alone.
+const first_phase = 1
+
+/// A stat entry of a member record or of 0x466, sent as 0 as its meaning is open.
+pub const no_stat = GroupStat(value_16: 0, value_8: 0)
+
 /// A character's party lines before the groups service hears them: ten at once, then one a
 /// second, a guess the server makes, so that one player cannot fill the one service's mailbox.
 /// It is also the most lines that wait for the service's answer, which bounds the mailbox when
@@ -153,9 +162,9 @@ pub type Reporting {
 }
 
 /// The group the client shows, the invite it shows, the watch on the service, the tells to
-/// other connections, the number of the next watch, party line or report, the member whose group the
-/// player waits to join, the requester whose join request the client shows, the party lines
-/// not yet answered by their numbers, what is left of the limit on them, from the first
+/// other connections, the number of the next watch, party line or report, the member whose
+/// group the player waits to join, the requester whose join request the client shows, the party
+/// lines not yet answered by their numbers, what is left of the limit on them, from the first
 /// line on, and the report out to the service.
 pub type State {
   State(
@@ -1130,7 +1139,6 @@ fn member_news(
 fn member_stats(group_id: Int, changed: groups_rule.Changed) -> Effect {
   let groups_rule.Changed(member:, values:) = changed
   let half = fn(value) { half_float.client_bits(int.to_float(value)) }
-  let stat = GroupStat(value_16: 0, value_8: 0)
   sent(
     group_member_stats.message_id,
     GroupMemberStats(
@@ -1141,11 +1149,11 @@ fn member_stats(group_id: Int, changed: groups_rule.Changed) -> Effect {
       effective_level: values.level,
       group_finder_mask: 0,
       unnamed_value: 0,
-      stat_1: stat,
-      stat_2: stat,
-      stat_3: stat,
-      stat_4: stat,
-      stat_5: stat,
+      stat_1: no_stat,
+      stat_2: no_stat,
+      stat_3: no_stat,
+      stat_4: no_stat,
+      stat_5: no_stat,
       health: half(values.health),
       max_health: half(values.max_health),
       shield: half(values.shield),
@@ -1158,15 +1166,15 @@ fn member_stats(group_id: Int, changed: groups_rule.Changed) -> Effect {
       max_mana: half_float.client_bits(values.max_mana),
       healing_absorb: 0,
       max_healing_absorb: 0,
-      phases_in: 1,
-      phases_seen: 1,
+      phases_in: first_phase,
+      phases_seen: first_phase,
       path: values.path,
     ),
     group_member_stats.encode,
   )
 }
 
-/// 0x469 for the members of one World; its flags bit 1 is PvE combat (`0x140426bc0`).
+/// 0x469 for the members of one World.
 fn member_places(
   group_id group_id: Int,
   world_id world_id: Int,
@@ -1192,7 +1200,7 @@ fn member_places(
       }),
       flags: list.map(members, fn(changed) {
         case changed.values.in_combat {
-          True -> 2
+          True -> pve_combat_flag
           False -> 0
         }
       }),

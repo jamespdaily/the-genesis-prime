@@ -163,6 +163,7 @@ pub type MemberValues {
     shield: Int,
     max_shield: Int,
     interrupt_armor: Int,
+    /// -1 is armor nothing wears down, as property 44 gives it.
     max_interrupt_armor: Int,
     absorption: Int,
     max_absorption: Int,
@@ -366,7 +367,7 @@ pub fn step(
     step.OwnEvent(step.Started) -> #(state, Effects([]))
     step.OwnEvent(step.Told(message:)) -> stepped(told(state:, message:))
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
-      stepped(expired(state:, timer:))
+      stepped(timer_fired(state:, timer:))
     step.WatchEnded(watch:, end:) -> stepped(watch_ended(state:, watch:, end:))
     step.OwnEvent(step.Asked(..)) ->
       panic as "the groups service takes tells only; nothing asks it"
@@ -1008,7 +1009,7 @@ fn cancel_requests(state: State, which: fn(JoinRequest) -> Bool) -> Done {
 
 /// An invite and a join request are numbered from one counter and their timer has that
 /// number, so a fired timer names at most one of them; an answered one's names none.
-fn expired(state state: State, timer timer: TimerId) -> Done {
+fn timer_fired(state state: State, timer timer: TimerId) -> Done {
   let TimerId(number) = timer
   case state.news_timer == Some(number) {
     True -> send_news(State(..state, news_timer: None))
@@ -1393,16 +1394,11 @@ fn forget_values(state state: State, identity identity: Identity) -> State {
 
 /// Sends the news of every group with a marked member, and marks no one.
 fn send_news(state: State) -> Done {
-  let groups =
-    set.fold(state.marked, set.new(), fn(groups, identity) {
-      case dict.get(state.member_of, identity) {
-        Ok(group) -> set.insert(groups, group)
-        Error(Nil) -> groups
-      }
-    })
   let sent =
-    groups
+    state.marked
     |> set.to_list
+    |> list.filter_map(dict.get(state.member_of, _))
+    |> list.unique
     |> list.flat_map(group_news(state, _))
   #(State(..state, marked: set.new()), sent)
 }

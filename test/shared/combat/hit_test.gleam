@@ -317,7 +317,7 @@ fn pool(cast_id cast_id: Int, left left: Int, mask mask: Int) -> hit.Absorb {
     ),
     left:,
     mask:,
-    start: left,
+    began_with: left,
   )
 }
 

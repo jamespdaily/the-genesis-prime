@@ -1052,7 +1052,7 @@ fn absorption_of(absorbs absorbs: List(hit.Absorb)) -> Int {
 /// The most the pools held can take: the sum of what each started with. The client is sent it
 /// only for a group member (`opcode.0x466`); that it is this sum is a guess the server makes.
 pub fn absorption_maximum(life life: Life) -> Int {
-  list.fold(life.absorbs, 0, fn(sum, absorb) { sum + absorb.start })
+  list.fold(life.absorbs, 0, fn(sum, absorb) { sum + absorb.began_with })
 }
 
 /// A pool of `amount` that takes the damage types of `mask` starts for the cast effect
@@ -1073,7 +1073,7 @@ pub fn absorb_started(
         life:,
         absorbs: pool_placed(
           absorbs: life.absorbs,
-          pool: hit.Absorb(source:, left: amount, mask:, start: amount),
+          pool: hit.Absorb(source:, left: amount, mask:, began_with: amount),
         ),
       )
     Alive, False -> absorb_ended(life:, source:)
