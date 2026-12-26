@@ -38,17 +38,6 @@ fn words(maker maker: Int) -> ItemWords {
   )
 }
 
-fn epoch(
-  cast cast: Cast,
-  character_id character_id: Int,
-) -> store.SessionEpoch {
-  account_store_support.login_epoch(
-    store: cast.store,
-    account: cast.account,
-    character_id: store.character_id(character_id),
-  )
-}
-
 /// Practises a tradeskill and crafts the item into the bag slot 0 of `mine`, `maker` its maker,
 /// and returns what the store answered.
 fn craft(cast cast: Cast, maker maker: Int) -> List(HeldItem) {
@@ -66,7 +55,10 @@ fn craft(cast cast: Cast, maker maker: Int) -> List(HeldItem) {
         store.CraftItem(
           account_id: cast.account,
           character_id: store.character_id(cast.mine),
-          session_epoch: epoch(cast:, character_id: cast.mine),
+          session_epoch: stack_store_support.epoch(
+            cast:,
+            character_id: cast.mine,
+          ),
           tradeskill_id: 1,
           experience: 0,
           experience_after: 10,
@@ -134,11 +126,18 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
   assert same(back) as "realm bank withdrawal"
 
   // Mailed to the other character and taken into its bag slot 3.
-  let sender = db.Cast(..cast, epoch: epoch(cast:, character_id: cast.mine))
+  let sender =
+    db.Cast(
+      ..cast,
+      epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
+    )
   let mail_id =
     db.posted(cast: sender, gift: 0, cod: 0, items: [back], after: 0)
   let receiver =
-    db.Cast(..cast, their_epoch: epoch(cast:, character_id: cast.theirs))
+    db.Cast(
+      ..cast,
+      their_epoch: stack_store_support.epoch(cast:, character_id: cast.theirs),
+    )
   let assert [mail] =
     db.settle(
       store: cast.store,
@@ -168,7 +167,7 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
     TradeSide(
       account_id: cast.account,
       character_id: store.character_id(character_id),
-      session_epoch: epoch(cast:, character_id:),
+      session_epoch: stack_store_support.epoch(cast:, character_id:),
       credits_held: db.credits_of(store: cast.store, character_id:),
       credits_given: 0,
       most_credits: 1_000_000_000,
@@ -199,7 +198,7 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
       request: store.SellToVendor(
         account_id: cast.account,
         character_id: store.character_id(cast.mine),
-        session_epoch: epoch(cast:, character_id: cast.mine),
+        session_epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
         currency_type_id: 1,
         held: credits,
         after: credits + price,
@@ -221,7 +220,7 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
       request: store.BuyFromVendor(
         account_id: cast.account,
         character_id: store.character_id(cast.mine),
-        session_epoch: epoch(cast:, character_id: cast.mine),
+        session_epoch: stack_store_support.epoch(cast:, character_id: cast.mine),
         currency_type_id: 1,
         held: credits + price,
         cost: price,

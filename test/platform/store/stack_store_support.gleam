@@ -39,6 +39,18 @@ pub fn items(
   answer
 }
 
+/// The epoch of a new login of `character_id`.
+pub fn epoch(
+  cast cast: Cast,
+  character_id character_id: Int,
+) -> store.SessionEpoch {
+  account_store_support.login_epoch(
+    store: cast.store,
+    account: cast.account,
+    character_id: store.character_id(character_id),
+  )
+}
+
 /// Moves the stack `item` of `mine` to the place.
 pub fn moved(
   cast cast: Cast,
@@ -52,11 +64,7 @@ pub fn moved(
       request: store.MoveItems(
         account_id: cast.account,
         character_id: store.character_id(cast.mine),
-        session_epoch: account_store_support.login_epoch(
-          store: cast.store,
-          account: cast.account,
-          character_id: store.character_id(cast.mine),
-        ),
+        session_epoch: epoch(cast:, character_id: cast.mine),
         moves: [
           store.ItemMove(
             item_guid: item.item_guid,
