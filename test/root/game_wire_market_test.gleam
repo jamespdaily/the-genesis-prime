@@ -154,7 +154,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   let #(buyer_seen, buyer_have) = entered(time, buyer, buyer_id)
   // The client asks for its own orders at entry.
   let #(listed, seller_have) =
-    market_bot.own_orders(game: seller, have: seller_have, number: 101)
+    market_bot.own_orders(game: seller, have: seller_have, number: 1)
   assert list.map(listed.own, fn(own) { own.orders }) == [[]]
   // The seller posts 10 at 100 at the broker.
   game_client.click(
@@ -173,7 +173,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
         buy: False,
         at_once: False,
       ),
-      number: 102,
+      number: 2,
     )
   let assert [result] = posted.results
   assert result.result == auction_post_result.PostOk && result.cost == 0
@@ -191,7 +191,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
     kind: market_bot.broker_kind,
   )
   let #(offered, buyer_have) =
-    market_bot.prices(game: buyer, have: buyer_have, item_id: item, number: 201)
+    market_bot.prices(game: buyer, have: buyer_have, item_id: item, number: 1)
   let assert [info] = offered.prices
   assert info.sell_order_count == 1
     && info.sell_price_top_1 == 100
@@ -209,7 +209,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
         buy: True,
         at_once: True,
       ),
-      number: 202,
+      number: 2,
     )
   let assert [result] = bought.results
   assert result.result == auction_post_result.PostOk
@@ -243,7 +243,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
       order_id:,
       item_id: item,
       is_buy: 0,
-      number: 103,
+      number: 3,
     )
   assert list.map(cancelled.removed, fn(sent) {
       #(sent.order.order_id, sent.order.count, sent.event_type)
