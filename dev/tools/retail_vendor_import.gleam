@@ -262,7 +262,7 @@ pub fn report(
   string.join(
     list.flatten([
       [
-        "pages with a Sells tab:",
+        "pages with a sells list:",
         line("used", pages.used),
         line("no creature of that name has a spawn", pages.no_spawn_of_the_name),
         line("two or more lists fit one creature", pages.different_lists),

@@ -1,6 +1,6 @@
 //// Imports the retail record's vendor stock into the content tables `vendor` and `vendor_item`
 //// (genesis_prime/root/content/vendor): for each spawned creature the record's pages match,
-//// the list of the page's Sells tab, and an empty window for a creature the client marks as a
+//// the page's sells list, and an empty window for a creature the client marks as a
 //// shop that no list covers, but for a bank or a mailbox (`tools/retail_creature_vendor`).
 ////
 //// `gleam run -m tools/import_retail_vendors -- [--list] [--dry-run] [--accept-smaller-read]`

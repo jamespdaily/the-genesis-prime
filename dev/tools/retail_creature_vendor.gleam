@@ -3,7 +3,7 @@
 //// from its decisions.
 ////
 //// ```
-//// spawned creature ─▶ its client name ─▶ the pages of that name with a Sells tab
+//// spawned creature ─▶ its client name ─▶ the pages of that name with a sells list
 ////   ─▶ those whose zone holds a spawn (`tools/retail_zone_match`)
 ////   ─▶ one list among them, and every spawn held by one of them
 ////        ─▶ Sells: each row the vendor load takes, at its place on the page
@@ -78,7 +78,7 @@ pub type Creature {
   )
 }
 
-/// What the rule reads besides the spawns: the pages with a Sells tab, every Creature2 row with
+/// What the rule reads besides the spawns: the pages with a sells list, every Creature2 row with
 /// a name, the client's places and its tables.
 pub type Inputs {
   Inputs(
@@ -147,7 +147,7 @@ pub type Refusal {
   UnknownItem(item2_id: Int, url: String)
 }
 
-/// How the pages with a Sells tab stood.
+/// How the pages with a sells list stood.
 pub type PageCounts {
   PageCounts(
     used: Int,
@@ -355,7 +355,7 @@ fn currencies_named(item item: item2.Item2) -> Int {
   })
 }
 
-/// How each page with a Sells tab stood: taken by a creature, or why by none.
+/// How each page with a sells list stood: taken by a creature, or why by none.
 pub fn page_counts(
   inputs inputs: Inputs,
   outcomes outcomes: List(Outcome),
@@ -515,7 +515,7 @@ pub fn lines(
 
 fn describe(why why: NoList) -> String {
   case why {
-    NoPageOfTheName -> "no page with a Sells tab has the creature's name"
+    NoPageOfTheName -> "no page with a sells list has the creature's name"
     NoPageInTheZones ->
       "no page of that name has a spawn of the creature in its zone"
     DifferentLists(urls:) ->
