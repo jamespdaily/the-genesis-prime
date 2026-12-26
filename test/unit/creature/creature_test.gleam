@@ -47,7 +47,8 @@ import genesis_prime/platform/step/step.{
   WatchId,
 }
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
+import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/combat/strike_tell.{
   type StackTell, Answered, Declined, Key, Landed, Lodged, Pushed, Refused,
   StackTell, Strike,
@@ -343,7 +344,8 @@ pub fn a_creature_names_a_viewer_by_its_address_and_an_unseen_of_an_earlier_addr
         creature.Broadcast(..)
         | creature.Relay(..)
         | creature.Expired(..)
-        | creature.Slain(..) -> Error(Nil)
+        | creature.Slain(..)
+        | creature.KillShared(..) -> Error(Nil)
       }
     })
     == [#(later, generation.after(generation: generation.first()))]
@@ -472,7 +474,8 @@ fn snapshots(
       creature.Broadcast(..)
       | creature.Relay(..)
       | creature.Expired(..)
-      | creature.Slain(..) -> Error(Nil)
+      | creature.Slain(..)
+      | creature.KillShared(..) -> Error(Nil)
     }
   })
 }
@@ -508,6 +511,7 @@ fn typed_strike(
     ),
     striker: strike_tell.PlayerStriker(
       unit_id: 1,
+      group_id: 0,
       place: place_support.at(
         world_id: 3460,
         world_zone_id: 5967,
@@ -554,6 +558,8 @@ fn kinds_of(sent: List(#(Int, creature.Outgoing))) -> List(String) {
         "removal to " <> int.to_string(one.0)
       creature.Broadcast(news: PeerNews(news: CreatureAppeared(..), ..), ..) ->
         "creation to " <> int.to_string(one.0)
+      creature.Broadcast(news: PeerNews(news: unit_news.Tagged(..), ..), ..) ->
+        "tag to " <> int.to_string(one.0)
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
         "credit to " <> int.to_string(one.0)
       creature.Relay(payload: map_message.PushedOff(..), ..) ->
@@ -564,6 +570,7 @@ fn kinds_of(sent: List(#(Int, creature.Outgoing))) -> List(String) {
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.KillShared(..)
       | creature.Snapshot(..) -> "other"
     }
   })
@@ -581,19 +588,20 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
   assert kinds_of(outgoing(taken))
     == [
       "answer to 2",
-      "credit to 2",
       "health to 2",
       "health to 5",
       "death to 2",
       "death to 5",
+      "tag to 2",
+      "tag to 5",
     ]
-    as "the answer goes first, one sender in one order: the caster's connection knows the strike before it is told the health it left, so it can hold the news for the go (genesis_prime/unit/spell/strike); the killer's credit follows its answer"
+    as "the answer goes first, one sender in one order: the caster's connection knows the strike before it is told the health it left, so it can hold the news for the go (genesis_prime/unit/spell/strike); the blow that kills at once tags the corpse"
   assert creature_news_support.said_to_the_map(raw)
     == [
-      "slain 7 of life 3", "answer to 2", "credit to 2", "0x937(0) to all",
-      "0x88c to all",
+      "slain 7 of life 3", "answer to 2", "share of 7 of life 3",
+      "0x937(0) to all", "0x88c to all", "0x93e(1) to all",
     ]
-    as "to the map, in one step so in one stream: the kill, then the answer and the credit to the caster, then the health and the death once for every viewer"
+    as "to the map, in one step so in one stream: the death, then the answer to the caster, then the kill to share, then the health and the death once for every viewer"
   assert support.effects_of(taken)
     |> list.any(fn(effect) {
       effect
@@ -602,23 +610,14 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
     as "the kill starts the corpse timer for the kind's respawn time"
 }
 
-/// The credits among what the step sends: the connection and the credit.
-fn credits(
-  taken: QuietServiceStep(creature.Outgoing),
-) -> List(#(Int, creature.Outgoing)) {
-  list.filter(outgoing(taken), fn(one) {
-    case one.1 {
-      creature.Relay(payload: map_message.KillCredit(..), ..) -> True
-      creature.Relay(payload: map_message.Struck(..), ..)
-      | creature.Relay(payload: map_message.PushedOff(..), ..)
-      | creature.Relay(payload: map_message.Gathered(..), ..)
-      | creature.Relay(payload: map_message.Fight(..), ..)
-      | creature.Snapshot(..)
-      | creature.Expired(..)
-      | creature.Slain(..)
-      | creature.Broadcast(..) -> False
-    }
-  })
+/// The hit of the player of `strike_of`: connection 2's unit 1, in no group.
+fn striker_of_two() -> kill_share.Hit {
+  kill_share.Hit(
+    address: map_support.address(number: 2),
+    unit_id: 1,
+    group_id: 0,
+    away: False,
+  )
 }
 
 pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
@@ -631,7 +630,7 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
       at_ms: 6000,
       event: OwnEvent(Told(strike_of(damage: 10, cast_id: 1))),
     )
-  assert credits(taken) == []
+  assert creature_news_support.kills_shared(taken) == []
     as "hit.Landed killed bit: a strike that leaves the creature standing is no kill"
   let #(dead, taken) =
     feed(
@@ -639,33 +638,32 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
       at_ms: 6100,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
     )
-  assert credits(taken)
+  assert creature_news_support.kills_shared(taken)
     == [
-      #(
-        2,
-        creature.Relay(
+      creature.KillShared(
+        life: 3,
+        credit: Credit(
           unit_id: 7,
-          life: 3,
-          to: map_support.address(number: 2),
-          payload: map_message.KillCredit(credit: Credit(
-            unit_id: 7,
-            creature_id: Creature2Id(73_464),
-            faction_id: Faction2Id(1441),
-            level: 1,
-            place: spawn_support.battle_beast(number: 1, x: 0.0).place,
-            corpse_for_ms: 60_000,
-          )),
+          creature_id: Creature2Id(73_464),
+          faction_id: Faction2Id(1441),
+          level: 1,
+          place: spawn_support.battle_beast(number: 1, x: 0.0).place,
+          corpse_for_ms: 60_000,
+          share: kill_credit.Full,
+          checklist_index: 0,
         ),
+        hits: [striker_of_two()],
+        fights: True,
       ),
     ]
-    as "the killing blow sends the connection of the player who struck it, for the stay the strike came from, one credit naming the unit, the Creature2 row of the spawn (73464), its Faction2 (1441, the faction of the spawn row spawn_support.battle_beast, which the creature's 0x262 sends as its faction) and its level 1 (opcode.0x262.creature_level)"
+    as "the killing blow tells the map once, with the player who struck: the unit, the Creature2 row of the spawn (73464), its Faction2 (1441, the faction of the spawn row spawn_support.battle_beast, which the creature's 0x262 sends as its faction) and its level 1 (opcode.0x262.creature_level)"
   let #(_, taken) =
     feed(
       state: dead,
       at_ms: 6200,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 3))),
     )
-  assert credits(taken) == []
+  assert creature_news_support.kills_shared(taken) == []
     as "a strike on the corpse is refused as dead (Refused(Dead)) and credits nothing"
 }
 
@@ -681,10 +679,9 @@ pub fn a_killing_blow_credits_the_killer_with_the_corpse_place_and_time_test() -
       at_ms: 6100,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
     )
-  let assert [
-    #(_, creature.Relay(payload: map_message.KillCredit(credit:), ..)),
-  ] = credits(taken)
-    as "one credit"
+  let assert [creature.KillShared(credit:, ..)] =
+    creature_news_support.kills_shared(taken)
+    as "one kill"
   place_support.assert_place(
     place: credit.place,
     world: start_place.world_id(spawn.place),
@@ -723,7 +720,7 @@ pub fn a_creature_that_never_fights_still_dies_of_a_killing_strike_and_sends_the
       at_ms: 6000,
       event: OwnEvent(Told(strike_of(damage: 10, cast_id: 1))),
     )
-  assert credits(taken) == []
+  assert creature_news_support.kills_shared(taken) == []
     as "a strike of 10 against 52 health leaves it standing and credits nothing"
   assert list.contains(kinds_of(outgoing(taken)), "answer to 2")
     as "the strike lands: a creature that fights no one is still a target"
@@ -733,8 +730,11 @@ pub fn a_creature_that_never_fights_still_dies_of_a_killing_strike_and_sends_the
       at_ms: 6100,
       event: OwnEvent(Told(strike_of(damage: 60, cast_id: 2))),
     )
-  assert list.map(credits(taken), fn(one) { one.0 }) == [2]
-    as "the killing blow sends the killer's connection one credit"
+  let assert [creature.KillShared(hits:, fights:, ..)] =
+    creature_news_support.kills_shared(taken)
+    as "the killing blow tells the map once"
+  assert #(hits, fights) == #([striker_of_two()], False)
+    as "the striker is its one hitter, and the map is told the creature does not fight"
   assert list.contains(kinds_of(outgoing(taken)), "death to 5")
     as "and the creature dies, for every viewer"
 }
@@ -1736,6 +1736,7 @@ pub fn interrupt_armor_modifier_changes_maximum_test() -> Nil {
         | creature.Snapshot(..)
         | creature.Expired(..)
         | creature.Slain(..)
+        | creature.KillShared(..)
         | creature.Broadcast(..) -> []
       }
     })
@@ -1936,6 +1937,7 @@ fn flown_to(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Relay(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.KillShared(..)
       | creature.Snapshot(..) -> Error(Nil)
     }
   })
@@ -2687,11 +2689,13 @@ pub fn a_despawn_sends_no_health_death_or_credit_test() -> Nil {
       message: despawn_at(delay_ms: 0, went_at_ms: 6000),
     )
   assert health_news(taken) == [] as "no 0x937"
-  assert credits(taken) == [] as "no kill credit to the caster's connection"
+  assert creature_news_support.kills_shared(taken) == [] as "no kill is shared"
   assert kinds_of(outgoing(taken))
-    |> list.filter(fn(kind) { kind != "other" })
+    |> list.filter(fn(kind) {
+      kind != "other" && !string.starts_with(kind, "tag to ")
+    })
     == ["removal to 2", "removal to 5"]
-    as "of the viewers' news only the 0x355s: no 0x88c death and no corpse (the strike's fight ends with its combat state, which kinds_of calls other)"
+    as "of the viewers' news only the 0x355s: no 0x88c death and no corpse (the strike's fight ends with its combat state and its tag, which are left out here)"
   assert !support.stops(taken)
 }
 
@@ -2791,11 +2795,12 @@ pub fn a_creature_killed_with_a_despawn_pending_cancels_it_test() -> Nil {
   assert kinds_of(outgoing(taken))
     == [
       "answer to 2",
-      "credit to 2",
       "health to 2",
       "health to 5",
       "death to 2",
       "death to 5",
+      "tag to 2",
+      "tag to 5",
     ]
     as "the death path is unchanged"
   assert timers_cancelled(taken) == [despawn_timer]
@@ -2854,6 +2859,7 @@ fn released_unit_7(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.KillShared(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -4419,7 +4425,7 @@ pub fn a_viewer_that_arrives_mid_fight_is_created_with_the_tag_and_sent_no_0x93e
     as "a creature rebuilt after a crash creates for each viewer with no tag"
 }
 
-pub fn a_deflected_or_refused_strike_and_a_first_strike_that_kills_tag_nobody_test() -> Nil {
+pub fn a_deflected_or_refused_strike_tags_nobody_and_a_first_strike_that_kills_tags_its_striker_test() -> Nil {
   use <- owned_test.run(5000)
   let assert creature.Strike(tell:) = strike_of(damage: 10, cast_id: 1)
   let assert strike_tell.PlayerStriker(..) as striker = tell.striker
@@ -4458,39 +4464,44 @@ pub fn a_deflected_or_refused_strike_and_a_first_strike_that_kills_tag_nobody_te
       watched_by_two(),
       strike_of(damage: 10, cast_id: 2),
       1,
+      True,
     ),
-    #("a deflected strike", watched_by_two(), deflected, 0),
+    #("a deflected strike", watched_by_two(), deflected, 0, False),
     #(
       "a strike of a connection that is no viewer",
       watched_by_two(),
       from_a_stranger,
       0,
+      False,
     ),
     #(
       "a strike a dead player's connection tells: it threatens, and tags nobody",
       watched_by_two(),
       from_the_dead,
       0,
+      False,
     ),
     #(
-      "a strike that kills at once: the shell sends Killed, which tags nobody",
+      "a strike that kills at once: its striker owns the corpse",
       watched_by_two(),
       strike_of(damage: 60, cast_id: 2),
-      0,
+      1,
+      True,
     ),
     #(
       "a strike the corpse of such a kill refuses",
       killed_first,
       strike_of(damage: 10, cast_id: 3),
-      0,
+      1,
+      False,
     ),
   ]
   list.each(rows, fn(row) {
-    let #(name, state, message, expected) = row
+    let #(name, state, message, expected, told_tag) = row
     let #(state, taken) = told(state:, at_ms: 6100, message:)
     assert tagger_of(state) == expected as { name <> ": the tagger held" }
-    assert { tags_sent(taken) != [] } == { expected != 0 }
-      as { name <> ": 0x93e is sent only for a tag" }
+    assert { tags_sent(taken) != [] } == told_tag
+      as { name <> ": 0x93e is sent only when the tag changes" }
   })
 }
 
@@ -5403,7 +5414,8 @@ fn slain(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
       creature.Snapshot(..)
       | creature.Broadcast(..)
       | creature.Relay(..)
-      | creature.Expired(..) -> Error(Nil)
+      | creature.Expired(..)
+      | creature.KillShared(..) -> Error(Nil)
     }
   })
 }
@@ -5443,4 +5455,161 @@ pub fn a_killed_creature_tells_its_map_once_and_a_despawned_one_does_not_test() 
       event: OwnEvent(Told(despawn_at(delay_ms: 0, went_at_ms: 6000))),
     )
   assert slain(taken) == [] as "a despawn is no kill"
+}
+
+/// A killing strike of the player of connection `number` in group `group_id`, whose unit is
+/// `number`, dead or not.
+fn blow_of(
+  number number: Int,
+  group_id group_id: Int,
+  damage damage: Int,
+  dead dead: Bool,
+) -> creature.Message {
+  let assert creature.Strike(tell:) = strike_of(damage:, cast_id: number)
+    as "a strike"
+  let assert strike_tell.PlayerStriker(..) as striker = tell.striker
+    as "a player's strike"
+  creature.Strike(
+    tell: Strike(
+      ..tell,
+      from: step.Unit(map_support.address(number:)),
+      striker: strike_tell.PlayerStriker(
+        ..striker,
+        unit_id: number,
+        group_id:,
+        dead:,
+      ),
+    ),
+  )
+}
+
+/// The one kill the step shares: the hits as player, group and away, whether the creature
+/// fights, and the credit.
+fn shared_kill(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> #(List(#(Int, Int, Bool)), Bool, Credit) {
+  let assert [creature.KillShared(hits:, fights:, credit:, ..)] =
+    creature_news_support.kills_shared(taken)
+    as "the kill is shared once"
+  #(
+    list.map(hits, fn(one) {
+      #(unit_address.rank(address: one.address), one.group_id, one.away)
+    }),
+    fights,
+    credit,
+  )
+}
+
+pub fn a_first_strike_that_kills_owns_the_kill_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(struck, raw) =
+    feed_raw(
+      state: watched_by_two(),
+      at_ms: 6000,
+      event: OwnEvent(
+        Told(blow_of(number: 2, group_id: 7, damage: 60, dead: False)),
+      ),
+    )
+  let #(hits, fights, _) = shared_kill(raw)
+  assert #(hits, fights) == #([#(2, 7, False)], True)
+    as "the striker of a blow that kills at once is the first hitter"
+  assert list.contains(
+    creature_news_support.said_to_the_map(raw),
+    "0x93e(2, group 7) to all",
+  )
+    as "and the corpse is tagged for its party"
+  assert creature_fight.tagger_of(creature.fight(state: struck)) == 2
+  // The killing blow's striker is a hit though it is no viewer of the creature, or is dead.
+  let rows = [
+    #(9, False, "a striker that is no viewer"),
+    #(2, True, "a striker that is dead as it tells the strike"),
+  ]
+  list.each(rows, fn(row) {
+    let #(number, dead, reason) = row
+    let #(_, raw) =
+      feed_raw(
+        state: watched_by_two(),
+        at_ms: 6000,
+        event: OwnEvent(Told(blow_of(number:, group_id: 0, damage: 60, dead:))),
+      )
+    assert shared_kill(raw).0 == [#(number, 0, False)] as reason
+  })
+  // The one that struck first keeps its place when another kills.
+  let #(wounded, _) =
+    feed(
+      state: watched_by_two(),
+      at_ms: 6000,
+      event: OwnEvent(
+        Told(blow_of(number: 5, group_id: 0, damage: 10, dead: False)),
+      ),
+    )
+  let #(_, raw) =
+    feed_raw(
+      state: wounded,
+      at_ms: 6100,
+      event: OwnEvent(
+        Told(blow_of(number: 2, group_id: 0, damage: 60, dead: False)),
+      ),
+    )
+  assert shared_kill(raw).0 == [#(5, 0, False), #(2, 0, False)]
+    as "the hits in the order of each player's first blow"
+  // A creature that does not fight takes the strike, and its killer is a hit too.
+  let spawn = spawn_support.battle_beast(number: 1, x: 0.0)
+  let #(still, _) =
+    feed(
+      state: creature_at(
+        spawn: Spawn(
+          ..spawn,
+          combat: creature_combat.Combat(..spawn.combat, fights: False),
+        ),
+        viewers: [ConnectionId(2)],
+      ),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
+  let #(_, raw) =
+    feed_raw(
+      state: still,
+      at_ms: 6000,
+      event: OwnEvent(
+        Told(blow_of(number: 2, group_id: 0, damage: 60, dead: False)),
+      ),
+    )
+  let #(hits, fights, _) = shared_kill(raw)
+  assert #(hits, fights) == #([#(2, 0, False)], False)
+    as "a creature that does not fight counts as open"
+}
+
+pub fn a_kill_tells_the_map_the_death_then_the_answer_then_the_share_test() -> Nil {
+  use <- owned_test.run(5000)
+  let spawn =
+    Spawn(..spawn_support.battle_beast(number: 1, x: 0.0), checklist_index: 5)
+  let #(state, _) =
+    feed(
+      state: creature_at(spawn:, viewers: [ConnectionId(2), ConnectionId(5)]),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
+  let #(_, raw) =
+    feed_raw(
+      state:,
+      at_ms: 6000,
+      event: OwnEvent(Told(strike_of(damage: 60, cast_id: 1))),
+    )
+  assert list.take(creature_news_support.said_to_the_map(raw), 3)
+    == ["slain 7 of life 3", "answer to 2", "share of 7 of life 3"]
+    as "the map holds the death before anything, and the striker its answer before its credit"
+  let #(_, _, credit) = shared_kill(raw)
+  assert credit
+    == Credit(
+      unit_id: 7,
+      creature_id: Creature2Id(73_464),
+      faction_id: Faction2Id(1441),
+      level: 1,
+      place: spawn.place,
+      corpse_for_ms: 60_000,
+      share: kill_credit.Full,
+      checklist_index: 5,
+    )
+    as "the credit names the creature's row, level and faction, where its corpse lies, for how long, and its checklist bit"
 }

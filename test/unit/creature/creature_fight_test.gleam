@@ -343,6 +343,7 @@ fn strike_of(
     from: step.Unit(map_support.address(number: number)),
     striker: PlayerStriker(
       unit_id: unit_of(number),
+      group_id: 0,
       place: map_spawn_support.at(2.0),
       seq: 1,
       hit_radius: place_support.player_hit_radius,
@@ -384,6 +385,7 @@ fn fights_told(
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.KillShared(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -443,6 +445,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
       creature.Snapshot(..) -> "Snapshot" <> to
       creature.Expired(..) -> "Expired" <> to
       creature.Slain(..) -> "Slain" <> to
+      creature.KillShared(..) -> "KillShared" <> to
     }
   })
 }
@@ -1887,13 +1890,13 @@ pub fn death_takes_the_creature_out_of_combat_and_releases_everyone_on_its_list_
     )
   assert said(killed)
     == [
-      "Landed to 2", "KillCredit to 2", "0x937(0) to 2", "0x937(0) to 5",
-      "0x88c to 2", "0x88c to 5", "turn(kind 14) to 2", "turn(kind 14) to 5",
+      "Landed to 2", "0x937(0) to 2", "0x937(0) to 5", "0x88c to 2",
+      "0x88c to 5", "turn(kind 14) to 2", "turn(kind 14) to 5",
       "0x90a(20, 0) to 2", "0x90a(20, 0) to 5", "0x90a(50, 0) to 2",
       "0x90a(50, 0) to 5", "0x89a(0) to 2", "0x89a(0) to 5", "Released(7) to 2",
       "Released(7) to 5",
     ]
-    as "death.combat_flag: each entry's 0x90a (C, P, 0) to every viewer (the client erases an entry only on 0x90a, `0x14045bdc0`, and the corpse is Hostile while one holds, `0x14045a950`), then 0x89a (C, 0) and Released to everyone on the threat list, after the turn that freezes the corpse's facing; the credit goes to the killing blow's connection only, after its answer"
+    as "death.combat_flag: each entry's 0x90a (C, P, 0) to every viewer (the client erases an entry only on 0x90a, `0x14045bdc0`, and the corpse is Hostile while one holds, `0x14045a950`), then 0x89a (C, 0) and Released to everyone on the threat list, after the turn that freezes the corpse's facing; no player but the striker is told anything of the credit, which the map picks"
 }
 
 // The death's threat erase is the server's choice from the client's disposition rule, not a retail
@@ -3112,6 +3115,7 @@ fn landed_in(
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.KillShared(..)
       | creature.Broadcast(..) -> []
     }
   })
@@ -3355,6 +3359,7 @@ pub fn a_deflected_stun_only_strike_lands_no_state_and_sends_no_0x87f_test() -> 
         ..sent,
         striker: PlayerStriker(
           unit_id:,
+          group_id: 0,
           place:,
           seq:,
           hit_radius: place_support.player_hit_radius,
@@ -3491,6 +3496,7 @@ fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.KillShared(..)
       | creature.Broadcast(..) -> []
     }
   })
@@ -4973,6 +4979,7 @@ fn answers_of(
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.KillShared(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -5088,7 +5095,7 @@ pub fn a_damaging_strike_on_a_guarded_turret_takes_no_health_test() -> Nil {
   assert answers_of(lethal)
     == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "damage past its health takes nothing too"
-  assert !list.contains(said(lethal), "KillCredit to 2")
+  assert creature_news_support.kills_shared(lethal) == []
     && !list.contains(said(lethal), "0x88c to 2")
     as "and kills nothing"
 }
@@ -5310,8 +5317,8 @@ pub fn a_turret_killed_while_opened_gives_its_kill_credit_test() -> Nil {
   let #(state, stunned) = stunned_at(state: held.state, at_ms: 4000)
   let #(_, killed) =
     tell(state:, at_ms: 5000, message: damaging(damage: 1_000_000))
-  assert list.contains(said(killed), "KillCredit to 2")
-    as "the turret dies of the strike, which credits its killer"
+  assert creature_news_support.kills_shared(killed) != []
+    as "the turret dies of the strike, which tells the map of its kill"
   let assert [_, _, CastStarted(start: opening), ..] = news_named(stunned, 2)
     as "the opening's cast is the third news of the interrupt"
   let assert [CastFinished(cast_id: finished)] = news_named(killed, 2)
@@ -14403,4 +14410,147 @@ pub fn a_special_follows_the_creatures_health_into_and_out_of_its_window_test() 
   let #(_, _, six) =
     tick_casts(state:, at_ms: 16_000, tick: timer_for(punched, 1500))
   assert six == 55_317 as "70 percent is in it again"
+}
+
+/// The strike of `strike_of`, told by a player in the group `group_id`.
+fn grouped(
+  message: creature.Message,
+  group_id group_id: Int,
+) -> creature.Message {
+  let assert creature.Strike(tell:) = message as "a strike"
+  let assert PlayerStriker(..) as striker = tell.striker as "a player's strike"
+  creature.Strike(
+    tell: Strike(..tell, striker: PlayerStriker(..striker, group_id:)),
+  )
+}
+
+/// The tagger's unit and group in the 0x262 a viewer that arrives now is sent.
+fn created_tag(state: State, at_ms at_ms: Int) -> #(Int, Int) {
+  let #(_, taken) =
+    tell_raw(
+      state:,
+      at_ms:,
+      message: creature.Seen(
+        by: map_support.address(number: 9),
+        generation: generation.first(),
+      ),
+    )
+  let assert [tag] =
+    list.filter_map(creature_news_support.snapshot_burst(taken), fn(news) {
+      case news {
+        PeerNews(news: unit_news.CreatureAppeared(unit:, ..), ..) ->
+          Ok(#(unit.tail.tagged_by_unit_id, unit.tail.tagged_by_group_id))
+        _ -> Error(Nil)
+      }
+    })
+    as "the newcomer is sent one 0x262"
+  tag
+}
+
+pub fn the_first_strike_tags_the_creature_with_its_players_group_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, struck) =
+    tell(
+      state: beast(viewers: [2, 5]),
+      at_ms: 0,
+      message: grouped(
+        strike_of(number: 5, cast_id: 1, blows: [#(1, 3, 1.0)]),
+        group_id: 7,
+      ),
+    )
+  assert tag_lines(struck)
+    == ["0x93e(50, group 7) to 2", "0x93e(50, group 7) to 5"]
+    as "0x93e names the tagger's group, so its party takes the creature as its own (0x140661360)"
+  assert created_tag(state, at_ms: 50) == #(50, 7)
+    as "and so does a later viewer's 0x262 (SetUnitTagger 0x14045bcd0 reads both)"
+  // The same group again, and another player's strike, move nothing.
+  let #(state, again) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: grouped(
+        strike_of(number: 5, cast_id: 2, blows: [#(1, 3, 1.0)]),
+        group_id: 7,
+      ),
+    )
+  assert tag_lines(again) == []
+  let #(state, other) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: grouped(
+        strike_of(number: 2, cast_id: 3, blows: [#(1, 3, 1.0)]),
+        group_id: 9,
+      ),
+    )
+  assert tag_lines(other) == []
+  // The first hitter changed its group: the tag is told again with it.
+  let #(state, regrouped) =
+    tell(
+      state:,
+      at_ms: 300,
+      message: grouped(
+        strike_of(number: 5, cast_id: 4, blows: [#(1, 3, 1.0)]),
+        group_id: 8,
+      ),
+    )
+  assert tag_lines(regrouped)
+    == ["0x93e(50, group 8) to 2", "0x93e(50, group 8) to 5"]
+    as "the tag follows the first hitter's group"
+  assert created_tag(state, at_ms: 350) == #(50, 8)
+}
+
+/// The fight's hits as player numbers, each with whether the creature has lost sight of it.
+fn hit_numbers(state: State) -> List(#(Int, Bool)) {
+  list.map(creature_fight.hits_of(creature.fight(state:)), fn(one) {
+    #(one.unit_id / 10, one.away)
+  })
+}
+
+pub fn the_hits_end_with_the_fight_and_an_unseen_later_hitter_is_dropped_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) = tagged_by_five_and_fought_by_two()
+  assert hit_numbers(state) == [#(5, False), #(2, False)]
+    as "each player once, in the order of its first blow"
+  // The first hitter unseen: kept, and marked away.
+  let #(gone, _) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature_news_support.unseen(by: ConnectionId(5)),
+    )
+  assert hit_numbers(gone) == [#(5, True), #(2, False)]
+    as "the first hitter stays first, away"
+  // A later hitter unseen: dropped.
+  let #(later, _) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  assert hit_numbers(later) == [#(5, False)] as "a later hitter is dropped"
+  // A death drops nobody: who is paid of the dead is the map's rule (`kill_share_test`).
+  let #(died, _) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert hit_numbers(died) == [#(5, False), #(2, False)]
+    as "a hitter that dies stays a hitter"
+  // Both gone: the creature leashes and forgets them.
+  let #(leashed, _) =
+    tell(
+      state: gone,
+      at_ms: 300,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  assert hit_numbers(leashed) == [] as "a leash clears the hits"
+  let #(despawned, _) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.Despawn(delay_ms: 0, went_at_ms: 5000),
+    )
+  assert hit_numbers(despawned) == [] as "a despawn clears the hits"
 }

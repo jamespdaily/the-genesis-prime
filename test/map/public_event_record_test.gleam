@@ -83,7 +83,11 @@ fn arena() -> Record {
 
 /// Player `by`'s killing blow on the unit `key` names, a creature of no objective's group.
 fn struck(by: Int, key: Key) -> Input {
-  Killed(by: map_support.address(by), unit: news_of.bystander(), key: Some(key))
+  Killed(
+    by: [map_support.address(by)],
+    unit: news_of.bystander(),
+    key: Some(key),
+  )
 }
 
 fn arrives(number: Int, place: Place, faction: PlayerFaction) -> Input {

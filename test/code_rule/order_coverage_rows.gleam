@@ -678,6 +678,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Told",
+      variants: ["KillShared"],
+      cover: Order(
+        "map/map_kill_share_test.the_map_sends_each_player_owed_its_own_credit_once_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
       variants: ["Slain"],
       cover: Order(
         "map/map_dungeon_test.a_slain_of_an_old_life_or_in_a_shared_world_changes_nothing_test",
@@ -933,6 +941,7 @@ pub fn family_rows() -> List(Row) {
       type_name: "Input",
       variants: [
         "TimerFired",
+        "LastBlow",
         "Killed",
         "Despawned",
         "Controlled",

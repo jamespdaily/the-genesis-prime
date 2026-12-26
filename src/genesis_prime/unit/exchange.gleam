@@ -260,9 +260,9 @@ pub type StaySent {
   /// a strike this connection's player told in this stay (genesis_prime/unit/spell/strike),
   /// each taken by its own rule (`PlayerTell`).
   SentByPlayer(tell: PlayerTell)
-  /// What a creature that this connection's player killed with its blow sends it:
-  /// the credit for the kill, told in the stay of the strike that killed it, which
-  /// the experience rule turns into experience (genesis_prime/character/experience).
+  /// The credit for a kill this connection's player is owed, which the map sends to each such
+  /// player whether or not it struck (genesis_prime/shared/combat/kill_share) and the character
+  /// turns into quests, loot and experience (genesis_prime/character/character_rule).
   SentByKill(credit: Credit)
   /// What a harvest node that this connection's player broke sends it, told in the stay of the
   /// strike that broke it, which the character turns into the node's items and experience

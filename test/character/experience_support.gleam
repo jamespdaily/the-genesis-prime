@@ -44,6 +44,8 @@ pub fn credited_by_rule(
       level: creature_level,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
+      share: kill_credit.Full,
+      checklist_index: 0,
     ),
     tables: character_tables.shared(),
     numbers: spawn_support.numbers,
@@ -101,6 +103,8 @@ pub fn credited_of_faction(
         level:,
         place: place_support.live_character_place(),
         corpse_for_ms: 60_000,
+        share: kill_credit.Full,
+        checklist_index: 0,
       )),
     ),
   )

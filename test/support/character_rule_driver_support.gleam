@@ -408,6 +408,8 @@ pub fn a_kill_told_with(
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms:,
+      share: kill_credit.Full,
+      checklist_index: 0,
     )),
   )
 }

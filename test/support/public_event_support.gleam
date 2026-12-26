@@ -19,8 +19,9 @@ import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/public_event as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/platform/step/step.{type QuietServiceStep}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
+import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, Joined, Left, ObjectiveNews, Snapshot,
 }
@@ -197,11 +198,13 @@ pub fn credit(
     level: 1,
     place: place_support.live_character_place(),
     corpse_for_ms: 60_000,
+    share: kill_credit.Full,
+    checklist_index: 0,
   )
 }
 
-/// The creature of the spawn tells the unit of connection `connection` that it made the
-/// kill, at `at_ms`.
+/// The creature of the spawn tells its map it died to the strikes of the unit of connection
+/// `connection` alone, at `at_ms`.
 pub fn relay_kill(
   state state: State,
   at_ms at_ms: Int,
@@ -211,23 +214,20 @@ pub fn relay_kill(
   faction_id faction_id: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(unit_id, life) = spawns.creature_of(state:, spawn:)
-  spawns.feed(
+  let hitter =
+    kill_share.Hit(
+      address: map_support.unit(state:, connection:),
+      unit_id: connection,
+      group_id: 0,
+      away: False,
+    )
+  spawns.share_kill(
     state:,
     at_ms:,
-    event: OwnEvent(
-      Told(
-        message: map_message.Tells(map_message.Relay(
-          unit_id:,
-          life:,
-          to: map_support.unit(state:, connection:),
-          payload: map_message.KillCredit(credit: credit(
-            unit_id:,
-            creature_id:,
-            faction_id:,
-          )),
-        )),
-      ),
-    ),
+    life:,
+    credit: credit(unit_id:, creature_id:, faction_id:),
+    hits: [hitter],
+    fights: True,
   )
 }
 

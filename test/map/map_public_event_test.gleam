@@ -9,14 +9,18 @@ import genesis_prime/data/message/public_event_objective_status.{
   Active, Succeeded,
 }
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/public_event.{Area, Circle, Stored, UnitRecord}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId,
 }
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit, Hit}
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
-import genesis_prime/shared/public_event/news.{type News, ObjectiveChanged}
+import genesis_prime/shared/public_event/news.{
+  type News, Ended, ObjectiveChanged,
+}
 import gleam/int
 import gleam/list
 import map/map_support
@@ -35,6 +39,16 @@ fn on_the_woods(
   x x: Float,
   body body: fn(State) -> a,
 ) -> a {
+  on_the_woods_of(needed:, x:, edits: [], body:)
+}
+
+/// The same, on tables with these edits as well.
+fn on_the_woods_of(
+  needed needed: Int,
+  x x: Float,
+  edits edits: List(#(String, Int, List(#(String, planted_table.Cell)))),
+  body body: fn(State) -> a,
+) -> a {
   use tables <- fixture_tables.changes(edits: [
     #("PublicEvent", 401, [#("worldId", planted_table.Integer(3460))]),
     #("PublicEventObjective", 1665, [#("count", planted_table.Integer(needed))]),
@@ -42,6 +56,7 @@ fn on_the_woods(
       #("position0", planted_table.Float(0.0)),
       #("position2", planted_table.Float(0.0)),
     ]),
+    ..edits
   ])
   let squirg =
     Spawn(
@@ -260,4 +275,171 @@ pub fn a_dead_participant_stays_and_is_told_the_progress_test() -> Nil {
     assert news_of.noticed_to(taken, state, connection) == changed
       as int.to_string(connection)
   })
+}
+
+/// The player of each connection that hit the creature, in this order, in no group.
+fn hits_of(state: State, connections: List(Int)) -> List(Hit) {
+  list.map(connections, fn(connection) {
+    Hit(
+      address: map_support.unit(state:, connection:),
+      unit_id: connection,
+      group_id: 0,
+      away: False,
+    )
+  })
+}
+
+/// The creature of spawn 1, a creature of this kind and faction, shares its kill with the map
+/// at `at_ms`.
+fn shared_kill(
+  state state: State,
+  at_ms at_ms: Int,
+  creature_id creature_id: Int,
+  faction_id faction_id: Int,
+  hits hits: List(Int),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  spawns.share_kill(
+    state:,
+    at_ms:,
+    life:,
+    credit: news_of.credit(unit_id:, creature_id:, faction_id:),
+    hits: hits_of(state, hits),
+    fights: True,
+  )
+}
+
+/// The connections' units the step sends a credit, in order.
+fn credited(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(step.Address) {
+  list.map(spawns.credits_sent(taken), fn(sent) { sent.0 })
+}
+
+/// Event 238, which uses the stored beast 5 metres east, in an area no walk of the test leaves.
+fn on_the_stored_beast(body body: fn(State) -> a) -> a {
+  use tables <- fixture_tables.changes(edits: [
+    #("PublicEvent", 238, [#("worldId", planted_table.Integer(3460))]),
+  ])
+  let record =
+    records.record(
+      event_id: 238,
+      start: Area(Circle(x: 0.0, z: 0.0, radius: 100_000.0)),
+      goals: [records.goal(946, step: 1)],
+      units: records.brought(946, creature: 73_464, from: 1, count: 1)
+        |> list.map(fn(unit) { UnitRecord(..unit, origin: Stored, x: 5.0) }),
+    )
+  let state =
+    map_support.on_tables(
+      tables:,
+      spawns: [spawn_support.battle_beast(number: 1, x: 5.0)],
+      kinds: spawns.default_kinds(),
+      events: [record],
+    )
+  let #(state, _) =
+    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started))
+  body(state)
+}
+
+pub fn a_shared_kill_counts_once_for_an_open_world_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let counted = fn(taken, state, connections) {
+    let news = ObjectiveChanged(news_of.kill_news(Active, 1, 25, 1000))
+    list.map(connections, fn(connection) {
+      #(step.Unit(map_support.unit(state:, connection:)), news)
+    })
+    == news_of.noticed(taken)
+  }
+  let units = fn(state, connections) {
+    list.map(connections, fn(connection) {
+      step.Unit(map_support.unit(state:, connection:))
+    })
+  }
+  // Two take part, and both hit: each is sent its credit and the kill counts once.
+  {
+    use state <- on_the_woods(needed: 25, x: 0.0)
+    let state = ready(ready(state, 6000, 1), 6000, 2)
+    let #(_, taken) =
+      shared_kill(
+        state:,
+        at_ms: 7000,
+        creature_id: 24_039,
+        faction_id: 874,
+        hits: [1, 2],
+      )
+    assert credited(taken) == units(state, [1, 2])
+    assert counted(taken, state, [1, 2]) as "two participants, one count"
+  }
+  // One of two takes part (the other's client still loads).
+  {
+    use state <- on_the_woods(needed: 25, x: 0.0)
+    let state = joined(ready(state, 6000, 1), 6000, 2)
+    let #(_, taken) =
+      shared_kill(
+        state:,
+        at_ms: 7000,
+        creature_id: 24_039,
+        faction_id: 874,
+        hits: [2, 1],
+      )
+    assert credited(taken) == units(state, [1, 2])
+    assert counted(taken, state, [1])
+      as "the participant among them takes the run"
+  }
+  // None takes part.
+  {
+    use state <- on_the_woods(needed: 25, x: 0.0)
+    let state = ready(state, 6000, 1)
+    let state = joined(state, 6000, 2)
+    let #(_, taken) =
+      shared_kill(
+        state:,
+        at_ms: 7000,
+        creature_id: 24_039,
+        faction_id: 874,
+        hits: [2],
+      )
+    assert credited(taken) == units(state, [2])
+    assert news_of.noticed(taken) == [] as "no participant shares in the kill"
+  }
+  // A first-hit creature that a stranger struck first: the participant is owed nothing, and
+  // its kill still counts.
+  {
+    use state <- on_the_woods_of(needed: 25, x: 0.0, edits: [
+      #("Creature2", 24_039, [#("flags", planted_table.Integer(0x400))]),
+    ])
+    let state = joined(ready(state, 6000, 1), 6000, 2)
+    let #(_, taken) =
+      shared_kill(
+        state:,
+        at_ms: 7000,
+        creature_id: 24_039,
+        faction_id: 874,
+        hits: [2, 1],
+      )
+    assert credited(taken) == units(state, [2])
+      as "the first hitter alone is owed the kill"
+    assert counted(taken, state, [1])
+      as "a striker still in the map counts for its event"
+  }
+  // A stored unit of the run, by its key.
+  {
+    use state <- on_the_stored_beast
+    let #(state, _) = spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
+    let #(_, won) =
+      shared_kill(
+        state:,
+        at_ms: 7000,
+        creature_id: 73_464,
+        faction_id: 219,
+        hits: [1],
+      )
+    assert list.any(news_of.noticed_to(won, state, 1), fn(news) {
+      case news {
+        Ended(end:) -> end.won
+        _ -> False
+      }
+    })
+      as "the kill of the event's own unit ends the event"
+  }
 }

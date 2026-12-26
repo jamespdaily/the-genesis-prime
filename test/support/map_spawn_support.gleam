@@ -19,6 +19,8 @@ import genesis_prime/platform/step/step.{
   Told,
 }
 import genesis_prime/platform/store/store.{type Character, Character}
+import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
@@ -595,6 +597,49 @@ pub fn timers(
       | step.Unwatch(..)
       | step.Log(..)
       | step.Stop -> Error(Nil)
+    }
+  })
+}
+
+/// A creature of life `life` tells the map at `at_ms` that it was killed (`KillShared`), with
+/// the credit, which names its unit, and the players that hit it.
+pub fn share_kill(
+  state state: State,
+  at_ms at_ms: Int,
+  life life: Int,
+  credit credit: Credit,
+  hits hits: List(Hit),
+  fights fights: Bool,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(
+        message: map_message.Tells(map_message.KillShared(
+          life:,
+          credit:,
+          hits:,
+          fights:,
+        )),
+      ),
+    ),
+  )
+}
+
+/// The kill credits the step sends, each with the unit it goes to, in order.
+pub fn credits_sent(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(#(step.Address, Credit)) {
+  list.filter_map(sends(taken), fn(sent) {
+    case sent {
+      #(
+        to,
+        map_message.Relayed(delivered: map_message.Tell(payload: map_message.KillCredit(
+          credit:,
+        ))),
+      ) -> Ok(#(to, credit))
+      _ -> Error(Nil)
     }
   })
 }

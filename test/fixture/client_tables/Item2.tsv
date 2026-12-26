@@ -1717,7 +1717,9 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 74270	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	8193	8	1	0	0	0	0	0	0	0	0	0	0x00000000	683053	683054		IconSprites:Icon_ItemMisc_UI_Item_Chest	0
 74271	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	8193	8	1	0	0	0	0	0	0	0	0	0	0x00000000	683055	683056		IconSprites:Icon_ItemMisc_UI_Item_Chest	0
 74275	0	0	0	2	0	0	29	111	210	0	0	0	0	0	47	0	0	0	0	200	0	0	0	0	-1	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	683681	683682		IconSprites:Icon_ItemMisc_ResonatingIsotopicRock	0
+74313	0	0	0	4	0	0	18	65	153	0	0	0	0	0	1	0	0	0	0	99	0	0	0	0	0	0	0	0	0	0	262913	8	0	0	0	0	0	1	0	0	0	0	0x00000000	685149	731904		IconSprites:Icon_ItemMisc_Lockbox_Key_01	0
 74331	2	2	2	4	0	2	2	8	51	30	0	0	0	0	100	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	685547	685594		IconSprites:Icon_ItemWeapon_2H_Sword_01	0
+74335	0	0	0	5	0	0	18	65	153	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	9	0	0	0	0	0	1	1	0	0	0	0x00000000	685737	731905		IconSprites:Icon_ItemMisc_Lockbox_Key_special_01	0
 74336	0	0	0	5	0	0	25	138	449	0	0	0	0	0	1	0	0	0	0	99	0	0	0	0	0	0	0	0	0	0	1025	8	1	0	0	0	0	1	0	0	0	0	0x00000000	685823	685824		IconSprites:Icon_ItemMisc_bag_0001	0
 74349	0	0	0	1	0	0	33	179	531	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	686927	686928		IconSprites:Icon_ItemMisc_UI_Item_Bag_001	0
 74350	0	0	0	1	0	0	33	179	531	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	686929	686930		IconSprites:Icon_ItemMisc_UI_Item_Bag_001	0

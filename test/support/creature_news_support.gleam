@@ -41,8 +41,14 @@ pub fn name_of(news: News) -> String {
       <> ", "
       <> int.to_string(threat)
       <> ")"
-    unit_news.Tagged(tagger_unit_id:) ->
+    unit_news.Tagged(tagger_unit_id:, group_id: 0) ->
       "0x93e(" <> int.to_string(tagger_unit_id) <> ")"
+    unit_news.Tagged(tagger_unit_id:, group_id:) ->
+      "0x93e("
+      <> int.to_string(tagger_unit_id)
+      <> ", group "
+      <> int.to_string(group_id)
+      <> ")"
     CombatState(in_combat: True) -> "0x89a(1)"
     CombatState(in_combat: False) -> "0x89a(0)"
     CreatureMoved(..) -> "0x638"
@@ -111,6 +117,18 @@ pub fn to_the_map(
   })
 }
 
+/// The kills the step tells its map to share (`KillShared`), in order.
+pub fn kills_shared(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(creature.Outgoing) {
+  list.filter(to_the_map(taken), fn(sent) {
+    case sent {
+      creature.KillShared(..) -> True
+      _ -> False
+    }
+  })
+}
+
 /// The news of the snapshots the step sends the map, in the order each viewer writes them: the picture of the
 /// creature (its create, then the path it walks).
 pub fn snapshot_burst(
@@ -122,7 +140,8 @@ pub fn snapshot_burst(
       creature.Broadcast(..)
       | creature.Relay(..)
       | creature.Expired(..)
-      | creature.Slain(..) -> []
+      | creature.Slain(..)
+      | creature.KillShared(..) -> []
     }
   })
 }
@@ -141,6 +160,11 @@ pub fn said_to_the_map(
         "snapshot for " <> int.to_string(unit_address.rank(address: by))
       creature.Slain(unit_id:, life:) ->
         "slain " <> int.to_string(unit_id) <> " of life " <> int.to_string(life)
+      creature.KillShared(life:, credit:, ..) ->
+        "share of "
+        <> int.to_string(credit.unit_id)
+        <> " of life "
+        <> int.to_string(life)
       creature.Expired(unit_id:, life:) ->
         "expired "
         <> int.to_string(unit_id)
@@ -284,7 +308,7 @@ pub fn relayed_to(
           True -> [map_message.Tell(payload:)]
           False -> []
         }
-      creature.Expired(..) | creature.Slain(..) -> []
+      creature.Expired(..) | creature.Slain(..) | creature.KillShared(..) -> []
     }
   })
 }

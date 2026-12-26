@@ -826,6 +826,8 @@ pub fn the_server_completion_rows_test() -> Nil {
         level: 1,
         place: place_support.live_character_place(),
         corpse_for_ms: 60_000,
+        share: kill_credit.Full,
+        checklist_index: 0,
       )),
     )
   }

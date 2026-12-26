@@ -2062,6 +2062,7 @@ pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_even
       event: support.a_strike_of(
         striker: strike_tell.PlayerStriker(
           unit_id: 9,
+          group_id: 0,
           place: place_support.at(
             world_id: 3460,
             world_zone_id: 5967,

@@ -12,12 +12,13 @@
 ////        no rise ─▶ ToLink(Frames([0x1ac]))   (held while a Level is unapplied)
 ////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
 ////                   and the character's own frames are held until `Applied`
-////        a kill of a creature with a drop list also owes the killer one pick of it (`loot_owed`),
+////        a kill of a creature with a drop list also owes the player one pick of it (`loot_owed`),
 ////        which `Completing` starts; a kill of a creature of an open collect objective's reward
 ////        pane, and a use of a creature linked to one (`Counted`), also owe 1 of its item
 ////        (`collect_source.owed`), queued after the drop; a kill also owes the creature to the
 ////        achievements (`achievements_owed`), which `Completing` saves in one batch before the
-////        drops
+////        drops. That is a kill owed in full (`kill_credit.Full`): a `QuestOnly` one counts for
+////        quest objectives, owes its collect items to the bags and moves path missions, no more
 ////   Applied(from, kind, revision) ─▶ genesis_prime/character/barrier; `attached` at the join's answer
 ////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
 ////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
@@ -93,7 +94,8 @@
 ////   asks the same way, at its first end of an input, for the titles its loaded achievements name that
 ////   the character lacks (`titles_reconciled`). Marked
 ////   guesses: a kill
-////   earns a type 5 achievement for the player whose blow the credit names only; a zone report
+////   earns a type 5 achievement for each player it is owed to in full and none for a quest-only
+////   credit; a zone report
 ////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
 ////   when the player's own use of the creature made it, never a use by an item, and never the
 ////   quest advance that carries a use. The completion's time is
@@ -105,10 +107,10 @@
 ////   the level its experience reaches when it rose, and the reputation level of each faction it
 ////   gave reputation to, against the standing the turn-in leaves (`faction_level.of_reputation`).
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
-////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
+////   waits for it: a creature with a list owes the player one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
 ////   waits (`Completing`: no ask out, no draw being answered). The pick takes 4 bytes of the
-////   connection's stream (`creature_drop.pick`); the picked item is put in the killer's holder
+////   connection's stream (`creature_drop.pick`); the picked item is put in the player's holder
 ////   (`loot_holder`), which sends the loot notify and the pickup unit and asks nothing of the
 ////   bags, a full bag included. The holder's one timer ends the drops of a corpse when the corpse
 ////   ends, and a map change, a camp or a logout gives them up. The creature's list is a retail
@@ -5792,7 +5794,7 @@ fn event_taken(
     character_message.Killed(credit:) -> {
       let assert Ok(row) =
         creature2.get(tables: rules.tables, id: credit.creature_id)
-        as "the kill's creature row was read by the experience rule"
+        as "a kill's creature row is in the tables the map spawned it from"
       let slain =
         killed_unit.of(
           sets: rules.quests.creature_sets,
@@ -5803,69 +5805,36 @@ fn event_taken(
       let event =
         objective_event.Killed(
           target: slain,
-          checklist_index: killed_index(facts:, credit:),
+          checklist_index: credit.checklist_index,
           difficulty: creature2.creature2_difficulty_id(row),
           hostile: killed_hostile(state:, rules:, credit:),
         )
       let before = state.quests
       let #(state, told) = counted_by(state:, rules:, now:, facts:, event:)
-      let corpse =
-        loot_holder.Corpse(
-          unit_id: credit.unit_id,
-          place: credit.place,
-          deadline_ms: now.monotonic_ms + credit.corpse_for_ms,
-        )
-      let state = loot_owed_by(state:, rules:, credit:, corpse:)
-      let state =
-        collect_owed_by(
-          state:,
-          rules:,
-          log: before,
-          event:,
-          corpse: Some(corpse),
-        )
-      let state =
-        achievements_owed_by(state:, rules:, subjects: [
-          achievement_earn.Creature(credit.creature_id.value),
-          achievement_earn.KilledUnit(unit: slain),
-        ])
       let state =
         path_subjects_owed(state:, rules:, subjects: [
           path_mission.Killed(unit: slain),
         ])
-      // The kill counts for the challenge the player has started, whose frames go before the
-      // experience's.
-      let #(state, challenged) =
-        challenge_stepped(
-          state:,
-          now:,
-          before: challenge.next_deadline(state.challenges),
-          step: challenge.killed(
-            tables: rules.tables,
-            book: state.challenges,
-            owner: track_owner(state:),
-            now_ms: now.monotonic_ms,
-            unit: slain,
-          ),
-        )
-      let #(state, outs) =
-        gained(
-          state:,
-          rules:,
-          now:,
-          credited: experience.credited(
-            progress: Progress(
-              experience: state.experience,
-              level: state.loaded.level,
-              rest_experience: state.rest_experience,
-            ),
+      case credit.share {
+        // A collect item of such a kill has no corpse to lie on: it goes to the bags, as for
+        // a use.
+        kill_credit.QuestOnly -> {
+          let state =
+            collect_owed_by(state:, rules:, log: before, event:, corpse: None)
+          event_outs(state:, told:)
+        }
+        kill_credit.Full ->
+          killed_in_full(
+            state:,
+            rules:,
+            now:,
             credit:,
-            tables: rules.tables,
-            numbers: rules.numbers,
-          ),
-          told: Some(told),
-        )
-      #(state, list.append(challenged, outs))
+            slain:,
+            before:,
+            event:,
+            told:,
+          )
+      }
     }
     character_message.Counted(event: counted) -> {
       let before = state.quests
@@ -5971,16 +5940,66 @@ fn event_taken(
   }
 }
 
-/// The checklist index of the unit a kill's credit names, as the picture shows it (a dead
-/// creature stays in the picture): the bit a checklist objective sets for it. A unit the
-/// picture does not show, or shows as no creature, has none (-1), and a checklist counts no
-/// bit for it.
-fn killed_index(facts facts: unit_facts.Facts, credit credit: Credit) -> Int {
-  case dict.get(facts.units, credit.unit_id) {
-    Ok(unit_facts.Creature(talkable:)) -> talkable.checklist_index
-    Ok(unit_facts.Object(..)) | Ok(unit_facts.AnotherPlayer(..)) | Error(Nil) ->
-      -1
-  }
+/// What a kill owed in full gives besides the quest objectives and path missions already
+/// counted: the drops, the collect items on the corpse, the achievements, the challenge and the
+/// experience. `before` is the quest log as it was before the kill.
+fn killed_in_full(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  credit credit: Credit,
+  slain slain: target_group.Unit,
+  before before: quest_log.QuestLog,
+  event event: objective_event.Event,
+  told told: Told,
+) -> #(State, List(Out)) {
+  let corpse =
+    loot_holder.Corpse(
+      unit_id: credit.unit_id,
+      place: credit.place,
+      deadline_ms: now.monotonic_ms + credit.corpse_for_ms,
+    )
+  let state = loot_owed_by(state:, rules:, credit:, corpse:)
+  let state =
+    collect_owed_by(state:, rules:, log: before, event:, corpse: Some(corpse))
+  let state =
+    achievements_owed_by(state:, rules:, subjects: [
+      achievement_earn.Creature(credit.creature_id.value),
+      achievement_earn.KilledUnit(unit: slain),
+    ])
+  // The kill counts for the challenge the player has started, whose frames go before the
+  // experience's.
+  let #(state, challenged) =
+    challenge_stepped(
+      state:,
+      now:,
+      before: challenge.next_deadline(state.challenges),
+      step: challenge.killed(
+        tables: rules.tables,
+        book: state.challenges,
+        owner: track_owner(state:),
+        now_ms: now.monotonic_ms,
+        unit: slain,
+      ),
+    )
+  let #(state, outs) =
+    gained(
+      state:,
+      rules:,
+      now:,
+      credited: experience.credited(
+        progress: Progress(
+          experience: state.experience,
+          level: state.loaded.level,
+          rest_experience: state.rest_experience,
+        ),
+        credit:,
+        tables: rules.tables,
+        numbers: rules.numbers,
+      ),
+      told: Some(told),
+    )
+  #(state, list.append(challenged, outs))
 }
 
 /// Whether the unit a kill's credit names is Hostile to the player: its faction's level to the
@@ -6943,7 +6962,7 @@ fn missing_title_logs(titled titled: achievement_earn.Titled) -> List(Out) {
   })
 }
 
-/// The drops a kill owes the killer: one pick of the creature's list for each item a kill
+/// The drops a kill owed in full gives the player: one pick of the creature's list for each item a kill
 /// drops (`GameNumbers.loot_items_per_kill`), none for a creature with no list. The pick is
 /// started at the end of the input (`completing`), as an ask is not the unit's event's to make.
 fn loot_owed_by(

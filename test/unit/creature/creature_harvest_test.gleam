@@ -152,6 +152,7 @@ fn strike(
     ),
     striker: strike_tell.PlayerStriker(
       unit_id: 1,
+      group_id: 0,
       place: place_support.at(
         world_id: 3460,
         world_zone_id: 5967,

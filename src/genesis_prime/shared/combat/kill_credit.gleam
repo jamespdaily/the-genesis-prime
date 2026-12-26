@@ -1,13 +1,26 @@
-//// The credit for a kill, which the map relays from the creature to the connection of the
-//// player whose blow killed it (genesis_prime/character/experience turns it into experience).
+//// The credit for a kill, which the map sends to the connection of each player the kill is
+//// owed to (genesis_prime/shared/combat/kill_share picks them;
+//// genesis_prime/character/experience turns a full credit into experience).
 
 import genesis_prime/data/table/id.{type Creature2Id, type Faction2Id}
 import genesis_prime/data/world/start_place.{type Place}
 
-/// The credit for a kill a creature tells the connection of the player whose blow
-/// killed it: the creature's unit, its Creature2 row, its Faction2 (the one its 0x262
-/// sends), its level, the level its 0x262 sends as stat 10, the place its corpse lies at and
-/// how many milliseconds the corpse lasts, which the killer's drops last too (a server guess).
+/// What a player is owed of a kill.
+pub type Share {
+  /// Quests, collect items, loot, experience, achievements, path and challenge.
+  Full
+  /// Quest objectives, quest collect items and path missions only: a player in a dungeon copy
+  /// who did not hit the creature and is dead or far from the kill (a guess of this server for the path missions; Jim for
+  /// the quest credit). It earns no achievement and counts for no challenge (a guess).
+  QuestOnly
+}
+
+/// The credit for a kill the map tells the connection of a player it is owed to: the
+/// creature's unit, its Creature2 row, its Faction2 (the one its 0x262 sends), its level, the
+/// level its 0x262 sends as stat 10, the place its corpse lies at, how many milliseconds the
+/// corpse lasts, which the player's drops last too (a server guess), what the player is owed
+/// and the bit a checklist objective sets for this creature (its spawn's checklist index),
+/// which a player that does not see the creature cannot read for itself.
 pub type Credit {
   Credit(
     unit_id: Int,
@@ -16,5 +29,7 @@ pub type Credit {
     level: Int,
     place: Place,
     corpse_for_ms: Int,
+    share: Share,
+    checklist_index: Int,
   )
 }

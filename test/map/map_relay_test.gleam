@@ -343,6 +343,8 @@ pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> N
         level: 1,
         place: place_support.live_character_place(),
         corpse_for_ms: 60_000,
+        share: kill_credit.Full,
+        checklist_index: 0,
       )),
     ),
     #("Attacks", map_message.Fight(told: Attacks(tell: a_strike(unit_id:)))),

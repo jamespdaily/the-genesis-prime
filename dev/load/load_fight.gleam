@@ -849,6 +849,7 @@ fn strike_fighters(
           from: step.Unit(address),
           striker: strike_tell.PlayerStriker(
             unit_id: id,
+            group_id: 0,
             place:,
             seq: step,
             hit_radius:,

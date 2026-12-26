@@ -169,16 +169,21 @@ pub fn with_casts(
   UnitCreateCreature(..unit, tail: UnitCreateTail(..unit.tail, casts:))
 }
 
-/// The creature's 0x262 tagged by the player of unit `tagger_unit_id`, 0 for none, with the group
-/// id of the tail left 0 (`creature_fight.gaps`): the client reads both with SetUnitTagger
-/// (0x14045bcd0), so a viewer that arrives after the tag is sent it here and no 0x93e.
+/// The creature's 0x262 tagged by the player of unit `tagger_unit_id` and the group `group_id`,
+/// each 0 for none: the client reads both with SetUnitTagger (0x14045bcd0), so a viewer that
+/// arrives after the tag is sent it here and no 0x93e.
 pub fn with_tagger(
   unit unit: UnitCreateCreature,
   tagger_unit_id tagger_unit_id: Int,
+  group_id group_id: Int,
 ) -> UnitCreateCreature {
   UnitCreateCreature(
     ..unit,
-    tail: UnitCreateTail(..unit.tail, tagged_by_unit_id: tagger_unit_id),
+    tail: UnitCreateTail(
+      ..unit.tail,
+      tagged_by_unit_id: tagger_unit_id,
+      tagged_by_group_id: group_id,
+    ),
   )
 }
 

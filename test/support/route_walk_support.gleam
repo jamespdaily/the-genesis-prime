@@ -492,7 +492,8 @@ pub fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
       creature.Relay(..)
       | creature.Snapshot(..)
       | creature.Expired(..)
-      | creature.Slain(..) -> Error(Nil)
+      | creature.Slain(..)
+      | creature.KillShared(..) -> Error(Nil)
     }
   })
 }
@@ -534,6 +535,7 @@ pub fn strike(
     from: step.Unit(map_support.address(number: 1)),
     striker: PlayerStriker(
       unit_id: 10,
+      group_id: 0,
       place: map_spawn_support.at(from_x),
       seq: 1,
       hit_radius: place_support.player_hit_radius,
