@@ -267,7 +267,9 @@ pub fn requirements() -> List(table_store.Requirement) {
   })
 }
 
-/// What the client can ask of decor that the server does not do.
+/// What the client can ask of decor that the server does not do. The client sends one entry
+/// for each decor whose colour it shows changed, a linked one too (`0x1404b8110`), which is
+/// why the server cannot tell the two colour cases from a paid change.
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [

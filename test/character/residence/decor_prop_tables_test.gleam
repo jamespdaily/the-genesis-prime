@@ -91,6 +91,8 @@ fn creature(tables: table_store.Tables, row: HousingDecorInfo) -> Creature2 {
   creature
 }
 
+/// `spawn_support.summon_checks` over every row of the client's content tables, not the
+/// committed ones, since a prop's creature can name any.
 fn checks() -> spawn.SummonChecks {
   spawn.summon_checks(
     kills: set.new(),

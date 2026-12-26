@@ -23,7 +23,6 @@ import character/world_entry_support as support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
-import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
@@ -36,7 +35,7 @@ import genesis_prime/data/message/housing_decor_prop_report.{
 import genesis_prime/data/message/housing_decor_unit.{HousingDecorUnit}
 import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
-import genesis_prime/data/table/id.{Creature2Id, HousingDecorInfoId}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
@@ -48,7 +47,6 @@ import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
-import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/message as unit_message
 import gleam/list
@@ -202,12 +200,7 @@ fn single(value: Float) -> Float {
 }
 
 fn crated(n n: Int, info info: Int) -> HeldDecor {
-  HeldDecor(
-    decor_id: first_id + n,
-    housing_decor_info_id: HousingDecorInfoId(info),
-    color_shift_id: 0,
-    placed: None,
-  )
+  decor_rule_support.held(decor_id: first_id + n, info:)
 }
 
 fn stored(pair: Pair) -> HeldDecor {
@@ -271,32 +264,16 @@ fn report_of(pair: Pair, status status: Int) -> HousingDecorPropReport {
   )
 }
 
-fn asks(
-  state state: State,
-  rules rules: Rules,
-  asked asked: housing_decor_asked.HousingDecorAsked,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.Decor(asked:),
-      facts: unit_facts.Facts(
-        ..facts_support.none(),
-        place: support.skyplot_place(),
-      ),
-    ),
-  ])
-}
-
 fn reports(
   state state: State,
   rules rules: Rules,
   report report: HousingDecorPropReport,
 ) -> #(State, List(Out)) {
-  asks(
+  decor_rule_support.asks(
     state:,
     rules:,
     asked: housing_decor_asked.HousingDecorPropReport(report),
+    place: support.skyplot_place(),
   )
 }
 
@@ -306,25 +283,14 @@ fn changes(
   operation operation: Int,
   entry entry: DecorEntry,
 ) -> #(State, List(Out)) {
-  asks(
+  decor_rule_support.asks(
     state:,
     rules:,
     asked: housing_decor_asked.HousingDecorUpdate(
       HousingDecorUpdate(operation:, entries: [entry], pay_with_tokens: [0]),
     ),
+    place: support.skyplot_place(),
   )
-}
-
-/// The store's answer, and the unit's applying of every copy it brings.
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  outcome outcome: character_ask.Outcome,
-) -> #(State, List(Out)) {
-  let #(state, outs) =
-    driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
-  let #(state, applied) = driver.applied_each(state:, rules:, outs:)
-  #(state, list.append(outs, applied))
 }
 
 fn saved() -> character_ask.Outcome {
@@ -550,7 +516,7 @@ pub fn a_report_at_the_same_place_sends_nothing_while_the_unit_stands_test() {
   assert quiet(outs) as "the same place again"
   // Edit mode opened and closed reports each prop again.
   let edit = fn(state, enabled) {
-    asks(
+    decor_rule_support.asks(
       state:,
       rules:,
       asked: housing_decor_asked.HousingEditMode(HousingEditMode(
@@ -558,6 +524,7 @@ pub fn a_report_at_the_same_place_sends_nothing_while_the_unit_stands_test() {
         residence_id:,
         enabled:,
       )),
+      place: support.skyplot_place(),
     ).0
   }
   let state = state |> edit(1) |> edit(0)
@@ -580,7 +547,8 @@ pub fn a_removed_then_loaded_decor_gets_a_new_unit_test() {
   let entry =
     decor_entry_support.held_entry(realm:, residence_id:, held: stored(moved))
   let #(asking, _) = changes(state:, rules:, operation: 1, entry:)
-  let #(after_save, outs) = answered(state: asking, rules:, outcome: saved())
+  let #(after_save, outs) =
+    decor_rule_support.answered(state: asking, rules:, outcome: saved())
   assert told(outs) == [] as "a move takes nothing down by itself"
   [
     #(state, first, "the same place after a resize"),
@@ -649,7 +617,15 @@ pub fn a_saved_crate_or_destroy_takes_the_prop_down_test() {
     ))
   [
     #(changes(state:, rules:, operation: 1, entry: crate_entry), "a crate"),
-    #(asks(state:, rules:, asked: crate_all), "crate all"),
+    #(
+      decor_rule_support.asks(
+        state:,
+        rules:,
+        asked: crate_all,
+        place: support.skyplot_place(),
+      ),
+      "crate all",
+    ),
     #(changes(state:, rules:, operation: 2, entry: destroy_entry), "a destroy"),
   ]
   |> list.each(fn(row) {
@@ -659,11 +635,12 @@ pub fn a_saved_crate_or_destroy_takes_the_prop_down_test() {
     let #(_, outs) =
       reports(state: asking, rules:, report: report_of(first, status: 0))
     assert told(outs) == [] as { reason <> ": a report while the save is out" }
-    let #(after, outs) = answered(state: asking, rules:, outcome: saved())
+    let #(after, outs) =
+      decor_rule_support.answered(state: asking, rules:, outcome: saved())
     assert told(outs) == [removal(state: after, n: 0)]
       as { reason <> ": saved" }
     let #(kept, outs) =
-      answered(
+      decor_rule_support.answered(
         state: asking,
         rules:,
         outcome: character_ask.Answered(store.ForDecor(store.DecorNotSaved)),

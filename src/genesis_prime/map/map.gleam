@@ -3041,43 +3041,48 @@ fn object_returned(
 }
 
 /// Every player's objects decided again after `released_objects` changed: the
-/// static objects each sees from where it stands, without the released ones, set
-/// against those it was shown (`objects_decided`), in connection order.
+/// static objects each sees from where it stands, without the released ones
+/// (`objects_decided_for_all`).
 fn objects_redecided(
   state state: State,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let #(state, effects) =
-    list.fold(players_in_order(state), #(state, []), fn(held, entry) {
-      let #(state, effects) = held
-      let #(connection, player) = entry
-      let objects =
-        stored_in_sight(
-          state:,
-          place: player_unit.place(player.unit),
-          hidden: player.hidden,
-        ).1
-      let #(state, decided) =
-        objects_decided(
-          state:,
-          to: entry,
-          was: player.objects,
-          now: objects,
-          now_ms:,
-        )
-      #(
-        State(
-          ..state,
-          players: dict.insert(
-            state.players,
-            connection,
-            Player(..player, objects:),
-          ),
-        ),
-        list.append(effects, decided),
+  objects_decided_for_all(state:, now_ms:, sees: fn(state, player) {
+    stored_in_sight(
+      state:,
+      place: player_unit.place(player.unit),
+      hidden: player.hidden,
+    ).1
+  })
+}
+
+/// Each player's static objects set to those `sees` gives for it, against those it was shown
+/// (`objects_decided`), in the order of their addresses.
+fn objects_decided_for_all(
+  state state: State,
+  now_ms now_ms: Int,
+  sees sees: fn(State, Player) -> Set(SpawnId),
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  list.fold(players_in_order(state), #(state, []), fn(held, entry) {
+    let #(state, effects) = held
+    let #(address, player) = entry
+    let objects = sees(state, player)
+    let #(state, decided) =
+      objects_decided(
+        state:,
+        to: entry,
+        was: player.objects,
+        now: objects,
+        now_ms:,
       )
-    })
-  #(state, effects)
+    #(
+      State(
+        ..state,
+        players: dict.insert(state.players, address, Player(..player, objects:)),
+      ),
+      list.append(effects, decided),
+    )
+  })
 }
 
 /// The spawn whose creature or static object has the unit id `unit_id` this run,
@@ -3457,15 +3462,21 @@ fn prop_stood(
           next_run_only_id: spawn_source.run_only_id_after(id:),
         )
       let #(state, unit_id) = unit_of(state:, spawn: id)
+      // The one prop is decided, and the other objects each player shows stand as they were.
       let #(state, seen) =
-        object_changed(state:, spawn: id, now_ms:, sees: fn(player) {
-          object_in_sight(
-            state:,
-            id:,
-            object:,
-            place: player_unit.place(player.unit),
-            hidden: player.hidden,
-          )
+        objects_decided_for_all(state:, now_ms:, sees: fn(state, player) {
+          case
+            object_in_sight(
+              state:,
+              id:,
+              object:,
+              place: player_unit.place(player.unit),
+              hidden: player.hidden,
+            )
+          {
+            True -> set.insert(player.objects, id)
+            False -> player.objects
+          }
         })
       let stood =
         notice_to(
@@ -3501,7 +3512,9 @@ fn props_removed(
   let #(state, effects) =
     list.map_fold(ids, state, fn(state, id) {
       let #(state, unseen) =
-        object_changed(state:, spawn: id, now_ms:, sees: fn(_) { False })
+        objects_decided_for_all(state:, now_ms:, sees: fn(_, player) {
+          set.delete(player.objects, id)
+        })
       let chairs = case dict.get(state.unit_of_spawn, id) {
         Ok(unit_id) -> dict.delete(state.chairs, unit_id)
         Error(Nil) -> state.chairs
@@ -3517,38 +3530,6 @@ fn props_removed(
       )
     })
   #(state, list.flatten(effects))
-}
-
-/// One static object decided for each player, in the order of their addresses: whether it
-/// `sees` the object set against whether it was shown it (`objects_decided`). The other
-/// objects each player shows stand as they were.
-fn object_changed(
-  state state: State,
-  spawn spawn: SpawnId,
-  sees sees: fn(Player) -> Bool,
-  now_ms now_ms: Int,
-) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  list.fold(players_in_order(state), #(state, []), fn(held, entry) {
-    let #(state, effects) = held
-    let #(address, player) = entry
-    let was = case set.contains(player.objects, spawn) {
-      True -> set.from_list([spawn])
-      False -> set.new()
-    }
-    let #(now, objects) = case sees(player) {
-      True -> #(set.from_list([spawn]), set.insert(player.objects, spawn))
-      False -> #(set.new(), set.delete(player.objects, spawn))
-    }
-    let #(state, decided) =
-      objects_decided(state:, to: entry, was:, now:, now_ms:)
-    #(
-      State(
-        ..state,
-        players: dict.insert(state.players, address, Player(..player, objects:)),
-      ),
-      list.append(effects, decided),
-    )
-  })
 }
 
 /// Whether the player at `place` sees the stored creature spawn: it is within sight of the spawn's place, or, for a

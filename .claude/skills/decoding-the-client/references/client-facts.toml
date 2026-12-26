@@ -27579,6 +27579,13 @@ proof = "`table_rows -- Faction2 1277`: localizedTextIdName 531772, which `clien
 grade = "fairly sure"
 gap = "That the faction is what makes one a target dummy is read from its name and these rows; no client function was read for it."
 
+["0x1404b8110"]
+statement = "Sends a change of the selected decor. It takes each decor of the selection, a linked one too, and queues one entry for each whose place or colour changed. So one colour chosen for a decor with others linked to it reaches the server as one entry per decor."
+proof = "0x1404b81de call 0x1404b92a0 in the loop over the selection, then 0x1404b81f5 call 0x1404b95d0. 0x1404b92a0 compares the shown and saved colour (0x1404b93ac mov eax, dword ptr [rdi+0x2a4]; 0x1404b93b2 cmp dword ptr [rdi+0x2a0], eax) and queues with 0x1404b959c call 0x140003460. See opcode.0x50b.colour."
+grade = "fairly sure"
+gap = "Read in this function and its queueing callee; not run."
+name = "SendSelectedDecorChanges"
+
 ["opcode.0x4ec"]
 statement = "Client to server: put all placed decor in the crate (HousingLib.CrateAllDecor). Fields: residence realm (14 bits), residence id (u64). The client sends it only for the player's own residence, or for the community residence when the player is the community's leader (rank 0), and only with the house plot in state 0, 1 or 5. The server must check the same."
 proof = "0x140732454 call 0x1404b9a20 (CanCrateAllDecor, saved C 73a2c399c3faf4ef); 0x14073248e mov edx, 0x4ec; 0x140732498 call SendWorldMessage. Writer 0x1400867f0: 0x1400867f2 jmp 0x140085170, whose 0x1400851cb and eax, 0x3fff writes the 14 bits, then 64 bits. Lua: HousingList.lua 95, 172."
