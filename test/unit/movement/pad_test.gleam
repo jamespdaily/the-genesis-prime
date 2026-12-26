@@ -102,6 +102,7 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
   let arrival = quest_plan_support.place_of(44_765)
   let unit = seeing_the_pads(player_at(pad))
   let dead = unit_state.State(..unit, life: player_life_support.dead())
+  let leaving = unit_state.State(..unit, departing: Some(arrival))
   let other =
     portal_support.seeing_as(
       unit: player_at(pad),
@@ -123,6 +124,7 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
     #("below it", unit, at(6.0, -9.0), at(0.0, -9.0), None),
     #("just above it", unit, at(6.0, 7.9), at(0.0, 7.9), Some(arrival)),
     #("dead", dead, at(6.0, 0.0), at(1.0, 0.0), None),
+    #("already leaving the map", leaving, at(6.0, 0.0), at(1.0, 0.0), None),
     #("a unit that is no pad", other, at(6.0, 0.0), at(1.0, 0.0), None),
   ]
   list.each(rows, fn(row) {

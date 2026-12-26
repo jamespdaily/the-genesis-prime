@@ -117,38 +117,41 @@ join spawned as below
 -- more than 12 units from the arrival place, the nearest first and 4 units clear of the
 -- event's other creatures. A sighting counts within 110 units of the arrival place, and
 -- where a player of the event can meet the creature: within 40 units on the ground, and
--- 15 in height, of a client WorldLocation2 row of the event's zone. The height stays the
--- guess it was.
+-- 15 in height, of a client WorldLocation2 row of the event's zone. The height is the floor
+-- of the client's model of the cave there (the .i3 rooms of the layout that the area file
+-- places); the props that dress a cave are not in it.
 update content.public_event_unit as unit
-set x = moved.x, z = moved.z, source = 'retail_record'
+set x = moved.x, y = moved.y, z = moved.z, source = 'retail_record'
 from (values
-  (534, 5, 837.0, -4563.0),
-  (539, 6, 1102.0, -2472.0),
-  (539, 7, 1101.0, -2466.0),
-  (542, 6, 2813.0, 3425.0),
-  (546, 1, -1497.0, -3675.0),
-  (551, 1, 4820.0, -1460.0)
-) as moved (public_event_id, unit_number, x, z)
+  (534, 5, 837.0, -1323.2, -4563.0),
+  (539, 6, 1102.0, -906.28, -2472.0),
+  (539, 7, 1101.0, -906.31, -2466.0),
+  (542, 6, 2813.0, -1041.84, 3425.0),
+  (546, 1, -1497.0, -978.87, -3675.0),
+  (551, 1, 4820.0, -1278.5, -1460.0)
+) as moved (public_event_id, unit_number, x, y, z)
 where unit.public_event_id = moved.public_event_id
   and unit.unit_number = moved.unit_number;
 
 -- These have no sighting that counts, so each moves straight away from the arrival place
--- to 13 units from it, a guess.
+-- to 13 units from it, a guess, onto the floor of the same model. Straight away from it lies
+-- a wall for unit 1 of event 267 and rock for unit 1 of event 535, so these two stand on
+-- open floor 13 and 14 units from it.
 update content.public_event_unit as unit
-set x = moved.x, z = moved.z
+set x = moved.x, y = moved.y, z = moved.z
 from (values
-  (267, 1, 5581.2418, -2392.3963),
-  (267, 2, 5574.3111, -2376.9431),
-  (534, 6, 849.584, -4580.4693),
-  (535, 1, 2099.6182, -5782.3523),
-  (538, 1, -1167.1598, -1304.849),
-  (546, 2, -1492.1217, -3699.1707),
-  (546, 3, -1505.071, -3699.1094),
-  (546, 4, -1511.6495, -3710.3544),
-  (546, 5, -1505.1212, -3721.6876),
-  (546, 6, -1492.0712, -3721.6255),
-  (546, 10, -1485.7471, -3712.0014),
-  (553, 1, -664.7692, -263.7649)
-) as moved (public_event_id, unit_number, x, z)
+  (267, 1, 5575.52, -1168.93, -2387.13),
+  (267, 2, 5574.3111, -1168.55, -2376.9431),
+  (534, 6, 849.584, -1323.37, -4580.4693),
+  (535, 1, 2086.75, -1158.39, -5770.21),
+  (538, 1, -1167.1598, -1317.97, -1304.849),
+  (546, 2, -1492.1217, -978.87, -3699.1707),
+  (546, 3, -1505.071, -978.88, -3699.1094),
+  (546, 4, -1511.6495, -979.03, -3710.3544),
+  (546, 5, -1505.1212, -979.03, -3721.6876),
+  (546, 6, -1492.0712, -979.03, -3721.6255),
+  (546, 10, -1485.7471, -979.03, -3712.0014),
+  (553, 1, -664.7692, -1189.41, -263.7649)
+) as moved (public_event_id, unit_number, x, y, z)
 where unit.public_event_id = moved.public_event_id
   and unit.unit_number = moved.unit_number;

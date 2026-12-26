@@ -8,6 +8,7 @@
 //// - The pads above are this server's guess, ground above the cave.
 
 import data/world/terrain_support
+import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, PublicEventId, WorldZoneId}
 import genesis_prime/data/table/public_event
@@ -93,10 +94,21 @@ pub fn every_cave_has_a_pad_in_and_a_pad_out_test() -> Nil {
   assert list.map(rows, fn(row) { row.arrival_world_location2_id })
     == list.map(pad_support.caves, fn(cave) { cave.2 })
   let assert Ok(_) = pad.select(rows:, tables:) as "the load takes every row"
-  // A row whose pad lies in another world than its event is refused.
+  // Each of these rows is refused by its event's id, so the load stops.
   let assert [first, ..] = rows
-  let assert Error([_]) =
-    pad.select(rows: [pad.Row(..first, surface_world_id: 22)], tables:)
+  let refused = [
+    #("a pad in another world", pad.Row(..first, surface_world_id: 22)),
+    #(
+      "no arrival marker",
+      pad.Row(..first, arrival_world_location2_id: 999_999),
+    ),
+    #("no such event", pad.Row(..first, public_event_id: 999_999)),
+  ]
+  list.each(refused, fn(row) {
+    let #(name, row) = row
+    let assert Error([refusal]) = pad.select(rows: [row], tables:) as name
+    assert refusal.row == RowId(row.public_event_id) as name
+  })
 
   let pads = pads(database:)
   assert list.length(pads) == 44 as "two pads a cave"
