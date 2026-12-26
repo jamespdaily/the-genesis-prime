@@ -169,6 +169,30 @@ pub fn a_prop_that_leaves_sight_comes_back_as_the_same_unit_test() {
   assert prop_sends(back) == [#(1, seen(unit_id))] as "the same unit again"
 }
 
+pub fn a_prop_that_stands_again_takes_its_old_unit_down_test() {
+  use <- owned_test.run(5000)
+  let state = started()
+  let #(state, _) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let owner = map_support.unit(state:, connection: 1)
+  let #(state, first) = stands(state:, at_ms: 7000, connection: 1)
+  let old = stood_as(first)
+  let #(state, second) = stands(state:, at_ms: 8000, connection: 1)
+  let new = stood_as(second)
+  assert prop_sends(second)
+    == [#(1, unseen(old)), #(1, seen(new)), #(1, stood(new))]
+    as "the old unit goes before the new one is shown"
+  let gone = map_message.RemoveProp(unit: owner, decor_id:)
+  let #(state, removed) = tells(state:, at_ms: 9000, told: gone)
+  assert prop_sends(removed) == [#(1, unseen(new))]
+    as "the unit that stands now goes"
+  let #(state, again) = tells(state:, at_ms: 10_000, told: gone)
+  assert prop_sends(again) == [] as "nothing is left to take down"
+  let #(_, third) = stands(state:, at_ms: 11_000, connection: 1)
+  assert prop_sends(third)
+    == [#(1, seen(stood_as(third))), #(1, stood(stood_as(third)))]
+    as "a prop that went may stand again"
+}
+
 pub fn a_chair_prop_that_goes_frees_its_claim_test() {
   use <- owned_test.run(5000)
   let state = started()

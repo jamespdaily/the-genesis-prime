@@ -981,6 +981,9 @@ pub opaque type State {
     chairs: Dict(Int, UnitAddress),
     run_spawns: Dict(SpawnId, Spawn),
     props: Dict(SpawnId, StandingProp),
+    /// The spawn of each standing prop by its owner and decor, so a plot of 1,000 props is
+    /// not walked for each one that stands or goes.
+    prop_spawns: Dict(#(UnitAddress, Int), SpawnId),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
@@ -1264,6 +1267,7 @@ pub fn new(settings: Settings) -> State {
     chairs: dict.new(),
     run_spawns: dict.new(),
     props: dict.new(),
+    prop_spawns: dict.new(),
     summoning: dict.new(),
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
@@ -3964,7 +3968,11 @@ fn prop_stood(
         None -> object
       }
       let #(state, replaced) =
-        props_removed(state:, now_ms:, gone: prop_of(unit, prop.decor_id))
+        props_removed(
+          state:,
+          now_ms:,
+          gone: prop_of(state:, owner: unit, decor_id: prop.decor_id),
+        )
       let state =
         State(
           ..state,
@@ -3972,6 +3980,11 @@ fn prop_stood(
             state.props,
             id,
             StandingProp(owner: unit, decor_id: prop.decor_id, object:),
+          ),
+          prop_spawns: dict.insert(
+            state.prop_spawns,
+            #(unit, prop.decor_id),
+            id,
           ),
           next_run_only_id: spawn_source.run_only_id_after(id:),
         )
@@ -4010,15 +4023,26 @@ fn prop_removed(
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, effects) =
-    props_removed(state:, now_ms:, gone: prop_of(unit, decor_id))
+    props_removed(
+      state:,
+      now_ms:,
+      gone: prop_of(state:, owner: unit, decor_id:),
+    )
   #(state, Effects(effects))
 }
 
-/// Whether a standing prop is the one of the decor `decor_id` of the unit `owner`.
-fn prop_of(owner: UnitAddress, decor_id: Int) -> fn(StandingProp) -> Bool {
-  fn(standing: StandingProp) {
-    standing.owner == owner && standing.decor_id == decor_id
-  }
+/// The standing prop of the decor `decor_id` of the unit `owner`, or none.
+fn prop_of(
+  state state: State,
+  owner owner: UnitAddress,
+  decor_id decor_id: Int,
+) -> List(#(SpawnId, StandingProp)) {
+  dict.get(state.prop_spawns, #(owner, decor_id))
+  |> result.try(fn(id) {
+    dict.get(state.props, id) |> result.map(fn(standing) { #(id, standing) })
+  })
+  |> result.map(list.wrap)
+  |> result.unwrap([])
 }
 
 /// The set of `spawn` alone, or the empty set when not `held`.
@@ -4029,27 +4053,35 @@ fn only(spawn: SpawnId, when held: Bool) -> Set(SpawnId) {
   }
 }
 
-/// The props `gone` names are taken down, in spawn order: each player who shows one is sent
+/// The props of `gone` are taken down, in spawn order: each player who shows one is sent
 /// `ObjectsUnseen` of its unit, its unit id is given up, and a claim of it as a chair ends
 /// with no news, since the client that sat in it stands itself when the unit is destroyed
 /// (`0x1404550d0`).
 fn props_removed(
   state state: State,
   now_ms now_ms: Int,
-  gone gone: fn(StandingProp) -> Bool,
+  gone gone: List(#(SpawnId, StandingProp)),
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let ids =
-    dict.filter(state.props, fn(_, standing) { gone(standing) })
-    |> dict.keys
-    |> list.sort(compare_spawns)
+  let gone = list.sort(gone, fn(one, other) { compare_spawns(one.0, other.0) })
   let #(state, effects) =
-    list.map_fold(ids, state, fn(state, id) {
+    list.map_fold(gone, state, fn(state, prop) {
+      let #(id, standing) = prop
       let #(state, unseen) =
         objects_decided_for_all(state:, now_ms:, part: fn(_, player) {
           #(only(id, when: set.contains(player.objects, id)), set.new())
         })
       let state = unit_given_up(state:, spawn: id)
-      #(State(..state, props: dict.delete(state.props, id)), unseen)
+      #(
+        State(
+          ..state,
+          props: dict.delete(state.props, id),
+          prop_spawns: dict.delete(state.prop_spawns, #(
+            standing.owner,
+            standing.decor_id,
+          )),
+        ),
+        unseen,
+      )
     })
   #(state, list.flatten(effects))
 }
@@ -5557,9 +5589,14 @@ fn without(
   }
   let #(state, chair_effects) = chairs_freed_of(state:, address:)
   let #(state, prop_effects) =
-    props_removed(state:, now_ms:, gone: fn(standing) {
-      standing.owner == address
-    })
+    props_removed(
+      state:,
+      now_ms:,
+      gone: dict.filter(state.props, fn(_, standing) {
+        standing.owner == address
+      })
+        |> dict.to_list,
+    )
   let #(state, event_effects) =
     events_step(
       state:,

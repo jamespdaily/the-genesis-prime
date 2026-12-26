@@ -356,8 +356,8 @@ pub fn event_facts_of(
   }
 }
 
-/// The facts of the player's own unit alone, with no unit of its picture: for news whose rule
-/// reads none, which arrives once for each prop of a plot.
+/// The facts of the player's own unit alone, with no unit of its picture: for a message whose
+/// rule reads none, such as the two that come once for each prop of a plot.
 pub fn own_facts_of(entered entered: State) -> unit_facts.Facts {
   unit_facts.Facts(
     units: dict.new(),

@@ -7,8 +7,13 @@
 ////   owner; only a residence's owner is on its map. For one's own prop it is a marked guess:
 ////   quests 9732, 9772, 10459 and 10460 (texts 623391, 631199, 735351, 735385) ask for a use
 ////   "on different housing sky plots".
+//// - `opcode.0x4e6`: the client reports each prop of a plot by itself, up to 1,000 of them, so
+////   a report that carried the picture would copy it once for each prop.
 
 import character/world_entry_support
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/message as character_message
+import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/message as map_message
@@ -19,11 +24,15 @@ import genesis_prime/shared/quest/objective_event.{SpawnedUnit}
 import genesis_prime/shared/unit/unit_frame
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/out
+import genesis_prime/unit/player/forward
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/start.{Placement}
+import genesis_prime/unit/state as unit_state
+import gleam/dict
 import gleam/list
+import support/decor_entry_support
 import tools/owned_test
 
 pub fn a_building_that_goes_is_told_to_the_client_that_saw_it_test() {
@@ -87,4 +96,52 @@ pub fn a_use_of_an_own_prop_counts_for_no_objective_test() {
   assert casting.spawned_unit(shown: object(spawn_id: 21), unit_id: 20)
     == Ok(SpawnedUnit(unit_id: 20, spawn_id: SpawnId(21)))
     as "a stored object"
+}
+
+pub fn a_prop_report_goes_to_the_character_without_the_picture_test() {
+  use <- owned_test.run(20_000)
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let assert Ok(unit) =
+    unit_entry.start(
+      start:,
+      placement:,
+      unit_settings: world_entry_support.unit_settings(),
+    )
+    as "the tables hold the level's rows"
+  let entered =
+    unit_state.State(
+      ..unit,
+      shown: dict.from_list([#(20, object(spawn_id: -1))]),
+    )
+  let units_with = fn(intent) {
+    let assert #(
+      _,
+      [out.ToCharacter(message: character_message.Forwarded(facts:, ..))],
+    ) =
+      forward.forwarded(
+        entered:,
+        now: world_entry_support.now(),
+        seq: 1,
+        intent:,
+      )
+      as "one message for the character"
+    dict.keys(facts.units)
+  }
+  let report =
+    decor_entry_support.prop_report(
+      realm: 1,
+      residence_id: 1,
+      decor_id: 1,
+      info: 49,
+      state: 0,
+    )
+  assert units_with(
+      intent_character.Decor(asked: housing_decor_asked.HousingDecorPropReport(
+        message: report,
+      )),
+    )
+    == []
+  assert units_with(intent_character.LootVacuum) == [20]
+    as "an intent whose rule reads the units"
 }
