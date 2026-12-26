@@ -27,6 +27,7 @@ import gleam/list
 import gleam/result
 import gleam/string
 import pog
+import tools/coverage/creature_set_reach
 import tools/coverage/play_row
 
 /// The match types of a dungeon's queues (`MatchingGameType.matchTypeEnum`).
@@ -105,7 +106,7 @@ fn report(
         "- world "
         <> int.to_string(dungeon.0)
         <> ": Creature2 "
-        <> numbers(dungeon.1)
+        <> creature_set_reach.numbers(dungeon.1)
       }),
       list.map(short, fn(spell) {
         "- Spell4 "
@@ -113,7 +114,7 @@ fn report(
         <> " is cast without "
         <> int.to_string(list.length(spell.1))
         <> " effect rows: "
-        <> numbers(spell.1)
+        <> creature_set_reach.numbers(spell.1)
       }),
       [
         "- kit spells cast with every row: "
@@ -141,8 +142,4 @@ fn dungeon_worlds(tables tables: store.Tables) -> List(Int) {
   |> list.map(fn(map) { map.world_id })
   |> list.unique
   |> list.sort(int.compare)
-}
-
-fn numbers(values: List(Int)) -> String {
-  string.join(list.map(values, int.to_string), ", ")
 }
