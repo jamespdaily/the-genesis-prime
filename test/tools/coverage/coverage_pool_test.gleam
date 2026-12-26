@@ -9,10 +9,8 @@
 //// - The seeded rows are the migrations': 27 spawns of creature 73465 in world 3460 (0008) and the Coldburrow
 ////   Xenobreeder 36884 in world 426 with its drop list (0072), and the 96 rows of World 1336 (0102) and its 11 doors (0107),
 ////   and the exit pad of a plot in World 1229 (0103).
-//// - The virtual-item line counts type 32 slots of the quests in the committed rows
-////   (`character_tables.content_tables`), not of the client's whole tables, so a new committed
-////   quest with such a slot moves it: QuestObjective 17978 (quest 6241, pane 8838) and
-////   10296 (quest 6624, pane 7680) are two whose pane creature no planted spawn stands.
+//// - A count that grows with the migrations' spawns or the committed quests is not written here: the route
+////   line's total is counted in the planted database, and the virtual-item line is read up to its count.
 
 import envoy
 import genesis_prime
@@ -36,7 +34,8 @@ import tools/owned_test
 import unitest
 
 /// A section of the report that reads the play database: its name, the start of the text it gives for a pool
-/// that failed, a line it gives for the rows `planted` makes, and how it is run on a pool.
+/// that failed, a line it gives for the rows `planted` makes (`sections` is given how many spawns those hold),
+/// and how it is run on a pool.
 type Section {
   Section(
     name: String,
@@ -46,7 +45,7 @@ type Section {
   )
 }
 
-fn sections() -> List(Section) {
+fn sections(spawns spawns: Int) -> List(Section) {
   [
     Section(
       name: "loot",
@@ -57,7 +56,9 @@ fn sections() -> List(Section) {
     Section(
       name: "route",
       needs: "The route coverage needs the play database: ",
-      reads: "Routes: 1 of 137 spawns have a route, 1 of them walk, 0 are left out",
+      reads: "Routes: 1 of "
+        <> int.to_string(spawns)
+        <> " spawns have a route, 1 of them walk, 0 are left out",
       run: fn(pool, _) { route.report(pool:) },
     ),
     Section(
@@ -102,7 +103,7 @@ fn sections() -> List(Section) {
     Section(
       name: "virtual item",
       needs: "The virtual-item measure needs the play database: ",
-      reads: "- no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest: 27 slots",
+      reads: "- no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest: ",
       run: fn(pool, tables) { coverage.virtual_pane_coverage(tables:, pool:) },
     ),
     Section(
@@ -149,7 +150,7 @@ pub fn a_database_section_reads_the_pool_it_is_given_test() -> Nil {
   let tables = character_tables.content_tables()
   let given = Ok(content_support.connect(database:))
   let failed = Error(dev_database.DatabaseDown)
-  list.each(sections(), fn(section) {
+  list.each(sections(spawns: spawns_in(database)), fn(section) {
     let read = section.run(given, tables)
     assert string.contains(read, section.reads)
       as {
@@ -176,7 +177,7 @@ pub fn the_coverage_run_holds_one_pool_test() -> Nil {
   use <- with_play_database(database)
   // What `tools/coverage`'s `main` does: one pool, made from the environment.
   let pool = dev_database.connect()
-  list.each(sections(), fn(section) {
+  list.each(sections(spawns: spawns_in(database)), fn(section) {
     let read = section.run(pool, tables)
     assert string.contains(read, section.reads)
       as { section.name <> " read the pool's rows: " <> read }
@@ -197,6 +198,10 @@ pub fn the_coverage_run_holds_one_pool_test() -> Nil {
       <> int.to_string(genesis_prime.pool_settings.pool_size)
     }
   Nil
+}
+
+fn spawns_in(database: String) -> Int {
+  content_support.count(database:, sql: "select count(*) from spawn")
 }
 
 /// Runs `body` with the environment that points the server's pool (`genesis_prime.pool`) at the database, and
