@@ -714,6 +714,17 @@ pub fn waits_to_ask_again(session session: Session) -> Bool {
   }
 }
 
+/// Whether the player is held for a camp's save that waits for its timer
+/// (`character.camp_held`): no ask is out, and the client's frames wait as they did during the
+/// ask.
+pub fn held_for_a_retry(session session: Session) -> Bool {
+  case character_of(session.status) {
+    Some(character.State(retry:, asking: None, ..)) ->
+      character.camp_held(retry)
+    Some(_) | None -> False
+  }
+}
+
 /// Whether `timer` is one of the stay's timers firing while the character is paused: the
 /// pause cancelled them, so it never fires.
 pub fn stay_timer_fired_paused(
@@ -1192,26 +1203,38 @@ pub fn end_with(
         ]),
         notice: ending.notice,
       )
-    None, Some(#(holder, character, entered)) ->
+    None, Some(#(holder, character, entered)) -> {
+      let #(session, started) =
+        end_begun(session:, now:, notice: ending.notice, within_ms:)
       saving(
-        session: Session(
-          ..session,
-          ending: Some(EndBegun(
-            by_ms: now.monotonic_ms + within_ms,
-            notice: ending.notice,
-          )),
-        ),
+        session:,
         now:,
         holder:,
         character:,
         entered:,
         notice: ending.notice,
-        before: list.append(reason_line, [
-          OwnEffect(StartTimer(timer: end_deadline_timer, after_ms: within_ms)),
-        ]),
+        before: list.append(reason_line, [started]),
         within_ms:,
       )
+    }
   }
+}
+
+/// The end of the connection begun at `now`, over within `within_ms` and then writing `notice`:
+/// the session that holds it and the effect that starts its deadline's timer.
+pub fn end_begun(
+  session session: Session,
+  now now: Now,
+  notice notice: Option(DisconnectReason),
+  within_ms within_ms: Int,
+) -> #(Session, Effect(ConnectionEffect(Request))) {
+  #(
+    Session(
+      ..session,
+      ending: Some(EndBegun(by_ms: now.monotonic_ms + within_ms, notice:)),
+    ),
+    OwnEffect(StartTimer(timer: end_deadline_timer, after_ms: within_ms)),
+  )
 }
 
 /// The end's deadline timer fired: the end has spent its time, with no ask answered that ended
@@ -1260,9 +1283,9 @@ pub fn end_retry_out_of_time(session session: Session, now now: Now) -> Bool {
   }
 }
 
-/// The warning of a periodic save whose ask got no answer in time and is waiting to be asked
-/// again, when the end that begins makes no save: the store may have committed it, so the line
-/// says it is unknown whether the place was saved.
+/// The warning of a periodic or a camp's save whose ask got no answer in time and is waiting to
+/// be asked again, when the end that begins makes no save: the store may have committed it, so
+/// the line says it is unknown whether the place was saved.
 fn unknown_before_the_end(
   session session: Session,
   character character: character.State,
@@ -1272,7 +1295,12 @@ fn unknown_before_the_end(
       saved: character_ask.MaybeSaved,
       then: after_save.Playing,
       ..,
-    )) -> [
+    ))
+    | Some(character.Retry(
+        saved: character_ask.MaybeSaved,
+        then: after_save.Camped,
+        ..,
+      )) -> [
       log(
         session:,
         level: LogWarning,

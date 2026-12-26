@@ -1,6 +1,7 @@
 //// The ground picture from whole files: a terrain folder made on disk and the fixture's
-//// World table, and the real terrain folder of this machine. The real figures are worked
-//// out apart from the code under test by reading each folder's `.heights` bytes
+//// World table, and fixed squares of the real terrain folder of this machine, so a publish
+//// that adds squares moves no figure. The real figures are worked
+//// out apart from the code under test by reading those squares' `.heights` bytes
 //// with a script (a pixel is drawn where the area has a file, the chunk is present and
 //// not the client's default, and the cell's low corner is no hole; its height is the
 //// vertex's low 15 bits times 4096 / 32767, less 2048; the 8-unit pixel centres fall
@@ -12,6 +13,7 @@ import genesis_prime/root/content/terrain as content_terrain
 import gleam/float
 import gleam/list
 import gleam/option.{None}
+import simplifile
 import support/client_tables
 import support/fixture_tables
 import tools/dashboard/ground_picture
@@ -72,9 +74,12 @@ pub fn a_made_folder_and_the_fixture_world_table_give_a_picture_end_to_end_test(
     == 255
 }
 
-type RealFolder {
-  RealFolder(
+/// Squares of a real asset folder, each a file name's area row and column in hex, and the
+/// picture of them alone.
+type RealSquares {
+  RealSquares(
     folder: String,
+    squares: List(String),
     width: Int,
     height: Int,
     left: Int,
@@ -85,82 +90,94 @@ type RealFolder {
   )
 }
 
-pub fn the_real_ground_of_each_asset_folder_gives_a_picture_of_the_expected_size_test() -> Nil {
+pub fn fixed_squares_of_each_real_asset_folder_give_a_picture_of_the_expected_size_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(terrain_support.real_folder_present())
-  // The sizes are the extractor's file names' box at 8 units a pixel: Western's
-  // 27 by 17 areas, the drawn pixels and the heights are counted from the bytes.
+  // Each row has its folder's lowest and highest square and one drawn in part; the box is
+  // the squares' at 8 units a pixel, 64 pixels a square.
   let rows = [
-    RealFolder(
+    RealSquares(
       "Western",
-      1728,
-      1088,
-      -9216,
+      ["3236", "393f", "3b32", "3c36"],
+      896,
+      704,
       -7168,
-      1_120_783,
+      -7168,
+      16_342,
       -1122.0967436750389,
       897.2148808252205,
     ),
-    RealFolder(
+    RealSquares(
       "NewCentral",
-      1088,
-      1728,
-      -2048,
+      ["3042", "354b", "3d45", "3e45"],
+      640,
+      960,
+      1024,
       -8192,
-      1_085_024,
+      16_374,
       -1151.2226325266274,
       -366.1986754966888,
     ),
-    RealFolder(
+    RealSquares(
       "Eastern",
-      1152,
-      1280,
-      -1536,
+      ["3346", "3349", "384d", "3b43"],
+      704,
+      576,
+      1536,
       -6656,
-      986_678,
+      16_382,
       -1190.0988189336833,
       273.9458601641895,
     ),
-    RealFolder(
+    RealSquares(
       "NewPlayerExperience",
-      832,
-      768,
+      ["3737", "3738", "4040", "4041"],
+      704,
+      640,
       -4608,
       -4608,
-      75_722,
+      5792,
       -1024.0937528611103,
       -223.1943113498337,
     ),
-    RealFolder(
+    RealSquares(
       "PvPArena2",
-      256,
-      256,
+      ["3f3f", "4040", "4140", "4141"],
+      192,
+      192,
       -512,
       -512,
-      187,
+      132,
       -993.4678182317575,
       -969.3420819727164,
     ),
-    RealFolder(
+    RealSquares(
       "PvPArena",
+      ["3e3e", "403e", "4040"],
       192,
-      256,
+      192,
       -1024,
       -1024,
-      20_032,
+      4800,
       -1024.0937528611103,
       -884.7144993438521,
     ),
   ]
   list.each(rows, fn(row) {
+    let files =
+      list.map(row.squares, fn(square) {
+        let path = row.folder <> "/" <> square <> ".heights"
+        let assert Ok(bytes) =
+          simplifile.read_bits(terrain_support.real_folder() <> "/" <> path)
+          as { "the real folder holds " <> path }
+        #(path, bytes)
+      })
+    use folder <- terrain_support.planted_folder(files:)
     let assert Ok(ground) =
-      content_terrain.folder_reader(terrain_support.real_folder())(
-        row.folder,
-        [],
-      )
-      as { "the real folder " <> row.folder <> " is read" }
+      content_terrain.folder_reader(folder)(row.folder, [])
+      as { "the squares of " <> row.folder <> " are read" }
     let assert Ok(picture) = ground_picture.of(ground:)
       as { row.folder <> " has a picture" }
     assert picture.width == row.width as row.folder

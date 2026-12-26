@@ -2630,7 +2630,7 @@ fn told_heals(
   )
 }
 
-pub fn a_phase_tells_a_player_only_the_instant_heal_rows_aimed_at_the_primary_target_test() -> Nil {
+pub fn a_phase_tells_a_player_the_go_heal_rows_aimed_at_the_primary_target_or_the_area_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 62019 (Mind Over Body, Spell4 32820) is type 10 with targetFlags 2 (the
   // primary target), no tickTime and no delay; 80077 (Bolster, Spell4 32821) is type 10
@@ -2658,10 +2658,10 @@ pub fn a_phase_tells_a_player_only_the_instant_heal_rows_aimed_at_the_primary_ta
         [],
       ),
       #(
-        "an instant row with a delay of 20 ms is not told",
+        "a row with a delay of 20 ms is told at the go, which carries its delay",
         32_820,
         [#("delayTime", Integer(20))],
-        [],
+        [62_019],
       ),
       #(
         "a row aimed at the caster alone (flags 1) is not told",
@@ -2715,20 +2715,20 @@ pub fn a_phase_tells_a_player_only_the_instant_heal_rows_aimed_at_the_primary_ta
         False,
       ),
       #(
-        "a heal with a delay of 300 ms aimed at the area is not told and selects nothing",
+        "a heal with a delay of 300 ms aimed at the area is told and selects the area",
         [#("targetFlags", Integer(4)), #("delayTime", Integer(300))],
-        [],
-        False,
+        [141_384],
+        True,
       ),
       #(
-        "a periodic heal (tickTime 1000) aimed at the area is not told and selects nothing",
+        "a periodic heal (tickTime 1000) aimed at the area is not told at the go, and selects the area whose allies it ticks on",
         [
           #("targetFlags", Integer(4)),
           #("tickTime", Integer(1000)),
           #("durationTime", Integer(8000)),
         ],
         [],
-        False,
+        True,
       ),
     ],
     fn(row) {
@@ -3948,21 +3948,15 @@ pub fn a_spell_that_holds_a_proxy_naming_its_spell_in_data_bits01_beside_a_rando
   // (dataBits00 0, Snare 77118 in dataBits01, tickTime 500): planned, the field ticking on the
   // foes in it. Field Probes 41398's field 41404 holds a hit row on the cast's target (so
   // FixedAtTarget) and the Proxy 92875 naming the beneficial 77068 (mechanic 4, flags 11):
-  // refused as for allies (`table_rows -- Spell4Effects 131274 92875 -- Spell4 77118 77068`).
+  // planned, the field ticking on the allies in it
+  // (`table_rows -- Spell4Effects 131274 92875 -- Spell4 77118 77068`).
   assert planned(38_279) as "Restrictor is planned"
   assert !list.any(left_out, fn(one) { one.spell4_id == 38_279 })
     as "and is not listed unplanned"
   assert planned(58_868) as "Nullifier stays planned"
-  let assert Ok(field_probes) =
-    list.find(left_out, fn(one) { one.spell4_id == 41_398 })
-    as "Field Probes stays unplanned"
-  let sentence = spell_plan.describe(error: field_probes.error)
-  list.each(["Proxy effect 92875", "Spell4 row 77068", "allies"], fn(part) {
-    assert string.contains(sentence, part)
-      as { "Field Probes' refusal names " <> part <> ": " <> sentence }
-  })
-  assert spell_plan.refusal_of(error: field_probes.error).outcome
-    == spell_plan.LeavesOut
+  assert planned(41_404) as "Field Probes' field is planned"
+  assert !list.any(left_out, fn(one) { one.spell4_id == 41_398 })
+    as "and Field Probes is not listed unplanned"
 }
 
 pub fn a_shape_8_with_a_box_is_refused_by_name_for_a_creature_test() -> Nil {
@@ -4337,4 +4331,97 @@ pub fn each_party_only_spell_plans_with_its_party_area_test() -> Nil {
     )
   })
     as "no gap still says a party-only area reaches nobody"
+}
+
+/// The area rule before the client's flag: the caster a candidate when an instant heal row
+/// is aimed at the area alone and no instant heal row names it.
+fn counted_by_the_heal_rows(spell spell: spell_plan.Spell) -> Bool {
+  let aims =
+    list.filter_map(spell.effects, fn(planned) {
+      case planned.kind {
+        spell_plan.HealEffect(heal: spell_plan.Heal(aim:, delay_ms: 0, ..)) ->
+          Ok(aim)
+        _ -> Error(Nil)
+      }
+    })
+  list.contains(aims, spell_plan.AimsAtArea)
+  && !list.any(aims, fn(aim) {
+    spell_plan.reaches_caster(aim:)
+    || aim == spell_plan.AimsAtPrimaryTargetAndArea
+  })
+}
+
+fn selects_at_some_go(spell spell: spell_area.SpellArea) -> Bool {
+  int.range(
+    from: 0,
+    to: spell_area.phase_count(spell:),
+    with: False,
+    run: fn(selects, phase) {
+      selects
+      || result.map(spell_area.phase(spell:, phase:, spent: None), fn(strike) {
+        strike.selects_area
+      })
+      == Ok(True)
+    },
+  )
+}
+
+/// Ids `first` to `first + count - 1`.
+fn run_of_ids(first first: Int, count count: Int) -> List(Int) {
+  int.range(from: count - 1, to: -1, with: [], run: fn(ids, offset) {
+    [first + offset, ..ids]
+  })
+}
+
+/// Over every area the server loads, the client's flag and the heal rows' rule are
+/// compared: each spell the flag counts differently gains the caster and stands here with
+/// its family, and none loses it.
+pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let differing =
+    spell_area.areas(tables: client_tables.shared())
+    |> dict.values
+    |> list.filter(fn(found) {
+      found.finds_allies
+      && selects_at_some_go(found)
+      && spell_area.counts_caster(found)
+      != counted_by_the_heal_rows(found.spell)
+    })
+  let gains =
+    list.filter(differing, spell_area.counts_caster)
+    |> list.map(fn(found) { found.spell4_id.value })
+    |> list.sort(int.compare)
+  let listed =
+    list.flatten([
+      // Mending Banner, tiers 1 to 9.
+      [33_345],
+      run_of_ids(first: 54_418, count: 8),
+      // Pyrokinetic Flame's heal, tiers 1 to 9.
+      [36_822],
+      run_of_ids(first: 61_127, count: 8),
+      // Voidspring's two fields, tiers 1 to 9.
+      [39_261, 39_265],
+      run_of_ids(first: 51_809, count: 8),
+      run_of_ids(first: 53_493, count: 8),
+      // Defense Grid's aura, tiers 1 to 9.
+      [54_475],
+      run_of_ids(first: 57_678, count: 8),
+      // Mind Over Body's fields, Spell Surge's heal, Energy Auger's ally field. Phantasmal
+      // Armor's child 77864 holds the flag too, and its one buff row 203809 is left out (it
+      // asks for a cast the ally holds, Prerequisite 36645), so its area selects nothing.
+      [54_912, 71_011, 57_340, 82_830],
+      // The gadgets Recursive Battery, Domain of Clout, Domain of Steelskin and Focus
+      // Battery.
+      [79_959, 79_979, 83_592, 87_280],
+      // The housing gigazaps proxy: a buff at the area with the flag and no heal row. The
+      // Arcterra pet treats 83903 hold the flag too, and their valid targets refuse a
+      // player, so their caster is not counted.
+      [82_378],
+    ])
+    |> list.sort(int.compare)
+  assert gains == listed
+  assert list.filter(differing, fn(found) { !spell_area.counts_caster(found) })
+    == []
+    as "no spell loses its caster"
 }

@@ -81,6 +81,7 @@ pub fn heal_strike(
         vital: heal.0,
         amount: heal.1,
         critical: False,
+        delay_ms: 0,
       )
     }),
   )
