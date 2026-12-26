@@ -43,7 +43,6 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite
-import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
@@ -70,7 +69,6 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
-import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
@@ -574,37 +572,14 @@ pub fn answered_step(
   )
 }
 
-/// The registry's answer of whether the character of `row` is online, taken by the character
-/// that asked for the lookup (`Presence`): it writes the answer for `realm`.
-pub fn presence_step(
+/// The answer of a read the directory answers at once, taken by the character that asked for it
+/// as `message`: `Presence` or `FriendsRead`.
+pub fn looked_step(
   session session: Session,
   now now: Now,
-  row row: store.CharacterInfo,
-  realm realm: Int,
-  online online: Bool,
+  message message: character_message.Message,
 ) -> connection_chat.Taken {
-  stepped(
-    session: in_world(session:),
-    original: session,
-    now:,
-    message: character_message.Presence(row:, realm:, online:),
-  )
-}
-
-/// The who table's rows of the friends, taken by the character that asked for them
-/// (`FriendsRead`).
-pub fn friends_step(
-  session session: Session,
-  now now: Now,
-  reading reading: friend_status.Reading,
-  found found: Result(LookedUp(WhoPlayer), Nil),
-) -> connection_chat.Taken {
-  stepped(
-    session: in_world(session:),
-    original: session,
-    now:,
-    message: character_message.FriendsRead(reading:, found:),
-  )
+  stepped(session: in_world(session:), original: session, now:, message:)
 }
 
 /// The session with the player in the world while the character takes an answer, so what the

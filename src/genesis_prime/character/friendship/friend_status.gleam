@@ -129,12 +129,7 @@ pub fn loaded(cards cards: List(CharacterInfo)) -> State {
 
 /// The character ids of the friends the held list has.
 fn friend_ids(held held: List(HeldFriendship)) -> List(Int) {
-  list.filter_map(held, fn(entry) {
-    case friendship.is_friend(entry:) {
-      True -> Ok(entry.other_character_id)
-      False -> Error(Nil)
-    }
-  })
+  friendship.others(held:, such_as: friendship.is_friend)
 }
 
 /// Whether the held list lists the character as a friend.
@@ -367,8 +362,7 @@ pub fn informed(
   let friend = friend_of(state:, character_id:)
   case row_in(found:, character_id:), friend.card {
     Ok(player), _ -> {
-      let friend =
-        Friend(..friend, told: Some(ToldOnline(level: player.level)))
+      let friend = Friend(..friend, told: Some(ToldOnline(level: player.level)))
       #(
         held_as(state:, character_id:, friend:),
         Answered(row: card_of(player:, now_ms:), online: True),

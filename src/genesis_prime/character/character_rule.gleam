@@ -236,6 +236,7 @@ import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
@@ -252,7 +253,6 @@ import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
-import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
@@ -287,8 +287,8 @@ import genesis_prime/platform/step/step.{
   LogWarning,
 }
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
-import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
@@ -3429,12 +3429,7 @@ fn presence_read(
       online:,
     )
   writing(state: State(..state, friends:), frames: [
-    info.answer(
-      row:,
-      realm:,
-      online:,
-      now_ms: step.unix_milliseconds(now:),
-    ),
+    info.answer(row:, realm:, online:, now_ms: step.unix_milliseconds(now:)),
   ])
 }
 
@@ -4707,12 +4702,7 @@ fn busy_frame(guid: Int) -> Frame {
 
 /// The characters this one ignores.
 fn ignored_characters(state state: State) -> List(Int) {
-  list.filter_map(state.friendships, fn(entry) {
-    case friendship.is_ignored(entry:) {
-      True -> Ok(entry.other_character_id)
-      False -> Error(Nil)
-    }
-  })
+  friendship.others(held: state.friendships, such_as: friendship.is_ignored)
 }
 
 /// The chat's new state and what it decided, as outs in the order made: a write is the

@@ -329,6 +329,19 @@ pub fn is_ignored(entry entry: store.HeldFriendship) -> Bool {
   mark_of(number: entry.friendship_type) == Ok(Ignore)
 }
 
+/// The character id of each entry of the held list that `such_as` picks, in the list's order.
+pub fn others(
+  held held: List(store.HeldFriendship),
+  such_as such_as: fn(store.HeldFriendship) -> Bool,
+) -> List(Int) {
+  list.filter_map(held, fn(entry) {
+    case such_as(entry) {
+      True -> Ok(entry.other_character_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// Whether the held entry lists its character as a friend: the type 0, or the type 4 that is a
 /// friend and rival at once.
 pub fn is_friend(entry entry: store.HeldFriendship) -> Bool {

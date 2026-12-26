@@ -99,10 +99,9 @@ import genesis_prime/connection/effects.{
 } as connection_effects
 import genesis_prime/connection/entry as connection_entry
 import genesis_prime/connection/state.{
-  type EntryFrom, type Session, type Status, Asked, Entering,
+  type EntryFrom, type Lookup, type Session, type Status, Asked, Entering,
   FriendRows, FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying,
-  Presence, Session, type Lookup,
-  Waiting,
+  Presence, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -863,22 +862,19 @@ pub fn looked(
     Presence(row:, realm:), step.Answer(FromGame(FromPresence(online:))) ->
       in_world_again(
         holder:,
-        taken: connection_character.presence_step(
+        taken: connection_character.looked_step(
           session:,
           now:,
-          row:,
-          realm:,
-          online:,
+          message: character_message.Presence(row:, realm:, online:),
         ),
       )
     FriendRows(reading:, ..), step.Answer(FromGame(FromFriends(found:))) ->
       in_world_again(
         holder:,
-        taken: connection_character.friends_step(
+        taken: connection_character.looked_step(
           session:,
           now:,
-          reading:,
-          found:,
+          message: character_message.FriendsRead(reading:, found:),
         ),
       )
     _, step.Answer(..) ->
