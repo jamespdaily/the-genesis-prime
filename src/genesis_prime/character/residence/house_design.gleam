@@ -38,7 +38,7 @@ import genesis_prime/shared/creature/static_object.{type Plug, Plug}
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/result
 
 /// Which way a design's foundation prop is turned about y.
@@ -122,7 +122,7 @@ fn describe(error: DesignError) -> String {
 
 /// Each plug's foundation prop as its own map places it, on the house plot
 /// (`plug.foundation_prop`).
-fn frame_of(plug_item_id plug_item_id: Int) -> Result(PropFrame, Nil) {
+fn frame_of(plug_item_id plug_item_id: Int) -> Result(PropFrame, DesignError) {
   let turned = fn(x, y, z) { Ok(PropFrame(x:, y:, z:, turn: QuarterTurn)) }
   let unturned = fn(x, y, z) { Ok(PropFrame(x:, y:, z:, turn: Unturned)) }
   case plug_item_id {
@@ -144,13 +144,8 @@ fn frame_of(plug_item_id plug_item_id: Int) -> Result(PropFrame, Nil) {
     534 -> unturned(1471.945, -705.321, 1438.375)
     543 -> turned(1471.994, -715.634, 1440.01)
     554 -> turned(1471.879, -714.709, 1440.141)
-    _ -> Error(Nil)
+    _ -> Error(NoFrame(plug_item_id:))
   }
-}
-
-fn required_frame(plug_item_id: Int) -> Result(PropFrame, DesignError) {
-  frame_of(plug_item_id:)
-  |> result.replace_error(NoFrame(plug_item_id:))
 }
 
 /// Whether the client lists the plug for the house plot.
@@ -231,7 +226,7 @@ fn house_of(
       fn(contribution_id) { price_word(tables:, contribution_id:) },
     ),
   )
-  use frame <- result.map(required_frame(plug.id))
+  use frame <- result.map(frame_of(plug_item_id: plug.id))
   Design(
     plug_item_id: plug.id,
     world_id:,
@@ -257,7 +252,7 @@ fn yard_of(
     housing_plug_item.get(tables:, id: HousingPlugItemId(id))
     |> result.replace_error(NoYard(plug_item_id: id)),
   )
-  use frame <- result.map(required_frame(id))
+  use frame <- result.map(frame_of(plug_item_id: id))
   Design(
     plug_item_id: id,
     world_id: skyplot_plots.plug_world(plug:, facing:),
@@ -312,10 +307,13 @@ pub fn find(
   list.find(listed(tables:), fn(design) { design.plug_item_id == plug_item_id })
 }
 
-/// The design that stands for a stored plug, the Construction Yard for none. A stored plug is a
-/// listed one, since the server stores no other.
-pub fn of(tables tables: table_store.Tables, plug plug: Option(Int)) -> Design {
-  case plug {
+/// The design that stands on the residence's house plot: its stored plug's, the Construction
+/// Yard for none. A stored plug is a listed one, since the server stores no other.
+pub fn standing(
+  tables tables: table_store.Tables,
+  residence residence: HeldResidence,
+) -> Design {
+  case store.house_plug(residence:) {
     None -> table_store.derived(tables:, key: designs_key).yard
     Some(plug_item_id) ->
       case find(tables:, plug_item_id:) {
@@ -325,21 +323,13 @@ pub fn of(tables tables: table_store.Tables, plug plug: Option(Int)) -> Design {
   }
 }
 
-/// The design that stands on the residence's house plot.
-pub fn standing(
-  tables tables: table_store.Tables,
-  residence residence: HeldResidence,
-) -> Design {
-  of(tables:, plug: store.house_plug(residence:))
-}
-
 /// The building of a design: the house plot's WorldSocket and the design's World.
 pub fn building(
   tables tables: table_store.Tables,
   design design: Design,
 ) -> Plug {
   Plug(
-    world_socket_id: skyplot_plots.building(tables:).world_socket_id,
+    world_socket_id: skyplot_plots.house_socket(tables:),
     world_id: design.world_id,
   )
 }

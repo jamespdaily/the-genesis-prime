@@ -40,7 +40,7 @@ import genesis_prime/data/message/housing_vendor_list_request.{
   HousingVendorListRequest,
 }
 import genesis_prime/data/table/id.{HousingDecorInfoId}
-import genesis_prime/data/world/start_place
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
@@ -61,8 +61,6 @@ const residence_id = 9
 const realm = 1
 
 const credits = 1
-
-const house_plot = 165
 
 const socket = 1159
 
@@ -100,11 +98,12 @@ fn owning(
   )
 }
 
-/// The player's intent about its plot, read by the unit at `place`.
-fn sends(
+/// The player's order about its plug, read by the unit at `place`.
+fn sends_from(
   state state: State,
   rules rules: Rules,
   order order: HousingPlugUpdate,
+  place place: Place,
 ) -> #(State, List(Out)) {
   decor_rule_support.intends(
     state:,
@@ -112,28 +111,24 @@ fn sends(
     intent: intent_character.HousingPlug(
       asked: housing_plug_asked.HousingPlugUpdate(order),
     ),
-    place: support.skyplot_place(),
+    place:,
   )
+}
+
+/// `sends_from` the player's plot.
+fn sends(
+  state state: State,
+  rules rules: Rules,
+  order order: HousingPlugUpdate,
+) -> #(State, List(Out)) {
+  sends_from(state:, rules:, order:, place: support.skyplot_place())
 }
 
 const no_contribution = <<0:size(160)>>
 
 /// A placement as the client sends it for a plug of one money cost.
 fn order(plug plug: Int, price price: Int) -> HousingPlugUpdate {
-  HousingPlugUpdate(
-    residence_realm: realm,
-    residence_id:,
-    plot_info_id: house_plot,
-    plug_item_id: plug,
-    plug_facing: 4,
-    unused: 0,
-    operation: 1,
-    contribution_0: <<price:size(32)-little, 0:size(128)>>,
-    contribution_1: no_contribution,
-    contribution_2: no_contribution,
-    contribution_3: no_contribution,
-    contribution_4: no_contribution,
-  )
+  decor_rule_support.plug_placement(realm:, residence_id:, plug:, price:)
 }
 
 fn removal() -> HousingPlugUpdate {
@@ -393,15 +388,7 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
   |> list.each(fn(row) {
     let #(reason, asked, residence, place, code) = row
     let #(state, rules) = owning(residence:, credits_held: purse, decor: [])
-    let #(after, outs) =
-      decor_rule_support.intends(
-        state:,
-        rules:,
-        intent: intent_character.HousingPlug(
-          asked: housing_plug_asked.HousingPlugUpdate(asked),
-        ),
-        place:,
-      )
+    let #(after, outs) = sends_from(state:, rules:, order: asked, place:)
     assert driver.all_frames(outs) == [decor.result_frame(code:)] as reason
     assert path_unlock_support.asked(outs:) == [] as reason
     assert plugs_told(outs) == [] as reason

@@ -436,7 +436,7 @@ fn link(
     False ->
       Some(map_message.WorldLink(
         world_object_id: decor_id,
-        world_socket_id: skyplot_plots.building(tables:).world_socket_id,
+        world_socket_id: skyplot_plots.house_socket(tables:),
       ))
   }
 }

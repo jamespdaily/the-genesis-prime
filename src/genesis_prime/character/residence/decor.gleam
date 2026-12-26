@@ -75,7 +75,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// What a change of decor is judged against: the character as it is now.
 pub type At {
@@ -250,7 +250,7 @@ const per_side_category = 2
 /// GameFormula 2369: dataint0 credits or dataint01 service tokens pay for a colour.
 const colour_formula = 2369
 
-pub const credits = 1
+const credits = 1
 
 /// The height of the plot's ground in the world, which a stored place is measured from
 /// (`0x1404c27a0`).
@@ -517,21 +517,30 @@ fn destroyed(
     return: Error(cannot_delete),
   )
   let decor = dict.delete(running.decor, held.decor_id)
-  Ok(Running(..running, decor: unlinked(decor:, parent: held.decor_id)))
+  Ok(
+    Running(
+      ..running,
+      decor: unlinked(decor:, parents: set.from_list([held.decor_id])),
+    ),
+  )
 }
 
-/// The decor with every link to `parent` cleared.
+/// The decor with every link to one of `parents` cleared.
 fn unlinked(
   decor decor: Dict(Int, HeldDecor),
-  parent parent: Int,
+  parents parents: Set(Int),
 ) -> Dict(Int, HeldDecor) {
   dict.map_values(decor, fn(_, held) {
     case held.placed {
-      Some(placement) if placement.parent_decor_id == Some(parent) ->
-        HeldDecor(
-          ..held,
-          placed: Some(Placement(..placement, parent_decor_id: None)),
-        )
+      Some(Placement(parent_decor_id: Some(parent), ..) as placement) ->
+        case set.contains(parents, parent) {
+          True ->
+            HeldDecor(
+              ..held,
+              placed: Some(Placement(..placement, parent_decor_id: None)),
+            )
+          False -> held
+        }
       Some(_) | None -> held
     }
   })
@@ -588,7 +597,7 @@ fn restated(
       HeldDecor(..held, color_shift_id: colour, placed:),
     )
   let decor = case placed {
-    None -> unlinked(decor:, parent: held.decor_id)
+    None -> unlinked(decor:, parents: set.from_list([held.decor_id]))
     Some(_) -> decor
   }
   Running(..running, decor:)
@@ -1031,17 +1040,16 @@ pub fn crated(
   held: List(HeldDecor),
   which which: fn(Placement) -> Bool,
 ) -> List(HeldDecor) {
+  let taken =
+    list.filter(held, fn(one) { option.map(one.placed, which) == Some(True) })
+    |> list.map(fn(one) { one.decor_id })
+    |> set.from_list
   let after =
-    list.fold(held, by_id(held), fn(decor, one) {
-      case one.placed {
-        Some(placement) ->
-          case which(placement) {
-            True ->
-              unlinked(decor:, parent: one.decor_id)
-              |> dict.insert(one.decor_id, HeldDecor(..one, placed: None))
-            False -> decor
-          }
-        None -> decor
+    unlinked(decor: by_id(held), parents: taken)
+    |> dict.map_values(fn(decor_id, one) {
+      case set.contains(taken, decor_id) {
+        True -> HeldDecor(..one, placed: None)
+        False -> one
       }
     })
   differing(held:, after:)

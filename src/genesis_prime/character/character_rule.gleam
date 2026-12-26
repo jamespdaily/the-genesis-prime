@@ -4812,9 +4812,9 @@ fn plug_asked(
           asked: message,
           place: facts.place,
         )
-      case judged, state.residence {
-        house.Refused(code:), _ -> told([decor.result_frame(code:)])
-        house.Replaces(plug:, change:), Some(residence) ->
+      case judged {
+        Error(code) -> told([decor.result_frame(code:)])
+        Ok(house.Replacement(residence:, plug:, change:)) ->
           asks_store(
             state:,
             request: store.Decor(store.SaveHousePlug(
@@ -4835,8 +4835,6 @@ fn plug_asked(
               seq:,
             )),
           )
-        // A change is accepted only with a residence.
-        house.Replaces(..), None -> told([])
       }
     }
   }
@@ -5140,23 +5138,29 @@ fn decor_answered(
           option.map(state.residence, store.with_house_plug(residence: _, plug:))
         decor.SavingChange(..) | decor.SavingItem(..) -> state.residence
       }
-      let decor_frames = case on_a_plot, residence {
-        True, Some(residence) ->
-          decor.changed_frames(
-            realm_id: rules.realm_id,
-            residence:,
-            held: list.append(added, change.changed),
-            removed: change.removed,
-          )
-        _, _ -> []
-      }
-      // A new plug's house and plots for the client, and its building for the map.
-      let #(house_frames, house_told) = case save {
-        decor.SavingChange(..) | decor.SavingItem(..) -> #([], [])
-        decor.SavingPlug(..) ->
-          case on_a_plot, residence {
-            True, Some(residence) -> #(
-              house.changed_frames(
+      // On a plot the client hears of the decor. A new plug's house and plots follow for it,
+      // and its building goes to the map.
+      let #(decor_frames, house_frames, house_told) = case
+        on_a_plot,
+        residence
+      {
+        True, Some(residence) -> {
+          let decor_frames =
+            decor.changed_frames(
+              realm_id: rules.realm_id,
+              residence:,
+              held: list.append(added, change.changed),
+              removed: change.removed,
+            )
+          case save {
+            decor.SavingChange(..) | decor.SavingItem(..) -> #(
+              decor_frames,
+              [],
+              [],
+            )
+            decor.SavingPlug(..) -> #(
+              decor_frames,
+              house.frames(
                 tables: rules.tables,
                 realm_id: rules.realm_id,
                 owner: store.character_id_number(state.character_id),
@@ -5168,8 +5172,9 @@ fn decor_answered(
                 ]),
               ],
             )
-            _, _ -> #([], [])
           }
+        }
+        _, _ -> #([], [], [])
       }
       // A refused entry is answered with what the save left.
       let refused =

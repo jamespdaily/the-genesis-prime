@@ -236,7 +236,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     experience.derivation(),
     skyplot_property.derivation(),
     skyplot_plots.derivation(),
-    skyplot_plots.building_derivation(),
+    skyplot_plots.house_socket_derivation(),
     house_design.derivation(),
     work_order.derivation(texts:),
   ]

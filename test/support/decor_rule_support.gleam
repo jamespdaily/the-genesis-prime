@@ -15,6 +15,9 @@ import genesis_prime/character/residence/decor.{
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/housing_plug_update.{
+  type HousingPlugUpdate, HousingPlugUpdate,
+}
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
@@ -197,4 +200,29 @@ pub fn answered(
     driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
   let #(state, applied) = driver.applied_each(state:, rules:, outs:)
   #(state, list.append(outs, applied))
+}
+
+/// A placement of `plug` on the house plot (HousingPlotInfo 165) as the client sends it for a
+/// plug of one money cost of `price` copper (`opcode.0x510`).
+pub fn plug_placement(
+  realm realm: Int,
+  residence_id residence_id: Int,
+  plug plug: Int,
+  price price: Int,
+) -> HousingPlugUpdate {
+  let none = <<0:size(160)>>
+  HousingPlugUpdate(
+    residence_realm: realm,
+    residence_id:,
+    plot_info_id: 165,
+    plug_item_id: plug,
+    plug_facing: 4,
+    unused: 0,
+    operation: 1,
+    contribution_0: <<price:size(32)-little, 0:size(128)>>,
+    contribution_1: none,
+    contribution_2: none,
+    contribution_3: none,
+    contribution_4: none,
+  )
 }

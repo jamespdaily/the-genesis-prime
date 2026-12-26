@@ -1545,8 +1545,8 @@ pub type ResidenceRequest {
 }
 
 /// What the player's decor and house ask the store. Each request is one transaction on the
-/// character's row lock that changes rows only while the character's `session_epoch` is still `session_epoch`,
-/// and changes everything it names or nothing. All are answered by `ForDecor`.
+/// character's row lock that changes rows only while the character's `session_epoch` is still
+/// `session_epoch`, and changes everything it names or nothing. All are answered by `ForDecor`.
 pub type DecorRequest {
   /// Adds the decor `added` to the residence `residence_id`, stores each decor of `changed` as it
   /// is given, destroys the decor `removed` of it, and sets each currency of the character

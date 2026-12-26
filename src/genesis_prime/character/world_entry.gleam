@@ -2964,10 +2964,10 @@ const housing_shortcut_set = 1553
 /// - The 0x04DF record names the player as the owner (the client's own residence is the one
 ///   whose owner id and realm are the player's, `0x1405b0f50`) of the held property, with the
 ///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`, and
-///   the parts of the house that stands (`house.residence_frame`).
+///   the parts of the house that stands (`house.frames`).
 /// - The 0x04E1 list is the plots of the tables' Skyplot property with the residence's realm
 ///   and id, so the client finds the residence 0x04DF filled, the house plot with its standing
-///   plug (`house.plots_frame`).
+///   plug (`house.frames`).
 fn housing_sent(
   owner owner: Int,
   realm_id realm_id: Int,
@@ -2989,20 +2989,12 @@ fn housing_sent(
       case on_a_plot {
         False -> [basics]
         True -> {
-          let listed =
-            decor.entry_frames(realm_id:, residence: held, decor: held_decor)
-            |> list.map(Send)
-          [
-            basics,
-            Send(house.residence_frame(
-              tables:,
-              realm_id:,
-              owner:,
-              residence: held,
-            )),
-            Send(house.plots_frame(tables:, realm_id:, residence: held)),
-            ..listed
-          ]
+          let frames =
+            list.append(
+              house.frames(tables:, realm_id:, owner:, residence: held),
+              decor.entry_frames(realm_id:, residence: held, decor: held_decor),
+            )
+          [basics, ..list.map(frames, Send)]
         }
       }
     }

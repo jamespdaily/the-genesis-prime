@@ -23,12 +23,10 @@ import genesis_prime/character/residence/skyplot_property
 import genesis_prime/data/table/housing_build.{type HousingBuild}
 import genesis_prime/data/table/housing_plot_info
 import genesis_prime/data/table/housing_plug_item.{type HousingPlugItem}
-import genesis_prime/data/table/housing_property_info
 import genesis_prime/data/table/id.{
-  HousingBuildId, HousingPlotInfoId, HousingPlugItemId, HousingPropertyInfoId,
+  HousingBuildId, HousingPlotInfoId, HousingPlugItemId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/shared/creature/static_object.{type Plug, Plug}
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -65,7 +63,6 @@ pub type PlotsError {
   PlugMissing(plug_item_id: Int)
   BuildMissing(plug_item_id: Int, build_id: Int)
   StageOutsideBuild(build_id: Int, stage: Int, models: Int)
-  PropertyMissing(property_id: Int)
 }
 
 /// The words of a load failure.
@@ -95,8 +92,6 @@ fn describe(error: PlotsError) -> String {
       <> int.to_string(models)
       <> " model entries of HousingBuild "
       <> int.to_string(build_id)
-    PropertyMissing(property_id:) ->
-      "no HousingPropertyInfo row " <> int.to_string(property_id)
   }
 }
 
@@ -179,13 +174,12 @@ pub fn plots_of(
   ])
 }
 
-/// The plug of the house plot's building: the plot's WorldSocket, and the plug's World at the
-/// property's facing, which is the way the house faces
-/// (`HousingPropertyInfo.housingFacingEnum`); or why the tables cannot give them.
-pub fn building_of(
+/// The house plot's WorldSocket, which the building of every plug on it names, or why the
+/// tables cannot give it.
+fn house_socket_of(
   tables tables: table_store.Tables,
   property_id property_id: Int,
-) -> Result(Plug, PlotsError) {
+) -> Result(Int, PlotsError) {
   use plots <- result.try(plots_of(
     tables:,
     property_id:,
@@ -194,22 +188,11 @@ pub fn building_of(
   use house <- result.try(
     list.first(plots) |> result.replace_error(NoPlots(property_id:)),
   )
-  use info <- result.try(
+  use info <- result.map(
     housing_plot_info.get(tables:, id: HousingPlotInfoId(house.plot_info_id))
     |> result.replace_error(NoPlots(property_id:)),
   )
-  use plug <- result.try(
-    housing_plug_item.get(tables:, id: HousingPlugItemId(house.plug_item_id))
-    |> result.replace_error(PlugMissing(plug_item_id: house.plug_item_id)),
-  )
-  use property <- result.map(
-    housing_property_info.get(tables:, id: HousingPropertyInfoId(property_id))
-    |> result.replace_error(PropertyMissing(property_id:)),
-  )
-  Plug(
-    world_socket_id: info.world_socket_id,
-    world_id: plug_world(plug:, facing: property.housing_facing_enum),
-  )
+  info.world_socket_id
 }
 
 /// The World of a plug at a facing.
@@ -240,10 +223,10 @@ pub fn at_facing(
   }
 }
 
-/// The house plot's building as the tables' load builds it once.
-pub fn building_derivation() -> table_store.Derivation {
-  table_store.derivation(key: building_key, build: fn(tables) {
-    building_of(
+/// The house plot's WorldSocket as the tables' load finds it once.
+pub fn house_socket_derivation() -> table_store.Derivation {
+  table_store.derivation(key: house_socket_key, build: fn(tables) {
+    house_socket_of(
       tables:,
       property_id: skyplot_property.skyplot(tables:).property_id,
     )
@@ -251,12 +234,12 @@ pub fn building_derivation() -> table_store.Derivation {
   })
 }
 
-const building_key: table_store.DerivedKey(Plug) =
-  table_store.DerivedKey("SkyplotHouseBuilding")
+const house_socket_key: table_store.DerivedKey(Int) =
+  table_store.DerivedKey("SkyplotHouseSocket")
 
-/// The house plot's building the load built.
-pub fn building(tables tables: table_store.Tables) -> Plug {
-  table_store.derived(tables:, key: building_key)
+/// The house plot's WorldSocket the load found.
+pub fn house_socket(tables tables: table_store.Tables) -> Int {
+  table_store.derived(tables:, key: house_socket_key)
 }
 
 /// The plots as the tables' load builds them once, from the Skyplot property the load found.

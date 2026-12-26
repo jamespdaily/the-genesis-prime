@@ -7,7 +7,7 @@
 //// 0x0510 ─▶ residence ▶ plot ▶ house plot ▶ operation
 ////            place:  listed ▶ not standing ▶ player outside ▶ price words ▶ money
 ////            remove: a house stands ▶ player outside
-////        ─▶ Replaces(plug, the crated decor and the money) or Refused(code)
+////        ─▶ a Replacement (plug, the crated decor and the money) or the refusal's code
 //// ```
 ////
 //// - `opcode.0x510`: operation 1 places or replaces, 2 removes, 4 pays into a plug. Each of
@@ -25,6 +25,7 @@ import genesis_prime/character/residence/house_design.{type Design}
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/data/gap
+import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
 import genesis_prime/data/message/housing_plots.{HousingPlots}
@@ -74,32 +75,19 @@ pub fn gaps() -> List(gap.Entry) {
   )
 }
 
-/// What a change of the house plot's plug comes to: the code of its refusal, or the plug stored
-/// after it (none for the Construction Yard) with the decor it crates and the money it takes.
-pub type Judged {
-  Refused(code: Int)
-  Replaces(plug: Option(Int), change: decor.Change)
+/// An accepted change of the house plot's plug: the residence it changes, the plug stored after
+/// it (none for the Construction Yard), and the decor it crates and the money it takes.
+pub type Replacement {
+  Replacement(residence: HeldResidence, plug: Option(Int), change: decor.Change)
 }
 
-/// The 0x0510 of a player at `place`.
+/// The 0x0510 of a player at `place`: the change it makes, or the code of its refusal.
 pub fn judge(
   tables tables: table_store.Tables,
   at at: decor.At,
   asked asked: HousingPlugUpdate,
   place place: Place,
-) -> Judged {
-  case judged(tables:, at:, asked:, place:) {
-    Ok(#(plug, change)) -> Replaces(plug:, change:)
-    Error(code) -> Refused(code:)
-  }
-}
-
-fn judged(
-  tables tables: table_store.Tables,
-  at at: decor.At,
-  asked asked: HousingPlugUpdate,
-  place place: Place,
-) -> Result(#(Option(Int), decor.Change), Int) {
+) -> Result(Replacement, Int) {
   use residence <- result.try(decor.on_own_plot(
     at:,
     residence_realm: asked.residence_realm,
@@ -142,13 +130,17 @@ fn judged(
       )
       use amounts <- result.map(
         decor.paid(amounts: at.currencies.amounts, price: [
-          #(decor.credits, int.sum(design.price_words)),
+          #(currency_kind.credits_type, int.sum(design.price_words)),
         ])
         |> result.replace_error(too_little_money),
       )
       let currencies =
         decor.changes(before: at.currencies.amounts, after: amounts)
-      #(Some(design.plug_item_id), decor.Change(..change, currencies:))
+      Replacement(
+        residence:,
+        plug: Some(design.plug_item_id),
+        change: decor.Change(..change, currencies:),
+      )
     }
     2 ->
       case
@@ -159,7 +151,7 @@ fn judged(
         || contributions != list.repeat(contribution(0), 5)
       {
         True -> Error(cannot_place)
-        False -> Ok(#(None, change))
+        False -> Ok(Replacement(residence:, plug: None, change:))
       }
     _ -> Error(cannot_place)
   }
@@ -211,8 +203,9 @@ pub fn building(
   )
 }
 
-/// What a saved change of the plug tells the client: its residence, then its plots.
-pub fn changed_frames(
+/// The residence and its plots as the client is told them, at the entry onto the plot and after
+/// a saved change of the plug: the 0x04DF, then the 0x04E1.
+pub fn frames(
   tables tables: table_store.Tables,
   realm_id realm_id: Int,
   owner owner: Int,
@@ -226,7 +219,7 @@ pub fn changed_frames(
 
 /// The 0x04DF of an owner's residence: the parts of the house that stands on it, and 0 or empty
 /// for what no client reader settles, marked guesses.
-pub fn residence_frame(
+fn residence_frame(
   tables tables: table_store.Tables,
   realm_id realm_id: Int,
   owner owner: Int,
@@ -267,7 +260,7 @@ pub fn residence_frame(
 
 /// The 0x04E1 of the residence's plots, the house plot with its standing plug at the property's
 /// facing.
-pub fn plots_frame(
+fn plots_frame(
   tables tables: table_store.Tables,
   realm_id realm_id: Int,
   residence residence: HeldResidence,

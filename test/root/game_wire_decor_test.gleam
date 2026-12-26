@@ -33,7 +33,7 @@ import genesis_prime/data/message/housing_decor_unit
 import genesis_prime/data/message/housing_decor_update
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_plots
-import genesis_prime/data/message/housing_plug_update.{HousingPlugUpdate}
+import genesis_prime/data/message/housing_plug_update
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/housing_vendor_list
 import genesis_prime/data/message/housing_vendor_list_request.{
@@ -53,6 +53,7 @@ import pog
 import support/character_support
 import support/character_tables
 import support/decor_entry_support
+import support/decor_rule_support
 import support/driven_time
 import support/game_wire_support.{await_settled, in_select, send_play}
 import support/login_support
@@ -497,21 +498,12 @@ fn placement_of(
   plug plug: Int,
   price price: Int,
 ) -> BitArray {
-  let none = <<0:size(160)>>
   let assert Ok(body) =
-    housing_plug_update.encode(HousingPlugUpdate(
-      residence_realm: realm,
+    housing_plug_update.encode(decor_rule_support.plug_placement(
+      realm:,
       residence_id:,
-      plot_info_id: 165,
-      plug_item_id: plug,
-      plug_facing: 4,
-      unused: 0,
-      operation: 1,
-      contribution_0: <<price:size(32)-little, 0:size(128)>>,
-      contribution_1: none,
-      contribution_2: none,
-      contribution_3: none,
-      contribution_4: none,
+      plug:,
+      price:,
     ))
   body
 }
@@ -564,15 +556,18 @@ pub fn a_home_owner_buys_a_house_and_sees_it_stand_test() -> Nil {
       residence_id:,
       kind: 0,
     ))
-  game_client.send_world(
-    game:,
-    message_id: housing_vendor_list_request.message_id,
-    body:,
-  )
   let #(listed, have) =
-    await_settled(time:, game:, have:, what: "the 0x0508", found: fn(frames) {
-      list.contains(ids(frames:), housing_vendor_list.message_id)
-    })
+    sent(
+      time:,
+      game:,
+      have:,
+      message_id: housing_vendor_list_request.message_id,
+      body:,
+      what: "the 0x0508",
+      found: fn(frames) {
+        list.contains(ids(frames:), housing_vendor_list.message_id)
+      },
+    )
   let assert [menu] =
     bot_frames.decoded(
       listed,
