@@ -136,13 +136,16 @@ pub type Key {
   Key(cast_id: Int, occasion: Occasion, unit_id: Int)
 }
 
-/// What a strike of a cast is for: a go of the phase `phase`, or the tick `tick` of the
+/// What a strike of a cast is for: a go of the phase `phase`, a bot's blow, or the tick `tick` of the
 /// periodic damage row `effect_id` in the schedule its `go`th go on the unit started
 /// (genesis_prime/shared/spell/ticking): a later go starts the schedule again, and a round of
 /// the earlier schedule may still be open with the same tick number.
 pub type Occasion {
   AtGo(phase: Int)
   AtTick(effect_id: Spell4EffectsId, go: Int, tick: Int)
+  /// The one blow of a bot's cast. Each blow of a bot is a cast of its own, so the cast id
+  /// of the key names it.
+  AtBot
 }
 
 /// What a striker tells the unit it strikes: the strike's key, the striker's

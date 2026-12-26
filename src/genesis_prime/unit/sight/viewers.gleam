@@ -662,7 +662,8 @@ pub fn viewer_takes(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> False
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> False
   }
   use <- bool.guard(
     when: creates_or_removes && names_own_unit(entered:, unit_id:),
@@ -1212,6 +1213,8 @@ pub fn viewer_takes(
         [],
       )
     }
+    // A bot's create is not written yet.
+    unit_news.PetAppeared(..) -> #(entered, [])
     unit_news.UnitStateEnded(number:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
@@ -1649,7 +1652,8 @@ fn creature_news(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> entered
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> entered
   }
   case strike.holds(strike: entered.strike, unit_id:) {
     True -> #(
@@ -1744,7 +1748,8 @@ fn life_news(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> #(entered, [])
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> #(entered, [])
   }
 }
 

@@ -696,7 +696,8 @@ fn map_message_name(told: map_message.Told) -> String {
     | map_message.TellCreature(..)
     | map_message.PlayerSnapshot(..)
     | map_message.PlayerBroadcast(..)
-    | map_message.TellLanding(..) -> "another tell"
+    | map_message.TellLanding(..)
+    | map_message.OwnedNews(..) -> "another tell"
   }
 }
 

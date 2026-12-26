@@ -721,6 +721,8 @@ fn told_name(told told: map_message.Told) -> String {
     map_message.PlayerBroadcast(news:, ..) ->
       "TellBroadcast " <> unit_news_name(news: news.news)
     map_message.PlayerSnapshot(..) -> "TellSnapshot"
+    map_message.OwnedNews(news:, ..) ->
+      "TellOwnedNews " <> unit_news_name(news: news.news)
     map_message.TellLanding(..) -> "TellLanding"
     map_message.FromCharacter(told:) ->
       case told {

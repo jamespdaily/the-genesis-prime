@@ -2159,8 +2159,11 @@ fn is_round_of(round round: Round, key key: strike_tell.Key) -> Bool {
       && asked.go == go
       && asked.tick == tick
       && asked.unit_id == key.unit_id
-    ForGo(..), strike_tell.AtTick(..) | ForTick(..), strike_tell.AtGo(..) ->
-      False
+    ForGo(..), strike_tell.AtTick(..)
+    | ForTick(..), strike_tell.AtGo(..)
+    | ForGo(..), strike_tell.AtBot
+    | ForTick(..), strike_tell.AtBot
+    -> False
   }
 }
 

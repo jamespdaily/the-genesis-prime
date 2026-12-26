@@ -860,7 +860,7 @@ import genesis_prime/map/message.{
   CreatureNotStarted, CreatureRefused, DoorStands, Expired, ForCharacter,
   FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged, Look, Looked,
   MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
-  ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerLook,
+  ObjectsSeen, ObjectsUnseen, OwnedNews, PlayerBroadcast, PlayerDied, PlayerLook,
   PlayerSnapshot, PlayerUnseen, PlugsStood, Ready, Relay, Relayed, ReleaseChair,
   Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed,
   SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
@@ -1440,6 +1440,7 @@ fn told_by(
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
       player_snapshot_taken(state:, by:, viewer:, generation:, burst:)
     PlayerBroadcast(from:, news:) -> player_broadcast(state:, from:, news:)
+    OwnedNews(..) -> #(state, Effects([]))
     TellLanding(from:, to:, landing:) ->
       landing_told(state:, from:, to:, landing:)
     FromCharacter(told:) -> character_told(state:, told:, now_ms:)

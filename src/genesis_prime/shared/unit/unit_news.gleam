@@ -17,6 +17,7 @@ import genesis_prime/data/message/spell_targets_removed.{
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/generation.{type Generation}
@@ -33,6 +34,19 @@ import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
 /// viewer's stay (`SentByPeer`, `ForStay`), which names that run.
 pub type PeerNews {
   PeerNews(unit_id: Int, news: News)
+}
+
+/// A player's bot as its create needs it: the unit id of the player who owns it, its
+/// Creature2 row, the health it is at and its maximum (nothing hurts a bot), its level and
+/// where it stands.
+pub type Pet {
+  Pet(
+    owner_unit_id: Int,
+    creature_id: Creature2Id,
+    health: Int,
+    level: Int,
+    place: Place,
+  )
 }
 
 /// What a unit's owner tells the connections that see its unit, which they write
@@ -64,7 +78,11 @@ pub type News {
     hostile_to: Hostile,
     area_pickable: Bool,
   )
-  /// A creature's unit is gone from the viewer's sight: 0x355 (opcode.0x355). A
+  /// A bot of a player, as the client creates it: 0x262 of type 24 (opcode.0x262.pet).
+  /// Sent by the owner's unit, after its own unit's create, to each viewer and in each
+  /// snapshot it builds.
+  PetAppeared(pet: Pet)
+  /// A creature's or a bot's unit is gone from the viewer's sight: 0x355 (opcode.0x355). A
   /// player's unit never leaves by it: a player's removal is the map's `PlayerUnseen`,
   /// which keeps the viewer's memory of the sight that ended.
   Removed

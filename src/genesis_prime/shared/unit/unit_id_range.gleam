@@ -1,4 +1,5 @@
-//// The unit ids of a map: how many a map gives and the id of a player's ghost.
+//// The unit ids of a map: how many a map gives, the id of a player's ghost, the loot ids
+//// and the ids of a player's bots.
 
 /// The most unit ids a map gives: 2^20 (the cast id of a unit is built from its
 /// id, in 2^20 values below the client's 32 bits, `0x140561c30`). Ids 1 up to
@@ -24,4 +25,41 @@ pub const loot_id_first = 2_097_152
 /// The loot id of the `counter`th drop of a character's holder.
 pub fn loot_id(counter counter: Int) -> Int {
   loot_id_first + counter
+}
+
+/// The first id of a player's bot: 0x40000000, above every ghost and loot id and below the
+/// ids the client makes for its own units (0xC0000000, `0x14047f0c0`).
+pub const bot_id_first = 1_073_741_824
+
+/// The ids each owner has for its bots and their casts.
+const ids_per_owner = 1024
+
+/// The unit id of the `count`th bot of the player whose unit is `owner`: 0x40000000 + owner's
+/// id x 1,024 + count mod 1,024. Worked out, not granted: a map gives 1,048,576 ids and never
+/// gives one again, and 16 more for each join would use them up in under 3 days at 1,000 joins
+/// an hour. The server's choice. The client never takes a dead pet's id out of its owner's
+/// owned list (`0x14047c1e0`), so an id comes back only after 1,024 more summons of one stay.
+pub fn bot_unit_id(owner owner: Int, count count: Int) -> Int {
+  of_owner(owner:, count:)
+}
+
+/// The cast id of the `count`th cast of the bots of the player whose unit is `owner`, made as
+/// a bot's unit id is. The client keeps one table of casts for every caster, by the 32-bit id
+/// alone (`0x140561c30`), and a player's and a creature's cast ids start at 2^31
+/// (genesis_prime/unit/cast/state `cast_id`), so this range meets neither.
+pub fn bot_cast_id(owner owner: Int, count count: Int) -> Int {
+  of_owner(owner:, count:)
+}
+
+/// The unit id of the owner of the bot `unit_id`, or `Error(Nil)` for an id that is no bot's.
+pub fn bot_owner(unit_id unit_id: Int) -> Result(Int, Nil) {
+  let owner = { unit_id - bot_id_first } / ids_per_owner
+  case unit_id >= bot_id_first && owner < unit_id_limit {
+    True -> Ok(owner)
+    False -> Error(Nil)
+  }
+}
+
+fn of_owner(owner owner: Int, count count: Int) -> Int {
+  bot_id_first + owner * ids_per_owner + count % ids_per_owner
 }

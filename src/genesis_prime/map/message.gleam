@@ -252,6 +252,12 @@ pub type Told {
   /// itself. The map relays it to each relaying viewer in the order of their addresses
   /// (`player_broadcast`).
   PlayerBroadcast(from: UnitAddress, news: PeerNews)
+  /// News of a bot of the unit `from`, for every viewer whose relation with the owner
+  /// relays. A tell, from a connection. The news names the bot's unit, which the map takes
+  /// only when its id is one of the owner's (genesis_prime/shared/unit/unit_id_range
+  /// `bot_owner`). The map keeps the ids of the bots it was told appeared, until they are
+  /// removed, so that each way an owner goes takes every bot from every viewer.
+  OwnedNews(from: UnitAddress, news: PeerNews)
   /// What the unit `from` lands on the unit `to`, or answers it: a heal, a change, the end
   /// of one, a go's tell or an event. A tell, from a connection. The map admits it by the
   /// kind's checks (`relay.landing_kind_of`) and sends it as `Relayed(Landed(landing))` to

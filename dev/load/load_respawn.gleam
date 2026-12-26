@@ -170,7 +170,8 @@ fn of_news(unit_id unit_id: Int, news news: News) -> Told {
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> Unrelated
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> Unrelated
   }
 }
 
