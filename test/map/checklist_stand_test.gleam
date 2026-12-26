@@ -30,17 +30,20 @@ import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/spell/activate
 import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/set
 import gleam/string
 import support/character_tables
 import support/client_tables
 import support/collect_placement_support as collect
 import support/fixture_tables
+import support/place_support
 import support/planted_table.{type Cell, Float, Integer}
 import support/quest_support
 import support/whole_data
@@ -485,6 +488,77 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
     })
   assert alike == []
     as "no placed objective needs a checklist index past the mask's 32"
+}
+
+/// The rows as a place counts them: each spawn's unit, where it stands and the checklist
+/// index the load gives it.
+fn standings_of(
+  tables tables: store.Tables,
+  rows rows: List(Row),
+) -> List(unit_standing.Standing) {
+  let candidates = collect.candidates_of(tables:, rows:)
+  let given = checklist_index.assign(tables:, candidates:)
+  list.map2(rows, candidates, fn(row: Row, candidate) {
+    unit_standing.Standing(
+      unit: candidate.unit,
+      checklist_index: result.unwrap(dict.get(given, candidate.spawn), 0),
+      world_id: row.world_id,
+      x: row.x,
+      z: row.z,
+    )
+  })
+}
+
+pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
+  use real <- whole
+  let standing =
+    standings_of(
+      tables: real.tables,
+      rows: list.append(
+        real.stored,
+        objective_spawn.rows_of(placement_of(real)),
+      ),
+    )
+  let placed_counted =
+    place_objective.place_counted(tables: real.tables)
+    |> list.filter(fn(row) {
+      group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
+    })
+  // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489).
+  assert list.map(placed_counted, fn(row) { row.id }) == [9730, 10_099]
+  list.each(placed_counted, fn(row) {
+    let places =
+      place_objective.places(tables: real.tables, objective: row)
+      |> list.take(row.count)
+    assert list.map(places, fn(location) { location.id })
+      == [52_820, 52_821, 52_822, 52_823, 52_824]
+    let counted =
+      list.map(places, fn(location) {
+        place_objective.indexes_counted(
+          tables: real.tables,
+          objective_id: row.id,
+          place: place_support.at(
+            world_id: location.world_id,
+            world_zone_id: location.world_zone_id,
+            x: location.position0,
+            y: location.position1,
+            z: location.position2,
+          ),
+          standing: fn() { standing },
+        )
+      })
+    assert list.all(counted, fn(indexes) { list.length(indexes) == 1 })
+      as {
+        "each of the first five places of objective "
+        <> int.to_string(row.id)
+        <> " counts a unit"
+      }
+    assert list.length(list.unique(counted)) == row.count
+      as "and each counts its own checklist index"
+  })
 }
 
 pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
