@@ -66,11 +66,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     as "each outcome is counted once, under its reason"
   let rendered =
     giver_class.render(
-      plan: retail_giver_spawn.Plan(
-        outcomes: outcomes(),
-        needs: [],
-        stands: [],
-      ),
+      plan: retail_giver_spawn.Plan(outcomes: outcomes(), needs: [], stands: []),
     )
   let expected = [
     #(giver_class.standing_label(mark: None), 2),
