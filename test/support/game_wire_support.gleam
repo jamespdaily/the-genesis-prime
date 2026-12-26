@@ -1011,21 +1011,17 @@ pub fn players_placed(
 /// chair of the planted spawn beside the player). The pads of the hidden caves (migration 0124)
 /// within sight are left out: they stand in every migrated database.
 pub fn only_object_unit(frames frames: List(Frame)) -> Int {
-  let is_cave_pad = fn(body) {
-    case unit_create_static.decode(body) {
-      Ok(object) -> object.creature_id == spawn.cave_pad_creature
-      Error(_) -> False
-    }
-  }
   let assert [unit_id] =
     list.filter_map(frames, fn(frame) {
-      case frame.message_id == 0x0262 && !is_cave_pad(frame.body) {
-        False -> Error(Nil)
-        True ->
+      case frame.message_id == 0x0262, unit_create_static.decode(frame.body) {
+        True, Ok(object) if object.creature_id == spawn.cave_pad_creature ->
+          Error(Nil)
+        True, _ ->
           case game_client.created_unit(body: frame.body) {
             Ok(game_client.ObjectCreated(unit_id:, ..)) -> Ok(unit_id)
             _ -> Error(Nil)
           }
+        False, _ -> Error(Nil)
       }
     })
     as "opcode.0x262: the entry creates the one object unit for the player beside it"
