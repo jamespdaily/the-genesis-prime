@@ -134,8 +134,7 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
 
   // The same, by the unit's step: one placement, and the moves the client sends before it
   // takes it are dropped, so no second step is seen.
-  let near = player_at(at(6.0, 0.0))
-  let near = seeing_the_pads(near)
+  let near = seeing_the_pads(player_at(at(6.0, 0.0)))
   let #(moved, outs) = walked(unit: near, to: at(1.0, 0.0))
   assert pad_support.placements(outs) == [moved.move_seq]
     as "opcode.0x636: one placement for the step"

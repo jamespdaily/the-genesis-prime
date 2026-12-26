@@ -81,15 +81,10 @@ pub fn select(
   tables tables: table_store.Tables,
 ) -> Result(Pads, List(refusal.Refusal)) {
   let #(ends, refusals) =
-    list.fold(rows, #([], []), fn(done, row) {
-      case ends_of(row:, tables:) {
-        Ok(ends) -> #(list.append(ends, done.0), done.1)
-        Error(broken) -> #(done.0, [broken, ..done.1])
-      }
-    })
+    list.map(rows, fn(row) { ends_of(row:, tables:) }) |> result.partition
   case refusals {
     [_, ..] -> Error(list.reverse(refusals))
-    [] -> Ok(Pads(by_spawn: dict.from_list(ends)))
+    [] -> Ok(Pads(by_spawn: dict.from_list(list.flatten(ends))))
   }
 }
 
@@ -157,7 +152,8 @@ pub fn walked(
 ) -> Option(Place) {
   use <- bool.guard(
     player_life.state(life: entered.life) == player_life.Dead
-      || entered.departing != None,
+      || entered.departing != None
+      || from == to,
     None,
   )
   dict.values(entered.shown)

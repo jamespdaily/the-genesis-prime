@@ -10,7 +10,6 @@
 //// - `WorldLocation2` 29370 and 44765: the cave's exit marker and arrival marker.
 
 import bots/game_client.{type Game}
-import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/public_event_join
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -42,15 +41,7 @@ fn stepped_through(
     game_wire_support.of_id(placed, client_control_granted.message_id)
     as "opcode.0x636: one placement for the step"
   let assert Ok(granted) = client_control_granted.decode(granted.body)
-  let assert Ok(echo_body) =
-    client_control_echoed.encode(ClientControlEchoed(
-      echo_value: granted.echo_value,
-    ))
-  game_client.send_world(
-    game:,
-    message_id: client_control_echoed.message_id,
-    body: echo_body,
-  )
+  game_client.echo_control(game:, echo_value: granted.echo_value)
   #(placed, have)
 }
 
