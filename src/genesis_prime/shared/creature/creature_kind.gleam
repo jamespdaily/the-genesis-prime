@@ -77,6 +77,7 @@ import genesis_prime/data/table/id.{type Spell4Id, Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_guard_spells.{type Guard}
@@ -148,6 +149,7 @@ pub fn select(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  boss_rows _boss_rows: List(boss_ability.Row),
   no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, List(Refusal)) {
@@ -245,6 +247,7 @@ pub fn taken(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  boss_rows _boss_rows: List(boss_ability.Row),
   no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, Nil) {
@@ -292,7 +295,12 @@ fn special_refusals(
     _ -> {
       let sources = spell_plan.sources_of(tables:)
       list.filter_map(special_rows, fn(row) {
-        creature_special.refusal_of(row:, tables:, sources:)
+        creature_special.refusal_of(
+          row:,
+          tables:,
+          sources:,
+          reading: creature_attack.Ordinary,
+        )
         |> result.map(fn(rule) { #(row, rule) })
       })
     }

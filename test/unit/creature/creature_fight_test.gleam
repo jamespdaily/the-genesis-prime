@@ -6425,11 +6425,20 @@ fn rootbrute_of(
   special special: creature_combat.Special,
   viewers viewers: List(Int),
 ) -> State {
+  rootbrute_casting(spawn:, specials: [special], viewers:)
+}
+
+/// `rootbrute_of` with these specials, in order.
+fn rootbrute_casting(
+  spawn spawn: Spawn,
+  specials specials: List(creature_combat.Special),
+  viewers viewers: List(Int),
+) -> State {
   started_from(
     source: spawn_source.Stored(id: SpawnId(1)),
     spawn: Spawn(
       ..spawn,
-      combat: creature_combat.Combat(..spawn.combat, specials: [special]),
+      combat: creature_combat.Combat(..spawn.combat, specials:),
     ),
     kind: beast_kind(),
     viewers:,
@@ -12856,6 +12865,9 @@ fn aimed_special(
       ),
     ),
     cooldown_ms: 0,
+    first_ms: 0,
+    health_above: 0,
+    health_at_most: 100,
   )
 }
 
@@ -14123,4 +14135,276 @@ pub fn a_creature_does_not_chase_or_attack_in_its_own_flight_and_chases_from_the
   assert paths_to(looked, 2) == [] as "no path while it flies"
   let #(_, landed) = fire(state:, at_ms: 7500, timer: lands)
   assert paths_to(landed, 2) == [] as "nor at the landing, the Root holding"
+}
+
+// A special on a timetable: Earthen Roar planted with a time before its first cast and a
+// health window, as a boss's kit gives its specials (genesis_prime/shared/creature/boss_ability).
+// Its gos are at 2500 and 3000 ms of the cast and its hold 1000 ms, so a cast opened at t whose
+// strike is answered at t + 3100 ends with a tick at t + 4100. The times are chosen for the
+// test, not the kits'.
+
+/// The roar first cast `first_ms` into a fight, its cooldown 10 000 ms.
+fn roar_from(first_ms first_ms: Int) -> creature_combat.Special {
+  creature_combat.Special(
+    ..spawn_support.earthen_roar(hold_ms: 1000),
+    first_ms:,
+  )
+}
+
+/// The tick `tick` at `at_ms`, which opens a special: the state, the step and its Spell4.
+fn tick_casts(
+  state state: State,
+  at_ms at_ms: Int,
+  tick tick: step.TimerId,
+) -> #(State, QuietServiceStep(creature.Outgoing), Int) {
+  let #(state, taken) = fire(state:, at_ms:, timer: tick)
+  let assert [CastStarted(start:)] = casts_of(taken, 2)
+    as "the tick casts one spell at its viewer"
+  assert fights_told(taken) == [] as "a special strikes at its go, not at once"
+  #(state, taken, start.spell4_id)
+}
+
+/// The special opened at `opened_ms` played to its end, each strike of its go answered: the
+/// state and the tick that ends its hold, due at `opened_ms` + 4100.
+fn special_over(
+  state state: State,
+  opened opened: QuietServiceStep(creature.Outgoing),
+  opened_ms opened_ms: Int,
+) -> #(State, step.TimerId) {
+  let #(state, passed) =
+    fire(state:, at_ms: opened_ms + 2500, timer: timer_for(opened, 2500))
+  let #(state, struck) =
+    fire(state:, at_ms: opened_ms + 3000, timer: timer_for(passed, 500))
+  let #(state, closed) =
+    list.fold(fights_told(struck), #(state, struck), fn(found, told) {
+      let assert #(_, Attacks(tell: Strike(key:, ..))) = told
+        as "the go strikes"
+      tell(state: found.0, at_ms: opened_ms + 3100, message: landed(key:))
+    })
+  #(state, timer_for(closed, 1000))
+}
+
+pub fn a_special_opens_nothing_before_its_first_time_and_once_at_the_first_tick_after_test() -> Nil {
+  use <- owned_test.run(5000)
+  // First due at 4000 ms, then 10 000 ms after each cast's start.
+  let #(state, aggro) =
+    turn_fought(
+      state: rootbrute_with(special: roar_from(first_ms: 4000), viewers: [2, 3]),
+    )
+  let #(state, first, one) =
+    tick_strikes(state:, at_ms: 1500, tick: timer_for(aggro, 1500))
+  // A second attacker joins at 2000 ms: a restart of the times would hold the roar to 6000.
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 2000,
+      message: strike_of(number: 3, cast_id: 1, blows: [#(1, 1, 0.5)]),
+    )
+  let #(state, second, two) =
+    tick_strikes(state:, at_ms: 3000, tick: timer_for(first, 1500))
+  assert [one, two] == [5649, 5649] as "nothing but the auto-attack before 4000"
+  let #(state, opened, roar) =
+    tick_casts(state:, at_ms: 4500, tick: timer_for(second, 1500))
+  assert roar == 55_317 as "the first tick after 4000 casts it"
+  // Then its cooldown: due again at 14 500 ms.
+  let #(state, tick) = special_over(state:, opened:, opened_ms: 4500)
+  let #(state, third, three) = tick_strikes(state:, at_ms: 8600, tick:)
+  let #(state, fourth, four) =
+    tick_strikes(state:, at_ms: 10_100, tick: timer_for(third, 1500))
+  let #(state, fifth, five) =
+    tick_strikes(state:, at_ms: 11_600, tick: timer_for(fourth, 1500))
+  let #(state, sixth, six) =
+    tick_strikes(state:, at_ms: 13_100, tick: timer_for(fifth, 1500))
+  assert [three, four, five, six] == [5649, 5649, 5649, 5649]
+    as "the auto-attack while the cooldown runs"
+  let #(_, _, again) =
+    tick_casts(state:, at_ms: 14_600, tick: timer_for(sixth, 1500))
+  assert again == 55_317 as "the first tick after the cooldown casts it again"
+}
+
+pub fn a_stun_defers_a_due_special_and_an_interrupted_cast_keeps_its_cooldown_spent_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, aggro) =
+    turn_fought(
+      state: rootbrute_with(special: roar_from(first_ms: 3000), viewers: [2]),
+    )
+  let #(state, first, _) =
+    tick_strikes(state:, at_ms: 1500, tick: timer_for(aggro, 1500))
+  // Stunned from 2900 to 5400 ms: due at 3000, it waits.
+  let #(state, stunned) = stunned_at(state:, at_ms: 2900)
+  let #(state, held) = fire(state:, at_ms: 3000, timer: timer_for(first, 1500))
+  assert casts_of(held, 2) == [] as "no cast while the stun holds"
+  let #(state, held_again) =
+    fire(state:, at_ms: 4500, timer: timer_for(held, 1500))
+  assert casts_of(held_again, 2) == []
+  let #(state, _) = fire(state:, at_ms: 5400, timer: timer_for(stunned, 2500))
+  let #(state, _, deferred) =
+    tick_casts(state:, at_ms: 6000, tick: timer_for(held_again, 1500))
+  assert deferred == 55_317 as "the due special is cast once the stun ends"
+  // A second stun breaks the cast; its cooldown, to 16 000 ms, stays spent.
+  let #(state, broken) = stunned_at(state:, at_ms: 6500)
+  assert list.contains(said(broken), "0x7f9 to 2") as "the cast breaks"
+  let #(state, _) = fire(state:, at_ms: 9000, timer: timer_for(broken, 2500))
+  let #(_, _, after) =
+    tick_strikes(state:, at_ms: 9100, tick: timer_for(broken, 1500))
+  assert after == 5649 as "the interrupted special is not due again"
+}
+
+pub fn two_specials_due_at_once_open_the_first_in_order_and_leave_the_other_due_test() -> Nil {
+  use <- owned_test.run(5000)
+  let first = roar_from(first_ms: 3000)
+  let second =
+    creature_combat.Special(
+      ..first,
+      attack: creature_combat.Attack(
+        ..first.attack,
+        spell4_id: Spell4Id(55_318),
+      ),
+    )
+  let #(state, aggro) =
+    turn_fought(
+      state: rootbrute_casting(
+        spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+        specials: [first, second],
+        viewers: [2],
+      ),
+    )
+  let #(state, punched, _) =
+    tick_strikes(state:, at_ms: 1500, tick: timer_for(aggro, 1500))
+  let #(state, opened, one) =
+    tick_casts(state:, at_ms: 3000, tick: timer_for(punched, 1500))
+  assert one == 55_317 as "the first in order opens"
+  let #(state, tick) = special_over(state:, opened:, opened_ms: 3000)
+  let #(_, _, two) = tick_casts(state:, at_ms: 7100, tick:)
+  assert two == 55_318 as "the other stayed due and opens at the next tick"
+}
+
+pub fn a_timer_from_before_a_reset_opens_no_cast_and_the_next_pull_waits_again_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, aggro) =
+    turn_fought(
+      state: rootbrute_with(special: roar_from(first_ms: 3000), viewers: [2]),
+    )
+  let #(state, first, _) =
+    tick_strikes(state:, at_ms: 1500, tick: timer_for(aggro, 1500))
+  let stale = timer_for(first, 1500)
+  // The player is gone at 2000 ms: the creature leashes home, and is pulled again at 7000.
+  let #(state, leashed) =
+    tell(
+      state:,
+      at_ms: 2000,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  let #(state, _) = fire(state:, at_ms: 2000, timer: timer_for(leashed, 0))
+  let #(state, late) = fire(state:, at_ms: 3000, timer: stale)
+  assert said(late) == [] && timers(late) == []
+    as "the old tick finds no fight and opens nothing"
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 6500,
+      message: creature_news_support.seen(by: ConnectionId(2)),
+    )
+  let #(state, again) =
+    tell(
+      state:,
+      at_ms: 7000,
+      message: approached_at(number: 2, x: 0.0, z: -4.0, seq: 5),
+    )
+  let #(state, punched, one) =
+    tick_strikes(state:, at_ms: 8500, tick: timer_for(again, 1500))
+  assert one == 5649 as "the new pull waits its 3000 ms again, to 10 000"
+  let #(state, still_late) = fire(state:, at_ms: 10_000, timer: stale)
+  assert said(still_late) == [] as "nor does the old tick in the new fight"
+  let #(_, _, roar) =
+    tick_casts(state:, at_ms: 10_000, tick: timer_for(punched, 1500))
+  assert roar == 55_317
+}
+
+/// Player 2 strikes the creature for `damage` at `at_ms`: the state, its health then `left`.
+fn hurt(
+  state state: State,
+  at_ms at_ms: Int,
+  damage damage: Int,
+  left left: Int,
+) -> State {
+  let #(state, taken) =
+    tell(
+      state:,
+      at_ms:,
+      message: strike_of(number: 2, cast_id: at_ms, blows: [#(1, damage, 1.0)]),
+    )
+  assert list.filter_map(news_to(taken, 2), fn(news) {
+      case news {
+        unit_news.Health(health:, ..) -> Ok(health)
+        _ -> Error(Nil)
+      }
+    })
+    == [left]
+    as "the strike leaves this health"
+  state
+}
+
+pub fn a_special_follows_the_creatures_health_into_and_out_of_its_window_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A creature of 100 health and a special cast above 50 percent and at most 80, with no
+  // cooldown, so the window alone decides each tick.
+  let special =
+    creature_combat.Special(
+      ..spawn_support.earthen_roar(hold_ms: 1000),
+      cooldown_ms: 0,
+      health_above: 50,
+      health_at_most: 80,
+    )
+  let spawn =
+    Spawn(
+      ..spawn_support.battle_beast(number: 1, x: 0.0),
+      health: 100,
+      max_health: 100,
+    )
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_of(spawn:, special:, viewers: [2]))
+  let state = hurt(state:, at_ms: 100, damage: 19, left: 81)
+  let #(state, punched, one) =
+    tick_strikes(state:, at_ms: 1500, tick: timer_for(aggro, 1500))
+  assert one == 5649 as "81 percent is above the window"
+  let state = hurt(state:, at_ms: 2000, damage: 1, left: 80)
+  let #(state, opened, two) =
+    tick_casts(state:, at_ms: 3000, tick: timer_for(punched, 1500))
+  assert two == 55_317 as "80 percent is in it"
+  let #(state, tick) = special_over(state:, opened:, opened_ms: 3000)
+  let state = hurt(state:, at_ms: 6500, damage: 29, left: 51)
+  let #(state, opened, three) = tick_casts(state:, at_ms: 7100, tick:)
+  assert three == 55_317 as "51 percent is in it"
+  let #(state, tick) = special_over(state:, opened:, opened_ms: 7100)
+  let state = hurt(state:, at_ms: 10_500, damage: 1, left: 50)
+  let #(state, _, four) = tick_strikes(state:, at_ms: 11_200, tick:)
+  assert four == 5649 as "50 percent is below the window"
+  // The reset restores the health, so the next pull starts above the window.
+  let #(state, leashed) =
+    tell(
+      state:,
+      at_ms: 12_000,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  let #(state, _) = fire(state:, at_ms: 12_000, timer: timer_for(leashed, 0))
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 12_500,
+      message: creature_news_support.seen(by: ConnectionId(2)),
+    )
+  let #(state, again) =
+    tell(
+      state:,
+      at_ms: 13_000,
+      message: approached_at(number: 2, x: 0.0, z: -4.0, seq: 5),
+    )
+  let #(state, punched, five) =
+    tick_strikes(state:, at_ms: 14_500, tick: timer_for(again, 1500))
+  assert five == 5649 as "full health is above the window"
+  let state = hurt(state:, at_ms: 15_000, damage: 30, left: 70)
+  let #(_, _, six) =
+    tick_casts(state:, at_ms: 16_000, tick: timer_for(punched, 1500))
+  assert six == 55_317 as "70 percent is in it again"
 }

@@ -584,6 +584,7 @@ fn read(
     )
   let kinds =
     creature_kind.select(
+      boss_rows: [],
       rows: kind_rows,
       special_rows:,
       auto_attack_rows:,
@@ -601,6 +602,7 @@ fn read(
     Ok(kinds) -> Ok(kinds)
     Error(..) ->
       creature_kind.taken(
+        boss_rows: [],
         rows: kind_rows,
         special_rows:,
         auto_attack_rows:,

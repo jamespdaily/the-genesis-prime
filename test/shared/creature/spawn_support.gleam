@@ -660,7 +660,7 @@ pub fn kinds_with_specials(
         Kind(
           ..kinds.default,
           specials: list.map(spell4_ids, fn(spell4_id) {
-            creature_special.Ref(spell4_id:, cooldown_ms: 10_000)
+            creature_special.ordinary(spell4_id:, cooldown_ms: 10_000)
           }),
         ),
       ),
@@ -1250,6 +1250,9 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
       run_stopped_by: 0,
     ),
     cooldown_ms: 10_000,
+    first_ms: 0,
+    health_above: 0,
+    health_at_most: 100,
   )
 }
 
@@ -1362,6 +1365,9 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
       run_stopped_by: 0,
     ),
     cooldown_ms: 10_000,
+    first_ms: 0,
+    health_above: 0,
+    health_at_most: 100,
   )
 }
 

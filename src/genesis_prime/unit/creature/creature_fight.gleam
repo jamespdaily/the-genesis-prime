@@ -541,6 +541,8 @@ pub type Fighter {
     guard_casts: List(Int),
     hit_radius: Float,
     specials: List(Special),
+    health: Int,
+    max_health: Int,
     turn_held: Bool,
     fights: Bool,
     patrols: Bool,

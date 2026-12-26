@@ -140,7 +140,13 @@ pub type GoState {
 /// `Charged`), and the time from the cast's start until it may be cast again, a server
 /// choice.
 pub type Special {
-  Special(attack: Attack, cooldown_ms: Int)
+  Special(
+    attack: Attack,
+    cooldown_ms: Int,
+    first_ms: Int,
+    health_above: Int,
+    health_at_most: Int,
+  )
 }
 
 /// A creature's Interrupt Armor maximum, unit property 44

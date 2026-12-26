@@ -765,6 +765,7 @@ pub fn kinds_of_rows(
     )
   #(
     creature_kind.select(
+      boss_rows: [],
       rows: kind_rows,
       special_rows:,
       auto_attack_rows: creature_attack_guess.attack_rows(

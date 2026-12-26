@@ -1674,6 +1674,7 @@ fn special_plans(
                       tables:,
                       spell4_id:,
                       go:,
+                      reading: creature_attack.Ordinary,
                     ))
                     use move <- result.map(creature_attack.move_named(
                       tables:,
@@ -1862,7 +1863,13 @@ fn combat_of(
       )
       |> result.map(fn(built) {
         #(
-          creature_combat.Special(attack: built.0, cooldown_ms: ref.cooldown_ms),
+          creature_combat.Special(
+            attack: built.0,
+            cooldown_ms: ref.cooldown_ms,
+            first_ms: ref.first_ms,
+            health_above: ref.health_above,
+            health_at_most: ref.health_at_most,
+          ),
           built.2,
         )
       })

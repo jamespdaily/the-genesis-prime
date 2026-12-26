@@ -3212,3 +3212,16 @@ Item2	18669	additive 96, Cooking tier 2	grid_craft_test, character_grid_craft_ru
 TradeskillSchematic2	1277	a tradeskill 17 grid base, tier 1, whose variants 1278 and 1280 overlap	grid_craft_test
 TradeskillSchematic2	1278	its variant at (-5.0,2.5), radius 1.0, record 1992 of the client's file	grid_craft_test
 TradeskillSchematic2	1280	its variant at (-5.5,3.5), radius 1.0, record 1964 of the client's file	grid_craft_test
+Creature2	33049	Darkwitch Gurka, which migration 0115 stands in the Ruins of Kel Voreth	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	37281	Grond's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	37282	Grond's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	40118	Grond's Buck (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39183	Drokk's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39184	Drokk's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39201	Drokk's Tether (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	39342	Drokk's Homing Barrage (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	38793	Trogun's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	38794	Trogun's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	44304	Gurka's Deadly Defilement (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	51965	Gurka's Arcane Bolt (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	51563	a state row behind a Veteran target gate (Spell4Effects 121550)	creature_attack_test

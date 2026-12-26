@@ -1846,6 +1846,7 @@ pub fn the_rows_the_kinds_are_taken_from_leave_out_the_set_aside_and_hold_the_gu
   assert !list.any(taken, fn(row) { row.spell4_id == 7504 })
   let assert Ok(kinds) =
     creature_kind.select(
+      boss_rows: [],
       rows: [
         creature_kind.Row(
           creature_id: 0,

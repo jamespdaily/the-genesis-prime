@@ -71,6 +71,14 @@ const difficulty_type = 179
 /// hold 0.001 m. A guess: the client would hold the unit for the row's time.
 const still_within_m = 0.001
 
+/// Which rows of a creature's cast the load may leave out.
+pub type Reading {
+  /// An ordinary creature's special or auto-attack: every row is carried or refuses the spell.
+  Ordinary
+  /// A spell of a boss's kit (genesis_prime/shared/creature/boss_ability).
+  BossKit
+}
+
 /// Why a damage effect's caster prerequisite is not one the server evaluates.
 pub type Unevaluated {
   /// The prerequisite row is missing from the client's table.
@@ -355,6 +363,7 @@ pub fn special_checked(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
+  reading _reading: Reading,
 ) -> Result(Nil, Unevaluated) {
   use row <- result.try(
     spell4.get(tables:, id: Spell4Id(spell4_id))
@@ -392,7 +401,12 @@ pub fn special_checked(
   use Nil <- result.try(only_strike_and_delay(effects:))
   use Nil <- result.try(
     list.try_each(spell_plan.go_numbers(go_count:), fn(go) {
-      use _ <- result.try(states_named(tables:, spell4_id:, go:))
+      use _ <- result.try(states_named(
+        tables:,
+        spell4_id:,
+        go:,
+        reading: Ordinary,
+      ))
       move_named(tables:, spell4_id:, go:) |> result.replace(Nil)
     }),
   )
@@ -569,6 +583,16 @@ fn only_strike_and_delay(
   })
 }
 
+/// The ids of the spell's effect rows the reading leaves out of a cast, in the order they take
+/// effect.
+pub fn left_out(
+  tables _tables: table_store.Tables,
+  spell4_id _spell4_id: Int,
+  reading _reading: Reading,
+) -> List(Int) {
+  []
+}
+
 /// The crowd-control state rows (type 4) and forced-move rows (type 3) of the spell's effects
 /// (`strike_effects`, the plan's grouped rows built once by the load) that name the go `go`, as
 /// the strike of that go carries them. A forced move on a player is the server's own throw
@@ -583,6 +607,7 @@ pub fn states_named(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   go go: Int,
+  reading _reading: Reading,
 ) -> Result(List(creature_combat.GoState), Unevaluated) {
   strike_effects(tables:, spell4_id:)
   |> list.filter(fn(effect) {
