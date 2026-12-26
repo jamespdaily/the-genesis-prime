@@ -3,6 +3,7 @@
 
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
 
 /// The crate decor `decor_id` of the residence, of HousingDecorInfo `info` in ColorShift
 /// `colour`; a purchase names the decor id 0.
@@ -55,4 +56,17 @@ pub fn placed(
     position_y: float32.to_bits(y),
     position_z: float32.to_bits(z),
   )
+}
+
+/// The 0x050B body of one press: `operation` on this one entry, paid without a token.
+pub fn update_body(
+  operation operation: Int,
+  entry entry: DecorEntry,
+) -> BitArray {
+  let assert Ok(body) =
+    housing_decor_update.encode(
+      HousingDecorUpdate(operation:, entries: [entry], pay_with_tokens: [0]),
+    )
+    as "the 0x050B encodes"
+  body
 }

@@ -149,14 +149,7 @@ fn sends(
   entry entry: DecorEntry,
   token token: Int,
 ) -> #(State, List(Out)) {
-  asks(
-    state:,
-    rules:,
-    asked: housing_decor_asked.HousingDecorUpdate(
-      HousingDecorUpdate(operation:, entries: [entry], pay_with_tokens: [token]),
-    ),
-    place: support.skyplot_place(),
-  )
+  changes(state:, rules:, operation:, entries: [entry], tokens: [token])
 }
 
 /// The store's answer, and the unit's applying of every copy it brings.
@@ -539,6 +532,7 @@ fn changes(
   rules rules: Rules,
   operation operation: Int,
   entries entries: List(DecorEntry),
+  tokens tokens: List(Int),
 ) -> #(State, List(Out)) {
   asks(
     state:,
@@ -546,7 +540,7 @@ fn changes(
     asked: housing_decor_asked.HousingDecorUpdate(HousingDecorUpdate(
       operation:,
       entries:,
-      pay_with_tokens: list.map(entries, fn(_) { 0 }),
+      pay_with_tokens: tokens,
     )),
     place: support.skyplot_place(),
   )
@@ -618,7 +612,8 @@ pub fn a_refused_move_sends_the_stored_place_back_test() {
   let high =
     decor_entry.DecorEntry(..stood_entry(a), position_y: float32.to_bits(101.0))
   let moved_a = standing(a.decor_id, 5.0, None)
-  let #(after, outs) = changes(state:, rules:, operation: 1, entries: [high])
+  let #(after, outs) =
+    changes(state:, rules:, operation: 1, entries: [high], tokens: [0])
   assert path_unlock_support.asked(outs:) == []
   assert driver.all_frames(outs)
     == [result_frame(20), decor_frame([stood_entry(a)])]
@@ -633,7 +628,14 @@ pub fn a_refused_move_sends_the_stored_place_back_test() {
       [high, stood_entry(moved_a)],
     ],
     fn(entries) {
-      let #(asking, outs) = changes(state:, rules:, operation: 1, entries:)
+      let #(asking, outs) =
+        changes(
+          state:,
+          rules:,
+          operation: 1,
+          entries:,
+          tokens: list.map(entries, fn(_) { 0 }),
+        )
       assert path_unlock_support.asked(outs:)
         == [
           store.Decor(
@@ -670,11 +672,17 @@ pub fn a_refused_move_sends_the_stored_place_back_test() {
   let refused_b =
     decor_entry.DecorEntry(..stood_entry(b), position_y: float32.to_bits(101.0))
   let #(asking, _) =
-    changes(state:, rules:, operation: 1, entries: [
-      crating,
-      colouring,
-      refused_b,
-    ])
+    changes(
+      state:,
+      rules:,
+      operation: 1,
+      entries: [
+        crating,
+        colouring,
+        refused_b,
+      ],
+      tokens: [0, 0, 0],
+    )
   list.each(
     [store.DecorNotSaved, store.DecorRefused("a_constraint")],
     fn(answer) {

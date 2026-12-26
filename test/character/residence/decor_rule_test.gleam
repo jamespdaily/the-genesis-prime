@@ -73,12 +73,11 @@ fn bought(
   at at: At,
   infos infos: List(Int),
 ) -> Judged {
-  decor.judge(
+  decor_rule_support.judged(
     tables:,
     at:,
     operation: buy,
     entries: list.map(infos, fn(info) { entry(info:, colour: 0) }),
-    pay_with_tokens: list.map(infos, fn(_) { 0 }),
   )
 }
 
@@ -115,7 +114,7 @@ fn sold(
 
 /// A purchase refused with the code: nothing changes, and no stored entry is sent again.
 fn refused(code code: Int) -> Judged {
-  Judged(change: None, refusals: [Refusal(code:, decor_id: None)])
+  decor_rule_support.refused(code:, decor_id: None)
 }
 
 pub fn the_catalogue_sells_the_rows_the_client_lists_test() {
@@ -347,7 +346,7 @@ fn judged_one(
   operation operation: Int,
   entry entry: DecorEntry,
 ) -> Judged {
-  decor.judge(tables:, at:, operation:, entries: [entry], pay_with_tokens: [0])
+  decor_rule_support.judged(tables:, at:, operation:, entries: [entry])
 }
 
 pub fn a_change_of_another_residence_or_off_the_plot_is_refused_test() {

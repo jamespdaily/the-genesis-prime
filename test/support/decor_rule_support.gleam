@@ -5,7 +5,9 @@
 import genesis_prime/character/account_currency
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/wearer
-import genesis_prime/character/residence/decor.{type At, At}
+import genesis_prime/character/residence/decor.{
+  type At, type Judged, At, Judged, Refusal,
+}
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
@@ -14,7 +16,7 @@ import genesis_prime/platform/store/store.{
   HeldResidence,
 }
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import shared/spell/ability_book_support
 import support/decor_entry_support
 import support/quest_support
@@ -107,4 +109,26 @@ pub fn held(decor_id decor_id: Int, info info: Int) -> HeldDecor {
     color_shift_id: 0,
     placed: None,
   )
+}
+
+/// What a message of `operation` with these entries gives, none paid with a token.
+pub fn judged(
+  tables tables: table_store.Tables,
+  at at: At,
+  operation operation: Int,
+  entries entries: List(DecorEntry),
+) -> Judged {
+  decor.judge(
+    tables:,
+    at:,
+    operation:,
+    entries:,
+    pay_with_tokens: list.map(entries, fn(_) { 0 }),
+  )
+}
+
+/// A message whose one refused entry leaves nothing to change, the decor of `decor_id` sent
+/// again as it is stored.
+pub fn refused(code code: Int, decor_id decor_id: Option(Int)) -> Judged {
+  Judged(change: None, refusals: [Refusal(code:, decor_id:)])
 }

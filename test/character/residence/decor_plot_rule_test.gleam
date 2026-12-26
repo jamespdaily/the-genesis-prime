@@ -39,7 +39,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/decor_entry_support
 import support/decor_rule_support.{
-  at, credits, purse, realm, residence_id, service_token,
+  at, credits, held, judged, purse, realm, refused, residence_id, service_token,
 }
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -112,12 +112,7 @@ fn standing(
 }
 
 fn crated(number number: Int, info info: Int) -> HeldDecor {
-  HeldDecor(
-    decor_id: id(number),
-    housing_decor_info_id: HousingDecorInfoId(info),
-    color_shift_id: 0,
-    placed: None,
-  )
+  held(decor_id: id(number), info:)
 }
 
 fn placed(number number: Int, info info: Int, y y: Float) -> HeldDecor {
@@ -192,21 +187,6 @@ fn link_to(held held: HeldDecor, parent parent: Int) -> DecorEntry {
   DecorEntry(..entry_of(held), parent_decor_id: parent)
 }
 
-fn judged(
-  tables tables: table_store.Tables,
-  at at: At,
-  operation operation: Int,
-  entries entries: List(DecorEntry),
-) -> Judged {
-  decor.judge(
-    tables:,
-    at:,
-    operation:,
-    entries:,
-    pay_with_tokens: list.map(entries, fn(_) { 0 }),
-  )
-}
-
 /// The character on its plot holding this decor.
 fn holding(
   tables tables: table_store.Tables,
@@ -228,10 +208,6 @@ fn changed(decor decor: List(HeldDecor)) -> Change {
 
 fn accepted(decor decor: List(HeldDecor)) -> Judged {
   Judged(change: Some(changed(decor:)), refusals: [])
-}
-
-fn refused(code code: Int, decor_id decor_id: Option(Int)) -> Judged {
-  Judged(change: None, refusals: [Refusal(code:, decor_id:)])
 }
 
 /// The refusals of the message's entries, in order.

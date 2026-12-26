@@ -1293,7 +1293,15 @@ pub fn entered_residing(
   quests quests: List(store.QuestRow),
   residence residence: store.HeldResidence,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  residing(character:, quests:, residence:, return_place: None)
+  residing(
+    character:,
+    quests:,
+    residence:,
+    return_place: None,
+    decor: [],
+    currencies: [],
+    account_currencies: [],
+  )
 }
 
 /// `entered_residing` of no quests for a character whose store also holds the place it left
@@ -1303,7 +1311,15 @@ pub fn entered_returning(
   residence residence: store.HeldResidence,
   return_place return_place: Place,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  residing(character:, quests: [], residence:, return_place: Some(return_place))
+  residing(
+    character:,
+    quests: [],
+    residence:,
+    return_place: Some(return_place),
+    decor: [],
+    currencies: [],
+    account_currencies: [],
+  )
 }
 
 fn residing(
@@ -1311,6 +1327,9 @@ fn residing(
   quests quests: List(store.QuestRow),
   residence residence: store.HeldResidence,
   return_place return_place: Option(Place),
+  decor decor: List(store.HeldDecor),
+  currencies currencies: List(store.HeldCurrency),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
     joining_holding_rested(
@@ -1320,16 +1339,16 @@ fn residing(
       saved_experience: None,
       quests:,
       items: world_entry_support.novice_items(character:),
-      currencies: [],
+      currencies:,
       action_sets: no_action_sets(),
       reputations: [],
       friendships: [],
-      account_currencies: [],
+      account_currencies:,
       residence: Some(residence),
       rest_experience: 0,
       seconds_away: 0,
       return_place:,
-      decor: [],
+      decor:,
     )
   map_joined(state:, taken:)
 }
@@ -1343,26 +1362,15 @@ pub fn entered_decorating(
   currencies currencies: List(store.HeldCurrency),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, taken) =
-    joining_holding_rested(
-      in_character_select: in_select(),
-      character:,
-      saved_health: None,
-      saved_experience: None,
-      quests: [],
-      items: world_entry_support.novice_items(character:),
-      currencies:,
-      action_sets: no_action_sets(),
-      reputations: [],
-      friendships: [],
-      account_currencies:,
-      residence: Some(residence),
-      rest_experience: 0,
-      seconds_away: 0,
-      return_place: None,
-      decor:,
-    )
-  map_joined(state:, taken:)
+  residing(
+    character:,
+    quests: [],
+    residence:,
+    return_place: None,
+    decor:,
+    currencies:,
+    account_currencies:,
+  )
 }
 
 /// The connection made with these settings after the store gave `character` these quest

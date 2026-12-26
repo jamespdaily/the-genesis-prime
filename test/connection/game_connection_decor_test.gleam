@@ -18,7 +18,7 @@ import genesis_prime/data/message/housing_decor_crate_all.{HousingDecorCrateAll}
 import genesis_prime/data/message/housing_decor_prop_report.{
   HousingDecorPropReport,
 }
-import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
+import genesis_prime/data/message/housing_decor_update
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
@@ -90,12 +90,10 @@ fn entry(decor_id decor_id: Int, x x: Float, colour colour: Int) -> DecorEntry {
 }
 
 fn update(operation operation: Int, entry entry: DecorEntry) -> BitArray {
-  let assert Ok(body) =
-    housing_decor_update.encode(
-      HousingDecorUpdate(operation:, entries: [entry], pay_with_tokens: [0]),
-    )
-    as "the 0x050B encodes"
-  support.world_message(message_id: housing_decor_update.message_id, body:)
+  support.world_message(
+    message_id: housing_decor_update.message_id,
+    body: decor_entry_support.update_body(operation:, entry:),
+  )
 }
 
 fn crate_all() -> BitArray {

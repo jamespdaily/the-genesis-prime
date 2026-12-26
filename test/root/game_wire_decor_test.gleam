@@ -23,7 +23,7 @@ import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
 import genesis_prime/data/message/housing_decor_prop_report.{
   HousingDecorPropReport,
 }
-import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
+import genesis_prime/data/message/housing_decor_update
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/world/start_place
@@ -80,15 +80,6 @@ fn answered(
   await_settled(time:, game:, have:, what: "the 0x04DE", found: fn(frames) {
     list.contains(ids(frames:), housing_decor.message_id)
   })
-}
-
-fn update_body(operation operation: Int, entry entry: DecorEntry) -> BitArray {
-  let assert Ok(body) =
-    housing_decor_update.encode(
-      HousingDecorUpdate(operation:, entries: [entry], pay_with_tokens: [0]),
-    )
-    as "the 0x050B encodes"
-  body
 }
 
 /// The character plays and reads its entry.
@@ -210,7 +201,7 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
       game:,
       have:,
       message_id: housing_decor_update.message_id,
-      body: update_body(
+      body: decor_entry_support.update_body(
         operation: 0,
         entry: decor_entry_support.crate_entry(
           realm:,
@@ -259,7 +250,7 @@ pub fn the_owner_buys_uses_an_item_destroys_and_relogs_test() -> Nil {
       game:,
       have:,
       message_id: housing_decor_update.message_id,
-      body: update_body(operation: 2, entry: first),
+      body: decor_entry_support.update_body(operation: 2, entry: first),
     )
   assert decor_of(frames: destroyed)
     == [DecorEntry(..first, housing_decor_info_id: 0)]
@@ -296,7 +287,7 @@ pub fn the_owner_places_moves_crates_all_and_relogs_test() -> Nil {
         game:,
         have:,
         message_id: housing_decor_update.message_id,
-        body: update_body(operation:, entry:),
+        body: decor_entry_support.update_body(operation:, entry:),
       )
     let assert [told] = decor_of(frames:) as "one decor is told"
     #(told, have)
