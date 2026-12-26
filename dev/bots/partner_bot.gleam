@@ -53,12 +53,11 @@ import bots/friend_bot
 import bots/game_client.{type Game}
 import bots/group_bot
 import bots/guild_bot
-import bots/login_client.{type Ports, Ports}
+import bots/login_client.{type Ports}
 import bots/mail_bot
 import bots/partner_bot/rule.{type Heard}
 import bots/sitting_bot
 import bots/sitting_bot/ability
-import bots/sitting_bot/follow
 import bots/sitting_bot/seat_rule
 import bots/trade_bot
 import genesis_prime/data/message/camp_countdown
@@ -90,7 +89,6 @@ import genesis_prime/data/message/mail_inbox
 import genesis_prime/data/message/mail_item_result
 import genesis_prime/data/message/mail_result
 import genesis_prime/data/message/mail_send.{MailSend}
-import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_money_changed
@@ -106,28 +104,23 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import load/load_player
 import mug
 import tools/dev_database
 
 /// The bot's character's name when `--as` gives none.
 const default_bot_name = "Partner Bot"
 
-/// The guild type of a guild, in 0x0497 (`GuildLib.GuildType_Guild`); the others are circles,
-/// teams and war parties.
-const guild_type_guild = 1
-
 /// How long one look at the socket waits before the bot looks at its clock again, in
 /// milliseconds.
 const look_ms = 50
 
 /// What the tool is run with.
-pub type Options {
+type Options {
   Options(near: String, bot_name: String, faction: Option(Int), ports: Ports)
 }
 
 /// Why the tool did not run.
-pub type Failure {
+type Failure {
   BadArguments
   NotSeated(failure: sitting_bot.SeatFailure)
   TablesNotLoaded(failure: ability.LoadFailure)
@@ -137,46 +130,42 @@ pub type Failure {
 
 /// The options the arguments make: `--near`, which is needed, and optionally `--as`,
 /// `--faction` and `--ports`.
-pub fn parse_arguments(arguments: List(String)) -> Result(Options, Nil) {
+fn parse_arguments(arguments: List(String)) -> Result(Options, Nil) {
   parse(
     arguments:,
-    near: None,
     options: Options(
       near: "",
       bot_name: default_bot_name,
       faction: None,
-      // The play server's ports, the client's own.
-      ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
+      ports: sitting_bot.local_ports(),
     ),
   )
 }
 
 fn parse(
   arguments arguments: List(String),
-  near near: Option(String),
   options options: Options,
 ) -> Result(Options, Nil) {
   case arguments {
     [] ->
-      case near {
-        Some(near) -> Ok(Options(..options, near:))
-        None -> Error(Nil)
+      case options.near {
+        "" -> Error(Nil)
+        _ -> Ok(options)
       }
     ["--near", name, ..rest] if name != "" ->
-      parse(arguments: rest, near: Some(name), options:)
+      parse(arguments: rest, options: Options(..options, near: name))
     ["--as", name, ..rest] if name != "" ->
-      parse(arguments: rest, near:, options: Options(..options, bot_name: name))
+      parse(arguments: rest, options: Options(..options, bot_name: name))
     ["--faction", text, ..rest] -> {
       use faction <- result.try(seat_rule.read_whole(text))
       parse(
         arguments: rest,
-        near:,
         options: Options(..options, faction: Some(faction)),
       )
     }
     ["--ports", text, ..rest] -> {
       use ports <- result.try(login_client.read_ports(text))
-      parse(arguments: rest, near:, options: Options(..options, ports:))
+      parse(arguments: rest, options: Options(..options, ports:))
     }
     _ -> Error(Nil)
   }
@@ -267,18 +256,7 @@ pub fn play(
   near near: String,
   report report: fn(String) -> Nil,
 ) -> Nil {
-  let #(game, auth) = load_player.log_in(account: seat.account, ports:)
-  load_player.list_characters(game)
-  let #(burst, have) =
-    load_player.play_into_world(game:, character_id: seat.character_id)
-  // The client reports its zone when its terrain is loaded.
-  game_client.send_encoded(
-    game:,
-    message_id: terrain_loaded.message_id,
-    encoded: terrain_loaded.encode(TerrainLoaded(
-      world_zone_id: seat.place.world_zone_id,
-    )),
-  )
+  let #(game, auth, burst, have) = sitting_bot.enter_seat(ports:, seat:)
   let name = seat.account.character_name
   let run =
     Run(
@@ -398,14 +376,7 @@ fn send(
         encoded: camp_finished.encode(CampFinished),
       )
     rule.Move(commands:) ->
-      game_client.send_world(
-        game:,
-        message_id: 0x0637,
-        body: game_client.moves_body(
-          client_clock: now_ms,
-          commands: follow.stamped(commands:, clock_ms: now_ms),
-        ),
-      )
+      sitting_bot.send_replay(game:, commands:, clock_ms: now_ms)
   }
 }
 
@@ -432,7 +403,7 @@ fn heard_in(frame: Frame) -> List(Heard) {
     id if id == group_join.message_id ->
       read(group_join.decode, fn(m) { rule.PartyJoined(m.group.group_id) })
     id if id == group_left.message_id ->
-      read(group_left.decode, fn(m) { rule.PartyLeft(m.group_id) })
+      read(group_left.decode, fn(_) { rule.PartyLeft })
     id if id == group_operation_result.message_id ->
       read(group_operation_result.decode, fn(m) { rule.PartyRefused(m.result) })
     id if id == guild_invite.message_id ->
@@ -440,14 +411,7 @@ fn heard_in(frame: Frame) -> List(Heard) {
     id if id == guild_joined.message_id ->
       read(guild_joined.decode, fn(m) { rule.GuildHeld(m.guild.guild_id) })
     id if id == guild_list.message_id ->
-      bot_frames.decoded([frame], id, guild_list.decode)
-      |> list.flat_map(fn(listed) { listed.guilds })
-      |> list.filter_map(fn(guild) {
-        case guild.guild_type == guild_type_guild {
-          True -> Ok(rule.GuildHeld(guild.guild_id))
-          False -> Error(Nil)
-        }
-      })
+      read(guild_list.decode, fn(m) { rule.GuildsListed(m.guilds) })
     id if id == guild_removed.message_id ->
       read(guild_removed.decode, fn(m) { rule.GuildGone(m.guild_id) })
     id if id == friendship_invites_received.message_id ->

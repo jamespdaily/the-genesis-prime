@@ -297,6 +297,7 @@ import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place.{type ItemPlace}
+import genesis_prime/data/message/movement_command.{type MovementCommand}
 import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/relayed_movement
@@ -2095,14 +2096,7 @@ pub fn sit(
   for_ms for_ms: Int,
   report report: fn(Event) -> Nil,
 ) -> Tally {
-  let #(game, auth) = load_player.log_in(account: seat.account, ports:)
-  load_player.list_characters(game)
-  let #(burst, have) =
-    load_player.play_into_world(game:, character_id: seat.character_id)
-  let assert Ok(zone_body) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: seat.place.world_zone_id))
-    as "0xF2 encodes"
-  game_client.send_world(game:, message_id: 0x00F2, body: zone_body)
+  let #(game, auth, burst, have) = enter_seat(ports:, seat:)
   let started_ms = runtime.now().monotonic_ms
   let sitting =
     sitting_in(
@@ -2128,6 +2122,24 @@ pub fn sit(
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
   sitting.tally
+}
+
+/// Logs in as the seated bot's account, plays its character into the world and reports its
+/// zone, as the client does when its terrain is loaded. Gives the game connection, the login's
+/// socket, the entry's frames and the bytes beyond.
+pub fn enter_seat(
+  ports ports: Ports,
+  seat seat: Seat,
+) -> #(Game, mug.Socket, List(Frame), BitArray) {
+  let #(game, auth) = load_player.log_in(account: seat.account, ports:)
+  load_player.list_characters(game)
+  let #(burst, have) =
+    load_player.play_into_world(game:, character_id: seat.character_id)
+  let assert Ok(zone_body) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: seat.place.world_zone_id))
+    as "0xF2 encodes"
+  game_client.send_world(game:, message_id: 0x00F2, body: zone_body)
+  #(game, auth, burst, have)
 }
 
 /// The bot seated at `started_ms` in the world its entry's `burst` shows it in, that
@@ -2889,15 +2901,24 @@ fn replay(sitting sitting: Sitting, elapsed_ms elapsed_ms: Int) -> Sitting {
   let assert Ok(#(commands, following)) =
     follow.take_due(following:, elapsed_ms:)
     as "the replay that was due is waiting"
+  send_replay(game: sitting.game, commands:, clock_ms: elapsed_ms)
+  Sitting(..sitting, following: Some(following))
+}
+
+/// Sends a follow walk's replay as the bot's own 0x0637, stamped with the bot's clock.
+pub fn send_replay(
+  game game: Game,
+  commands commands: List(MovementCommand),
+  clock_ms clock_ms: Int,
+) -> Nil {
   game_client.send_world(
-    game: sitting.game,
+    game:,
     message_id: 0x0637,
     body: game_client.moves_body(
-      client_clock: elapsed_ms,
-      commands: follow.stamped(commands:, clock_ms: elapsed_ms),
+      client_clock: clock_ms,
+      commands: follow.stamped(commands:, clock_ms:),
     ),
   )
-  Sitting(..sitting, following: Some(following))
 }
 
 /// Does the duty, which is due.
@@ -3700,7 +3721,7 @@ pub type Failure {
 
 /// The client's own ports, on this machine: the play server listens on them
 /// whatever address it hands the client.
-fn local_ports() -> Ports {
+pub fn local_ports() -> Ports {
   Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000)
 }
 

@@ -172,12 +172,6 @@ pub fn message(
   )
 }
 
-/// The ten item ids of a send as the client writes them: each 64 bits, the low byte first, the
-/// unused ones 0.
-pub fn item_ids(guids guids: List(Int)) -> BitArray {
-  mail_bot.item_ids(guids:)
-}
-
 /// The client's send to the recipient that carries `gift` credits and the items `guids` from the
 /// mailbox of the unit id `mailbox`.
 pub fn goods(
@@ -189,7 +183,7 @@ pub fn goods(
     ..plain(subject: "Hello", body: "A line", speed: 0),
     gift_amount: gift,
     mailbox_unit_id: mailbox,
-    item_ids: item_ids(guids:),
+    item_ids: mail_bot.item_ids(guids:),
   )
 }
 

@@ -284,7 +284,7 @@ pub fn a_command_prints_passed_or_what_the_server_sent_instead_test() -> Nil {
         [invite_answer(group_result.Grouped)],
         "invite: group_invite_result 6",
       ),
-      #("leave", [PartyLeft(7)], "leave: passed"),
+      #("leave", [PartyLeft], "leave: passed"),
       #("say hi", [LineAccepted(1)], "say: passed"),
       #(
         "psay hi",

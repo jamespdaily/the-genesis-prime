@@ -101,7 +101,6 @@ fn exile_at(
 /// The person in the world, and the partner bot running beside it.
 type Pair {
   Pair(
-    time: Time,
     game: Game,
     have: BitArray,
     /// What the person was sent on entry.
@@ -136,7 +135,7 @@ fn with_partner(
         report: process.send(lines, _),
       )
     })
-  let pair = Pair(time:, game:, have:, seen:, lines:, number: 0)
+  let pair = Pair(game:, have:, seen:, lines:, number: 0)
   printed(pair, "in the world as Pal Qu, beside Ab Cd")
   // The settle of the bot's entry is a timer of 0 ms on the driven clock.
   driven_time.advance(time, ms: 1)

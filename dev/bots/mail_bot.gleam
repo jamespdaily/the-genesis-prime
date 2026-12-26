@@ -23,7 +23,8 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/result
 
-/// The ten item guids of a send, as 0x0168 holds them: these first, then zeros.
+/// The ten item ids of a send as the client writes them (0x0168): each 64 bits, the low byte
+/// first, these guids and then zeros.
 pub fn item_ids(guids guids: List(Int)) -> BitArray {
   list.append(guids, list.repeat(0, 10 - list.length(guids)))
   |> list.fold(<<>>, fn(ids, guid) { <<ids:bits, guid:size(64)-little>> })
