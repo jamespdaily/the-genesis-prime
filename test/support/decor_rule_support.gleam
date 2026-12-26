@@ -168,10 +168,20 @@ pub fn asks(
   asked asked: HousingDecorAsked,
   place place: Place,
 ) -> #(State, List(Out)) {
+  intends(state:, rules:, intent: intent_character.Decor(asked:), place:)
+}
+
+/// Any intent of the player's, read by the unit at `place`.
+pub fn intends(
+  state state: State,
+  rules rules: Rules,
+  intent intent: intent_character.Intent,
+  place place: Place,
+) -> #(State, List(Out)) {
   driver.steps(state:, rules:, messages: [
     character_message.Forwarded(
       seq: 1,
-      intent: intent_character.Decor(asked:),
+      intent:,
       facts: unit_facts.Facts(..facts_support.none(), place:),
     ),
   ])

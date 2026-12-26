@@ -24,7 +24,7 @@ import genesis_prime/character/character_ask.{type Outcome}
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
-import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/decor
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/housing_decor.{HousingDecor}
 import genesis_prime/data/message/housing_plot.{type HousingPlot}
@@ -34,14 +34,13 @@ import genesis_prime/data/message/housing_plug_update.{
   type HousingPlugUpdate, HousingPlugUpdate,
 }
 import genesis_prime/data/message/housing_residences
-import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/message/housing_vendor_entry.{HousingVendorEntry}
 import genesis_prime/data/message/housing_vendor_list.{HousingVendorList}
 import genesis_prime/data/message/housing_vendor_list_request.{
   HousingVendorListRequest,
 }
 import genesis_prime/data/table/id.{HousingDecorInfoId}
-import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
@@ -49,13 +48,11 @@ import genesis_prime/platform/store/store.{
   FreeDecor, HeldDecor, HeldResidence, HousedResidence, Placement,
 }
 import genesis_prime/shared/creature/static_object
-import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/character_rule_driver_support as driver
 import support/decor_rule_support
-import support/facts_support
 import tools/owned_test
 
 const residence_id = 9
@@ -103,30 +100,17 @@ fn owning(
 }
 
 /// The player's intent about its plot, read by the unit at `place`.
-fn asks_at(
-  state state: State,
-  rules rules: Rules,
-  asked asked: housing_plug_asked.HousingPlugAsked,
-  place place: Place,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.HousingPlug(asked:),
-      facts: unit_facts.Facts(..facts_support.none(), place:),
-    ),
-  ])
-}
-
 fn sends(
   state state: State,
   rules rules: Rules,
   order order: HousingPlugUpdate,
 ) -> #(State, List(Out)) {
-  asks_at(
+  decor_rule_support.intends(
     state:,
     rules:,
-    asked: housing_plug_asked.HousingPlugUpdate(order),
+    intent: intent_character.HousingPlug(
+      asked: housing_plug_asked.HousingPlugUpdate(order),
+    ),
     place: support.skyplot_place(),
   )
 }
@@ -153,16 +137,6 @@ fn order(plug plug: Int, price price: Int) -> HousingPlugUpdate {
 
 fn removal() -> HousingPlugUpdate {
   HousingPlugUpdate(..order(plug: 0, price: 0), plug_facing: 0, operation: 2)
-}
-
-fn result_frame(code: Int) -> Frame {
-  Frame(
-    message_id: housing_result.message_id,
-    body: bit_stream.must(
-      HousingResult(realm: 0, field_2: 0, name: "", result: code),
-      housing_result.encode,
-    ),
-  )
 }
 
 fn money_frame(total: Int) -> Frame {
@@ -274,11 +248,17 @@ pub fn the_plug_list_names_the_listed_house_designs_test() {
   |> list.each(fn(row) {
     let #(kind, entries, reason) = row
     let #(_, outs) =
-      asks_at(
+      decor_rule_support.intends(
         state:,
         rules:,
-        asked: housing_plug_asked.HousingVendorListRequest(
-          HousingVendorListRequest(residence_realm: realm, residence_id:, kind:),
+        intent: intent_character.HousingPlug(
+          asked: housing_plug_asked.HousingVendorListRequest(
+            HousingVendorListRequest(
+              residence_realm: realm,
+              residence_id:,
+              kind:,
+            ),
+          ),
         ),
         place: support.skyplot_place(),
       )
@@ -352,7 +332,7 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
       rules:,
       outcome: character_ask.Answered(ForDecor(store.DecorNotSaved)),
     )
-  assert driver.all_frames(told) == [result_frame(35)]
+  assert driver.all_frames(told) == [decor.result_frame(code: 35)]
   assert plugs_told(told) == []
   assert after.residence == Some(yard()) && after.asking == None
 }
@@ -423,13 +403,15 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
     let #(reason, asked, residence, place, code) = row
     let #(state, rules) = owning(residence:, credits_held: purse, decor: [])
     let #(after, outs) =
-      asks_at(
+      decor_rule_support.intends(
         state:,
         rules:,
-        asked: housing_plug_asked.HousingPlugUpdate(asked),
+        intent: intent_character.HousingPlug(
+          asked: housing_plug_asked.HousingPlugUpdate(asked),
+        ),
         place:,
       )
-    assert driver.all_frames(outs) == [result_frame(code)] as reason
+    assert driver.all_frames(outs) == [decor.result_frame(code:)] as reason
     assert requests(outs) == [] as reason
     assert plugs_told(outs) == [] as reason
     assert after.residence == Some(residence) && after.asking == None as reason
@@ -446,7 +428,7 @@ pub fn a_second_order_of_the_standing_design_charges_nothing_test() {
   let #(after, outs) =
     sends(state: stood, rules:, order: order(plug: 295, price: 1))
   assert requests(outs) == []
-  assert driver.all_frames(outs) == [result_frame(35)]
+  assert driver.all_frames(outs) == [decor.result_frame(code: 35)]
   assert currency.held(currencies: after.currencies, currency_type_id: credits)
     == purse - 1
 }

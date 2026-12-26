@@ -13,7 +13,6 @@ import character/world_entry_support as support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/housing_residence.{type HousingResidence}
-import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{
@@ -107,20 +106,6 @@ pub fn the_house_plot_is_sent_with_the_propertys_facing_test() {
   })
 }
 
-/// The plugs of the one join the effects ask the map for.
-fn joined_plugs(effects: List(world_entry.Effect)) -> List(static_object.Plug) {
-  let assert [plugs] =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        world_entry.AskMap(message: map_message.Join(plugs:, ..), ..) ->
-          Ok(plugs)
-        _ -> Error(Nil)
-      }
-    })
-    as "one join is asked"
-  plugs
-}
-
 /// The join a play on the plot asks and the character the entry builds.
 fn play(
   residence residence: HeldResidence,
@@ -142,7 +127,7 @@ fn play(
       residence: Some(residence),
       realm_id: 1,
     )
-  #(joined_plugs(effects), played)
+  #(support.joined_plugs(effects), played)
 }
 
 pub fn the_join_names_the_stored_plug_of_each_plot_test() {
@@ -171,7 +156,8 @@ pub fn the_join_names_the_stored_plug_of_each_plot_test() {
           visibility: dict.new(),
           origin: support.origin(),
         )
-      assert joined_plugs(effects) == building as { reason <> ": " <> how }
+      assert support.joined_plugs(effects) == building
+        as { reason <> ": " <> how }
     })
   })
 }
