@@ -5,7 +5,7 @@
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ server_proxy.select(rows, tables, plans) ─▶ put(key, proxies)
-//// the game listener's start ─▶ proxies(key) ─▶ each connection's settings: no copy, no query
+//// each game connection's start ─▶ proxies(key) ─▶ its settings: no copy, no query
 //// ```
 ////
 //// - **The query** is `sql/load_server_proxies.sql`, run by the load's own pool

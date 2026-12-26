@@ -140,7 +140,11 @@ pub fn a_listener_started_again_gives_its_connections_the_same_content_test() ->
   event_wait.until("the game listener to be started again", fn() {
     // The name has a port only once the listener that took the old one's place listens.
     result.is_ok(listener.port(listener_name))
-    && listener_supervisor(listener_name) != Ok(before)
+    && case listener_supervisor(listener_name) {
+      Ok(now) -> now != before
+      // No listener is registered yet, and Ranch fails a question about its connections.
+      Error(Nil) -> False
+    }
     && ask_support.connections_of(listener_name) == []
   })
   let #(_client, again) = connected(started)

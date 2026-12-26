@@ -2032,7 +2032,7 @@ fn game(
   |> serve(
     settings:,
     served: settings.game,
-    rule: game_connection.listener_rule,
+    rule: game_connection.rule,
     directory:,
     registry: Some(settings.registry),
     stamped: stamped_by_the_unit,
