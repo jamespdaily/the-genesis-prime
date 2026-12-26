@@ -252,9 +252,10 @@ pub fn take(
 /// the same row waits for, an entry of a multi-claim row while one waits, an entitlement past
 /// its maxCount and Fortune Coins under entitlement 49 (`0x1404e34b0`).
 ///
-/// The store window counts a waiting entry for a multi-claim row only (`0x1404ed920`). Counting
-/// one for an unlock and an entitlement too is the server's choice, so that nobody pays for a
-/// thing they could not take: the window leaves its button on there, and the purchase is refused.
+/// The client counts a waiting entry for a multi-claim row only (`0x1404ed920`). Counting one
+/// for an unlock and an entitlement too is the server's choice, so that nobody pays for a thing
+/// that gives nothing: the store window leaves its buy button on there, and shows "purchase
+/// failed" for the refusal.
 pub fn allowed(
   tables tables: table_store.Tables,
   row row: AccountItem,
