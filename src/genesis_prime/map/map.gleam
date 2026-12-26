@@ -1283,12 +1283,19 @@ pub fn step(
     OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
     OwnEvent(Asked(caller:, message: map_message.InUse)) -> #(
       state,
-      Effects([OwnEffect(Reply(caller, map_message.CopyUse(in_use: False)))]),
+      Effects([
+        OwnEffect(Reply(
+          caller,
+          map_message.CopyUse(in_use: dungeon_copy.in_use(
+            copy: state.copy,
+            occupied: occupied(state),
+            now_ms: input.now.monotonic_ms,
+          )),
+        )),
+      ]),
     )
-    OwnEvent(Asked(caller:, message: map_message.ResetCopy)) -> #(
-      state,
-      Effects([OwnEffect(Reply(caller, map_message.CopyReset(reset: False)))]),
-    )
+    OwnEvent(Asked(caller:, message: map_message.ResetCopy)) ->
+      reset_asked(state:, caller:, now_ms: input.now.monotonic_ms)
     OwnEvent(Told(message: Tells(told:))) ->
       told_by(state:, told:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(message: Tells(..), ..))
@@ -4324,14 +4331,45 @@ fn joined(
   #(state, effects_after(removal: list.append(removal, reset), joining:))
 }
 
-/// A join that finds no player: when the dungeon's copy is fresh with it, the events are
-/// new and a spawn whose creature did not start is tried again.
+/// A join that finds no player: the dungeon's copy starts again when it has stood empty
+/// long enough.
 fn joined_empty(
   state state: State,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let copy = dungeon_copy.joined_empty(copy: state.copy, now_ms:)
   use <- bool.guard(when: copy == state.copy, return: #(state, []))
+  started_again(state:, copy:, now_ms:)
+}
+
+/// A player is in the map or on its way in.
+fn occupied(state: State) -> Bool {
+  !dict.is_empty(state.players) || !dict.is_empty(state.starting)
+}
+
+/// The copy is asked to be reset: it is, unless a player is in the map or on its way in.
+fn reset_asked(
+  state state: State,
+  caller caller: CallerId,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let refused = occupied(state)
+  let #(state, effects) = case refused {
+    True -> #(state, [])
+    False ->
+      started_again(state:, copy: dungeon_copy.reset(copy: state.copy), now_ms:)
+  }
+  let reply = OwnEffect(Reply(caller, map_message.CopyReset(reset: !refused)))
+  #(state, Effects(list.append(effects, [reply])))
+}
+
+/// The dungeon's copy as it now is, `copy`: the events are new and a spawn whose creature
+/// did not start is tried again.
+fn started_again(
+  state state: State,
+  copy copy: dungeon_copy.Copy,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let spawns =
     dict.filter(state.spawns, fn(_, spawn_state) { spawn_state != Failed })
   events_step(

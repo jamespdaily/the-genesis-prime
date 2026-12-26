@@ -545,11 +545,11 @@ fn watch_ended(
 }
 
 /// The character's group, if it has one, takes its card as it is now and is shown to it, and
-/// its disconnected flag is cleared for the others.
+/// its disconnected flag is cleared for the others. A character with no group is told so.
 fn rejoin(state: State, card: Card) -> Done {
   let identity = card.identity
   case group_of(state:, identity:) {
-    Error(Nil) -> #(state, [])
+    Error(Nil) -> #(state, send(state:, to: identity, delivery: NoGroup))
     Ok(roster) -> {
       let was_offline = has(flags_of(roster, identity), disconnected)
       let roster =

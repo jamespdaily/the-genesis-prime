@@ -9,6 +9,7 @@
 //// kill of spawn s                 ─▶ s stays dead
 //// the last player goes, at t      ─▶ empty since t
 //// a join that finds no player     ─▶ 600,000 ms or more after t: nothing stays dead
+//// a reset asked of an empty copy  ─▶ nothing stays dead
 //// ```
 ////
 //// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/world/dungeon
@@ -17,6 +18,9 @@
 ////   marked guess.
 //// - **The reset** after 10 minutes with no player inside is bezgelor's time, a marked
 ////   guess. It has no timer: the next join checks the time.
+//// - **In use:** a player is inside or starting, or the last one went less than the reset
+////   time ago. A login enters the copy it was saved in only while the copy is in use, and
+////   the entrance's dialog says which it is.
 //// - **Kept in the map's memory:** an empty copy's map runs on, idle, until the server
 ////   restarts.
 
@@ -84,25 +88,38 @@ pub fn emptied(copy copy: Copy, now_ms now_ms: Int) -> Copy {
 }
 
 /// A player joins the map, which holds no player, at monotonic time `now_ms`: a copy that
-/// stood empty for the reset time or more forgets what was killed.
+/// stood empty for the reset time or more is reset.
 pub fn joined_empty(copy copy: Copy, now_ms now_ms: Int) -> Copy {
   case copy {
     DungeonCopy(emptied_at_ms: Some(since_ms), ..)
       if now_ms - since_ms >= reset_after_ms
-    -> DungeonCopy(slain: set.new(), emptied_at_ms: None)
+    -> reset(copy:)
     DungeonCopy(..) -> copy
     NoDungeon -> NoDungeon
+  }
+}
+
+/// The copy made new: nothing stays dead.
+pub fn reset(copy copy: Copy) -> Copy {
+  case copy {
+    NoDungeon -> NoDungeon
+    DungeonCopy(..) -> DungeonCopy(slain: set.new(), emptied_at_ms: None)
   }
 }
 
 /// Whether the copy is in use at monotonic time `now_ms`: a player is inside or starting
 /// (`occupied`), or the last one went less than the reset time ago.
 pub fn in_use(
-  copy _copy: Copy,
-  occupied _occupied: Bool,
-  now_ms _now_ms: Int,
+  copy copy: Copy,
+  occupied occupied: Bool,
+  now_ms now_ms: Int,
 ) -> Bool {
-  False
+  case copy {
+    NoDungeon -> False
+    DungeonCopy(emptied_at_ms: Some(since_ms), ..) ->
+      occupied || now_ms - since_ms < reset_after_ms
+    DungeonCopy(emptied_at_ms: None, ..) -> occupied
+  }
 }
 
 /// What a dungeon's copy does not do.
@@ -112,7 +129,9 @@ pub fn gaps() -> List(gap.Entry) {
       "a dungeon's copy is not saved, so a server restart or a lost map brings back what was killed in it",
       "a dungeon has no rewards, and its loot and boss attacks are those of any creature",
       "a dungeon with no return place offers no Exit Instance",
-      "a player who logs out in a dungeon and returns after its reset stands where it left, past creatures that live again",
+      "a dungeon's ten minutes can end between a login's question about its copy and its join, and the player then stands in the copy made new",
+      "a quest object used in a dungeon's copy stays used in a copy made new",
+      "an empty dungeon copy's map runs on until the server restarts, and what it takes of memory is not measured",
     ],
     fn(missing) { gap.Entry(area: "Dungeons", missing:) },
   )

@@ -274,23 +274,34 @@ pub fn ask_run(
   deadline_ms deadline_ms: Int,
   reply reply: fn(map_message.Outgoing) -> Nil,
 ) -> Result(Sent, Nil) {
-  case find(maps:, map:, incarnation:, deadline_ms:) {
-    Ok(found) -> service.call_subject(found.subject, message, reply)
-    Error(NotFound) -> Error(Nil)
-    Error(NoReply) -> Ok(NoReplyInTime)
-  }
+  find(maps:, map:, incarnation:, deadline_ms:)
+  |> asked_of(message:, reply:)
 }
 
 /// `ask_run` for whichever run of the map is running: the message goes to it, the map is
 /// never started.
 pub fn ask_any(
-  maps _maps: Name(Message),
-  map _map: MapId,
-  message _message: map_message.Message,
-  deadline_ms _deadline_ms: Int,
-  reply _reply: fn(map_message.Outgoing) -> Nil,
+  maps maps: Name(Message),
+  map map: MapId,
+  message message: map_message.Message,
+  deadline_ms deadline_ms: Int,
+  reply reply: fn(map_message.Outgoing) -> Nil,
 ) -> Result(Sent, Nil) {
-  Error(Nil)
+  ask(maps:, map:, lookup: FindOnly, deadline_ms:)
+  |> asked_of(message:, reply:)
+}
+
+/// Sends the run of a map a find gave the message, as `ask_run` says.
+fn asked_of(
+  found found: Result(MapProcess, FindFailure),
+  message message: map_message.Message,
+  reply reply: fn(map_message.Outgoing) -> Nil,
+) -> Result(Sent, Nil) {
+  case found {
+    Ok(found) -> service.call_subject(found.subject, message, reply)
+    Error(NotFound) -> Error(Nil)
+    Error(NoReply) -> Ok(NoReplyInTime)
+  }
 }
 
 /// Sends Maps the find and waits for its reply until the deadline.

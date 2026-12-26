@@ -388,11 +388,12 @@ pub fn a_groups_restart_leaves_players_in_their_copy_test() -> Nil {
     as "player 2 has joined"
   // Kel Voreth's copy of the group.
   let copy = MapId(world_id: 1336, instance: -joined.group.group_id)
+  // One at a time: a group with no member in the world is dropped.
   let desk =
     desk
     |> desk_support.camp(number: 1)
-    |> desk_support.camp(number: 2)
     |> desk_support.reenter_copy(number: 1, map: copy)
+    |> desk_support.camp(number: 2)
     |> desk_support.reenter_copy(number: 2, map: copy)
     |> desk_support.forget
 
@@ -413,6 +414,10 @@ pub fn a_groups_restart_leaves_players_in_their_copy_test() -> Nil {
     |> desk_support.invite(from: 1, to: 2)
     |> desk_support.until(what: "the invite to player 2", done: fn(desk) {
       list.contains(desk_support.group_ids(desk:, number: 2), 0x041F)
+      && desk_support.written_among(desk:, number: 1, ids: [
+        group_invite_result.message_id,
+      ])
+      != []
     })
   assert desk_support.written_among(desk:, number: 1, ids: [
       pending_removal_start.message_id,

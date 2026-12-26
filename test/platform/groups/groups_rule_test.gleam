@@ -916,7 +916,8 @@ pub fn groups_rule_group_of_offline_members_is_dropped_test() -> Nil {
       connection: 2,
       command: groups_rule.Present(groups.card(2)),
     )
-  assert groups.to(done: back, number: 2) == [] as "there is no group to rejoin"
+  assert groups.to(done: back, number: 2) == [groups_rule.NoGroup]
+    as "there is no group to rejoin"
   let #(_, offered) = groups.offer(state:, inviter: 3, target: 1)
   assert groups.to(done: offered, number: 3)
     == [invite_result(1, group_result.Sent)]
@@ -1229,12 +1230,14 @@ pub fn groups_rule_replaced_connection_ends_what_waits_on_it_test() -> Nil {
   let #(_, done) = replaced(state:, number: 1, connection: 11)
   assert groups.to(done:, number: 3)
     == [invite_result(1, group_result.ExpiredInvitee)]
-  assert groups.reaching(done:, connection: 11) == []
+  assert groups.reaching(done:, connection: 11)
+    == [#(groups.id(1), groups_rule.NoGroup)]
   assert support.service_timers(done) == [#(groups.timer_in(offered), None)]
   let #(_, done) = replaced(state:, number: 3, connection: 13)
   assert groups.to(done:, number: 1)
     == [invite_result(3, group_result.ExpiredInviter)]
-  assert groups.sent_count(done) == 1
+  // That and the new connection's `NoGroup`.
+  assert groups.sent_count(done) == 2
   // A second Present from the same connection ends nothing.
   let #(_, again) = replaced(state:, number: 3, connection: 3)
   does_nothing(again, "the player is in the world already")
@@ -1246,7 +1249,8 @@ pub fn groups_rule_replaced_connection_ends_what_waits_on_it_test() -> Nil {
   let #(after, done) = replaced(state:, number: 4, connection: 14)
   assert groups.to(done:, number: 1)
     == [request_result(4, group_result.ExpiredInvitee)]
-  assert groups.reaching(done:, connection: 14) == []
+  assert groups.reaching(done:, connection: 14)
+    == [#(groups.id(4), groups_rule.NoGroup)]
   let #(_, late) = reply(1, token, True)(after)
   does_nothing(late, "the request is gone")
   let #(_, done) = replaced(state:, number: 1, connection: 11)
