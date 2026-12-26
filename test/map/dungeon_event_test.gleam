@@ -18,6 +18,7 @@
 //// - Skullcano's event 148: 322 is a kill of Thunderfoot (Creature2 24475), 323 of Octog
 ////   (24486), 324 of Mordechai (24489), in another server's (bezgelor) order.
 
+import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Failed, Succeeded,
 }
@@ -36,7 +37,7 @@ import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
 import genesis_prime/shared/public_event/news.{
-  type News, End, Ended as EventEnded, ObjectiveChanged,
+  type News, End, Ended as EventEnded, Left, ObjectiveChanged,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/dict
@@ -111,6 +112,15 @@ fn loaded(number: Int) -> Input {
     place: place(0.0),
     faction: Exile,
     who: news_of.who(number),
+  )
+}
+
+/// What a player who arrives once every step of Kel Voreth's event has succeeded is told.
+fn finished_leave() -> News {
+  Left(
+    event_id: PublicEventId(161),
+    reason: LeftArea,
+    done: list.map([445, 444, 446, 449], PublicEventObjectiveId),
   )
 }
 
@@ -369,7 +379,7 @@ pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
     ])
   assert news == []
   let #(_, news) = news_of.run(state, [#(204_000, loaded(1))])
-  assert told(news, 1) == [news_of.kel_voreth_leave()]
+  assert told(news, 1) == [finished_leave()]
 }
 
 pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
@@ -377,10 +387,11 @@ pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
   let #(state, _) =
     news_of.run(started(), [#(2000, Dead([trogun(), ..all_but_trogun()]))])
   let #(state, news) = news_of.run(state, [#(3000, loaded(2))])
-  assert news == [#(map_support.address(2), news_of.kel_voreth_leave())]
+  assert news == [#(map_support.address(2), finished_leave())]
+    as "it is told to drop the event, and the goals that are done"
   // Long after: an open-world event would rest and then start again.
   let #(_, news) = news_of.run(state, [#(limit * 2, loaded(3))])
-  assert news == [#(map_support.address(3), news_of.kel_voreth_leave())]
+  assert news == [#(map_support.address(3), finished_leave())]
 }
 
 /// A creature of Stormtalon's Lair or the Sanctuary, which its goals count by its

@@ -1230,7 +1230,7 @@ fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
 }
 
 fn leave(tracked: Tracked) -> News {
-  Left(event_id: tracked.event.id, reason: LeftArea)
+  Left(event_id: tracked.event.id, reason: LeftArea, done: [])
 }
 
 /// Whether the event may start: every stored creature it needs stands.

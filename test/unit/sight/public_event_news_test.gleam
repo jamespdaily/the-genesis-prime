@@ -42,7 +42,7 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
       place: Some(WorldLocation2Id(18_766)),
     )
   [
-    #("left", Left(event_id:, reason: LeftArea)),
+    #("left", Left(event_id:, reason: LeftArea, done: [])),
     #(
       "joined",
       Joined(

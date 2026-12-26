@@ -18,8 +18,13 @@ import gleam/pair
 
 /// One piece of news.
 pub type News {
-  /// The player takes no part in the event: its tracker entry goes.
-  Left(event_id: PublicEventId, reason: PublicEventLeaveReason)
+  /// The player takes no part in the event: its tracker entry goes. `done` is the goals of a
+  /// run the player finds finished, which no other news tells it.
+  Left(
+    event_id: PublicEventId,
+    reason: PublicEventLeaveReason,
+    done: List(PublicEventObjectiveId),
+  )
   /// The player takes part in the event, as it stands.
   Joined(snapshot: Snapshot)
   /// An objective of an event the player takes part in changed.

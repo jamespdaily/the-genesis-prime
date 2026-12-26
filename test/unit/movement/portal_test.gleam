@@ -17,9 +17,10 @@
 //// - `Creature2.40771`: the exit portal, whose activate spell 1817 casts for 2,000 ms.
 //// - `Creature2.32444`: the boat to Skullcano, a portal of InstancePortal 28, which holds a
 ////   type of 1 (clicked) and a minimum level of 32, with activate spell 70322 and a cast of
-////   4,000 ms. `WorldLocation2 17870`: the dungeon's start. That a click and its Enter reach
-////   6.0 between the two bodies' edges, the 3.0 of the spell and the 3.0 the client may add,
-////   is this project's guess.
+////   4,000 ms. `WorldLocation2 17870`: the dungeon's start.
+//// - `opcode.0x97.range`: a click is held to the spell's targetMaxRange, 3.0 between the two
+////   bodies' edges, with nothing added. `0x140c48b70`, `0x1403add00` and
+////   `0x1403e85d0.interaction_check`: the client holds the open dialog up to 9.0.
 //// - `Creature2.25368`: the console of Skullcano's lift, used for 500 ms. That it moves its
 ////   user to WorldLocation2 18120 once the goal of PublicEventObjective 323 (Octog) is done
 ////   is this project's guess.
@@ -38,6 +39,7 @@ import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen, InstanceSettingsChosen,
 }
 import genesis_prime/data/message/instance_settings_hide
+import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
@@ -944,14 +946,16 @@ pub fn a_clicked_entrance_is_entered_from_the_clicks_reach_test() -> Nil {
       to: portal_support.along_x(unit: player, metres:),
     )
   }
-  // 8 m from the boat: outside its hit radius, inside the reach.
-  let #(near, outs) = walk(open, -5.0)
+  // The boat's hit radius, 4.0, and the player's, 1.2, lie between the centres, and the
+  // boat stands at x 3: the gap at x -11 is 8.8, and at x -11.4 it is 9.2.
+  let #(near, outs) = walk(open, -11.0)
   assert portal_support.dialog_frames(outs) == []
+    as "a gap of 8.8 keeps the dialog"
   assert chose(unit: near, choice: normal()).0.departing == Some(start)
-    as "Enter inside the reach"
+    as "Enter at a gap of 8.8"
 
-  let #(away, outs) = walk(open, -27.0)
-  assert hidden(outs) as "out of reach hides the dialog"
+  let #(away, outs) = walk(open, -11.4)
+  assert hidden(outs) as "a gap of 9.2 hides the dialog"
   let #(after, outs) = chose(unit: away, choice: normal())
   assert after.departing == None && only_logs(outs)
     as "Enter from out of reach is refused"
@@ -985,9 +989,9 @@ pub fn a_clicked_entrance_is_entered_from_the_clicks_reach_test() -> Nil {
   assert reset(open) == [1263] as "Reset with a visit open"
   assert reset(unclicked) == [] as "Reset with none"
 
-  // The boat's hit radius and the player's lie between the centres: a click from 9 m is past
-  // the spell's 3.0 and inside the reach, one from 14 m is past the reach.
-  list.each([#(9.0, True), #(14.0, False)], fn(row) {
+  // A click from 8.0 m leaves a gap of 2.8, inside the spell's 3.0; one from 8.4 m a gap of
+  // 3.2.
+  list.each([#(8.0, True), #(8.4, False)], fn(row) {
     let #(metres, accepted) = row
     let #(_, outs) =
       right_clicked(unit: with_boat(unit: player, metres:), at_ms: 0)
@@ -1055,6 +1059,13 @@ pub fn the_lift_works_only_after_its_goal_test() -> Nil {
         places: [],
       ),
     )
+  // All the map tells a player who arrives once Mordechai has died.
+  let done =
+    news.Left(
+      event_id: PublicEventId(148),
+      reason: LeftArea,
+      done: list.map([322, 323, 324], PublicEventObjectiveId),
+    )
   list.each(
     [
       #("before Octog's death", user, None),
@@ -1062,6 +1073,7 @@ pub fn the_lift_works_only_after_its_goal_test() -> Nil {
       #("after another goal", told(user, 322, Succeeded), None),
       #("after Octog's death", told(user, 323, Succeeded), Some(landing)),
       #("after joining again", heard(user, rejoined), Some(landing)),
+      #("arrives after the run is done", heard(user, done), Some(landing)),
     ],
     fn(row) {
       let #(why, unit, departing) = row
