@@ -343,11 +343,22 @@ def spawn_squares(database: str) -> set[tuple[int, int, int]]:
     return {tuple(int(part) for part in line.split(",")) for line in done.stdout.split()}  # type: ignore[misc]
 
 
+def listed_places(path: Path) -> list[tuple[int, float, float]]:
+    """The places of a ground list."""
+    return []
+
+
+def spawn_database(env) -> str:
+    """The database whose spawn rows say which ground to take."""
+    return env.get("GENESIS_TERRAIN_DATABASE", DEFAULT_DATABASE)
+
+
 def wanted_files(
     squares: set[tuple[int, int, int]],
     circles: list[Circle],
     assets: dict[int, str],
     listed: dict[str, extract_tables.IndexedFile],
+    places: list[tuple[int, float, float]] = [],
 ) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int], list[tuple[int, int, int]]]:
     """The area files to read, keyed by their .heights path (`<name>/<rrcc>.heights`) with the area file's
     index entry: those of each spawn square and its 8 neighbours, and of the squares each circle's disc
@@ -494,7 +505,7 @@ def main() -> int:
         assets = world_assets(tables["World"])
         circles, circles_without_row = quest_circles(tables["QuestObjective"], tables["Quest2"], tables["WorldLocation2"])
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
-        squares = spawn_squares(os.environ.get("GENESIS_TERRAIN_DATABASE", DEFAULT_DATABASE))
+        squares = spawn_squares(spawn_database(os.environ))
         wanted, counts, no_file = wanted_files(squares, circles, assets, listed)
         if not wanted:
             raise Refused("the spawn table and the quest circles name no area file the index lists")

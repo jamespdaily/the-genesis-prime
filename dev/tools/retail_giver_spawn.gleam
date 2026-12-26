@@ -36,6 +36,7 @@
 ////   at one place are one row.
 
 import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain.{type Ground}
@@ -55,10 +56,41 @@ import gleam/string
 import tools/jabbithole_location.{type Location, type Page}
 import tools/map_zone_worlds
 
-/// A quest a creature gives: its Quest2 id, the WorldZone it is in (0 when it names none) with
-/// that zone's name (empty when the zone has no name text) and the creatures that give it.
+/// A WorldZone: its id and name text (empty when it has none).
+pub type Zone {
+  Zone(id: Int, name: String)
+}
+
+/// A quest and the creatures of one part in it: its Quest2 id, the WorldZone it is in (0 when
+/// it names none) with that zone's name (empty when the zone has no name text), the zones above
+/// it, nearest first, and the creatures (its givers, or the ones a `Need` names).
 pub type Quest {
-  Quest(id: Int, zone_id: Int, zone_name: String, givers: List(Int))
+  Quest(
+    id: Int,
+    zone_id: Int,
+    zone_name: String,
+    parents: List(Zone),
+    creatures: List(Int),
+  )
+}
+
+/// Why a quest needs a creature that does not give it.
+pub type Role {
+  Receiver
+  Kill(objective_id: Int)
+  Talk(objective_id: Int)
+  Use(objective_id: Int)
+}
+
+/// A creature a quest needs besides its giver: the part, the quest with the creatures that fill
+/// it, and the worlds of the client's circles for that part.
+pub type Need {
+  Need(role: Role, quest: Quest, circle_worlds: List(Int))
+}
+
+/// What the rule did for a need nothing else serves.
+pub type NeedOutcome {
+  NeedOutcome(role: Role, outcome: Outcome)
 }
 
 /// A stored spawn row, as far as the rule reads it: the unit type of the row, its creature, its
@@ -73,6 +105,7 @@ pub type Stored {
 pub type Inputs {
   Inputs(
     quests: List(Quest),
+    needs: List(Need),
     creatures: Dict(Int, Creature2),
     names: Dict(Int, String),
     stored: List(Stored),
@@ -91,7 +124,7 @@ pub type Why {
   TwoGiverCreatures
   TwoPositions
   MapNotTiedToOneWorld
-  NoGroundRead
+  NoGroundRead(world_id: Int, x: Float, z: Float)
 }
 
 /// What the rule did for a quest no stored row serves.
@@ -104,10 +137,12 @@ pub type Outcome {
 /// A creature standing in a world at a place a page gives: the quests it serves there, the
 /// page and the location it was read from, the stand's mark (`location_mark` of the count of
 /// locations the page lists, derived once here) and the spawn row (its id 0: the table gives the
-/// id). The row's page address and capture are the page's.
+/// id). The row's page address and capture are the page's. `quests` are the ones the creature
+/// gives here; `needs` the quests it stands here for in another part.
 pub type Stand {
   Stand(
     quests: List(Int),
+    needs: List(#(Int, Role)),
     page: Page,
     location: Location,
     mark: Option(Int),
@@ -115,10 +150,14 @@ pub type Stand {
   )
 }
 
-/// The outcome of each quest in quest id order, and the stands, in creature, world and place
-/// order.
+/// The outcome of each quest's giver in quest id order, the outcome of each need nothing else
+/// serves, and the stands, in creature, world and place order.
 pub type Plan {
-  Plan(outcomes: List(Outcome), stands: List(Stand))
+  Plan(
+    outcomes: List(Outcome),
+    needs: List(NeedOutcome),
+    stands: List(Stand),
+  )
 }
 
 /// How near, in the x-z plane, a creature of the giver's name must stand to a stand to be its
@@ -190,7 +229,7 @@ fn judged_quests(inputs inputs: Inputs) -> List(Quest) {
     set.from_list(list.map(inputs.stored, fn(stored) { stored.creature_id }))
   list.sort(inputs.quests, fn(one, other) { int.compare(one.id, other.id) })
   |> list.filter(fn(quest) {
-    !list.any(quest.givers, fn(creature_id) {
+    !list.any(quest.creatures, fn(creature_id) {
       set.contains(served, creature_id)
     })
   })
@@ -221,7 +260,7 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
         [] -> Error(Nil)
       }
     })
-  Plan(outcomes:, stands:)
+  Plan(outcomes:, needs: [], stands:)
 }
 
 /// The plain pages by their name, trimmed and lower-cased, in the order of the file. A page with
@@ -289,7 +328,11 @@ fn judge(
       terrain.height_at(ground:, x: first.location.x, z: first.location.z)
       |> result.replace_error(Nil)
     })
-    |> result.replace_error(NoGroundRead),
+    |> result.replace_error(NoGroundRead(
+      world_id:,
+      x: first.location.x,
+      z: first.location.z,
+    )),
   )
   use place <- result.map(
     start_place.place(
@@ -318,7 +361,7 @@ fn hits(
   quest quest: Quest,
   zone zone: String,
 ) -> List(Hit) {
-  list.flat_map(quest.givers, fn(creature_id) {
+  list.flat_map(quest.creatures, fn(creature_id) {
     dict.get(inputs.creatures, creature_id)
     |> result.map(hits_of(inputs:, by_name:, creature: _, zone:))
     |> result.unwrap([])
@@ -378,6 +421,7 @@ fn stand_of(
 ) -> Stand {
   Stand(
     quests: list.map(group, fn(candidate) { candidate.quest.id }),
+    needs: [],
     page: first.hit.page,
     location: first.hit.location,
     mark: location_mark(locations: list.length(first.hit.page.locations)),
@@ -419,11 +463,13 @@ pub fn by_mark(stands stands: List(Stand)) -> #(List(Stand), List(Stand)) {
 /// The quests of the client's tables that a creature gives, with their zones' names: each
 /// Quest2 row some Creature2 row lists in `questIdGiven00` to 24. `zone_ids` holds each Quest2
 /// row's WorldZone id (0 when it names none) by quest id and `zone_names` the WorldZone name
-/// texts by zone id; the givers of a quest are in creature id order.
+/// texts by zone id; `chain_of` gives a zone and the zones above it, nearest first. The
+/// givers of a quest are in creature id order.
 pub fn quests_of(
   creatures creatures: Dict(Int, Creature2),
   zone_ids zone_ids: Dict(Int, Int),
   zone_names zone_names: Dict(Int, String),
+  chain_of _chain_of: fn(Int) -> List(Int),
 ) -> List(Quest) {
   let givers =
     dict.values(creatures)
@@ -452,9 +498,24 @@ pub fn quests_of(
       id:,
       zone_id:,
       zone_name: dict.get(zone_names, zone_id) |> result.unwrap(""),
-      givers:,
+      parents: [],
+      creatures: givers,
     )
   })
+}
+
+/// The needs of every Quest2 row of the tables.
+pub fn needs_of(
+  tables _tables: store.Tables,
+  creatures _creatures: Dict(Int, Creature2),
+  zone_names _zone_names: Dict(Int, String),
+) -> List(Need) {
+  []
+}
+
+/// The places the plan has no ground for, one `world,x,z` line each, in order.
+pub fn ground_list(plan _plan: Plan) -> String {
+  ""
 }
 
 /// How many quests were left out for each reason, and how many stand.
@@ -485,7 +546,7 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
         Counts(..counts, two_positions: counts.two_positions + 1)
       LeftOut(why: MapNotTiedToOneWorld, ..) ->
         Counts(..counts, map_not_tied: counts.map_not_tied + 1)
-      LeftOut(why: NoGroundRead, ..) ->
+      LeftOut(why: NoGroundRead(..), ..) ->
         Counts(..counts, no_ground_read: counts.no_ground_read + 1)
     }
   })

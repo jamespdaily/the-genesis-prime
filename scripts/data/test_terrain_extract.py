@@ -213,6 +213,44 @@ class CircleTest(unittest.TestCase):
             self.assertTrue(te.is_current(folder, BUILD, both, none))
             self.assertEqual(te.load_state(folder)["circle_squares_with_no_area_file"], [[5, 73, 73]])
 
+    def the_extractor_takes_the_squares_of_listed_places_test(self):
+        # The importer's ground list, one `world,x,z` line each. World 7 holds no spawn row and no circle; the
+        # place (300, 400) is in square (64, 64), and (-10, 1100) in square (66, 63).
+        listed = listed_index({"Alpha": around(64, 64) + around(66, 63)})
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "places.txt"
+            path.write_text("7,300.0,400.0\n7,-10.0,1100.0\n")
+            places = te.listed_places(path)
+        self.assertEqual(places, [(7, 300.0, 400.0), (7, -10.0, 1100.0)])
+        wanted, _, _ = te.wanted_files(set(), [], {7: "Map\\Alpha"}, listed, places)
+        # A place takes its square and the 8 neighbours, as the spawn row the import writes there will.
+        squares = {(row, column) for row in range(63, 66) for column in range(63, 66)}
+        squares |= {(row, column) for row in range(65, 68) for column in range(62, 65)}
+        self.assertEqual(set(wanted), {"Alpha/%02x%02x.heights" % square for square in squares})
+
+    def a_listed_place_with_no_area_file_is_counted_test(self):
+        # Square (64, 64) is listed; (20, 20), the square of (-22_000, -22_000), is not, and two places there
+        # are two places with no file. A world with no asset row holds a third.
+        listed = listed_index({"Alpha": [(64, 64)]})
+        places = [(7, 300.0, 400.0), (7, -22_000.0, -22_000.0), (7, -22_001.0, -22_001.0), (9, 1.0, 1.0)]
+        wanted, counts, no_file = te.wanted_files(set(), [], {7: "Map\\Alpha"}, listed, places)
+        self.assertEqual(set(wanted), {"Alpha/4040.heights"})
+        self.assertEqual(counts["listed places with no area file"], 3)
+        self.assertEqual(counts["spawn squares with no area file"], 0, "a listed place is not a spawn row")
+        self.assertEqual(no_file, [], "state.json names circle squares only")
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "places.txt"
+            path.write_text("7,300.0,400.0\n7,here,400.0\n")
+            with self.assertRaisesRegex(Refused, r"places\.txt line 2"):
+                te.listed_places(path)
+
+    def the_extractor_refuses_to_guess_a_database_test(self):
+        # The default, genesis_play, is an old seed on a developer's machine: ground taken from it misses the
+        # squares of every row stored since.
+        with self.assertRaisesRegex(Refused, "GENESIS_TERRAIN_DATABASE"):
+            te.spawn_database({})
+        self.assertEqual(te.spawn_database({"GENESIS_TERRAIN_DATABASE": "gp_rows"}), "gp_rows")
+
 
 def real_data_present() -> bool:
     if "WILDSTAR_CLIENT_EXE" not in os.environ:

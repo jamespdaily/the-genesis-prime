@@ -52,7 +52,7 @@ pub fn reason_label(why why: Why) -> String {
     TwoGiverCreatures -> "the matching pages are of two giver creatures"
     TwoPositions -> "the matching pages' first locations are two or more places"
     MapNotTiedToOneWorld -> "the map is not tied to one world"
-    NoGroundRead -> "the ground has no height at the place"
+    NoGroundRead(..) -> "the ground has no height at the place"
   }
 }
 
@@ -67,7 +67,7 @@ pub fn render(plan plan: Plan) -> String {
     #(reason_label(why: TwoGiverCreatures), counts.two_giver_creatures),
     #(reason_label(why: TwoPositions), counts.two_positions),
     #(reason_label(why: MapNotTiedToOneWorld), counts.map_not_tied),
-    #(reason_label(why: NoGroundRead), counts.no_ground_read),
+    #(reason_label(why: NoGroundRead(0, 0.0, 0.0)), counts.no_ground_read),
   ]
   let standing = #(standing_label(mark: None), counts.standing)
   let lines = [standing, ..reasons]

@@ -97,6 +97,15 @@ fn with_splines(tables tables: table_store.Tables) -> table_store.Tables {
   table_store.merge(tables:, more: splines)
 }
 
+/// As `start_whole`, with `add` run on the database after the world database's spawn rows are
+/// imported and before the content load reads them.
+pub fn start_whole_with(
+  folder folder: String,
+  add _add: fn(pog.Connection) -> Nil,
+) -> World {
+  start_whole(folder:)
+}
+
 /// The server over a whole world database in `folder` (the spawn files of Jim's world
 /// database): the content load reads every table of the client and the real ground, as the
 /// whole-data tests' content does (`world_content_support`), and the rest is `start`'s.

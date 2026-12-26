@@ -43,9 +43,9 @@ fn outcomes() -> List(retail_giver_spawn.Outcome) {
     ],
     [LeftOut(quest_id: 10, why: MapNotTiedToOneWorld)],
     [
-      LeftOut(quest_id: 11, why: NoGroundRead),
-      LeftOut(quest_id: 12, why: NoGroundRead),
-      LeftOut(quest_id: 13, why: NoGroundRead),
+      LeftOut(quest_id: 11, why: NoGroundRead(0, 0.0, 0.0)),
+      LeftOut(quest_id: 12, why: NoGroundRead(0, 0.0, 0.0)),
+      LeftOut(quest_id: 13, why: NoGroundRead(0, 0.0, 0.0)),
     ],
   ])
 }
@@ -66,7 +66,11 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     as "each outcome is counted once, under its reason"
   let rendered =
     giver_class.render(
-      plan: retail_giver_spawn.Plan(outcomes: outcomes(), stands: []),
+      plan: retail_giver_spawn.Plan(
+        outcomes: outcomes(),
+        needs: [],
+        stands: [],
+      ),
     )
   let expected = [
     #(giver_class.standing_label(mark: None), 2),
@@ -75,7 +79,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     #(giver_class.reason_label(why: TwoGiverCreatures), 1),
     #(giver_class.reason_label(why: TwoPositions), 3),
     #(giver_class.reason_label(why: MapNotTiedToOneWorld), 1),
-    #(giver_class.reason_label(why: NoGroundRead), 3),
+    #(giver_class.reason_label(why: NoGroundRead(0, 0.0, 0.0)), 3),
   ]
   list.each(expected, fn(entry) {
     assert string.contains(

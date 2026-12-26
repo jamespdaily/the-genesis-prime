@@ -1,0 +1,279 @@
+//// Where a quest's creatures stand by the retail record (`tools/retail_giver_spawn`): a giver
+//// found on its parent zone's map, and the receivers and kill, talk and use targets nothing
+//// else stands. The scene is `support/retail_giver_support`'s. Expected values come from these
+//// places.
+//// - The client's WorldZone.parentZoneId names the zone above a zone (zones 1412 and 1413 have
+////   parent 936, "Farside", the retail map's name). Matching a parent's name, and the nearest
+////   zone with a page winning, are the server's choices, as the rows' retail mark states.
+//// - The client says who receives a quest (Creature2 `questIdReceive00` to 24) and what a
+////   kill, talk or use objective names (QuestObjective types 2, 8 and 16, 3 and 12).
+//// - A client circle places a creature better than a retail page does, so a need a circle
+////   serves gets no row: a talk or use circle anywhere, a receiver or kill circle in a world
+////   the server places circle creatures in (one that holds a stored or a retail giver's row).
+
+import genesis_prime/data/table/loader/store
+import gleam/dict
+import gleam/list
+import support/retail_giver_support as support
+import tools/owned_test
+import tools/retail_giver_spawn.{
+  type Inputs, type Need, type Role, Inputs, Kill, LeftOut, Need, NeedOutcome,
+  NoGroundRead, Plan, Quest, Receiver, Stands, Stored, Talk, TwoGiverCreatures,
+  TwoPositions, Use, Zone,
+}
+
+/// The zone above the scene's quest zone in these tests.
+const above = 701
+
+fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
+  retail_giver_spawn.plan(inputs:)
+}
+
+fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
+  Plan(
+    outcomes: [LeftOut(quest_id: support.quest_id, why:)],
+    needs: [],
+    stands: [],
+  )
+}
+
+/// The scene's quest in a zone of this name under the zone "Alderwood".
+fn under_alderwood(zone_name zone_name: String) -> retail_giver_spawn.Quest {
+  Quest(..support.quest(), zone_name:, parents: [
+    Zone(id: above, name: support.zone_name),
+  ])
+}
+
+pub fn a_giver_on_its_parent_zones_map_stands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = support.inputs()
+  // the quest's zone is no map's name, or has no name at all: its parent's map holds the page
+  list.each(["Alderwood Surface", ""], fn(zone_name) {
+    let inputs = Inputs(..scene, quests: [under_alderwood(zone_name:)])
+    let plan = plan_of(inputs:)
+    assert plan.outcomes
+      == [Stands(quest_id: support.quest_id, creature_id: support.giver)]
+      as { "the giver of a quest of zone '" <> zone_name <> "' stands" }
+    let assert [stand] = plan.stands as "at one place"
+    assert stand.row.world_id == support.world
+      && stand.row.area_id == support.zone
+      as "in the world of the parent's map, in the quest's own zone"
+    assert retail_giver_spawn.worlds(inputs:) == [support.world]
+      as "the ground of the parent map's world is read"
+  })
+  // a zone above the parent counts as well
+  let grandchild =
+    Quest(..support.quest(), zone_name: "Alderwood Caves", parents: [
+      Zone(id: 702, name: "Alderwood Deeps"),
+      Zone(id: above, name: support.zone_name),
+    ])
+  assert plan_of(inputs: Inputs(..scene, quests: [grandchild])).outcomes
+    == [Stands(quest_id: support.quest_id, creature_id: support.giver)]
+    as "the second zone above holds the page"
+  let nameless =
+    Quest(..support.quest(), zone_name: "", parents: [Zone(id: above, name: "")])
+  assert plan_of(inputs: Inputs(..scene, quests: [nameless]))
+    == left_out(why: retail_giver_spawn.NoZoneName)
+    as "no zone of the chain has a name"
+}
+
+pub fn the_nearest_zone_with_a_page_wins_over_its_parent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // the giver has a page on the quest's own map (world 8) and on the parent's map (world 7)
+  let scene = support.two_maps(first: 1, second: 1)
+  let child = under_alderwood(zone_name: support.second_zone_name)
+  let plan = plan_of(inputs: Inputs(..scene, quests: [child]))
+  let assert [stand] = plan.stands as "the giver stands once"
+  assert stand.row.world_id == support.second_world
+    && stand.row.x == support.second_page_x
+    as "at the page of the quest's own zone's map, not of its parent's"
+  // the nearest zone with a page decides: its two places do not fall back to the parent
+  let torn =
+    Inputs(..scene, quests: [child], pages: [
+      support.page(
+        name: "Hollow Warden",
+        map: support.second_zone_name,
+        x: support.second_page_x +. 50.0,
+        z: support.second_page_z,
+      ),
+      ..scene.pages
+    ])
+  assert plan_of(inputs: torn) == left_out(why: TwoPositions)
+    as "two places on the nearest map leave the quest out"
+}
+
+pub fn a_parent_map_with_two_creatures_or_two_places_leaves_the_quest_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = support.inputs()
+  let child = under_alderwood(zone_name: "Alderwood Surface")
+  let both = Quest(..child, creatures: [support.giver, support.namesake])
+  assert plan_of(inputs: Inputs(..scene, quests: [both]))
+    == left_out(why: TwoGiverCreatures)
+    as "two creatures of the page's name on the parent's map"
+  let elsewhere =
+    support.page(
+      name: "Hollow Warden",
+      map: support.zone_name,
+      x: support.page_x +. 10.0,
+      z: support.page_z,
+    )
+  assert plan_of(
+      inputs: Inputs(..scene, quests: [child], pages: [elsewhere, ..scene.pages]),
+    )
+    == left_out(why: TwoPositions)
+    as "two places on the parent's map"
+}
+
+// ---------------------------------------------------------------- receivers and targets
+
+/// The needs of one part of a quest, as the client's tables of the fixture give them, the
+/// quest's zone named "Alderwood".
+fn needs_in_tables(
+  tables tables: store.Tables,
+  quest_id quest_id: Int,
+  zone_id zone_id: Int,
+  role role: Role,
+) -> List(Need) {
+  retail_giver_spawn.needs_of(
+    tables:,
+    creatures: support.creatures(),
+    zone_names: dict.from_list([#(zone_id, support.zone_name)]),
+  )
+  |> list.filter(fn(need) { need.quest.id == quest_id && need.role == role })
+}
+
+pub fn a_receiver_or_target_nothing_stands_is_placed_by_its_page_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = support.tables()
+  // #(what, Quest2 id, its WorldZone, the part, the creature whose page is in the record)
+  let rows = [
+    #("receiver (Creature2 9611 questIdReceive)", 3170, 1215, Receiver, 9611),
+    #("kill (QuestObjective 8248, type 2)", 5593, 622, Kill(8248), 24_054),
+    #("kill group (5119, type 8, group 2695)", 3918, 455, Kill(5119), 4148),
+    #("talk (QuestObjective 4744, type 3)", 3668, 35, Talk(4744), 12_484),
+    #("use (QuestObjective 4888, type 12)", 3673, 35, Use(4888), 12_521),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, quest_id, zone_id, role, creature_id) = row
+    let needs = needs_in_tables(tables:, quest_id:, zone_id:, role:)
+    let assert [need] = needs as { what <> ": the tables give the need" }
+    assert list.contains(need.quest.creatures, creature_id)
+      as { what <> ": it names the creature" }
+    let scene = support.inputs()
+    let plan =
+      plan_of(
+        inputs: Inputs(
+          ..scene,
+          quests: [],
+          needs:,
+          names: dict.from_list([#(creature_id, "Hollow Warden")]),
+        ),
+      )
+    assert plan.needs
+      == [NeedOutcome(role:, outcome: Stands(quest_id:, creature_id:))]
+      as { what <> ": it stands" }
+    let assert [stand] = plan.stands as { what <> ": at one place" }
+    assert stand.quests == []
+      && stand.needs == [#(quest_id, role)]
+      && stand.row.creature_id == creature_id
+      && stand.row.x == support.page_x
+      && stand.row.z == support.page_z
+      as { what <> ": at the page's place, for the quest's need" }
+  })
+}
+
+/// A need of the scene's quest that the giver creature fills, with circles in these worlds.
+fn need(role role: Role, circle_worlds circle_worlds: List(Int)) -> Need {
+  Need(role:, quest: support.quest(), circle_worlds:)
+}
+
+pub fn a_receiver_the_world_database_or_a_circle_serves_gets_no_retail_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = Inputs(..support.inputs(), quests: [])
+  let nothing = Plan(outcomes: [], needs: [], stands: [])
+  let stored = Inputs(..scene, needs: [need(role: Receiver, circle_worlds: [])])
+  assert list.length(plan_of(inputs: stored).stands) == 1
+    as "a receiver nothing serves stands"
+  let namesake_stored =
+    Inputs(
+      ..scene,
+      stored: [Stored(support.namesake, 0, 99, 5.0, 5.0), ..scene.stored],
+      needs: [
+        Need(
+          role: Receiver,
+          quest: Quest(..support.quest(), creatures: [
+            support.giver,
+            support.namesake,
+          ]),
+          circle_worlds: [],
+        ),
+      ],
+    )
+  assert plan_of(inputs: namesake_stored) == nothing
+    as "a stored row of any creature that fills the part serves it, in any world"
+  // the scene's stored row is in world 7, so the server places circle creatures there
+  list.each(
+    [
+      need(role: Receiver, circle_worlds: [support.world]),
+      need(role: Kill(1), circle_worlds: [99, support.world]),
+      need(role: Talk(2), circle_worlds: [support.second_world]),
+      need(role: Use(3), circle_worlds: [support.second_world]),
+    ],
+    fn(served) {
+      assert plan_of(inputs: Inputs(..scene, needs: [served])) == nothing
+        as "a circle places the creature, so the page is not read"
+    },
+  )
+  let unserved =
+    Inputs(..scene, needs: [
+      need(role: Receiver, circle_worlds: [support.second_world]),
+    ])
+  assert list.length(plan_of(inputs: unserved).stands) == 1
+    as "a receiver circle in a world with no spawn places nothing"
+  // a retail giver's row in world 8 serves that world's receiver circles from then on
+  let two = support.two_maps(first: 1, second: 1)
+  let opened =
+    Inputs(..two, needs: [
+      Need(
+        role: Receiver,
+        quest: Quest(..support.quest(), creatures: [support.second_anchor]),
+        circle_worlds: [support.second_world],
+      ),
+    ])
+  assert plan_of(inputs: opened).needs == []
+    as "the circle's world holds a retail giver"
+}
+
+pub fn a_stand_with_no_ground_is_listed_with_its_world_and_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = support.two_maps(first: 1, second: 1)
+  let receiver =
+    Need(
+      role: Receiver,
+      quest: Quest(..support.quest(), id: support.third_quest_id),
+      circle_worlds: [],
+    )
+  let plan =
+    plan_of(inputs: Inputs(..scene, needs: [receiver], grounds: dict.new()))
+  assert plan.needs
+    == [
+      NeedOutcome(
+        role: Receiver,
+        outcome: LeftOut(
+          quest_id: support.third_quest_id,
+          why: support.no_ground,
+        ),
+      ),
+    ]
+    as "the need keeps the world and place it lacks ground at"
+  assert list.contains(
+    plan.outcomes,
+    LeftOut(
+      quest_id: support.second_quest_id,
+      why: NoGroundRead(world_id: 8, x: 700.0, z: 800.0),
+    ),
+  )
+  assert retail_giver_spawn.ground_list(plan:)
+    == "7,300.0,400.0\n8,700.0,800.0\n"
+    as "one line for each world and place, once, as the extractor's --also reads it"
+}

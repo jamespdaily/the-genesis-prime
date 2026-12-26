@@ -55,8 +55,8 @@ import tools/jabbithole_location.{Location, Page}
 import tools/owned_test
 import tools/retail_giver_import.{Counts, DryRun, Write}
 import tools/retail_giver_spawn.{
-  type Inputs, type Why, Crowd, Inputs, LeftOut, MapNotTiedToOneWorld,
-  NoGroundRead, Plan, Quest, Stacked, Standing, Stands, Stored,
+  type Inputs, type Why, Crowd, Inputs, LeftOut, MapNotTiedToOneWorld, Need,
+  NoGroundRead, Plan, Quest, Receiver, Stacked, Standing, Stands, Stored,
   TwoGiverCreatures, TwoPositions,
 }
 import unitest
@@ -70,7 +70,11 @@ fn stands_for_the_scene() -> List(retail_giver_spawn.Outcome) {
 }
 
 fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
-  Plan(outcomes: [LeftOut(quest_id: support.quest_id, why:)], stands: [])
+  Plan(
+    outcomes: [LeftOut(quest_id: support.quest_id, why:)],
+    needs: [],
+    stands: [],
+  )
 }
 
 // ---------------------------------------------------------------- the reader
@@ -246,14 +250,16 @@ pub fn the_ground_is_asked_for_only_the_worlds_of_maps_a_judged_quest_names_test
         id: support.second_quest_id,
         zone_id: support.second_zone,
         zone_name: support.second_zone_name,
-        givers: [support.anchor],
+        parents: [],
+        creatures: [support.anchor],
       ),
       // judged, on a map of two worlds, where no stand can be tied
       Quest(
         id: support.third_quest_id,
         zone_id: 19,
         zone_name: "Stormtalon's Lair",
-        givers: [support.giver],
+        parents: [],
+        creatures: [support.giver],
       ),
     ])
   assert retail_giver_spawn.worlds(inputs:) == [support.world]
@@ -302,7 +308,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
   // joins to both, and the page does not say which stands
   let both =
     Inputs(..scene, quests: [
-      Quest(..support.quest(), givers: [support.giver, support.namesake]),
+      Quest(..support.quest(), creatures: [support.giver, support.namesake]),
     ])
   assert plan_of(inputs: both) == left_out(why: TwoGiverCreatures)
     as "two giver creatures of the page's name leave the quest out"
@@ -311,7 +317,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
   // two givers of different names, of which one has a page on the quest's map, are one giver
   let other_name =
     Inputs(..scene, quests: [
-      Quest(..support.quest(), givers: [support.giver, support.second_anchor]),
+      Quest(..support.quest(), creatures: [support.giver, support.second_anchor]),
     ])
   assert plan_of(inputs: other_name).outcomes == stands_for_the_scene()
     as "a second giver with no page on the map does not leave the quest out"
@@ -321,7 +327,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
   let one_each =
     Inputs(..scene, quests: [
       support.quest(),
-      Quest(..support.quest(), id: support.second_quest_id, givers: [
+      Quest(..support.quest(), id: support.second_quest_id, creatures: [
         support.namesake,
       ]),
     ])
@@ -363,7 +369,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
     Inputs(
       ..one_each,
       quests: [
-        Quest(..support.quest(), id: support.third_quest_id, givers: [
+        Quest(..support.quest(), id: support.third_quest_id, creatures: [
           support.second_anchor,
         ]),
         ..one_each.quests
@@ -443,7 +449,7 @@ pub fn a_giver_with_a_stored_row_of_any_type_is_not_written_test() -> Nil {
       ..scene.stored
     ]
     assert plan_of(inputs: Inputs(..scene, stored:))
-      == Plan(outcomes: [], stands: [])
+      == Plan(outcomes: [], needs: [], stands: [])
       as {
         "a stored row of unit type "
         <> string.inspect(entity_type)
@@ -470,10 +476,10 @@ pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_
         grounds: dict.from_list([#(support.world, elsewhere)]),
       ),
     )
-    == left_out(why: NoGroundRead)
+    == left_out(why: support.no_ground)
     as "a place with no chunk of ground leaves the quest out, not at height 0"
   assert plan_of(inputs: Inputs(..scene, grounds: dict.new()))
-    == left_out(why: NoGroundRead)
+    == left_out(why: support.no_ground)
     as "a world with no ground read leaves it out too"
   // the client's join ties the map to world 1658 (Northern Wastes), whose ground no one read:
   // the map is tied, and the quest is left out for the want of ground, not stood at height 0
@@ -482,7 +488,12 @@ pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_
       ..support.tied_to(scene:, maps: [#("alderwood", [1658])]),
       grounds: scene.grounds,
     )
-  assert plan_of(inputs: unread) == left_out(why: NoGroundRead)
+  assert plan_of(inputs: unread)
+    == left_out(why: NoGroundRead(
+      world_id: 1658,
+      x: support.page_x,
+      z: support.page_z,
+    ))
     as "a map the client ties to a world with no ground read leaves the quest out"
 }
 
@@ -808,6 +819,73 @@ pub fn a_creature_row_whose_unit_type_changed_is_replaced_on_a_rerun_test() -> N
     )
     == 1
     as "so the active row is the turret's"
+}
+
+pub fn an_import_run_twice_writes_the_same_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = support.inputs()
+  // a giver, and a receiver of another quest that nothing else stands, at one more page
+  let inputs =
+    Inputs(
+      ..scene,
+      needs: [
+        Need(
+          role: Receiver,
+          quest: Quest(
+            ..support.quest(),
+            id: support.second_quest_id,
+            creatures: [
+              support.second_anchor,
+            ],
+          ),
+          circle_worlds: [],
+        ),
+      ],
+      pages: [
+        support.page(
+          name: "Second Man",
+          map: support.zone_name,
+          x: support.page_x,
+          z: support.page_z,
+        ),
+        ..scene.pages
+      ],
+    )
+  let database = support.planted()
+  let assert Ok(first) =
+    run_on(database:, scene: inputs, mode: Write(accept_smaller: False))
+    as "the first run writes"
+  assert first.counts
+    == Counts(inserted: 2, changed: 0, retired: 0, unchanged: 0)
+    as "the giver's row and the receiver's"
+  let assert Ok(second) =
+    run_on(database:, scene: inputs, mode: Write(accept_smaller: False))
+    as "the second run writes"
+  assert second.counts
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 2)
+    as "nothing is inserted, changed or retired: the rows the import wrote are not stored rows to it"
+  assert second.plan == first.plan as "and the plan is the same"
+  assert retail_rows(database:) == 2 as "two rows in all"
+}
+
+pub fn real_givers_of_farside_and_whitevale_stand_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  // Farside's quests are in zones 1412 and 1413, whose parent the retail maps name; Whitevale's
+  // sub-zone quests are the same case; their ground is extracted for the listed places
+  let outcomes = support.real().plan.outcomes
+  list.each([6149, 6156, 6160, 3930, 3939], fn(quest_id) {
+    assert list.any(outcomes, fn(outcome) {
+      case outcome {
+        Stands(quest_id: stands, ..) -> stands == quest_id
+        LeftOut(..) -> False
+      }
+    })
+      as { "the giver of quest " <> int.to_string(quest_id) <> " stands" }
+  })
 }
 
 pub fn the_writer_refuses_a_page_file_whose_size_is_not_the_one_the_run_read_test() -> Nil {
@@ -1237,7 +1315,7 @@ pub fn the_quests_the_join_ties_to_worlds_no_stand_was_in_are_counted_by_world_t
   let worlds =
     list.filter_map(real.plan.outcomes, fn(outcome) {
       use quest_id <- result.try(case outcome {
-        Stands(quest_id:, ..) | LeftOut(quest_id:, why: NoGroundRead) ->
+        Stands(quest_id:, ..) | LeftOut(quest_id:, why: NoGroundRead(..)) ->
           Ok(quest_id)
         LeftOut(..) -> Error(Nil)
       })
@@ -1279,7 +1357,7 @@ pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test(
         giver_class.reason_label(why: MapNotTiedToOneWorld),
         counts.map_not_tied,
       ),
-      #(giver_class.reason_label(why: NoGroundRead), counts.no_ground_read),
+      #(giver_class.reason_label(why: support.no_ground), counts.no_ground_read),
     ],
     fn(entry) {
       assert string.contains(

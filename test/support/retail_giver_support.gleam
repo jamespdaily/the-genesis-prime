@@ -27,6 +27,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
+import pog
 import simplifile
 import support/character_tables
 import support/client_tables
@@ -36,7 +37,7 @@ import support/world_content_support
 import tools/jabbithole_location.{type Location, type Page, Location, Page}
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
-  type Inputs, type Quest, type Stored, Inputs, Quest, Stored,
+  type Inputs, type Quest, type Stored, Inputs, NoGroundRead, Quest, Stored,
 }
 
 /// The stored creature of the scene's world.
@@ -94,6 +95,9 @@ pub const page_x = 300.0
 pub const page_z = 400.0
 
 pub const ground_height = 120.0
+
+/// Why the scene's giver is left out when its world has no ground at the page's place.
+pub const no_ground = NoGroundRead(world_id: 7, x: 300.0, z: 400.0)
 
 /// The client's tables of the fixture: 925 Creature2 rows.
 pub fn tables() -> store.Tables {
@@ -183,7 +187,7 @@ pub fn giver_page_on_the_second_map(locations count: Int) -> Page {
 
 /// The scene's quest, given by the giver.
 pub fn quest() -> Quest {
-  Quest(id: quest_id, zone_id: zone, zone_name:, givers: [giver])
+  Quest(id: quest_id, zone_id: zone, zone_name:, parents: [], creatures: [giver])
 }
 
 /// The ground with a chunk at the giver's place and nowhere else.
@@ -222,6 +226,7 @@ pub fn inputs() -> Inputs {
   let tables = tables()
   Inputs(
     quests: [quest()],
+    needs: [],
     creatures: creatures(),
     names: dict.from_list([
       #(anchor, "Anchor Man"),
@@ -250,7 +255,8 @@ pub fn two_maps(first first: Int, second second: Int) -> Inputs {
         id: second_quest_id,
         zone_id: second_zone,
         zone_name: second_zone_name,
-        givers: [giver],
+        parents: [],
+        creatures: [giver],
       ),
     ],
     map_worlds: joined(maps: [
@@ -280,7 +286,9 @@ pub fn two_maps(first first: Int, second second: Int) -> Inputs {
 /// from a page of one location at the same place.
 pub fn mixed() -> Inputs {
   let scene = inputs()
-  let of = fn(id, givers) { Quest(id:, zone_id: zone, zone_name:, givers:) }
+  let of = fn(id, creatures) {
+    Quest(id:, zone_id: zone, zone_name:, parents: [], creatures:)
+  }
   Inputs(
     ..scene,
     quests: [
@@ -339,6 +347,7 @@ pub fn stored_of(rows rows: List(spawn.Row)) -> List(Stored) {
 pub fn context(inputs inputs: Inputs) -> retail_giver_import.Context {
   retail_giver_import.Context(
     quests: inputs.quests,
+    needs: inputs.needs,
     creatures: inputs.creatures,
     names: inputs.names,
     map_worlds: inputs.map_worlds,
@@ -644,10 +653,15 @@ pub fn real() -> Real {
 /// The giver import's write of the real record's rows over this database, which holds the
 /// world database's spawn rows.
 pub fn write_the_real_record(database database: String) -> Nil {
+  write_the_real_record_on(db: content_support.connect(database:))
+}
+
+/// As `write_the_real_record`, over a connection.
+pub fn write_the_real_record_on(db db: pog.Connection) -> Nil {
   let text = jabbithole_text()
   let assert Ok(_) =
     retail_giver_import.run(
-      db: content_support.connect(database:),
+      db:,
       text:,
       file: page_file,
       file_size: size_reader(text:),

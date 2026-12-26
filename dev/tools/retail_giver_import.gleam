@@ -53,6 +53,7 @@ import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/spawn.{type Looks, type Row}
+import genesis_prime/shared/player/top_zone
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -72,7 +73,7 @@ import tools/jabbithole_page
 import tools/read_size
 import tools/retail_giver_import/sql
 import tools/retail_giver_spawn.{
-  type Inputs, type Namesakes, type Plan, type Quest, type Stand, type Stored,
+  type Inputs, type Namesakes, type Need, type Plan, type Quest, type Stand, type Stored,
   Inputs,
 }
 
@@ -91,6 +92,7 @@ pub type Mode {
 pub type Context {
   Context(
     quests: List(Quest),
+    needs: List(Need),
     creatures: Dict(Int, Creature2),
     names: Dict(Int, String),
     map_worlds: Dict(String, Set(Int)),
@@ -226,7 +228,9 @@ pub fn read_context(
         }),
       ),
       zone_names:,
+      chain_of: top_zone.chain(tables:, world_zone_id: _),
     ),
+    needs: retail_giver_spawn.needs_of(tables:, creatures:, zone_names:),
     creatures:,
     names:,
     map_worlds: retail_giver_spawn.map_worlds_of(
@@ -302,6 +306,7 @@ pub fn inputs(
   let bare =
     Inputs(
       quests: context.quests,
+      needs: context.needs,
       creatures: context.creatures,
       names: context.names,
       stored:,
