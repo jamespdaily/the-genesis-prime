@@ -53,7 +53,7 @@ fn started_over(
   key key: Key,
   time time: driven_time.Time,
 ) -> login_support.Started {
-  let own = login_support.servers_settings_over(spawns: key)
+  let own = login_support.servers_settings_on_over(time:, spawns: key)
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
@@ -94,7 +94,7 @@ fn reads(connection connection: Pid, key key: Key) -> Bool {
 
 // Whole server: the copy is made by Ranch between two processes, which no rule sees
 pub fn a_game_connections_memory_does_not_grow_with_the_content_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let small_key = spawn_support.key_without_spawns()
   let large_key =
@@ -152,7 +152,7 @@ pub fn a_listener_started_again_gives_its_connections_the_same_content_test() ->
 
 // Whole server: two trees in one VM, each with a listener of its own
 pub fn two_servers_in_one_vm_keep_their_content_apart_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let one_key = spawn_support.key_with_loaded_spawns(ids(from: 1, count: 100))
   let other_key =

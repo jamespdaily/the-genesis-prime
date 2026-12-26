@@ -45,15 +45,15 @@ fn world(time time: driven_time.Time) -> login_support.Started {
     time:,
     adjusted: fn(settings) {
       let held = settings.game.settings()
+      let made =
+        connection_state.Settings(
+          ..held,
+          tables: client_tables.shared(),
+          game: GameSettings(..held.game, dev_commands: True),
+        )
       server.Settings(
         ..settings,
-        game: server.Served(..settings.game, settings: fn() {
-          connection_state.Settings(
-            ..held,
-            tables: client_tables.shared(),
-            game: GameSettings(..held.game, dev_commands: True),
-          )
-        }),
+        game: server.Served(..settings.game, settings: fn() { made }),
       )
     },
   )

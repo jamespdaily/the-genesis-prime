@@ -644,12 +644,10 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
         )
       // The live server reads the tables the replay reads, so the character
       // list carries the same visuals in both.
+      let made = support.on_the_clients_tables(recorded.game.settings())
       server.Settings(
         ..recorded,
-        game: server.Served(
-          ..recorded.game,
-          settings: fn() { support.on_the_clients_tables(recorded.game.settings()) },
-        ),
+        game: server.Served(..recorded.game, settings: fn() { made }),
       )
     })
   let ports = login_support.ports(started)

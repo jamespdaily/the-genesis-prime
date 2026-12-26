@@ -107,11 +107,12 @@ fn game(
   scripts: Scripts,
   players: Players,
 ) -> server.Served(fn() -> game_connection.Settings) {
+  let made = login_settings_support.game_settings()
   server.Served(
     listener: process.new_name("test_game_listener"),
     port: 0,
     max_connections: game_max_connections,
-    settings: fn() { login_settings_support.game_settings() },
+    settings: fn() { made },
     wire_recorder: None,
     scripts:,
     players:,
