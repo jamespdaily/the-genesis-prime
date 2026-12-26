@@ -531,13 +531,18 @@ pub fn a_camp_save_that_waits_is_replaced_only_by_an_end_test() -> Nil {
     assert !leaves_the_map(outs:)
       && !list.any(outs, fn(out) {
         case out {
-          character_rule.Joins(..)
-          | character_rule.SaveDone(..)
-          | character_rule.StartsSaveTimer -> True
+          character_rule.Joins(..) | character_rule.SaveDone(..) -> True
           _ -> False
         }
       })
-      as { name <> ": no rejoin, leave or save timer" }
+      as { name <> ": no rejoin or leave" }
+    // A tick the rule is given starts its timer again, as any tick does: the leave cancels the
+    // stay's timers when the unit is gone, so it runs no further than the camp.
+    assert list.contains(outs, character_rule.StartsSaveTimer)
+      == {
+        message == character_message.Timer(timer: character_message.SaveTimer)
+      }
+      as { name <> ": only the save tick starts its timer" }
     assert !cancels_the_wait(outs:) && after.retry == waiting.retry
       as { name <> ": the camp's wait stays" }
     let #(again, outs) =

@@ -12,8 +12,12 @@
 ////   committed answers `NothingSaved` and one that did not commits now (`place_save`).
 //// - 0x036A's reasons: opcode 0x1400168a0, 19 is 'This account has been disconnected', 8
 ////   the lost user server.
-//// - A camp's save and the delete of an item that ran out are asked again five times in all
-////   with the player held: the client's frames wait, as during the ask itself.
+//// - A camp's save is asked again five times in all with the player held: the client's frames
+////   wait, as during the ask itself.
+//// - The delete of an item that ran out holds no player: with no answer the item stays and its
+////   timer asks again a save period later (`place_save.save_period_ms`). `delete_character_item.sql`
+////   deletes no row when an earlier ask did, or when a newer login holds the character, whose load
+////   deletes the item (`delete_expired_character_items.sql`), so "not saved" is the item gone.
 //// - An end the unit's last message brings gets the settings' ask deadline as its budget, from
 ////   the input that asked its save.
 
@@ -25,26 +29,30 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{
-  type ConnectionEvent, type ConnectionStep, type Event, CancelTimer, LogInfo,
-  LogWarning, OwnEffect, OwnEvent, StartTimer, TimerFired, TimerId, WatchEnded,
-  WatchId,
+  type ConnectionEvent, type ConnectionStep, type Event, type TimerId,
+  CancelTimer, LogInfo, LogWarning, OwnEffect, OwnEvent, StartTimer, TimerFired,
+  TimerId, WatchEnded, WatchId,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/place_save
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, SentToCharacter,
+  type Answer, type Message, type Request, FromMap, SentToCharacter,
 }
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import gleam/string
 import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
+import support/facts_support
 import support/game_connection_support as game
 import tools/owned_test
 import unit/life/player_life_support
@@ -121,21 +129,26 @@ fn no_answer_in_time() -> step.Outcome(Answer) {
   step.NoAnswerInTime
 }
 
-/// Whether the step cancels the retry timer and then starts it for the wait: the shell ends a
+/// Whether the step cancels `timer` and then starts it for `after_ms`: the shell ends a
 /// connection that starts a timer id already running, so the start follows a cancel.
-fn waits_to_ask_again(taken: ConnectionStep(Request)) -> Bool {
-  let cancel = OwnEffect(CancelTimer(timer: connection_state.save_retry_timer))
-  let start =
-    OwnEffect(StartTimer(
-      timer: connection_state.save_retry_timer,
-      after_ms: 1000,
-    ))
+fn restarts(
+  taken taken: ConnectionStep(Request),
+  timer timer: TimerId,
+  after_ms after_ms: Int,
+) -> Bool {
+  let cancel = OwnEffect(CancelTimer(timer:))
+  let start = OwnEffect(StartTimer(timer:, after_ms:))
   let effects = support.effects_of(taken)
   list.contains(effects, start)
   && list.contains(
     list.take_while(effects, fn(effect) { effect != start }),
     cancel,
   )
+}
+
+/// Whether the step starts the retry timer for the wait between two asks of a save.
+fn waits_to_ask_again(taken: ConnectionStep(Request)) -> Bool {
+  restarts(taken:, timer: connection_state.save_retry_timer, after_ms: 1000)
 }
 
 fn starts_no_retry(taken: ConnectionStep(Request)) -> Bool {
@@ -791,9 +804,8 @@ pub fn a_save_the_units_last_message_brought_is_asked_again_before_the_notice_te
 
 // ---- an item that runs out while the store does not answer ----
 
-/// The connection in the world with the Novice set, one item of which ran out long ago, and the
-/// step its item timer's firing ends in.
-fn an_item_runs_out() -> Taken {
+/// The connection in the world with the Novice set, one item of which ran out long ago.
+fn with_an_item_run_out() -> game_connection.State {
   let character = game.world_character()
   let assert [first, ..rest] = world_entry_support.novice_items(character:)
   let expired =
@@ -801,16 +813,23 @@ fn an_item_runs_out() -> Taken {
       ..first,
       words: store.ItemWords(..first.words, expires_at_unix_ms: Some(1)),
     )
-  let state =
-    game.entered_with_items(character:, saved_experience: None, items: [
-      expired,
-      ..rest
-    ])
+  game.entered_with_items(character:, saved_experience: None, items: [
+    expired,
+    ..rest
+  ])
+}
+
+fn item_timer_at(state state: game_connection.State, ms ms: Int) -> Taken {
   at(
     state:,
-    ms: 1000,
+    ms:,
     event: OwnEvent(TimerFired(connection_state.item_expiry_timer)),
   )
+}
+
+/// The step the item timer's firing ends in: the delete of the item that ran out is asked.
+fn an_item_runs_out() -> Taken {
+  item_timer_at(state: with_an_item_run_out(), ms: 1000)
 }
 
 fn items_answered(answer: store.ItemsAnswer) -> step.Outcome(Answer) {
@@ -821,61 +840,178 @@ fn removes_the_item(taken: Taken) -> Bool {
   list.contains(game.written_ids(taken.1), 0x0148)
 }
 
+fn asks_the_item_again_later(taken: ConnectionStep(Request)) -> Bool {
+  restarts(
+    taken:,
+    timer: connection_state.item_expiry_timer,
+    after_ms: place_save.save_period_ms,
+  )
+}
+
 pub fn an_item_that_runs_out_in_an_outage_is_asked_again_and_the_player_stays_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The store is away and then back: the delete is asked again, and the player stays. A
-  // second ask whose first committed finds no row, which is the item removed.
-  let rows = [
-    #("the delete that lands", unavailable(), store.ItemsSaved),
-    #(
-      "a delete that had landed when no answer came",
-      step.NoAnswerInTime,
-      store.ItemsNotSaved,
-    ),
-  ]
-  list.each(rows, fn(row) {
-    let #(name, outcome, answer) = row
-    let first = an_item_runs_out()
-    let request = game.ask_request(first.1)
-    let waiting = answered_at(from: first, ms: 1000, outcome:)
-    assert !support.stops(waiting.1) && waits_to_ask_again(waiting.1)
-      as { name <> ": the player stays and the delete waits to be asked again" }
-    let #(_, heard) = game.read(state: waiting.0, bytes: support.ping(4))
-    assert support.writes(heard) == []
-      as { name <> ": a frame in the wait is held" }
-    let again = retry_timer_at(from: waiting, ms: 2000)
-    assert game.ask_request(again.1) == request
-      as { name <> ": the delete of the same item is asked again" }
-    let done =
-      answered_at(from: again, ms: 2000, outcome: items_answered(answer))
-    assert removes_the_item(done) && !support.stops(done.1)
-      as { name <> ": the client is told the item is gone" }
-  })
-  // Five asks with no answer: a warning, the player stays, and the item's timer is started to
-  // try again later.
-  let first = an_item_runs_out()
-  let last =
-    list.fold([2, 3, 4, 5], first, fn(asked, ask) {
-      let waiting =
-        answered_at(from: asked, ms: ask * 1000, outcome: unavailable())
-      assert waits_to_ask_again(waiting.1)
-      retry_timer_at(from: waiting, ms: ask * 1000)
+  // No answer to the delete, in each of the four ways: the player stays and is heard, the item
+  // stays, and the item's timer asks the same delete a save period later. That ask's answer is
+  // the item gone, "not saved" too: the first ask deleted the row and its answer was lost.
+  let later_ms = 1000 + place_save.save_period_ms
+  list.each(game.no_answers(), fn(outcome) {
+    list.each([store.ItemsSaved, store.ItemsNotSaved], fn(answer) {
+      let name = string.inspect(#(outcome, answer))
+      let first = an_item_runs_out()
+      let request = game.ask_request(first.1)
+      let unanswered = answered_at(from: first, ms: 1000, outcome:)
+      assert !support.stops(unanswered.1) && support.asked(unanswered.1) == None
+        as { name <> ": the player stays and nothing is asked at once" }
+      assert !removes_the_item(unanswered) as { name <> ": the item stays" }
+      assert warned(unanswered.1, "was not deleted") as name
+      assert asks_the_item_again_later(unanswered.1)
+        && starts_no_retry(unanswered.1)
+        as { name <> ": the item's timer is what asks again" }
+      let #(state, heard) =
+        game.read(state: unanswered.0, bytes: support.ping(4))
+      assert support.writes(heard) != []
+        as { name <> ": a frame of the client is taken" }
+      let again = item_timer_at(state:, ms: later_ms)
+      assert game.ask_request(again.1) == request
+        as { name <> ": the delete of the same item is asked again" }
+      let done =
+        answered_at(from: again, ms: later_ms, outcome: items_answered(answer))
+      assert removes_the_item(done) && !support.stops(done.1)
+        as { name <> ": the client is told the item is gone" }
     })
-  let given_up = answered_at(from: last, ms: 6000, outcome: unavailable())
-  assert !support.stops(given_up.1) && support.asked(given_up.1) == None
-    as "the player stays"
-  assert warned(given_up.1, "was not deleted")
-  assert list.contains(
-    support.timers_started(given_up.1),
-    connection_state.item_expiry_timer,
-  )
-    as "the item's timer runs again"
-  // A store that answered the first ask saying nothing was saved removes nothing.
-  let refused =
+  })
+  // A first ask answered "not saved": a newer login holds the character, so the item leaves,
+  // with one warning.
+  let gone =
     answered_at(
       from: an_item_runs_out(),
       ms: 1000,
       outcome: items_answered(store.ItemsNotSaved),
     )
-  assert !removes_the_item(refused) as "an answered first ask is as it was"
+  assert removes_the_item(gone) && !support.stops(gone.1)
+  let assert [line] = support.logs_of(step: gone.1, level: LogWarning)
+    as "one warning"
+  assert support.says(line:, words: "ran out")
+  // A refusal of the database's keeps the item, and it is asked again a save period later.
+  let refused =
+    answered_at(
+      from: an_item_runs_out(),
+      ms: 1000,
+      outcome: items_answered(store.SaveRefused(
+        constraint: "character_item_one_per_slot",
+      )),
+    )
+  assert !removes_the_item(refused) && !support.stops(refused.1)
+  assert asks_the_item_again_later(refused.1)
+  // The delete is asked only of a player who plays: the next entry's load deletes the item of
+  // one who does not.
+  let playing = with_an_item_run_out()
+  let unanswered = fn(taken) {
+    answered_at(from: taken, ms: 1000, outcome: unavailable()).0
+  }
+  let paused =
+    at(state: playing, ms: 1000, event: WatchEnded(WatchId(1), step.Crashed))
+  assert !support.stops(paused.1)
+    && list.contains(
+      support.timers_cancelled(paused.1),
+      connection_state.item_expiry_timer,
+    )
+    as "the watch is Sessions', so the character is paused"
+  let rows = [
+    #("a player who plays", playing, True),
+    #("a paused player", paused.0, False),
+    #(
+      "a camp's save that waits",
+      unanswered(from_the_unit(
+        state: playing,
+        ms: 1000,
+        message: character_message.Save(then: after_save.Camped),
+      )),
+      False,
+    ),
+    #(
+      "an end's save that waits",
+      unanswered(at(state: playing, ms: 1000, event: game.taken_over())),
+      False,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state, asks) = row
+    let told =
+      from_the_unit(
+        state:,
+        ms: 1500,
+        message: character_message.Expiring(facts: facts_support.none()),
+      )
+    assert option.is_some(support.asked(told.1)) == asks
+      && !support.stops(told.1)
+      as name
+  })
+}
+
+// ---- the leave that follows a claim made again in a camp's wait ----
+
+/// The stay's timers running after `steps`, as a shell holds them: a start adds one and a cancel
+/// takes it away.
+fn stay_timers_running(steps steps: List(Taken)) -> List(TimerId) {
+  let stay_timers =
+    support.timers_cancelled(
+      step.Effects(effects: connection_state.stay_timers_cancelled()),
+    )
+  list.flat_map(steps, fn(taken) { support.effects_of(taken.1) })
+  |> list.fold(set.new(), fn(running, effect) {
+    case effect {
+      OwnEffect(StartTimer(timer:, ..)) -> set.insert(running, timer)
+      OwnEffect(CancelTimer(timer:)) -> set.delete(running, timer)
+      _ -> running
+    }
+  })
+  |> set.to_list
+  |> list.filter(list.contains(stay_timers, _))
+}
+
+pub fn a_camp_after_a_resume_leaves_no_stay_timer_running_at_character_select_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let camping =
+    from_the_unit(
+      state: game.in_world(),
+      ms: 1000,
+      message: character_message.Save(then: after_save.Camped),
+    )
+  let waiting = answered_at(from: camping, ms: 1000, outcome: unavailable())
+  // Sessions ends in the camp's wait and is claimed again: the stay's timers start again.
+  let paused =
+    at(state: waiting.0, ms: 1100, event: WatchEnded(WatchId(1), step.Crashed))
+  let claiming =
+    at(state: paused.0, ms: 1200, event: OwnEvent(TimerFired(TimerId(1))))
+  let resumed = game.claimed(state: claiming.0, taken: claiming.1)
+  assert list.contains(
+    support.timers_started(resumed.1),
+    connection_state.save_timer,
+  )
+    as "the resume starts the stay's timers"
+  let again = retry_timer_at(from: resumed, ms: 2000)
+  let leaving = answered_at(from: again, ms: 2000, outcome: game.place_saved())
+  let selected =
+    answered_at(
+      from: leaving,
+      ms: 2000,
+      outcome: step.Answer(
+        connection_exchange.FromGame(FromMap(map_message.Left)),
+      ),
+    )
+  assert list.contains(game.written_ids(selected.1), 0x0594)
+    as "the client is at character select"
+  assert stay_timers_running([
+      camping,
+      waiting,
+      paused,
+      claiming,
+      resumed,
+      again,
+      leaving,
+      selected,
+    ])
+    == []
+    as "no stay timer runs where no player is"
 }

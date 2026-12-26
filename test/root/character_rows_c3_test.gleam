@@ -1066,9 +1066,10 @@ fn timed_items() -> List(HeldItem) {
 /// with the reason 26, Expired, which the client shows nothing for). One timer is set for the
 /// earliest moment of the items held; on its firing the earliest item that is due, the lower
 /// guid of two, is deleted as the player's own delete is; a firing with nothing due starts the
-/// timer again for what is left; a refused removal keeps the item and tries again after the
-/// save period (a guess of the server's, so a refusal cannot spin); a store that cannot answer
-/// ends the connection.
+/// timer again for what is left; a refused removal, and a delete that got no answer, keep the
+/// item and ask again after the save period (a guess of the server's, so neither can spin); a
+/// delete that found no row removes the item, for an earlier ask deleted it or a newer login
+/// holds the character, whose load deletes it (`delete_expired_character_items.sql`).
 pub fn item_expiry_rows_1_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- item_expiry_support.tables_with(lifetimes: [
@@ -1141,10 +1142,20 @@ pub fn item_expiry_rows_1_test() -> Nil {
     as "and starts the timer again for g101"
   let asking_for_101 =
     at(state: settled, rules:, after_ms: 60_000, message: firing).0
+  // No row was deleted: the item leaves the client as it does when the store deleted it.
+  let #(_, outs) = answered(asking_for_101, store.ItemsNotSaved, 60_000)
+  assert removed_in(outs:) == [#(101, 26)]
+  assert expiry_moves(outs) == [deadline_timer.CancelDeadlineTimer]
+    as "no timed item is left to run out"
+  let assert [_] = driver.warnings(outs:) as "one warning"
   // A removal the store refused keeps the item, tells the client nothing and tries again later.
+  // The timer is cancelled before it is started: starting a running timer ends the connection.
+  let asked_later = [
+    deadline_timer.CancelDeadlineTimer,
+    deadline_timer.StartDeadlineTimer(after_ms: place_save.save_period_ms),
+  ]
   list.each(
     [
-      #("the store did not save it", store.ItemsNotSaved),
       #(
         "the store refused the change",
         store.SaveRefused(constraint: "character_item_one_per_slot"),
@@ -1166,10 +1177,7 @@ pub fn item_expiry_rows_1_test() -> Nil {
         }
       })
         as { why <> ": the refusal is logged" }
-      assert expiry_moves(outs)
-        == [
-          deadline_timer.StartDeadlineTimer(after_ms: place_save.save_period_ms),
-        ]
+      assert expiry_moves(outs) == asked_later
         as {
           why
           <> ": the timer starts again after the save period, so a refusal cannot spin"
@@ -1187,16 +1195,20 @@ pub fn item_expiry_rows_1_test() -> Nil {
       assert item.item_guid == 101
     },
   )
-  // A store that cannot say what it did writes nothing: no 0x148, and the delete waits
-  // `save_retry.retry_wait_ms` to be asked again, the player staying.
+  // A store that cannot say what it did writes nothing: a warning, no 0x148, the player stays
+  // and the delete is asked again after the save period.
   list.each(
     [
-      character_ask.Answered(answer: store.Unavailable),
-      character_ask.NotRunning,
-      character_ask.NoAnswerInTime,
-      character_ask.EndedBeforeAnswer,
+      #(
+        character_ask.Answered(answer: store.Unavailable),
+        "the store is unavailable",
+      ),
+      #(character_ask.NotRunning, "the store was not running"),
+      #(character_ask.NoAnswerInTime, "the store gave no answer in time"),
+      #(character_ask.EndedBeforeAnswer, "the store ended before it answered"),
     ],
-    fn(outcome) {
+    fn(row) {
+      let #(outcome, why) = row
       let #(_, outs) =
         at(
           state: asking_for_101,
@@ -1206,10 +1218,15 @@ pub fn item_expiry_rows_1_test() -> Nil {
         )
       assert outs
         == [
-          character_rule.CancelsSaveRetry,
-          character_rule.StartsSaveRetry(after_ms: 1000),
+          character_rule.Log(
+            level: LogWarning,
+            text: "the item was not deleted: " <> why,
+          ),
+          ..list.map(asked_later, fn(move) {
+            character_rule.MovesDeadline(timer: character_rule.OfItems, move:)
+          })
         ]
-        as "a wait and nothing else: nothing says the store deleted the item"
+        as "a warning and the timer: nothing says the store deleted the item"
     },
   )
 }
