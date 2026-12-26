@@ -14,7 +14,7 @@
 //// a quest whose giver or receiver stands in no world of the data.
 
 import bots/bot_measure
-import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2}
@@ -110,12 +110,18 @@ pub fn of_tables(
   spawned spawned: Dict(Int, Set(Int)),
 ) -> List(Expectation) {
   let creatures = creature2.all(tables)
+  let id = fn(creature: Creature2) { creature.id }
   let givers =
-    creature_quest.creatures_by_quest(creatures, creature_quest.given_quest_ids)
+    creature_quest.creatures_by_quest(
+      creatures,
+      creature_quest.given_quest_ids,
+      id,
+    )
   let receivers =
     creature_quest.creatures_by_quest(
       creatures,
       creature_quest.received_quest_ids,
+      id,
     )
   list.map(quest2.all(tables), expectation(
     givers:,

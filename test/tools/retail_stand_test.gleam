@@ -257,12 +257,14 @@ fn settled_plan_starting(
   plan
 }
 
-/// The load's own answer for the rows asked about, over the fixture's tables.
+/// The load's own answer for the rows asked about, over the fixture's tables. The scene's
+/// worlds 7 and 8 are no World rows, which the load refuses a row for, so the rows are asked
+/// about in World 3460.
 fn started_by_the_fixture_load(
   rows rows: List(spawn.Row),
 ) -> Result(Set(Int), Nil) {
   Ok(retail_giver_import.started_by_the_load(
-    rows:,
+    rows: list.map(rows, fn(row) { spawn.Row(..row, world_id: 3460) }),
     tables: support.tables(),
     kills: set.new(),
     kinds: spawn_support.kinds(),

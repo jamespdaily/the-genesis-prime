@@ -610,6 +610,9 @@ pub fn a_stand_of_the_real_record_beside_a_stored_namesake_stands_at_its_height_
       as { "creature " <> int.to_string(creature_id) <> " at her height" }
     assert stand.at_namesake_height
   })
+  assert list.count(real.plan.stands, fn(stand) { stand.at_namesake_height })
+    == support.first_position_namesake_height_stands
+    as "the counted stands take a stored namesake's height"
 }
 
 pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_lists_more_than_one_test() -> Nil {
@@ -1596,13 +1599,15 @@ pub fn every_written_position_has_a_ground_chunk_and_its_square_is_read_by_the_l
       read: content_terrain.folder_reader(terrain_support.real_folder()),
     )
     as "the load reads the square of every written row"
-  list.each(rows, fn(row) {
+  list.each(real.plan.stands, fn(stand) {
+    let row = stand.row
     let assert Ok(ground) = dict.get(grounds, row.world_id)
       as "the load holds a ground for the row's world"
     let assert Ok(height) = terrain.height_at(ground:, x: row.x, z: row.z)
       as "the row's place has a ground chunk"
-    assert float.loosely_equals(row.y, height, tolerating: 0.001)
-      as "and the row holds its height"
+    assert stand.at_namesake_height
+      || float.loosely_equals(row.y, height, tolerating: 0.001)
+      as "and the row holds its height, but for a stored namesake's"
   })
   assert list.all(rows, fn(row) { row.y != 0.0 }) as "no row is at height 0"
   // the squares the load already read before the import: those of the world database's rows

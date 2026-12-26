@@ -1411,8 +1411,7 @@ pub fn prop_object(
 ) -> Result(StaticObject, SpawnError) {
   let catalog = checks.catalog
   use creature <- result.try(valid_creature(catalog:, creature_id:))
-  let number =
-    creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+  let number = paired_unit_type(creature:)
   use unit_type <- result.try(case number {
     0 -> Ok(static_object.Creature)
     _ ->
@@ -1439,6 +1438,21 @@ pub fn prop_object(
     )),
     visibility: None,
   )
+}
+
+/// The unit type a creature the server places by the client's data stands as: its
+/// CreationTypeEnum, but 18 (BindPoint) is unit type 19 and 20 (SimpleCollidable) is unit
+/// type 32, which the world database stores as it does (`creation_type.unit_type`).
+pub fn paired_unit_type(creature creature: Creature2) -> Int {
+  creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+}
+
+/// The creature ids of the spawns that start in a selection, its static objects apart.
+pub fn started_creatures(selection selection: Selection) -> Set(Int) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+  |> list.map(fn(started) { started.creature_id.value })
+  |> set.from_list
 }
 
 /// The row of a creature standing at a place, of the unit type its

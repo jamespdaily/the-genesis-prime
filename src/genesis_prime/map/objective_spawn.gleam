@@ -79,7 +79,6 @@
 
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
-import genesis_prime/data/kind/creation_type
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/float32
@@ -692,7 +691,7 @@ pub fn place(
       rings:,
       grounds:,
       as_type: fn(row, creature) {
-        spawn.Row(..row, entity_type: paired_unit_type(creature:))
+        spawn.Row(..row, entity_type: spawn.paired_unit_type(creature:))
       },
     )
   Placed(
@@ -928,7 +927,7 @@ fn want_rows(
           place:,
           level: None,
         ),
-        entity_type: paired_unit_type(creature: want.creature),
+        entity_type: spawn.paired_unit_type(creature: want.creature),
       )
     })
   })
@@ -1572,7 +1571,7 @@ type Want {
 /// `objective_link.links` ties to a type 5 or 32 objective with a marker is wanted at each
 /// marker. A stored row of the creature of any unit type serves the one marker it stands
 /// nearest in its own world, and a marker no row serves gets the creature, as the unit
-/// type its CreationTypeEnum pairs with (`paired_unit_type`), several creatures of one
+/// type its CreationTypeEnum pairs with (`spawn.paired_unit_type`), several creatures of one
 /// marker in creature-id order. A pair of a marker with no row or no stored spawn in its
 /// world is skipped as the kill path skips it, and one whose unit type the server does
 /// not start is skipped as `NotStarted`.
@@ -2090,14 +2089,11 @@ fn stood_creature_id(objective objective: QuestObjective) -> Result(Int, Nil) {
 fn receivers_by_quest(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(Creature2)) {
-  list.fold(creature2.all(tables), dict.new(), fn(by_quest, creature) {
-    creature_quest.distinct_received_quest_ids(creature)
-    |> list.fold(by_quest, fn(by_quest, quest_id) {
-      dict.upsert(by_quest, quest_id, fn(held) {
-        [creature, ..option.unwrap(held, [])]
-      })
-    })
-  })
+  creature_quest.creatures_by_quest(
+    creatures: creature2.all(tables),
+    listed: creature_quest.distinct_received_quest_ids,
+    held: fn(creature) { creature },
+  )
 }
 
 /// The candidate that receives the fewest quests, the lowest id on a tie.
@@ -2324,21 +2320,17 @@ fn once_each(wants wants: List(Want)) -> List(Want) {
   |> list.reverse
 }
 
-/// Whether the server starts the unit type the creature stands as (`paired_unit_type`).
+/// Whether the server starts the unit type the creature stands as (`spawn.paired_unit_type`).
 fn is_started(creature creature: Creature2) -> Bool {
-  spawn.starts_entity_type(entity_type: paired_unit_type(creature:))
+  spawn.starts_entity_type(entity_type: spawn.paired_unit_type(creature:))
 }
 
 /// Why a creature the server does not start is left out.
 fn not_started(creature creature: Creature2) -> Why {
-  NotStarted(creature_id: creature.id, unit_type: paired_unit_type(creature:))
-}
-
-/// The unit type a creature stands as at a click marker: its CreationTypeEnum, but
-/// 18 (BindPoint) is unit type 19 and 20 (SimpleCollidable) is unit type 32, which
-/// the world database stores as it does (`static_unit_type`).
-fn paired_unit_type(creature creature: Creature2) -> Int {
-  creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+  NotStarted(
+    creature_id: creature.id,
+    unit_type: spawn.paired_unit_type(creature:),
+  )
 }
 
 /// What the objective asks for and what is wrong with it. An objective with no

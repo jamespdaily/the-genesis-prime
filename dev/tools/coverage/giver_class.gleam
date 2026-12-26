@@ -5,7 +5,7 @@
 //// A giver with a stored row, and a receiver or target a stored row or a client circle serves,
 //// is not counted. A giver a client circle places in its page's world is counted on a line of
 //// its own. Every other one stands or is left out for the first reason that holds, in the order
-//// of `retail_giver_spawn`'s diagram.
+//// of `retail_giver_spawn`'s diagram, among them a creature the server would not start.
 ////
 //// The measure asks the import's rule (`retail_giver_spawn.plan`), so it cannot disagree with
 //// what the import writes. The standing quests are split by the stands' marks: a stand at the
@@ -27,6 +27,11 @@ import tools/retail_giver_spawn.{
 /// names when the page lists several.
 pub fn standing_label(mark mark: Option(Int)) -> String {
   "the giver stands at the retail page's position" <> mark_suffix(mark:)
+}
+
+/// The label of a part whose creature stands at the retail position, with its mark's guess.
+pub fn need_standing_label(mark mark: Option(Int)) -> String {
+  "stands" <> mark_suffix(mark:)
 }
 
 /// The words a mark adds to a line: the guess and the count of locations, nothing for no mark.
@@ -112,6 +117,7 @@ fn counted_lines(
     #(reason_label(why: TwoGiverCreatures), counts.two_giver_creatures),
     #(reason_label(why: TwoPositions), counts.two_positions),
     #(reason_label(why: MapNotTiedToOneWorld), counts.map_not_tied),
+    #(reason_label(why: NotStarted(0)), counts.not_started),
     #(reason_label(why: NoGroundRead(0, 0.0, 0.0)), counts.no_ground_read),
   ]
   let counted = fn(line: #(String, Int)) {

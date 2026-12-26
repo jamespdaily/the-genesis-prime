@@ -1,51 +1,32 @@
 //// The quest giver import's run over a database (`tools/import_retail_giver` is its command):
-//// reads the record's text, plans the stand of each quest giver,
-//// receiver and target (`tools/retail_giver_spawn`) and
-//// writes the stands into `spawn` as rows of source `retail_record` in one transaction.
+//// reads the record's text, has the rule (`tools/retail_giver_spawn`) plan the stand of each
+//// quest giver, receiver and target, and writes the stands into `spawn` as rows of source
+//// `retail_record` in one transaction.
 ////
 //// ```
 //// text ─▶ pages with locations (tools/jabbithole_location)
-//// spawn rows not written by an import ─▶ the stored creatures
-//// the load's placement (`objective_spawn.place`, the `circles` callback) ─▶ asked over those
-////     rows with a row of no creature in each world a stand may be in, then over them with the
-////     planned rows, until every circle the plan yields to still stands
-//// the client's tables ─▶ quests with a creature giver, each quest's receivers and targets,
-////                         zones above each zone, creatures, names, looks, factions
-//// the client's MapZone names and MapZoneWorldJoin rows ─▶ the worlds each map joins
+//// spawn rows not written by an import ─▶ the stored rows
+//// the content load (`Load`) ─▶ which creatures of the pages it starts, what its circles place
+//// the client's tables and text ─▶ quests, needs, creatures, names, maps, looks
 //// the worlds a map is tied to ─▶ their ground (the `grounds` callback)
-//// all of it ─▶ rule (tools/retail_giver_spawn): an outcome per quest, a stand per creature
-//// places with no ground ─▶ the report, and `retail_giver_spawn.ground_list` for the extractor
-//// stands ─▶ writer, one transaction:
-////                the page file still has the size the run read
-////                read the active rows an import wrote and compare them with the incoming ones
-////                refuse a read under `read_size.smallest_read_percent` of them
-////                record the run in retail_giver_import
-////                retire the active rows the import no longer produces or has changed
-////                insert the rows the table lacks, each of source retail_record
-////          ─▶ report: counts by reason, and each quest's outcome with `--list`
+//// all of it ─▶ rule ─▶ outcomes and stands ─▶ the report, and the places with no ground
+//// stands ─▶ writer, one transaction: the page file still has the size the run read ─▶ compare
+////           with the active rows an import wrote ─▶ refuse a much smaller read ─▶ record the
+////           run ─▶ retire ─▶ insert
 //// ```
 ////
-//// - **It owns the rows its runs wrote, and deletes none.** A row the rule no longer produces
-////   is retired: its `retired_by_import` is the run's id, and the content load reads only rows
-////   no run has retired. A row is found by its creature, world and place; it is kept when its
-////   area, unit type, look, factions, height, page address, capture stamp and location mark are
-////   what the rule gives now and its facing is still a guess, and a changed row is retired and
-////   written again. A stand at the first of several locations its page lists holds that count
-////   (`location_guess_of`), a server guess "location 1 of N"; a stand of a page of one holds none.
-////   Rows of any other source, and `retail_record` rows no run wrote, are never counted or
-////   touched.
-//// - **It refuses a page file that changed size during the run:** the text it read and the
-////   file's size when the write starts must have the same number of bytes.
-//// - **It refuses a database whose objective, faction or creature kind rows the load would
-////   refuse,** since what its circles place cannot be known.
-//// - **It refuses a read that is empty or much smaller:** no stored spawn row, or fewer rows to
-////   write than `read_size.smallest_read_percent` of the active rows. `accept_smaller` lets a
-////   smaller one through.
-//// - **A dry run** counts and writes nothing, and records no run.
-//// - **It is idempotent.** A second run of the same input retires and writes nothing; it
-////   still records itself in `retail_giver_import`.
-//// - **A refused file writes nothing:** a line that is not JSON, lacks a field or fails the
-////   reader's checks.
+//// - **It owns the rows its runs wrote, and deletes none.** A row the rule no longer produces or
+////   has changed is retired: its `retired_by_import` is the run's id, and the content load reads
+////   only rows no run has retired. A row is found by its creature, world and place (`is_same`
+////   says what keeps it). A stand at the first of several locations its page lists holds that
+////   count (`location_guess_of`), a server guess "location 1 of N". Rows of any other source, and
+////   `retail_record` rows no run wrote, are never counted or touched.
+//// - **It is idempotent:** a second run of the same input retires and writes nothing; it still
+////   records itself in `retail_giver_import`. A dry run records nothing.
+//// - **It refuses** a page file that changed size during the run or holds a line the reader
+////   refuses, a database whose objective, faction or creature kind rows the load would refuse, a
+////   table with no stored row, and a write of fewer rows than `read_size.smallest_read_percent`
+////   of the active ones (`accept_smaller` lets it through). A refusal writes nothing.
 
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
@@ -67,6 +48,7 @@ import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/spawn.{type Looks}
@@ -286,10 +268,11 @@ pub fn read_context(
   )
 }
 
-/// The placement the content load makes (`objective_spawn.place`) over the play database: its
-/// objective tables, chosen factions and creature kinds are read once, and the kinds are
-/// selected over the stored rows asked about, as the load selects them over the rows it places
-/// beside. No ground is read: it moves a unit's height, never which units stand.
+/// The content load over the play database: its objective tables, chosen factions and creature
+/// kind rows are read once, and the kinds are selected over the rows asked about, as the load
+/// selects them over the rows it places beside. `circles` is the load's placement
+/// (`objective_spawn.place`), with no ground read, since a ground moves a unit's height, never
+/// which units stand; `started` is its selection (`started_by_the_load`).
 fn load_of(
   tables tables: store.Tables,
   names names: Dict(Int, String),
@@ -358,15 +341,30 @@ fn load_of(
   }
 }
 
-/// The creatures of these spawn rows that the content load starts or sends as static objects.
+/// The creatures of these spawn rows that the content load starts or sends as static objects
+/// (`spawn.select`, the load's own rule): the rows have ids of their own.
 pub fn started_by_the_load(
   rows rows: List(spawn.Row),
-  tables _tables: store.Tables,
-  kills _kills: Set(Int),
-  kinds _kinds: creature_kind.Kinds,
-  factions _factions: Factions,
+  tables tables: store.Tables,
+  kills kills: Set(Int),
+  kinds kinds: creature_kind.Kinds,
+  factions factions: Factions,
 ) -> Set(Int) {
-  set.from_list(list.map(rows, fn(row) { row.creature_id }))
+  let selection =
+    spawn.select(
+      rows:,
+      tables:,
+      kills:,
+      formulas: rating.formulas(tables:),
+      kinds:,
+      factions:,
+      vendor_creatures: set.new(),
+    )
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.objects) })
+  |> list.map(fn(object) { object.creature_id.value })
+  |> set.from_list
+  |> set.union(spawn.started_creatures(selection:))
 }
 
 /// The text each WorldZone id has in the language file: empty for a zone with none, which no
@@ -770,27 +768,42 @@ fn outcome_line(
             stands:,
             quest_id:,
           ))
-        Some(_) -> "stands"
+        Some(role) ->
+          giver_class.need_standing_label(mark: retail_giver_spawn.need_mark(
+            stands:,
+            quest_id:,
+            role:,
+          ))
       }
-      #(quest_id, label <> " (creature " <> int.to_string(creature_id) <> ")")
+      #(quest_id, label <> creature_suffix(creature_id:))
     }
     retail_giver_spawn.AtItsCircle(quest_id:, creature_id:, ..) -> #(
       quest_id,
-      giver_class.at_its_circle_label
-        <> " (creature "
-        <> int.to_string(creature_id)
-        <> ")",
+      giver_class.at_its_circle_label <> creature_suffix(creature_id:),
     )
-    retail_giver_spawn.LeftOut(quest_id:, why:) -> #(
-      quest_id,
-      "left out, " <> giver_class.reason_label(why:),
-    )
+    retail_giver_spawn.LeftOut(quest_id:, why:) -> {
+      let creature = case why {
+        retail_giver_spawn.NotStarted(creature_id:) ->
+          creature_suffix(creature_id:)
+        retail_giver_spawn.NoZoneName
+        | retail_giver_spawn.NoPageOnTheMap
+        | retail_giver_spawn.TwoGiverCreatures
+        | retail_giver_spawn.TwoPositions
+        | retail_giver_spawn.MapNotTiedToOneWorld
+        | retail_giver_spawn.NoGroundRead(..) -> ""
+      }
+      #(quest_id, "left out, " <> giver_class.reason_label(why:) <> creature)
+    }
   }
   let part = case role {
     None -> ""
     Some(role) -> " " <> part_label(role:)
   }
   "quest " <> int.to_string(quest_id) <> part <> ": " <> became
+}
+
+fn creature_suffix(creature_id creature_id: Int) -> String {
+  " (creature " <> int.to_string(creature_id) <> ")"
 }
 
 fn part_label(role role: retail_giver_spawn.Role) -> String {
@@ -826,6 +839,11 @@ pub fn report(
       ),
     )
       <> " creatures, each at the first location its page lists",
+    "Namesake heights: "
+      <> int.to_string(
+      list.count(stands, fn(stand) { stand.at_namesake_height }),
+    )
+      <> " stands take the height of a stored row of a creature of the same name within 5 units in x and z, the others the ground's",
     giver_class.render_namesakes(namesakes: done.namesakes, list_all:),
     case dry_run {
       True -> "A dry run: nothing was written. The rows would be:"

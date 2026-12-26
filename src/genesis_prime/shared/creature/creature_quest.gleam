@@ -100,17 +100,18 @@ fn distinct(quest_ids: List(Int)) -> List(Int) {
   |> list.unique
 }
 
-/// The creature ids that list each quest, by Quest2 id, each list in the order of `creatures`.
-/// `listed` reads a row's quests, and a creature is in a quest's list once for each time
-/// `listed` gives the quest.
+/// The creatures that list each quest, by Quest2 id, each list in the order of `creatures`,
+/// each creature as `held` reads it. `listed` reads a row's quests, and a creature is in a
+/// quest's list once for each time `listed` gives the quest.
 pub fn creatures_by_quest(
   creatures creatures: List(Creature2),
   listed listed: fn(Creature2) -> List(Int),
-) -> Dict(Int, List(Int)) {
+  held held: fn(Creature2) -> creature,
+) -> Dict(Int, List(creature)) {
   list.fold(list.reverse(creatures), dict.new(), fn(index, creature) {
     list.fold(listed(creature), index, fn(index, quest_id) {
-      dict.upsert(index, quest_id, fn(held) {
-        [creature.id, ..option.unwrap(held, [])]
+      dict.upsert(index, quest_id, fn(listing) {
+        [held(creature), ..option.unwrap(listing, [])]
       })
     })
   })

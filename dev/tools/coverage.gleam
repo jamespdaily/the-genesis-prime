@@ -1055,14 +1055,6 @@ fn spawn_coverage_kinds(
   }
 }
 
-/// The Creature2 ids of the creatures the selection starts, in any world.
-fn started_creatures(selection selection: spawn.Selection) -> Set(Int) {
-  dict.values(selection.worlds)
-  |> list.flat_map(fn(world) { dict.values(world.by_id) })
-  |> list.map(fn(started) { started.creature_id.value })
-  |> set.from_list
-}
-
 /// The coverage run's lines for the station creatures: the Creature2 rows with a station
 /// (`tradeSkillIdStation` not 0), how many name a tradeskill, how many are -1, how many of them
 /// no player faction may attack with no quest (each by its own faction), the stored spawn rows
@@ -1152,7 +1144,7 @@ fn spawn_coverage_text(
         virtual_class.render_difference(
           tables:,
           stored: content_spawn.standing(rows),
-          started: started_creatures(selection:),
+          started: spawn.started_creatures(selection:),
         ),
       ],
       ["", "Bind creatures and the service-link gap:"],
