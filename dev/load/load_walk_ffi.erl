@@ -2,7 +2,7 @@
 %% (load/load_walk): one sample of the world's processes, and the size of
 %% a term. Nothing is traced: a sample reads the counters the runtime keeps.
 -module(load_walk_ffi).
--export([sample/1, term_bytes/1, literal_bytes/0]).
+-export([sample/1, term_bytes/1, literal_bytes/0, memory/1]).
 
 %% One sample of the creatures: how many the creature supervisor
 %% (`CreatureSupervisor`, its name) runs, the memory of their processes in bytes,

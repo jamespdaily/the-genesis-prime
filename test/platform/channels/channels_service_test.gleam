@@ -35,6 +35,7 @@ import support/stand_in_support
 import support/supervisor_children
 import tools/open_wait
 import tools/owned_test
+import tools/pad_characters
 
 /// Starts a stand-in connection of this number, which passes on what the service sends it.
 fn connect(
@@ -347,14 +348,52 @@ fn entered_again(
   state
 }
 
-pub fn a_leave_committed_before_the_service_died_is_seen_after_it_test() -> Nil {
+pub fn a_change_committed_before_the_service_died_is_seen_after_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  // What the owner asks, and the places each of the two holds after the restart, as the
+  // channel's flag word.
+  [
+    #(
+      "leave",
+      fn(channel) { channel_rule.Leave(channel_type: 18, channel_id: channel) },
+      [],
+      [1],
+    ),
+    #(
+      "kick",
+      fn(channel) {
+        channel_rule.Kick(channel_type: 18, channel_id: channel, name: "abe cd")
+      },
+      [1],
+      [],
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(case_name, asked, owner_holds, other_holds) = row
+    committed_before_the_service_died(
+      case_name:,
+      asked:,
+      owner_holds:,
+      other_holds:,
+    )
+  })
+}
+
+/// The first of two members of a channel, its owner, asks a change that the store commits and
+/// whose answer never reaches the service, which then dies; each holds what Postgres holds
+/// once both have entered the next service.
+fn committed_before_the_service_died(
+  case_name case_name: String,
+  asked asked: fn(Int) -> channel_rule.Request,
+  owner_holds owner_holds: List(Int),
+  other_holds other_holds: List(Int),
+) -> Nil {
   let cast = chat_store_support.cast(pool_size: 2, characters: 2)
-  let leaver = chat_store_support.nth(cast:, index: 0)
+  let owner = chat_store_support.nth(cast:, index: 0)
   let other = chat_store_support.nth(cast:, index: 1)
   let channel =
     chat_store_support.channel_of(store: cast.store, name: "Alpha", members: [
-      leaver,
+      owner,
       other,
     ])
   let time = driven_time.new()
@@ -363,8 +402,9 @@ pub fn a_leave_committed_before_the_service_died_is_seen_after_it_test() -> Nil 
   let committed = process.new_subject()
   start_service(settings:, directory: fn(request, due, reply) {
     let reply = case request {
-      // The store commits the leave, and its answer never reaches the service.
-      store.Chat(store.LeaveChatChannel(..)) -> fn(_answer) {
+      // The store commits the change, and its answer never reaches the service.
+      store.Chat(store.LeaveChatChannel(..))
+      | store.Chat(store.KickChatMember(..)) -> fn(_answer) {
         process.send(committed, Nil)
       }
       _ -> reply
@@ -374,7 +414,7 @@ pub fn a_leave_committed_before_the_service_died_is_seen_after_it_test() -> Nil 
   let deliveries = process.new_subject()
   connect(settings:, number: 1, deliveries:)
   connect(settings:, number: 2, deliveries:)
-  let first = player(number: 1, id: leaver)
+  let first = player(number: 1, id: owner)
   let second = player(number: 2, id: other)
   let one = entered(settings:, player: first)
   let two = entered(settings:, player: second)
@@ -402,20 +442,20 @@ pub fn a_leave_committed_before_the_service_died_is_seen_after_it_test() -> Nil 
     custom_channels.asked(
       state: one,
       player: first,
-      request: channel_rule.Leave(channel_type: 18, channel_id: channel),
+      request: asked(channel),
       now_ms: driven_time.now(time:).monotonic_ms,
     )
   told(settings:, effects:)
-  open_wait.received(from: committed, what: "the leave to have committed")
+  open_wait.received(from: committed, what: "the change to have committed")
 
   let _new = restarted(settings:)
   let one = entered_again(settings:, state: one, player: first)
   let two = entered_again(settings:, state: two, player: second)
   settle_now(settings:, time:)
   let #(one, two) = apply(one, two, 2)
-  // The leaver no longer holds the channel, and the other member holds it as its owner.
-  assert held(one) == []
-  assert held(two) == [#(channel, "Alpha", 1, 1)]
+  let words = fn(state) { list.map(held(state), fn(held) { held.3 }) }
+  assert #(case_name, words(one), words(two))
+    == #(case_name, owner_holds, other_holds)
   account_store_support.stop(cast.store)
 }
 
@@ -436,9 +476,9 @@ pub fn a_restarted_channels_service_gives_each_of_100_what_postgres_holds_test()
   chat_store_support.run(
     store: cast.store,
     sql: "insert into \"character\".character_chat_member (channel_id, character_id, is_owner, slot) select channel.channel_id, character.character_id, row_number() over (partition by channel.channel_id order by character.character_id) = 1, case when channel.name = 'Room 10' then 7 else 1 end from character join \"character\".character_chat_channel as channel on channel.name = 'Room ' || ("
-      <> chat_store_support.pad_number_sql
+      <> pad_characters.number_sql
       <> " % 10) or (channel.name = 'Room 10' and "
-      <> chat_store_support.pad_number_sql
+      <> pad_characters.number_sql
       <> " % 10 = 0)",
   )
   let ids =

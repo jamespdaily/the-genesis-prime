@@ -17,13 +17,15 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import load/load_wait_lock
-import platform/store/account_store_support
+import platform/store/account_store_support.{type Store}
 import pog
 import support/chat_store_support.{type Cast, Answered}
 import support/event_wait
+import support/mail_store_support
 import support/number_support
 import support/table_lock_support
 import tools/owned_test
+import tools/pad_characters
 
 fn join_wanting(
   cast cast: Cast,
@@ -130,10 +132,11 @@ fn crowd(cast cast: Cast, owner owner: Int, last last: Int) -> Int {
     sql: "insert into \"character\".character_chat_member (channel_id, character_id, slot, joined_at) select "
       <> int.to_string(channel.channel_id)
       <> ", character_id, 1, timestamptz '2001-01-01 00:00:00+00' + "
-      <> chat_store_support.pad_number_sql
+      <> pad_characters.number_sql
       <> " * interval '1 millisecond' from character where name like 'Pad %'",
   )
-  let _joined = chat_store_support.joined(store:, character: last, name: "Crowd")
+  let _joined =
+    chat_store_support.joined(store:, character: last, name: "Crowd")
   assert list.length(chat_store_support.rows(store:)) == crowded + 2
   channel.channel_id
 }
@@ -153,7 +156,7 @@ pub fn a_long_member_list_is_cut_and_keeps_the_asker_test() -> Nil {
     as "the list is read"
   let pads =
     number_support.counting(from: 1, count: store.chat_member_list_limit - 1)
-    |> list.map(chat_store_support.pad_name)
+    |> list.map(pad_characters.name)
   assert list.map(members, fn(member) { member.name })
     == list.flatten([["Zed Qu"], pads, ["Abe Cd"]])
 
@@ -252,6 +255,99 @@ pub fn a_settle_waits_for_a_join_in_progress_and_reads_it_test() -> Nil {
   account_store_support.stop(cast.store)
 }
 
+/// Raises the writer epoch of the channels service, or of the guilds service for a write of the
+/// channels that must still be taken.
+fn raise_writer_epoch(store store: Store, channels channels: Bool) -> Nil {
+  case channels {
+    True -> {
+      let assert ChatSettled(epoch: 1, ..) =
+        chat_store_support.ask(
+          store:,
+          request: store.SettleChatChannels(character_ids: [], channel_ids: []),
+        )
+        as "the settle is taken"
+      Nil
+    }
+    False -> {
+      let assert ForGuilds(store.GuildsSettled(..)) =
+        account_store_support.ask(
+          store:,
+          request: store.Guilds(store.SettleGuilds(characters: [])),
+        )
+        as "the guild settle is taken"
+      Nil
+    }
+  }
+}
+
+/// The five changes of a channel, each on a channel of its own made before the epoch is raised,
+/// with the epoch from before it.
+fn changes_before_the_raise(
+  settle settle: String,
+  refused refused: Bool,
+) -> Nil {
+  let cast = chat_store_support.cast(pool_size: 2, characters: 2)
+  let store = cast.store
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let other = chat_store_support.nth(cast:, index: 1)
+  let asker = store.character_id(owner)
+  let target = mail_store_support.name_of(store:, character_id: other)
+  let changes = [
+    #("Kick", fn(channel_id) {
+      store.KickChatMember(epoch: 0, character_id: asker, channel_id:, target:)
+    }),
+    #("Pass", fn(channel_id) {
+      store.PassChatOwner(epoch: 0, character_id: asker, channel_id:, target:)
+    }),
+    #("Moderator", fn(channel_id) {
+      store.SetChatModerator(
+        epoch: 0,
+        character_id: asker,
+        channel_id:,
+        target:,
+        moderator: True,
+      )
+    }),
+    #("Mute", fn(channel_id) {
+      store.SetChatMute(
+        epoch: 0,
+        character_id: asker,
+        channel_id:,
+        target:,
+        muted: True,
+      )
+    }),
+    #("Password", fn(channel_id) {
+      store.SetChatPassword(
+        epoch: 0,
+        character_id: asker,
+        channel_id:,
+        password: Some("pw"),
+      )
+    }),
+  ]
+  let made =
+    list.map(changes, fn(change) {
+      let #(name, request) = change
+      let channel_id =
+        chat_store_support.channel_of(store:, name:, members: [owner, other])
+      #(name, request(channel_id))
+    })
+  raise_writer_epoch(store:, channels: refused)
+  list.each(made, fn(one) {
+    let #(name, request) = one
+    let rows = chat_store_support.rows(store:)
+    let channels = chat_store_support.channels(store:)
+    let answer = chat_store_support.ask(store:, request:)
+    let unchanged =
+      chat_store_support.rows(store:) == rows
+      && chat_store_support.channels(store:) == channels
+    assert #(settle, name, answer == ChatStale, unchanged)
+      == #(settle, name, refused, refused)
+  })
+  account_store_support.stop(store)
+}
+
 pub fn a_channel_write_with_an_old_epoch_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   // What raises a writer epoch before the writes, and whether those writes, which name the
@@ -265,29 +361,7 @@ pub fn a_channel_write_with_an_old_epoch_changes_nothing_test() -> Nil {
     let other = chat_store_support.nth(cast:, index: 1)
     let held =
       chat_store_support.joined(store:, character: holder, name: "Held")
-    case refused {
-      True -> {
-        let assert ChatSettled(epoch: 1, ..) =
-          chat_store_support.ask(
-            store:,
-            request: store.SettleChatChannels(
-              character_ids: [],
-              channel_ids: [],
-            ),
-          )
-          as "the settle is taken"
-        Nil
-      }
-      False -> {
-        let assert ForGuilds(store.GuildsSettled(..)) =
-          account_store_support.ask(
-            store:,
-            request: store.Guilds(store.SettleGuilds(characters: [])),
-          )
-          as "the guild settle is taken"
-        Nil
-      }
-    }
+    raise_writer_epoch(store:, channels: refused)
     let before = chat_store_support.rows(store:)
 
     let join =
@@ -318,5 +392,6 @@ pub fn a_channel_write_with_an_old_epoch_changes_nothing_test() -> Nil {
       }
     }
     account_store_support.stop(store)
+    changes_before_the_raise(settle:, refused:)
   })
 }

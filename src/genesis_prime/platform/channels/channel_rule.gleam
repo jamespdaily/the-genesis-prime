@@ -1,15 +1,15 @@
-//// The custom chat channel rule: a join, a leave and a member list of a channel of type 18,
-//// decided as a pure function. `request` plans what the asker's client sent, and `settle` turns
-//// what the store answered into the tells. The channels service runs it
+//// The custom chat channel rule: a join, a leave, a member list and the changes of a member or
+//// of the password of a channel of type 18, decided as a pure function. `request` plans what the
+//// asker's client sent, and `settle` turns what the store answered into the tells. The channels service runs it
 //// (genesis_prime/platform/channels/channels_rule).
 
 import genesis_prime/data/ascii
 import genesis_prime/data/gap
+import genesis_prime/data/message/chat_channel_action.{type ChatChannelAction}
+import genesis_prime/data/message/chat_channel_result.{type ChatChannelResult}
 import genesis_prime/data/text_rule
-import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store.{type CharacterId, type ChatAnswer}
 import gleam/bool
-import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -28,6 +28,11 @@ pub type Request {
   Join(channel_type: Int, name: String, password: String, number: Int)
   Leave(channel_type: Int, channel_id: Int)
   ListMembers(channel_type: Int, channel_id: Int)
+  Kick(channel_type: Int, channel_id: Int, name: String)
+  PassOwner(channel_type: Int, channel_id: Int, name: String)
+  SetModerator(channel_type: Int, channel_id: Int, name: String, on: Bool)
+  SetMute(channel_type: Int, channel_id: Int, name: String, on: Bool)
+  SetPassword(channel_type: Int, channel_id: Int, password: String)
 }
 
 /// What the rule does with a request.
@@ -46,6 +51,17 @@ pub type Wait {
   Joining(name: String)
   Leaving(channel_id: Int)
   Listing(channel_id: Int)
+  Changing(channel_id: Int, change: Change)
+}
+
+/// A change of a channel or of one of its members, with the member's name as typed. A password
+/// change keeps only whether it removes the password, never the password.
+pub type Change {
+  Kicking(name: String)
+  Passing(name: String)
+  Moderating(name: String, on: Bool)
+  Muting(name: String, on: Bool)
+  Passwording(removes: Bool)
 }
 
 /// One member as the list shows it.
@@ -61,13 +77,17 @@ pub type Message {
   Action(channel_id: Int, actor: String, acted_on: String, action: Int)
   Flag(channel_id: Int, flags: Int)
   Members(channel_id: Int, members: List(Listed), trailing_bit: Int)
+  /// The asker's change is stored.
+  Changed
+  ChangeRefused(channel_id: Int, result: Int)
 }
 
 /// Who is told.
 pub type Recipient {
   ToAsker
   ChannelGroup(channel_type: Int, channel_id: Int)
-  ToConnection(connection: ConnectionId)
+  /// The character, when it is in the world.
+  ToCharacter(character: CharacterId)
 }
 
 pub type Tell {
@@ -87,28 +107,11 @@ const name_most = 20
 /// The most UTF-16 units of a channel password the client's text rule 13 allows (the same bound).
 const password_most = 20
 
-/// The result of a join the client reads as a wrong password (`opcode.0x1bb`).
-const result_wrong_password = 2
-
-/// The result of a join the client reads as already a member.
-const result_already_member = 12
-
-/// The result the server sends for a name the rule refuses: the client's own check refuses it
-/// first, so it never states a bad name of its own.
-const result_bad_name = 13
-
-/// The result the server sends for a password the rule refuses.
-const result_invalid_password_text = 18
-
-/// The result of a join the client reads as too many channels.
-const result_too_many = 23
-
 /// The reason of a left message the client reads as neither kicked nor banned.
 pub const left_plainly = 0
 
-/// The action of a chat action message that the client reads as a passed ownership
-/// (`lua.ChatSystemLib.ChatChannelAction`, PassOwner).
-const action_pass_owner = 1
+/// The reason of a left message the client reads as kicked.
+pub const left_kicked = 1
 
 /// The flag bits of a member in the joined, flag and member-list messages (`opcode.0x1bc`,
 /// `opcode.0x1b7`, `opcode.0x1c0`).
@@ -127,8 +130,10 @@ const trailing_bit = 0
 /// Plans what the client's request needs. A type other than 18 is not this rule's. A name that
 /// text rule 10 refuses (1 to 20 letters or digits, no space) is told as a bad name and a
 /// password that text rule 13 refuses (more than 20 UTF-16 units, or a refused unit) as an
-/// invalid password text, neither asked of the store. A join and a leave name the writer
-/// `epoch` of the service that asks.
+/// invalid password text, neither asked of the store. A change that names a member by a name
+/// text rule 0 refuses is told as an invalid character name and not asked: the client sends none
+/// but the empty one of /chmutechannel (`0x1404072b0`), which the server does not build. Every
+/// write names the writer `epoch` of the service that asks.
 pub fn request(
   asker asker: Asker,
   request request: Request,
@@ -138,23 +143,146 @@ pub fn request(
     when: request.channel_type != custom_channel_type,
     return: Unhandled(request.channel_type),
   )
+  let character_id = asker.character_id
   case request {
     Join(name:, password:, number:, ..) ->
       plan_join(asker:, name:, password:, number:, epoch:)
     Leave(channel_id:, ..) ->
       Ask(
-        request: store.LeaveChatChannel(
-          epoch:,
-          character_id: asker.character_id,
-          channel_id:,
-        ),
+        request: store.LeaveChatChannel(epoch:, character_id:, channel_id:),
         pending: Pending(asker:, wait: Leaving(channel_id:)),
       )
     ListMembers(channel_id:, ..) ->
       Ask(
-        request: store.ListChatMembers(channel_id:, asker: asker.character_id),
+        request: store.ListChatMembers(channel_id:, asker: character_id),
         pending: Pending(asker:, wait: Listing(channel_id:)),
       )
+    Kick(channel_id:, name:, ..) ->
+      plan_change(
+        asker:,
+        channel_id:,
+        name:,
+        change: Kicking(name:),
+        request: store.KickChatMember(
+          epoch:,
+          character_id:,
+          channel_id:,
+          target: name,
+        ),
+      )
+    PassOwner(channel_id:, name:, ..) ->
+      plan_change(
+        asker:,
+        channel_id:,
+        name:,
+        change: Passing(name:),
+        request: store.PassChatOwner(
+          epoch:,
+          character_id:,
+          channel_id:,
+          target: name,
+        ),
+      )
+    SetModerator(channel_id:, name:, on:, ..) ->
+      plan_change(
+        asker:,
+        channel_id:,
+        name:,
+        change: Moderating(name:, on:),
+        request: store.SetChatModerator(
+          epoch:,
+          character_id:,
+          channel_id:,
+          target: name,
+          moderator: on,
+        ),
+      )
+    SetMute(channel_id:, name:, on:, ..) ->
+      plan_change(
+        asker:,
+        channel_id:,
+        name:,
+        change: Muting(name:, on:),
+        request: store.SetChatMute(
+          epoch:,
+          character_id:,
+          channel_id:,
+          target: name,
+          muted: on,
+        ),
+      )
+    SetPassword(channel_id:, password:, ..) ->
+      case fits_rule_13(password:) {
+        False ->
+          refuse_change(
+            channel_id:,
+            result: chat_channel_result.InvalidPasswordText,
+          )
+        True ->
+          Ask(
+            request: store.SetChatPassword(
+              epoch:,
+              character_id:,
+              channel_id:,
+              password: password_of(password),
+            ),
+            pending: Pending(
+              asker:,
+              wait: Changing(
+                channel_id:,
+                change: Passwording(removes: password == ""),
+              ),
+            ),
+          )
+      }
+  }
+}
+
+/// A change that names a member, asked when text rule 0 allows the name.
+fn plan_change(
+  asker asker: Asker,
+  channel_id channel_id: Int,
+  name name: String,
+  change change: Change,
+  request request: store.ChatRequest,
+) -> Planned {
+  case text_rule.character_name_fits(name) {
+    False ->
+      refuse_change(
+        channel_id:,
+        result: chat_channel_result.InvalidCharacterName,
+      )
+    True ->
+      Ask(
+        request:,
+        pending: Pending(asker:, wait: Changing(channel_id:, change:)),
+      )
+  }
+}
+
+fn refuse_change(
+  channel_id channel_id: Int,
+  result result: ChatChannelResult,
+) -> Planned {
+  Refuse(tells: [Tell(ToAsker, change_refused(channel_id:, result:))])
+}
+
+fn change_refused(
+  channel_id channel_id: Int,
+  result result: ChatChannelResult,
+) -> Message {
+  ChangeRefused(channel_id:, result: chat_channel_result.to_value(result))
+}
+
+fn join_failed(name name: String, result result: ChatChannelResult) -> Message {
+  JoinFailed(name:, result: chat_channel_result.to_value(result))
+}
+
+/// An empty text is no password: the client's default password texts are empty.
+fn password_of(text: String) -> Option(String) {
+  case text {
+    "" -> None
+    _ -> Some(text)
   }
 }
 
@@ -166,18 +294,17 @@ fn plan_join(
   epoch epoch: Int,
 ) -> Planned {
   case fits_rule_10(name:), fits_rule_13(password:) {
-    False, _ -> refuse_join(name:, result: result_bad_name)
-    True, False -> refuse_join(name:, result: result_invalid_password_text)
+    // The client's own check refuses a bad name first, so it never states one of its own.
+    False, _ -> refuse_join(name:, result: chat_channel_result.BadName)
+    True, False ->
+      refuse_join(name:, result: chat_channel_result.InvalidPasswordText)
     True, True ->
       Ask(
         request: store.JoinChatChannel(
           epoch:,
           character_id: asker.character_id,
           name:,
-          password: case password {
-            "" -> None
-            _ -> Some(password)
-          },
+          password: password_of(password),
           number:,
         ),
         pending: Pending(asker:, wait: Joining(name:)),
@@ -185,8 +312,8 @@ fn plan_join(
   }
 }
 
-fn refuse_join(name name: String, result result: Int) -> Planned {
-  Refuse(tells: [Tell(ToAsker, JoinFailed(name:, result:))])
+fn refuse_join(name name: String, result result: ChatChannelResult) -> Planned {
+  Refuse(tells: [Tell(ToAsker, join_failed(name:, result:))])
 }
 
 /// Whether a name follows text rule 10: 1 to 20 characters, each a digit, a letter of A to Z or
@@ -213,17 +340,15 @@ fn fits_rule_13(password password: String) -> Bool {
 }
 
 /// Turns the store's answer into the tells and, for an answer the request cannot get, the error
-/// the shell logs. `online` holds the connection of each character that is in the world.
-pub fn settle(
-  answer answer: ChatAnswer,
-  pending pending: Pending,
-  online online: Dict(CharacterId, ConnectionId),
-) -> Settled {
+/// the shell logs.
+pub fn settle(answer answer: ChatAnswer, pending pending: Pending) -> Settled {
   let Pending(asker:, wait:) = pending
   case wait {
     Joining(name: typed) -> settle_join(answer:, typed:)
-    Leaving(channel_id:) -> settle_leave(answer:, asker:, channel_id:, online:)
+    Leaving(channel_id:) -> settle_leave(answer:, asker:, channel_id:)
     Listing(channel_id:) -> settle_list(answer:, asker:, channel_id:)
+    Changing(channel_id:, change:) ->
+      settle_change(answer:, asker:, channel_id:, change:)
   }
 }
 
@@ -253,6 +378,9 @@ fn answer_kind(answer answer: ChatAnswer) -> String {
     store.ChatJoined(..) -> "ChatJoined"
     store.ChatDone -> "ChatDone"
     store.ChatLeft(..) -> "ChatLeft"
+    store.ChatKicked(..) -> "ChatKicked"
+    store.ChatPassed(..) -> "ChatPassed"
+    store.ChatMemberChanged(..) -> "ChatMemberChanged"
     store.ChatRefused(refusal:) -> "ChatRefused " <> refusal_name(refusal:)
     store.ChatConstraintRefused(constraint:) ->
       "ChatConstraintRefused " <> constraint
@@ -287,11 +415,17 @@ fn settle_join(answer answer: ChatAnswer, typed typed: String) -> Settled {
     store.ChatRefused(refusal:) ->
       case refusal {
         store.WrongChatPassword ->
-          told(JoinFailed(name: typed, result: result_wrong_password))
+          told(join_failed(name: typed, result: chat_channel_result.BadPassword))
         store.AlreadyChatMember ->
-          told(JoinFailed(name: typed, result: result_already_member))
+          told(join_failed(
+            name: typed,
+            result: chat_channel_result.AlreadyMember,
+          ))
         store.TooManyChatChannels ->
-          told(JoinFailed(name: typed, result: result_too_many))
+          told(join_failed(
+            name: typed,
+            result: chat_channel_result.TooManyCustomChannels,
+          ))
         store.ChatChannelDoesNotExist
         | store.ChatNoPermission
         | store.NotChatMember
@@ -301,12 +435,18 @@ fn settle_join(answer answer: ChatAnswer, typed typed: String) -> Settled {
     store.ChatConstraintRefused(constraint:) ->
       case constraint {
         "character_chat_channel_name_fits" ->
-          told(JoinFailed(name: typed, result: result_bad_name))
+          told(join_failed(name: typed, result: chat_channel_result.BadName))
         "character_chat_channel_password_fits" ->
-          told(JoinFailed(name: typed, result: result_invalid_password_text))
+          told(join_failed(
+            name: typed,
+            result: chat_channel_result.InvalidPasswordText,
+          ))
         _ -> unexpected(request: "join", answer:)
       }
     store.ChatDone
+    | store.ChatKicked(..)
+    | store.ChatPassed(..)
+    | store.ChatMemberChanged(..)
     | store.ChatLeft(..)
     | store.ChatMemberships(..)
     | store.ChatMembers(..)
@@ -319,33 +459,24 @@ fn settle_leave(
   answer answer: ChatAnswer,
   asker asker: Asker,
   channel_id channel_id: Int,
-  online online: Dict(CharacterId, ConnectionId),
 ) -> Settled {
   let left = Tell(ToAsker, Left(channel_id:, reason: left_plainly))
   case answer {
     store.ChatLeft(new_owner: None) -> Settled(tells: [left], error: None)
-    store.ChatLeft(new_owner: Some(owner)) -> {
-      let passed =
-        Tell(
-          ChannelGroup(channel_type: custom_channel_type, channel_id:),
-          Action(
+    store.ChatLeft(new_owner: Some(owner)) ->
+      Settled(
+        tells: [
+          left,
+          action_line(
             channel_id:,
             actor: asker.name,
             acted_on: owner.name,
-            action: action_pass_owner,
+            action: chat_channel_action.PassOwner,
           ),
-        )
-      let flags = case dict.get(online, owner.character_id) {
-        Ok(connection) -> [
-          Tell(
-            ToConnection(connection:),
-            Flag(channel_id:, flags: member_flags(owner)),
-          ),
-        ]
-        Error(Nil) -> []
-      }
-      Settled(tells: [left, passed, ..flags], error: None)
-    }
+          member_flag(channel_id:, member: owner),
+        ],
+        error: None,
+      )
     store.ChatRefused(refusal:) ->
       case refusal {
         store.ChatChannelDoesNotExist | store.NotChatMember ->
@@ -357,6 +488,9 @@ fn settle_leave(
         | store.TooManyChatChannels -> unexpected(request: "leave", answer:)
       }
     store.ChatDone
+    | store.ChatKicked(..)
+    | store.ChatPassed(..)
+    | store.ChatMemberChanged(..)
     | store.ChatJoined(..)
     | store.ChatConstraintRefused(..)
     | store.ChatMemberships(..)
@@ -392,12 +526,193 @@ fn settle_list(
       }
     store.ChatJoined(..)
     | store.ChatDone
+    | store.ChatKicked(..)
+    | store.ChatPassed(..)
+    | store.ChatMemberChanged(..)
     | store.ChatLeft(..)
     | store.ChatRefused(..)
     | store.ChatConstraintRefused(..)
     | store.ChatMemberships(..)
     | store.ChatSettled(..)
     | store.ChatStale -> unexpected(request: "list", answer:)
+  }
+}
+
+/// The line the channel's members are told.
+fn action_line(
+  channel_id channel_id: Int,
+  actor actor: String,
+  acted_on acted_on: String,
+  action action: ChatChannelAction,
+) -> Tell {
+  Tell(
+    ChannelGroup(channel_type: custom_channel_type, channel_id:),
+    Action(
+      channel_id:,
+      actor:,
+      acted_on:,
+      action: chat_channel_action.to_value(action),
+    ),
+  )
+}
+
+/// The member's own flag word, told to it.
+fn member_flag(
+  channel_id channel_id: Int,
+  member member: store.ChatMember,
+) -> Tell {
+  Tell(
+    ToCharacter(member.character_id),
+    Flag(channel_id:, flags: member_flags(member)),
+  )
+}
+
+/// The tells of an answer to a change. The members are told before the member it changed, so
+/// that a kicked player reads the line while it still holds the channel (`0x140403e00`), and the
+/// asker's request ends last.
+fn settle_change(
+  answer answer: ChatAnswer,
+  asker asker: Asker,
+  channel_id channel_id: Int,
+  change change: Change,
+) -> Settled {
+  let line = fn(acted_on, action) {
+    action_line(channel_id:, actor: asker.name, acted_on:, action:)
+  }
+  let done = fn(tells) {
+    Settled(tells: list.append(tells, [Tell(ToAsker, Changed)]), error: None)
+  }
+  let changed = fn(target: store.ChatMember, action) {
+    done([line(target.name, action), member_flag(channel_id:, member: target)])
+  }
+  case change, answer {
+    Kicking(..), store.ChatKicked(target:, new_owner:) -> {
+      let kicked =
+        Tell(
+          ToCharacter(target.character_id),
+          Left(channel_id:, reason: left_kicked),
+        )
+      // A kick of the owner also tells the members who has the channel, and the new owner its
+      // flags.
+      let #(passed, flagged) = case new_owner {
+        None -> #([], [])
+        Some(owner) -> #(
+          [
+            action_line(
+              channel_id:,
+              actor: target.name,
+              acted_on: owner.name,
+              action: chat_channel_action.PassOwner,
+            ),
+          ],
+          [member_flag(channel_id:, member: owner)],
+        )
+      }
+      done(
+        list.flatten([
+          [line(target.name, chat_channel_action.Kicked)],
+          passed,
+          [kicked],
+          flagged,
+        ]),
+      )
+    }
+    Passing(..), store.ChatPassed(target:, asker_muted:) ->
+      done([
+        line(target.name, chat_channel_action.PassOwner),
+        member_flag(channel_id:, member: target),
+        Tell(
+          ToCharacter(asker.character_id),
+          Flag(
+            channel_id:,
+            flags: flag_word(owner: False, moderator: False, muted: asker_muted),
+          ),
+        ),
+      ])
+    Moderating(on:, ..), store.ChatMemberChanged(target:) ->
+      changed(target, case on {
+        True -> chat_channel_action.AddModerator
+        False -> chat_channel_action.RemoveModerator
+      })
+    Muting(on:, ..), store.ChatMemberChanged(target:) ->
+      changed(target, case on {
+        True -> chat_channel_action.Muted
+        False -> chat_channel_action.Unmuted
+      })
+    Passwording(removes:), store.ChatDone -> {
+      let action = case removes {
+        True -> chat_channel_action.RemovePassword
+        False -> chat_channel_action.AddPassword
+      }
+      done([line("", action)])
+    }
+    _, store.ChatRefused(refusal:) ->
+      case refusal, change {
+        store.ChatChannelDoesNotExist, _ ->
+          told(change_refused(
+            channel_id:,
+            result: chat_channel_result.DoesntExist,
+          ))
+        store.ChatNoPermission, _ ->
+          told(change_refused(
+            channel_id:,
+            result: chat_channel_result.NoPermissions,
+          ))
+        store.NotChatMember, _ ->
+          told(change_refused(
+            channel_id:,
+            result: chat_channel_result.NotMember,
+          ))
+        store.InvalidChatTarget, Kicking(..)
+        | store.InvalidChatTarget, Passing(..)
+        | store.InvalidChatTarget, Moderating(..)
+        | store.InvalidChatTarget, Muting(..)
+        ->
+          told(change_refused(
+            channel_id:,
+            result: chat_channel_result.InvalidCharacterName,
+          ))
+        store.InvalidChatTarget, Passwording(..)
+        | store.WrongChatPassword, _
+        | store.AlreadyChatMember, _
+        | store.TooManyChatChannels, _
+        -> unexpected(request: "change", answer:)
+      }
+    Passwording(..), store.ChatConstraintRefused(constraint:) ->
+      case constraint {
+        "character_chat_channel_password_fits" ->
+          told(change_refused(
+            channel_id:,
+            result: chat_channel_result.InvalidPasswordText,
+          ))
+        _ -> unexpected(request: "change", answer:)
+      }
+    Kicking(..), store.ChatDone
+    | Kicking(..), store.ChatPassed(..)
+    | Kicking(..), store.ChatMemberChanged(..)
+    | Passing(..), store.ChatDone
+    | Passing(..), store.ChatKicked(..)
+    | Passing(..), store.ChatMemberChanged(..)
+    | Moderating(..), store.ChatDone
+    | Moderating(..), store.ChatKicked(..)
+    | Moderating(..), store.ChatPassed(..)
+    | Muting(..), store.ChatDone
+    | Muting(..), store.ChatKicked(..)
+    | Muting(..), store.ChatPassed(..)
+    | Passwording(..), store.ChatKicked(..)
+    | Passwording(..), store.ChatPassed(..)
+    | Passwording(..), store.ChatMemberChanged(..)
+    | Kicking(..), store.ChatConstraintRefused(..)
+    | Passing(..), store.ChatConstraintRefused(..)
+    | Moderating(..), store.ChatConstraintRefused(..)
+    | Muting(..), store.ChatConstraintRefused(..)
+    | _, store.ChatJoined(..)
+    | _, store.ChatLeft(..)
+    | _, store.ChatMemberships(..)
+    | _, store.ChatMembers(..)
+    | _, store.ChatSettled(..)
+    | _, store.ChatStale
+    -> unexpected(request: "change", answer:)
   }
 }
 
@@ -441,7 +756,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The client's join form also applies its Strict word filter to a channel name, and the server applies only text rule 10, so a name the filter would refuse is made, which is a guess.",
     ),
     channel(
-      "A character's joins, leaves and member lists are limited to ten at once, ten unanswered joins and then one a second: a join over that, or one made while the channels service cannot take it, is refused as Throttled, which the client prints as its undefined-message line since it has no text for that result, and a leave or a list over it does nothing. The client states no rate, so the limit is a guess.",
+      "A character's joins, leaves, member lists and changes of a channel are limited to ten at once, ten unanswered joins and then one a second: a join or a change over that, or one the channels service cannot take or takes too late, is refused as Throttled, and a leave or a list over it does nothing. The client prints a refused change as too many messages sent, and a refused join as its undefined-message line since it has no join text for that result. The client states no rate, so the limit is a guess.",
     ),
     channel(
       "A character's lines on its custom channels are limited to ten at once and then one a second over all of them, and one more is refused as Throttled: the client states no rate, so the limit is a guess.",
@@ -450,7 +765,7 @@ pub fn gaps() -> List(gap.Entry) {
       "A character is in at most 20 custom channels, and a member list shows the 1,000 members who joined first and the asker: the client states neither number, so both are guesses.",
     ),
     channel(
-      "The members of a channel are not told that ownership passed when the leave's end was unknown or the service ended before telling them.",
+      "The members of a channel are not told of a change, or that ownership passed, when the write's end was unknown or the service ended before telling them.",
     ),
     channel(
       "Members in the world learn that a channel's owner was deleted at character select only at their next entry.",
@@ -462,7 +777,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The client may give a channel another command number than the one the server asks for, when an add-on holds that command, and it reports no number back.",
     ),
     channel(
-      "The server answers a join, leave or member list of a channel type other than 18 with nothing and logs it as unhandled, so a leave of a zone, trade or nexus channel and a /join Trade do nothing.",
+      "The server answers a join, leave, member list or change of a channel type other than 18 with nothing and logs it as unhandled, so a leave of a zone, trade or nexus channel and a /join Trade do nothing.",
     ),
     channel(
       "The client does not say what a refused leave or list is answered with, so the server tells the asker it left the channel, as a plain leave (reason 0), which is a guess.",
@@ -475,6 +790,21 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     channel(
       "The client stops a send for the flag bits 4 and 8 alike and does not say which of them the player's own word in the joined message (0x1bc) and the flag message (0x1b7) means as muted, so the server sends 4 there, which is a guess; the member list (0x1c0) states 4.",
+    ),
+    channel(
+      "The client's /chmutechannel, which by its name silences or frees a whole channel (0x1404072b0), is answered with the client's invalid character name result and changes nothing: the client does not say who may still speak then, so it is not built.",
+    ),
+    channel(
+      "Who may kick, silence, make a moderator, pass the ownership or set a password is not in the client, so the server takes bezgelor's rules as a guess: a moderator may kick or silence the channel's owner.",
+    ),
+    channel(
+      "A player who is silenced on a channel can leave it and join it again to speak, since the leave forgets the silence, which is a guess.",
+    ),
+    channel(
+      "An owner who was silenced stays silenced, and since no one may change their own place only a moderator can lift it, which is a guess.",
+    ),
+    channel(
+      "A change that names the asker, or whose name is empty or not one a character can have, is answered with the client's invalid character name result: the client states no result for either, so it is a guess.",
     ),
   ]
 }

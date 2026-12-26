@@ -443,6 +443,48 @@ fn taken(message message: ClientMessage) -> Taken {
           channel_id: message.channel_id,
         )),
       )
+    client_request.ChatChannelKickRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.Kick(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+        )),
+      )
+    client_request.ChatChannelOwnerRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.PassOwner(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+        )),
+      )
+    client_request.ChatChannelModeratorRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.SetModerator(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+          on: message.moderator == 1,
+        )),
+      )
+    client_request.ChatChannelMuteRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.SetMute(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+          on: message.muted == 1,
+        )),
+      )
+    client_request.ChatChannelPasswordRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.SetPassword(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          password: message.password,
+        )),
+      )
     client_request.GuildInviteResponse(message:) ->
       ByCharacter(character.GuildInviteResponse(response: message))
     client_request.GuildRegister(message:) ->

@@ -38,9 +38,11 @@ import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import platform/store/relay
 import pog
+import support/character_support
 import support/chat_store_support.{type Cast, Answered, Cast, WorkerEnded}
 import support/database_support
 import support/event_wait
+import support/mail_store_support
 import support/number_support
 import support/table_lock_support
 import tools/owned_test
@@ -2067,9 +2069,10 @@ pub fn a_pass_to_a_character_being_deleted_is_answered_not_a_crash_test() -> Nil
     chat_store_support.start_chat(
       store:,
       request: store.PassChatOwner(
+        epoch: 0,
         character_id: store.character_id(owner),
         channel_id: channel,
-        target_id: store.character_id(target),
+        target: mail_store_support.name_of(store:, character_id: target),
       ),
     )
   waits_for_a_lock(cast:, what: "the pass to wait at the gate")
@@ -2081,8 +2084,11 @@ pub fn a_pass_to_a_character_being_deleted_is_answered_not_a_crash_test() -> Nil
   })
   table_lock_support.release_lock(gate)
   let pass = chat_store_support.outcome(started: passed)
-  assert pass == Answered(store.ForChat(ChatDone))
-    || pass == Answered(store.ForChat(ChatRefused(NotChatMember)))
+  let done = case pass {
+    Answered(store.ForChat(store.ChatPassed(..))) -> True
+    _ -> False
+  }
+  assert done || pass == Answered(store.ForChat(ChatRefused(NotChatMember)))
     as "the pass is answered, done if it came first and not a member if the delete did"
   assert pass != WorkerEnded as "the pass's worker did not crash"
   assert chat_store_support.outcome(started: deleted)
@@ -2125,7 +2131,7 @@ fn held_midway(kind kind: String) -> Midway {
   let owner = chat_store_support.nth(cast:, index: 0)
   let other = chat_store_support.nth(cast:, index: 1)
   let character = store.character_id(owner)
-  let target = store.character_id(other)
+  let target = mail_store_support.name_of(store:, character_id: other)
   case kind {
     "join" -> {
       chat_store_support.gate_member_inserts(store:)
@@ -2159,15 +2165,17 @@ fn held_midway(kind kind: String) -> Midway {
           )
         "pass" ->
           store.PassChatOwner(
+            epoch: 0,
             character_id: character,
             channel_id: channel,
-            target_id: target,
+            target:,
           )
         "kick" ->
           store.KickChatMember(
+            epoch: 0,
             character_id: character,
             channel_id: channel,
-            target_id: target,
+            target:,
           )
         _ -> panic as { "an unknown kind of request: " <> kind }
       }
@@ -2271,7 +2279,7 @@ pub fn every_chat_request_answers_unavailable_when_the_database_is_away_test() -
     |> pog.queue_interval(100)
   let cut_off = account_store_support.start_store_on(config)
   let mine = store.character_id(1)
-  let theirs = store.character_id(2)
+  let theirs = "Abe Cd"
   let requests = [
     #(
       "join",
@@ -2289,33 +2297,50 @@ pub fn every_chat_request_answers_unavailable_when_the_database_is_away_test() -
     ),
     #(
       "kick",
-      store.KickChatMember(character_id: mine, channel_id: 1, target_id: theirs),
+      store.KickChatMember(
+        epoch: 0,
+        character_id: mine,
+        channel_id: 1,
+        target: theirs,
+      ),
     ),
     #(
       "pass owner",
-      store.PassChatOwner(character_id: mine, channel_id: 1, target_id: theirs),
+      store.PassChatOwner(
+        epoch: 0,
+        character_id: mine,
+        channel_id: 1,
+        target: theirs,
+      ),
     ),
     #(
       "set moderator",
       store.SetChatModerator(
+        epoch: 0,
         character_id: mine,
         channel_id: 1,
-        target_id: theirs,
+        target: theirs,
         moderator: True,
       ),
     ),
     #(
       "set mute",
       store.SetChatMute(
+        epoch: 0,
         character_id: mine,
         channel_id: 1,
-        target_id: theirs,
+        target: theirs,
         muted: True,
       ),
     ),
     #(
       "set password",
-      store.SetChatPassword(character_id: mine, channel_id: 1, password: None),
+      store.SetChatPassword(
+        epoch: 0,
+        character_id: mine,
+        channel_id: 1,
+        password: None,
+      ),
     ),
     #("load", store.LoadChatMemberships(character_ids: [mine])),
     #("list", store.ListChatMembers(channel_id: 1, asker: mine)),
@@ -2333,6 +2358,206 @@ pub fn every_chat_request_answers_unavailable_when_the_database_is_away_test() -
       as { "a " <> row.0 <> " with the database away is unavailable" }
   })
   account_store_support.stop(cut_off)
+}
+
+// F. A change names its target and answers what must be told
+
+pub fn a_target_is_found_by_name_whatever_its_case_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Migration 0005's index folds a name with ICU's `lower`, so the letters beyond A to Z are
+  // folded too. No character here is in the world.
+  let cast = chat_store_support.cast(pool_size: 1, characters: 3)
+  let store = cast.store
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let member = chat_store_support.nth(cast:, index: 1)
+  let outsider = chat_store_support.nth(cast:, index: 2)
+  let accented =
+    character_support.insert(
+      pool: store.pool,
+      account: cast.account,
+      name: "Émile Dü",
+      class_id: 1,
+      path: 2,
+    )
+  let channel =
+    chat_store_support.channel_of(store:, name: "Crew", members: [
+      owner,
+      member,
+      accented,
+    ])
+  let mute = fn(target) {
+    chat_store_support.ask(
+      store:,
+      request: store.SetChatMute(
+        epoch: 0,
+        character_id: store.character_id(owner),
+        channel_id: channel,
+        target:,
+        muted: True,
+      ),
+    )
+  }
+  let muted = fn(character) {
+    chat_store_support.row_of(store:, channel:, character:).is_muted
+  }
+  let assert store.ChatMemberChanged(target:) = mute("aBE cD")
+    as "another case names the member"
+  assert target.character_id == store.character_id(member)
+  assert muted(member)
+  let assert store.ChatMemberChanged(target:) = mute("éMILE dÜ")
+    as "a letter beyond A to Z folds as the database folds it"
+  assert target.character_id == store.character_id(accented)
+  assert muted(accented)
+  let before = chat_store_support.rows(store:)
+  list.each(
+    [
+      #(
+        "a character outside the channel",
+        mail_store_support.name_of(store:, character_id: outsider),
+      ),
+      #("a name nobody has", "Nob Ody"),
+    ],
+    fn(row) {
+      assert mute(row.1) == ChatRefused(NotChatMember) as row.0
+    },
+  )
+  assert chat_store_support.rows(store:) == before as "nothing changed"
+  account_store_support.stop(store)
+}
+
+pub fn a_change_answers_what_must_be_told_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = chat_store_support.cast(pool_size: 1, characters: 4)
+  let store = cast.store
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let second = chat_store_support.nth(cast:, index: 1)
+  let third = chat_store_support.nth(cast:, index: 2)
+  let fourth = chat_store_support.nth(cast:, index: 3)
+  let channel =
+    chat_store_support.channel_of(store:, name: "Crew", members: [
+      owner,
+      second,
+      third,
+      fourth,
+    ])
+  let id = store.character_id
+  let ask = fn(request) { chat_store_support.ask(store:, request:) }
+  // The member with the stored spelling of its name, whatever spelling named it.
+  let member = fn(character, name, owner, moderator, muted) {
+    ChatMember(
+      character_id: id(character),
+      name:,
+      is_owner: owner,
+      is_moderator: moderator,
+      is_muted: muted,
+    )
+  }
+  assert ask(store.SetChatModerator(
+      epoch: 0,
+      character_id: id(owner),
+      channel_id: channel,
+      target: "abe cd",
+      moderator: True,
+    ))
+    == store.ChatMemberChanged(member(second, "Abe Cd", False, True, False))
+    as "a moderator made: the flags after the change"
+  assert ask(store.SetChatMute(
+      epoch: 0,
+      character_id: id(owner),
+      channel_id: channel,
+      target: "ABE CD",
+      muted: True,
+    ))
+    == store.ChatMemberChanged(member(second, "Abe Cd", False, True, True))
+    as "muted, and still a moderator"
+  assert ask(store.SetChatMute(
+      epoch: 0,
+      character_id: id(owner),
+      channel_id: channel,
+      target: "abe cd",
+      muted: False,
+    ))
+    == store.ChatMemberChanged(member(second, "Abe Cd", False, True, False))
+    as "unmuted"
+  assert ask(store.SetChatModerator(
+      epoch: 0,
+      character_id: id(owner),
+      channel_id: channel,
+      target: "abe cd",
+      moderator: False,
+    ))
+    == store.ChatMemberChanged(member(second, "Abe Cd", False, False, False))
+    as "no moderator"
+  // Both members of a pass: the new owner as it stands, and whether the old one is muted.
+  let assert store.ChatMemberChanged(_) =
+    ask(store.SetChatModerator(
+      epoch: 0,
+      character_id: id(owner),
+      channel_id: channel,
+      target: "cy dee",
+      moderator: True,
+    ))
+    as "the third member is a moderator, to be made owner"
+  assert ask(store.PassChatOwner(
+      epoch: 0,
+      character_id: id(owner),
+      channel_id: channel,
+      target: "cy dee",
+    ))
+    == store.ChatPassed(
+      target: member(third, "Cy Dee", True, False, False),
+      asker_muted: False,
+    )
+    as "a pass: the new owner is no moderator"
+  // A kick of a member who is not the owner passes nothing on; the owner's does.
+  assert ask(store.KickChatMember(
+      epoch: 0,
+      character_id: id(third),
+      channel_id: channel,
+      target: "di eff",
+    ))
+    == store.ChatKicked(
+      target: member(fourth, "Di Eff", False, False, False),
+      new_owner: None,
+    )
+    as "a plain member kicked"
+  let assert store.ChatMemberChanged(_) =
+    ask(store.SetChatModerator(
+      epoch: 0,
+      character_id: id(third),
+      channel_id: channel,
+      target: "abe cd",
+      moderator: True,
+    ))
+    as "the second member is a moderator again"
+  assert ask(store.KickChatMember(
+      epoch: 0,
+      character_id: id(second),
+      channel_id: channel,
+      target: "cy dee",
+    ))
+    == store.ChatKicked(
+      target: member(third, "Cy Dee", True, False, False),
+      new_owner: Some(member(second, "Abe Cd", True, False, False)),
+    )
+    as "the owner kicked: the moderator owns the channel"
+  // A muted owner who passes ownership stays muted.
+  chat_store_support.run(
+    store:,
+    sql: "update \"character\".character_chat_member set is_muted = true where is_owner",
+  )
+  assert ask(store.PassChatOwner(
+      epoch: 0,
+      character_id: id(second),
+      channel_id: channel,
+      target: "zed qu",
+    ))
+    == store.ChatPassed(
+      target: member(owner, "Zed Qu", True, False, False),
+      asker_muted: True,
+    )
+    as "the old owner's mute is answered"
+  account_store_support.stop(store)
 }
 
 // G. The member list

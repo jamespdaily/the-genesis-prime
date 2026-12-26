@@ -1082,25 +1082,36 @@ order by made.item_guid;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type ChangeChatChannelRow {
-  ChangeChatChannelRow(result: Int)
+  ChangeChatChannelRow(
+    result: Int,
+    target_id: Int,
+    target_name: String,
+    target_is_owner: Bool,
+    target_is_moderator: Bool,
+    target_is_muted: Bool,
+    asker_is_muted: Bool,
+  )
 }
 
-/// The character `$1` makes the change `$4` to the channel `$2`. `$4` is the number of the client's
+/// The character `$1` makes the change `$4` to the channel `$2`. `$3` is the folded name
+/// (`name_fold.fold`) of the member an action 1 to 6 changes. `$4` is the number of the client's
 /// ChatChannelAction (client-facts.toml, "lua.ChatSystemLib.ChatChannelAction"):
 /// 1 PassOwner       the asker's owner flag is cleared: the first half of passing ownership,
 /// which promote_chat_owner.sql finishes in the same transaction (the channel
 /// has at most one owner, by a unique index that is not deferred, so the two
 /// changes are two statements, this one first);
-/// 2 AddModerator    the member `$3` becomes a moderator;
-/// 3 RemoveModerator the member `$3` stops being one;
-/// 4 Muted           the member `$3` may not send lines;
-/// 5 Unmuted         the member `$3` may send lines again;
-/// 6 Kicked          the member `$3`'s row is deleted, and the table's trigger passes ownership
+/// 2 AddModerator    the named member becomes a moderator;
+/// 3 RemoveModerator the named member stops being one;
+/// 4 Muted           the named member may not send lines;
+/// 5 Unmuted         the named member may send lines again;
+/// 6 Kicked          the named member's row is deleted, and the table's trigger passes ownership
 /// on if the member owned the channel and deletes the channel if it has no
 /// member left;
 /// 8 AddPassword     the channel's password becomes `$5`, or none if `$5` is empty;
 /// 9 RemovePassword  the channel has no password.
-/// `$3` is the member changed by 1 to 6 and is not read by 8 and 9, and `$5` is read only by 8.
+/// `$3` is not read by 8 and 9, and `$5` is read only by 8. The member is found among the
+/// channel's own rows, so a name that is no member's and a name nobody has are one answer; the
+/// unique index of the folded name (migration 0005) gives at most one.
 /// The checks are in this order, and the first that fails gives the result and changes nothing:
 /// 1   the channel does not exist;
 /// 14  the asker is not in the channel;
@@ -1112,7 +1123,9 @@ pub type ChangeChatChannelRow {
 /// 14  1 to 6: the member is not in the channel.
 /// The result is 0 when the change was made; the numbers are those of the client's results. A
 /// password the table refuses raises its constraint, which rolls the transaction back and leaves
-/// the old password.
+/// the old password. The row also gives the named member as the change leaves it (a kicked one as
+/// it was, and after PassOwner the owner that promote_chat_owner.sql makes it), and whether the
+/// asker is muted. These are read only with result 0; without a member they are 0, '' and false.
 ///
 /// The statement runs after lock_chat_channel.sql in one transaction.
 ///
@@ -1123,31 +1136,48 @@ pub fn change_chat_channel(
   db: pog.Connection,
   character_id: Int,
   channel_id: Int,
-  character_id_1: Int,
+  arg_3: String,
   arg_4: Int,
   arg_5: String,
 ) -> Result(pog.Returned(ChangeChatChannelRow), pog.QueryError) {
   let decoder = {
     use result <- decode.field(0, decode.int)
-    decode.success(ChangeChatChannelRow(result:))
+    use target_id <- decode.field(1, decode.int)
+    use target_name <- decode.field(2, decode.string)
+    use target_is_owner <- decode.field(3, decode.bool)
+    use target_is_moderator <- decode.field(4, decode.bool)
+    use target_is_muted <- decode.field(5, decode.bool)
+    use asker_is_muted <- decode.field(6, decode.bool)
+    decode.success(ChangeChatChannelRow(
+      result:,
+      target_id:,
+      target_name:,
+      target_is_owner:,
+      target_is_moderator:,
+      target_is_muted:,
+      asker_is_muted:,
+    ))
   }
 
-  "-- The character `$1` makes the change `$4` to the channel `$2`. `$4` is the number of the client's
+  "-- The character `$1` makes the change `$4` to the channel `$2`. `$3` is the folded name
+-- (`name_fold.fold`) of the member an action 1 to 6 changes. `$4` is the number of the client's
 -- ChatChannelAction (client-facts.toml, \"lua.ChatSystemLib.ChatChannelAction\"):
 --   1 PassOwner       the asker's owner flag is cleared: the first half of passing ownership,
 --                     which promote_chat_owner.sql finishes in the same transaction (the channel
 --                     has at most one owner, by a unique index that is not deferred, so the two
 --                     changes are two statements, this one first);
---   2 AddModerator    the member `$3` becomes a moderator;
---   3 RemoveModerator the member `$3` stops being one;
---   4 Muted           the member `$3` may not send lines;
---   5 Unmuted         the member `$3` may send lines again;
---   6 Kicked          the member `$3`'s row is deleted, and the table's trigger passes ownership
+--   2 AddModerator    the named member becomes a moderator;
+--   3 RemoveModerator the named member stops being one;
+--   4 Muted           the named member may not send lines;
+--   5 Unmuted         the named member may send lines again;
+--   6 Kicked          the named member's row is deleted, and the table's trigger passes ownership
 --                     on if the member owned the channel and deletes the channel if it has no
 --                     member left;
 --   8 AddPassword     the channel's password becomes `$5`, or none if `$5` is empty;
 --   9 RemovePassword  the channel has no password.
--- `$3` is the member changed by 1 to 6 and is not read by 8 and 9, and `$5` is read only by 8.
+-- `$3` is not read by 8 and 9, and `$5` is read only by 8. The member is found among the
+-- channel's own rows, so a name that is no member's and a name nobody has are one answer; the
+-- unique index of the folded name (migration 0005) gives at most one.
 -- The checks are in this order, and the first that fails gives the result and changes nothing:
 --   1   the channel does not exist;
 --   14  the asker is not in the channel;
@@ -1159,13 +1189,27 @@ pub fn change_chat_channel(
 --   14  1 to 6: the member is not in the channel.
 -- The result is 0 when the change was made; the numbers are those of the client's results. A
 -- password the table refuses raises its constraint, which rolls the transaction back and leaves
--- the old password.
+-- the old password. The row also gives the named member as the change leaves it (a kicked one as
+-- it was, and after PassOwner the owner that promote_chat_owner.sql makes it), and whether the
+-- asker is muted. These are read only with result 0; without a member they are 0, '' and false.
 --
 -- The statement runs after lock_chat_channel.sql in one transaction.
 with asker as (
-  select is_owner, is_moderator
+  select is_owner, is_moderator, is_muted
   from character_chat_member
   where channel_id = $2 and character_id = $1
+),
+target as (
+  select
+    member.character_id,
+    character.name,
+    member.is_owner,
+    member.is_moderator,
+    member.is_muted
+  from character
+  join character_chat_member as member
+    on member.character_id = character.character_id and member.channel_id = $2
+  where lower(character.name collate \"und-x-icu\") = $3
 ),
 decided as (
   select case
@@ -1173,10 +1217,9 @@ decided as (
     when not exists (select 1 from asker) then 14
     when $4 in (1, 2, 3, 8, 9) and not (select is_owner from asker) then 3
     when $4 in (4, 5, 6) and not (select is_owner or is_moderator from asker) then 3
-    when $4 in (1, 2, 3, 4, 5, 6) and $1 = $3 then 20
-    when $4 in (1, 2, 3, 4, 5, 6) and not exists (
-      select 1 from character_chat_member where channel_id = $2 and character_id = $3
-    ) then 14
+    when $4 in (1, 2, 3, 4, 5, 6)
+      and exists (select 1 from target where character_id = $1) then 20
+    when $4 in (1, 2, 3, 4, 5, 6) and not exists (select 1 from target) then 14
     else 0
   end as result
 ),
@@ -1190,20 +1233,20 @@ demoted as (
 moderated as (
   update character_chat_member
   set is_moderator = ($4 = 2)
-  where channel_id = $2 and character_id = $3
+  where channel_id = $2 and character_id = (select character_id from target)
     and $4 in (2, 3) and (select result from decided) = 0
   returning 1
 ),
 muted as (
   update character_chat_member
   set is_muted = ($4 = 4)
-  where channel_id = $2 and character_id = $3
+  where channel_id = $2 and character_id = (select character_id from target)
     and $4 in (4, 5) and (select result from decided) = 0
   returning 1
 ),
 kicked as (
   delete from character_chat_member
-  where channel_id = $2 and character_id = $3
+  where channel_id = $2 and character_id = (select character_id from target)
     and $4 = 6 and (select result from decided) = 0
   returning 1
 ),
@@ -1214,12 +1257,26 @@ passworded as (
     and $4 in (8, 9) and (select result from decided) = 0
   returning 1
 )
-select (select result from decided)::int as result;
+select
+  (select result from decided)::int as result,
+  coalesce((select character_id from target), 0)::bigint as target_id,
+  coalesce((select name from target), '')::text as target_name,
+  coalesce((select is_owner or $4 = 1 from target), false)::bool as target_is_owner,
+  coalesce(
+    (select case when $4 in (1, 3) then false when $4 = 2 then true else is_moderator end
+     from target),
+    false
+  )::bool as target_is_moderator,
+  coalesce(
+    (select case when $4 = 4 then true when $4 = 5 then false else is_muted end from target),
+    false
+  )::bool as target_is_muted,
+  coalesce((select is_muted from asker), false)::bool as asker_is_muted;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.int(channel_id))
-  |> pog.parameter(pog.int(character_id_1))
+  |> pog.parameter(pog.text(arg_3))
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.text(arg_5))
   |> pog.returning(decoder)

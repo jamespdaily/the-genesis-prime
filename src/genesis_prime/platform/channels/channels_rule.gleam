@@ -14,9 +14,10 @@
 //// entry changes nothing, and what the service sends names the entry it is for.
 ////
 //// **Settle** is how the service learns the truth: one store transaction raises the channels
-//// service's writer epoch, which every join and leave names, and reads the places of each owed
-//// character and the owner of each channel whose leave's end is unknown. A character is owed
-//// from its `Enter` until a settle has answered for it, its camp or its connection's end. The
+//// service's writer epoch, which every write names, and reads the places of each owed
+//// character and the owner of each channel whose write that may pass the ownership has an
+//// unknown end. A character is owed from its `Enter`, or from a change of it whose end is
+//// unknown, until a settle has answered for it, its camp or its connection's end. The
 //// first `Enter` starts a timer of 0 ms, whose firing lies behind the entries already in the
 //// mailbox, so one settle answers them all.
 ////
@@ -24,26 +25,30 @@
 //// enter:   conn ── Enter ──▶ channels ── timer 0 ms ──▶ channels
 ////          channels ── SettleChatChannels ──▶ store ── ChatSettled ──▶ channels
 ////                   ── FullList ──▶ each owed
-//// request: conn ── Request(n) ──▶ channels ── join, leave or list ──▶ store
+//// request: conn ── Request(n) ──▶ channels ── join, leave, list or change ──▶ store
 ////          join:   Done(n, Joined | JoinRefused) ──▶ asker
 ////          leave:  Done(n, Left) ──▶ leaver; passed ownership ──▶ the channel's group;
 ////                  Flags ──▶ the new owner
 ////          list:   Done(n, Members | Left) ──▶ asker
+////          change: the line ──▶ the channel's group; Flags or Kicked ──▶ the changed
+////                  member when online; Done(n, Changed | ChangeRefused) ──▶ asker
 //// camp:    conn ── Absent ──▶ channels
 //// ```
 ////
 //// Each request taken gets exactly one `Done`. What fails, and what a client sees:
-//// - **A join or a leave that may or may not have committed** (no answer in 5 s, a worker that
-////   ended, a store that is away, a writer epoch that is old): it is never repeated. The asker
-////   is owed and settled in the same step, and after its list it gets `Done(n, Uncertain)`.
-////   For a leave that settle also reads the channel's owner and sends it its flags, whether or
-////   not the leaver is still there.
+//// - **A write that may or may not have committed** (no answer in 5 s, a worker that ended, a
+////   store that is away, a writer epoch that is old): it is never repeated. The asker is owed
+////   and settled in the same step, as is the member a change names when it is in the world, and
+////   after its list the asker gets `Done(n, Uncertain)`. For a leave, a kick and a pass that
+////   settle also reads the channel's owner and sends it its flags, whether or not the asker is
+////   still there.
 //// - **A settle or a list gets no certain answer, or a request comes too old:** see
 ////   `settle_answered`, `request_answered` and `requested`.
 //// - **A connection ends:** its character is no longer online, and no one is told.
 //// - **The service crashes:** its supervisor restarts it holding nothing. Each connection's
 ////   watch ends, so each enters again and is sent its list.
 
+import genesis_prime/data/name_fold
 import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type ServiceInput, type ServiceStep, type TimerId,
@@ -60,6 +65,9 @@ import gleam/result
 
 /// The service's name in its rule and its log lines.
 const rule_name = "channels"
+
+/// The warning of a settle with no certain answer, which the channels load run counts.
+pub const settle_failed = "the channels service could not settle"
 
 /// How long the service waits, in milliseconds: for the store's answer, before it settles
 /// again, and at most between a connection sending a request and the service taking it. All are
@@ -85,8 +93,8 @@ pub type Command {
   Enter(name: String)
   /// The character left the world for character select.
   Absent
-  /// A join, a leave or a member list, numbered by the connection. `sent_ms` is the sender's
-  /// monotonic clock.
+  /// A join, a leave, a member list or a change, numbered by the connection. `sent_ms` is the
+  /// sender's monotonic clock.
   Request(number: Int, request: channel_rule.Request, sent_ms: Int)
 }
 
@@ -109,8 +117,10 @@ pub type Delivery {
   Done(number: Int, outcome: Outcome)
   /// The channels the character holds, as a settle read them.
   FullList(channels: List(Channel))
-  /// The character's flag word on a channel, after the ownership passed to it.
+  /// The character's flag word on a channel, after it changed.
   Flags(channel_id: Int, flags: Int)
+  /// The character was kicked from the channel.
+  Kicked(channel_id: Int)
 }
 
 /// How a request ended. `result` is the client's ChatChannelResult number.
@@ -125,10 +135,14 @@ pub type Outcome {
   )
   /// The store was not asked, or a list was not read.
   NotRun
-  /// A join or leave that may or may not have committed; the list sent before it tells.
+  /// A write that may or may not have committed; the list sent before it tells.
   Uncertain
   /// A channel type the server does not build.
   Unhandled
+  /// A change of a channel or of one of its members is stored.
+  Changed
+  /// The change was refused with the client's ChatChannelResult number.
+  ChangeRefused(channel_id: Int, result: Int)
 }
 
 /// Where a character in the world is reached, its entry and name, and the requests whose writes
@@ -155,7 +169,8 @@ pub opaque type State {
     online: Dict(CharacterId, Presence),
     /// Characters in the world whose list no settle has answered for.
     owed: List(CharacterId),
-    /// Channels a leave of whose end is unknown, whose owner the next settle reads.
+    /// Channels a leave, kick or pass of whose end is unknown, whose owner the next settle
+    /// reads.
     doubted: List(Int),
     /// The writer epoch of the last settle, which every write names; `None` before one.
     epoch: Option(Int),
@@ -371,7 +386,10 @@ fn enter(state state: State, entry entry: Entry, name name: String) -> Stepped {
         State(
           ..state,
           online: dict.insert(state.online, character, presence),
-          owed: list.unique([character, ..state.owed]),
+          owed: case list.contains(state.owed, character) {
+            True -> state.owed
+            False -> [character, ..state.owed]
+          },
         )
       case state.retrying, state.settle_due {
         Some(_), _ | None, Some(_) -> done(state, effects)
@@ -466,12 +484,7 @@ fn requested(
         channel_rule.Refuse(tells:) ->
           done(
             state,
-            list.map(tells, told_effect(
-              entry:,
-              number:,
-              owner: Error(Nil),
-              tell: _,
-            )),
+            list.flat_map(tells, told_effects(state:, entry:, number:, tell: _)),
           )
         channel_rule.Unhandled(channel_type:) ->
           done(state, [
@@ -540,10 +553,6 @@ fn request_answered(
       deliver(entry, Done(number:, outcome: NotRun)),
     ])
   }
-  let writes = case pending.wait {
-    channel_rule.Joining(..) | channel_rule.Leaving(..) -> True
-    channel_rule.Listing(..) -> False
-  }
   case outcome {
     step.Answer(store.ForChat(store.ChatStale)) ->
       doubt(state:, entry:, number:, pending:, effects: [], now:)
@@ -555,10 +564,19 @@ fn request_answered(
     | step.EndedBeforeAnswer
     | step.NoAnswerInTime
     | step.StoppedWaiting ->
-      case writes {
+      case writes(pending.wait) {
         True -> doubt(state:, entry:, number:, pending:, effects: [], now:)
         False -> not_run("the channels service could not read a member list")
       }
+  }
+}
+
+fn writes(wait: channel_rule.Wait) -> Bool {
+  case wait {
+    channel_rule.Joining(..)
+    | channel_rule.Leaving(..)
+    | channel_rule.Changing(..) -> True
+    channel_rule.Listing(..) -> False
   }
 }
 
@@ -572,76 +590,76 @@ fn told_of(
   answer answer: store.ChatAnswer,
   now now: Now,
 ) -> Stepped {
-  let owner = case answer {
-    store.ChatLeft(new_owner: Some(owner)) ->
-      dict.get(state.online, owner.character_id)
-      |> result.map(entry_of(owner.character_id, _))
-    store.ChatLeft(new_owner: None)
-    | store.ChatJoined(..)
-    | store.ChatDone
-    | store.ChatRefused(..)
-    | store.ChatConstraintRefused(..)
-    | store.ChatMemberships(..)
-    | store.ChatMembers(..)
-    | store.ChatSettled(..)
-    | store.ChatStale -> Error(Nil)
-  }
-  let online = case owner {
-    Ok(owner) -> dict.from_list([#(owner.character, owner.connection)])
-    Error(Nil) -> dict.new()
-  }
-  let settled = channel_rule.settle(answer:, pending:, online:)
-  case settled.error, pending.wait {
-    Some(error), channel_rule.Listing(..) ->
-      done(state, [
-        note(about(entry), LogWarning, error),
-        deliver(entry, Done(number:, outcome: NotRun)),
-      ])
-    Some(error), channel_rule.Joining(..)
-    | Some(error), channel_rule.Leaving(..)
-    ->
-      doubt(
-        state:,
-        entry:,
-        number:,
-        pending:,
-        effects: [note(about(entry), LogWarning, error)],
-        now:,
-      )
-    None, _ -> {
+  let settled = channel_rule.settle(answer:, pending:)
+  case settled.error {
+    Some(error) ->
+      case writes(pending.wait) {
+        True ->
+          doubt(
+            state:,
+            entry:,
+            number:,
+            pending:,
+            effects: [note(about(entry), LogWarning, error)],
+            now:,
+          )
+        False ->
+          done(state, [
+            note(about(entry), LogWarning, error),
+            deliver(entry, Done(number:, outcome: NotRun)),
+          ])
+      }
+    None -> {
       let effects =
-        list.map(settled.tells, fn(tell) {
-          told_effect(entry:, number:, owner:, tell:)
-        })
+        list.flat_map(settled.tells, told_effects(
+          state:,
+          entry:,
+          number:,
+          tell: _,
+        ))
       done(state, effects)
     }
   }
 }
 
-/// One of the channel rule's tells as an effect: the asker's ends its request.
-fn told_effect(
+/// One of the channel rule's tells as its effects: the asker's ends its request, and one to a
+/// character that is not in the world has none.
+fn told_effects(
+  state state: State,
   entry entry: Entry,
   number number: Int,
-  owner owner: Result(Entry, Nil),
   tell tell: channel_rule.Tell,
-) -> Out {
+) -> List(Out) {
   case tell.to, tell.message {
-    channel_rule.ToAsker, message ->
-      deliver(entry, Done(number:, outcome: ended_with(message)))
+    channel_rule.ToAsker, message -> [
+      deliver(entry, Done(number:, outcome: ended_with(message))),
+    ]
     channel_rule.ChannelGroup(channel_id:, ..),
       channel_rule.Action(actor:, acted_on:, action:, ..)
-    ->
+    -> [
       OwnEffect(Send(
         to: step.CustomChannel(channel_id),
         message: ToMembers(channel_id:, actor:, acted_on:, action:),
-      ))
-    channel_rule.ToConnection(..), channel_rule.Flag(channel_id:, flags:) ->
-      case owner {
-        Ok(owner) -> deliver(owner, Flags(channel_id:, flags:))
-        Error(Nil) -> panic as "only an owner online is told its flags"
-      }
-    channel_rule.ChannelGroup(..), _ | channel_rule.ToConnection(..), _ ->
-      panic as "the channel rule tells a group a passed ownership and a connection its flags"
+      )),
+    ]
+    channel_rule.ToCharacter(character), channel_rule.Flag(channel_id:, flags:)
+    -> to_present(state, character, Flags(channel_id:, flags:))
+    channel_rule.ToCharacter(character), channel_rule.Left(channel_id:, ..) ->
+      to_present(state, character, Kicked(channel_id:))
+    channel_rule.ChannelGroup(..), _ | channel_rule.ToCharacter(..), _ ->
+      panic as "the channel rule tells a group an action and a character its flags or its kick"
+  }
+}
+
+/// The delivery to the character's connection when it is in the world.
+fn to_present(
+  state: State,
+  character: CharacterId,
+  delivery: Delivery,
+) -> List(Out) {
+  case dict.get(state.online, character) {
+    Ok(presence) -> [deliver(entry_of(character, presence), delivery)]
+    Error(Nil) -> []
   }
 }
 
@@ -653,14 +671,18 @@ fn ended_with(message: channel_rule.Message) -> Outcome {
     channel_rule.Left(channel_id:, reason:) -> Left(channel_id:, reason:)
     channel_rule.Members(channel_id:, members:, trailing_bit:) ->
       Members(channel_id:, members:, trailing_bit:)
+    channel_rule.Changed -> Changed
+    channel_rule.ChangeRefused(channel_id:, result:) ->
+      ChangeRefused(channel_id:, result:)
     channel_rule.Action(..) | channel_rule.Flag(..) ->
       panic as "an asker is told how its own request ended"
   }
 }
 
-/// Nobody knows whether the store committed the write: the asker is owed its list, and the
-/// settle asked at once ends its request. A leave's channel has its owner read by that settle.
-/// `effects` are carried out first.
+/// Nobody knows whether the store committed the write: the asker is owed its list, as is the
+/// member in the world that a change names, and the settle asked at once ends the asker's
+/// request. A channel whose ownership the write may have passed has its owner read by that
+/// settle. `effects` are carried out first.
 fn doubt(
   state state: State,
   entry entry: Entry,
@@ -683,10 +705,14 @@ fn doubt(
     }
     Error(Nil) -> #(state.online, state.owed)
   }
-  let doubted = case pending.wait {
-    channel_rule.Leaving(channel_id:) ->
-      list.unique([channel_id, ..state.doubted])
-    channel_rule.Joining(..) | channel_rule.Listing(..) -> state.doubted
+  let InDoubt(named:, passing:) = in_doubt(pending.wait)
+  let owed = case named {
+    Some(name) -> list.unique(list.append(present_named(online, name), owed))
+    None -> owed
+  }
+  let doubted = case passing {
+    Some(channel_id) -> list.unique([channel_id, ..state.doubted])
+    None -> state.doubted
   }
   // The settle asked here answers for those the timer was to settle.
   let state = State(..state, online:, owed:, doubted:, settle_due: None)
@@ -702,6 +728,39 @@ fn doubt(
     [], [] -> done(state, effects)
     _, _ -> settle(state:, effects:, now:)
   }
+}
+
+/// What a write of unknown end may have touched beyond the asker's own places: the member a
+/// change names, and the channel whose ownership it may have passed.
+type InDoubt {
+  InDoubt(named: Option(String), passing: Option(Int))
+}
+
+fn in_doubt(wait: channel_rule.Wait) -> InDoubt {
+  case wait {
+    channel_rule.Leaving(channel_id:) -> InDoubt(None, Some(channel_id))
+    channel_rule.Changing(channel_id:, change:) ->
+      case change {
+        channel_rule.Kicking(name:) | channel_rule.Passing(name:) ->
+          InDoubt(Some(name), Some(channel_id))
+        channel_rule.Moderating(name:, ..) | channel_rule.Muting(name:, ..) ->
+          InDoubt(Some(name), None)
+        channel_rule.Passwording(..) -> InDoubt(None, None)
+      }
+    channel_rule.Joining(..) | channel_rule.Listing(..) -> InDoubt(None, None)
+  }
+}
+
+/// The character in the world whose name is `name` whatever the case, if any.
+fn present_named(
+  online: Dict(CharacterId, Presence),
+  name: String,
+) -> List(CharacterId) {
+  let folded = name_fold.fold(name:)
+  dict.filter(online, fn(_, presence) {
+    name_fold.fold(name: presence.name) == folded
+  })
+  |> dict.keys
 }
 
 /// The end of a settle: each owed character's list, and the end of its uncertain requests. With
@@ -743,11 +802,10 @@ fn settle_answered(
           }
         })
       let flags =
-        list.filter_map(owners, fn(owner) {
-          let character = owner.member.character_id
-          use presence <- result.map(dict.get(state.online, character))
-          deliver(
-            entry_of(character, presence),
+        list.flat_map(owners, fn(owner) {
+          to_present(
+            state,
+            owner.member.character_id,
             Flags(
               channel_id: owner.channel_id,
               flags: channel_rule.member_flags(owner.member),
@@ -774,7 +832,7 @@ fn settle_answered(
       let #(state, number) = numbered(state)
       let timer = TimerId(number)
       done(State(..state, retrying: Some(timer)), [
-        note(step.no_one, LogWarning, "the channels service could not settle"),
+        note(step.no_one, LogWarning, settle_failed),
         OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.retry_ms)),
       ])
     }

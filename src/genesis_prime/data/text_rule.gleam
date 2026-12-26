@@ -3,6 +3,7 @@
 //// whether line breaks are allowed, and the units `IsTextRuleCharacterAllowed` refuses are
 //// refused in every rule.
 
+import genesis_prime/data/ascii
 import genesis_prime/data/message/bit_stream
 import gleam/list
 import gleam/string
@@ -37,6 +38,23 @@ pub fn fits(
   && count <= most
   && !list.any(units, fn(unit) {
     refused_unit(unit) && !{ line_breaks_allowed && is_line_break(unit) }
+  })
+}
+
+/// A character's full name (text rule 0, CheckTextRule 0x1403e1170): 5 to 30 characters, each
+/// a letter of A to Z, a to z or one of the client's listed letters, or the one space, which is
+/// neither first nor last.
+pub fn character_name_fits(name: String) -> Bool {
+  let characters = string.to_graphemes(name)
+  let count = list.length(characters)
+  let spaces = list.count(characters, fn(character) { character == " " })
+  count >= 5
+  && count <= 30
+  && spaces == 1
+  && !string.starts_with(name, " ")
+  && !string.ends_with(name, " ")
+  && list.all(characters, fn(character) {
+    character == " " || ascii.is_text_rule_letter(character)
   })
 }
 

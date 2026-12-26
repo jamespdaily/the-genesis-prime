@@ -42,11 +42,26 @@ import genesis_prime/data/message/character_select_start.{
 import genesis_prime/data/message/chat_channel_join_request.{
   type ChatChannelJoinRequest,
 }
+import genesis_prime/data/message/chat_channel_kick_request.{
+  type ChatChannelKickRequest,
+}
 import genesis_prime/data/message/chat_channel_leave_request.{
   type ChatChannelLeaveRequest,
 }
 import genesis_prime/data/message/chat_channel_list_request.{
   type ChatChannelListRequest,
+}
+import genesis_prime/data/message/chat_channel_moderator_request.{
+  type ChatChannelModeratorRequest,
+}
+import genesis_prime/data/message/chat_channel_mute_request.{
+  type ChatChannelMuteRequest,
+}
+import genesis_prime/data/message/chat_channel_owner_request.{
+  type ChatChannelOwnerRequest,
+}
+import genesis_prime/data/message/chat_channel_password_request.{
+  type ChatChannelPasswordRequest,
 }
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
@@ -319,6 +334,11 @@ pub type ClientMessage {
   SendWhisper(message: SendWhisper)
   ChatChannelJoinRequest(message: ChatChannelJoinRequest)
   ChatChannelLeaveRequest(message: ChatChannelLeaveRequest)
+  ChatChannelKickRequest(message: ChatChannelKickRequest)
+  ChatChannelModeratorRequest(message: ChatChannelModeratorRequest)
+  ChatChannelMuteRequest(message: ChatChannelMuteRequest)
+  ChatChannelOwnerRequest(message: ChatChannelOwnerRequest)
+  ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
@@ -541,6 +561,41 @@ pub fn decode(
         message_id,
         chat_channel_leave_request.decode,
         ChatChannelLeaveRequest,
+      )
+    0x01BD ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_kick_request.decode,
+        ChatChannelKickRequest,
+      )
+    0x01CD ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_moderator_request.decode,
+        ChatChannelModeratorRequest,
+      )
+    0x01CE ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_mute_request.decode,
+        ChatChannelMuteRequest,
+      )
+    0x01CF ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_owner_request.decode,
+        ChatChannelOwnerRequest,
+      )
+    0x01D0 ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_password_request.decode,
+        ChatChannelPasswordRequest,
       )
     0x01D2 ->
       decoded(
@@ -1015,6 +1070,16 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       chat_channel_join_request.encode(message)
     ChatChannelLeaveRequest(message:) ->
       chat_channel_leave_request.encode(message)
+    ChatChannelKickRequest(message:) ->
+      chat_channel_kick_request.encode(message)
+    ChatChannelModeratorRequest(message:) ->
+      chat_channel_moderator_request.encode(message)
+    ChatChannelMuteRequest(message:) ->
+      chat_channel_mute_request.encode(message)
+    ChatChannelOwnerRequest(message:) ->
+      chat_channel_owner_request.encode(message)
+    ChatChannelPasswordRequest(message:) ->
+      chat_channel_password_request.encode(message)
     ChatChannelListRequest(message:) ->
       chat_channel_list_request.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
@@ -1202,6 +1267,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     SendWhisper(..) -> send_whisper.message_id
     ChatChannelJoinRequest(..) -> chat_channel_join_request.message_id
     ChatChannelLeaveRequest(..) -> chat_channel_leave_request.message_id
+    ChatChannelKickRequest(..) -> chat_channel_kick_request.message_id
+    ChatChannelModeratorRequest(..) -> chat_channel_moderator_request.message_id
+    ChatChannelMuteRequest(..) -> chat_channel_mute_request.message_id
+    ChatChannelOwnerRequest(..) -> chat_channel_owner_request.message_id
+    ChatChannelPasswordRequest(..) -> chat_channel_password_request.message_id
     ChatChannelListRequest(..) -> chat_channel_list_request.message_id
     WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
@@ -1375,6 +1445,11 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | SendWhisper(..)
     | ChatChannelJoinRequest(..)
     | ChatChannelLeaveRequest(..)
+    | ChatChannelKickRequest(..)
+    | ChatChannelModeratorRequest(..)
+    | ChatChannelMuteRequest(..)
+    | ChatChannelOwnerRequest(..)
+    | ChatChannelPasswordRequest(..)
     | ChatChannelListRequest(..)
     | WhoRequest(..)
     | CastAbility(..)
@@ -1548,6 +1623,11 @@ pub fn name(message: ClientMessage) -> String {
     SendWhisper(..) -> "send_whisper"
     ChatChannelJoinRequest(..) -> "chat_channel_join_request"
     ChatChannelLeaveRequest(..) -> "chat_channel_leave_request"
+    ChatChannelKickRequest(..) -> "chat_channel_kick_request"
+    ChatChannelModeratorRequest(..) -> "chat_channel_moderator_request"
+    ChatChannelMuteRequest(..) -> "chat_channel_mute_request"
+    ChatChannelOwnerRequest(..) -> "chat_channel_owner_request"
+    ChatChannelPasswordRequest(..) -> "chat_channel_password_request"
     ChatChannelListRequest(..) -> "chat_channel_list_request"
     WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"

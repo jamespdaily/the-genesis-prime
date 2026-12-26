@@ -6,16 +6,19 @@
 ////   "opcode.0x1b5"), and the owner's flag 1 (`opcode.0x1b7`).
 //// - The times of 5 s, to settle again and for a request to be too old, are guesses the server
 ////   makes.
+//// - The client's actions of 0x1b5 (`lua.ChatSystemLib.ChatChannelAction`: 1 PassOwner, 4 Muted,
+////   6 Kicked), and that a member who entered after a write is read it by its own settle.
 
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/data/message/chat_channel_left
 import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
-  type State, Absent, Channel, Done, FullList, JoinRefused, NotRun, Request,
-  ToMembers, Uncertain, Unhandled,
+  type State, Absent, Changed, Channel, Done, FullList, JoinRefused, NotRun,
+  Request, ToMembers, Uncertain, Unhandled,
 }
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
+import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -36,6 +39,27 @@ fn request(
     entry: channels_rule_support.own(character),
     command: Request(number:, request:, sent_ms: ms),
   )
+}
+
+/// A change of channel 10, naming the character 2.
+fn change_of(kind: String) -> channel_rule.Request {
+  let name = "Abe Cd"
+  case kind {
+    "kick" -> channel_rule.Kick(channel_type: 18, channel_id: 10, name:)
+    "pass" -> channel_rule.PassOwner(channel_type: 18, channel_id: 10, name:)
+    "moderator" ->
+      channel_rule.SetModerator(
+        channel_type: 18,
+        channel_id: 10,
+        name:,
+        on: True,
+      )
+    "mute" ->
+      channel_rule.SetMute(channel_type: 18, channel_id: 10, name:, on: True)
+    "password" ->
+      channel_rule.SetPassword(channel_type: 18, channel_id: 10, password: "pw")
+    _ -> panic as { "no change is named " <> kind }
+  }
 }
 
 pub fn entries_that_arrive_together_make_one_settle_test() -> Nil {
@@ -203,6 +227,16 @@ pub fn an_uncertain_write_is_settled_and_never_repeated_test() -> Nil {
       channels_rule_support.chat(store.ChatStale),
       [],
     ),
+    #("kick", change_of("kick"), step.NoAnswerInTime, [10]),
+    #("pass", change_of("pass"), step.EndedBeforeAnswer, [10]),
+    #("moderator", change_of("moderator"), step.NoAnswerInTime, []),
+    #(
+      "mute",
+      change_of("mute"),
+      channels_rule_support.chat(store.ChatStale),
+      [],
+    ),
+    #("password", change_of("password"), step.NoAnswerInTime, []),
   ]
   |> list.each(fn(row) {
     let #(case_name, asked, outcome, doubted) = row
@@ -372,6 +406,30 @@ pub fn a_request_five_seconds_old_is_not_run_test() -> Nil {
   let assert store.JoinChatChannel(..) =
     channels_rule_support.asked(sent_at(5000))
     as "a request 5 s old is run"
+  let kick_at = fn(age) {
+    channels_rule_support.told(
+      state:,
+      ms: 10_000,
+      entry:,
+      command: Request(
+        number: 2,
+        request: change_of("kick"),
+        sent_ms: 10_000 - age,
+      ),
+    )
+  }
+  let old = kick_at(5001)
+  assert old.ask == None
+  assert channels_rule_support.sends(old.effects)
+    == [
+      channels_rule_support.to(
+        entry:,
+        delivery: Done(number: 2, outcome: NotRun),
+      ),
+    ]
+  let assert store.KickChatMember(..) =
+    channels_rule_support.asked(kick_at(5000))
+    as "a kick 5 s old is run"
   Nil
 }
 
@@ -628,4 +686,231 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
         delivery: Done(number: 1, outcome: Unhandled),
       ),
     ]
+}
+
+/// Whether the bytes of `text` are anywhere in `value`: every text in a term is a binary, which
+/// the runtime's external form holds as its bytes.
+fn holds(value: a, text: String) -> Bool {
+  list.length(split(external_form(value), bit_array.from_string(text))) > 1
+}
+
+@external(erlang, "erlang", "term_to_binary")
+fn external_form(value: a) -> BitArray
+
+@external(erlang, "binary", "split")
+fn split(subject: BitArray, pattern: BitArray) -> List(BitArray)
+
+pub fn a_new_password_is_in_no_message_and_no_log_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let secret = "hunter2"
+  let asked =
+    channel_rule.SetPassword(channel_type: 18, channel_id: 10, password: secret)
+  let unknown = "the channels service does not know whether a write committed"
+  // What the store's ask came to.
+  [
+    #("done", channels_rule_support.chat(store.ChatDone)),
+    #(
+      "refused",
+      channels_rule_support.chat(store.ChatRefused(store.ChatNoPermission)),
+    ),
+    #("stale", channels_rule_support.chat(store.ChatStale)),
+    #("unknown commit", step.NoAnswerInTime),
+    #(
+      "an answer the request cannot get",
+      channels_rule_support.chat(store.ChatLeft(None)),
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(case_name, outcome) = row
+    let state = channels_rule_support.world(characters: [1], memberships: [])
+    let taken =
+      request(state:, ms: 100, character: 1, number: 1, request: asked)
+    // The store is the one that is given it.
+    assert #(case_name, channels_rule_support.asked(taken))
+      == #(
+        case_name,
+        store.SetChatPassword(
+          epoch: 1,
+          character_id: store.character_id(1),
+          channel_id: 10,
+          password: Some(secret),
+        ),
+      )
+    let ended =
+      channels_rule_support.answered(
+        state: taken.state,
+        ms: 101,
+        ask: channels_rule_support.ask_id(taken),
+        outcome:,
+      )
+    assert #(case_name, holds(taken.ask, secret)) == #(case_name, True)
+      as "the search finds the password where it is"
+    assert #(case_name, holds(#(ended.state, ended.effects, ended.ask), secret))
+      == #(case_name, False)
+    case case_name {
+      "unknown commit" -> {
+        assert list.any(channels_rule_support.logs(ended.effects), fn(line) {
+          line.1 == unknown
+        })
+        Nil
+      }
+      _ -> Nil
+    }
+  })
+}
+
+pub fn an_offline_target_is_changed_and_the_members_are_told_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Character 2, the target, is not in the world.
+  let target = fn(owner, muted) {
+    store.ChatMember(..channels_rule_support.member(2, owner:), is_muted: muted)
+  }
+  let done =
+    channels_rule_support.to(
+      entry: channels_rule_support.own(1),
+      delivery: Done(number: 1, outcome: Changed),
+    )
+  let line = fn(action) {
+    #(
+      step.CustomChannel(10),
+      ToMembers(channel_id: 10, actor: "Zed Qu", acted_on: "Abe Cd", action:),
+    )
+  }
+  let own_flags =
+    channels_rule_support.to(
+      entry: channels_rule_support.own(1),
+      delivery: channels_rule.Flags(channel_id: 10, flags: 0),
+    )
+  [
+    #(
+      "kick",
+      change_of("kick"),
+      store.ChatKicked(target: target(False, False), new_owner: None),
+      [line(6), done],
+    ),
+    #(
+      "mute",
+      change_of("mute"),
+      store.ChatMemberChanged(target: target(False, True)),
+      [line(4), done],
+    ),
+    #(
+      "pass",
+      change_of("pass"),
+      store.ChatPassed(target: target(True, False), asker_muted: False),
+      [line(1), own_flags, done],
+    ),
+    #(
+      "an owner's leave",
+      channels_rule_support.leave_request(10),
+      store.ChatLeft(new_owner: Some(target(True, False))),
+      [
+        channels_rule_support.to(
+          entry: channels_rule_support.own(1),
+          delivery: Done(
+            number: 1,
+            outcome: channels_rule.Left(channel_id: 10, reason: 0),
+          ),
+        ),
+        line(1),
+      ],
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(case_name, asked, answer, expected) = row
+    let state = channels_rule_support.world(characters: [1], memberships: [])
+    let #(_, sent) =
+      channels_rule_support.changed(
+        state:,
+        character: 1,
+        request: asked,
+        answer:,
+      )
+    assert #(case_name, sent) == #(case_name, expected)
+  })
+}
+
+pub fn an_uncertain_kick_or_pass_brings_target_and_owner_up_to_date_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Character 1 asks, naming character 2 in another case than its own, and character 3 turns
+  // out to own the channel.
+  let named = fn(kind, name) {
+    case kind {
+      "kick" -> channel_rule.Kick(channel_type: 18, channel_id: 10, name:)
+      _ -> channel_rule.PassOwner(channel_type: 18, channel_id: 10, name:)
+    }
+  }
+  [
+    #("kick", "kick", "abe CD", [1, 2]),
+    #("pass", "pass", "ABE cd", [1, 2]),
+    #("a target who is offline", "kick", "Nob Ody", [1]),
+  ]
+  |> list.each(fn(row) {
+    let #(case_name, kind, name, owed) = row
+    let state =
+      channels_rule_support.world(characters: [1, 2, 3], memberships: [])
+    let written =
+      request(
+        state:,
+        ms: 100,
+        character: 1,
+        number: 1,
+        request: named(kind, name),
+      )
+    let unknown =
+      channels_rule_support.answered(
+        state: written.state,
+        ms: 200,
+        ask: channels_rule_support.ask_id(written),
+        outcome: step.NoAnswerInTime,
+      )
+    let assert store.SettleChatChannels(character_ids:, channel_ids:) =
+      channels_rule_support.asked(unknown)
+      as "a settle"
+    assert #(
+        case_name,
+        list.sort(
+          list.map(character_ids, store.character_id_number),
+          int.compare,
+        ),
+        channel_ids,
+      )
+      == #(case_name, owed, [10])
+    let done =
+      channels_rule_support.answered(
+        state: unknown.state,
+        ms: 300,
+        ask: channels_rule_support.ask_id(unknown),
+        outcome: channels_rule_support.settled(
+          epoch: 2,
+          memberships: [],
+          owners: [channels_rule_support.owner(channel: 10, character: 3)],
+        ),
+      )
+    let sent = channels_rule_support.sends(done.effects)
+    list.each(owed, fn(character) {
+      assert #(
+          case_name,
+          list.contains(
+            sent,
+            channels_rule_support.to(
+              entry: channels_rule_support.own(character),
+              delivery: FullList([]),
+            ),
+          ),
+        )
+        == #(case_name, True)
+    })
+    assert #(
+        case_name,
+        list.contains(
+          sent,
+          channels_rule_support.to(
+            entry: channels_rule_support.own(3),
+            delivery: channels_rule.Flags(channel_id: 10, flags: 1),
+          ),
+        ),
+      )
+      == #(case_name, True)
+  })
 }
