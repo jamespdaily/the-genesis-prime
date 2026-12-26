@@ -1,9 +1,8 @@
 //// The dungeons: which worlds are one, and each built dungeon's entrance, exit,
 //// start and the place its exit returns a player to.
 ////
-//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind),
-////   and each character has its own copy of it
-////   (genesis_prime/character/residence/residence_map).
+//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind).
+////   Which copy of it a character enters is genesis_prime/character/residence/residence_map's.
 //// - **Built:** the Ruins of Kel Voreth, World 1336, and no other. Its entrance is
 ////   Creature2 33528, a portal in world 22 (genesis_prime/unit/movement/portal). Its exit is
 ////   Creature2 40771, whose activate spell 1817 casts for 2,000 ms and holds no teleport
@@ -56,6 +55,11 @@ pub fn is_dungeon(
     Ok(row) -> world_kind.kind_of(row.type_) == world_kind.Dungeon
     Error(Nil) -> False
   }
+}
+
+/// The worlds of the dungeons that are built.
+pub fn worlds() -> List(Int) {
+  list.map(dungeons, fn(dungeon) { dungeon.world_id })
 }
 
 /// The built dungeon that is the world, or `Error(Nil)` for any other.

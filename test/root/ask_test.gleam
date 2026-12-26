@@ -1080,18 +1080,17 @@ pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(
+            ..settings.game.settings(),
             tables:,
             vendors:,
             game: GameSettings(
-              ..settings.game.settings.game,
+              ..settings.game.settings().game,
               camp_countdown_ms: game_wire_support.bot_countdown_ms,
             ),
-          ),
-        ),
+          )
+        }),
         world: server.World(
           ..settings.world,
           maps_reach: reporting_unit_sends(into: sends),

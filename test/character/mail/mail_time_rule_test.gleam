@@ -33,6 +33,7 @@ import genesis_prime/shared/deadline_timer.{
 }
 import gleam/list
 import gleam/option.{None, Some}
+import support/character_rule_driver_support as driver
 import support/character_tables
 import support/mail_support as support
 import tools/owned_test
@@ -154,19 +155,6 @@ pub fn the_mail_timer_follows_the_next_moment_test() -> Nil {
     ]
 }
 
-/// Every way the store gives the character's ask no answer.
-fn no_answers() -> List(#(String, character_ask.Outcome)) {
-  [
-    #(
-      "the store unavailable",
-      character_ask.Answered(answer: store.Unavailable),
-    ),
-    #("the store not running", character_ask.NotRunning),
-    #("the store ended before it answered", character_ask.EndedBeforeAnswer),
-    #("no answer in time", character_ask.NoAnswerInTime),
-  ]
-}
-
 pub fn a_listing_with_no_answer_lets_the_player_play_on_test() -> Nil {
   use <- owned_test.run(10_000)
   let triggers = [
@@ -175,7 +163,7 @@ pub fn a_listing_with_no_answer_lets_the_player_play_on_test() -> Nil {
   ]
   list.each(triggers, fn(trigger) {
     let #(which, message) = trigger
-    list.each(no_answers(), fn(row) {
+    list.each(driver.no_answers(), fn(row) {
       let #(how, outcome) = row
       let what = which <> ", " <> how
       let #(state, rules) = support.a_receiver(credits: 0, items: [], mails: [])
@@ -205,7 +193,7 @@ pub fn a_listing_with_no_answer_lets_the_player_play_on_test() -> Nil {
 
 pub fn a_take_with_no_answer_still_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
-  list.each(no_answers(), fn(row) {
+  list.each(driver.no_answers(), fn(row) {
     let #(how, outcome) = row
     let #(state, rules) =
       support.a_receiver(credits: 0, items: [], mails: [
@@ -337,6 +325,6 @@ pub fn the_days_left_and_the_no_expiry_flag_are_told_test() -> Nil {
   let asking = entry(store.StoredMail(..plain, cod_credits: 500))
   assert asking.cash_on_delivery_amount == 500
   let payment =
-    entry(store.StoredMail(..plain, payment: True, subject: "", body: ""))
+    entry(store.StoredMail(..plain, kind: store.Payment, subject: "", body: ""))
   assert #(payment.subject_text_id, payment.body_text_id) == #(175_766, 175_768)
 }

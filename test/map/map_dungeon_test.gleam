@@ -12,6 +12,12 @@
 ////   Stand state 3 is closed and 4 open (`genesis_prime/shared/creature/static_object`).
 //// - The server's test maps: a creature that crashed waits 60 s, and a creature no player
 ////   sees for 60 s is told to retire.
+//// - `opcode.0x153`: the client's Reset asks for the instance to be reset. A copy is in use
+////   while a player is inside or starting, and for ten minutes after the last one (the issue's
+////   decision); only an empty copy is reset.
+//// - The issue's decision that a login never uses old coordinates in another copy: a copy is
+////   in use for a login only if it was made new (its map's start, a reset) before the login's
+////   save, and not at the same millisecond.
 
 import genesis_prime/data/message/public_event_objective_status.{Active}
 import genesis_prime/data/table/id.{Creature2Id}
@@ -21,7 +27,8 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, WatchId,
+  type QuietServiceStep, Asked, CallerId, OwnEvent, ServiceTimerFired, Started,
+  TimerId, UnitNotStarted, WatchId,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
@@ -34,8 +41,11 @@ import genesis_prime/shared/unit/unit_fields
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
+import gleam/set
 import map/map_support
 import shared/creature/spawn_support
+import support/connection_rule_support
 import support/map_spawn_support as spawns
 import support/public_event_support as news_of
 import tools/owned_test
@@ -62,7 +72,7 @@ fn entered(map map: MapId) -> State {
 
 /// The state after the creature of spawn 1 told its map it was killed.
 fn kill(state state: State, at_ms at_ms: Int) -> State {
-  slay(state:, at_ms:, spawn: 1).0
+  spawns.slay(state:, at_ms:, spawn: 1).0
 }
 
 /// The creature of spawn 1 ends, as its corpse timer's stop or a crash ends it.
@@ -255,17 +265,7 @@ fn bosses_copy_with(objects objects: List(StaticObject)) -> State {
 
 /// The copy with its bosses, and player 1 inside since 6000 and ready.
 fn in_kel_voreth() -> State {
-  arrive(state: bosses_copy(), at_ms: 6000, connection: 1).0
-}
-
-/// The connection joins beside the spawns and its client is ready.
-fn arrive(
-  state state: State,
-  at_ms at_ms: Int,
-  connection connection: Int,
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  let #(state, _) = spawns.join(state:, at_ms:, connection:, x: 95.0)
-  spawns.ready(state:, at_ms:, connection:)
+  spawns.arrive(state: bosses_copy(), at_ms: 6000, connection: 1, x: 95.0).0
 }
 
 /// What the connection is told when it arrives.
@@ -274,18 +274,8 @@ fn told_on_arrival(
   at_ms at_ms: Int,
   connection connection: Int,
 ) -> List(News) {
-  let #(state, taken) = arrive(state:, at_ms:, connection:)
+  let #(state, taken) = spawns.arrive(state:, at_ms:, connection:, x: 95.0)
   news_of.noticed_to(taken, state, connection)
-}
-
-/// The creature of the spawn tells its map it was killed.
-fn slay(
-  state state: State,
-  at_ms at_ms: Int,
-  spawn spawn: Int,
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  let #(unit_id, life) = spawns.creature_of(state:, spawn:)
-  spawns.slain(state:, at_ms:, unit_id:, life:)
 }
 
 /// The Blood Pit's step with one kill, 1000 ms after the run started.
@@ -317,14 +307,14 @@ pub fn a_slain_creature_stays_dead_and_counts_in_one_map_step_test() -> Nil {
   assert news_of.noticed(taken) == []
     as "the killer's credit adds nothing to the event"
 
-  let #(state, taken) = slay(state:, at_ms: 7000, spawn: 1)
+  let #(state, taken) = spawns.slay(state:, at_ms: 7000, spawn: 1)
   assert news_of.noticed_to(taken, state, 1) == one_kill()
-  let #(state, taken) = slay(state:, at_ms: 7000, spawn: 1)
+  let #(state, taken) = spawns.slay(state:, at_ms: 7000, spawn: 1)
   assert news_of.noticed(taken) == [] as "the same kill told twice"
   let #(dead, taken) = expire(state:, at_ms: 7000)
   assert started(taken) == [] && dormant(dead) as "the spawn stays dead"
 
-  let #(state, taken) = slay(state:, at_ms: 7000, spawn: 2)
+  let #(state, taken) = spawns.slay(state:, at_ms: 7000, spawn: 2)
   assert news_of.noticed_to(taken, state, 1)
     == [ObjectiveChanged(news_of.kel_voreth_news(445, Active, 2, 1000))]
     as "two spawns of one kind count as two"
@@ -332,7 +322,7 @@ pub fn a_slain_creature_stays_dead_and_counts_in_one_map_step_test() -> Nil {
 
 pub fn a_fresh_dungeon_copy_has_a_fresh_event_test() -> Nil {
   use <- owned_test.run(30_000)
-  let #(state, _) = slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
+  let #(state, _) = spawns.slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
   let #(state, _) = expire(state:, at_ms: 8000)
   let #(empty, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
 
@@ -367,7 +357,8 @@ pub fn a_boss_that_failed_to_start_is_tried_again_after_the_reset_test() -> Nil 
   let #(empty, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
   let trogun = spawn_source.Stored(id: SpawnId(5))
 
-  let #(back, taken) = arrive(state: empty, at_ms: 11_000, connection: 1)
+  let #(back, taken) =
+    spawns.arrive(state: empty, at_ms: 11_000, connection: 1, x: 95.0)
   assert started(taken) == [] as "not while the copy stands"
   let #(left, _) = spawns.leave(state: back, at_ms: 20_000, connection: 1)
   let #(_, taken) =
@@ -377,7 +368,7 @@ pub fn a_boss_that_failed_to_start_is_tried_again_after_the_reset_test() -> Nil 
 
 pub fn a_wipe_and_a_relog_keep_the_dungeon_events_progress_test() -> Nil {
   use <- owned_test.run(30_000)
-  let #(state, _) = slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
+  let #(state, _) = spawns.slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
   // The player dies, releases and comes back.
   let #(state, _) =
     spawns.life(state:, at_ms: 9000, connection: 1, alive: False)
@@ -393,7 +384,7 @@ pub fn a_kill_made_before_the_first_player_is_ready_counts_when_it_is_test() -> 
   use <- owned_test.run(30_000)
   let #(state, _) =
     spawns.join(state: bosses_copy(), at_ms: 6000, connection: 1, x: 95.0)
-  let #(state, _) = slay(state:, at_ms: 6500, spawn: 1)
+  let #(state, _) = spawns.slay(state:, at_ms: 6500, spawn: 1)
   let #(state, taken) = spawns.ready(state:, at_ms: 7000, connection: 1)
   assert news_of.noticed_to(taken, state, 1)
     == list.append(news_of.fresh_kel_voreth_join(0), [
@@ -417,7 +408,8 @@ fn ends_told(
 
 pub fn the_end_reaches_each_player_in_the_dungeon_once_dead_or_alive_test() -> Nil {
   use <- owned_test.run(30_000)
-  let #(state, _) = arrive(state: in_kel_voreth(), at_ms: 6100, connection: 2)
+  let #(state, _) =
+    spawns.arrive(state: in_kel_voreth(), at_ms: 6100, connection: 2, x: 95.0)
   let #(state, _) =
     spawns.life(state:, at_ms: 6200, connection: 2, alive: False)
 
@@ -427,7 +419,7 @@ pub fn the_end_reaches_each_player_in_the_dungeon_once_dead_or_alive_test() -> N
     state,
     fn(state, kill) {
       let #(spawn, ends) = kill
-      let #(state, taken) = slay(state:, at_ms: 7000, spawn:)
+      let #(state, taken) = spawns.slay(state:, at_ms: 7000, spawn:)
       assert ends_told(taken, state, 1) == ends as int.to_string(spawn)
       assert ends_told(taken, state, 2) == ends as int.to_string(spawn)
       state
@@ -531,26 +523,26 @@ pub fn a_door_opens_for_each_viewer_when_its_objective_succeeds_test() -> Nil {
     ]
     as "before the run every door but the walls is closed"
   let #(state, _) = spawns.ready(state:, at_ms: 6000, connection: 1)
-  let #(state, _) = arrive(state:, at_ms: 6000, connection: 2)
+  let #(state, _) = spawns.arrive(state:, at_ms: 6000, connection: 2, x: 95.0)
   // Connection 3 is out of sight of every door, so no change is told to it.
   let #(state, _) =
     spawns.join(state:, at_ms: 6000, connection: 3, x: spawns.far)
 
   // Drokk dies first: the pit does not count him, and 446 stays closed until 444 is done.
-  let #(state, first) = slay(state:, at_ms: 7000, spawn: 1)
-  let #(state, second) = slay(state:, at_ms: 7000, spawn: 2)
-  let #(state, boss) = slay(state:, at_ms: 7000, spawn: 4)
+  let #(state, first) = spawns.slay(state:, at_ms: 7000, spawn: 1)
+  let #(state, second) = spawns.slay(state:, at_ms: 7000, spawn: 2)
+  let #(state, boss) = spawns.slay(state:, at_ms: 7000, spawn: 4)
   assert door_changes(first, state, units) == []
     && door_changes(second, state, units) == []
     && door_changes(boss, state, units) == []
     as "two of the pit's three kills and a boss's death open nothing"
 
-  let #(state, pit) = slay(state:, at_ms: 7000, spawn: 6)
+  let #(state, pit) = spawns.slay(state:, at_ms: 7000, spawn: 6)
   assert door_changes(pit, state, units)
     == [#(1, 32_778, DoorOpen), #(2, 32_778, DoorOpen)]
     as "the Blood Pit's end opens Grond's gate alone"
 
-  let #(state, grond) = slay(state:, at_ms: 7000, spawn: 3)
+  let #(state, grond) = spawns.slay(state:, at_ms: 7000, spawn: 3)
   assert door_changes(grond, state, units)
     == [
       #(1, 32_779, DoorOpen),
@@ -560,19 +552,20 @@ pub fn a_door_opens_for_each_viewer_when_its_objective_succeeds_test() -> Nil {
     ]
     as "Grond's death completes 444 and with it 446, whose creature died before"
 
-  let #(state, again) = slay(state:, at_ms: 7000, spawn: 3)
+  let #(state, again) = spawns.slay(state:, at_ms: 7000, spawn: 3)
   assert door_changes(again, state, units) == []
     as "a kill told twice changes no door"
 }
 
 pub fn a_player_who_meets_a_door_later_sees_it_as_it_stands_test() -> Nil {
   use <- owned_test.run(30_000)
-  let #(state, _) = arrive(state: doors_copy(), at_ms: 6000, connection: 1)
+  let #(state, _) =
+    spawns.arrive(state: doors_copy(), at_ms: 6000, connection: 1, x: 95.0)
   let #(state, _) =
     spawns.join(state:, at_ms: 6000, connection: 2, x: spawns.far)
-  let #(state, _) = slay(state:, at_ms: 7000, spawn: 1)
-  let #(state, _) = slay(state:, at_ms: 7000, spawn: 2)
-  let #(state, _) = slay(state:, at_ms: 7000, spawn: 6)
+  let #(state, _) = spawns.slay(state:, at_ms: 7000, spawn: 1)
+  let #(state, _) = spawns.slay(state:, at_ms: 7000, spawn: 2)
+  let #(state, _) = spawns.slay(state:, at_ms: 7000, spawn: 6)
   let after_the_pit = [
     #(32_778, Ok(4)),
     #(32_779, Ok(3)),
@@ -606,4 +599,200 @@ pub fn a_player_who_meets_a_door_later_sees_it_as_it_stands_test() -> Nil {
       #(54_221, Ok(3)),
     ]
     as "a fresh copy's doors are closed again"
+}
+
+/// What the map answers the question `message`, asked at `at_ms`.
+fn asked(
+  state state: State,
+  at_ms at_ms: Int,
+  message message: map_message.Message,
+) -> #(State, map_message.Outgoing) {
+  let #(state, taken) =
+    spawns.feed(
+      state:,
+      at_ms:,
+      event: OwnEvent(Asked(caller: CallerId(99), message:)),
+    )
+  let assert [#(_, answer)] = connection_rule_support.replies(taken)
+    as "the question is answered once"
+  #(state, answer)
+}
+
+fn in_use(state: State, at_ms: Int) -> map_message.Outgoing {
+  asked(state:, at_ms:, message: map_message.InUse(saved_at_unix_ms: None)).1
+}
+
+/// The question of a login whose save was made at `saved_at_ms` of the map's system clock.
+fn login_finds(
+  state: State,
+  saved_at_ms saved_at_ms: Int,
+  at_ms at_ms: Int,
+) -> map_message.Outgoing {
+  let message = map_message.InUse(saved_at_unix_ms: Some(saved_at_ms))
+  asked(state:, at_ms:, message:).1
+}
+
+fn reset(state: State, at_ms: Int) -> #(State, map_message.Outgoing) {
+  asked(state:, at_ms:, message: map_message.ResetCopy)
+}
+
+/// A join of player `connection` whose unit has not started yet, and the watch on its start.
+fn starting(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+) -> #(State, step.WatchId) {
+  let #(state, taken) =
+    spawns.join_unstarted(
+      state:,
+      at_ms:,
+      connection:,
+      x: 95.0,
+      alive: True,
+      hidden: set.new(),
+    )
+  let assert Ok(#(watch, _)) = spawns.started_unit(taken)
+    as "the join starts a unit"
+  #(state, watch)
+}
+
+fn empty_copy() -> State {
+  map_support.in_map(map: copy, spawns: [
+    spawn_support.battle_beast(number: 1, x: 100.0),
+  ])
+}
+
+pub fn a_copy_is_in_use_until_ten_minutes_after_its_last_player_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let used = map_message.CopyUse(in_use: True)
+  let unused = map_message.CopyUse(in_use: False)
+  assert in_use(empty_copy(), 6000) == unused as "a copy nobody has entered"
+  assert in_use(entered(map: copy), 7000) == used as "a player is inside"
+  assert in_use(entered(map: copy), 6000 + reset_ms * 2) == used
+    as "a player is inside, however long"
+  let #(joining, _) = starting(state: empty_copy(), at_ms: 6000, connection: 1)
+  assert in_use(joining, 7000) == used as "a player is still starting"
+  let #(empty, _) =
+    spawns.leave(state: entered(map: copy), at_ms: 10_000, connection: 1)
+  assert in_use(empty, 10_000 + reset_ms - 1) == used
+    as "1 ms short of ten minutes"
+  assert in_use(empty, 10_000 + reset_ms) == unused as "ten minutes"
+}
+
+pub fn a_login_finds_a_copy_in_use_only_in_the_run_it_was_saved_in_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let used = map_message.CopyUse(in_use: True)
+  let unused = map_message.CopyUse(in_use: False)
+
+  // The copy's map started at 5000 and player 1 has been inside since 6000.
+  let inside = entered(map: copy)
+  list.each(
+    [
+      #(
+        "saved before the copy's map started: a lost map, or a later group with the same number after a server restart",
+        4999,
+        unused,
+      ),
+      #("saved as the copy's map started", 5000, unused),
+      #("saved after the copy was made new, with a player inside", 5001, used),
+    ],
+    fn(row) {
+      let #(why, saved_at_ms, answer) = row
+      assert #(why, login_finds(inside, saved_at_ms:, at_ms: 7000))
+        == #(why, answer)
+    },
+  )
+
+  // Saved at 7000, inside; the last player goes at 10,000.
+  let #(empty, _) = spawns.leave(state: inside, at_ms: 10_000, connection: 1)
+  let at_ms = 10_000 + reset_ms - 1
+  assert login_finds(empty, saved_at_ms: 7000, at_ms:) == used
+    as "empty for less than ten minutes"
+  let at_ms = 10_000 + reset_ms
+  assert login_finds(empty, saved_at_ms: 7000, at_ms:) == unused
+    as "empty for ten minutes"
+
+  let #(back, _) = spawns.join(state: empty, at_ms:, connection: 2, x: 95.0)
+  assert login_finds(back, saved_at_ms: 7000, at_ms: at_ms + 1) == unused
+    as "ten minutes empty, then another player inside"
+  assert login_finds(back, saved_at_ms: at_ms + 1, at_ms: at_ms + 2) == used
+    as "saved in the run that began then"
+
+  let #(fresh, _) = reset(empty, 11_000)
+  let #(back, _) =
+    spawns.join(state: fresh, at_ms: 12_000, connection: 2, x: 95.0)
+  assert login_finds(back, saved_at_ms: 7000, at_ms: 13_000) == unused
+    as "reset, then another player inside"
+
+  let #(back, _) =
+    spawns.join(state: empty, at_ms: 11_000, connection: 2, x: 95.0)
+  assert login_finds(back, saved_at_ms: 7000, at_ms: 12_000) == used
+    as "another player inside within ten minutes: the same run"
+  let #(refused, _) = reset(back, 13_000)
+  assert login_finds(refused, saved_at_ms: 7000, at_ms: 14_000) == used
+    as "a reset refused makes nothing new"
+}
+
+pub fn a_join_still_starting_keeps_the_copy_from_a_reset_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let done = map_message.CopyReset(reset: True)
+  let kept = map_message.CopyReset(reset: False)
+  let killed = kill(state: entered(map: copy), at_ms: 7000)
+  let #(dead, _) = expire(state: killed, at_ms: 8000)
+  let #(empty, _) = spawns.leave(state: dead, at_ms: 10_000, connection: 1)
+
+  let #(fresh, answer) = reset(empty, 11_000)
+  assert answer == done as "before the join: the empty copy is reset"
+  let #(_, taken) =
+    spawns.join(state: fresh, at_ms: 12_000, connection: 2, x: 95.0)
+  assert started(taken) == [first] as "and the join finds the spawn alive"
+
+  let #(joining, watch) = starting(state: empty, at_ms: 11_000, connection: 2)
+  assert reset(joining, 11_001).1 == kept as "while the join is still starting"
+  let #(inside, _) =
+    spawns.feed(
+      state: joining,
+      at_ms: 11_002,
+      event: OwnEvent(step.UnitStarted(watch:)),
+    )
+  assert reset(inside, 11_003).1 == kept as "after the join"
+  let #(failed, _) =
+    spawns.feed(
+      state: joining,
+      at_ms: 11_002,
+      event: OwnEvent(UnitNotStarted(watch:, reason: "no memory")),
+    )
+  assert reset(failed, 11_003).1 == done as "after a start that failed"
+}
+
+pub fn a_reset_copy_starts_its_slain_spawns_and_its_event_again_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let done = map_message.CopyReset(reset: True)
+  let #(state, _) = spawns.slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
+  let #(state, _) = expire(state:, at_ms: 8000)
+  let #(empty, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
+
+  // One second after the copy emptied.
+  let #(fresh, answer) = reset(empty, 11_000)
+  assert answer == done
+  let #(back, taken) =
+    spawns.join(state: fresh, at_ms: 12_000, connection: 1, x: 95.0)
+  assert list.contains(started(taken), first) as "the slain spawn lives again"
+  let #(back, taken) = spawns.ready(state: back, at_ms: 12_000, connection: 1)
+  assert news_of.noticed_to(taken, back, 1) == news_of.fresh_kel_voreth_join(0)
+    as "and the run is a new one"
+
+  // A second reset, after the copy emptied again.
+  let #(empty_again, _) =
+    spawns.leave(state: back, at_ms: 13_000, connection: 1)
+  assert reset(empty_again, 14_000).1 == done
+
+  // A run that has gone on with nothing slain is new after a reset too.
+  let #(quiet, _) =
+    spawns.leave(state: in_kel_voreth(), at_ms: 10_000, connection: 1)
+  let #(fresh, answer) = reset(quiet, 11_000)
+  assert answer == done
+  assert told_on_arrival(state: fresh, at_ms: 100_000, connection: 1)
+    == news_of.fresh_kel_voreth_join(0)
+    as "the run starts again with the player who comes"
 }

@@ -742,8 +742,16 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Message",
-      variants: ["Look"],
+      variants: ["Look", "InUse"],
       cover: Independent(a_read),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Message",
+      variants: ["ResetCopy"],
+      cover: Order(
+        "map/map_dungeon_test.a_join_still_starting_keeps_the_copy_from_a_reset_test",
+      ),
     ),
     Row(
       module: map_message,
@@ -870,7 +878,7 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "GameAsk",
-      variants: ["AskMap", "AskMapRun"],
+      variants: ["AskMap", "AskMapRun", "AskRunning"],
       cover: Independent(fenced_ask),
     ),
     Row(

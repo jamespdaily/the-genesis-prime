@@ -470,6 +470,25 @@ pub fn rename_result_in(frames: List(Frame)) -> RenameCharacterResult {
   result
 }
 
+/// Makes the stored character a Human of the Exiles, to whom an Exile broker or mailbox is not
+/// hostile as it is to the support's Dominion character, and moves it to the position.
+pub fn exile_at(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
+  position position: #(Float, Float, Float),
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = 167, race_id = 1 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.execute(pool)
+    as "the character is an Exile"
+  move_to(pool:, character_id:, world_id:, world_zone_id:, position:)
+}
+
 /// Moves the stored character to the world and zone, at the position.
 pub fn move_to(
   pool pool: pog.Connection,
@@ -529,6 +548,7 @@ pub fn saves() -> character.Saves {
   character.Saves(
     session_epoch: epoch(number: 3),
     return_place: None,
+    copy: None,
     save_sequence: 0,
     asked: None,
     acknowledged: None,

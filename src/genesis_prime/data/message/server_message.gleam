@@ -77,6 +77,16 @@ import genesis_prime/data/message/client_control_withdrawn.{
   type ClientControlWithdrawn,
 }
 import genesis_prime/data/message/combat_log.{type CombatLog}
+import genesis_prime/data/message/commodity_info.{type CommodityInfo}
+import genesis_prime/data/message/commodity_order_filled.{
+  type CommodityOrderFilled,
+}
+import genesis_prime/data/message/commodity_order_removed.{
+  type CommodityOrderRemoved,
+}
+import genesis_prime/data/message/commodity_order_result.{
+  type CommodityOrderResult,
+}
 import genesis_prime/data/message/communicator_message.{type CommunicatorMessage}
 import genesis_prime/data/message/create_character_result.{
   type CreateCharacterResult,
@@ -124,6 +134,7 @@ import genesis_prime/data/message/group_left.{type GroupLeft}
 import genesis_prime/data/message/group_member_flags_changed.{
   type GroupMemberFlagsChanged,
 }
+import genesis_prime/data/message/group_member_place.{type GroupMemberPlace}
 import genesis_prime/data/message/group_member_positions.{
   type GroupMemberPositions,
 }
@@ -164,6 +175,15 @@ import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
+import genesis_prime/data/message/instance_reset_failed.{
+  type InstanceResetFailed,
+}
+import genesis_prime/data/message/instance_reset_result.{
+  type InstanceResetResult,
+}
+import genesis_prime/data/message/instance_restricted_show.{
+  type InstanceRestrictedShow,
+}
 import genesis_prime/data/message/instance_settings_hide.{
   type InstanceSettingsHide,
 }
@@ -192,6 +212,7 @@ import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
+import genesis_prime/data/message/own_commodity_orders.{type OwnCommodityOrders}
 import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{type OwnedTitles}
 import genesis_prime/data/message/path_change_result.{type PathChangeResult}
@@ -203,6 +224,12 @@ import genesis_prime/data/message/path_episode_progress.{
 import genesis_prime/data/message/path_experience.{type PathExperience}
 import genesis_prime/data/message/path_mission_update.{type PathMissionUpdate}
 import genesis_prime/data/message/path_unlock_result.{type PathUnlockResult}
+import genesis_prime/data/message/pending_removal_cancel.{
+  type PendingRemovalCancel,
+}
+import genesis_prime/data/message/pending_removal_start.{
+  type PendingRemovalStart,
+}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -243,6 +270,7 @@ import genesis_prime/data/message/reward_track_progress.{
 }
 import genesis_prime/data/message/reward_track_update.{type RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
+import genesis_prime/data/message/saved_instances.{type SavedInstances}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
 import genesis_prime/data/message/server_tutorial.{type ServerTutorial}
@@ -320,6 +348,7 @@ import genesis_prime/data/message/unit_movement.{type UnitMovement}
 import genesis_prime/data/message/unit_properties_changed.{
   type UnitPropertiesChanged,
 }
+import genesis_prime/data/message/unit_public_events.{type UnitPublicEvents}
 import genesis_prime/data/message/unit_seat_set.{type UnitSeatSet}
 import genesis_prime/data/message/unit_stand_state.{type UnitStandState}
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
@@ -454,6 +483,11 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  CommodityOrderFilled(message: CommodityOrderFilled)
+  CommodityOrderRemoved(message: CommodityOrderRemoved)
+  CommodityInfo(message: CommodityInfo)
+  OwnCommodityOrders(message: OwnCommodityOrders)
+  CommodityOrderResult(message: CommodityOrderResult)
   TradeItemAdded(message: TradeItemAdded)
   TradeItemRemoved(message: TradeItemRemoved)
   TradeMoneyChanged(message: TradeMoneyChanged)
@@ -563,10 +597,18 @@ pub type ServerMessage {
   UnitStandState(message: UnitStandState)
   InstanceSettingsShow(message: InstanceSettingsShow)
   InstanceSettingsHide(message: InstanceSettingsHide)
+  InstanceResetFailed(message: InstanceResetFailed)
+  InstanceResetResult(message: InstanceResetResult)
+  InstanceRestrictedShow(message: InstanceRestrictedShow)
+  GroupMemberPlace(message: GroupMemberPlace)
+  PendingRemovalCancel(message: PendingRemovalCancel)
+  PendingRemovalStart(message: PendingRemovalStart)
+  SavedInstances(message: SavedInstances)
   PublicEventJoin(message: PublicEventJoin)
   PublicEventLeave(message: PublicEventLeave)
   PublicEventObjective(message: PublicEventObjective)
   PublicEventEnd(message: PublicEventEnd)
+  UnitPublicEvents(message: UnitPublicEvents)
 }
 
 /// Why a body is not a message the server sends.
@@ -909,6 +951,30 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x024A ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_filled.decode,
+        CommodityOrderFilled,
+      )
+    0x024B ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_removed.decode,
+        CommodityOrderRemoved,
+      )
+    0x024C -> decoded(body, message_id, commodity_info.decode, CommodityInfo)
+    0x064C ->
+      decoded(body, message_id, own_commodity_orders.decode, OwnCommodityOrders)
+    0x06DB ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_result.decode,
+        CommodityOrderResult,
+      )
     0x018E -> decoded(body, message_id, trade_item_added.decode, TradeItemAdded)
     0x0195 ->
       decoded(body, message_id, trade_item_removed.decode, TradeItemRemoved)
@@ -1200,6 +1266,44 @@ pub fn decode(
         instance_settings_hide.decode,
         InstanceSettingsHide,
       )
+    0x0154 ->
+      decoded(
+        body,
+        message_id,
+        instance_reset_failed.decode,
+        InstanceResetFailed,
+      )
+    0x0155 ->
+      decoded(
+        body,
+        message_id,
+        instance_reset_result.decode,
+        InstanceResetResult,
+      )
+    0x0158 ->
+      decoded(
+        body,
+        message_id,
+        instance_restricted_show.decode,
+        InstanceRestrictedShow,
+      )
+    0x0467 ->
+      decoded(body, message_id, group_member_place.decode, GroupMemberPlace)
+    0x0688 ->
+      decoded(
+        body,
+        message_id,
+        pending_removal_cancel.decode,
+        PendingRemovalCancel,
+      )
+    0x0689 ->
+      decoded(
+        body,
+        message_id,
+        pending_removal_start.decode,
+        PendingRemovalStart,
+      )
+    0x071A -> decoded(body, message_id, saved_instances.decode, SavedInstances)
     0x0112 ->
       decoded(body, message_id, public_event_join.decode, PublicEventJoin)
     0x0113 ->
@@ -1212,6 +1316,8 @@ pub fn decode(
         PublicEventObjective,
       )
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
+    0x08BB ->
+      decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1334,6 +1440,11 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    CommodityOrderFilled(..) -> "commodity_order_filled"
+    CommodityOrderRemoved(..) -> "commodity_order_removed"
+    CommodityInfo(..) -> "commodity_info"
+    OwnCommodityOrders(..) -> "own_commodity_orders"
+    CommodityOrderResult(..) -> "commodity_order_result"
     TradeItemAdded(..) -> "trade_item_added"
     TradeItemRemoved(..) -> "trade_item_removed"
     TradeMoneyChanged(..) -> "trade_money_changed"
@@ -1443,10 +1554,18 @@ pub fn name(message: ServerMessage) -> String {
     UnitStandState(..) -> "unit_stand_state"
     InstanceSettingsShow(..) -> "instance_settings_show"
     InstanceSettingsHide(..) -> "instance_settings_hide"
+    InstanceResetFailed(..) -> "instance_reset_failed"
+    InstanceResetResult(..) -> "instance_reset_result"
+    InstanceRestrictedShow(..) -> "instance_restricted_show"
+    GroupMemberPlace(..) -> "group_member_place"
+    PendingRemovalCancel(..) -> "pending_removal_cancel"
+    PendingRemovalStart(..) -> "pending_removal_start"
+    SavedInstances(..) -> "saved_instances"
     PublicEventJoin(..) -> "public_event_join"
     PublicEventLeave(..) -> "public_event_leave"
     PublicEventObjective(..) -> "public_event_objective"
     PublicEventEnd(..) -> "public_event_end"
+    UnitPublicEvents(..) -> "unit_public_events"
   }
 }
 

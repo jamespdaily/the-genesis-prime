@@ -368,7 +368,12 @@ pub type Message {
   MailEntered(own_realm: Int)
   /// The player entered the world: the group feature watches the groups service and tells it
   /// the character is there. `own_realm` is the realm this server serves.
-  GroupEntered(own_realm: Int)
+  GroupEntered(own_realm: Int, map: MapId)
+  /// The unit `from` walked into a dungeon's entrance, the visit numbered `visit`: whether its
+  /// owner's copy of the dungeon `world_id` is in use decides what the dialog shows.
+  EntranceAsked(from: UnitAddress, visit: Int, world_id: Int)
+  /// The unit `from` pressed Reset in the dialog of the visit `visit` of the dungeon `world_id`.
+  ResetAsked(from: UnitAddress, visit: Int, world_id: Int)
   /// What the client asked of its group, read. `own_realm` is the realm this server serves,
   /// which the character's own group entry names.
   GroupAsked(asked: group.Asked, own_realm: Int)
@@ -471,6 +476,8 @@ pub type Timer {
   LootHolderTimer
   /// The next moment a mail of the player is due or one to or from them runs out.
   MailTimer
+  /// The next moment one of the player's commodity orders runs out.
+  MarketTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
   /// The invite numbered `invite` has waited out its time
@@ -488,6 +495,8 @@ pub type Timer {
   WhoResendTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
+  /// The countdown numbered `number` to the player's removal from a dungeon copy ran out.
+  RemovalTimer(number: Int)
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

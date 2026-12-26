@@ -187,6 +187,7 @@ import genesis_prime/platform/who_table
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/chat/who.{type WhoPlayer}
@@ -289,8 +290,12 @@ pub type Settings {
     connection_shutdown_ms: Int,
     /// The login's two listeners.
     login: Login,
-    /// The game server's listener.
-    game: Served(game_connection.Settings),
+    /// The game server's listener. Its rule's settings are a function that each connection
+    /// calls once, as it starts, to make its settings. Ranch copies a listener's options out of
+    /// its ETS table into every connection, so they hold no content: the server's function
+    /// holds the content's key and the small values, and the content it reads stays in its
+    /// persistent terms.
+    game: Served(fn() -> game_connection.Settings),
     /// The health report's sampler: `None` writes no report. The status supervisor that holds
     /// the sampler starts first, so it stops last.
     health: Option(health.Settings),
@@ -529,6 +534,14 @@ pub fn directory(settings: Settings) -> Directory {
           maps: maps_name,
           map:,
           incarnation:,
+          message:,
+          deadline_ms: deadline.ends_at_ms(due),
+          reply: fn(answer) { reply(FromGame(FromMap(answer))) },
+        )
+      AskGame(exchange.AskRunning(map:, message:)) ->
+        world_map_registry.ask_any(
+          maps: maps_name,
+          map:,
           message:,
           deadline_ms: deadline.ends_at_ms(due),
           reply: fn(answer) { reply(FromGame(FromMap(answer))) },
@@ -1133,7 +1146,9 @@ pub fn stay_sent(
     | map_message.PlayerDied(..)
     | map_message.CasterGone(..)
     | map_message.Looked(..)
-    | map_message.ToldCreature(..) -> Error(Nil)
+    | map_message.ToldCreature(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> Error(Nil)
   }
 }
 
@@ -1360,14 +1375,15 @@ fn world(
   settings: Settings,
 ) -> supervision.ChildSpecification(supervisor.Supervisor) {
   use tree <- subtree(supervisor.RestForOne)
+  let game = settings.game.settings()
   add_world(
     tree:,
     world: settings.world,
     time: settings.service_time,
-    realm_id: settings.game.settings.realm_id,
-    tables: settings.game.settings.tables,
+    realm_id: game.realm_id,
+    tables: game.tables,
     reach: connection_reach(settings, fn(_to, _outgoing) { Error(Nil) }),
-    unit_settings: unit_settings_of(settings: settings.game.settings),
+    unit_settings: unit_settings_of(settings: game),
     players: settings.game.players,
     unit_reach: connection_reach(settings, fn(_to, outgoing) {
       unit_sent_to_a_connection(outgoing:)
@@ -1441,6 +1457,7 @@ pub fn add_world(
             idle_stop_ms: world.idle_stop_ms,
             sweep_ms: world.sweep_ms,
             creature_sets: content_creature_set.sets(world.spawns),
+            event_records: content_public_event.records(world.spawns),
           ),
           reach: map_reach(world:, reach:),
           directory: service.no_asks,
@@ -1654,7 +1671,9 @@ pub fn unit_launch(
     | map_message.PlayerDied(..)
     | map_message.CasterGone(..)
     | map_message.Looked(..)
-    | map_message.ToldCreature(..) -> Error(Nil)
+    | map_message.ToldCreature(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> Error(Nil)
   }
 }
 

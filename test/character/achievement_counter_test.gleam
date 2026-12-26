@@ -397,7 +397,7 @@ pub fn the_real_type_1_rows_index_96_one_kill_rows_and_95_complete_on_a_kill_tes
       subject: achievement_earn.Creature(row.object_id),
     )
   })
-    as "a kill of each one's creature is named by a counter"
+    as "a kill of each one's creature is named, by a counter or by a type 5 slot: the completions below show the counter"
   let every_checklist_row =
     list.map(achievement_checklist.all(real), fn(row) { row.achievement_id })
   assert list.all(rows, fn(row) { !list.contains(every_checklist_row, row.id) })

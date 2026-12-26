@@ -253,10 +253,9 @@ fn a_dagun_stuns_a_player(
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(..settings.game.settings, tables:),
-        ),
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(..settings.game.settings(), tables:)
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in(

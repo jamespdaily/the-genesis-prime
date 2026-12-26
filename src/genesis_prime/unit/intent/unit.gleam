@@ -39,6 +39,9 @@ import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/instance_reset_request.{
+  type InstanceResetRequest,
+}
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen,
 }
@@ -112,8 +115,10 @@ pub type Intent {
   ToggledWeapons(toggle: ToggleWeapons)
   /// 0x0163, Enter in the dialog a dungeon's entrance showed.
   PortalChosen(choice: InstanceSettingsChosen)
-  /// 0x00D2, that dialog was closed. The server holds no open dialog, so it changes nothing.
+  /// 0x00D2, that dialog was closed: a Reset or a late answer no longer counts for it.
   PortalDialogClosed
+  /// The Reset button of the instance dialog (0x0153).
+  PortalReset(choice: InstanceResetRequest)
 }
 
 /// The messages of the player's movement, which the client sends inside 0x038C.

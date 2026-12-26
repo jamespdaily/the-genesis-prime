@@ -45,8 +45,8 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import gleam/option.{type Option, None}
 
 /// A rule as its shell runs it. `name` is the rule's module path, which a
-/// connection's wire recording names in its header, and `settings` are made
-/// once at start. This is the shell's view of a rule, so it holds functions; no
+/// connection's wire recording names in its header, and `settings` are what `new` is given,
+/// made once as the listener or service starts. This is the shell's view of a rule, so it holds functions; no
 /// type a rule takes or returns does. `own_input` and `own_effect` are the
 /// kind's own types, which `ConnectionRule` and `ServiceRule` fix.
 pub type Rule(settings, state, request, own_input, own_effect) {

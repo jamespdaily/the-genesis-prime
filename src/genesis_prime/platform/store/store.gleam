@@ -10,6 +10,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
+import genesis_prime/platform/market/order_book
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -772,6 +773,116 @@ pub type Request {
   Residence(request: ResidenceRequest)
   Decor(request: DecorRequest)
   Guilds(request: GuildsRequest)
+  Market(request: MarketRequest)
+}
+
+/// A commodity order as the store holds it.
+pub type MarketOrder {
+  MarketOrder(
+    order_id: Int,
+    item2_id: Item2Id,
+    side: order_book.Side,
+    count_left: Int,
+    price_per_unit: Int,
+    listed_at_unix_ms: Int,
+    expires_at_unix_ms: Int,
+  )
+}
+
+/// What the commodity exchange asks the store. Each write is one transaction on the asking
+/// character's row lock (genesis_prime/platform/store/market_requests).
+pub type MarketRequest {
+  /// A new order or an at-once trade (`NewOrder`). Answered by `ForMarket` with `Posted`,
+  /// `PostRefused`, `MarketNotHeld` or `MarketRefused`.
+  PostOrder(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    order: NewOrder,
+  )
+  /// The character's order cancelled, its goods or credits sent back by letter. Answered by
+  /// `ForMarket` with `Cancelled`, `NoSuchOrder` or `MarketNotHeld`.
+  CancelOrder(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    order_id: Int,
+    item2_id: Item2Id,
+    side: order_book.Side,
+  )
+  /// The character's orders that ran out ended, each by letter, and the rest listed. Answered
+  /// by `ForMarket` with `OrdersSettled` or `MarketNotHeld`.
+  SettleOrders(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+  )
+  /// The counts and prices of one commodity's orders. Answered by `ForMarket` with
+  /// `PricesRead`.
+  ReadPrices(item2_id: Item2Id)
+}
+
+/// What a post carries. The purse goes down from exactly `credits_held` by what the order costs
+/// and `tax`, the stacks `taken` and the satchel's `satchel` leave the character, what trades at
+/// once is paid by letter, and what waits is stored for `lifetime_seconds`. `order_limit` is the
+/// most orders of one side the character holds.
+pub type NewOrder {
+  NewOrder(
+    taker: order_book.Taker,
+    credits_held: Int,
+    tax: Int,
+    order_limit: Int,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    limits: order_book.Limits,
+    lifetime_seconds: Int,
+  )
+}
+
+/// A waiting order a post traded with, as it stands after: its count is 0 when the post took it
+/// whole. `filled` is how many items traded.
+pub type OrderFill {
+  OrderFill(
+    order: MarketOrder,
+    filled: Int,
+    owner: CharacterId,
+    owner_name: String,
+  )
+}
+
+/// The counts and the average prices of the best 1, 10 and 50 units of one side of a
+/// commodity.
+pub type MarketSide {
+  MarketSide(orders: Int, prices: #(Int, Int, Int))
+}
+
+/// What the store answers a `MarketRequest`.
+pub type MarketAnswer {
+  /// The post stood: the purse after it, the order that waits (`None` when all traded) and the
+  /// waiting orders it traded with. `next_expiry_in_ms` is how long until the character's next
+  /// order runs out, `None` when none will.
+  Posted(
+    credits: Int,
+    order: Option(MarketOrder),
+    fills: List(OrderFill),
+    next_expiry_in_ms: Option(Int),
+  )
+  PostRefused(refusal: order_book.Refusal)
+  /// The order is cancelled and its letter made.
+  Cancelled(order: MarketOrder, next_expiry_in_ms: Option(Int))
+  /// The cancel named no order of the character: its own orders.
+  NoSuchOrder(orders: List(MarketOrder), next_expiry_in_ms: Option(Int))
+  /// `expired` ran out and were ended by letter; `orders` are the rest.
+  OrdersSettled(
+    expired: List(MarketOrder),
+    orders: List(MarketOrder),
+    next_expiry_in_ms: Option(Int),
+  )
+  PricesRead(buys: MarketSide, sells: MarketSide)
+  /// A later login holds the character, or the purse, a stack or the satchel is not as held.
+  MarketNotHeld
+  /// A check or a key refused a row, so nothing was stored.
+  MarketRefused(constraint: String)
 }
 
 /// What the guilds service and a founder's connection ask the store.
@@ -1286,8 +1397,43 @@ pub type ChatMember {
   )
 }
 
+/// What a mail row is: one a character wrote, the price of a cash on delivery, or a letter of
+/// the commodity exchange.
+pub type MailKind {
+  Written
+  Payment
+  Exchange(letter: order_book.LetterKind)
+}
+
+/// What a mail is, from its `character_mail.kind`.
+pub fn mail_kind(number number: Int) -> MailKind {
+  case number {
+    0 -> Written
+    1 -> Payment
+    2 -> Exchange(letter: order_book.Bought)
+    3 -> Exchange(letter: order_book.BuyCancelled)
+    4 -> Exchange(letter: order_book.BuyExpired)
+    5 -> Exchange(letter: order_book.Sold)
+    6 -> Exchange(letter: order_book.SellCancelled)
+    7 -> Exchange(letter: order_book.SellExpired)
+    _ -> panic as "the mail's kind check allows 0 to 7"
+  }
+}
+
+/// The `character_mail.kind` of a letter of the exchange (migration 0117).
+pub fn letter_kind_number(kind kind: order_book.LetterKind) -> Int {
+  case kind {
+    order_book.Bought -> 2
+    order_book.BuyCancelled -> 3
+    order_book.BuyExpired -> 4
+    order_book.Sold -> 5
+    order_book.SellCancelled -> 6
+    order_book.SellExpired -> 7
+  }
+}
+
 /// A mail row as the recipient's inbox lists it, with its items in the order of their positions.
-/// `cod_credits` is what it asks for its goods, 0 once its sender is gone. `payment` is the mail
+/// `cod_credits` is what it asks for its goods, 0 once its sender is gone. `kind` `Payment` is the mail
 /// that brings a cash on delivery to its seller, which has no texts of its own.
 /// `expires_in_ms` is how long the database's clock gives it, `None` for one that never runs out.
 pub type StoredMail {
@@ -1300,7 +1446,7 @@ pub type StoredMail {
     gift_credits: Int,
     cod_credits: Int,
     returnable: Bool,
-    payment: Bool,
+    kind: MailKind,
     expires_in_ms: Option(Int),
     items: List(MailedItem),
   )
@@ -1586,7 +1732,8 @@ pub type AchievementsRequest {
   /// `character_achievement` row, written whole): one statement, in the transaction that holds
   /// the character's row lock, that changes the rows, all or none, only while the character's
   /// `session_epoch` is still `session_epoch`, the one the login was told. An entry the row
-  /// already holds changes nothing, so a retry is safe. Answered by `ForAchievements`.
+  /// already holds changes nothing, so a retry is safe, and an entry that is not complete
+  /// changes no complete row. Answered by `ForAchievements`.
   SaveAchievements(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1843,6 +1990,8 @@ pub type MoveRequest {
     place: Place,
     /// The place the player left for a plot, written beside `place` and never alone.
     return_place: Option(Place),
+    /// The instance of the dungeon copy `place` lies in, `None` for any other place.
+    copy: Option(Int),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -2112,6 +2261,7 @@ pub type ItemsRequest {
     saved_at_unix_ms: Int,
     place: Place,
     return_place: Option(Place),
+    copy: Option(Int),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -2352,6 +2502,7 @@ pub type Answer {
   ForResidence(answer: ResidenceAnswer)
   ForDecor(answer: DecorAnswer)
   ForGuilds(answer: GuildsAnswer)
+  ForMarket(answer: MarketAnswer)
 }
 
 /// What the store answers a `MailRequest`.
@@ -2562,8 +2713,9 @@ pub type AchievementsAnswer {
   /// The entries are stored: the character's `session_epoch` was the request's and at least one
   /// entry differed from its row.
   AchievementsSaved
-  /// The character's `session_epoch` was the request's and every entry already held its values,
-  /// by an earlier save whose answer was not seen.
+  /// The character's `session_epoch` was the request's and no row changed: each already held its
+  /// entry's values, or was complete where the entry was not, by an earlier save whose answer was
+  /// not seen.
   AchievementsAlreadyStored
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
@@ -2748,6 +2900,8 @@ pub type WorldAnswer {
     path_changed_at: Option(Int),
     saved_at_unix_ms: Int,
     return_place: Option(Place),
+    /// The instance of the dungeon copy the saved place lies in, `None` when it lies in none.
+    copy: Option(Int),
   )
   /// The account has no character with the id.
   NotTheAccounts

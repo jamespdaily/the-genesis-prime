@@ -62,6 +62,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// JudgingAchievements, LearningReward, SavingTitle of an achievement
+////             an answer                ─▶ as SavingAchievements, Learning, SavingTitle (a
+////                                                reward recipe's is ReadLearningReward)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ OwedAgain   instead of Lost: a warning, and the next play
+////                                                owes it again (`owed_at_a_play`)
 //// RevokingTitle an answer of the titles ─▶ ReadRevokingTitle   (TitleSaved, TitleAlreadyStored,
 ////                                        TitleNotOwned, TitleNotHeld, TitleRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -193,6 +199,10 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
 ////                                                connection ends, the place saved
+//// Visiting, Resetting  an answer of a dungeon's copy ─▶ ReadMap   (CopyUse, CopyReset)
+////             not running, ended, no answer in time ─▶ ReadMap of the answer the copy would
+////                                        give: not in use; not reset, save that a copy no map
+////                                        runs is as new
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -224,6 +234,7 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
@@ -256,6 +267,13 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
+
+/// Who asked for a reset: the dialog of the visit `visit`, or the command `/resetinstances`,
+/// forwarded as `seq`.
+pub type ResetAsker {
+  ByDialog(visit: Int)
+  ByCommand(seq: Int)
+}
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
 /// follows it.
@@ -349,6 +367,9 @@ pub type Kind {
   /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
   /// `message`): the frame and the set change wait for the store's answer.
   Learning(message: SchematicLearned)
+  /// The learn of a recipe a completed achievement rewards (`character_rule.recipes_reconciled`):
+  /// as `Learning`, but nobody asked for it and the next play owes it again.
+  LearningReward(message: SchematicLearned)
   /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn
   /// or a swap: `tradeskill_book.learn` made them), made against `facts` (what the answer's quest
   /// count reads), for the client's intent `seq`: the book change and the frames of 0x0860 wait
@@ -409,10 +430,13 @@ pub type Kind {
   /// is judged against what this answer leaves. `place` is where the unit read the player, whose
   /// zone the path log after the change is chosen in.
   Changing(change: path_window.Change, seq: Int, place: Place)
-  /// The entries `changes` of the character's achievements the store is asked to save (a kill's
-  /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
-  /// the store's answer.
+  /// The entries `changes` of the character's achievements the store is asked to save (the batch
+  /// of what events ticked: `achievement_earn.earned_by` made them): the held list and the one
+  /// 0x00AF wait for the store's answer.
   SavingAchievements(changes: List(store.HeldAchievement))
+  /// The entries a judging of the saved state changes (`achievement_stands`): as
+  /// `SavingAchievements`, but nobody asked for it: the next event or play judges again.
+  JudgingAchievements(changes: List(store.HeldAchievement))
   /// The path mission rows `missions` the store is asked to save, with the experience on each path
   /// after it as `path_experience`: the held rows, the experience and each 0x6BB wait for the
   /// store's answer. `total` is the current path's new total when the save completes a mission
@@ -456,6 +480,10 @@ pub type Kind {
   /// The store is asked for the character a play loads or fills (`world_entry` `LoadCharacter`,
   /// `FillCharges`). The entry's own state is the host's (`Waiting`'s `Joining` case).
   Loading
+  /// Whether the owner's copy of a dungeon is in use, asked for the dialog of the visit `visit`.
+  Visiting(visit: Int)
+  /// A copy of the dungeon `world_id` is asked to reset, and then those of `rest`.
+  Resetting(asker: ResetAsker, world_id: Int, rest: List(Int), kept: Bool)
   /// The map is asked to take the character in (`map_message.Join`): a play's, or a map
   /// change's after the old unit's end. The entry's own state is the host's.
   Joining
@@ -485,6 +513,10 @@ pub type Kind {
   OpeningMail(seq: Int)
   /// The store is asked to remove the mails with these ids, which the client deleted.
   DeletingMail(mail_ids: List(Int), seq: Int)
+  /// The store is asked for a post, a cancel, the prices of a commodity or a settlement of the
+  /// character's orders (`commodity.Asking`); `intent` is the client's request and the facts it
+  /// came with, none for the expiry timer's.
+  Marketing(asking: commodity.Asking, intent: Option(#(Int, unit_facts.Facts)))
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
@@ -622,6 +654,8 @@ pub type Reading {
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
   /// The answer of a learned recipe.
   ReadLearning(message: SchematicLearned, answer: store.SchematicsAnswer)
+  /// The answer of the learn of a reward recipe (`LearningReward`).
+  ReadLearningReward(message: SchematicLearned, answer: store.SchematicsAnswer)
   /// The answer of saved tradeskill entries.
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
@@ -751,6 +785,12 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The answer of a commodity ask.
+  ReadMarket(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.MarketAnswer,
+  )
   /// The answer of the find of the character a report about a player names by a typed name.
   ReadReportedPlayerFound(
     facts: report.PlayerFacts,
@@ -817,6 +857,16 @@ pub type Next {
   /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
   /// or purse waits on its answer.
   MailUnlisted(text: String)
+  /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
+  /// player plays on, so a store that is away disconnects no player for it.
+  OwedAgain(text: String)
+  /// A commodity read or settlement got no answer: the player plays on, and the timer asks
+  /// again.
+  MarketUnanswered(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -839,6 +889,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | PayingFare(..)
     | Spending(..)
     | Learning(..)
+    | LearningReward(..)
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
@@ -852,6 +903,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
+    | JudgingAchievements(..)
     | SavingPathMissions(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
@@ -861,6 +913,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
+    | Visiting(..)
+    | Resetting(..)
     | Loading
     | Joining
     | Informing(..)
@@ -872,6 +926,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | OpeningMail(..)
     | TakingMail(..)
     | DeletingMail(..)
+    | Marketing(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -907,6 +962,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | PayingFare(..)
     | Spending(..)
     | Learning(..)
+    | LearningReward(..)
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
@@ -920,6 +976,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
+    | JudgingAchievements(..)
     | SavingPathMissions(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
@@ -936,6 +993,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | OpeningMail(..)
     | TakingMail(..)
     | DeletingMail(..)
+    | Marketing(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -947,7 +1005,9 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Decorating(..)
     | Readying
     | Swapping(..)
-    | Summoning(..) -> True
+    | Summoning(..)
+    | Visiting(..)
+    | Resetting(..) -> True
   }
 }
 
@@ -956,6 +1016,21 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case kind {
     Summoning(..) -> next_of_the_map_or_entry(kind:, ask: Summon, outcome:)
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
+    Visiting(..) ->
+      next_of_the_copy(
+        kind:,
+        outcome:,
+        unheard: map_message.CopyUse(False),
+        gone: map_message.CopyUse(False),
+      )
+    // A copy no map runs is as new as a reset makes it.
+    Resetting(..) ->
+      next_of_the_copy(
+        kind:,
+        outcome:,
+        unheard: map_message.CopyReset(False),
+        gone: map_message.CopyReset(True),
+      )
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
@@ -971,6 +1046,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | PayingFare(..)
     | Spending(..)
     | Learning(..)
+    | LearningReward(..)
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
@@ -984,6 +1060,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
+    | JudgingAchievements(..)
     | SavingPathMissions(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
@@ -1000,6 +1077,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | OpeningMail(..)
     | TakingMail(..)
     | DeletingMail(..)
+    | Marketing(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1086,6 +1164,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForGuilds(answer:), ExpectsGuilds(read:) ->
           ReadStore(reading: read(answer))
+        store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
+          ReadStore(reading: read(answer))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(answer:), ExpectsSwap(read:) ->
@@ -1107,6 +1187,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForResidence(..), _
         | store.ForDecor(..), _
         | store.ForGuilds(..), _
+        | store.ForMarket(..), _
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
@@ -1160,6 +1241,11 @@ type Expects {
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
+  ExpectsMarket(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    read: fn(store.MarketAnswer) -> Reading,
+  )
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
@@ -1209,6 +1295,8 @@ fn expects(kind kind: Kind) -> Expects {
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
     Learning(message:) ->
       ExpectsSchematics(fn(answer) { ReadLearning(message:, answer:) })
+    LearningReward(message:) ->
+      ExpectsSchematics(fn(answer) { ReadLearningReward(message:, answer:) })
     Tradeskilling(changes:, facts:, seq:) ->
       ExpectsTradeskills(fn(answer) {
         ReadTradeskilling(changes:, facts:, seq:, answer:)
@@ -1264,6 +1352,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsMail(fn(answer) { ReadMailOpened(seq:, answer:) })
     DeletingMail(mail_ids:, seq:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, seq:, answer:) })
+    Marketing(asking:, intent:) ->
+      ExpectsMarket(asking:, intent:, read: fn(answer) {
+        ReadMarket(asking:, intent:, answer:)
+      })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
@@ -1286,7 +1378,7 @@ fn expects(kind kind: Kind) -> Expects {
     Settling(asker:) ->
       ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
     Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
-    SavingAchievements(changes:) ->
+    SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
       })
@@ -1310,7 +1402,12 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsGuilds(fn(answer) {
         ReadFoundingGuild(founding:, held:, seq:, answer:)
       })
-    Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
+    Summoning(..)
+    | LeavingMap(..)
+    | Visiting(..)
+    | Resetting(..)
+    | Loading
+    | Joining -> ExpectsNone
   }
 }
 
@@ -1369,6 +1466,26 @@ fn next_of_the_map_or_entry(
   }
 }
 
+/// What an ask about a dungeon's copy does at `outcome`: none ends the connection. A copy no
+/// map runs answers `gone`, and one that did not answer `unheard`.
+fn next_of_the_copy(
+  kind kind: Kind,
+  outcome outcome: Outcome,
+  unheard unheard: map_message.Outgoing,
+  gone gone: map_message.Outgoing,
+) -> Next {
+  case kind, outcome {
+    _, StoppedWaiting -> Stopped
+    _, NotRunning -> ReadMap(answer: gone)
+    _, EndedBeforeAnswer | _, NoAnswerInTime -> ReadMap(answer: unheard)
+    Visiting(..), Mapped(answer: map_message.CopyUse(..) as answer)
+    | Resetting(..), Mapped(answer: map_message.CopyReset(..) as answer)
+    -> ReadMap(answer:)
+    _, Mapped(..) | _, Answered(..) | _, Readied(..) | _, Misdirected ->
+      not_asked(kind:)
+  }
+}
+
 /// What the ask is called in a line: the turn-in of its quest, the save, or the change that was
 /// not saved.
 fn what(kind kind: Kind) -> String {
@@ -1389,11 +1506,12 @@ fn what(kind kind: Kind) -> String {
       "the payment of the rapid transport fare of " <> int.to_string(fare)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
-    Learning(message:) ->
+    Learning(message:) | LearningReward(message:) ->
       "the learn of the recipe "
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
-    SavingAchievements(changes:) -> achievement_book.save_named(changes:)
+    SavingAchievements(changes:) | JudgingAchievements(changes:) ->
+      achievement_book.save_named(changes:)
     SavingPathMissions(missions:, ..) -> path_mission.save_named(missions:)
     SavingTaxiNode(node_id:, ..) ->
       "the save of the taxi node " <> int.to_string(node_id)
@@ -1435,6 +1553,7 @@ fn what(kind kind: Kind) -> String {
     OpeningMail(..) -> "the mark of mails read"
     TakingMail(..) -> "a take from a mail"
     DeletingMail(..) -> "the removal of mails"
+    Marketing(..) -> "a commodity exchange request"
     SavingReport -> "the save of a bug report or a suggestion"
     FindingReportedPlayer(..) -> "the find of the character a report names"
     SavingPlayerReport(..) -> "the save of a report about a player"
@@ -1447,6 +1566,8 @@ fn what(kind kind: Kind) -> String {
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
     Decorating(..) -> "a change of decor"
+    Visiting(..) -> "the entrance's question about a dungeon copy"
+    Resetting(..) -> "the reset of a dungeon copy"
   }
 }
 
@@ -1465,8 +1586,78 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
   }
 }
 
+/// Whether the ask is a save of the server's own that a play works out again from what is stored:
+/// the judging of the saved state, a reward recipe and the title of an achievement.
+fn owed_at_a_play(kind kind: Kind) -> Bool {
+  case kind {
+    JudgingAchievements(..)
+    | LearningReward(..)
+    | SavingTitle(source: ByAchievement(..), ..) -> True
+    TurningIn(..)
+    | ResettingAmps(..)
+    | SavingPlace(..)
+    | MovingItem(..)
+    | MovingSatchel(..)
+    | Buying(..)
+    | Selling(..)
+    | Granting(..)
+    | TakingCash(..)
+    | PayingFare(..)
+    | Spending(..)
+    | Learning(..)
+    | Tradeskilling(..)
+    | Unlocking(..)
+    | ClaimingDailyLogin(..)
+    | ClaimingRewardTrack(..)
+    | TakingAccountItem(..)
+    | GivingAccountItem
+    | UnlockingGeneric(..)
+    | OpeningBag(..)
+    | Crafting(..)
+    | GridCrafting(..)
+    | Gathering(..)
+    | Changing(..)
+    | SavingAchievements(..)
+    | SavingPathMissions(..)
+    | SavingTaxiNode(..)
+    | SavingTitle(..)
+    | RevokingTitle(..)
+    | SavingShownTitle(..)
+    | FoundingGuild(..)
+    | Binding(..)
+    | Summoning(..)
+    | LeavingMap(..)
+    | Loading
+    | Joining
+    | Informing(..)
+    | Finding(..)
+    | Listing(..)
+    | FindingMailRecipient(..)
+    | SendingMail(..)
+    | TakingMail(..)
+    | ListingMail(..)
+    | OpeningMail(..)
+    | DeletingMail(..)
+    | SavingReport
+    | FindingReportedPlayer(..)
+    | SavingPlayerReport(..)
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | Readying
+    | Swapping(..)
+    | SavingKeySetKind(..)
+    | Accepting(..)
+    | Settling(..)
+    | Decorating(..)
+    | Marketing(..)
+    | Visiting(..)
+    | Resetting(..) -> False
+  }
+}
+
 /// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`,
-/// and the listing of the mail after the entry's is left to the mail timer. Any other is lost,
+/// the listing of the mail after the entry's is left to the mail timer, and a save the next play
+/// owes again is left to it (`owed_at_a_play`). Any other is lost,
 /// with the player's place saved by the connection's end unless the ask's own request saved it
 /// (a turn-in's, an AMP reset's), for the store may be committing it.
 fn without_answer(
@@ -1478,6 +1669,15 @@ fn without_answer(
   case expects(kind:) {
     // Nobody knows whether the swap is stored, which the trades service is told before the end.
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
+    // A settlement and a read of prices change nothing the player waits for, so they can be
+    // asked again. A post and a cancel may have committed.
+    ExpectsMarket(asking:, intent:, ..) -> {
+      let text = what(kind:) <> ": " <> why
+      case commodity.changes(asking:) {
+        True -> Lost(text:)
+        False -> MarketUnanswered(asking:, intent:, text:)
+      }
+    }
     ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
@@ -1503,6 +1703,7 @@ fn without_answer(
         kind == ListingMail(listing: mail.MailCame),
         MailUnlisted(text:),
       )
+      use <- bool.guard(owed_at_a_play(kind:), OwedAgain(text:))
       case saved_then(kind:) {
         Some(_) -> SaveUnanswered(outcome:, saved:)
         None -> Lost(text:)
@@ -1532,7 +1733,7 @@ fn not_asked(kind kind: Kind) -> Next {
     PayingFare(for: RapidTransport(..), ..) ->
       asked_for(kind:, asked: "a rapid transport fare payment")
     Spending(..) -> asked_for(kind:, asked: "a spend")
-    Learning(..) -> asked_for(kind:, asked: "a learn")
+    Learning(..) | LearningReward(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
@@ -1546,7 +1747,8 @@ fn not_asked(kind kind: Kind) -> Next {
     GridCrafting(..) -> asked_for(kind:, asked: "a grid craft")
     Gathering(..) -> asked_for(kind:, asked: "a gather")
     Changing(..) -> asked_for(kind:, asked: "a path change")
-    SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
+    SavingAchievements(..) | JudgingAchievements(..) ->
+      asked_for(kind:, asked: "an achievement save")
     SavingPathMissions(..) -> asked_for(kind:, asked: "a path mission save")
     SavingTaxiNode(..) -> asked_for(kind:, asked: "a taxi node save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
@@ -1564,6 +1766,7 @@ fn not_asked(kind kind: Kind) -> Next {
     OpeningMail(..) -> asked_for(kind:, asked: "a mark of mails read")
     TakingMail(..) -> asked_for(kind:, asked: "a take from a mail")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
+    Marketing(..) -> asked_for(kind:, asked: "a commodity exchange request")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
     FindingReportedPlayer(..) ->
       asked_for(kind:, asked: "a find of the character a report names")
@@ -1583,6 +1786,7 @@ fn not_asked(kind kind: Kind) -> Next {
       NotAsked(text: "the answer is none the leave of the map asked for")
     Loading | Joining ->
       NotAsked(text: "the answer is none world entry asked for")
+    Visiting(..) | Resetting(..) -> asked_for(kind:, asked: "a dungeon copy")
   }
 }
 

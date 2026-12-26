@@ -109,9 +109,9 @@ import genesis_prime/platform/step/step.{
   TimerId, Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/platform/store/store.{
-  AccountId, Character, CharacterLoaded, ForMove, ForSelect, ForWorld,
-  HeldCurrency, Listed, Move, NameStands, NotTheAccounts, PlaceSaved, SavePlace,
-  Unavailable,
+  AccountId, AchievementsSaved, Character, CharacterLoaded, ForAchievements,
+  ForMove, ForSelect, ForTitles, ForWorld, HeldCurrency, Listed, Move,
+  NameStands, NotTheAccounts, PlaceSaved, SavePlace, TitleSaved, Unavailable,
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_tell
@@ -934,13 +934,14 @@ pub fn joining_holding_account_totals(
     rest_experience: 0,
     seconds_away: 0,
     return_place: None,
+    copy: None,
     decor: [],
   )
 }
 
 /// `joining_holding_currencies` for a character whose store holds these ignore and rival
-/// entries, this residence (`None` for none) and this rested pool, and saved it this many
-/// seconds before the entry.
+/// entries, this residence (`None` for none) and this rested pool, saved it this many seconds
+/// before the entry, and whose saved place lies in the dungeon copy `copy` (`None` for none).
 pub fn joining_holding_rested(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
@@ -957,6 +958,7 @@ pub fn joining_holding_rested(
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
   return_place return_place: Option(Place),
+  copy copy: Option(Int),
   decor decor: List(store.HeldDecor),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
@@ -1003,9 +1005,38 @@ pub fn joining_holding_rested(
             - seconds_away
             * 1000,
           return_place:,
+          copy:,
         )),
       ),
     ),
+  )
+}
+
+/// The connection in character select after the store gave `character`, whose saved place
+/// lies in the dungeon copy `copy`.
+pub fn joining_in_copy(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  copy copy: Option(Int),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_holding_rested(
+    in_character_select:,
+    character:,
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    items: world_entry_support.novice_items(character:),
+    currencies: [],
+    action_sets: no_action_sets(),
+    reputations: [],
+    friendships: [],
+    account_currencies: [],
+    residence: None,
+    rest_experience: 0,
+    seconds_away: 0,
+    return_place: None,
+    copy:,
+    decor: [],
   )
 }
 
@@ -1071,30 +1102,33 @@ pub fn map_of_world_with_four_players(
 /// A map of the tests' realm and tables, as the server starts one for the tests'
 /// connections, with no player and no spawn: the map `map_id` running as `run`.
 pub fn empty_map_of_world(map map_id: MapId, run run: Int) -> map.State {
-  map.new(map.Settings(
-    map: map_id,
-    incarnation: run,
-    realm_id: settings().realm_id,
-    tables: settings().tables,
-    spawns: spawn.no_spawns(),
-    summons: spawn_support.summon_checks(),
-    kinds: Kinds(
-      default: Kind(
-        respawn_ms: 60_000,
-        attack_spell4_id: Spell4Id(5649),
-        alternate_spell4_ids: [],
-        attack_interval_ms: 1500,
-        guard: option.None,
-        specials: [],
+  map.new(
+    map.Settings(
+      map: map_id,
+      incarnation: run,
+      realm_id: settings().realm_id,
+      tables: settings().tables,
+      spawns: spawn.no_spawns(),
+      summons: spawn_support.summon_checks(),
+      kinds: Kinds(
+        default: Kind(
+          respawn_ms: 60_000,
+          attack_spell4_id: Spell4Id(5649),
+          alternate_spell4_ids: [],
+          attack_interval_ms: 1500,
+          guard: option.None,
+          specials: [],
+        ),
+        no_strike: set.new(),
+        by_creature: dict.new(),
       ),
-      no_strike: set.new(),
-      by_creature: dict.new(),
+      numbers: spawn_support.numbers,
+      idle_stop_ms: 60_000,
+      sweep_ms: 10_000,
+      creature_sets: creature_set.none(),
+      event_records: [],
     ),
-    numbers: spawn_support.numbers,
-    idle_stop_ms: 60_000,
-    sweep_ms: 10_000,
-    creature_sets: creature_set.none(),
-  ))
+  )
 }
 
 /// The map's answer to the join the connection asked, which the real map gives:
@@ -1253,6 +1287,7 @@ fn entered_after_the_load(
       rest_experience:,
       seconds_away:,
       return_place: None,
+      copy: None,
       decor: [],
     )
   let answer_of = mapped(map_state: map_with_four_players(), taken:).1
@@ -1348,6 +1383,7 @@ fn residing(
       rest_experience: 0,
       seconds_away: 0,
       return_place:,
+      copy: None,
       decor:,
     )
   map_joined(state:, taken:)
@@ -1632,6 +1668,7 @@ pub fn entered_stocking_with_quests(
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
             return_place: None,
+            copy: None,
           )),
         ),
       ),
@@ -1839,6 +1876,7 @@ pub fn save_asked_keeping(
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: world_entry_support.daily_login_at_entry,
       return_place: None,
+      copy: None,
     )),
   )
 }
@@ -2249,7 +2287,9 @@ pub fn mapped_logging(
   taken taken: ConnectionStep(Request),
 ) -> #(map.State, map_message.Outgoing, List(step.LogLine)) {
   let message = case ask_request(taken) {
-    AskGame(AskMap(message:, ..)) | AskGame(AskMapRun(message:, ..)) -> message
+    AskGame(AskMap(message:, ..))
+    | AskGame(AskMapRun(message:, ..))
+    | AskGame(exchange.AskRunning(message:, ..)) -> message
     AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
@@ -3059,6 +3099,7 @@ pub fn entered_with_dev_commands(
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
             return_place: None,
+            copy: None,
           )),
         ),
       ),
@@ -4850,12 +4891,26 @@ pub fn spellslinger_holding_a_salve_on_the_ally() -> #(
   List(ConnectionStep(Request)),
 ) {
   let tables = client_tables.shared()
-  let #(state, _) =
+  let #(state, entered) =
     entered_at_level(
       settings: Settings(..settings(), tables:),
       class_id: 7,
       level: 10,
       saved_health: None,
+    )
+  // The play judges its level rows at the end of the map's answer: their save is answered, and
+  // then the save of the title one of them names.
+  let #(state, saved) =
+    answer(
+      state:,
+      taken: entered,
+      outcome: step.Answer(FromStore(ForAchievements(AchievementsSaved))),
+    )
+  let #(state, _) =
+    answer(
+      state:,
+      taken: saved,
+      outcome: step.Answer(FromStore(ForTitles(TitleSaved))),
     )
   let bag_index = bag_index_of(tables:, class_id: 7, level: 10, ability: 23_468)
   let #(state, _) =
