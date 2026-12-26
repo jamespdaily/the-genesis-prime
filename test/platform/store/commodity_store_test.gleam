@@ -866,6 +866,90 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   assert account_race_support.answered(deleted) == db.deleted()
   assert orders(cast) == []
   account_store_support.stop(cast.store)
+  two_owners_deleted()
+}
+
+/// A request whose end is seen even when its worker gives no answer, with a deadline that
+/// cannot run out while the test holds it.
+fn started(cast: Cast, request: store.Request) -> chat_store_support.Started {
+  chat_store_support.start_within(
+    store: cast.store,
+    request:,
+    within_ms: 600_000,
+  )
+}
+
+/// Waits until a statement waits for a backend that waits too.
+fn waiting_behind_a_waiter(cast: Cast) -> Nil {
+  event_wait.until("the post to wait for a deletion that waits", fn() {
+    let assert Ok(returned) =
+      pog.query(
+        "select count(*)::int from pg_stat_activity as waiter join pg_stat_activity as blocker on blocker.pid = any(pg_blocking_pids(waiter.pid)) where blocker.wait_event_type = 'Lock' and waiter.datname = current_database()",
+      )
+      |> pog.returning(decode.at([0], decode.int))
+      |> pog.execute(cast.store.pool)
+      as "the waits were read"
+    returned.rows != [0]
+  })
+}
+
+/// Two owners are deleted while a post is under way: the first's deletion commits while the post
+/// waits for it, so the book read again holds the second's order, whose owner's deletion has
+/// taken its row and not yet its order.
+fn two_owners_deleted() -> Nil {
+  let cast = db.cast_with(pool_size: 8)
+  let other = third(cast)
+  let _order = waits(cast, selling(cast, mine(cast), 0, 1, 10))
+  let _order = waits(cast, selling(cast, other, 0, 1, 11))
+  // A held mail to the second owner stops its deletion between the two.
+  let mail =
+    db.insert(
+      store: cast.store,
+      recipient: other.number,
+      sender: cast.theirs,
+      subject: "Hello",
+      body: "Body",
+      due_in_seconds: 0,
+    )
+  let held_mail =
+    db.holding_rows(
+      store: cast.store,
+      query: "select 1 from \"character\".character_mail where mail_id = $1 for update",
+      id: mail,
+    )
+  let post = buying(cast, theirs(cast), 1, 20)
+  let second =
+    started(
+      cast,
+      db.deletion(account: cast.account, character_id: other.number),
+    )
+  db.waiting_for(store: cast.store, count: 1, what: "the second deletion")
+  let gate = holding_character(cast, mine(cast))
+  let first =
+    started(cast, db.deletion(account: cast.account, character_id: cast.mine))
+  db.waiting_for(store: cast.store, count: 2, what: "the first deletion")
+  let posted = started(cast, store.Market(post))
+  db.waiting_for(store: cast.store, count: 3, what: "the post")
+  table_lock_support.release_lock(gate)
+  assert chat_store_support.outcome(first)
+    == chat_store_support.Answered(db.deleted())
+  waiting_behind_a_waiter(cast)
+  table_lock_support.release_lock(held_mail)
+  assert chat_store_support.outcome(second)
+    == chat_store_support.Answered(db.deleted())
+    as "the second deletion is answered"
+  let assert chat_store_support.Answered(store.ForMarket(store.Posted(
+    credits: 4480,
+    order: Some(_),
+    fills: [],
+    ..,
+  ))) = chat_store_support.outcome(posted)
+    as "the post is answered, and waits, as both owners' orders went"
+  assert list.map(orders(cast), fn(row) { #(row.1, row.2, row.3, row.4) })
+    == [#(cast.theirs, True, 1, 20)]
+  assert credits(cast, theirs(cast)) == 4480
+  assert letters(cast, theirs(cast)) == []
+  account_store_support.stop(cast.store)
 }
 
 pub fn a_post_that_fails_midway_changes_nothing_test() -> Nil {

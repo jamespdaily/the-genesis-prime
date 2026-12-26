@@ -12,19 +12,25 @@
 //// - The design: only plain stacks are sold, from the bags first and then the supply satchel; a
 ////   lost answer to a post or a cancel ends the connection, a lost settlement does not; the
 ////   owner of a waiting order is told of each fill and then that mail came.
+//// - `MarketplaceListings.lua` `OnCommodityAuctionUpdated`: the client adds an order of a 0x024A
+////   that its list does not hold, so a trade told late must not be sent.
 //// The items are the client's: 3908 (stacks to 250), 4685 (one charge), 50536 (five charges),
 //// 78089 (held by the supply satchel) and 11539 (bound on pickup).
 
 import bots/bot_frames
 import bots/market_bot
 import character/world_entry_support
-import genesis_prime/character/character_ask.{EndedBeforeAnswer, NoAnswerInTime}
+import genesis_prime/character/character
+import genesis_prime/character/character_ask.{
+  Answered, EndedBeforeAnswer, NoAnswerInTime,
+}
 import genesis_prime/character/character_name
 import genesis_prime/character/character_rule.{Ask}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/supply_satchel
+import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/auction_event_type
@@ -1007,5 +1013,246 @@ pub fn a_settlement_without_an_answer_lets_the_player_play_on_test() -> Nil {
 fn own_orders_asked() -> market_asked.MarketAsked {
   market_asked.OwnCommodityOrdersRequest(
     own_commodity_orders_request.OwnCommodityOrdersRequest,
+  )
+}
+
+/// The client's commodity request as the unit forwards it.
+fn from_client(
+  seq seq: Int,
+  asked asked: market_asked.MarketAsked,
+) -> character_message.Message {
+  character_message.Forwarded(
+    seq:,
+    intent: intent_character.Market(asked:),
+    facts: facts_support.none(),
+  )
+}
+
+fn store_says(answer: store.MarketAnswer) -> character_message.Message {
+  character_message.Answered(
+    outcome: Answered(answer: store.ForMarket(answer:)),
+  )
+}
+
+/// What the store says of a settlement that leaves `orders`, after `expired` ran out.
+fn settled(
+  expired expired: List(store.MarketOrder),
+  orders orders: List(store.MarketOrder),
+) -> character_message.Message {
+  store_says(store.OrdersSettled(expired:, orders:, next_expiry_in_ms: None))
+}
+
+fn timer() -> character_message.Message {
+  character_message.Timer(timer: character_message.MarketTimer)
+}
+
+/// The waiting sell of order 3 with `count` left.
+fn selling(count: Int) -> store.MarketOrder {
+  stored(order_id: 3, side: order_book.Sell, count:, price: 10)
+}
+
+/// Another player's trade with order 3, as it is told: `left` of it is left.
+fn trade_told(left left: Int, filled filled: Int) -> character_message.Message {
+  character_message.Told(tell: chat_tell.OrderFilled(
+    order: record(order_id: 3, buy: False, count: left, price: 10),
+    filled:,
+  ))
+}
+
+/// The ids of the frames the messages have the character send, after its client was sent order 3
+/// with `count` left as its list of own orders.
+fn sent_after_a_list(
+  count count: Int,
+  messages messages: List(character_message.Message),
+) -> List(Int) {
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let #(state, _) =
+    driver.steps(state: player.character, rules:, messages: [
+      from_client(seq: 1, asked: own_orders_asked()),
+      settled(expired: [], orders: [selling(count)]),
+    ])
+  let #(_, sent) =
+    list.fold(messages, #(state, []), fn(so_far, message) {
+      let #(state, outs) =
+        character_rule.step(
+          state: so_far.0,
+          rules:,
+          now: world_entry_support.now(),
+          message:,
+        )
+      #(state, list.append(so_far.1, driver.all_frames(outs:)))
+    })
+  list.map(sent, fn(frame) { frame.message_id })
+}
+
+pub fn a_trade_is_sent_only_when_it_lowers_the_clients_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let filled = commodity_order_filled.message_id
+  let removed = commodity_order_removed.message_id
+  let cancel =
+    from_client(
+      seq: 2,
+      asked: market_asked.CommodityOrderCancel(CommodityOrderCancel(
+        order_id: 3,
+        item_id: stack_item,
+        is_buy: 0,
+      )),
+    )
+  list.each(
+    [
+      #(
+        "two trades told in the order they were made",
+        10,
+        [trade_told(left: 6, filled: 4), trade_told(left: 0, filled: 6)],
+        [filled, removed],
+      ),
+      #(
+        "the later of two trades told first",
+        10,
+        [trade_told(left: 0, filled: 6), trade_told(left: 6, filled: 4)],
+        [removed],
+      ),
+      #(
+        "a trade told after a cancel",
+        10,
+        [
+          cancel,
+          store_says(store.Cancelled(order: selling(6), next_expiry_in_ms: None)),
+          trade_told(left: 6, filled: 4),
+        ],
+        [removed],
+      ),
+      #(
+        "a trade told after a list that holds it",
+        6,
+        [trade_told(left: 6, filled: 4)],
+        [],
+      ),
+      #(
+        "a trade told after the order ran out",
+        10,
+        [
+          timer(),
+          settled(expired: [selling(6)], orders: []),
+          trade_told(left: 6, filled: 4),
+        ],
+        [removed],
+      ),
+      // The timer's settlement sends no list, so the client still shows 10.
+      #(
+        "a trade told after a settlement that had counted it",
+        10,
+        [
+          timer(),
+          settled(expired: [], orders: [selling(6)]),
+          trade_told(left: 6, filled: 4),
+        ],
+        [filled],
+      ),
+    ],
+    fn(row) {
+      let #(what, count, messages, sent) = row
+      assert sent_after_a_list(count:, messages:) == sent as what
+    },
+  )
+}
+
+pub fn a_settlement_without_an_answer_is_asked_again_for_the_whole_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let lost = character_message.Answered(outcome: NoAnswerInTime)
+  let asking = fn(asking) {
+    Some(character_ask.Marketing(asking:, intent: None))
+  }
+  list.each(
+    [
+      #(
+        "the list at world entry",
+        from_client(seq: 1, asked: own_orders_asked()),
+      ),
+      #("an expiry", timer()),
+    ],
+    fn(row) {
+      let #(what, first) = row
+      let #(player, rules) = driver.a_medic_at(level: 3)
+      let mail_listed =
+        character.State(
+          ..player.character,
+          mail: mail.Listed(own_realm: mail_support.realm(), mails: []),
+        )
+      let #(state, _) =
+        driver.steps(state: mail_listed, rules:, messages: [
+          first,
+          lost,
+          timer(),
+        ])
+      assert state.asking == asking(commodity.SettlingAsked) as what
+      // The lost settlement may have committed: nothing is found run out, and the whole list
+      // and the mail are sent all the same.
+      let #(_, outs) =
+        driver.steps(state:, rules:, messages: [
+          settled(expired: [], orders: [selling(4)]),
+        ])
+      assert list.map(driver.all_frames(outs:), fn(frame) { frame.message_id })
+        == [own_commodity_orders.message_id]
+        as what
+      assert list.any(outs, fn(out) {
+        case out {
+          Ask(request: store.Mail(..), ..) -> True
+          _ -> False
+        }
+      })
+        as what
+      // Once the list was sent, the next expiry is settled as any is.
+      let #(state, _) =
+        driver.steps(state: player.character, rules:, messages: [
+          first,
+          lost,
+          timer(),
+          settled(expired: [], orders: [selling(4)]),
+          timer(),
+        ])
+      assert state.asking == asking(commodity.SettlingDue) as what
+    },
+  )
+}
+
+pub fn another_answer_does_not_push_a_settlements_retry_later_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) =
+    commodity.unanswered(
+      asking: commodity.SettlingDue,
+      state: commodity.new(),
+      text: "no answer",
+      now_ms: 1000,
+    )
+  list.each(
+    [
+      #("an order that runs out later", Some(lifetime_seconds * 1000), 61_000),
+      #("no order left", None, 61_000),
+      #("an order that runs out sooner", Some(5000), 6000),
+    ],
+    fn(row) {
+      let #(what, next_expiry_in_ms, moment) = row
+      let assert Ok(left) =
+        commodity.answered(
+          asking: commodity.Posting(
+            sent: sell(stack_item, 1, 10),
+            taken: [],
+            satchel: [],
+          ),
+          character_id: store.character_id(number: character_number),
+          state:,
+          held: nothing_held(),
+          tables: tables(),
+          now_ms: 1000,
+          answer: store.Posted(
+            credits: 100_000,
+            order: None,
+            fills: [],
+            next_expiry_in_ms:,
+          ),
+        )
+      assert left.state.expiry_ms == Some(moment) as what
+    },
   )
 }
