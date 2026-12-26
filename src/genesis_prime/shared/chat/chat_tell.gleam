@@ -16,6 +16,7 @@
 //// ```
 
 import genesis_prime/data/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/commodity_order.{type CommodityOrder}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
@@ -83,4 +84,8 @@ pub type Tell {
   /// (genesis_prime/character/mail/mail). It carries nothing, so the store is the one source of
   /// what a mail holds, and one that is lost or doubled changes nothing.
   MailWaiting
+  /// Another player's order traded `filled` items of the player's waiting commodity order,
+  /// which stands as `order`, its count 0 when the trade took it whole
+  /// (genesis_prime/character/market/commodity).
+  OrderFilled(order: CommodityOrder, filled: Int)
 }

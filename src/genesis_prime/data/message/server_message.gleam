@@ -77,6 +77,16 @@ import genesis_prime/data/message/client_control_withdrawn.{
   type ClientControlWithdrawn,
 }
 import genesis_prime/data/message/combat_log.{type CombatLog}
+import genesis_prime/data/message/commodity_info.{type CommodityInfo}
+import genesis_prime/data/message/commodity_order_filled.{
+  type CommodityOrderFilled,
+}
+import genesis_prime/data/message/commodity_order_removed.{
+  type CommodityOrderRemoved,
+}
+import genesis_prime/data/message/commodity_order_result.{
+  type CommodityOrderResult,
+}
 import genesis_prime/data/message/communicator_message.{type CommunicatorMessage}
 import genesis_prime/data/message/create_character_result.{
   type CreateCharacterResult,
@@ -193,6 +203,7 @@ import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
+import genesis_prime/data/message/own_commodity_orders.{type OwnCommodityOrders}
 import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{type OwnedTitles}
 import genesis_prime/data/message/path_change_result.{type PathChangeResult}
@@ -322,6 +333,7 @@ import genesis_prime/data/message/unit_movement.{type UnitMovement}
 import genesis_prime/data/message/unit_properties_changed.{
   type UnitPropertiesChanged,
 }
+import genesis_prime/data/message/unit_public_events.{type UnitPublicEvents}
 import genesis_prime/data/message/unit_seat_set.{type UnitSeatSet}
 import genesis_prime/data/message/unit_stand_state.{type UnitStandState}
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
@@ -457,6 +469,11 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  CommodityOrderFilled(message: CommodityOrderFilled)
+  CommodityOrderRemoved(message: CommodityOrderRemoved)
+  CommodityInfo(message: CommodityInfo)
+  OwnCommodityOrders(message: OwnCommodityOrders)
+  CommodityOrderResult(message: CommodityOrderResult)
   TradeItemAdded(message: TradeItemAdded)
   TradeItemRemoved(message: TradeItemRemoved)
   TradeMoneyChanged(message: TradeMoneyChanged)
@@ -571,6 +588,7 @@ pub type ServerMessage {
   PublicEventLeave(message: PublicEventLeave)
   PublicEventObjective(message: PublicEventObjective)
   PublicEventEnd(message: PublicEventEnd)
+  UnitPublicEvents(message: UnitPublicEvents)
 }
 
 /// Why a body is not a message the server sends.
@@ -916,6 +934,30 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x024A ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_filled.decode,
+        CommodityOrderFilled,
+      )
+    0x024B ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_removed.decode,
+        CommodityOrderRemoved,
+      )
+    0x024C -> decoded(body, message_id, commodity_info.decode, CommodityInfo)
+    0x064C ->
+      decoded(body, message_id, own_commodity_orders.decode, OwnCommodityOrders)
+    0x06DB ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_result.decode,
+        CommodityOrderResult,
+      )
     0x018E -> decoded(body, message_id, trade_item_added.decode, TradeItemAdded)
     0x0195 ->
       decoded(body, message_id, trade_item_removed.decode, TradeItemRemoved)
@@ -1221,6 +1263,8 @@ pub fn decode(
         PublicEventObjective,
       )
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
+    0x08BB ->
+      decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1344,6 +1388,11 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    CommodityOrderFilled(..) -> "commodity_order_filled"
+    CommodityOrderRemoved(..) -> "commodity_order_removed"
+    CommodityInfo(..) -> "commodity_info"
+    OwnCommodityOrders(..) -> "own_commodity_orders"
+    CommodityOrderResult(..) -> "commodity_order_result"
     TradeItemAdded(..) -> "trade_item_added"
     TradeItemRemoved(..) -> "trade_item_removed"
     TradeMoneyChanged(..) -> "trade_money_changed"
@@ -1458,6 +1507,7 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventLeave(..) -> "public_event_leave"
     PublicEventObjective(..) -> "public_event_objective"
     PublicEventEnd(..) -> "public_event_end"
+    UnitPublicEvents(..) -> "unit_public_events"
   }
 }
 

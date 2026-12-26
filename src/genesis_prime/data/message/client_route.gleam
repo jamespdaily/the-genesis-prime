@@ -6,6 +6,7 @@
 
 /// A feature that takes messages.
 pub type Feature {
+  Market
   Trade
   HousingDecor
 }
@@ -31,6 +32,10 @@ pub type Route {
 /// The messages the character takes after its unit, which arrive inside 0x038C
 /// with the player in the world, in the schema's order.
 pub const after_unit = [
+  Route(0x03EC, Market, []),
+  Route(0x0093, Market, []),
+  Route(0x03E6, Market, []),
+  Route(0x06DA, Market, [PictureFact, PlaceFact]),
   Route(0x018D, Trade, []),
   Route(0x0190, Trade, []),
   Route(0x0194, Trade, []),

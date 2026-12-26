@@ -499,6 +499,11 @@ pub fn release_chair(
   )
 }
 
+/// Whether the map holds no state for the spawn.
+pub fn dormant(state state: State, spawn spawn: Int) -> Bool {
+  map.spawn_state(state:, spawn: SpawnId(spawn)) == Error(Nil)
+}
+
 /// The unit id and life of the creature of the spawn, in any state that runs one.
 pub fn creature_of(state state: State, spawn spawn: Int) -> #(Int, Int) {
   case map.spawn_state(state:, spawn: SpawnId(spawn)) {
@@ -755,6 +760,11 @@ pub fn said(message: map_message.Outgoing) -> String {
           <> " count "
           <> int.to_string(objective.count)
         news.Ended(end:) -> "Event ended " <> int.to_string(end.event_id.value)
+        news.Marked(unit_id:, event_id:, ..) ->
+          "Unit "
+          <> int.to_string(unit_id)
+          <> " marked for event "
+          <> int.to_string(event_id.value)
       }
     map_message.Seen(by:, ..) ->
       "Seen by " <> int.to_string(unit_address.rank(address: by))
@@ -1182,4 +1192,26 @@ pub fn slain(
       Told(message: map_message.Tells(map_message.Slain(unit_id:, life:))),
     ),
   )
+}
+
+/// The connection joins at `x` and its client is ready, both at `at_ms`, and the step the
+/// ready took.
+pub fn arrive(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  x x: Float,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, _) = join(state:, at_ms:, connection:, x:)
+  ready(state:, at_ms:, connection:)
+}
+
+/// The creature of the spawn tells its map it was killed.
+pub fn slay(
+  state state: State,
+  at_ms at_ms: Int,
+  spawn spawn: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(unit_id, life) = creature_of(state:, spawn:)
+  slain(state:, at_ms:, unit_id:, life:)
 }
