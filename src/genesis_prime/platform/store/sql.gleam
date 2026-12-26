@@ -3047,6 +3047,63 @@ returning d.decor_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `delete_residence_plug` query
+/// defined in `./src/genesis_prime/platform/store/sql/delete_residence_plug.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeleteResidencePlugRow {
+  DeleteResidencePlugRow(residence_id: Int)
+}
+
+/// Takes the stored plug of plot $5 of the residence $4 away, only while the residence is the
+/// character $1's of the account $2, the login of the epoch $3 is its current one and the plot
+/// holds the plug $6, the one that login knows. Answers the residence id when it wrote.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_residence_plug(
+  db: pog.Connection,
+  c_haracter_id: Int,
+  c_account_id: Int,
+  c_session_epoch: Int,
+  r_esidence_id: Int,
+  p_lot_index: Int,
+  p_housing_plug_item_id: Int,
+) -> Result(pog.Returned(DeleteResidencePlugRow), pog.QueryError) {
+  let decoder = {
+    use residence_id <- decode.field(0, decode.int)
+    decode.success(DeleteResidencePlugRow(residence_id:))
+  }
+
+  "-- Takes the stored plug of plot $5 of the residence $4 away, only while the residence is the
+-- character $1's of the account $2, the login of the epoch $3 is its current one and the plot
+-- holds the plug $6, the one that login knows. Answers the residence id when it wrote.
+delete from residence_plug p
+using residence r, character c
+where p.residence_id = r.residence_id
+  and r.character_id = c.character_id
+  and c.character_id = $1
+  and c.account_id = $2
+  and c.session_epoch = $3
+  and r.residence_id = $4
+  and p.plot_index = $5
+  and p.housing_plug_item_id = $6
+returning p.residence_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(c_haracter_id))
+  |> pog.parameter(pog.int(c_account_id))
+  |> pog.parameter(pog.int(c_session_epoch))
+  |> pog.parameter(pog.int(r_esidence_id))
+  |> pog.parameter(pog.int(p_lot_index))
+  |> pog.parameter(pog.int(p_housing_plug_item_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `empty_mail_gift` query
 /// defined in `./src/genesis_prime/platform/store/sql/empty_mail_gift.sql`.
 ///
@@ -6242,11 +6299,16 @@ order by faction2_id;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LoadCharacterResidenceRow {
-  LoadCharacterResidenceRow(residence_id: Int, housing_property_info_id: Int)
+  LoadCharacterResidenceRow(
+    residence_id: Int,
+    housing_property_info_id: Int,
+    house_plug_item_id: Int,
+  )
 }
 
 /// The residence of one character as the load hands it to world entry: no row when the character
-/// holds none, the one row otherwise (a character holds at most one residence).
+/// holds none, the one row otherwise (a character holds at most one residence). The house plot's
+/// stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -6258,17 +6320,26 @@ pub fn load_character_residence(
   let decoder = {
     use residence_id <- decode.field(0, decode.int)
     use housing_property_info_id <- decode.field(1, decode.int)
+    use house_plug_item_id <- decode.field(2, decode.int)
     decode.success(LoadCharacterResidenceRow(
       residence_id:,
       housing_property_info_id:,
+      house_plug_item_id:,
     ))
   }
 
   "-- The residence of one character as the load hands it to world entry: no row when the character
--- holds none, the one row otherwise (a character holds at most one residence).
-select residence_id, housing_property_info_id
+-- holds none, the one row otherwise (a character holds at most one residence). The house plot's
+-- stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row.
+select
+  residence.residence_id,
+  residence.housing_property_info_id,
+  coalesce(residence_plug.housing_plug_item_id, 0)::int as house_plug_item_id
 from residence
-where character_id = $1;
+left join residence_plug
+  on residence_plug.residence_id = residence.residence_id
+  and residence_plug.plot_index = 0
+where residence.character_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
@@ -11384,6 +11455,78 @@ returning report_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_residence_plug` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_residence_plug.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveResidencePlugRow {
+  SaveResidencePlugRow(residence_id: Int)
+}
+
+/// Stores the plug $7 for plot $5 of the residence $4, only while the residence is the character
+/// $1's of the account $2, the login of the epoch $3 is its current one and the plot holds the
+/// plug $6, the one that login knows (0 is no row). Answers the residence id when it wrote.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_residence_plug(
+  db: pog.Connection,
+  c_haracter_id: Int,
+  c_account_id: Int,
+  c_session_epoch: Int,
+  r_esidence_id: Int,
+  p_lot_index: Int,
+  p_housing_plug_item_id: Int,
+  arg_7: Int,
+) -> Result(pog.Returned(SaveResidencePlugRow), pog.QueryError) {
+  let decoder = {
+    use residence_id <- decode.field(0, decode.int)
+    decode.success(SaveResidencePlugRow(residence_id:))
+  }
+
+  "-- Stores the plug $7 for plot $5 of the residence $4, only while the residence is the character
+-- $1's of the account $2, the login of the epoch $3 is its current one and the plot holds the
+-- plug $6, the one that login knows (0 is no row). Answers the residence id when it wrote.
+with owned as (
+  select r.residence_id
+  from residence r
+  join character c on c.character_id = r.character_id
+  where c.character_id = $1
+    and c.account_id = $2
+    and c.session_epoch = $3
+    and r.residence_id = $4
+)
+insert into residence_plug (residence_id, plot_index, housing_plug_item_id)
+select owned.residence_id, $5::int, $7::int
+from owned
+where $6::int = 0
+  or exists (
+    select 1
+    from residence_plug p
+    where p.residence_id = owned.residence_id
+      and p.plot_index = $5
+      and p.housing_plug_item_id = $6
+  )
+on conflict (residence_id, plot_index) do update
+  set housing_plug_item_id = excluded.housing_plug_item_id
+  where residence_plug.housing_plug_item_id = $6
+returning residence_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(c_haracter_id))
+  |> pog.parameter(pog.int(c_account_id))
+  |> pog.parameter(pog.int(c_session_epoch))
+  |> pog.parameter(pog.int(r_esidence_id))
+  |> pog.parameter(pog.int(p_lot_index))
+  |> pog.parameter(pog.int(p_housing_plug_item_id))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_shown_title` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_shown_title.sql`.
 ///
@@ -12305,6 +12448,7 @@ pub type SettleCharacterRow {
     added: Int,
     residence_id: Int,
     housing_property_info_id: Int,
+    house_plug_item_id: Int,
   )
 }
 
@@ -12321,7 +12465,8 @@ pub type SettleCharacterRow {
 ///
 /// The row it returns says how many characters the statement matched (`held`, 0 or 1: 0 is a
 /// character another login holds or none of the account's), how many residences it made (`added`,
-/// 0 or 1) and the residence the character holds: its id and its property, both 0 when `held` is 0.
+/// 0 or 1) and the residence the character holds: its id, its property and its house plot's
+/// stored plug (0 for none), all 0 when `held` is 0.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -12338,11 +12483,13 @@ pub fn settle_character(
     use added <- decode.field(1, decode.int)
     use residence_id <- decode.field(2, decode.int)
     use housing_property_info_id <- decode.field(3, decode.int)
+    use house_plug_item_id <- decode.field(4, decode.int)
     decode.success(SettleCharacterRow(
       held:,
       added:,
       residence_id:,
       housing_property_info_id:,
+      house_plug_item_id:,
     ))
   }
 
@@ -12359,7 +12506,8 @@ pub fn settle_character(
 --
 -- The row it returns says how many characters the statement matched (`held`, 0 or 1: 0 is a
 -- character another login holds or none of the account's), how many residences it made (`added`,
--- 0 or 1) and the residence the character holds: its id and its property, both 0 when `held` is 0.
+-- 0 or 1) and the residence the character holds: its id, its property and its house plot's
+-- stored plug (0 for none), all 0 when `held` is 0.
 with allowed as (
   select character_id
   from character
@@ -12388,7 +12536,18 @@ select
     (select housing_property_info_id from added),
     (select housing_property_info_id from residence where character_id = $1 and exists (select 1 from allowed)),
     0
-  )::int as housing_property_info_id;
+  )::int as housing_property_info_id,
+  coalesce(
+    (
+      select residence_plug.housing_plug_item_id
+      from residence
+      join residence_plug
+        on residence_plug.residence_id = residence.residence_id
+        and residence_plug.plot_index = 0
+      where residence.character_id = $1 and exists (select 1 from allowed)
+    ),
+    0
+  )::int as house_plug_item_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))

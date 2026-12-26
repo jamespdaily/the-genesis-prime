@@ -20,7 +20,6 @@ import genesis_prime/data/message/housing_decor.{type HousingDecor, HousingDecor
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{
@@ -207,20 +206,6 @@ const frame_0x61 = 0x0061
 /// The house plot's plug: WorldSocket 1159 and plug 531's World.
 const house_plug = static_object.Plug(world_socket_id: 1159, world_id: 3281)
 
-/// The plugs of the join the effects ask the map for.
-fn joined_plugs(effects: List(world_entry.Effect)) -> List(static_object.Plug) {
-  let assert [plugs] =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        world_entry.AskMap(message: map_message.Join(plugs:, ..), ..) ->
-          Ok(plugs)
-        _ -> Error(Nil)
-      }
-    })
-    as "one join is asked"
-  plugs
-}
-
 /// The unit creates the map makes for the plugs.
 fn made(plugs: List(static_object.Plug)) -> List(UnitCreatePlug) {
   list.index_map(plugs, fn(plug, index) {
@@ -314,7 +299,7 @@ pub fn a_join_of_the_plot_creates_its_buildings_unit_before_the_loading_ends_tes
   ]
   |> list.each(fn(row) {
     let #(#(state, asked), address, reason) = row
-    let plugs = joined_plugs(asked)
+    let plugs = support.joined_plugs(asked)
     assert plugs == [house_plug] as { reason <> ": the join names the plug" }
     let buildings = made(plugs)
     let entered =
@@ -360,6 +345,6 @@ pub fn a_join_of_the_plot_creates_its_buildings_unit_before_the_loading_ends_tes
   ]
   |> list.each(fn(row) {
     let #(#(_, asked), reason) = row
-    assert joined_plugs(asked) == [] as reason
+    assert support.joined_plugs(asked) == [] as reason
   })
 }

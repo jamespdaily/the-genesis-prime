@@ -4,12 +4,13 @@
 //// A record inside a message body: one residence of the 0x04DF list in the
 //// client's wire order: the realm, the residence id, the neighbourhood id, the
 //// owner character id, the community owner id, the type (5 is tested by
-//// CurrentResidence), the tile, the name, the HousingPropertyInfo id, eleven
+//// CurrentResidence), the tile, the name, the HousingPropertyInfo id, the five
+//// values that build the house (the HousingResidenceInfo id, the wallpaper and
+//// the entryway, roof and door decor, opcode.0x4df.house_parts), six more
 //// 32-bit values, 64 raw bytes and the remove flag (opcode.0x4df); the names
-//// of the neighbourhood id, the eleven values and the 64 bytes are bezgelor's
-//// and no client reader confirms them. Its fields are listed in `schema.toml`
-//// with the client's evidence, and the fact file's `opcode.0x4df` names the
-//// record.
+//// of the neighbourhood id, the six values and the 64 bytes are bezgelor's and
+//// no client reader confirms them. Its fields are listed in `schema.toml` with
+//// the client's evidence, and the fact file's `opcode.0x4df` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -33,26 +34,11 @@ pub type HousingResidence {
     tile: Int,
     name: String,
     property_info_id: Int,
-    /// Open: What does the client use the 32-bit value at record offset 0x3c
-    /// for? Its name (bezgelor: residence info) is not confirmed by a client
-    /// reader (opcode.0x4df).
-    field_10: Int,
-    /// Open: What does the client use the 32-bit value at record offset 0x40
-    /// for? Its name (bezgelor: wallpaper) is not confirmed by a client reader
-    /// (opcode.0x4df).
-    field_11: Int,
-    /// Open: What does the client use the 32-bit value at record offset 0x44
-    /// for? Its name (bezgelor: entryway) is not confirmed by a client reader
-    /// (opcode.0x4df).
-    field_12: Int,
-    /// Open: What does the client use the 32-bit value at record offset 0x48
-    /// for? Its name (bezgelor: roof) is not confirmed by a client reader
-    /// (opcode.0x4df).
-    field_13: Int,
-    /// Open: What does the client use the 32-bit value at record offset 0x4c
-    /// for? Its name (bezgelor: door) is not confirmed by a client reader
-    /// (opcode.0x4df).
-    field_14: Int,
+    residence_info_id: Int,
+    wallpaper_info_id: Int,
+    entryway_decor_info_id: Int,
+    roof_decor_info_id: Int,
+    door_decor_info_id: Int,
     /// Open: What does the client use the 32-bit value at record offset 0x50
     /// for? Its name (bezgelor: sky) is not confirmed by a client reader
     /// (opcode.0x4df).
@@ -104,11 +90,31 @@ pub fn write(writer writer: Writer, record record: HousingResidence) -> Writer {
   |> bit_stream.write_unsigned("tile", record.tile, 32)
   |> bit_stream.write_wide_text("name", record.name)
   |> bit_stream.write_unsigned("property_info_id", record.property_info_id, 32)
-  |> bit_stream.write_unsigned("field_10", record.field_10, 32)
-  |> bit_stream.write_unsigned("field_11", record.field_11, 32)
-  |> bit_stream.write_unsigned("field_12", record.field_12, 32)
-  |> bit_stream.write_unsigned("field_13", record.field_13, 32)
-  |> bit_stream.write_unsigned("field_14", record.field_14, 32)
+  |> bit_stream.write_unsigned(
+    "residence_info_id",
+    record.residence_info_id,
+    32,
+  )
+  |> bit_stream.write_unsigned(
+    "wallpaper_info_id",
+    record.wallpaper_info_id,
+    32,
+  )
+  |> bit_stream.write_unsigned(
+    "entryway_decor_info_id",
+    record.entryway_decor_info_id,
+    32,
+  )
+  |> bit_stream.write_unsigned(
+    "roof_decor_info_id",
+    record.roof_decor_info_id,
+    32,
+  )
+  |> bit_stream.write_unsigned(
+    "door_decor_info_id",
+    record.door_decor_info_id,
+    32,
+  )
   |> bit_stream.write_unsigned("field_15", record.field_15, 32)
   |> bit_stream.write_unsigned("field_16", record.field_16, 32)
   |> bit_stream.write_unsigned("field_17", record.field_17, 32)
@@ -144,11 +150,26 @@ pub fn read(
     reader,
     32,
   ))
-  use #(field_10, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(field_11, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(field_12, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(field_13, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(field_14, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(residence_info_id, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
+  use #(wallpaper_info_id, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
+  use #(entryway_decor_info_id, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
+  use #(roof_decor_info_id, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
+  use #(door_decor_info_id, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
   use #(field_15, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(field_16, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(field_17, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
@@ -168,11 +189,11 @@ pub fn read(
       tile:,
       name:,
       property_info_id:,
-      field_10:,
-      field_11:,
-      field_12:,
-      field_13:,
-      field_14:,
+      residence_info_id:,
+      wallpaper_info_id:,
+      entryway_decor_info_id:,
+      roof_decor_info_id:,
+      door_decor_info_id:,
       field_15:,
       field_16:,
       field_17:,

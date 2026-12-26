@@ -16,6 +16,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/work_order
+import genesis_prime/character/residence/house_design
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
@@ -159,6 +160,9 @@ import gleam/set.{type Set}
 /// - The Skyplot plots: the seven HousingPlotInfo rows of that property, each with the plug and
 ///   build the house plot is sent with, whose missing rows fail the load
 ///   (genesis_prime/character/residence/skyplot_plots).
+/// - The house designs: each plug a house plot can be sold, with its World, price, parts and
+///   frame, whose missing or double rows fail the load
+///   (genesis_prime/character/residence/house_design).
 /// - The entries of each GenericUnlockSet row, whose scope other than 0, entry count other than one
 ///   or entry without a row fails the load (genesis_prime/character/generic_unlock).
 /// - The work-order rows: the type 38 row each Work Order quest's crafting slot takes, which the
@@ -232,7 +236,8 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     experience.derivation(),
     skyplot_property.derivation(),
     skyplot_plots.derivation(),
-    skyplot_plots.building_derivation(),
+    skyplot_plots.house_socket_derivation(),
+    house_design.derivation(),
     work_order.derivation(texts:),
   ]
 }

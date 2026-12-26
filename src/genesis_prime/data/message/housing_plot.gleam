@@ -24,8 +24,6 @@ pub type HousingPlot {
   HousingPlot(
     index: Int,
     plug_item_id: Int,
-    /// Open: What does the client do with a plot's plug facing? The reader
-    /// reads and stores it and its display was not traced (opcode.0x4e1).
     plug_facing: Int,
     plot_info_id: Int,
     /// Open: What does the client do with the first block of 20 raw bytes

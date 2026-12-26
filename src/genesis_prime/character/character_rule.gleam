@@ -188,6 +188,7 @@ import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/house
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -245,6 +246,7 @@ import genesis_prime/data/message/group_place
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
@@ -4782,6 +4784,59 @@ fn forwarded(
       market_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.HousingPlug(asked:) ->
+      plug_asked(state:, rules:, seq:, facts:, asked:)
+  }
+}
+
+/// What the client asks of the house plot's plug: its plug list, or a change judged against the
+/// character as it is now (`house`). An accepted change is saved before the client is told.
+fn plug_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: HousingPlugAsked,
+) -> #(State, List(Out)) {
+  let told = fn(frames) {
+    intent_settled(state:, seq:, before: [], frames:, told: quiet, copied: [])
+  }
+  case asked {
+    housing_plug_asked.HousingVendorListRequest(message) ->
+      told([house.list_frame(tables: rules.tables, kind: message.kind)])
+    housing_plug_asked.HousingPlugUpdate(message) -> {
+      let judged =
+        house.judge(
+          tables: rules.tables,
+          at: decor_at(state:, rules:, place: facts.place),
+          asked: message,
+          place: facts.place,
+        )
+      case judged {
+        Error(code) -> told([decor.result_frame(code:)])
+        Ok(house.Replacement(residence:, plug:, change:)) ->
+          asks_store(
+            state:,
+            request: store.Decor(store.SaveHousePlug(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              residence_id: residence.residence_id,
+              plot_index: house.house_plot_index,
+              known: store.house_plug(residence:),
+              plug:,
+              changed: change.changed,
+              currencies: change.currencies,
+            )),
+            kind: character_ask.Decorating(save: decor.SavingPlug(
+              plug:,
+              change:,
+              facts:,
+              seq:,
+            )),
+          )
+      }
+    }
   }
 }
 
@@ -4979,10 +5034,11 @@ fn decor_at(
   )
 }
 
-/// The store's answer to a change of decor or the use of a decor item. A save stored is the
-/// character's from here: the client hears of the money or the item, then of its decor when it
-/// is on its plot, then of the entries of the message that were refused. A save the store did
-/// not make changes nothing and answers HousingResult 1.
+/// The store's answer to a change of decor, the use of a decor item or a change of the house
+/// plot's plug. A save stored is the character's from here: the client hears of the money or the
+/// item, then of its decor when it is on its plot, then of a new plug's house and plots, then of
+/// the entries of the message that were refused, and the map is told the new building. A save the
+/// store did not make changes nothing and answers HousingResult 1, for a plug 35.
 fn decor_answered(
   state state: State,
   rules rules: Rules,
@@ -5001,15 +5057,22 @@ fn decor_answered(
           change:,
           refusals:,
         )
-      decor.SavingItem(..) -> []
+      decor.SavingItem(..) | decor.SavingPlug(..) -> []
+    }
+    let code = case save {
+      decor.SavingChange(..) | decor.SavingItem(..) -> decor.failed
+      decor.SavingPlug(..) -> house.cannot_place
     }
     intent_settled(
       state:,
       seq:,
       before: [
-        Log(level: LogWarning, text: "a change of decor was not saved: " <> why),
+        Log(
+          level: LogWarning,
+          text: decor.save_named(save:) <> " was not saved: " <> why,
+        ),
       ],
-      frames: [decor.result_frame(code: decor.failed), ..resent],
+      frames: [decor.result_frame(code:), ..resent],
       told: quiet,
       copied: [],
     )
@@ -5027,6 +5090,7 @@ fn decor_answered(
           state.items,
           [],
         )
+        decor.SavingPlug(change:, ..) -> #(change, [], state.items, [])
         decor.SavingItem(item:, spend:, ..) -> {
           let #(items, item_frame) =
             item_charge.spent(items: state.items, item:, spend:)
@@ -5070,18 +5134,50 @@ fn decor_answered(
           }),
           item_frames,
         ])
-      let decor_frames = case
-        residence_map.on_a_plot(place: facts.place),
-        state.residence
+      let on_a_plot = residence_map.on_a_plot(place: facts.place)
+      // The residence as the save left it.
+      let residence = case save {
+        decor.SavingPlug(plug:, ..) ->
+          option.map(state.residence, store.with_house_plug(residence: _, plug:))
+        decor.SavingChange(..) | decor.SavingItem(..) -> state.residence
+      }
+      // On a plot the client hears of the decor. A new plug's house and plots follow for it,
+      // and its building goes to the map.
+      let #(decor_frames, house_frames, house_told) = case
+        on_a_plot,
+        residence
       {
-        True, Some(residence) ->
-          decor.changed_frames(
-            realm_id: rules.realm_id,
-            residence:,
-            held: list.append(added, change.changed),
-            removed: change.removed,
-          )
-        _, _ -> []
+        True, Some(residence) -> {
+          let decor_frames =
+            decor.changed_frames(
+              realm_id: rules.realm_id,
+              residence:,
+              held: list.append(added, change.changed),
+              removed: change.removed,
+            )
+          case save {
+            decor.SavingChange(..) | decor.SavingItem(..) -> #(
+              decor_frames,
+              [],
+              [],
+            )
+            decor.SavingPlug(..) -> #(
+              decor_frames,
+              house.frames(
+                tables: rules.tables,
+                realm_id: rules.realm_id,
+                owner: store.character_id_number(state.character_id),
+                residence:,
+              ),
+              [
+                map_message.StandPlugs(unit: state.unit, plugs: [
+                  house.building(tables: rules.tables, residence:),
+                ]),
+              ],
+            )
+          }
+        }
+        _, _ -> #([], [], [])
       }
       // A refused entry is answered with what the save left.
       let refused =
@@ -5094,7 +5190,13 @@ fn decor_answered(
       let #(props, taken) =
         decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
       let state =
-        State(..state, account_currencies:, decor: decor_after, props:)
+        State(
+          ..state,
+          account_currencies:,
+          decor: decor_after,
+          props:,
+          residence:,
+        )
       let #(state, outs) =
         items_left(
           state:,
@@ -5104,7 +5206,12 @@ fn decor_answered(
           seq: Some(seq),
           left: ItemsLeft(
             logs: [],
-            frames: list.flatten([frames, decor_frames, refused]),
+            frames: list.flatten([
+              frames,
+              decor_frames,
+              house_frames,
+              refused,
+            ]),
             items:,
             currencies:,
             buyback: state.buyback,
@@ -5114,7 +5221,13 @@ fn decor_answered(
             },
           ),
         )
-      #(state, list.append(list.map(taken, tells_map(state:, told: _)), outs))
+      #(
+        state,
+        list.append(
+          list.map(list.append(taken, house_told), tells_map(state:, told: _)),
+          outs,
+        ),
+      )
     }
   }
 }

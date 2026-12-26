@@ -19,6 +19,13 @@
 //// - `opcode.0x536`, reader 0x14009efa0: the realm in 14 bits, a 64-bit id, a wide text, the
 ////   result in 7 bits (0 to 127).
 //// - `opcode.0x52e`: the writer is WriteEmptyBody, so the body has no byte.
+//// The three plug messages of the Landscape window, held apart from the five above:
+//// - `opcode.0x525`: the realm in 14 bits, the residence id in 64, the list kind in 2. 80 bits.
+//// - `opcode.0x508`: a 32-bit count, per entry a 64-bit value and three 32-bit values with the
+////   plug item id the first of the three, then the list kind in 2 bits.
+//// - `opcode.0x510`: the realm in 14 bits, the residence id in 64, the HousingPlotInfo id, the
+////   plug item id, the facing and a value left 0 in 32 bits each, the operation in 3 and five
+////   blocks of 20 raw bytes. 14 + 64 + 128 + 3 + 800 = 1009 bits, 127 bytes.
 //// None of the five has a vector in the fact file (no `vector.opcode.*` record names one), in the
 //// repository, or in the recordings read with the recording dump, so the bytes below are the
 //// widths of the client's code in its order (`message_support.packed`). Each message's fields are
@@ -31,11 +38,17 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
 import genesis_prime/data/message/housing_plots.{HousingPlots}
+import genesis_prime/data/message/housing_plug_update.{HousingPlugUpdate}
 import genesis_prime/data/message/housing_residence.{
   type HousingResidence, HousingResidence,
 }
 import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/housing_result.{HousingResult}
+import genesis_prime/data/message/housing_vendor_entry.{HousingVendorEntry}
+import genesis_prime/data/message/housing_vendor_list.{HousingVendorList}
+import genesis_prime/data/message/housing_vendor_list_request.{
+  HousingVendorListRequest,
+}
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import gleam/bit_array
 import gleam/int
@@ -223,11 +236,11 @@ fn residence_of(
     tile: 0x10000000 + base,
     name:,
     property_info_id: 0x20000000 + base,
-    field_10: 0x30000000 + base,
-    field_11: 0x31000000 + base,
-    field_12: 0x32000000 + base,
-    field_13: 0x33000000 + base,
-    field_14: 0x34000000 + base,
+    residence_info_id: 0x30000000 + base,
+    wallpaper_info_id: 0x31000000 + base,
+    entryway_decor_info_id: 0x32000000 + base,
+    roof_decor_info_id: 0x33000000 + base,
+    door_decor_info_id: 0x34000000 + base,
     field_15: 0x35000000 + base,
     field_16: 0x36000000 + base,
     field_17: 0x37000000 + base,
@@ -251,11 +264,11 @@ fn empty_residence() -> HousingResidence {
     tile: 0,
     name: "",
     property_info_id: 0,
-    field_10: 0,
-    field_11: 0,
-    field_12: 0,
-    field_13: 0,
-    field_14: 0,
+    residence_info_id: 0,
+    wallpaper_info_id: 0,
+    entryway_decor_info_id: 0,
+    roof_decor_info_id: 0,
+    door_decor_info_id: 0,
     field_15: 0,
     field_16: 0,
     field_17: 0,
@@ -286,11 +299,11 @@ fn residence_bits_with(
     message_support.wide_text_bits(units: name_units),
     [
       #(32, residence.property_info_id),
-      #(32, residence.field_10),
-      #(32, residence.field_11),
-      #(32, residence.field_12),
-      #(32, residence.field_13),
-      #(32, residence.field_14),
+      #(32, residence.residence_info_id),
+      #(32, residence.wallpaper_info_id),
+      #(32, residence.entryway_decor_info_id),
+      #(32, residence.roof_decor_info_id),
+      #(32, residence.door_decor_info_id),
       #(32, residence.field_15),
       #(32, residence.field_16),
       #(32, residence.field_17),
@@ -399,35 +412,35 @@ pub fn housing_residences_matches_the_clients_reader_test() -> Nil {
       356,
       32,
       0x10000001,
-      HousingResidence(..empty, field_10: 0x10000001),
+      HousingResidence(..empty, residence_info_id: 0x10000001),
     ),
     #(
       "value 2",
       388,
       32,
       0x10000002,
-      HousingResidence(..empty, field_11: 0x10000002),
+      HousingResidence(..empty, wallpaper_info_id: 0x10000002),
     ),
     #(
       "value 3",
       420,
       32,
       0x10000003,
-      HousingResidence(..empty, field_12: 0x10000003),
+      HousingResidence(..empty, entryway_decor_info_id: 0x10000003),
     ),
     #(
       "value 4",
       452,
       32,
       0x10000004,
-      HousingResidence(..empty, field_13: 0x10000004),
+      HousingResidence(..empty, roof_decor_info_id: 0x10000004),
     ),
     #(
       "value 5",
       484,
       32,
       0x10000005,
-      HousingResidence(..empty, field_14: 0x10000005),
+      HousingResidence(..empty, door_decor_info_id: 0x10000005),
     ),
     #(
       "value 6",
@@ -602,11 +615,11 @@ fn residence_generator(
   let assert [
     tile,
     property_info_id,
-    field_10,
-    field_11,
-    field_12,
-    field_13,
-    field_14,
+    residence_info_id,
+    wallpaper_info_id,
+    entryway_decor_info_id,
+    roof_decor_info_id,
+    door_decor_info_id,
     field_15,
     field_16,
     field_17,
@@ -625,11 +638,11 @@ fn residence_generator(
     tile:,
     name:,
     property_info_id:,
-    field_10:,
-    field_11:,
-    field_12:,
-    field_13:,
-    field_14:,
+    residence_info_id:,
+    wallpaper_info_id:,
+    entryway_decor_info_id:,
+    roof_decor_info_id:,
+    door_decor_info_id:,
     field_15:,
     field_16:,
     field_17:,
@@ -1135,6 +1148,90 @@ pub fn take_me_home_request_is_an_empty_body_test() -> Nil {
   assert take_me_home_request.decode(<<0>>)
     == Error(bit_stream.TrailingBytes(1))
     as "one byte after the empty body is refused"
+}
+
+// ---- 0x0525, 0x0508 and 0x0510: the plug messages ----
+
+pub fn the_plug_messages_read_and_write_the_clients_bits_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let residence_id = 0x8000000000000003
+  message_support.assert_codec(
+    name: "0x525, the plug list asked",
+    body: message_support.packed([#(14, 5), #(64, residence_id), #(2, 3)]),
+    value: HousingVendorListRequest(residence_realm: 5, residence_id:, kind: 3),
+    encode: housing_vendor_list_request.encode,
+    decode: housing_vendor_list_request.decode,
+  )
+  let entry = fn(base: Int) {
+    HousingVendorEntry(
+      unread_1: 0x4000000000000000 + base,
+      plug_item_id: 0x10000000 + base,
+      unread_3: 0x20000000 + base,
+      unread_4: 0x30000000 + base,
+    )
+  }
+  let entry_bits = fn(entry: housing_vendor_entry.HousingVendorEntry) {
+    [
+      #(64, entry.unread_1),
+      #(32, entry.plug_item_id),
+      #(32, entry.unread_3),
+      #(32, entry.unread_4),
+    ]
+  }
+  list.each([[], [entry(1), entry(2)]], fn(entries) {
+    message_support.assert_codec(
+      name: "0x508, the plug list",
+      body: message_support.packed(
+        list.flatten([
+          [#(32, list.length(entries))],
+          list.flat_map(entries, entry_bits),
+          [#(2, 2)],
+        ]),
+      ),
+      value: HousingVendorList(entries:, kind: 2),
+      encode: housing_vendor_list.encode,
+      decode: housing_vendor_list.decode,
+    )
+  })
+  let contributions =
+    list.map([1, 2, 3, 4, 5], fn(base) { block(count: 20, base: base * 40) })
+  let assert [first, second, third, fourth, fifth] = contributions
+  let body =
+    message_support.packed(
+      list.flatten([
+        [
+          #(14, 7),
+          #(64, residence_id),
+          #(32, 165),
+          #(32, 295),
+          #(32, 4),
+          #(32, 9),
+          #(3, 5),
+        ],
+        list.map(contributions, raw_bits),
+      ]),
+    )
+  assert bit_array.byte_size(body) == 127
+  message_support.assert_codec(
+    name: "0x510, a plug placed",
+    body:,
+    value: HousingPlugUpdate(
+      residence_realm: 7,
+      residence_id:,
+      plot_info_id: 165,
+      plug_item_id: 295,
+      plug_facing: 4,
+      unused: 9,
+      operation: 5,
+      contribution_0: first,
+      contribution_1: second,
+      contribution_2: third,
+      contribution_3: fourth,
+      contribution_4: fifth,
+    ),
+    encode: housing_plug_update.encode,
+    decode: housing_plug_update.decode,
+  )
 }
 
 // ---- the texts of 0x04DF and 0x0536 ----

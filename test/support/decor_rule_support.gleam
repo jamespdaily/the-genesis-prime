@@ -15,13 +15,16 @@ import genesis_prime/character/residence/decor.{
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/housing_plug_update.{
+  type HousingPlugUpdate, HousingPlugUpdate,
+}
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{
-  type HeldDecor, type PlacedType, type Placement, DecorPosition, DecorRotation,
-  HeldAccountCurrency, HeldAchievement, HeldCurrency, HeldDecor, HeldResidence,
-  Placement,
+  type HeldDecor, type HeldResidence, type PlacedType, type Placement,
+  DecorPosition, DecorRotation, HeldAccountCurrency, HeldAchievement,
+  HeldCurrency, HeldDecor, HeldResidence, HousedResidence, Placement,
 }
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
@@ -46,6 +49,20 @@ pub const service_token = 9
 
 pub const purse = 1_000_000
 
+/// The player's residence with the Construction Yard on its house plot.
+pub fn yard() -> HeldResidence {
+  HeldResidence(residence_id:, housing_property_info_id: 35)
+}
+
+/// The player's residence with the house of this plug.
+pub fn housed(plug: Int) -> HeldResidence {
+  HousedResidence(
+    residence_id:,
+    housing_property_info_id: 35,
+    house_plug_item_id: plug,
+  )
+}
+
 /// A character at the faction, holding the achievements, on its own plot, holding no decor,
 /// with a purse of 1,000,000 of each currency and 5 service tokens, under the limit of 1,000.
 pub fn at_with(
@@ -54,7 +71,7 @@ pub fn at_with(
   achievements achievements: List(Int),
 ) -> At {
   At(
-    residence: Some(HeldResidence(residence_id:, housing_property_info_id: 35)),
+    residence: Some(yard()),
     realm_id: realm,
     on_plot: True,
     decor: [],
@@ -168,10 +185,20 @@ pub fn asks(
   asked asked: HousingDecorAsked,
   place place: Place,
 ) -> #(State, List(Out)) {
+  intends(state:, rules:, intent: intent_character.Decor(asked:), place:)
+}
+
+/// Any intent of the player's, read by the unit at `place`.
+pub fn intends(
+  state state: State,
+  rules rules: Rules,
+  intent intent: intent_character.Intent,
+  place place: Place,
+) -> #(State, List(Out)) {
   driver.steps(state:, rules:, messages: [
     character_message.Forwarded(
       seq: 1,
-      intent: intent_character.Decor(asked:),
+      intent:,
       facts: unit_facts.Facts(..facts_support.none(), place:),
     ),
   ])
@@ -187,4 +214,29 @@ pub fn answered(
     driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
   let #(state, applied) = driver.applied_each(state:, rules:, outs:)
   #(state, list.append(outs, applied))
+}
+
+/// A placement of `plug` on the house plot (HousingPlotInfo 165) as the client sends it for a
+/// plug of one money cost of `price` copper (`opcode.0x510`).
+pub fn plug_placement(
+  realm realm: Int,
+  residence_id residence_id: Int,
+  plug plug: Int,
+  price price: Int,
+) -> HousingPlugUpdate {
+  let none = <<0:size(160)>>
+  HousingPlugUpdate(
+    residence_realm: realm,
+    residence_id:,
+    plot_info_id: 165,
+    plug_item_id: plug,
+    plug_facing: 4,
+    unused: 0,
+    operation: 1,
+    contribution_0: <<price:size(32)-little, 0:size(128)>>,
+    contribution_1: none,
+    contribution_2: none,
+    contribution_3: none,
+    contribution_4: none,
+  )
 }

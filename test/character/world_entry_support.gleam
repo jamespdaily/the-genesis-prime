@@ -51,6 +51,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
@@ -2388,4 +2389,20 @@ pub fn origin() -> world_entry.Origin {
     ordinal: 1,
     stamp: now(),
   )
+}
+
+/// The plugs of the one join the effects ask the map for.
+pub fn joined_plugs(
+  effects: List(world_entry.Effect),
+) -> List(static_object.Plug) {
+  let assert [plugs] =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        world_entry.AskMap(message: map_message.Join(plugs:, ..), ..) ->
+          Ok(plugs)
+        _ -> Error(Nil)
+      }
+    })
+    as "one join is asked"
+  plugs
 }

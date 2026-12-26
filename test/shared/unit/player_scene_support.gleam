@@ -730,6 +730,7 @@ fn told_name(told told: map_message.Told) -> String {
         map_message.ReleaseChair(..) -> "TellReleaseChair"
         map_message.StandProp(..) -> "TellStandProp"
         map_message.RemoveProp(..) -> "TellRemoveProp"
+        map_message.StandPlugs(..) -> "TellStandPlugs"
       }
     map_message.Ready(..) -> "TellReady"
     map_message.StealthChanged(..) -> "TellStealthChanged"

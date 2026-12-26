@@ -2723,6 +2723,8 @@ fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
 /// ```text
 /// SaveDecor      ─▶ set_currency / set_account_currency, each ─▶ insert_residence_decor
 ///                   ─▶ update_residence_decor ─▶ delete_residence_decor
+/// SaveHousePlug  ─▶ set_currency, each ─▶ update_residence_decor
+///                   ─▶ save_residence_plug or delete_residence_plug
 /// CrateDecorItem ─▶ delete_character_item or spend_character_item ─▶ insert_residence_decor
 /// a statement that changes fewer rows than asked ─▶ all of it back (`DecorNotSaved`)
 /// ```
@@ -2806,6 +2808,59 @@ fn decor(
         Error(Unchanged),
       )
       Ok(saved)
+    }
+    store.SaveHousePlug(
+      residence_id:,
+      plot_index:,
+      known:,
+      plug:,
+      changed: crated,
+      currencies:,
+      ..,
+    ) -> {
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currencies:,
+      ))
+      use _ <- result.try(updated_decor(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        residence_id:,
+        decor: crated,
+      ))
+      // The statements take no row as 0, which no stored plug is.
+      let known = option.unwrap(known, 0)
+      use _ <- result.map(case plug {
+        Some(plug) ->
+          unit_of_work.changed(sql.save_residence_plug(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            residence_id,
+            plot_index,
+            known,
+            plug,
+          ))
+          |> result.replace(Nil)
+        None ->
+          unit_of_work.changed(sql.delete_residence_plug(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            residence_id,
+            plot_index,
+            known,
+          ))
+          |> result.replace(Nil)
+      })
+      store.DecorSaved(added: [])
     }
     store.CrateDecorItem(residence_id:, item:, stack_count:, decor:, ..) -> {
       use _ <- result.try(case stack_count {
@@ -3092,9 +3147,10 @@ fn residence(
     attempted,
     answer: fn(row) {
       let residence =
-        store.HeldResidence(
+        held_residence(
           residence_id: row.residence_id,
           housing_property_info_id: row.housing_property_info_id,
+          house_plug_item_id: row.house_plug_item_id,
         )
       case row {
         sql.SettleCharacterRow(held: 0, ..) -> store.ResidenceNotHeld
@@ -3104,6 +3160,21 @@ fn residence(
       }
     },
     refused: store.ResidenceRefused,
+  )
+}
+
+/// A residence as its row holds it, with the house plot's stored plug: 0 is none.
+fn held_residence(
+  residence_id residence_id: Int,
+  housing_property_info_id housing_property_info_id: Int,
+  house_plug_item_id house_plug_item_id: Int,
+) -> store.HeldResidence {
+  store.with_house_plug(
+    residence: store.HeldResidence(residence_id:, housing_property_info_id:),
+    plug: case house_plug_item_id {
+      0 -> None
+      plug -> Some(plug)
+    },
   )
 }
 
@@ -6170,9 +6241,10 @@ fn load_character(
         residence: case residence_rows {
           [] -> None
           [row] ->
-            Some(store.HeldResidence(
+            Some(held_residence(
               residence_id: row.residence_id,
               housing_property_info_id: row.housing_property_info_id,
+              house_plug_item_id: row.house_plug_item_id,
             ))
           _ ->
             panic as "a character's residence is unique, so a read returns at most one"

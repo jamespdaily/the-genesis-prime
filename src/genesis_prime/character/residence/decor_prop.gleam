@@ -11,14 +11,18 @@
 //// - The client reports by itself where each prop stands (`opcode.0x4e6`), and the unit stands
 ////   there. The server takes the report only where it agrees with the decor it holds: the
 ////   residence is the player's, the decor is placed, the info id is the decor's in every state,
-////   and the place is the stored one seen from the plot (`at_stored_place`). The house doors'
-////   reports name no held decor (`opcode.0x4e6.door`), so they are nothing.
+////   and the place is the stored one seen from the plot, or on the house plot from the standing
+////   house (`at_stored_place`). The house doors' reports name no held decor
+////   (`opcode.0x4e6.door`), so they are nothing.
 //// - A refused report of a loaded prop is logged, and so is one of another residence or of
 ////   a state above 2. One an ordinary client sends that changes nothing is quiet.
 //// - A state of 1 (unloaded) changes nothing, so the unit keeps its id while the client has no
 ////   model of the decor; a state of 2 (removed) takes it down.
 
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/house_design.{
+  PropFrame, QuarterTurn, Unturned,
+}
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
@@ -327,7 +331,8 @@ fn loaded(
     |> result.replace_error(Some(NoPlaceOrTurn)),
   )
   use Nil <- result.try(
-    at_stored_place(placement:, x:, y:, z:) |> result.map_error(Some),
+    at_stored_place(tables:, home:, placement:, x:, y:, z:)
+    |> result.map_error(Some),
   )
   let place =
     skyplot_property.skyplot(tables:).entry
@@ -357,10 +362,8 @@ fn loaded(
   )
 }
 
-/// The middle of the house plot and the height its frame is measured from (`0x1404c27a0`).
+/// The middle of the house plot, where the frame of another plot's decor starts (`0x1404c27a0`).
 const plot_middle_x = 1472.0
-
-const plot_height = -715.0
 
 const plot_middle_z = 1440.0
 
@@ -368,25 +371,42 @@ const plot_middle_z = 1440.0
 /// 0.001 (`opcode.0x4e6.frame`).
 const exact_margin = 0.01
 
-/// How far a report may be from the stored place on plot 0, where the house plot's building
-/// moves the frame by its own map (for plug 531 by 0.83 m): a marked guess.
+/// How far a report may be from the stored place on plot 0, where the client measures from the
+/// standing house's foundation prop (`plug.foundation_prop`): a marked guess.
 const house_margin = 5.0
 
-/// Whether the reported position is the stored one seen from the plot: stored (x, y, z) is
-/// reported at (1472 + z, -715 + y, 1440 - x) (`opcode.0x4e6.frame`).
+/// Whether the reported position is the stored one seen from its frame: stored (x, y, z) is
+/// reported at the frame's origin plus (z, y, -x) when the frame is turned a quarter, else
+/// plus (x, y, z) (`opcode.0x4e6.frame`). Plot 0's frame is the standing house's, any other
+/// plot's starts at the house plot's middle and is turned.
 fn at_stored_place(
+  tables tables: table_store.Tables,
+  home home: HeldResidence,
   placement placement: Placement,
   x x: Float,
   y y: Float,
   z z: Float,
 ) -> Result(Nil, Refusal) {
-  let off_x = x -. { plot_middle_x +. placement.position.z }
-  let off_y = y -. { plot_height +. placement.position.y }
-  let off_z = z -. { plot_middle_z -. placement.position.x }
-  let margin = case placement.plot_index {
-    0 -> house_margin
-    _ -> exact_margin
+  let #(frame, margin) = case placement.plot_index {
+    0 -> #(house_design.standing(tables:, residence: home).frame, house_margin)
+    _ -> #(
+      PropFrame(
+        x: plot_middle_x,
+        y: decor.plot_height,
+        z: plot_middle_z,
+        turn: QuarterTurn,
+      ),
+      exact_margin,
+    )
   }
+  let stored = placement.position
+  let #(along_x, along_z) = case frame.turn {
+    QuarterTurn -> #(stored.z, 0.0 -. stored.x)
+    Unturned -> #(stored.x, stored.z)
+  }
+  let off_x = x -. { frame.x +. along_x }
+  let off_y = y -. { frame.y +. stored.y }
+  let off_z = z -. { frame.z +. along_z }
   let squared = off_x *. off_x +. off_y *. off_y +. off_z *. off_z
   case squared <=. margin *. margin {
     True -> Ok(Nil)
@@ -416,7 +436,7 @@ fn link(
     False ->
       Some(map_message.WorldLink(
         world_object_id: decor_id,
-        world_socket_id: skyplot_plots.building(tables:).world_socket_id,
+        world_socket_id: skyplot_plots.house_socket(tables:),
       ))
   }
 }
