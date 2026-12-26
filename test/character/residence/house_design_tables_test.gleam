@@ -72,20 +72,17 @@ fn on_the_plot(
 }
 
 fn socket_1159() -> world_socket.WorldSocket {
-  let assert Ok(tables) =
-    table_store.read(
-      from: client_tables.folder(),
-      entries: [world_socket.entry()],
-      requirements: [],
-      derivations: [],
+  let assert Ok(socket) =
+    world_socket.get(
+      tables: client_tables.every_table(),
+      id: WorldSocketId(1159),
     )
-  let assert Ok(socket) = world_socket.get(tables:, id: WorldSocketId(1159))
   socket
 }
 
 pub fn each_listed_house_design_has_a_build_a_residence_info_a_door_and_two_places_test() {
-  use <- unitest.guard(client_tables.present())
   use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let listed: List(Design) = house_design.listed(tables:)
   assert list.map(listed, fn(design) {

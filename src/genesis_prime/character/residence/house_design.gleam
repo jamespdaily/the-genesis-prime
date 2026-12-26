@@ -88,6 +88,38 @@ type Designs {
   Designs(listed: List(Design), yard: Design, facing: Int)
 }
 
+/// Why the tables and the frames cannot complete a design.
+pub type DesignError {
+  NoFrame(plug_item_id: Int)
+  NoContribution(contribution_id: Int)
+  NotMoney(contribution_id: Int)
+  NotOneResidence(plug_item_id: Int, found: Int)
+  NoYard(plug_item_id: Int)
+  NoProperty(property_id: Int)
+}
+
+/// The words of a load failure.
+fn describe(error: DesignError) -> String {
+  let plug = fn(id) { "HousingPlugItem " <> int.to_string(id) }
+  let contribution = fn(id) { "HousingContributionInfo " <> int.to_string(id) }
+  case error {
+    NoFrame(plug_item_id:) -> plug(plug_item_id) <> " has no frame"
+    NoContribution(contribution_id:) ->
+      "no " <> contribution(contribution_id) <> " row"
+    NotMoney(contribution_id:) ->
+      contribution(contribution_id)
+      <> " asks no money, which no house is sold for"
+    NotOneResidence(plug_item_id:, found:) ->
+      plug(plug_item_id)
+      <> ": "
+      <> int.to_string(found)
+      <> " HousingResidenceInfo rows have their inside place in its World, not 1"
+    NoYard(plug_item_id:) -> "no " <> plug(plug_item_id) <> " row, the yard"
+    NoProperty(property_id:) ->
+      "no HousingPropertyInfo row " <> int.to_string(property_id)
+  }
+}
+
 /// Each plug's foundation prop as its own map places it, on the house plot
 /// (`plug.foundation_prop`).
 fn frame_of(plug_item_id plug_item_id: Int) -> Result(PropFrame, Nil) {
@@ -116,13 +148,9 @@ fn frame_of(plug_item_id plug_item_id: Int) -> Result(PropFrame, Nil) {
   }
 }
 
-fn named(plug_item_id: Int) -> String {
-  "HousingPlugItem " <> int.to_string(plug_item_id)
-}
-
-fn frame_or_fail(plug_item_id: Int) -> Result(PropFrame, String) {
+fn required_frame(plug_item_id: Int) -> Result(PropFrame, DesignError) {
   frame_of(plug_item_id:)
-  |> result.replace_error(named(plug_item_id) <> " has no frame")
+  |> result.replace_error(NoFrame(plug_item_id:))
 }
 
 /// Whether the client lists the plug for the house plot.
@@ -139,19 +167,18 @@ fn offered(tables: table_store.Tables, plug: HousingPlugItem) -> Bool {
 fn price_word(
   tables tables: table_store.Tables,
   contribution_id contribution_id: Int,
-) -> Result(Int, String) {
+) -> Result(Int, DesignError) {
   use <- bool.guard(when: contribution_id == 0, return: Ok(0))
-  let row_name = "HousingContributionInfo " <> int.to_string(contribution_id)
   use row <- result.try(
     housing_contribution_info.get(
       tables:,
       id: HousingContributionInfoId(contribution_id),
     )
-    |> result.replace_error("no " <> row_name <> " row"),
+    |> result.replace_error(NoContribution(contribution_id:)),
   )
   case row.housing_contribution_type_id == money_contribution {
     True -> Ok(row.contribution_point_requirement)
-    False -> Error(row_name <> " asks no money, which no house is sold for")
+    False -> Error(NotMoney(contribution_id:))
   }
 }
 
@@ -179,7 +206,7 @@ fn house_of(
   tables tables: table_store.Tables,
   plug plug: HousingPlugItem,
   facing facing: Int,
-) -> Result(Design, String) {
+) -> Result(Design, DesignError) {
   let world_id = skyplot_plots.plug_world(plug:, facing:)
   use residence <- result.try(
     case
@@ -189,12 +216,7 @@ fn house_of(
     {
       [one] -> Ok(one)
       found ->
-        Error(
-          named(plug.id)
-          <> ": "
-          <> int.to_string(list.length(found))
-          <> " HousingResidenceInfo rows have their inside place in its World, not 1",
-        )
+        Error(NotOneResidence(plug_item_id: plug.id, found: list.length(found)))
     },
   )
   use price_words <- result.try(
@@ -209,7 +231,7 @@ fn house_of(
       fn(contribution_id) { price_word(tables:, contribution_id:) },
     ),
   )
-  use frame <- result.map(frame_or_fail(plug.id))
+  use frame <- result.map(required_frame(plug.id))
   Design(
     plug_item_id: plug.id,
     world_id:,
@@ -229,13 +251,13 @@ fn house_of(
 fn yard_of(
   tables tables: table_store.Tables,
   facing facing: Int,
-) -> Result(Design, String) {
+) -> Result(Design, DesignError) {
   let id = skyplot_plots.house_plug_item_id
   use plug <- result.try(
     housing_plug_item.get(tables:, id: HousingPlugItemId(id))
-    |> result.replace_error("no " <> named(id) <> " row, the yard"),
+    |> result.replace_error(NoYard(plug_item_id: id)),
   )
-  use frame <- result.map(frame_or_fail(id))
+  use frame <- result.map(required_frame(id))
   Design(
     plug_item_id: id,
     world_id: skyplot_plots.plug_world(plug:, facing:),
@@ -245,13 +267,11 @@ fn yard_of(
   )
 }
 
-fn designs_of(tables: table_store.Tables) -> Result(Designs, String) {
+fn designs_of(tables: table_store.Tables) -> Result(Designs, DesignError) {
   let property_id = skyplot_property.skyplot(tables:).property_id
   use property <- result.try(
     housing_property_info.get(tables:, id: HousingPropertyInfoId(property_id))
-    |> result.replace_error(
-      "no HousingPropertyInfo row " <> int.to_string(property_id),
-    ),
+    |> result.replace_error(NoProperty(property_id:)),
   )
   let facing = property.housing_facing_enum
   use listed <- result.try(
@@ -266,7 +286,9 @@ fn designs_of(tables: table_store.Tables) -> Result(Designs, String) {
 
 /// The designs as the tables' load builds them once, after the Skyplot property.
 pub fn derivation() -> table_store.Derivation {
-  table_store.derivation(key: designs_key, build: designs_of)
+  table_store.derivation(key: designs_key, build: fn(tables) {
+    designs_of(tables) |> result.map_error(describe)
+  })
 }
 
 const designs_key: table_store.DerivedKey(Designs) =
@@ -295,11 +317,11 @@ pub fn find(
 pub fn of(tables tables: table_store.Tables, plug plug: Option(Int)) -> Design {
   case plug {
     None -> table_store.derived(tables:, key: designs_key).yard
-    Some(plug_item_id) -> {
-      let assert Ok(design) = find(tables:, plug_item_id:)
-        as "a stored plug is a listed design"
-      design
-    }
+    Some(plug_item_id) ->
+      case find(tables:, plug_item_id:) {
+        Ok(design) -> design
+        Error(Nil) -> panic as "the server stores only a listed design's plug"
+      }
   }
 }
 

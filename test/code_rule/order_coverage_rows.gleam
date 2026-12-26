@@ -662,6 +662,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "CharacterTold",
+      variants: ["StandPlugs"],
+      cover: Order(
+        "map/map_plug_test.an_objects_removal_reaches_the_player_before_the_unit_that_replaces_it_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",

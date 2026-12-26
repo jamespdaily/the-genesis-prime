@@ -105,10 +105,10 @@ fn judged(
     residence_realm: asked.residence_realm,
     residence_id: asked.residence_id,
   ))
-  let assert [house_plot, ..] = skyplot_plots.plots(tables:)
-    as "the load found the house plot"
   use <- bool.guard(
-    when: asked.plot_info_id != house_plot.plot_info_id,
+    when: !list.any(skyplot_plots.plots(tables:), fn(plot) {
+      plot.index == house_plot_index && plot.plot_info_id == asked.plot_info_id
+    }),
     return: Error(not_for_sale),
   )
   let standing = store.house_plug(residence:)
@@ -273,17 +273,20 @@ pub fn plots_frame(
   residence residence: HeldResidence,
 ) -> Frame {
   let design = house_design.standing(tables:, residence:)
-  let assert [house, ..others] = skyplot_plots.plots(tables:)
-    as "the load found the house plot"
+  let facing = house_design.facing(tables:)
+  let plots =
+    list.map(skyplot_plots.plots(tables:), fn(plot) {
+      case plot.index == house_plot_index {
+        True -> house_plot_sent(plot, design, facing)
+        False -> plot_sent(plot)
+      }
+    })
   frame_of(
     message_id: housing_plots.message_id,
     message: HousingPlots(
       realm: realm_id,
       residence_id: residence.residence_id,
-      plots: [
-        house_plot_sent(house, design, house_design.facing(tables:)),
-        ..list.map(others, plot_sent)
-      ],
+      plots:,
     ),
     encode: housing_plots.encode,
   )
