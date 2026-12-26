@@ -19,10 +19,8 @@ of those at its x and z that the walk reaches, the one nearest its stored height
 of all.
 
 The walk goes from the highest floor under the arrival place, no farther than FAR, by moves of one STEP east,
-south or both. It takes a neighbour's floor when the way there is no steeper than FLOOR_SLOPE of `dungeon_scan.py`
-and no triangle crosses the line between the two at CHEST above them. Its grid is laid four times, at the arrival
-place and half a step east, south and both of it, so that no way is missed for where one grid's lines fall. STEP,
-FAR, HEADROOM, CHEST and PROP_TOP are marked guesses.
+south or both. It takes a neighbour's floor when that is no more than JUMP higher or lower and no triangle crosses
+the line between the two at CHEST above them. STEP, FAR, HEADROOM, CHEST and PROP_TOP are marked guesses.
 
 The script refuses a file it cannot read and an arrival place with no floor under it, naming it, and writes no
 list.
@@ -48,14 +46,12 @@ from decompiled import Refused  # noqa: E402
 
 LIST = REPOSITORY / "test" / "fixture" / "cave_floors.tsv"
 HEADER = "event\tunit\tx\tz\tfloor\tmodel\treached\n"
-STEP = 1.5  # the length of one move of the walk east or south
-HALF = STEP / 2  # how far apart the four grids lie
+STEP = 0.75  # the length of one move of the walk east or south; at 1.5 it misses narrow ways
+JUMP = 2.5  # the height a player jumps, UnitProperty2 row 129 (JumpHeight), its defaultValue
 FAR = 230.0  # how far from the arrival place the walk goes
 HEADROOM = 2.0  # the room a body needs over its floor
 CHEST = 1.5  # the height over two floors at which the way between them is tried
 PROP_TOP = 3.0  # how far over a room's surface a model's top is still a floor
-# A floor's rise over one length along the ground at the steepest.
-RISE = math.sqrt(1 / dungeon_scan.FLOOR_SLOPE**2 - 1)
 BIN = 4.0  # the side of the squares the triangles are sorted into, longer than one move of the walk
 
 Point = tuple[float, float, float]
@@ -168,8 +164,7 @@ class Cave:
 
 
 class Walk:
-    """Where a walk from the arrival place gets: the floors it reaches at each point of its grids, which lie
-    HALF apart."""
+    """Where a walk from the arrival place gets: the floors it reaches at each point of its grid."""
 
     def __init__(self, cave: Cave, arrival: Point):
         """Raises Refused for an arrival place with no floor under it."""
@@ -182,48 +177,36 @@ class Walk:
         self.reached: dict[tuple[int, int], set[float]] = defaultdict(set)
         self.reached[0, 0].add(first)
         todo = [(0, 0, first)]
-        # One move of half a step starts each of the other three grids.
-        todo += self._move(0, 0, first, ((1, 0), (0, 1), (1, 1)))
-        steps = [(2 * east, 2 * south) for east, south in itertools.product((-1, 0, 1), repeat=2) if east or south]
         while todo:
-            todo += self._move(*todo.pop(), steps)
+            i, j, floor = todo.pop()
+            here = self._point(i, j, floor)
+            for place in self._around(i, j):
+                for other, _ in self.cave.floors(*self._point(*place, 0.0)[::2]):
+                    if other not in self.reached[place] and self._passes(here, self._point(*place, other)):
+                        self.reached[place].add(other)
+                        todo.append((*place, other))
 
-    def _point(self, i: int, j: int) -> tuple[float, float]:
-        return self.x + i * HALF, self.z + j * HALF
+    def _point(self, i: int, j: int, floor: float) -> Point:
+        return self.x + i * STEP, floor, self.z + j * STEP
 
-    def _move(self, i: int, j: int, floor: float, ways) -> list[tuple[int, int, float]]:
-        """The floors first reached by one move from `floor` at (i, j) along each of `ways`, in grid places."""
-        found = []
-        here = self._point(i, j)
-        for east, south in ways:
-            there = self._point(i + east, j + south)
-            if math.hypot(there[0] - self.x, there[1] - self.z) > FAR:
-                continue
-            for other, _ in self.cave.floors(*there):
-                if other in self.reached.get((i + east, j + south), ()):
-                    continue
-                if abs(other - floor) > RISE * HALF * math.hypot(east, south):
-                    continue
-                if self.cave.blocked((here[0], floor + CHEST, here[1]), (there[0], other + CHEST, there[1])):
-                    continue
-                self.reached[i + east, j + south].add(other)
-                found.append((i + east, j + south, other))
-        return found
+    def _around(self, i: int, j: int) -> list[tuple[int, int]]:
+        """The grid's places at (i, j) and one move from it, no farther than FAR from the arrival place."""
+        places = itertools.product(range(i - 1, i + 2), range(j - 1, j + 2))
+        return [place for place in places if math.hypot(*place) * STEP <= FAR]
+
+    def _passes(self, here: Point, there: Point) -> bool:
+        """Whether a body gets from one floor to the other in one move."""
+        chests = [(x, floor + CHEST, z) for x, floor, z in (here, there)]
+        return abs(there[1] - here[1]) <= JUMP and not self.cave.blocked(*chests)
 
     def reaches(self, x: float, y: float, z: float) -> bool:
-        """Whether the floor at (x, y, z) lies within a step of a reached point, with nothing between them."""
-        column, row = round((x - self.x) / HALF), round((z - self.z) / HALF)
-        for i, j in itertools.product(range(column - 2, column + 3), range(row - 2, row + 3)):
-            px, pz = self._point(i, j)
-            away = math.hypot(px - x, pz - z)
-            if away > STEP:
-                continue
-            for floor in self.reached.get((i, j), ()):
-                if abs(floor - y) <= RISE * max(away, STEP / 3) and not self.cave.blocked(
-                    (px, floor + CHEST, pz), (x, y + CHEST, z)
-                ):
-                    return True
-        return False
+        """Whether one move from a reached floor gets to the floor at (x, y, z)."""
+        nearest = round((x - self.x) / STEP), round((z - self.z) / STEP)
+        return any(
+            self._passes(self._point(*place, floor), (x, y, z))
+            for place in self._around(*nearest)
+            for floor in self.reached.get(place, ())
+        )
 
 
 def floor_of(cave: Cave, walk: Walk, x: float, y: float, z: float) -> tuple[float, str, bool] | None:

@@ -100,9 +100,10 @@ class CaveFloors(unittest.TestCase):
             ("a wall", [floor, wall(6.7)], (12.0, 0.0), "no"),
             ("a steep slope", [level(-4.0, 6.0, 0.0), level(6.0, 9.0, 0.0, 6.0), level(9.0, 16.0, 6.0)], (12.0, 6.0), "no"),
             ("a gentle slope", [level(-4.0, 6.0, 0.0), level(6.0, 12.0, 0.0, 3.0), level(12.0, 16.0, 3.0)], (14.0, 3.0), "yes"),
-            ("a step", [level(-4.0, 6.7, 0.0), level(6.7, 16.0, 3.0)], (12.0, 3.0), "no"),
+            ("a ledge higher than a jump", [level(-4.0, 6.7, 0.0), level(6.7, 16.0, 2.7)], (12.0, 2.7), "no"),
+            ("a ledge a jump clears", [level(-4.0, 6.7, 0.0), level(6.7, 16.0, 2.4)], (12.0, 2.4), "yes"),
             ("a low roof", [floor, underside(5.0, 9.0, 1.2)], (12.0, 0.0), "no"),
-            ("a gap between two grid lines", [floor, *doorway(7.1, 0.6, 0.9)], (12.0, 0.0), "yes"),
+            ("a narrow gap", [floor, *doorway(7.1, 0.6, 0.9)], (12.0, 0.0), "yes"),
         ]:
             with self.subTest(name):
                 self.assertEqual(row_of(cave(*room), *at), ["%.2f" % at[1], "cave.sector.i3", reached])

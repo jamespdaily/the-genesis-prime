@@ -21,7 +21,7 @@ event	unit	x	z	floor	model	reached
 265	2	4888.6800	-2160.4900	-980.42	str_jaggedrockmine_003.sector_interior.i3	yes
 265	3	4875.6802	-2159.4865	-982.04	str_jaggedrockmine_003.sector_interior.i3	yes
 265	4	4879.6800	-2159.6100	-982.60	str_jaggedrockmine_003.sector_interior.i3	yes
-265	5	4879.1800	-2183.7400	-973.85	str_jaggedrockmine_003.sector_exterior.i3	yes
+265	5	4882.6200	-2186.6000	-978.62	str_jaggedrockmine_003.sector_exterior.i3	yes
 265	6	4889.6802	-2183.7352	-977.15	str_jaggedrockmine_003.sector_exterior.i3	yes
 266	1	5107.2622	-3134.1814	-1053.65	str_jaggedrockmine_003.sector_interior.i3	yes
 266	2	5100.2622	-3122.0570	-1054.53	str_jaggedrockmine_003.sector_interior.i3	yes
