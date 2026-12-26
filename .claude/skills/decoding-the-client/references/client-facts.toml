@@ -28014,6 +28014,16 @@ statement = "The Sanctuary of the Swordmaiden's three 'Teleportation Pad's: Crea
 proof = "Creature2 42801, 42803 and 42804, PublicEventObjective 1468 to 1470 and TargetGroup 5634 to 5636, read from the client's tables; each pad's cast is driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
 grade = "sure"
 
+["Creature2.32444"]
+statement = "The boat to Skullcano: an instance portal unit of InstancePortal 28, type 1 (clicked), levels 32 to 35, with activate spell 70322, a cast time of 4000 ms and no range of its own. Spell4 70322 reaches a target 3.0 away and its one effect is an Activate."
+proof = "`gleam run -m tools/table_rows -- Creature2 32444`, `-- InstancePortal 28`, `-- Spell4 70322`; Spell4Effects 178250 is of type 7. The creature's description is '[SK] Travel to Skullcano - Entrance Unit Boat'. The click and its cast are driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
+grade = "sure"
+
+["Creature2.25368"]
+statement = "Skullcano's 'Hauling Platform Console': a simple object (CreationTypeEnum 10) with activate spell 1817, a cast of 500 ms and a use range of 5. The platform it works is Creature2 25365 (CreationTypeEnum 11), described 'e372' after PublicEventObjective 372, 'Gather your party on the Redmoon Hauling Platform', at WorldLocation2 18879. No row gives where the console stands or where the ride ends."
+proof = "`gleam run -m tools/table_rows -- Creature2 25365 25368`, `-- PublicEventObjective 372`, `-- WorldLocation2 18879`. The console's cast is driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
+grade = "sure"
+
 ["Creature2.29894"]
 statement = "Creature2 29894, '[TS] Trash - e661 - Vine-Covered Door - Sanctum Door', is a Door (CreationTypeEnum 4). PublicEventObjective 661 is '[HIDDEN] Sanctum Door Controller', of PublicEvent 166 in World 1271 (the Sanctuary of the Swordmaiden): type 5, one of TargetGroup 3211, which is Creature2 28735 and 28736, Spiritmother Selene the Corrupted. The map has one prop of the model PRP_Door_TorineBoss_000, 1294653 at (4239.7, -788.0, -3433.1). No client table names that prop."
 proof = "`gleam run -m tools/table_rows -- Creature2 29894 28735 28736`, `-- PublicEventObjective 661`, `-- PublicEvent 166`, `-- TargetGroup 3211`; text 256180. The 'PROp' rows of the 94 Map/TorineDungeon area files (12009 ids), read with a scratch reader. A scan of every 32-bit word of every row of the client's 384 tables (2116954 rows) finds 1294653 in none. The prop is in test/fixture/dungeon_props.tsv, which scripts/data/dungeon_scan.py read from the client's files and test/data/world/dungeon_event_test.gleam checks the stored doors against. The client's own door is CreationTypeEnum 4: 0x140722860 cmp dword ptr [r8+0x4], 0x4 on the Creature2 row and 0x1407228be mov ecx, 0x3 (interaction kind 3, Door), in 0x140722830."

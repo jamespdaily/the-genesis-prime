@@ -25,7 +25,9 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/data/table/id.{type PrerequisiteId}
+import genesis_prime/data/table/id.{
+  type PrerequisiteId, type PublicEventObjectiveId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -165,6 +167,9 @@ pub type State {
     visit: Option(Visit),
     /// The visits of this stay begun, the last one's number.
     visits: Int,
+    /// The done objectives a lift waits for, as the map's event news told them
+    /// (genesis_prime/data/world/dungeon).
+    lift_goals_done: Set(PublicEventObjectiveId),
     /// The move the character bounced while it was paused, which the unit sends again when its
     /// departures timer fires (`DepartureHeld`); none otherwise.
     held_move: Option(character_message.Move),
@@ -263,6 +268,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     hidden: start.hidden,
     departing: None,
     visit: None,
+    lift_goals_done: set.new(),
     visits: 0,
     held_move: None,
     group_report: group_report.new(),

@@ -65,9 +65,11 @@ import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_grid_finish
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
-  type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
+  type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
+  Creature2Id, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
@@ -2365,6 +2367,18 @@ fn activation_decided(
   }
 }
 
+/// The limits of a cast at a clicked dungeon entrance reach as far as its dialog does
+/// (genesis_prime/data/world/dungeon).
+fn entrance_limits(
+  creature_id creature_id: Int,
+  limits limits: spell_plan.Limits,
+) -> spell_plan.Limits {
+  case dungeon.click_reach(creature_id: Creature2Id(creature_id)) {
+    Ok(reach) -> spell_plan.Limits(..limits, max: reach)
+    Error(Nil) -> limits
+  }
+}
+
 /// An activate cast whose target's life and states, and cast group, let it through: refused
 /// with the range's result when the caster stands out of the limits the creature and the
 /// spell hold, else checked through (`activation_checked`).
@@ -2402,7 +2416,10 @@ fn activation_reached(
   }
   case
     activate.range_of(
-      limits: activate.limits_for(creature:, spell4_id:, spell: limits),
+      limits: entrance_limits(
+        creature_id:,
+        limits: activate.limits_for(creature:, spell4_id:, spell: limits),
+      ),
       caster: activate.Body(place: caster.place, radius: caster_radius),
       target:,
     )

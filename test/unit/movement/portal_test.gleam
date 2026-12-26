@@ -42,6 +42,7 @@ import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
 import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
 }
@@ -366,6 +367,16 @@ fn pressed(
   creature creature: Int,
   cast_ms cast_ms: Int,
 ) -> #(unit_state.State, TimerId, Int) {
+  pressed_at(unit: start, creature:, cast_ms:, at_ms: 0)
+}
+
+/// As `pressed`, when the unit's monotonic clock reads `at_ms`.
+fn pressed_at(
+  unit start: unit_state.State,
+  creature creature: Int,
+  cast_ms cast_ms: Int,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, TimerId, Int) {
   let unit =
     portal_support.seeing(
       unit: start,
@@ -373,7 +384,7 @@ fn pressed(
       place: portal_support.along_x(unit: start, metres: 3.0),
     )
   let #(casting, outs) =
-    unit_take_support.take(
+    unit_take_support.take_at(
       state: unit,
       input: unit_input.Intended(
         intent: intent_unit.Activating(press: CastActivate(
@@ -381,6 +392,7 @@ fn pressed(
           target_unit_id: portal_support.portal_unit,
         )),
       ),
+      monotonic_ms: at_ms,
     )
   let assert [timer] =
     list.filter_map(outs, fn(out) {
@@ -412,11 +424,20 @@ fn fired(
   unit unit: unit_state.State,
   timer timer: TimerId,
 ) -> #(unit_state.State, List(Out)) {
+  fired_at(unit:, timer:, pressed_at_ms: 0)
+}
+
+/// As `fired`, for a cast pressed when the unit's monotonic clock read `pressed_at_ms`.
+fn fired_at(
+  unit unit: unit_state.State,
+  timer timer: TimerId,
+  pressed_at_ms pressed_at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
   let assert Ok(family) = unit_timer.of(timer:)
   unit_take_support.take_at(
     state: unit,
     input: unit_input.TimerFired(timer: family),
-    monotonic_ms: world_entry_support.now().monotonic_ms + 4000,
+    monotonic_ms: world_entry_support.now().monotonic_ms + pressed_at_ms + 4000,
   )
 }
 
@@ -832,21 +853,18 @@ fn broken(
   fired(unit: cancelled, timer:)
 }
 
-/// The finished click of the boat by the player of `unit`: the visit it asks about.
-fn clicked_by(unit: unit_state.State) -> #(unit_state.State, Int) {
+/// The finished click of the boat by the player of `unit`, pressed at `at_ms`: the visit it
+/// asks about.
+fn clicked_by(
+  unit unit: unit_state.State,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, Int) {
   let #(casting, timer, _) =
-    pressed(unit:, creature: boat_creature, cast_ms: 4000)
-  let #(clicked, outs) = fired(unit: casting, timer:)
+    pressed_at(unit:, creature: boat_creature, cast_ms: 4000, at_ms:)
+  let #(clicked, outs) = fired_at(unit: casting, timer:, pressed_at_ms: at_ms)
   let assert Ok(#(1263, visit)) = portal_support.asked(outs)
     as "the finished cast asks about Skullcano"
   #(clicked, visit)
-}
-
-/// How many of `outs`' frames tell the player it may not enter (0x158).
-fn restricted_frames(outs: List(Out)) -> Int {
-  list.count(out.frames(outs:), fn(frame) {
-    frame.message_id == instance_restricted_show.message_id
-  })
 }
 
 pub fn a_clicked_entrance_asks_after_its_cast_test() -> Nil {
@@ -871,17 +889,28 @@ pub fn a_clicked_entrance_asks_after_its_cast_test() -> Nil {
   assert portal_support.dialog_frames(outs) == []
     as "a broken cast leaves no visit"
 
-  let #(casting, timer, _) =
-    pressed(
+  // Below level 32 the boat's animation prerequisite fails, so the client offers no use of
+  // it, and the server takes none.
+  let low =
+    portal_support.seeing(
       unit: portal_support.player(level: 31),
-      creature: boat_creature,
-      cast_ms: 4000,
+      creature_id: boat_creature,
+      place: portal_support.along_x(unit: player, metres: 3.0),
     )
-  let #(_, outs) = fired(unit: casting, timer:)
-  assert restricted_frames(outs) == 1
-    && portal_support.asked(outs) == Error(Nil)
-    && portal_support.dialog_frames(outs) == []
-    as "level 31 is below the portal's 32: 0x158 and no question"
+  let #(after, outs) =
+    unit_take_support.take(
+      state: low,
+      input: unit_input.Intended(
+        intent: intent_unit.Activating(press: CastActivate(
+          client_cast_id: 9,
+          target_unit_id: portal_support.portal_unit,
+        )),
+      ),
+    )
+  assert list.map(out.frames(outs:), fn(frame) { frame.message_id })
+    == [spell_cast_refused.message_id]
+    as "level 31 is below the boat's 32: the click is refused"
+  assert after.visit == None && portal_support.asked(outs) == Error(Nil)
 
   let unit =
     portal_support.seeing(
@@ -909,7 +938,7 @@ pub fn a_clicked_entrance_is_entered_from_the_clicks_reach_test() -> Nil {
   use <- owned_test.run(30_000)
   let player = portal_support.player(level: 32)
   let start = place_of_row(17_870)
-  let #(clicked, visit) = clicked_by(player)
+  let #(clicked, visit) = clicked_by(unit: player, at_ms: 0)
   let #(open, outs) =
     portal_support.answered(unit: clicked, visit:, in_use: False)
   assert portal_support.shown_existing(outs) == Ok(2)
@@ -941,7 +970,7 @@ pub fn a_clicked_entrance_is_entered_from_the_clicks_reach_test() -> Nil {
   assert chose(unit: back, choice: normal()).0.departing == None
     as "walking out of reach ended the visit"
 
-  let #(second, again) = clicked_by(open)
+  let #(second, again) = clicked_by(unit: open, at_ms: 10_000)
   assert again != visit as "a second click is a new visit"
   let #(_, outs) = portal_support.answered(unit: second, visit:, in_use: False)
   assert portal_support.dialog_frames(outs) == [] as "which replaces the first"

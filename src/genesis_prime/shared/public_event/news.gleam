@@ -6,11 +6,12 @@ import genesis_prime/data/message/public_event_leave_reason.{
   type PublicEventLeaveReason,
 }
 import genesis_prime/data/message/public_event_objective_status.{
-  type PublicEventObjectiveStatus,
+  type PublicEventObjectiveStatus, Active, Failed, Inactive, Other, Succeeded,
 }
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, type WorldLocation2Id,
 }
+import gleam/list
 import gleam/option.{type Option}
 
 /// One piece of news.
@@ -72,4 +73,21 @@ pub type End {
     /// Each objective with its status at the end.
     objectives: List(#(PublicEventObjectiveId, PublicEventObjectiveStatus)),
   )
+}
+
+/// The objectives the news tells the player are done.
+pub fn succeeded(news news: News) -> List(PublicEventObjectiveId) {
+  let told = case news {
+    Joined(snapshot:) ->
+      list.map(snapshot.objectives, fn(one) { #(one.id, one.status) })
+    ObjectiveChanged(objective:) -> [#(objective.id, objective.status)]
+    Ended(end:) -> end.objectives
+    Left(..) | Marked(..) -> []
+  }
+  list.filter_map(told, fn(one) {
+    case one.1 {
+      Succeeded -> Ok(one.0)
+      Inactive | Active | Failed | Other(..) -> Error(Nil)
+    }
+  })
 }

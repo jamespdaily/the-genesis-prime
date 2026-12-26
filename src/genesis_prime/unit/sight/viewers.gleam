@@ -207,6 +207,7 @@ import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -444,9 +445,19 @@ pub fn map_sent(
         shown: dict.has_key(entered.shown, unit_id),
         frame: fn() { public_event_frame.of(news) },
       )
-    map_message.PublicEvent(news:) -> #(entered, [
-      out.Write(public_event_frame.of(news)),
-    ])
+    map_message.PublicEvent(news:) -> {
+      let opened =
+        public_event_news.succeeded(news:)
+        |> list.filter(dungeon.awaited)
+        |> set.from_list
+      #(
+        unit_state.State(
+          ..entered,
+          lift_goals_done: set.union(entered.lift_goals_done, opened),
+        ),
+        [out.Write(public_event_frame.of(news))],
+      )
+    }
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
