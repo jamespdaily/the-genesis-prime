@@ -145,7 +145,7 @@ pub type Character {
   )
 }
 
-/// The four words an item carries beside its place, as the character_item table keeps them.
+/// What an item carries beside its place, as the character_item and crafted_item tables keep it.
 /// `random_stats` is the item's random-stat word as the client reads it
 /// (`opcode.0x111.shared_item_random_stats`): chosen when the item was made, sent as it is
 /// with the item, and 0 for an item with no roll. `charges` are the charges the item has
@@ -158,6 +158,8 @@ pub type Character {
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
 /// a merge. `refund` is the refund a vendor buy gave the stack (`Refund`), `None` for a stack
 /// no buy made. A stack made, held, sold and bought back carries the same record at each step.
+/// `crafted` is what a crafted item keeps (`None` for any other); its `random_stats` is 0,
+/// since the word the client is sent is worked out from `crafted`.
 pub type ItemWords {
   ItemWords(
     random_stats: Int,
@@ -165,6 +167,7 @@ pub type ItemWords {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    crafted: Option(Crafted),
   )
 }
 
@@ -177,6 +180,22 @@ pub type Refund {
   Refund(until_unix_ms: Int, unit_price: Int, currency_type_id: Int)
 }
 
+/// What a crafted item keeps beside its other words. `property_ids` and `charges` hold one
+/// value for each of the five ItemStat entries: the UnitProperty2 id the player chose, 0 on an
+/// entry that is no crafting socket, and the clicks of the socket's charge. `charge_step` is
+/// what one click of charge was worth when the item was made, `split` the Assault and Support
+/// byte, and `crafter_character_id` the maker.
+pub type Crafted {
+  Crafted(
+    core_item2_id: Item2Id,
+    property_ids: List(Int),
+    charges: List(Int),
+    charge_step: Int,
+    split: Int,
+    crafter_character_id: Int,
+  )
+}
+
 /// The words of an item made with no roll, no charges, no flags and no time limit.
 pub const plain_words =
   ItemWords(
@@ -185,6 +204,7 @@ pub const plain_words =
     item_flags: 0,
     expires_at_unix_ms: None,
     refund: None,
+    crafted: None,
   )
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -221,6 +241,7 @@ pub type UnsetItem {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    crafted: Option(Crafted),
   )
 }
 
@@ -239,6 +260,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       item_flags: unset.item_flags,
       expires_at_unix_ms: unset.expires_at_unix_ms,
       refund: unset.refund,
+      crafted: unset.crafted,
     ),
   )
 }

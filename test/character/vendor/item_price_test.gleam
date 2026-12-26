@@ -19,6 +19,7 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/shared/item/item_property
 import gleam/list
+import gleam/option.{None}
 import gleam/string
 import support/character_tables
 import support/client_tables
@@ -88,6 +89,7 @@ fn sell_bases(items items: List(Int)) -> List(#(Int, Int)) {
       item_price.sell_price(
         tables: character_tables.shared(),
         item2_id: Item2Id(item),
+        crafted: None,
       )
       as "the committed rows hold these items and price them in credits"
     #(item, amount)
@@ -143,7 +145,7 @@ pub fn a_sell_to_vendor_credit_amount_replaces_the_computed_price_test() -> Nil 
     use tables <- fixture_tables.changed(table: "Item2", id: item, with: [
       #("currencyAmount0SellToVendor", Integer(7)),
     ])
-    item_price.sell_price(tables:, item2_id: Item2Id(item))
+    item_price.sell_price(tables:, item2_id: Item2Id(item), crafted: None)
   }
   assert planted == Ok(item_price.SellPrice(currency_type_id: 1, amount: 7))
     as "0x14040d160: with a sell currency type set the amount column is the price, not the computed 0.15 of the buy price"
@@ -290,6 +292,7 @@ pub fn an_item_priced_in_another_currency_sells_for_its_row_amount_in_that_curre
     item_price.sell_price(
       tables: character_tables.shared(),
       item2_id: Item2Id(item),
+      crafted: None,
     )
     as "the committed rows hold Item2 16053"
   assert price == item_price.SellPrice(currency_type_id: 7, amount: 60)
@@ -314,7 +317,7 @@ pub fn a_row_with_amounts_in_both_sell_slots_is_refused_by_name_test() -> Nil {
       #("currencyTypeId1SellToVendor", Integer(1)),
       #("currencyAmount1SellToVendor", Integer(5)),
     ])
-    item_price.sell_price(tables:, item2_id: Item2Id(item))
+    item_price.sell_price(tables:, item2_id: Item2Id(item), crafted: None)
   }
   assert priced == Error(item_price.TwoSellCurrencies(item2_id: Item2Id(item)))
     as "0x14040d160 reads one currency slot's price; a row with an amount in both has no one price, so the error names the item"
@@ -335,7 +338,7 @@ pub fn a_row_with_an_amount_only_in_its_second_sell_slot_sells_for_nothing_test(
       #("currencyTypeId1SellToVendor", Integer(1)),
       #("currencyAmount1SellToVendor", Integer(5)),
     ])
-    item_price.sell_price(tables:, item2_id: Item2Id(item))
+    item_price.sell_price(tables:, item2_id: Item2Id(item), crafted: None)
   }
   assert priced == Ok(item_price.SellPrice(currency_type_id: 7, amount: 0))
     as "0x1403d6a10 tests the first slot's amount (+0x58) and refuses the sale with code 23 when it is 0, so a second slot's amount never prices the item"
@@ -374,7 +377,9 @@ pub fn every_sellable_item2_row_names_its_sell_price_in_at_most_one_currency_tes
     as "0x14040d160 reads one SellToVendor slot: no row of the client holds an amount in both, so sell_price names one currency"
   let refused =
     list.filter_map(item2.all(tables), fn(row) {
-      case item_price.sell_price(tables:, item2_id: Item2Id(row.id)) {
+      case
+        item_price.sell_price(tables:, item2_id: Item2Id(row.id), crafted: None)
+      {
         Ok(_) -> Error(Nil)
         Error(error) -> Ok(#(row.id, error))
       }
@@ -395,7 +400,9 @@ pub fn every_junk_item2_row_sells_for_credits_test() -> Nil {
   assert junk != [] as "the client's Item2 holds junk that sells"
   let elsewhere =
     list.filter_map(junk, fn(row) {
-      case item_price.sell_price(tables:, item2_id: Item2Id(row.id)) {
+      case
+        item_price.sell_price(tables:, item2_id: Item2Id(row.id), crafted: None)
+      {
         Ok(item_price.SellPrice(currency_type_id: 1, ..)) -> Error(Nil)
         other -> Ok(#(row.id, other))
       }

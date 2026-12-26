@@ -226,9 +226,9 @@ fn message_variants() -> List(String) {
 pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   use <- owned_test.run(10_000)
   let variants = message_variants()
-  assert list.length(variants) == 26
+  assert list.length(variants) == 28
     as {
-      "the Message, Told and CharacterTold types have 26 variants but Tells and FromCharacter, found "
+      "the Message, Told and CharacterTold types have 28 variants but Tells and FromCharacter, found "
       <> string.join(variants, " ")
     }
   assert list.contains(variants_of(type_name: "Message"), "Tells")

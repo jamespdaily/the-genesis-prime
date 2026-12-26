@@ -77,8 +77,8 @@ import genesis_prime/shared/creature/creature_turn.{type Face}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
 import genesis_prime/shared/creature/static_object.{
-  type Created, CreatedBindPoint, CreatedDoor, CreatedMailbox, CreatedPortal,
-  CreatedWithChecklist,
+  type Created, CreatedBindPoint, CreatedCreature, CreatedDoor, CreatedMailbox,
+  CreatedPortal, CreatedWithChecklist,
 }
 import genesis_prime/shared/item/look
 import genesis_prime/shared/server_clock
@@ -908,6 +908,11 @@ pub fn creature_created_frame(
 /// 0x262 for a static object, as the map built it.
 pub fn object_created_frame(unit unit: Created) -> Frame {
   case unit {
+    CreatedCreature(message) ->
+      Frame(
+        message_id: unit_create_creature.message_id,
+        body: bit_stream.must(message, unit_create_creature.encode),
+      )
     CreatedWithChecklist(message) ->
       Frame(
         message_id: unit_create_static.message_id,

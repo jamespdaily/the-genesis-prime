@@ -7372,6 +7372,11 @@ grade = "fairly sure"
 gap = "The PvP branch (Item2.flags 0x8000) and the change of b for an item with a random bias (builder 0x40, or 0x44 with an ItemStat entry of kind 4, and the quality byte at 0x88's 6) are read from the listing, not run with real rows; no Novice item has either."
 name = "AddItemInnateRatings"
 
+["0x14040df10.crafted_split"]
+statement = "The ratings of an item made with a power core lean by the split byte of its property word, byte 6 (bits 48 to 55): in place of Item2.supportPowerPercentage b they use |b| x (s x (1/255) x 2.0 - 1.0), so that s = 0 leans to Assault and s = 255 to Support as far as the row's own lean is from 0. Any other held item with a crafting-socket entry (kind 4) leans the same way, and with no property word its split byte is 0, so it leans to Assault."
+proof = "llvm-objdump of 0x14040df10: 0x14040e070 cmp dword ptr [rdi + 0x40], ebx and 0x14040e075 cmp [rdi + 0x44] with the loop at 0x14040e090 for an entry of kind 4; 0x14040e0a2 mov rax, [rdi + 0x88]; 0x14040e0ae movzx eax, byte ptr [rax + 0x6]; 0x14040e0b2 andps xmm7 with 0x140b7b500 (|b|); 0x14040e0c0 mulss by 0x140b79d20 (bytes 8180803b, 1/255); 0x14040e0c8 mulss by 0x140b79f58 (00000040, 2.0); 0x14040e0d0 subss 1.0 (0x140b79ed0); 0x14040e0d5 mulss xmm7, xmm0. The builder's +0x40 is the core's Item2 id: ApplyItemPropertyFlags 0x14040d5d0 looks it up as an Item2 row and requires the category 0x8f. A held item: saved C 0x14056a430 (BuildHeldItemProperties) sets the builder's +0x40 to the item's core (item 0x90), its +0x44 to 1 and its +0x58, which 0x14040c610 copies to +0x88, to the item's unpacked word, all 0 when the item has none. Test a_crafted_item_gives_its_chosen_properties_at_the_cores_level_test."
+grade = "sure"
+
 ["0x14041da70"]
 statement = "The rating curve for an item that is not a weapon: GameFormula 549's curve at the power level n, datafloat0 x e^(datafloat01 x (n - dataint0)) + datafloat02 x (n - dataint0)^datafloat03; with row 549 (0, 0, 3.6, 1) it is 3.6 x n."
 proof = "Decompiled: the same shape as GameFormula67Curve 0x14041e450 on GameFormula 0x225 (549): dataint0 at 4, datafloat0..03 at 0x18..0x24; 0x1408fbfc0 (powf) with e (0x140b79f98, 2.7182817). Slot 1 of the class 0x140b66a48 (bytes at 0x140b66a50). `gleam run -m tools/table_rows -- GameFormula 549`. Its output in AddItemInnateRatings' emulation, 3.6 x 2 = 7.1999998, matches."
@@ -11818,6 +11823,11 @@ grade = "fairly sure"
 gap = "The faction source at game+0x1bf0 is named from its use only; no Item2 row requires a faction."
 name = "CheckEquipRequirements"
 
+["0x1403b4710.required_level"]
+statement = "The level a held item asks of its wearer is the required level kept with the item's built properties. For an item made with a power core that is the core's Item2.requiredLevel, not the item's own."
+proof = "The check: 0x1403b471f mov rbp, r8 (the built properties; 0x1403b4745 takes the item's own record when there are none) and 0x1403b488f cmp edi, dword ptr [rbp + 0x8] (the player's level). Second proof, the caller: CheckItemEquipSlot passes the held item's built properties, 0x1403b12ef mov r8, qword ptr [r14 + 0x48] before 0x1403b1321 call 0x1403b4710, and BuildHeldItemProperties 0x14056a4f3 fills that word. The level in them: for an item of category 143, 0x14040d60b mov ecx, dword ptr [rax + 0x15c] (the core's required level) goes through 0x14040d618 to 0x14040d0b7 mov dword ptr [r14 + 0x8], eax."
+grade = "sure"
+
 ["0x1403ac840"]
 statement = "Counts the player's items of one Item2 id over a location mask: a stack counts its count, any other item counts 1. Bit 0 counts the equipped items, bit 1 the bags, bits 8 and 9 two item lists not yet named. When the mask has bit 1 or bit 6 set it also adds the item's supply satchel count, from the satchel counts message 0x25e fills. CanAcceptQuest check 7 calls it with mask 0x303 and Quest2.preq_item and refuses a count of 0."
 proof = "Saved C 0x1403ac840.c (cc54e920d5411539): bit 0 counts the lists at store +4 / +0x10, bit 1 at +0x1c / +0x28, bit 8 at +0x7c / +0x88, bit 9 at +0x94 / +0xa0; mask & 0x42 adds the u16 at store +0xa8 + idx*2 (game +0x148), idx being word 0x1c8 of the item's info. CanAcceptQuest 0x140552550 check 7 passes store game+0xa0, mask 0x303, preq_item (Quest2 offset 0x30). Lua Item:CanTakeFromSupplySatchel 0x140419fb0 (pair 0x140c58c98) reads the same game +0x148 array; opcode.0x25e fills it with 512 u16 counts."
@@ -14837,14 +14847,14 @@ grade = "sure"
 name = "ConvertOldItemRandomStats"
 
 ["0x14056a430"]
-statement = "Builds a held item's display properties from its instance data: the Item2 record, the 18-bit item id at 0x90 (an item of category 143 sets the budget points from its own power level and quality), the multiplier count at 0x94 and floats at 0x98, the random-stat word at 0xb0 (unpacked into 0x58 as 0x14040bd50 does), rune data (0xb8, 0xbc, 0xdc, 0xe0) and the level words (0xe8), then calls BuildItemProperties. It returns at once when Item2.flags bit 3 is clear and all those fields are 0. When BuildItemProperties fails, it calls ReportError (0x1c), which writes an error report and lets the client go on, frees and nulls 0x48, 0x50, 0x58, 0x60 and 0x68 and returns 0x80004005; the item stays (caller 0x140569d30 ignores the result; caller 0x14056aa20 zeroes item 0x90 on a negative result). On success it sets 1 at DAT_140c65898 + 0x558."
+statement = "Builds a held item's display properties from its instance data: the Item2 record, the 18-bit item id at 0x90 (an item of category 143 sets the budget points from its own power level), the multiplier count at 0x94 and floats at 0x98, the random-stat word at 0xb0 (unpacked into 0x58 as 0x14040bd50 does), rune data (0xb8, 0xbc, 0xdc, 0xe0) and the level words (0xe8), then calls BuildItemProperties. It returns at once when Item2.flags bit 3 is clear and all those fields are 0. When BuildItemProperties fails, it calls ReportError (0x1c), which writes an error report and lets the client go on, frees and nulls 0x48, 0x50, 0x58, 0x60 and 0x68 and returns 0x80004005; the item stays (caller 0x140569d30 ignores the result; caller 0x14056aa20 zeroes item 0x90 on a negative result). On success it sets 1 at DAT_140c65898 + 0x558."
 proof = "Saved C 0x14056a430 (cc54e920d5411539): builder 0x10 = item 0x40, 0x40 = item 0x90, 0x44 = 1, 0x48 = item 0x94, 0x50 = &item 0x98, 0x58 = unpacked item 0xb0, 0x38 = item 0x68, 0x60 = item 0xb8, 0x68 = &item 0xbc, 0x70 = item 0x60; 0x140445320(item 0xe8); BuildItemProperties(builder, item 0x48, DAT_140c658f0, item 0x50) at 0x14056a8cc; the failure branch calls ReportError(&DAT_140c8af2c, 0x1c, ...) then frees the five fields. Emulated to 0x14056a8d1 with run_held.py on Item2 48169 and 48170: valid words return 0 with the lists in the 0x14040e6d0 and 0x14040dbf0 records; a zero word returns before building (42 steps); bad bytes return 0x70 from BuildItemProperties."
 grade = "fairly sure"
 gap = "The level words (0x140445320) are not followed; the failure branch after 0x14056a8d1 is read from the decompile, and what the tooltip shows once 0x48 is null is not traced."
 name = "BuildHeldItemProperties"
 
 ["opcode.0x111.shared_item_random_stats"]
-statement = "The server sends a worn item's random stats; the client does not roll them. In the shared item record: the u64 after the charges (record 0x28, schema field_8) is the random-stat word, sent as the integer (1 << 56) | b0 | b1 << 8 | b2 << 16 | b3 << 24 | b4 << 32, where bi (1..group size) chooses ItemStat entry i's kind-2 row (or b - 1 its kind-4 property) and the top byte is the version; 0 means none. Version 0 with any byte set is silently cleared to none and makes the rune data read in their old format; versions 2 to 255 act as 1 but always count as data. A word with data whose kind-2 byte is 0 or past its group's size (or whose kind-4 byte is refused) fails the item's property build: the client writes an error report, drops the item's instance properties and keeps the item. The 3-bit count and its floats (record 0x74, 0x78) are per-entry multipliers on the kind-1 entries' points, entry i using float i, missing ones 1.0; the 18-bit value at record 0x70 is an Item2 id whose power level and quality set the budget points when its category is 143. With none of them, kinds 2 and 4 give nothing and kind 1 gives its full points."
+statement = "The server sends a worn item's random stats; the client does not roll them. In the shared item record: the u64 after the charges (record 0x28, schema field_8) is the random-stat word, sent as the integer (1 << 56) | b0 | b1 << 8 | b2 << 16 | b3 << 24 | b4 << 32, where bi (1..group size) chooses ItemStat entry i's kind-2 row (or b - 1 its kind-4 property) and the top byte is the version; 0 means none. Version 0 with any byte set is silently cleared to none and makes the rune data read in their old format; versions 2 to 255 act as 1 but always count as data. A word with data whose kind-2 byte is 0 or past its group's size (or whose kind-4 byte is refused) fails the item's property build: the client writes an error report, drops the item's instance properties and keeps the item. The 3-bit count and its floats (record 0x74, 0x78) are per-entry multipliers on the kind-1 entries' points, entry i using float i, missing ones 1.0; the 18-bit value at record 0x70 is an Item2 id whose power level sets the budget points when its category is 143. With none of them, kinds 2 and 4 give nothing and kind 1 gives its full points."
 proof = "Reader 0x14008c0d0 (8eb22adb6de47956): u64 at 0x28 by ReadUint64 0x14006c120 (least significant bit first, as bit_stream.gleam writes, so little-endian on a byte boundary), 18 bits at 0x70, 3-bit count at 0x74 then count x 4 bytes at 0x78. Copier 0x14056aa20 (2580df99bb1ce2aa): item 0x90 = record 0x70, 0x94 = count, 0x98.. = floats with the rest of 5 set to 0x3f800000, 0xb0 = record 0x28; then 0x14056a430. Use in 0x14040c610, 0x14040bdf0, 0x14040e6d0, 0x14040d3d0 (builder 0x50 applied only for i < count and kind 1) and 0x14040d5d0 (category 0x8f). Emulated expectations on Item2 48169 and 48170 are in the 0x14040e6d0 and 0x14040dbf0 records."
 grade = "fairly sure"
 gap = "Builds on opcode.0x111.shared_item_unnamed; what the tooltip shows after a failed build is not traced."
@@ -15610,10 +15620,9 @@ gap = "That +8 is the crafter id rests on item+0x70 matching shared_item field_2
 
 ["0x140591bd0"]
 name = "CraftingChargeToMultiplier"
-statement = "Turns a crafting socket's charge into a budget multiplier: x = clamp(charge*inc, -D, D); f = 1/(GF1229.dataint01 * GF1229.datafloat0) = 1/512; m = max(f*x + 1, f). With inc = max(32 >> s, 1) and D = min(t*32 + 128, 512), the range is [1/512, 2.0], or 0.75..1.25 when D = 128."
-proof = "Saved C 0x140591bd0, 0x1405918a0 (+0x368 = max(GF1229.dataint0 >> (+0x19c & 31), 1); +0x36c = FUN_140591e40()), 0x140591e40 (min(+0x1b0*dataint02 + dataint01, dataint03)). `gleam run -m tools/table_rows -- GameFormula 1229`: dataint0 32, dataint01 128, dataint02 32, dataint03 512, datafloat0 4.0."
-grade = "fairly sure"
-gap = "What sets +0x19c (s) and +0x1b0 (t) is not decoded; they are likely the schematic's or circuit's tier."
+statement = "The stat multiplier a socket's charge gives in a circuit craft: the charge times the charge step, held between minus and plus the charge limit, times a unit, plus 1, and at least the unit. The unit is 1 / (GameFormula 1229 dataint01 x datafloat0) = 1 / 512. With no talent the step is 32 and the limit 128, so one click is 0.0625 and the multiplier runs from 0.75 to 1.25."
+proof = "0x140591bee imul eax, edx; 0x140591bf4 jl and 0x140591bf9 cmovg (the limits); 0x140591c11 mov ecx, 0x4cd (GameFormula 1229) for the integer and 0x140591c67 movss xmm3, [rax + 0x18] for the float; 0x140591ca0 mulss, 0x140591ca4 divss (the unit), 0x140591cab mulss, 0x140591cb4 addss 1.0, 0x140591cbb maxss. Row `table_rows -- GameFormula 1229`: 32, 128, 32, 512, 4.0."
+grade = "sure"
 
 ["0x1405917b0"]
 name = "BuildCraftingMultipliers"
@@ -15624,8 +15633,8 @@ gap = "Not read: any other client path that produces multipliers; the live craft
 
 ["0x14040d5d0"]
 name = "ApplyItemPropertyFlags"
-statement = "Sets the built item's flags. A power-core item (category 0x8f) sets bit 2 and takes level and budget scale from the core's record. Otherwise any ItemStat entry of kind 4 sets bit 1. If the builder's second selector is 0, it then returns 0; else it takes level and scale from the item's own record. Kind 2 never sets bit 1."
-proof = "Saved C 0x14040d5d0 (8eb22adb6de47956). Offsets: flags at props+0x20; the core record's level +0x160 and scale +0x15c; the selector is builder +0x44."
+statement = "Sets the built item's flags. An item made with a power core (category 0x8f) sets bit 2 and takes its power level, from which the budget scale follows, and its required level from the core's record; the core's quality is not read. Otherwise any ItemStat entry of kind 4 sets bit 1. If the builder's second selector is 0, it then returns 0; else it takes both levels from the item's own record. Kind 2 never sets bit 1."
+proof = "Saved C 0x14040d5d0 (8eb22adb6de47956). Offsets: flags at props+0x20; the core record's power level +0x160 and required level +0x15c, passed to 0x14040d060; the selector is builder +0x44."
 grade = "fairly sure"
 gap = "Read from the saved C only; not run on the live client."
 
@@ -27538,7 +27547,7 @@ name = "DecorPlaceFromPlot"
 statement = "The point a decor's place is measured from. For a decor whose plot index is 0 it is the house on the house plot, where it stands and as it is turned. For any other plot index, 0x7fffffff (no plot) too, it is the middle of the house plot's square at height -715, turned by the property's facing (0x1405b0600). On the Skyplot property (HousingPropertyInfo 35) that middle is x 1472, z 1440."
 proof = "Saved C 0x1404c27a0.c (8eb22adb6de47956): 0x1404c2823 cmp dword ptr [r10 + 0x7c], 0x0 (the plot index of the entry, 0x1404bcb00.c and 0x1404c0060.c); index 0 -> 0x1404c282a mov rcx, qword ptr [r8 + 0x118] and 0x1404c2839 call qword ptr [rax + 0x38]; else 0x1405b0600. 0x1405b0600.c (49fd5a78aaad3411): the WorldSocket bounds divided by 2048, less 0.5, times 65536, halved sum; height the 4 bytes at 0x140b7a3d0, -715.0. table_rows WorldSocket 1159: bounds 1069, 1068, 1071, 1070, so x (1440 + 1504) / 2 = 1472, z (1408 + 1472) / 2 = 1440."
 grade = "fairly sure"
-gap = "Which way the property's facing turns the frame, and where the house of plot index 0 stands in the world, were not read; both are needed only to place a unit where a decor stands. A recorded 0x4e6 beside the 0x50b of the same decor would settle them."
+gap = "Which way the property's facing turns the frame was measured, not read (record opcode.0x4e6.frame), for facing 2 alone."
 name = "DecorPlotFrame"
 
 ["0x1404c19c0"]
@@ -27618,6 +27627,95 @@ statement = "0x4e6 can come before the client says it has entered the world (0xf
 proof = "Neither 0x1405ae1c0.c nor 0x1405ae580.c (8eb22adb6de47956) reads a loading or entered-world state before its send, 0x1405ae557 call SendWorldMessage and 0x1405ae8bf call SendWorldMessage; nor does the caller 0x1404c19c0.c (73a2c399c3faf4ef)."
 grade = "fairly sure"
 gap = "The order is read from the absence of a test, and seen by bezgelor in a session; no recording here was read for it."
+
+["opcode.0x262.plug"]
+statement = "A plug is shown by a unit of type 15. Its type data is the plot's WorldSocket id (14 bits), the plug's World id (15 bits) and a 6-bit value. Creating it is the only thing that loads a plug's world, so without the unit the plot shows no building."
+proof = "Reader 0x140096c50: 0x140096c75 mov r8d, 0xe; 0x140096c8b mov r8d, 0xf; 0x140096ca1 mov r8d, 0x6. InitUnitFromCreate 0x140456960 case 15: 0x1404576f3 call 0x1403dc9f0 (PlugWorldLoad), its one caller by client_trace.py. PlugWorldLoad looks the first value up in WorldSocket (0x1403dcaa2 call 0x14024c200) and the second in World (0x1403dcaad call 0x14024acc0)."
+grade = "sure"
+
+["opcode.0x53a"]
+statement = "Server to client: the unit that stands for a decor's active prop. It holds the residence (realm, then residence id), the decor id and the unit id, in that order: 14, 64, 64 and 32 bits, 174 bits in all."
+proof = "Reader 0x140092660: ReadBits32 0xe, ReadUint64, ReadUint64, ReadBits32 0x20. message_layout.py draft 0x53a gives the same four fields. Registered by 0x14006c290, dispatched at 0x1403eff8a to the handler 0x1404bbf00: 0x1404bbf4a call 0x1405ae900."
+grade = "sure"
+
+["0x1404bbf00"]
+statement = "Takes message 0x53A. It finds the residence with the message's realm and residence id and gives that residence the decor id and the unit id. A residence the client does not hold, or a residence id of 0, changes nothing."
+proof = "0x1404bbf08 test r9, r9 (the residence id); 0x1404bbf26 cmp dword ptr [rcx+0x8], r10d (realm); 0x1404bbf2c cmp qword ptr [rcx+0x10], r9 (residence id); 0x1404bbf4a call 0x1405ae900."
+grade = "fairly sure"
+gap = "Read in this one function; not run."
+name = "HandleDecorAttachUnit"
+
+["0x1405ae900"]
+statement = "Attaches a unit to a decor of a residence. It looks the decor up by its id, stores the unit id on it, and then looks for the residence's prop record of that decor. With the record, a chair unit is seated on the decor's model, and in house edit mode, or for a chair that cannot be used, the unit is set as edit mode sets it."
+proof = "0x1405ae91c call 0x1404c9e20; 0x1405ae93d call 0x1404c0700; 0x1405ae970 cmp rsi, qword ptr [rbx] (the prop record's decor id); 0x1405ae9c0 test dword ptr [rax+0x2c], 0x200000 (chair); 0x1405ae9d6 call 0x1404c3b50 (seat); 0x1405ae9db cmp dword ptr [rbp+0x290], 0x0; 0x1405ae9ee call 0x1405aea60."
+grade = "fairly sure"
+gap = "Read in this function and its own callees; not run."
+name = "AttachUnitToDecor"
+
+["0x1404ca550"]
+statement = "When a unit is created, the client looks whether a decor waits for that unit id and, if one does, links the two. So 0x53A and the unit's 0x262 work in either order."
+proof = "Two sides of one waiting list. 0x53A files it: 0x1404c0764 call 0x1403d90d0 finds the unit and 0x1404c0774 call 0x1404c07b0 links at once, after 0x1404c0755 call 0x1404c8200 files the unit id. 0x262 reads it: HandleMessage0262 0x1403d98c6 call 0x1404ca550, where 0x1404ca577 cmp dword ptr [rax+0x20], r8d searches by unit id and 0x1404ca5b9 jmp 0x1404c07b0 links."
+grade = "sure"
+name = "LinkWaitingDecorToUnit"
+
+["0x1404c07b0"]
+statement = "Links a decor and its unit. A unit whose interaction kind is 78 (Chair) is seated. A decor whose HousingDecorInfo flags hold 4 gives the unit the decor's size."
+proof = "0x1404c07f4 cmp eax, 0x4e; 0x1404c0803 call 0x1404c3b50; 0x1404c080b call 0x140203da0 (the HousingDecorInfo row); 0x1404c0815 test byte ptr [rax+0x10], 0x4; 0x1404c0829 call qword ptr [rax+0x90] (the decor's transform, whose axis length goes to the unit's scale)."
+grade = "fairly sure"
+gap = "The size half is read in this one function; not run. A resized decor with flags 4 in play settles it."
+name = "LinkDecorAndUnit"
+
+["0x1404c4560"]
+statement = "The model of a decor in the world is registered as a world object under a pair: the decor id and a socket. The socket is that of the residence's parent object, a map prop inside the house plot's plug, so it is that plot's WorldSocket (1159 for the house plot). It is 0 only when the residence has no parent."
+proof = "0x1404c46e0 call 0x1404c2740 (the parent; 0x1404c278d mov rax, qword ptr [rcx+0x118]), then 0x1404c46fe call qword ptr [r10+0xc8], the registration; the two other decor paths do the same (0x1404c43fa and 0x1404c261a). 0x140376c10 files the model under the parent's socket: 0x140376c45 mov ecx, dword ptr [rsi+0x60], and 0x140376c4a xor ecx, ecx with no parent. 0x1404b5b00 takes a parent only from a prop whose flags hold bit 12 (0x1404b5b6a bt eax, 0xc; 0x1404b5b96 call 0x1405ad480). Seen on the real client (probe of 2026-12-26, run 3): three units naming socket 1159 took the decor's model, the one naming 0 did not."
+grade = "fairly sure"
+gap = "Only decor on plot 0 was linked on the real client. Socket 1159 for a decor on another plot index is read from the code."
+name = "PutDecorModelInWorld"
+
+["0x1405ae0b0"]
+statement = "Turning house edit mode on sets the unit flags of every prop unit of the residence to edit mode's value, and turning it off restores them. It sends nothing."
+proof = "0x1405ae0cf test edx, edx; on: 0x1405ae0f6 call 0x1405aea60 for each record, which does 0x1405aeade mov dword ptr [r9+0x28], 0x40a3; off: 0x1405ae124 jmp 0x1405aec80."
+grade = "fairly sure"
+gap = "The flag value 0x40a3 is read from one function chain; not run."
+name = "SetPropUnitsForEditMode"
+
+["0x1404c7160"]
+statement = "A decor entry sent again for a placed decor (kinds 5, 6, 9 and 10) destroys the client's object and builds a new one, also when nothing of its place, turn, size or colour changed. Objects of other kinds, the house parts among them, are kept when the entry's values are equal."
+proof = "0x1404c7179 lea eax, [r10-0x5] and 0x1404c7180 test eax, 0xfffffffa pick the decor kinds; an object with the same id (0x1404c71e3 cmp qword ptr [rdx+0x58], r9) and five equal values (0x1404c71ec to 0x1404c7209) is destroyed, 0x1404c7215 call 0x1404c78e0. The lookup at 0x1404c7220 call 0x1404c7ac0 then finds nothing and the caller 0x1404c72b0 builds anew. Place, turn, size and colour are never compared."
+grade = "fairly sure"
+gap = "Read in this function and its caller; not run. Resizing a linked prop in play settles it."
+name = "KeepOrReplaceDecorObject"
+
+["HousingPropertyInfo.housingFacingEnum"]
+statement = "The house faces the way its property faces, 2 on the Skyplot (HousingPropertyInfo 35), and a player cannot turn it; the plug's World is the worldIdPlug column of the facing."
+proof = "0x1405af080 picks the inside row by the property's facing: 0x1405af16b mov ecx, dword ptr [rdi+0x14] then 0x1405af180 mov r8d, dword ptr [r14+4*rcx+0x14]. 0x1405b2b50 picks by the plot's sent facing (0x1405b2c85 mov ebx, dword ptr [rcx+0x8]). HousingPropertyInfo 35 housingFacingEnum 2; HousingPlugItem 531 names World 3281 at all four facings."
+grade = "fairly sure"
+gap = "That the plug's World column follows the facing is read from the column names and the two functions, not traced in the plug's load."
+
+["0x140479560.housing_kinds"]
+statement = "A creature whose activationFlags hold 0x4 offers the click HousingDoor (kind 6), one whose hold 0x100000 offers HousingMannequin (kind 80) and one whose hold 0x200000 offers Chair (kind 78)."
+proof = "Record 0x140479560 for the bits and their kinds; the names are the UTF-16 names of entries 6, 78 and 80 of the kind table 0x140c48150 (offset 0x38, 0x48 bytes an entry, record 0x140c48150), read from the client's bytes with client_pe.py: HousingDoor, Chair, HousingMannequin."
+grade = "fairly sure"
+gap = "Not run live."
+
+["opcode.0x4e6.frame"]
+statement = "On the Skyplot (facing 2) a decor stored at (x, y, z) off plot 0 is reported at (1472 + z, -715 + y, 1440 - x). On plot 0 the house plot's building moves the origin by its own map, for plug 531 to (1471.994, -715.834, 1440.000)."
+proof = "Sessions of the real client on this server, 2026-12-26, with stored decor on plot 0, plot 1 and no plot: off plot 0 the reports agree to 0.001; the pairs are the rows of test/character/residence/decor_prop_rule_test.gleam. The centre is record 0x1404c27a0."
+grade = "fairly sure"
+gap = "Another house building's offset on plot 0 was not measured."
+
+["Faction2.1277"]
+statement = "Faction2 1277 is named 'Neutral to Players, Friendly to NPCs'. The decor whose active prop is of this faction are the target dummies, decor 1778, 1779, 1781, 1782 and 1783."
+proof = "`table_rows -- Faction2 1277`: localizedTextIdName 531772, which `client_files.py text` reads as 'Neutral to Players, Friendly to NPCs'. `table_rows -- Creature2 65803 65804 65805 65806 65807`, the active props of those decor: factionId 1277 and the descriptions '... Target Dummy - Tier ...'."
+grade = "fairly sure"
+gap = "That the faction is what makes one a target dummy is read from its name and these rows; no client function was read for it."
+
+["0x1404b8110"]
+statement = "Sends a change of the selected decor. It takes each decor of the selection, a linked one too, and queues one entry for each whose place or colour changed. So one colour chosen for a decor with others linked to it reaches the server as one entry per decor."
+proof = "0x1404b81de call 0x1404b92a0 in the loop over the selection, then 0x1404b81f5 call 0x1404b95d0. 0x1404b92a0 compares the shown and saved colour (0x1404b93ac mov eax, dword ptr [rdi+0x2a4]; 0x1404b93b2 cmp dword ptr [rdi+0x2a0], eax) and queues with 0x1404b959c call 0x140003460. See opcode.0x50b.colour."
+grade = "fairly sure"
+gap = "Read in this function and its queueing callee; not run."
+name = "SendSelectedDecorChanges"
 
 ["opcode.0x4ec"]
 statement = "Client to server: put all placed decor in the crate (HousingLib.CrateAllDecor). Fields: residence realm (14 bits), residence id (u64). The client sends it only for the player's own residence, or for the community residence when the player is the community's leader (rank 0), and only with the house plot in state 0, 1 or 5. The server must check the same."

@@ -1987,6 +1987,7 @@ pub fn objective_rows_6_test() -> Nil {
         address: map_support.address(number: 1),
         incarnation: 1,
         clock_origin_ms: 0,
+        buildings: [],
       ),
       realm_id: 1,
       next_whisper: 1,

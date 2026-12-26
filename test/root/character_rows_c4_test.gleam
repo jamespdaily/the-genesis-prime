@@ -919,6 +919,7 @@ fn entering_with_the_chain(
         address: map_support.address(number: 1),
         incarnation: 1,
         clock_origin_ms: 0,
+        buildings: [],
       ),
       realm_id: 1,
       next_whisper: 1,

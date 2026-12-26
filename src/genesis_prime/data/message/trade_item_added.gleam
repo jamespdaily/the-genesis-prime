@@ -4,9 +4,9 @@
 //// Message 0x018E (trade_item_added), server to client: one item a side added
 //// to the open trade: the entry the client names to take it back, the unit of
 //// the side that offers it, the item as the other side is shown it, and five
-//// multipliers of its stats, each 1.0. Its fields are listed in `schema.toml`
-//// with the client's evidence, and the fact file's `opcode.0x18e` names the
-//// message.
+//// multipliers of its stats, 1.0 each for an item no one crafted. Its fields
+//// are listed in `schema.toml` with the client's evidence, and the fact file's
+//// `opcode.0x18e` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result
