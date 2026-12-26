@@ -430,8 +430,17 @@ pub fn step(
   input input: Input,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let _ = #(input, now_ms)
-  #(state, [])
+  let state = noted(state, input)
+  let stepped =
+    list.map(state.events, fn(tracked) {
+      let #(tracked, due) = settle(state, tracked, now_ms)
+      let #(tracked, done) = apply(state, tracked, input, now_ms)
+      #(tracked, list.append(due, done))
+    })
+  #(
+    State(..state, events: list.map(stepped, pair.first)),
+    list.flat_map(stepped, pair.second),
+  )
 }
 
 /// Note that the stored creature of a record's unit was killed (`down`), or stands again or
@@ -507,8 +516,22 @@ pub fn marks(
   state state: State,
   key key: Key,
 ) -> Result(#(PublicEventId, List(PublicEventObjectiveId)), Nil) {
-  let _ = #(state, key)
-  Error(Nil)
+  use tracked <- result.try(
+    list.find(state.events, fn(tracked) { tracked.event.id == key.event_id }),
+  )
+  case tracked.rules, tracked.run {
+    OpenWorld(plans:, ..), Running(live) if live.number == key.run ->
+      Ok(#(
+        key.event_id,
+        list.filter_map(plans, fn(plan) {
+          case list.contains(plan.counted, key.unit) {
+            True -> Ok(plan.objective.id)
+            False -> Error(Nil)
+          }
+        }),
+      ))
+    _, _ -> Error(Nil)
+  }
 }
 
 fn next_change(tracked: Tracked) -> Option(Int) {
@@ -1477,13 +1500,41 @@ fn objective_news(
 /// The `publicEventObjectiveTypeEnum` values the rule runs: 9 and 25 only as a step or the
 /// timer bonus of a dungeon's record.
 pub fn handled_types() -> List(Int) {
-  []
+  [0, 1, 8, 9, 13, 14, 15, 20, 25]
 }
 
 /// The kinds of objective the rule does not run, each with the name the client registers for
 /// it and why it is not run.
 pub fn unrun_types() -> List(#(Int, String, String)) {
-  []
+  let use_it = "no player's use or talk counts yet"
+  let place = "no place or zone a player stands in counts yet"
+  let scripted = "a script of the server's counts it, and none is written"
+  [
+    #(2, "CollectItem", "no item gathered counts for an event yet"),
+    #(3, "ActivateTargetGroup", use_it),
+    #(4, "ActivateTargetGroupChecklist", use_it),
+    #(5, "Script", scripted),
+    #(6, "ParticipantsInTriggerVolume", place),
+    #(7, "InteractDepot", use_it),
+    #(10, "KillOtherTeam", "a match of two teams is not run"),
+    #(11, "ControlPointDefend", place),
+    #(12, "DefendObjectiveUnits", "no creature is defended yet"),
+    #(16, "KillClusterEventObjectiveUnit", "no record uses it"),
+    #(17, "TalkTo", use_it),
+    #(18, "TalkToChecklist", use_it),
+    #(19, "Turnstile", place),
+    #(21, "ResourcePool", scripted),
+    #(22, "VirtualCollect", "no virtual item counts yet"),
+    #(23, "ContestedArea", place),
+    #(24, "State", scripted),
+    #(26, "GatherResource", "no gathering counts for an event yet"),
+    #(27, "CapturePointDefend", place),
+    #(28, "no registered name", "its depot rows are not run"),
+    #(30, "CapturePoint", place),
+    #(31, "BombDeployment", "bombs are not run"),
+    #(32, "VictoryPool", scripted),
+    #(34, "HardMode", scripted),
+  ]
 }
 
 /// What the rule does not do.

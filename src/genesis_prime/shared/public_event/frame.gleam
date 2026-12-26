@@ -111,11 +111,19 @@ pub fn of(news: News) -> Frame {
         ),
       )
     }
-    news.Marked(unit_id:, ..) ->
+    news.Marked(unit_id:, event_id:, objectives:) ->
       Frame(
         message_id: unit_public_events.message_id,
         body: bit_stream.must(
-          UnitPublicEvents(unit_id:, marks: []),
+          UnitPublicEvents(unit_id:, marks: [
+            mark(event_id.value, public_event_unit_mark_kind.PublicEventMark),
+            ..list.map(objectives, fn(objective) {
+              mark(
+                objective.value,
+                public_event_unit_mark_kind.PublicEventObjectiveMark,
+              )
+            })
+          ]),
           unit_public_events.encode,
         ),
       )

@@ -67,8 +67,36 @@ pub fn select(
   units units: List(UnitRow),
   tables tables: table_store.Tables,
 ) -> Result(List(Record), List(Refusal)) {
-  let _ = #(runs, goals, units, tables)
-  Ok([])
+  let goals = list.group(goals, fn(row) { row.public_event_id })
+  let units = list.group(units, fn(row) { row.public_event_id })
+  let records =
+    list.map(runs, fn(run) {
+      let of = fn(rows: dict.Dict(Int, List(row))) {
+        case dict.get(rows, run.public_event_id) {
+          // `list.group` holds each group last row first.
+          Ok(rows) -> list.reverse(rows)
+          Error(Nil) -> []
+        }
+      }
+      Record(
+        event_id: PublicEventId(run.public_event_id),
+        start: start(tables, run),
+        rest_ms: run.rest_ms,
+        goals: list.map(of(goals), fn(row: GoalRow) {
+          GoalRecord(
+            objective_id: PublicEventObjectiveId(row.objective_id),
+            step: row.step,
+            needed: row.needed,
+            may_fail: row.may_fail,
+          )
+        }),
+        units: list.map(of(units), unit),
+      )
+    })
+  case public_event.refusals(tables:, records:) {
+    [] -> Ok(records)
+    refusals -> Error(refusals)
+  }
 }
 
 /// The table's checks give each kind of start its columns, so a row without them is a bug.
