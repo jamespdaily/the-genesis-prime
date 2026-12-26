@@ -11,6 +11,8 @@
 //// are checked with it. `creature_special` (genesis_prime/root/content/creature_special) is
 //// read beside the kinds too, and each creature's specials go into its kind, as its
 //// `creature_auto_attack` rows (genesis_prime/root/content/creature_auto_attack) do its attacks.
+//// A boss's kit, the `boss_ability` rows (genesis_prime/root/content/boss_ability), takes the
+//// place of both in its kind.
 //// The kinds are selected before the spawns, since a spawn's attack is its kind's
 //// spell.
 //// A creature with no attack row of its own is given the shared attack of the weapon it
@@ -156,6 +158,7 @@ import genesis_prime/platform/readiness
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/worker
+import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_drop as content_creature_drop
@@ -179,6 +182,7 @@ import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/bind_creature
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_faction
@@ -334,6 +338,15 @@ fn read(
     |> result.map_error(fn(error) {
       QueryFailed(
         table: content_creature_special.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
+  use boss_rows <- result.try(
+    content_boss_ability.rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: content_boss_ability.table,
         reason: worker.describe_query_error(error),
       )
     }),
@@ -569,7 +582,7 @@ fn read(
       tables:,
       kills:,
       kind_rows:,
-      special_rows:,
+      special_rows: boss_ability.with_armed(special_rows:, boss_rows:),
       auto_attack_rows:,
       retail_rows:,
       spawn_rows: rows,
@@ -584,6 +597,7 @@ fn read(
     )
   let kinds =
     creature_kind.select(
+      boss_rows:,
       rows: kind_rows,
       special_rows:,
       auto_attack_rows:,
@@ -601,6 +615,7 @@ fn read(
     Ok(kinds) -> Ok(kinds)
     Error(..) ->
       creature_kind.taken(
+        boss_rows:,
         rows: kind_rows,
         special_rows:,
         auto_attack_rows:,

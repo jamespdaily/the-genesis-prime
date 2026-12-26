@@ -3776,6 +3776,7 @@ pub fn a_spawn_of_a_guessed_creature_carries_the_shared_attack_effects_test() ->
     )
   let assert Ok(kinds) =
     creature_kind.select(
+      boss_rows: [],
       no_strike: set.new(),
       rows: [default_row],
       special_rows: [],
