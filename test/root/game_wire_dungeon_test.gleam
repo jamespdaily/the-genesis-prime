@@ -83,10 +83,6 @@ const entrance = #(-756.6497, -794.9814, -435.6624)
 /// walks in.
 const stairs_floor_y = -817.8
 
-fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
-  list.filter(frames, fn(frame) { frame.message_id == id })
-}
-
 /// Walks the player, 6 m from the entrance, up to it, chooses normal in the dialog it is
 /// shown, whose existing difficulty is 0 (a copy in use) or 2 (none), and closes it: the frames of
 /// the change into the dungeon.
@@ -104,7 +100,8 @@ fn walk_in(
     z: entrance.2,
   )
   let #(asked, have) = read_settled(time:, game:, have:)
-  let assert [shown] = of_id(asked, instance_settings_show.message_id)
+  let assert [shown] =
+    game_wire_support.of_id(asked, instance_settings_show.message_id)
     as "opcode.0x164: one dialog for the walk into the entrance"
   let assert Ok(shown) = instance_settings_show.decode(shown.body)
   assert shown.existing_difficulty == existing
@@ -280,7 +277,7 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
       game_client.entry_ended(frames)
     })
   let #(entry, have) = read_settled(time:, game:, have:)
-  assert of_id(entry, instance_settings_show.message_id) == []
+  assert game_wire_support.of_id(entry, instance_settings_show.message_id) == []
     as "6 m from the entrance nothing is asked"
 
   let #(_, _) = walk_in(time:, game:, have:, existing: 2)
@@ -313,7 +310,7 @@ fn changed_to(
   driven_time.advance(time:, ms: 1)
   let #(after, have) = read_settled(time:, game:, have:)
   let frames = list.append(leaving, after)
-  let assert [change] = of_id(frames, enter_world.message_id)
+  let assert [change] = game_wire_support.of_id(frames, enter_world.message_id)
     as "opcode.0xad: the player changes world once"
   let assert Ok(change) = enter_world.decode(change.body)
   assert change.world_id == world_id as "into the world asked for"
@@ -565,9 +562,10 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
   saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [door] =
-    list.filter_map(of_id(entry, unit_create_door.message_id), fn(frame) {
-      unit_create_door.decode(frame.body)
-    })
+    list.filter_map(
+      game_wire_support.of_id(entry, unit_create_door.message_id),
+      fn(frame) { unit_create_door.decode(frame.body) },
+    )
     as "the gate is the one door"
   assert unit_fields.stat(tail: door.tail, stat_id: 12) == Ok(3)
     as "it is created closed"
@@ -608,9 +606,10 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
         }
       }
     })
-  assert list.map(of_id(frames, unit_stand_state.message_id), fn(frame) {
-      unit_stand_state.decode(frame.body)
-    })
+  assert list.map(
+      game_wire_support.of_id(frames, unit_stand_state.message_id),
+      fn(frame) { unit_stand_state.decode(frame.body) },
+    )
     == [Ok(UnitStandState(unit_id: door.unit_id, stand_state: 4, emote_id: 0))]
     as "opcode.0x93c: the gate opens once, on the Blood Pit's third kill"
   game_client.close(game:)
@@ -663,9 +662,17 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
     read_settled(time:, game: first, have: first_have)
   let #(second_told, second_have) =
     read_settled(time:, game: second, have: second_have)
-  assert list.length(of_id(first_told, pending_removal_start.message_id)) == 1
+  assert list.length(game_wire_support.of_id(
+      first_told,
+      pending_removal_start.message_id,
+    ))
+    == 1
     as "opcode.0x689: the one who left is told it will be removed"
-  assert list.length(of_id(second_told, pending_removal_start.message_id)) == 1
+  assert list.length(game_wire_support.of_id(
+      second_told,
+      pending_removal_start.message_id,
+    ))
+    == 1
     as "and so is the one whose party is gone"
 
   driven_time.advance(time:, ms: 30_000)

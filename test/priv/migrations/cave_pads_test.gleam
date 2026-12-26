@@ -26,9 +26,11 @@ import gleam/int
 import gleam/list
 import gleam/string
 import support/client_tables
+import support/collect_placement_support
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/route_world_data
 import tools/import_world_data
 import tools/owned_test
 import unit/movement/pad_support
@@ -54,11 +56,6 @@ fn number(text: String) -> Float {
   value
 }
 
-fn whole(text: String) -> Int {
-  let assert Ok(value) = int.parse(text) as "an integer"
-  value
-}
-
 fn pads(database database: String) -> List(Pad) {
   content_support.psql(
     database:,
@@ -70,21 +67,17 @@ fn pads(database database: String) -> List(Pad) {
       string.split(line, "|")
       as "a row of nine columns"
     Pad(
-      event: whole(event),
+      event: route_world_data.whole(event),
       inside: inside == "1",
-      creature_id: whole(creature),
-      entity_type: whole(entity),
-      world_id: whole(world),
-      zone_id: whole(zone),
+      creature_id: route_world_data.whole(creature),
+      entity_type: route_world_data.whole(entity),
+      world_id: route_world_data.whole(world),
+      zone_id: route_world_data.whole(zone),
       x: number(x),
       y: number(y),
       z: number(z),
     )
   })
-}
-
-fn near(a: Float, b: Float) -> Bool {
-  float.absolute_value(a -. b) <. 0.01
 }
 
 pub fn every_cave_has_a_pad_in_and_a_pad_out_test() -> Nil {
@@ -119,9 +112,9 @@ pub fn every_cave_has_a_pad_in_and_a_pad_out_test() -> Nil {
       as name
     // The inner end at the client's marker.
     let marker = pad_support.marker(exit_marker)
-    assert near(below.x, start_place.x(marker))
-      && near(below.y, start_place.y(marker))
-      && near(below.z, start_place.z(marker))
+    assert collect_placement_support.close(below.x, start_place.x(marker))
+      && collect_placement_support.close(below.y, start_place.y(marker))
+      && collect_placement_support.close(below.z, start_place.z(marker))
       as name
     assert below.zone_id == event.world_zone_id as name
     // The surface zone inside the parent zone.

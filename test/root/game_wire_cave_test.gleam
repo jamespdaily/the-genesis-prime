@@ -26,10 +26,6 @@ import support/game_wire_support.{read_settled, send_play}
 import tools/owned_test
 import unit/movement/pad_support
 
-fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
-  list.filter(frames, fn(frame) { frame.message_id == id })
-}
-
 /// Moves the player to `position` and takes the one placement the step brings, as the client
 /// does (0x635): the frames the step brought and the bytes read beyond them.
 fn stepped_through(
@@ -41,7 +37,8 @@ fn stepped_through(
 ) -> #(List(Frame), BitArray) {
   game_client.move_to(game:, clock:, x: onto.0, y: onto.1, z: onto.2)
   let #(placed, have) = read_settled(time:, game:, have:)
-  let assert [granted] = of_id(placed, client_control_granted.message_id)
+  let assert [granted] =
+    game_wire_support.of_id(placed, client_control_granted.message_id)
     as "opcode.0x636: one placement for the step"
   let assert Ok(granted) = client_control_granted.decode(granted.body)
   let assert Ok(echo_body) =
@@ -117,10 +114,14 @@ pub fn a_walk_through_a_pad_starts_the_cave_event_test() -> Nil {
     z: start_place.z(arrival),
   )
   let #(inside, have) = read_settled(time:, game:, have:)
-  assert of_id(inside, client_control_granted.message_id) == []
+  assert game_wire_support.of_id(inside, client_control_granted.message_id)
+    == []
     as "the player stands on the pad in the cave and is not moved back"
   let assert [join] =
-    of_id(list.append(placed, inside), public_event_join.message_id)
+    game_wire_support.of_id(
+      list.append(placed, inside),
+      public_event_join.message_id,
+    )
     as "opcode.0x112: the player joins the cave's event, once"
   let assert Ok(join) = public_event_join.decode(join.body)
   assert join.event_id == 262
@@ -136,9 +137,10 @@ pub fn a_walk_through_a_pad_starts_the_cave_event_test() -> Nil {
     z: floor.2,
   )
   let #(away, have) = read_settled(time:, game:, have:)
-  assert of_id(away, client_control_granted.message_id) == []
+  assert game_wire_support.of_id(away, client_control_granted.message_id) == []
   let #(out, _) = stepped_through(time:, game:, have:, clock: 5000, onto: floor)
-  let assert [_] = of_id(out, client_control_granted.message_id)
+  let assert [_] =
+    game_wire_support.of_id(out, client_control_granted.message_id)
     as "opcode.0x636: the pad in the cave places the player on the ground above"
   Nil
 }
