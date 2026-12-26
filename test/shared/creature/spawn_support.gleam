@@ -1086,6 +1086,7 @@ fn keyed(
     events:,
     respawn_ms:,
     book:,
+    more_ids: [],
   )
   key
 }
@@ -1114,9 +1115,27 @@ pub fn key_without_spawns() -> table_store.Key {
       events: [],
       respawn_ms: 60_000,
       book: creature_route_book.empty(),
+      more_ids: [],
     )
     key
   })
+}
+
+/// A key with no spawn whose loaded content holds `ids` as the stored spawn rows: content of a
+/// size the test chooses, erased with the test.
+pub fn key_with_loaded_spawns(ids ids: List(SpawnId)) -> table_store.Key {
+  let key = owned_key.new_fixture_key()
+  put_worlds(
+    key:,
+    spawns_world: 3460,
+    spawns: [],
+    objects: [],
+    events: [],
+    respawn_ms: 60_000,
+    book: creature_route_book.empty(),
+    more_ids: ids,
+  )
+  key
 }
 
 fn put_worlds(
@@ -1127,6 +1146,7 @@ fn put_worlds(
   events events: List(public_event.Record),
   respawn_ms respawn_ms: Int,
   book book: creature_route_book.RouteBook,
+  more_ids more_ids: List(SpawnId),
 ) -> Nil {
   content_game_number.put(key:, numbers:)
   manifest.put(key:, manifest: option.None)
@@ -1139,10 +1159,13 @@ fn put_worlds(
   content_spawn.put_loaded_spawns(
     key:,
     loaded: LoadedSpawns(
-      ids: set.from_list(list.append(
-        list.map(spawns, fn(spawn) { spawn.id }),
-        list.map(objects, fn(object) { object.id }),
-      )),
+      ids: set.from_list(
+        list.flatten([
+          list.map(spawns, fn(spawn) { spawn.id }),
+          list.map(objects, fn(object) { object.id }),
+          more_ids,
+        ]),
+      ),
       beaconed: set.new(),
     ),
   )
