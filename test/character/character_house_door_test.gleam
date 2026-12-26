@@ -123,13 +123,6 @@ fn stand(
   )
 }
 
-fn removal_of(
-  state state: State,
-  decor_id decor_id: Int,
-) -> map_message.CharacterTold {
-  map_message.RemoveProp(unit: state.unit, decor_id:)
-}
-
 /// Both doors of the house reported and stood.
 fn with_both_doors(house house: House) -> #(State, Rules) {
   let #(state, rules) = living_in(house:)
@@ -341,7 +334,7 @@ pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
         decor_id: plain,
         info: house.door_decor,
       ),
-      [removal_of(state:, decor_id: plain)],
+      [map_message.RemoveProp(unit: state.unit, decor_id: plain)],
       "removed, with the place (0, 0, 0)",
     ),
     #(
@@ -404,9 +397,12 @@ pub fn changing_the_house_takes_both_doors_down_test() {
       as { reason <> ": both doors go before the new building" }
     assert [first, second]
       == [
-        removal_of(state:, decor_id: house_door_support.plain_id(residence_id:)),
-        removal_of(
-          state:,
+        map_message.RemoveProp(
+          unit: state.unit,
+          decor_id: house_door_support.plain_id(residence_id:),
+        ),
+        map_message.RemoveProp(
+          unit: state.unit,
           decor_id: house_door_support.top_bit_id(residence_id:),
         ),
       ]

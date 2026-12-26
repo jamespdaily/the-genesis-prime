@@ -9,7 +9,7 @@
 ////   leave takes only its own props.
 //// - Creature2 65812 is the chair of decor 49.
 
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
@@ -66,6 +66,23 @@ fn stands(
   at_ms at_ms: Int,
   connection connection: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  stands_as(
+    state:,
+    at_ms:,
+    connection:,
+    decor_id:,
+    creature_id: Creature2Id(65_812),
+  )
+}
+
+/// `stands` for a prop of this decor id and creature.
+fn stands_as(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  decor_id decor_id: Int,
+  creature_id creature_id: Creature2Id,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   tells(
     state:,
     at_ms:,
@@ -73,7 +90,7 @@ fn stands(
       unit: map_support.unit(state:, connection:),
       prop: map_message.Prop(
         decor_id:,
-        creature_id: Creature2Id(65_812),
+        creature_id:,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: spawn_support.warfare_woods,
@@ -221,45 +238,21 @@ pub fn a_chair_prop_that_goes_frees_its_claim_test() {
     as "and its claim with it"
 }
 
-/// A house door's unit, as the character asks for it: the door's id as the decor id, Creature2
-/// 72338, claiming the pair of that id and the house plot's WorldSocket.
-fn stands_door(
-  state state: State,
-  at_ms at_ms: Int,
-  connection connection: Int,
-  door_id door_id: Int,
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  tells(
-    state:,
-    at_ms:,
-    told: map_message.StandProp(
-      unit: map_support.unit(state:, connection:),
-      prop: map_message.Prop(
-        decor_id: door_id,
-        creature_id: Creature2Id(72_338),
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: spawn_support.warfare_woods,
-          x: 0.0,
-          y: 0.0,
-          z: 0.0,
-        ),
-        link: option.Some(map_message.WorldLink(
-          world_object_id: door_id,
-          world_socket_id: house_socket,
-        )),
-      ),
-    ),
-  )
-}
-
 pub fn an_old_logins_late_leave_keeps_the_new_logins_doors_test() {
   use <- owned_test.run(5000)
   // The two ids of residence 9's doors.
   let doors = [9, 0x8000000000000009]
   let stand_both = fn(state, at_ms, connection) {
     list.map_fold(doors, state, fn(state, door_id) {
-      let #(state, taken) = stands_door(state:, at_ms:, connection:, door_id:)
+      // Creature2 72338, "Housing Door".
+      let #(state, taken) =
+        stands_as(
+          state:,
+          at_ms:,
+          connection:,
+          decor_id: door_id,
+          creature_id: Creature2Id(72_338),
+        )
       #(state, stood_as(taken))
     })
   }
