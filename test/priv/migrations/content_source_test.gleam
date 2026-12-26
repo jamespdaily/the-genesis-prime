@@ -72,6 +72,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into class_resource (class_id, name, value, unit, source) values (6, 'max', 1, 'points', 'server_choice')",
     ),
     Row(
+      "boss_ability",
+      "insert into boss_ability (creature_id, spell4_id, slot, order_index, first_ms, every_ms, health_above, health_at_most, source) values (1, 2, 'auto', 0, 0, 0, 0, 100, 'server_choice')",
+    ),
+    Row(
       "click_objective",
       "insert into click_objective (objective_id, source) values (1, 'server_choice')",
     ),

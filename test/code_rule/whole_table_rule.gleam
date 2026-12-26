@@ -163,6 +163,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "reads every row that a planned player press lists (checks the plans)",
     ),
     NamedCheck(
+      path: "test/shared/creature/boss_ability_test.gleam",
+      test_name: "every_committed_boss_ability_loads_on_its_boss_test",
+      reason: "the committed kits are checked over the tables the server's load reads, with each boss started as a spawn (1.1 s measured on a loaded laptop)",
+    ),
+    NamedCheck(
       path: "test/shared/creature/creature_attack_guess_tables_test.gleam",
       test_name: "the_word_agrees_with_the_look_share_for_every_creature_both_reach_test",
       reason: "reads every creature row of the tables the guess goes to (Creature2, Spell4 and the kill table: under 2 s measured)",

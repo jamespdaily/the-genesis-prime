@@ -8,6 +8,76 @@ import gleam/dynamic/decode
 import gleam/option.{type Option}
 import pog
 
+/// A row you get from running the `load_boss_abilities` query
+/// defined in `./src/genesis_prime/root/content/sql/load_boss_abilities.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadBossAbilitiesRow {
+  LoadBossAbilitiesRow(
+    creature_id: Int,
+    spell4_id: Int,
+    slot: String,
+    order_index: Int,
+    first_ms: Int,
+    every_ms: Int,
+    health_above: Int,
+    health_at_most: Int,
+  )
+}
+
+/// Every row of the boss_ability table, in creature id, slot and list order: the one query the
+/// load makes of the table at start (genesis_prime/root/content/boss_ability). The checks run
+/// on these rows, not in SQL.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_boss_abilities(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadBossAbilitiesRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use spell4_id <- decode.field(1, decode.int)
+    use slot <- decode.field(2, decode.string)
+    use order_index <- decode.field(3, decode.int)
+    use first_ms <- decode.field(4, decode.int)
+    use every_ms <- decode.field(5, decode.int)
+    use health_above <- decode.field(6, decode.int)
+    use health_at_most <- decode.field(7, decode.int)
+    decode.success(LoadBossAbilitiesRow(
+      creature_id:,
+      spell4_id:,
+      slot:,
+      order_index:,
+      first_ms:,
+      every_ms:,
+      health_above:,
+      health_at_most:,
+    ))
+  }
+
+  "-- Every row of the boss_ability table, in creature id, slot and list order: the one query the
+-- load makes of the table at start (genesis_prime/root/content/boss_ability). The checks run
+-- on these rows, not in SQL.
+select
+  creature_id,
+  spell4_id,
+  slot,
+  order_index,
+  first_ms,
+  every_ms,
+  health_above,
+  health_at_most
+from boss_ability
+order by creature_id, slot, order_index;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_class_resources` query
 /// defined in `./src/genesis_prime/root/content/sql/load_class_resources.sql`.
 ///

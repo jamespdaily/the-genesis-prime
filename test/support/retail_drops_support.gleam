@@ -180,12 +180,12 @@ pub fn file(pages pages: List(Page)) -> String {
 // ---------------------------------------------------------------- the planted places
 
 /// The planted places: MapZone 15 is WorldZone 10 in world 1, MapZone 16 is WorldZone 20
-/// in world 1, MapZone 17 is WorldZone 30 in world 2 and MapZone 18 has no WorldZone and
-/// is in world 1. Area 100 is inside WorldZone 10, area 200 inside 20, area 300 inside 30.
+/// in world 1 and MapZone 17 is WorldZone 30 in world 2. MapZones 18 and 19 have no WorldZone:
+/// both are in world 1, and 19 is the one MapZone of world 3. Area 100 is inside WorldZone 10, area 200 inside 20, area 300 inside 30.
 pub fn geography() -> retail_creature_drops.Geography {
   retail_creature_drops.geography(
-    zone_worlds: [#(15, 1), #(16, 1), #(17, 2), #(18, 1)],
-    zone_world_zone: [#(15, 10), #(16, 20), #(17, 30), #(18, 0)],
+    zone_worlds: [#(15, 1), #(16, 1), #(17, 2), #(18, 1), #(19, 1), #(19, 3)],
+    zone_world_zone: [#(15, 10), #(16, 20), #(17, 30), #(18, 0), #(19, 0)],
     parents: [#(100, 10), #(10, 0), #(200, 20), #(20, 0), #(300, 30), #(30, 0)],
   )
 }

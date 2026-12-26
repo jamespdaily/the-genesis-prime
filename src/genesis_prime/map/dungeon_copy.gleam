@@ -127,7 +127,7 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "a dungeon's copy is not saved, so a server restart or a lost map brings back what was killed in it",
-      "a dungeon has no rewards, and its loot and boss attacks are those of any creature",
+      "a dungeon has no rewards and its loot is that of any creature, and a boss with no kit of its own attacks as any creature does",
       "a dungeon with no return place offers no Exit Instance",
       "a dungeon's ten minutes can end between a login's question about its copy and its join, and the player then stands in the copy made new",
       "a quest object used in a dungeon's copy stays used in a copy made new",
