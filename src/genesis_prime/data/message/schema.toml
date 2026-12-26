@@ -7622,15 +7622,18 @@ fields = [
 name = "store_purchase_row"
 evidence = "0x1400a14c0"
 summary = "one purchase of the history: its id, when it was made, what was paid, the offer's name and whether it was refunded"
+gaps = [
+  { area = "Item store", missing = "no purchase is refunded and none is made for real money, so each history row is sent with no real currency, not refunded and quantity 1" },
+]
 fields = [
-  { name = "purchase_id", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
-  { name = "purchased_at", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
-  { name = "account_currency_type_id", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
-  { name = "real_currency", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
-  { name = "price", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "purchase_id", kind = "unsigned", bits = 64, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "purchased_at", kind = "unsigned", bits = 64, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "account_currency_type_id", kind = "unsigned", bits = 5, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "real_currency", kind = "unsigned", bits = 3, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "price", kind = "float32", evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
   { name = "offer_name", kind = "wide_text", evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
-  { name = "refunded", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
-  { name = "refunded_at", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "refunded", kind = "unsigned", bits = 1, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "refunded_at", kind = "unsigned", bits = 64, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
   { name = "quantity", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
 ]
 

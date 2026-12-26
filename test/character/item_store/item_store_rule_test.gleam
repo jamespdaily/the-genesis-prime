@@ -13,7 +13,7 @@
 //// - A store error changes nothing of the store the client holds (`opcode.0x98a`), so it
 ////   answers a client that asks too often. The limit, 5 at once and then 1 a second, is the
 ////   server's own.
-//// - A refused purchase ends the window's wait (`Storefront.purchase_wait`).
+//// - A refused purchase ends the window's wait (`Storefront.purchase_wait`); 0x828 is refused.
 //// - The numbers of a refusal are `StorefrontLib.CodeEnumStoreError`: 2 InvalidOffer, 3
 ////   InvalidPrice, 4 GenericFail, 19 CannotUseOffer, 20 MissingEntitlement. 0x989 marks the
 ////   client's catalog old, so it asks for the new one (`opcode.0x989`).
@@ -99,9 +99,29 @@ fn catalog_of(rows: store_catalog.Rows) -> store_catalog.Catalog {
   catalog
 }
 
+/// Nobody's purchases: a catalog request is judged on no buyer.
+fn nobody() -> item_store.Buyer {
+  item_store.Buyer(
+    tables: character_tables.shared(),
+    realm_id: 1,
+    character_id: 1,
+    held: [],
+    generic_unlocks: [],
+    counts: dict.new(),
+  )
+}
+
 fn requested(catalog: store_catalog.Catalog) -> List(Frame) {
-  let #(_, effects) =
-    item_store.asked(asked: catalog_request, catalog:, requests: None, now: at)
+  let #(_, next) =
+    item_store.asked(
+      asked: catalog_request,
+      catalog:,
+      requests: None,
+      buyer: nobody(),
+      now: at,
+    )
+  let assert item_store.Answer(effects:) = next
+    as "a catalog request is answered at once"
   list.map(effects, fn(effect) {
     let assert Send(frame:) = effect as "a catalog request logs nothing"
     frame
@@ -282,11 +302,11 @@ pub fn an_offer_carries_the_prices_the_window_shows_test() -> Nil {
   })
 }
 
-pub fn a_purchase_is_refused_until_buying_is_built_test() -> Nil {
+/// 0x82A is judged by the tests below; 0x828, a gift or another character of the account, is
+/// still refused.
+pub fn a_purchase_for_another_character_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
-  let catalog = catalog_of(support.rows())
-  [
-    item_store_asked.StorePurchase(StorePurchase(10, 6, 0, 1, 27, 1, 7, 1)),
+  let asked =
     item_store_asked.StorePurchaseForCharacter(StorePurchaseForCharacter(
       10,
       6,
@@ -300,16 +320,19 @@ pub fn a_purchase_is_refused_until_buying_is_built_test() -> Nil {
       0,
       0,
       "Made Up",
-    )),
-  ]
-  |> list.each(fn(asked) {
-    let assert #(None, [Log(..), Send(frame:)]) =
-      item_store.asked(asked:, catalog:, requests: None, now: at)
-      as "a purchase logs one line and is answered"
-    assert frame.message_id == store_purchase_result.message_id
-    assert store_purchase_result.decode(frame.body)
-      == Ok(StorePurchaseResult(0, store_error_code.GenericFail))
-  })
+    ))
+  let assert #(None, item_store.Answer([Log(..), Send(frame:)])) =
+    item_store.asked(
+      asked:,
+      catalog: catalog_of(support.rows()),
+      requests: None,
+      buyer: nobody(),
+      now: at,
+    )
+    as "a purchase logs one line and is answered"
+  assert frame.message_id == store_purchase_result.message_id
+  assert store_purchase_result.decode(frame.body)
+    == Ok(StorePurchaseResult(0, store_error_code.GenericFail))
 }
 
 /// AccountItem rows: one claimable more than once, a game item, an unlock item of set 112, one

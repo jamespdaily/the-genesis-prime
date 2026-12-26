@@ -267,6 +267,7 @@ import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
+import genesis_prime/data/message/store_error_code
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback
@@ -2012,6 +2013,16 @@ fn read_store(
       )
     character_ask.ReadGivingAccountItem(answer:) ->
       account_item_given(state:, rules:, answer:)
+    character_ask.ReadBuyingOffer(seq:, account_currency_type_id:, answer:) ->
+      offer_bought_answered(
+        state:,
+        rules:,
+        seq:,
+        account_currency_type_id:,
+        answer:,
+      )
+    character_ask.ReadListingPurchases(seq:, answer:) ->
+      purchases_listed(state:, seq:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(
         state:,
@@ -3337,6 +3348,8 @@ fn read_map(
     | character_ask.ClaimingRewardTrack(..)
     | character_ask.TakingAccountItem(..)
     | character_ask.GivingAccountItem
+    | character_ask.BuyingOffer(..)
+    | character_ask.ListingPurchases(..)
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
@@ -4803,8 +4816,9 @@ fn forwarded(
   }
 }
 
-/// The client's store request: it is answered at once from the catalog the server started
-/// with, within the limit the state keeps (`item_store.asked`).
+/// The client's store request (`item_store.asked`): the catalog and a refusal are answered at
+/// once, within the limit the state keeps; a purchase that passes and the history ask the store,
+/// and the intent stays unsettled until the answer.
 fn item_store_asked(
   state state: State,
   rules rules: Rules,
@@ -4812,28 +4826,184 @@ fn item_store_asked(
   seq seq: Int,
   asked asked: ItemStoreAsked,
 ) -> #(State, List(Out)) {
-  let #(store_requests, effects) =
+  let #(store_requests, next) =
     item_store.asked(
       asked:,
       catalog: rules.store_catalog,
       requests: state.store_requests,
+      buyer: item_store.Buyer(
+        tables: rules.tables,
+        realm_id: rules.realm_id,
+        character_id: store.character_id_number(id: state.character_id),
+        held: state.account_items,
+        generic_unlocks: state.generic_unlocks,
+        counts: entitlement_counts(state:, rules:),
+      ),
       now:,
     )
-  let #(logs, frames, _) =
-    sorted(effects:, by: fn(effect) {
-      case effect {
-        item_store.Log(level:, text:) -> AsLine(level:, text:)
-        item_store.Send(frame:) -> AsFrame(frame:)
-      }
-    })
-  intent_settled(
-    state: State(..state, store_requests:),
-    seq:,
-    before: logs,
-    frames:,
-    told: quiet,
-    copied: [],
-  )
+  let state = State(..state, store_requests:)
+  case next {
+    item_store.Answer(effects:) -> {
+      let #(logs, frames, _) =
+        sorted(effects:, by: fn(effect) {
+          case effect {
+            item_store.Log(level:, text:) -> AsLine(level:, text:)
+            item_store.Send(frame:) -> AsFrame(frame:)
+          }
+        })
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    item_store.Buy(purchase:) ->
+      asks_store(
+        state:,
+        request: store.AccountItems(store.BuyOffer(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          offer_id: purchase.offer_id,
+          offer_name: purchase.offer_name,
+          account_currency_type_id: purchase.account_currency_type_id,
+          price: purchase.price,
+          account_item_ids: purchase.account_item_ids,
+        )),
+        kind: character_ask.BuyingOffer(
+          seq:,
+          account_currency_type_id: purchase.account_currency_type_id,
+        ),
+      )
+    item_store.ReadPurchases ->
+      asks_store(
+        state:,
+        request: store.AccountItems(store.ListPurchases(
+          account_id: rules.account_id,
+        )),
+        kind: character_ask.ListingPurchases(seq:),
+      )
+  }
+}
+
+/// The store answered a purchase. Bought: the new entries join the inventory and are told as
+/// any new entry is, then the paid currency's total by 0x966, which tells it even when the
+/// client already shows that number, then the result. Too dear: the true total and the
+/// refusal. A purchase the store did not save ends the connection, the state kept.
+fn offer_bought_answered(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  account_currency_type_id account_currency_type_id: Int,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  let paid = fn(state: State) {
+    account_currency_frame.list_frame(totals: [
+      store.HeldAccountCurrency(
+        account_currency_type_id:,
+        amount: account_currency.held(
+          account_currencies: state.account_currencies,
+          account_currency_type_id:,
+        ),
+      ),
+    ])
+  }
+  let ends = fn(level, why) {
+    #(state, [Ends(level:, text: "a purchase of a store offer" <> why)])
+  }
+  case answer {
+    store.OfferBought(entries:, account_currencies:) -> {
+      let #(state, added) =
+        account_items_added(state:, rules:, added: entries, account_currencies:)
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: list.append(added, [
+          paid(state),
+          item_store.result_frame(
+            succeeded: True,
+            error: store_error_code.CatalogUnavailable,
+          ),
+        ]),
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.OfferTooDear(account_currencies:) -> {
+      let state =
+        State(
+          ..state,
+          account_currencies: account_currency.saved(
+            account_currencies: state.account_currencies,
+            totals: account_currencies,
+          ),
+        )
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(
+            level: LogWarning,
+            text: "a purchase of a store offer: the account holds less than the price",
+          ),
+        ],
+        frames: [
+          paid(state),
+          item_store.result_frame(
+            succeeded: False,
+            error: store_error_code.GenericFail,
+          ),
+        ],
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.AccountItemNotSaved ->
+      ends(LogWarning, ": a later login holds the character")
+    store.AccountItemSaveRefused(constraint:) ->
+      ends(
+        LogError,
+        ": the store refused the change by the constraint " <> constraint,
+      )
+    store.AccountItemTaken(..)
+    | store.AccountItemGone(..)
+    | store.AccountItemOverCap(..)
+    | store.AccountItemAdded(..)
+    | store.PurchasesListed(..) ->
+      panic as "a purchase is answered with what it bought or why not"
+  }
+}
+
+/// The store answered the history: it is told as it came, the newest first.
+fn purchases_listed(
+  state state: State,
+  seq seq: Int,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.PurchasesListed(purchases:) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [item_store.history_frame(purchases:)],
+        told: quiet,
+        copied: [],
+      )
+    store.AccountItemTaken(..)
+    | store.AccountItemGone(..)
+    | store.AccountItemOverCap(..)
+    | store.AccountItemNotSaved
+    | store.AccountItemSaveRefused(..)
+    | store.AccountItemAdded(..)
+    | store.OfferBought(..)
+    | store.OfferTooDear(..) ->
+      panic as "the purchase history is answered with the purchases"
+  }
 }
 
 /// What the client asks of the house plot's plug and its house: the plug list, a press of one
@@ -10149,7 +10319,8 @@ fn account_item_take_requested(
         | account_inventory.PrerequisiteNotMet(..)
         | account_inventory.UnlockAlreadyHeld
         | account_inventory.PastMaxCount(..)
-        | account_inventory.FortuneCoinsBlocked -> []
+        | account_inventory.FortuneCoinsBlocked
+        | account_inventory.EntryWaits -> []
       }
       intent_settled(
         state:,
