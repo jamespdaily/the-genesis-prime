@@ -103,15 +103,15 @@ pub fn selection() -> spawn.Selection {
   })
 }
 
-/// The content of a load over a database of its own, not shared: the world database's spawn
-/// file is imported, `after_import` changes the database, and the server's load runs over the result.
-/// A test that needs rows beyond the world database's loads its own.
-pub fn world_content_after(after_import: fn(String) -> Nil) -> WorldContent {
-  load_with(after_import)
-}
-
 fn load() -> WorldContent {
-  load_with(fn(_database) { Nil })
+  let started = owned_test.monotonic_milliseconds()
+  let database = imported_database()
+  io.println(
+    "world content: the import "
+    <> int.to_string(owned_test.monotonic_milliseconds() - started)
+    <> " ms",
+  )
+  world_content_over(database:)
 }
 
 /// A database of its own, not shared, with the world database's spawn file imported.
@@ -128,18 +128,17 @@ pub fn imported_database() -> String {
   database
 }
 
-fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
+/// The content of the server's load over this database, which holds the world database's spawn
+/// rows. The load only reads the database, so it may be one that other tests share.
+pub fn world_content_over(database database: String) -> WorldContent {
   let terrain = terrain_support.real_folder()
   // The client's tables are built on the first call of the run (`database_support.once`), minutes
-  // on a slow machine, and are no part of the import or of the load, so their time is its own. It
+  // on a slow machine, and are no part of the load, so their time is its own. It
   // is the time this test waited: another test may have built them already (0 ms) or be building
   // them now, and the build says its own time when it ends (`database_support_ffi:create/2`).
   let build_started = owned_test.monotonic_milliseconds()
   let tables = client_tables.every_table()
   let started = owned_test.monotonic_milliseconds()
-  let database = imported_database()
-  after_import(database)
-  let imported = owned_test.monotonic_milliseconds()
   let key = owned_key.new_shared_key()
   let pool =
     database_support.config(
@@ -165,10 +164,8 @@ fn load_with(after_import: fn(String) -> Nil) -> WorldContent {
   io.println(
     "world content: waited "
     <> int.to_string(started - build_started)
-    <> " ms for the client's tables, the import "
-    <> int.to_string(imported - started)
-    <> " ms, the load "
-    <> int.to_string(loaded_at - imported)
+    <> " ms for the client's tables, the load "
+    <> int.to_string(loaded_at - started)
     <> " ms",
   )
   let assert Ok(Nil) = loaded
