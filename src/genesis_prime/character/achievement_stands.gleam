@@ -3,7 +3,8 @@
 //// active tradeskills, and each quest completed, recipe known, achievement completed and item
 //// held that a row of the index names. A play judges them once
 //// (`character_rule.achievements_started`), so a row whose need the character met without the
-//// server counting it, or whose save was lost, is earned then. A kill, a craft and a use leave
+//// server counting it, or whose save was lost, is earned then; a reward recipe a slot names and
+//// an event after a judging with no answer have them judged in play. A kill, a craft and a use leave
 //// no state that names them, so none is judged. That the server judges at a play is its own
 //// choice: the client holds no rule for what raises an achievement's progress. An event that
 //// changes a standing or a tradeskill makes its subjects the same way (`standing_reached`,

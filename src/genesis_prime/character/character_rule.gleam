@@ -98,6 +98,9 @@
 ////   when the player's own use of the creature made it, never a use by an item, and never the
 ////   quest advance that carries a use. The completion's time is
 ////   the draining input's FILETIME.
+//// - **A judging of the saved state** (`achievement_stands`, `JudgingAchievements`) goes before
+////   the events' batch: a play owes one, and so does a reward recipe a slot names. No answer to it
+////   ends nothing; the next event asks it again (`achievements_started`).
 //// - **A turn-in's achievements** are decided with its save (`achievements_earned`): the quest,
 ////   the level its experience reaches when it rose, and the reputation level of each faction it
 ////   gave reputation to, against the standing the turn-in leaves (`faction_level.of_reputation`).
@@ -1768,10 +1771,27 @@ fn answered(
 
 /// A save of the server's own that the next play owes again got no answer: one warning, and the
 /// titles and recipes still owed wait for that play too, so a store that is away is not asked at
-/// each input.
+/// each input. While a judging has no answer (`character.StandsAsked`) the subjects owed to the
+/// achievements are dropped as well: the next boundary would otherwise ask the judging again at
+/// once, for as long as the store is away. The next event asks it.
 fn owed_again(state state: State, text text: String) -> #(State, List(Out)) {
-  #(State(..state, titles_owed: [], recipes_owed: []), [
-    Log(level: LogWarning, text: text <> "; the next play owes it again"),
+  let #(achievements_owed, dropped) = case state.stands {
+    character.StandsAsked(..) -> #(
+      [],
+      "; "
+        <> int.to_string(list.length(state.achievements_owed))
+        <> " subjects owed to the achievements are dropped",
+    )
+    character.StandsOwed(..) | character.StandsJudged -> #(
+      state.achievements_owed,
+      "",
+    )
+  }
+  #(State(..state, titles_owed: [], recipes_owed: [], achievements_owed:), [
+    Log(
+      level: LogWarning,
+      text: text <> "; the next play owes it again" <> dropped,
+    ),
   ])
 }
 
@@ -1895,7 +1915,15 @@ fn read_store(
     character_ask.ReadSave(then:, answer:) ->
       save_answered(state:, rules:, now:, then:, answer:)
     character_ask.ReadLearning(message:, answer:) ->
-      learn_answered(state:, rules:, message:, answer:)
+      learn_answered(state:, rules:, message:, by: TaughtByPlayer, answer:)
+    character_ask.ReadLearningReward(message:, answer:) ->
+      learn_answered(
+        state:,
+        rules:,
+        message:,
+        by: TaughtByReward(now_filetime: now.filetime),
+        answer:,
+      )
     character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
       tradeskill_answered(state:, rules:, now:, facts:, changes:, seq:, answer:)
     character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
@@ -6087,10 +6115,13 @@ fn recipes_queued(
   )
 }
 
-/// What a play's saved state proves to the achievements, judged once at the first boundary
-/// (`achievement_stands`) in a save of its own, then what the events of the input ticked, taken
-/// after the quests and before the drops: one batch for every subject owed, asked of the store as
-/// one save, so the answer sends one 0x00AF. A batch that changes nothing goes on in the same step.
+/// The judging of the saved state (`achievement_stands`), then what the events of the input
+/// ticked, taken after the quests, the titles and the reward recipes and before the drops. The
+/// judging is a save of its own that no player asked for: a play owes it, a reward recipe that a
+/// slot names owes it (the queue of recipes is drained first, so one judging holds them all), and
+/// an event asks it again while its answer never came (`character.StandsAsked`). The events wait
+/// for its answer, then go in one batch asked of the store as one save, so each answer sends one
+/// 0x00AF. A batch that changes nothing goes on in the same step.
 fn achievements_started(
   state state: State,
   rules rules: Rules,
@@ -6098,7 +6129,9 @@ fn achievements_started(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.stands, state.achievements_owed {
-    character.StandsOwed(played_filetime:), _ -> {
+    character.StandsOwed(played_filetime:), _
+    | character.StandsAsked(played_filetime:), [_, ..]
+    -> {
       let judged = State(..state, stands: character.StandsJudged)
       let #(judged, outs) =
         achievements_asked(
@@ -6110,7 +6143,10 @@ fn achievements_started(
           kind: character_ask.JudgingAchievements,
         )
       case judged.asking {
-        Some(_) -> #(State(..judged, stands: character.StandsAsked), outs)
+        Some(_) -> #(
+          State(..judged, stands: character.StandsAsked(played_filetime:)),
+          outs,
+        )
         None -> {
           let #(state, more) =
             achievements_started(state: judged, rules:, now:, facts:)
@@ -6119,17 +6155,14 @@ fn achievements_started(
       }
     }
     _, [] -> path_missions_started(state:, rules:, now:, facts:)
-    character.StandsAsked, [_, ..] as owed
-    | character.StandsJudged, [_, ..] as owed
-    -> {
-      let subjects = list.append(judged_again(state:, rules:), owed)
+    character.StandsJudged, [_, ..] as owed -> {
       let #(state, outs) =
         achievements_asked(
           state: State(..state, achievements_owed: []),
           rules:,
           facts:,
           now_filetime: now.filetime,
-          subjects:,
+          subjects: owed,
           kind: character_ask.SavingAchievements,
         )
       case state.asking {
@@ -6144,14 +6177,14 @@ fn achievements_started(
   }
 }
 
-/// What the saved state proves, for a save of an event's rows while the judging's own save has no
-/// answer (`character.StandsAsked`), and nothing otherwise.
+/// What the saved state proves, for a turn-in's save while the judging's own save has no answer
+/// (`character.StandsAsked`), and nothing otherwise.
 fn judged_again(
   state state: State,
   rules rules: Rules,
 ) -> List(achievement_earn.Subject) {
   case state.stands {
-    character.StandsAsked ->
+    character.StandsAsked(..) ->
       achievement_stands.subjects(state:, tables: rules.tables)
     character.StandsOwed(..) | character.StandsJudged -> []
   }
@@ -6234,8 +6267,8 @@ fn refused_log(
   )
 }
 
-/// The store answered the save of a kill's achievements: entries stored, or already stored, are
-/// written to the held list and told in one 0x00AF holding every change, because the client holds
+/// The store answered a save of achievements, of what events ticked or of a judging: entries
+/// stored, or already stored, are written to the held list and told in one 0x00AF holding every change, because the client holds
 /// only an entry this login told it. A character another login holds, or an entry the database
 /// refused, changes nothing and tells nothing, and play goes on. The entries told that complete an
 /// achievement naming a title the character does not own ask the store for it
@@ -7779,7 +7812,7 @@ fn turn_in_answered(
           // Its save held the judged rows too when the judging's own had no answer.
           stands: case state.stands {
             character.StandsOwed(..) as owed -> owed
-            character.StandsAsked | character.StandsJudged ->
+            character.StandsAsked(..) | character.StandsJudged ->
               character.StandsJudged
           },
           standings: reputation_standing.gained(
@@ -8407,41 +8440,63 @@ fn learn_taken(
   }
 }
 
+/// Who taught a recipe: the player (an item, a trainer, a grid craft), or an achievement that
+/// rewards it, learned at `now_filetime`. A reward's tick is one no player asked for, so it goes
+/// with the judging, which lets the player play on when its save gets no answer.
+type Teacher {
+  TaughtByPlayer
+  TaughtByReward(now_filetime: Int)
+}
+
+/// The state that owes a judging of the saved state: from `now_filetime`, unless one is owed or
+/// unanswered already, which keeps its own moment (a play's rows are complete from the play).
+fn judging_owed(state state: State, now_filetime now_filetime: Int) -> State {
+  let played_filetime = case state.stands {
+    character.StandsOwed(played_filetime:)
+    | character.StandsAsked(played_filetime:) -> played_filetime
+    character.StandsJudged -> now_filetime
+  }
+  State(..state, stands: character.StandsOwed(played_filetime:))
+}
+
 /// The store answered a learn: a recipe stored, or already stored, is added to the set and told in
 /// 0x085F, because the client holds only a recipe this login told it and the set lacked this one
-/// (`schematic_book`); the unit is given the set in an items copy. The recipe is owed to the
-/// achievements whose slots name it (`achievements_owed_by`) when the set lacked it, so one the
-/// store held and the set did not (`AlreadyStored`) ticks too, a marked guess of the server. A
+/// (`schematic_book`); the unit is given the set in an items copy. A recipe the set lacked and a
+/// slot names ticks, so one the store held and the set did not (`AlreadyStored`) ticks too, a
+/// marked guess of the server: one the player taught is owed to the achievements
+/// (`achievements_owed_by`), and a reward's owes the judging of the saved state (`Teacher`). A
 /// character another login holds, or an id the database refused, changes nothing, tells nothing and
 /// owes nothing, and play goes on.
 fn learn_answered(
   state state: State,
   rules rules: Rules,
   message message: schematic_learned.SchematicLearned,
+  by by: Teacher,
   answer answer: store.SchematicsAnswer,
 ) -> #(State, List(Out)) {
   let named = "the recipe " <> int.to_string(message.tradeskill_schematic2_id)
-  let added =
-    achievements_owed_by(
-      state: State(
-        ..state,
-        schematics: set.insert(
-          state.schematics,
-          message.tradeskill_schematic2_id,
-        ),
-      ),
-      rules:,
-      subjects: case
-        set.contains(state.schematics, message.tradeskill_schematic2_id)
-      {
-        True -> []
-        False -> [
-          achievement_earn.Schematic(
-            tradeskill_schematic2_id: message.tradeskill_schematic2_id,
-          ),
-        ]
-      },
+  let taught =
+    State(
+      ..state,
+      schematics: set.insert(state.schematics, message.tradeskill_schematic2_id),
     )
+  let subject =
+    achievement_earn.Schematic(
+      tradeskill_schematic2_id: message.tradeskill_schematic2_id,
+    )
+  let added = case
+    set.contains(state.schematics, message.tradeskill_schematic2_id),
+    by
+  {
+    True, _ -> taught
+    False, TaughtByPlayer ->
+      achievements_owed_by(state: taught, rules:, subjects: [subject])
+    False, TaughtByReward(now_filetime:) ->
+      case achievement_earn.names(tables: rules.tables, subject:) {
+        True -> judging_owed(state: taught, now_filetime:)
+        False -> taught
+      }
+  }
   let told = fn(state, logs) {
     let #(state, written) =
       writing(state:, frames: [schematic_book.frame(message:)])

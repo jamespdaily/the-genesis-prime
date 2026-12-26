@@ -3,8 +3,9 @@
 //// a tier, a recipe, a quest, a completed achievement and a held item. An event that left no
 //// state (a kill, a craft, a use) is not judged. The judging, a reward recipe and an earned title
 //// are saves no player asked for, so one that gets no answer lets the player play on: the next play
-//// owes each again. That the server judges at a play is its own
-//// choice: the client holds no rule for what raises an achievement's progress.
+//// owes each again, and the next event asks a lost judging again, before its own save. That the
+//// server judges at a play is its own choice: the client holds no rule for what raises an
+//// achievement's progress.
 
 import character/character_loot_support as loot
 import character/quest/dorian_support
@@ -204,21 +205,6 @@ pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_te
   })
 }
 
-/// The changes of each achievement judging the outs ask of the store, of those in `read`.
-fn judgings(outs outs: List(Out)) -> List(List(store.HeldAchievement)) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      character_rule.Ask(kind: character_ask.JudgingAchievements(changes:), ..) ->
-        Ok(
-          list.filter(changes, fn(change) {
-            list.contains(read, change.achievement_id)
-          }),
-        )
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// The character after the store gave the ask that is out no answer, and what the rule did then.
 fn unanswered(
   state state: State,
@@ -374,7 +360,9 @@ pub fn a_turn_in_after_a_judging_with_no_answer_judges_again_test() -> Nil {
       })
     #(changed, state.stands)
   }
-  assert turned_in(character.StandsAsked)
+  assert turned_in(character.StandsAsked(
+      played_filetime: world_entry_support.filetime,
+    ))
     == #([of_the_quest, of_the_recipe], character.StandsJudged)
     as "the turn-in's save holds the judged rows too, so it takes none of them away, and its answer ends the judging"
   assert turned_in(entered.character.stands)

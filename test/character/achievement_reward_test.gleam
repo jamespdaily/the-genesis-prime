@@ -253,11 +253,8 @@ pub fn a_taught_recipe_feeds_the_recipe_checklist_and_its_reward_test() -> Nil {
       word_b: 0,
       completed_filetime: world_entry_support.filetime,
     )
-  assert driver.achievement_saves(outs:)
-    == [
-      driver.achievement_ask_for(state: saving, rules:, changes: [complete]),
-    ]
-    as "the taught recipe completes the checklist that lists it"
+  assert reward_saves(outs:) == [#(True, [complete])]
+    as "the taught recipe completes the checklist that lists it, in a judging"
   let #(rewarded, _) =
     driver.steps(state: saving, rules:, messages: [
       driver.an_achievements_answer(answer: store.AchievementsSaved),

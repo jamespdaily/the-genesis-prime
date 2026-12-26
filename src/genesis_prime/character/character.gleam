@@ -398,13 +398,15 @@ pub type Waiting {
 
 /// How far a play's judging of the saved state is, which a join from inside the world carries.
 pub type Stands {
-  /// A play owes it: the end of the first input judges. What it proves is complete from the play,
-  /// `played_filetime`, the moment the character entered.
+  /// The judging is owed: the end of the next input asks it. A play owes it, and so does a reward
+  /// recipe that a slot names. What it proves is complete from `played_filetime`, the moment the
+  /// character entered or the first such recipe was learned.
   StandsOwed(played_filetime: Int)
-  /// Its save was asked and no answer has come. Should none come, the next event's batch or
-  /// turn-in judges again: a save replaces a row whole, so the event's alone could take away what
-  /// the store holds of the lost one.
-  StandsAsked
+  /// Its save was asked and no answer has come. Should none come, the next event asks it again,
+  /// alone and from the same moment, before the event's own save, and a turn-in holds its rows in
+  /// its own save: a save replaces an incomplete row whole, so the event's alone could take away
+  /// what the store holds of the lost one.
+  StandsAsked(played_filetime: Int)
   /// It is done for this play.
   StandsJudged
 }
@@ -426,7 +428,7 @@ pub fn owes_completion(state state: State) -> Bool {
     [], [], [], [], [], [] ->
       case state.stands {
         StandsOwed(..) -> True
-        StandsAsked | StandsJudged -> owes_home(state:)
+        StandsAsked(..) | StandsJudged -> owes_home(state:)
       }
     _, _, _, _, _, _ -> True
   }

@@ -63,7 +63,8 @@
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
 //// JudgingAchievements, LearningReward, SavingTitle of an achievement
-////             an answer                ─▶ as SavingAchievements, Learning, SavingTitle
+////             an answer                ─▶ as SavingAchievements, Learning, SavingTitle (a
+////                                                reward recipe's is ReadLearningReward)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ OwedAgain   instead of Lost: a warning, and the next play
 ////                                                owes it again (`owed_at_a_play`)
@@ -417,12 +418,12 @@ pub type Kind {
   /// is judged against what this answer leaves. `place` is where the unit read the player, whose
   /// zone the path log after the change is chosen in.
   Changing(change: path_window.Change, seq: Int, place: Place)
-  /// The entries `changes` of the character's achievements the store is asked to save (a kill's
-  /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
-  /// the store's answer.
+  /// The entries `changes` of the character's achievements the store is asked to save (the batch
+  /// of what events ticked: `achievement_earn.earned_by` made them): the held list and the one
+  /// 0x00AF wait for the store's answer.
   SavingAchievements(changes: List(store.HeldAchievement))
-  /// The entries a play's judging of the saved state changes (`achievement_stands`): as
-  /// `SavingAchievements`, but nobody asked for it and the next play judges again.
+  /// The entries a judging of the saved state changes (`achievement_stands`): as
+  /// `SavingAchievements`, but nobody asked for it: the next event or play judges again.
   JudgingAchievements(changes: List(store.HeldAchievement))
   /// The path mission rows `missions` the store is asked to save, with the experience on each path
   /// after it as `path_experience`: the held rows, the experience and each 0x6BB wait for the
@@ -633,6 +634,8 @@ pub type Reading {
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
   /// The answer of a learned recipe.
   ReadLearning(message: SchematicLearned, answer: store.SchematicsAnswer)
+  /// The answer of the learn of a reward recipe (`LearningReward`).
+  ReadLearningReward(message: SchematicLearned, answer: store.SchematicsAnswer)
   /// The answer of saved tradeskill entries.
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
@@ -1227,8 +1230,10 @@ fn expects(kind kind: Kind) -> Expects {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
-    Learning(message:) | LearningReward(message:) ->
+    Learning(message:) ->
       ExpectsSchematics(fn(answer) { ReadLearning(message:, answer:) })
+    LearningReward(message:) ->
+      ExpectsSchematics(fn(answer) { ReadLearningReward(message:, answer:) })
     Tradeskilling(changes:, facts:, seq:) ->
       ExpectsTradeskills(fn(answer) {
         ReadTradeskilling(changes:, facts:, seq:, answer:)
