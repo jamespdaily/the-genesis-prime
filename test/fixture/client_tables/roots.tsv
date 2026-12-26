@@ -3737,3 +3737,46 @@ TargetGroup	6005	a group of event 166	dungeon_event_test
 TargetGroup	6522	a group of event 145	dungeon_event_test
 TargetGroup	6570	a group of event 166	dungeon_event_test
 TargetGroup	14476	a group of event 145	dungeon_event_test
+Spell4	38818	Blade-Wind's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39935	Blade-Wind's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	63233	Blade-Wind's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39579	Stormtalon's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39596	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	77340	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	77339	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39796	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39826	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	70404	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	70405	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	35474	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	35475	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	34969	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	36042	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39730	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39684	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39682	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42008	Shallaos's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42116	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42345	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42043	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42039	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42095	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	34235	Ondu's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	34236	Ondu's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42420	Ondu's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	43316	Ondu's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42063	Skash's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42064	Skash's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42056	Skash's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	63469	Skash's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42051	Rayna's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42059	Rayna's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	75935	Rayna's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42378	Selene's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42379	Selene's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	64823	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42472	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42434	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42478	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42675	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42494	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database

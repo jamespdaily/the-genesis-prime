@@ -641,8 +641,10 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
 /// height to the ground read at its place, so each stands within 0.001 of the read (the three
 /// decimals it writes, and the float32 column). A row of World 1229, the Skyplot, stands on a
 /// plot's deck, a model the terrain does not hold (the ground there is 7.5 m under the plot), so
-/// its height is held to the plot's own entry. Any other such row stands within the 2 m the
-/// client lifts a unit by.
+/// its height is held to the plot's own entry. A row of World 1271 is a teleport pad of
+/// 0127_dungeon_doors.sql, which stands on a platform, a structure the terrain does not hold,
+/// so its height is held to the client's floor there (`scripts/data/dungeon_scan.py floors`).
+/// Any other such row stands within the 2 m the client lifts a unit by.
 pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -670,15 +672,17 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
         as "a row of five columns"
       let assert Ok(world_id) = int.parse(world_id) as "an integer"
       let assert Ok(creature_id) = int.parse(creature_id) as "an integer"
-      let assert Ok(x) = float.parse(x) as "a float"
-      let assert Ok(y) = float.parse(y) as "a float"
-      let assert Ok(z) = float.parse(z) as "a float"
-      #(world_id, x, y, z, creature_id)
+      #(world_id, real_column(x), real_column(y), real_column(z), creature_id)
     })
   assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27
     as "the 27 Virtual Defense Daguns of World 3460 are server-choice rows"
-  let #(on_plots, on_ground) =
+  let #(on_plots, elsewhere) =
     list.partition(chosen, fn(row) { row.0 == residence_map.skyplot_world_id })
+  let #(on_platforms, on_ground) =
+    list.partition(elsewhere, fn(row) { row.0 == 1271 })
+  assert list.map(on_platforms, fn(row) { #(row.4, row.2) })
+    == [#(42_801, -727.43), #(42_803, -772.87), #(42_804, -757.96)]
+    as "the server-choice rows of the Sanctuary are its three pads, each on its platform's floor"
   assert list.all(on_plots, fn(row) {
     float.absolute_value(row.2 -. game_wire_support.skyplot_entry.1) <=. 2.0
   })
@@ -708,6 +712,15 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
     })
   assert off_the_ground == []
     as "a server-choice row stands on the ground read at its place (a Dagun within 0.001, any other within 2 m)"
+}
+
+/// A real column as psql prints it: a whole number has no point.
+fn real_column(text: String) -> Float {
+  let assert Ok(value) =
+    float.parse(text)
+    |> result.lazy_or(fn() { int.parse(text) |> result.map(int.to_float) })
+    as "a number"
+  value
 }
 
 /// Whether a marker's centre stands on the ground: its height is within 2 of the ground

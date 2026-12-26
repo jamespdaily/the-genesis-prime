@@ -24,6 +24,7 @@ import genesis_prime/character/reward/reward_rotation
 import genesis_prime/data/client_folder
 import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_attack
@@ -68,6 +69,8 @@ import gleam/set.{type Set}
 ///   (a cycle among them) are left out and listed (genesis_prime/shared/spell/spell_plan `tier_derivation`).
 /// - Spell Surge's spell, GameFormula 913's dataint0, whose missing row fails the load
 ///   (genesis_prime/unit/spell/spell_surge).
+/// - The dungeon records' doors, checked to give each creature one rule, the load's refusal
+///   of records that give it two (genesis_prime/data/world/dungeon_event `derivation`).
 /// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
 ///   (genesis_prime/character/loot_take).
 /// - The activations: the spell each creature's right-click casts and the plans of those
@@ -196,6 +199,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     spell_plan.tier_derivation(area_checked: spell_area.checker),
     spell_plan.amp_derivation(area_checked: spell_area.checker),
     spell_surge.derivation(),
+    dungeon_event.derivation(),
     loot_take.derivation(),
     activate.derivation(),
     objective_link.derivation(),

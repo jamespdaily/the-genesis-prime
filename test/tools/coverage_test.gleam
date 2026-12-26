@@ -26,6 +26,8 @@ import genesis_prime/data/table/id
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file.{type Schema}
+import genesis_prime/data/table/matching_game_map
+import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2_reward
@@ -2073,9 +2075,37 @@ pub fn the_measure_lists_a_boss_by_its_kit_and_not_by_a_guess_the_server_ignores
   assert !guessed([struck, special])
     as "a kit's auto-attack leaves the guess unused"
   assert string.contains(
-    boss_fight.report(tables:, kits: [struck, special], spawns: [spawned]),
+    boss_fight.report(
+      tables: with_stormtalons_map(tables:),
+      kits: [struck, special],
+      spawns: [spawned],
+    ),
     "- world 382: Creature2 17160",
   )
+}
+
+/// `tables` with the two content tables the boss section takes its dungeons from, holding
+/// Stormtalon's Lair alone: MatchingGameMap 10, of World 382, and its MatchingGameType 7,
+/// whose matchTypeEnum 1 is a dungeon's.
+fn with_stormtalons_map(tables tables: store.Tables) -> store.Tables {
+  let entries = [matching_game_map.entry(), matching_game_type.entry()]
+  let map = list.map([10, 0, 0, 0, 7, 382, 0, 0, 0], Integer)
+  let kind = list.map([7, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], Integer)
+  use folder <- planted_table.in_folder([
+    #(
+      "MatchingGameMap",
+      planted_table.bytes(planted_table.table(matching_game_map.schema, [map])),
+    ),
+    #(
+      "MatchingGameType",
+      planted_table.bytes(
+        planted_table.table(matching_game_type.schema, [kind]),
+      ),
+    ),
+  ])
+  let assert Ok(maps) = store.read_without_digest(folder:, entries:)
+    as "the two planted tables read"
+  store.merge(tables:, more: maps)
 }
 
 /// A punch line counted by its reason, not by the class its faction gives.

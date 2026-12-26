@@ -39,7 +39,8 @@ import gleam/result
 /// (`objective_event.Used`). A use can also move the player
 /// (genesis_prime/unit/movement/departures `begin`): a departures terminal whose landing the
 /// player's log still opens (`departures.landing`, asked before the count, which can finish
-/// the quest), and a dungeon's exit, unless the player is already leaving.
+/// the quest), and a dungeon's exit or teleport pad (genesis_prime/data/world/dungeon),
+/// unless the player is already leaving.
 pub fn used(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -53,15 +54,21 @@ pub fn used(
       quests: entered.copies.quests.view,
       creature_id: target.creature_id,
     )
-  let exit =
+  let exit_or_pad =
     dungeon.by_exit(creature_id: target.creature_id)
     |> result.try(fn(built) {
       dungeon.return_place(tables: unit_settings.tables, dungeon: built)
     })
+    |> result.lazy_or(fn() {
+      dungeon.pad_place(
+        tables: unit_settings.tables,
+        creature_id: target.creature_id,
+      )
+    })
   let #(entered, told) = counted(entered:, unit_settings:, now:, event:)
   let to = case landing, entered.departing {
     Ok(place), _ -> Some(place)
-    Error(departures.NotATerminal), None -> option.from_result(exit)
+    Error(departures.NotATerminal), None -> option.from_result(exit_or_pad)
     Error(departures.NotATerminal), Some(_)
     | Error(departures.TravelClosed), _
     -> None

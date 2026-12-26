@@ -27852,3 +27852,23 @@ proof = "Its two callers (client_trace.py): the game teardown 0x1403e3350, at 0x
 grade = "fairly sure"
 gap = "The callers were searched in the saved C only. A live map change with a custom channel held, then a line typed with /1, settles it."
 name = "FreeChatObject"
+
+["Creature2.23700"]
+statement = "The portal into Stormtalon's Lair: an InstancePortal unit (CreationTypeEnum 14) of InstancePortal 13, type 0 (walked into), levels 17 to 20, with no activate spell."
+proof = "Creature2 23700 ('Stormtalon's Lair - In - Galeras Tract 3') and InstancePortal 13, read from the client's tables; the creature's portal id is checked by test/data/world/dungeon_test.gleam."
+grade = "sure"
+
+["Creature2.52411"]
+statement = "The portal into the Sanctuary of the Swordmaiden: an InstancePortal unit of InstancePortal 52, type 0 (walked into), levels 37 to 40, with no activate spell."
+proof = "Creature2 52411 ('[TS] e166 - Enter the Sanctuary of the Swordmaiden - Portal') and InstancePortal 52, read from the client's tables; the creature's portal id is checked by test/data/world/dungeon_test.gleam."
+grade = "sure"
+
+["Creature2.40770"]
+statement = "The exit portals of three dungeons are built as Kel Voreth's 40771: Creature2 40770 (Stormtalon's Lair, InstancePortal 41), 40772 (Skullcano, 43) and 41148 (Sanctuary of the Swordmaiden, 53) are InstancePortal units of type 3 with activate spell 1817 and a cast of 2000 ms."
+proof = "Creature2 40770, 40772 and 41148 and InstancePortal 41, 43 and 53, read from the client's tables. Spell4 1817 holds no teleport effect: Creature2.40771. The portal ids of 40770 and 41148 are checked by test/data/world/dungeon_test.gleam."
+grade = "sure"
+
+["Creature2.42801"]
+statement = "The Sanctuary of the Swordmaiden's three 'Teleportation Pad's: Creature2 42801 (Strain Wing), 42803 (Pell Wing) and 42804 (Temple Wing), simple objects (CreationTypeEnum 10) with activate spell 1817, a cast of 2500 ms and a use range of 5. The hidden objectives 1468, 1469 and 1470 ('Hidden Strain / Pell / Temple Teleport', type 3) name them by TargetGroups 5634, 5636 and 5635. No row gives where a pad stands or leads."
+proof = "Creature2 42801, 42803 and 42804, PublicEventObjective 1468 to 1470 and TargetGroup 5634 to 5636, read from the client's tables; each pad's cast is driven in test/unit/movement/portal_test.gleam."
+grade = "sure"

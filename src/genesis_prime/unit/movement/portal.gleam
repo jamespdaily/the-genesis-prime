@@ -13,7 +13,9 @@
 //// ```
 ////
 //// - **Inside** is within the portal's hit radius on the ground, 4 m for Creature2 33528,
-////   and within `half_height` above or below its origin: this project's marked guess. The
+////   and within `half_height` above or below its origin: this project's marked guess. A
+////   dungeon whose record holds a circle asks within that circle on the ground instead,
+////   at the same heights (genesis_prime/data/world/dungeon). The
 ////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
 ////   23 m below it.
 //// - **A visit** is one stay inside. An answer for another visit, or for a dialog that Enter,
@@ -100,7 +102,14 @@ fn entrance(
     shown.ShownObject(creature_id:, place:, hit_radius:, ..) ->
       dungeon.by_entrance(creature_id:)
       |> result.map(fn(dungeon) {
-        Entrance(unit_id:, creature_id:, place:, radius: hit_radius, dungeon:)
+        let #(place, radius) = case dungeon.entrance_circle {
+          Some(dungeon.Circle(x:, z:, radius:)) -> #(
+            start_place.moved(place:, x:, y: start_place.y(place), z:),
+            radius,
+          )
+          None -> #(place, hit_radius)
+        }
+        Entrance(unit_id:, creature_id:, place:, radius:, dungeon:)
       })
     shown.ShownCreature(..) | shown.ShownPlayer(..) -> Error(Nil)
   }

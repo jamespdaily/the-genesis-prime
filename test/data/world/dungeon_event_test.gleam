@@ -7,10 +7,11 @@
 //// - Those of event 145 (Stormtalon's Lair): 312, 313 and 314 are the steps, 3201 the
 ////   timer bonus, 1692 has a count of -1 and 22 are not run.
 //// - Those of event 166 (the Sanctuary of the Swordmaiden): 479, then 480, 483 and 486,
-////   then 492 are the steps, 3204 the timer bonus, 1700 has a count of -1 and 43 are not
+////   then 492 are the steps, 3204 the timer bonus, 1700 has a count of -1 and 42 are not
 ////   run.
 //// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
-////   of a built dungeon whose model can open (`model.m3.collision_states`).
+////   of a built dungeon whose model holds more than one collision shape; that such a model
+////   can open is this project's guess from the files.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{

@@ -1,7 +1,8 @@
 //// The start of a move that takes the player to another map: by a departures terminal
 //// (genesis_prime/shared/player/departures), a dungeon's entrance
-//// (genesis_prime/unit/movement/portal) or a dungeon's exit
-//// (genesis_prime/unit/player/objective `used`). Each keeps the place it leads to and starts
+//// (genesis_prime/unit/movement/portal), a dungeon's exit or teleport pad
+//// (genesis_prime/unit/player/objective `used`) or a fall below a dungeon's floor
+//// (genesis_prime/unit/movement/movement_step). Each keeps the place it leads to and starts
 //// the 0 ms timer, which fires after the frames of the use (a cast's 0x7fe and 0x361) are
 //// carried out; the player leaves its map and joins the place's, as the Holocrypt's leave and
 //// join do
