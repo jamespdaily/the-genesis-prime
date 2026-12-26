@@ -20,6 +20,7 @@ import platform/store/account_store_support.{type Store}
 import pog
 import support/character_support
 import support/database_support
+import support/mail_store_support
 import support/table_lock_support
 import tools/open_wait
 
@@ -552,18 +553,6 @@ pub fn leave(
   )
 }
 
-/// The name of the character, by which a change names its target.
-pub fn name_of(store store: Store, character character_id: Int) -> String {
-  let assert Ok(returned) =
-    pog.query("select name from character where character_id = $1")
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning(decode.at([0], decode.string))
-    |> pog.execute(store.pool)
-    as "the character's name was read"
-  let assert [name] = returned.rows as "the character is there"
-  name
-}
-
 /// The store's answer to a change, a stored one of any kind as `ChatDone`: what a change
 /// answers about its member is tested by itself.
 fn change(
@@ -571,9 +560,8 @@ fn change(
   request request: store.ChatRequest,
 ) -> ChatAnswer {
   case ask(store:, request:) {
-    store.ChatKicked(..)
-    | store.ChatPassed(..)
-    | store.ChatMemberChanged(..) -> store.ChatDone
+    store.ChatKicked(..) | store.ChatPassed(..) | store.ChatMemberChanged(..) ->
+      store.ChatDone
     answer -> answer
   }
 }
@@ -590,7 +578,7 @@ pub fn kick(
       epoch: 0,
       character_id: store.character_id(asker),
       channel_id:,
-      target: name_of(store:, character: target),
+      target: mail_store_support.name_of(store:, character_id: target),
     ),
   )
 }
@@ -607,7 +595,7 @@ pub fn pass_owner(
       epoch: 0,
       character_id: store.character_id(asker),
       channel_id:,
-      target: name_of(store:, character: target),
+      target: mail_store_support.name_of(store:, character_id: target),
     ),
   )
 }
@@ -625,7 +613,7 @@ pub fn set_moderator(
       epoch: 0,
       character_id: store.character_id(asker),
       channel_id:,
-      target: name_of(store:, character: target),
+      target: mail_store_support.name_of(store:, character_id: target),
       moderator:,
     ),
   )
@@ -644,7 +632,7 @@ pub fn set_mute(
       epoch: 0,
       character_id: store.character_id(asker),
       channel_id:,
-      target: name_of(store:, character: target),
+      target: mail_store_support.name_of(store:, character_id: target),
       muted:,
     ),
   )

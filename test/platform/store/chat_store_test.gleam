@@ -42,6 +42,7 @@ import support/character_support
 import support/chat_store_support.{type Cast, Answered, Cast, WorkerEnded}
 import support/database_support
 import support/event_wait
+import support/mail_store_support
 import support/number_support
 import support/table_lock_support
 import tools/owned_test
@@ -2071,7 +2072,7 @@ pub fn a_pass_to_a_character_being_deleted_is_answered_not_a_crash_test() -> Nil
         epoch: 0,
         character_id: store.character_id(owner),
         channel_id: channel,
-        target: chat_store_support.name_of(store:, character: target),
+        target: mail_store_support.name_of(store:, character_id: target),
       ),
     )
   waits_for_a_lock(cast:, what: "the pass to wait at the gate")
@@ -2130,7 +2131,7 @@ fn held_midway(kind kind: String) -> Midway {
   let owner = chat_store_support.nth(cast:, index: 0)
   let other = chat_store_support.nth(cast:, index: 1)
   let character = store.character_id(owner)
-  let target = chat_store_support.name_of(store:, character: other)
+  let target = mail_store_support.name_of(store:, character_id: other)
   case kind {
     "join" -> {
       chat_store_support.gate_member_inserts(store:)
@@ -2412,7 +2413,7 @@ pub fn a_target_is_found_by_name_whatever_its_case_test() -> Nil {
     [
       #(
         "a character outside the channel",
-        chat_store_support.name_of(store:, character: outsider),
+        mail_store_support.name_of(store:, character_id: outsider),
       ),
       #("a name nobody has", "Nob Ody"),
     ],

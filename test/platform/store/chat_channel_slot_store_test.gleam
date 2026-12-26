@@ -21,6 +21,7 @@ import platform/store/account_store_support.{type Store}
 import pog
 import support/chat_store_support.{type Cast, Answered}
 import support/event_wait
+import support/mail_store_support
 import support/number_support
 import support/table_lock_support
 import tools/owned_test
@@ -133,7 +134,8 @@ fn crowd(cast cast: Cast, owner owner: Int, last last: Int) -> Int {
       <> chat_store_support.pad_number_sql
       <> " * interval '1 millisecond' from character where name like 'Pad %'",
   )
-  let _joined = chat_store_support.joined(store:, character: last, name: "Crowd")
+  let _joined =
+    chat_store_support.joined(store:, character: last, name: "Crowd")
   assert list.length(chat_store_support.rows(store:)) == crowded + 2
   channel.channel_id
 }
@@ -288,7 +290,7 @@ fn changes_before_the_raise(
   let owner = chat_store_support.nth(cast:, index: 0)
   let other = chat_store_support.nth(cast:, index: 1)
   let asker = store.character_id(owner)
-  let target = chat_store_support.name_of(store:, character: other)
+  let target = mail_store_support.name_of(store:, character_id: other)
   let changes = [
     #("Kick", fn(channel_id) {
       store.KickChatMember(epoch: 0, character_id: asker, channel_id:, target:)
