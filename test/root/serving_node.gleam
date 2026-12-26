@@ -199,7 +199,7 @@ pub fn real_settings(pool pool: pog.Config) -> server.Settings {
     ),
     game: server.Served(
       ..base.game,
-      settings: login_settings_support.game_settings(),
+      settings: fn() { login_settings_support.game_settings() },
     ),
   )
 }

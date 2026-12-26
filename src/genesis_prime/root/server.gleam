@@ -289,8 +289,12 @@ pub type Settings {
     connection_shutdown_ms: Int,
     /// The login's two listeners.
     login: Login,
-    /// The game server's listener.
-    game: Served(game_connection.Settings),
+    /// The game server's listener. Its rule's settings are a function that each connection
+    /// calls once, as it starts, to make its settings. Ranch copies a listener's options out of
+    /// its ETS table into every connection, so they hold no content: the server's function
+    /// holds the content's key and the small values, and the content it reads stays in its
+    /// persistent terms.
+    game: Served(fn() -> game_connection.Settings),
     /// The health report's sampler: `None` writes no report. The status supervisor that holds
     /// the sampler starts first, so it stops last.
     health: Option(health.Settings),
@@ -1360,14 +1364,15 @@ fn world(
   settings: Settings,
 ) -> supervision.ChildSpecification(supervisor.Supervisor) {
   use tree <- subtree(supervisor.RestForOne)
+  let game = settings.game.settings()
   add_world(
     tree:,
     world: settings.world,
     time: settings.service_time,
-    realm_id: settings.game.settings.realm_id,
-    tables: settings.game.settings.tables,
+    realm_id: game.realm_id,
+    tables: game.tables,
     reach: connection_reach(settings, fn(_to, _outgoing) { Error(Nil) }),
-    unit_settings: unit_settings_of(settings: settings.game.settings),
+    unit_settings: unit_settings_of(settings: game),
     players: settings.game.players,
     unit_reach: connection_reach(settings, fn(_to, outgoing) {
       unit_sent_to_a_connection(outgoing:)
@@ -2025,7 +2030,7 @@ fn game(
   |> serve(
     settings:,
     served: settings.game,
-    rule: game_connection.rule,
+    rule: game_connection.listener_rule,
     directory:,
     registry: Some(settings.registry),
     stamped: stamped_by_the_unit,

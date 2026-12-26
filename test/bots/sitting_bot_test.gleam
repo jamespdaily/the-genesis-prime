@@ -2574,14 +2574,13 @@ pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_serv
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(
+            ..settings.game.settings(),
             tables: fixture_tables.shared(),
             drops: lists,
-          ),
-        ),
+          )
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in(

@@ -44,17 +44,16 @@ fn world(time time: driven_time.Time) -> login_support.Started {
     folder: content_support.fixture_folder,
     time:,
     adjusted: fn(settings) {
-      let held = settings.game.settings
+      let held = settings.game.settings()
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(
             ..held,
             tables: client_tables.shared(),
             game: GameSettings(..held.game, dev_commands: True),
-          ),
-        ),
+          )
+        }),
       )
     },
   )

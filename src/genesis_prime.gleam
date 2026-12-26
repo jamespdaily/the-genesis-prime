@@ -899,16 +899,13 @@ fn login() -> server.Login {
 fn game(
   tables tables: store.Tables,
   spawns spawns: store.Key,
-) -> server.Served(game_connection.Settings) {
+) -> server.Served(fn() -> game_connection.Settings) {
   let game = case game_settings.from_environment(envoy.get) {
     Ok(game) -> game
     Error(refusal) -> panic as game_settings.describe(refusal)
   }
-  server.Served(
-    listener: process.new_name("game_listener"),
-    port: game_port,
-    max_connections: game_max_connections,
-    settings: connection_state.Settings(
+  let made =
+    connection_state.Settings(
       realm_id:,
       max_characters: 12,
       game:,
@@ -945,7 +942,12 @@ fn game(
         tools: objective_set.read(key: spawns, table: tool_objective.table),
         virtual_panes: content_spawn.virtual_pane_objectives(key: spawns),
       ),
-    ),
+    )
+  server.Served(
+    listener: process.new_name("game_listener"),
+    port: game_port,
+    max_connections: game_max_connections,
+    settings: fn() { made },
     wire_recorder: None,
     scripts: script.operating_system,
     players: script.operating_system_player,

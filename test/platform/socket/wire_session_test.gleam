@@ -648,7 +648,7 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
         ..recorded,
         game: server.Served(
           ..recorded.game,
-          settings: support.on_the_clients_tables(recorded.game.settings),
+          settings: fn() { support.on_the_clients_tables(recorded.game.settings()) },
         ),
       )
     })
@@ -837,15 +837,15 @@ pub fn a_session_whose_header_holds_a_manifest_is_replayed_over_the_real_content
       servers:,
       replay:,
       realm:,
-      game: servers.game.settings.game,
+      game: servers.game.settings().game,
       content: Some(content.key),
     )
-  assert settings.game.settings.zone_welcomes
+  assert settings.game.settings().zone_welcomes
     == content_zone_welcome.zone_welcomes(key: content.key)
     as "the zone welcomes are the load's zone_welcome term, not the recorded stand-in"
   assert settings.world.spawns == content.key
     as "the maps start from the spawns the replay's load put"
-  assert settings.game.settings.loaded_spawns
+  assert settings.game.settings().loaded_spawns
     == content_spawn.loaded_spawns(key: content.key)
     as "the spawns a saved quest is checked against are the load's"
 }

@@ -106,12 +106,12 @@ fn world() -> server.World {
 fn game(
   scripts: Scripts,
   players: Players,
-) -> server.Served(game_connection.Settings) {
+) -> server.Served(fn() -> game_connection.Settings) {
   server.Served(
     listener: process.new_name("test_game_listener"),
     port: 0,
     max_connections: game_max_connections,
-    settings: login_settings_support.game_settings(),
+    settings: fn() { login_settings_support.game_settings() },
     wire_recorder: None,
     scripts:,
     players:,
@@ -225,13 +225,12 @@ pub fn with_deadlines_beyond_the_tests(
         ),
       ),
     ),
-    game: server.Served(
-      ..settings.game,
-      settings: connection_state.Settings(
-        ..settings.game.settings,
+    game: server.Served(..settings.game, settings: fn() {
+      connection_state.Settings(
+        ..settings.game.settings(),
         ask_deadline_ms: beyond,
-      ),
-    ),
+      )
+    }),
   )
 }
 
@@ -340,16 +339,15 @@ pub fn start_recording_auth(
 pub fn with_dev_commands(settings: server.Settings) -> server.Settings {
   server.Settings(
     ..settings,
-    game: server.Served(
-      ..settings.game,
-      settings: connection_state.Settings(
-        ..settings.game.settings,
+    game: server.Served(..settings.game, settings: fn() {
+      connection_state.Settings(
+        ..settings.game.settings(),
         game: game_settings.GameSettings(
-          ..settings.game.settings.game,
+          ..settings.game.settings().game,
           dev_commands: True,
         ),
-      ),
-    ),
+      )
+    }),
   )
 }
 
