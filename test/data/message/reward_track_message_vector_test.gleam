@@ -19,10 +19,8 @@ import genesis_prime/data/message/reward_track_claim_request.{
 import genesis_prime/data/message/reward_track_progress.{RewardTrackProgress}
 import gleam/list
 import gleam/option
-import simplifile
+import support/committed_schema
 import support/message_support
-import tools/message_generator
-import tools/message_schema
 import tools/owned_test
 
 const largest_14_bit_value = 16_383
@@ -173,10 +171,7 @@ pub fn a_0x7d5_frame_carries_the_track_points_mask_and_active_bit_test() -> Nil 
   )
   // The third value is marked open with its question, never a silent 0: the schema's field
   // carries an `open` text, and the fields before and after it are traced.
-  let assert Ok(text) = simplifile.read(message_generator.schema_path)
-    as "the schema file reads"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is a schema"
+  let schema = committed_schema.read()
   let assert Ok(message) =
     list.find(schema.messages, fn(message) { message.id == 0x07D5 })
     as "the schema holds 0x07D5"
@@ -191,7 +186,8 @@ pub fn a_0x7d5_frame_carries_the_track_points_mask_and_active_bit_test() -> Nil 
     as "the schema lists the client reader's fields in its order"
   let assert Ok(third) =
     list.find(message.fields, fn(field) { field.name == "field_4" })
-  assert option.is_some(third.open) as "the third value is open with its question"
+  assert option.is_some(third.open)
+    as "the third value is open with its question"
   assert third.named_by == option.None
     as "the third value is not traced, so it names no record"
 }

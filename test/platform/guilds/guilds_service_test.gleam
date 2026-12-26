@@ -328,6 +328,7 @@ pub fn guild_service_settles_after_a_reply_lost_following_the_commit_test() -> N
         guild: GuildId(running.guild_id),
         name: "Iron Oak",
         result: None,
+        rank_index: 0,
       ),
     ]
   assert of_connection(2) == [Unsettled, none]

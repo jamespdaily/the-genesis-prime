@@ -20,13 +20,17 @@ import genesis_prime/character/guild/guild.{
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/guild_info_message
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
 import genesis_prime/data/message/guild_member_change
+import genesis_prime/data/message/guild_message_of_the_day
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest, GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_ranks
 import genesis_prime/data/message/guild_register.{
   type GuildRegister, GuildRegister,
 }
@@ -38,11 +42,13 @@ import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/guilds/guilds_rule.{
   type Command, type Delivery, Absent, Addressed, Done, Enter, FromCharacter,
-  Member, MemberChanged, Roster, Standing, Unsettled,
+  InfoChanged, Member, MemberChanged, MessageChanged, RanksChanged, Roster,
+  Standing, Unsettled,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{GuildId}
+import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/unit/copy.{type Nameplate, GuildChanged, Nameplate}
 import genesis_prime/shared/unit/unit_news
@@ -438,8 +444,32 @@ pub fn guild_character_notice_during_a_map_change_is_kept_test() -> Nil {
       guild: GuildId(7),
       name: "",
       result: Some(guild_result.UnableToProcess),
+      rank_index: 0,
     )
   assert ids(given(state, refusal).1) == [guild_result_notice.message_id]
+}
+
+pub fn guild_character_refused_change_names_its_rank_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The client words a refused delete of a required rank with the rank of the notice's slot
+  // (`GuildAlerts.lua` 281).
+  let refusal =
+    Done(
+      ends: guilds_rule.ChangeRequest,
+      guild: GuildId(7),
+      name: "Guild7",
+      result: Some(guild_result.CannotDeleteDefaultRanks),
+      rank_index: 1,
+    )
+  let assert [notice] =
+    bot_frames.decoded(
+      frames(given(a_member(), refusal).1),
+      guild_result_notice.message_id,
+      guild_result_notice.decode,
+    )
+    as "one 0x4c9"
+  assert #(notice.result, notice.rank_index)
+    == #(guild_result.CannotDeleteDefaultRanks, 1)
 }
 
 /// An Exile of `level` holding `credits`, with the unit of its character and the registrar a
@@ -870,9 +900,10 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
   use <- owned_test.run(10_000)
   list.each(
     [
-      guild_operation.AddRank,
-      guild_operation.Promote,
-      guild_operation.SetMessageOfTheDay,
+      guild_operation.NominateOrVote,
+      guild_operation.SetNameplate,
+      guild_operation.SetFlags,
+      guild_operation.SetRecruitment,
     ],
     fn(operation) {
       let #(_, effects) = operated(a_member(), operation)
@@ -1017,4 +1048,127 @@ pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
     |> list.map(fn(frame) { frame.message_id })
     == [0x04AE, 0x04D4]
     as "a player already in view shows the guild founded beside it"
+}
+
+/// The guild 7 with a leader's, a council's and a member's ranks, and character 1 of it at
+/// `rank`.
+fn ranked_guild(rank rank: Int) -> store.GuildStanding {
+  store.GuildStanding(..guilds.standing(1, guild: 7, rank:, members: 2), ranks: [
+    store.GuildRank(rank_index: 0, name: "Leader", permissions: 0x28003ffc),
+    store.GuildRank(rank_index: 1, name: "Council", permissions: 0x1bc0),
+    store.GuildRank(rank_index: 9, name: "Member", permissions: 0x800),
+  ])
+}
+
+/// What the client may say on the guild's two channels.
+fn may_say(
+  state: Feature,
+) -> #(
+  Result(Nil, chat_channel_result.ChatChannelResult),
+  Result(Nil, chat_channel_result.ChatChannelResult),
+) {
+  #(
+    guild.may_say(state, channel_type: chat_channel.Guild, channel_id: 7),
+    guild.may_say(state, channel_type: chat_channel.GuildOfficer, channel_id: 7),
+  )
+}
+
+pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
+  use <- owned_test.run(5000)
+  let council =
+    given(
+      entered(),
+      Standing(
+        guild: Some(ranked_guild(rank: 1)),
+        online_count: 1,
+        enter_number: 1,
+      ),
+    ).0
+  assert may_say(council) == #(Ok(Nil), Ok(Nil))
+  let refused = Error(chat_channel_result.NoPermissions)
+  let no_officer = Error(chat_channel_result.NotGuildOfficer)
+
+  // The character's own record moves its rank; no rank's rights changed.
+  let #(demoted, effects) =
+    given(
+      council,
+      MemberChanged(
+        guild: GuildId(7),
+        member: Member(row: guilds.member(1, rank: 9), last_online_days: 0.0),
+        member_count: 2,
+        online_count: 1,
+      ),
+    )
+  assert ids(effects) == [guild_member_change.message_id]
+  assert may_say(demoted) == #(Ok(Nil), no_officer)
+  assert !guild.hears(
+    demoted,
+    channel_type: chat_channel.GuildOfficer,
+    channel_id: 7,
+  )
+  // The invite right follows the rank too.
+  assert results(frames(operated(demoted, guild_operation.Invite).1))
+    == [guild_result.RankLacksSufficientPermissions]
+
+  // Another member's record leaves the rank as it is.
+  let #(same, _) =
+    given(
+      demoted,
+      MemberChanged(
+        guild: GuildId(7),
+        member: Member(row: guilds.member(2, rank: 0), last_online_days: 0.0),
+        member_count: 2,
+        online_count: 2,
+      ),
+    )
+  assert may_say(same) == #(Ok(Nil), no_officer)
+
+  // 0x4C5 changes a rank's rights: officer chat, and no more guild chat.
+  let ranks = [
+    store.GuildRank(rank_index: 0, name: "Leader", permissions: 0x28003ffc),
+    store.GuildRank(rank_index: 9, name: "Member", permissions: 0x1000),
+  ]
+  let #(modified, effects) =
+    given(same, RanksChanged(guild: GuildId(7), ranks:))
+  assert may_say(modified) == #(refused, Ok(Nil))
+  assert guild.hears(
+    modified,
+    channel_type: chat_channel.GuildOfficer,
+    channel_id: 7,
+  )
+  let assert [sent] =
+    bot_frames.decoded(
+      frames(effects),
+      guild_ranks.message_id,
+      guild_ranks.decode,
+    )
+    as "one 0x4C5"
+  assert #(sent.realm_id, sent.guild_id) == #(realm, 7)
+  assert [sent.rank_1.permissions, sent.rank_2.permissions] == [0x28003ffc, 1]
+    && [sent.rank_10.name, sent.rank_1.name] == ["Member", "Leader"]
+
+  // The texts go as their own messages, and a settle that reads the same shows nothing again.
+  let #(written, motd) =
+    given(modified, MessageChanged(guild: GuildId(7), text: "Raid at 8"))
+  let #(written, info) =
+    given(written, InfoChanged(guild: GuildId(7), text: "Be kind."))
+  assert ids(list.append(motd, info))
+    == [guild_message_of_the_day.message_id, guild_info_message.message_id]
+  let #(_, effects) =
+    given(
+      written,
+      Standing(
+        guild: Some(
+          store.GuildStanding(
+            ..ranked_guild(rank: 9),
+            ranks:,
+            message_of_the_day: "Raid at 8",
+            info_message: "Be kind.",
+          ),
+        ),
+        online_count: 1,
+        enter_number: 1,
+      ),
+    )
+  assert ids(effects) == []
 }

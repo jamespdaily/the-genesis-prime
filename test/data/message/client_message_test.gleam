@@ -203,7 +203,7 @@ import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import gleam/int
 import gleam/list
-import simplifile
+import support/committed_schema
 import support/message_support
 import support/routed_message
 import tools/message_schema
@@ -214,11 +214,7 @@ pub fn every_message_the_client_sends_reaches_its_own_decoder_test() -> Nil {
   use <- owned_test.run(30_000)
   use <- unitest.tag("registry")
   let samples = client_samples()
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is a schema"
+  let schema = committed_schema.read()
   let client_ids =
     list.filter_map(schema.messages, fn(message) {
       case message.direction {

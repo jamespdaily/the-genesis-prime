@@ -57,6 +57,7 @@ import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{type Creature2Id, GameFormulaId, Item2Id}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/text_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
@@ -65,7 +66,6 @@ import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
-import genesis_prime/shared/text_rule
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool

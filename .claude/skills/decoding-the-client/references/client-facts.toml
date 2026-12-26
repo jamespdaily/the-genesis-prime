@@ -22636,6 +22636,16 @@ statement = "Message 0x495's body read by the client: realm 1 and guild 0x112233
 proof = "The client's own reader through scripts/client_oracle.py check 0x495 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 78, total_bits 80. The reader the client ran, 0x1400852f0 reading a realm and a 64-bit guild id, is the layout of opcode.0x495; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
 grade = "sure"
 
+["vector.opcode.0x4a5.body"]
+statement = "Message 0x4a5's body read by the client: realm 1, guild 0x1122334455667788 and the text 'Raid at 8' are the 230 bits 0100e29d5915d18c488484144018401a 001900084018001d0008000e00 (29 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4a5 on these bytes (2026-12-25): result 'ACCEPTED whole', padding_bits 2, bits_read 230, total_bits 232. The reader the client ran, 0x140091ef0 reading the identity and one wide text, is the layout of opcode.0x4a5; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x48f.body"]
+statement = "Message 0x48f's body read by the client: realm 1, guild 0x1122334455667788 and the two-line text 'Be kind.' / 'Raids: Fri' are the 390 bits 0100e29d5915d18c4884891040190008 c01a401a801b0019800b800280144018 401a0019c01c800e00088011801c401a 00 (49 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x48f on these bytes (2026-12-25): result 'ACCEPTED whole', padding_bits 2, bits_read 390, total_bits 392. The reader the client ran, 0x140091ef0 reading the identity and one wide text, is the layout of opcode.0x48f; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
 ["vector.opcode.0x4c9.body"]
 statement = "Message 0x4c9's body read by the client: realm 1, guild 0x1122334455667788, rank 2, the name Jo and result 61 are the 158 bits 0100e29d5915d18c4884000000008112 c01b400f (20 bytes), which the reader takes back as those values, with success."
 proof = "The client's own reader through scripts/client_oracle.py check 0x4c9 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 158, total_bits 160. The reader the client ran, 0x140091e50 reading the identity, a 32-bit rank, a wide text and an 8-bit result, is the layout of opcode.0x4c9; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
@@ -22894,6 +22904,13 @@ proof = "Saved C of 0x140092230; vector.opcode.0x4c5.body."
 grade = "fairly sure"
 gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
 name = "ReadGuildRanks"
+
+["0x140091ef0"]
+statement = "Reads messages 0x4a5 and 0x48f: the guild's identity (realm 14 bits, guild id 64 bits) and one wide text."
+proof = "The client's own reader takes vector.opcode.0x4a5.body and vector.opcode.0x48f.body whole through it."
+grade = "fairly sure"
+gap = "The fields are those its two vectors read back; the function's own code is not traced."
+name = "ReadGuildText"
 
 ["0x140093050"]
 statement = "Reads message 0x4ae: a 32-bit unit id, a wide text and 4 bits."
@@ -26851,15 +26868,15 @@ gap = "The layout is from the saved C of the reader; no vector has run it."
 
 ["opcode.0x4a5"]
 statement = "Message 0x4a5, world server to client: a guild's new message of the day. Body: the guild identity and the text (wide text). The handler stores it and raises GuildMessageOfTheDay."
-proof = "Reader 0x140091ef0. Handler 0x14057d9f0: 0x14057da7e mov qword ptr [r14 + 0x220], rdi; 0x14057dabb lea rdx, [0x140afe150] ('GuildMessageOfTheDay')."
+proof = "Reader 0x140091ef0. Handler 0x14057d9f0: 0x14057da7e mov qword ptr [r14 + 0x220], rdi; 0x14057dabb lea rdx, [0x140afe150] ('GuildMessageOfTheDay'). vector.opcode.0x4a5.body."
 grade = "fairly sure"
-gap = "The layout is from the saved C of the reader; no vector has run it."
+gap = "The handler's use of the text is from the saved C and its raised event, not run in the client."
 
 ["opcode.0x48f"]
 statement = "Message 0x48f, world server to client: a guild's new info text. Body: the guild identity and the text (wide text). The handler stores it and raises GuildInfoMessage."
-proof = "Reader 0x140091ef0. Handler 0x14057dae0: 0x14057db6e mov qword ptr [r14 + 0x228], rdi; 0x14057dbab lea rdx, [0x140afe170] ('GuildInfoMessage')."
+proof = "Reader 0x140091ef0. Handler 0x14057dae0: 0x14057db6e mov qword ptr [r14 + 0x228], rdi; 0x14057dbab lea rdx, [0x140afe170] ('GuildInfoMessage'). vector.opcode.0x48f.body."
 grade = "fairly sure"
-gap = "The layout is from the saved C of the reader; no vector has run it."
+gap = "The handler's use of the text is from the saved C and its raised event, not run in the client."
 
 ["opcode.0x48b"]
 statement = "Message 0x48b, world server to client: a guild's new flags. Body: the guild identity and the flags (32 bits: bit 0 bTax, bit 1 bRecruiting, bit 2 bMercenary, bit 3 bRename). The handler stores them and raises GuildFlags."
@@ -26928,8 +26945,8 @@ grade = "sure"
 
 ["0x140696f30"]
 name = "GuildModifyRank"
-statement = "Guild:ModifyRank(rank, permissions): builds the permission word from the Lua table in the order bValid, then GuildPermission rows 1 and up, and sends it as the data of operation 4 in 0x4b1. In this request bit 0 set means the rank is valid. That is the opposite of a rank record from the server, where bit 0 set means not valid. A server that stores the request's word as it is makes the rank disappear."
-proof = "0x140697084 xor esi, esi; 0x140697088 lea ebx, [rsi + 0x1]; 0x1406970d8 or rsi, rbx; 0x1406970db rol rbx, 0x1; 0x1406970ed mov r8d, esi; 0x1406970f6 call 0x14057eb50. No xor with 1 follows, where GetRanks 0x1406973d0 has one. The name list starts with bValid (built in 0x140695c20)."
+statement = "Guild:ModifyRank(rank, permissions): builds the permission word from the Lua table in the order bValid, then GuildPermission rows 1 and up, and sends it as the data of operation 4 in 0x4b1. In this request bit 0 set means the rank is valid. That is the opposite of a rank record from the server, where bit 0 set means not valid. A server that stores the request's word as it is makes the rank disappear. For a new rank the request's bit 0 is clear: the client's rank window passes the empty slot's own table, whose bValid is false, and sets nothing in it but the name and the permissions."
+proof = "UI/GuildContentRoster/GuildRoster.lua: OnAddRankBtnSignal takes the first of GetRanks() with `not tRankInfo.bValid` (lines 385 to 392), and OnRankSettingsSaveBtn writes strName and the permissions into that table and calls ModifyRank(nRankId, tRankInfo) with it (lines 450 to 483); no line of the file sets bValid in a rank's table. The builder: 0x140697084 xor esi, esi; 0x140697088 lea ebx, [rsi + 0x1]; 0x1406970d8 or rsi, rbx; 0x1406970db rol rbx, 0x1; 0x1406970ed mov r8d, esi; 0x1406970f6 call 0x14057eb50. No xor with 1 follows, where GetRanks 0x1406973d0 has one. The name list starts with bValid (built in 0x140695c20)."
 grade = "sure"
 
 ["0x140524160"]

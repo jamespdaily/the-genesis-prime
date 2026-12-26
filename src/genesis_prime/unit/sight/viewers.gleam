@@ -1887,8 +1887,8 @@ fn creature_casts_kept(
 /// the Focus maximum, stays, a gear
 /// property like the rest that 0x93a keeps current; stamped from the map's clock,
 /// from the origin `Joined` carried (`map.server_time`). Its list holds the player's own
-/// casts and the casts other players' casts hold on it (`held_changes.cast_views`), in cast
-/// id order.
+/// casts and the casts other players' casts hold on it (`held_changes.cast_views`), in the
+/// order of `unit_casts.entries_of`.
 fn appearance(
   entered entered: unit_state.State,
   now now: Now,

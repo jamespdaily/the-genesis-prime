@@ -17,8 +17,9 @@ import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/id.{GameFormulaId, GuildStandardPartId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/text_rule
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/store
-import genesis_prime/shared/text_rule
 import gleam/bool
 import gleam/list
 import gleam/result
@@ -29,9 +30,6 @@ const level_formula = 1044
 
 /// The GameFormula row whose dataint0 is the credits a guild costs.
 const cost_formula = 764
-
-/// The leader's permissions: every bit of a guild's permissions (`permission.bits`).
-const leader_permissions = 0x28003ffc
 
 /// The council's and the member's permissions, a guess the server makes.
 const council_permissions = 0x1bc0
@@ -63,17 +61,17 @@ pub fn ranks(
 ) -> List(store.GuildRank) {
   [
     store.GuildRank(
-      rank_index: 0,
+      rank_index: guild_change.leader_rank,
       name: leader,
-      permissions: leader_permissions,
+      permissions: guild_change.guild_bits,
     ),
     store.GuildRank(
-      rank_index: 1,
+      rank_index: guild_change.second_rank,
       name: council,
       permissions: council_permissions,
     ),
     store.GuildRank(
-      rank_index: 9,
+      rank_index: guild_change.joining_rank,
       name: member,
       permissions: member_permissions,
     ),
@@ -119,7 +117,7 @@ pub fn checked(
     )
   let names = list.map(ranks, fn(rank) { rank.name })
   use <- bool.guard(
-    when: !list.all(names, rank_name_follows_rule_4),
+    when: !list.all(names, text_rule.rank_name_fits),
     return: Error(guild_result.InvalidRankName),
   )
   use <- bool.guard(
@@ -148,13 +146,6 @@ fn name_follows_rule_2(name: String) -> Bool {
       ascii.is_digit(character) || ascii.is_text_rule_letter(character)
     })
   })
-}
-
-/// 1 to 16 units the client lets through, with no space first or last.
-fn rank_name_follows_rule_4(name: String) -> Bool {
-  text_rule.fits(text: name, least: 1, most: 16, line_breaks_allowed: False)
-  && !string.starts_with(name, " ")
-  && !string.ends_with(name, " ")
 }
 
 /// Whether each part the standard names, 0 for none, is a row of GuildStandardPart.

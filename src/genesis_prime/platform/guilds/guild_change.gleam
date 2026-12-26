@@ -1,15 +1,22 @@
-//// Whether a change of a guild's members may be written, and what it writes. The store runs
-//// this on the facts it reads under the guild's row lock, in the change's own transaction, so
-//// of two changes that race each sees what the other committed.
+//// Whether a change of a guild may be written, and what it writes: its members, its ranks and
+//// its texts. The store runs this on the facts it reads under the guild's row lock, in the
+//// change's own transaction, so of two changes that race each sees what the other committed.
+////
+//// A change is refused for the asker's guild first, then for a rank slot or a permission word
+//// no client sends, then for the right the asker's rank lacks, then for what it names. A lower
+//// rank number is a higher rank.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/text_rule
 import genesis_prime/platform/store/store.{
   type CharacterId, type GuildChange, type GuildId,
 }
 import gleam/bool
 import gleam/int
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 
 /// The most members a guild holds, a guess the server makes.
 pub const member_cap = 500
@@ -17,14 +24,43 @@ pub const member_cap = 500
 /// The rank a new member takes, the lowest: a guess the server makes.
 pub const joining_rank = 9
 
-/// The rank of the guild's one leader. A lower number is a higher rank.
-const leader_rank = 0
+/// The rank of the guild's one leader.
+pub const leader_rank = 0
 
-/// GuildPermission row 8, bInvite (`permission.bits`).
+/// The rank the leader who passes the lead takes.
+pub const second_rank = 1
+
+/// The last of a guild's ten rank slots. The first, the second and the last are never deleted.
+const last_rank_slot = 9
+
+/// GuildPermission rows 2, 3, 5, 7, 8, 9, 11, 12 and 27, each the bit of its number
+/// (`permission.bits`): bRankCreate, bChangeRankPermissions, bRankRename, bChangeMemberRank,
+/// bInvite, bKick, bMemberChat, bCouncilChat and bMessageOfTheDay.
+const create_rank_bit = 0x4
+
+const change_rank_bit = 0x8
+
+const rename_rank_bit = 0x20
+
+const change_member_rank_bit = 0x80
+
 const invite_bit = 0x100
 
-/// GuildPermission row 9, bKick.
 const kick_bit = 0x200
+
+const member_chat_bit = 0x800
+
+const council_chat_bit = 0x1000
+
+const message_of_the_day_bit = 0x8000000
+
+/// Every bit of a guild's permission rows (`permission.bits`): the others are a community's,
+/// or no row's.
+pub const guild_bits = 0x28003ffc
+
+/// The bit of a request's permission word that is the client's bValid: set for a rank the
+/// client holds as valid, clear for a new one (`0x140696f30`). The store never keeps it.
+const valid_bit = 0x1
 
 /// A character's place in a guild: the guild, its rank there and the rank's permission bits.
 pub type Membership {
@@ -44,21 +80,51 @@ pub type Facts {
     /// The members of the guild the change names, 0 for a guild that is gone.
     member_count: Int,
     /// The other character the change turns on: a join's inviter, in whatever guild, or the
-    /// member of the named guild that a kick names.
+    /// member of the named guild that the change names.
     other: Option(Membership),
+    /// The named guild's ranks.
+    ranks: List(store.GuildRank),
+    /// The rank slots some member of the named guild holds.
+    held_ranks: List(Int),
   )
 }
 
 /// What an allowed change writes.
 pub type Write {
   Insert(guild: GuildId, rank_index: Int)
-  Remove(guild: GuildId, member: CharacterId)
+  /// The member goes: kicked, or else leaving of its own accord.
+  Remove(guild: GuildId, member: CharacterId, kicked: Bool)
   Delete(guild: GuildId)
+  InsertRank(guild: GuildId, rank: store.GuildRank)
+  /// The rank of `rank`'s slot takes its name and its rights.
+  SetRank(guild: GuildId, rank: store.GuildRank)
+  DeleteRank(guild: GuildId, rank_index: Int)
+  MoveMember(guild: GuildId, member: CharacterId, rank_index: Int)
+  /// `member` becomes the leader and `former`, the leader until now, takes the second rank.
+  PassLead(guild: GuildId, member: CharacterId, former: CharacterId)
+  SetMessage(guild: GuildId, text: String)
+  SetInfoText(guild: GuildId, text: String)
+  SetMemberNote(guild: GuildId, member: CharacterId, note: String)
 }
 
 /// Whether a rank with these permission bits may invite.
 pub fn may_invite(permissions permissions: Int) -> Bool {
-  int.bitwise_and(permissions, invite_bit) != 0
+  holds(permissions, invite_bit)
+}
+
+/// Whether a rank with these permission bits may speak in guild chat.
+pub fn may_chat(permissions permissions: Int) -> Bool {
+  holds(permissions, member_chat_bit)
+}
+
+/// Whether a rank with these permission bits is of the officers: it may speak in officer chat
+/// and is shown it.
+pub fn may_chat_as_officer(permissions permissions: Int) -> Bool {
+  holds(permissions, council_chat_bit)
+}
+
+fn holds(permissions: Int, bit: Int) -> Bool {
+  int.bitwise_and(permissions, bit) != 0
 }
 
 /// What the change writes, or the result its asker is told. A join is checked again here
@@ -75,32 +141,137 @@ pub fn decide(
         actor.rank_index == leader_rank,
         Error(guild_result.GuildmasterCannotLeaveGuild),
       )
-      Ok(Remove(guild:, member: actor.character))
+      Ok(Remove(guild:, member: actor.character, kicked: False))
     }
     store.Kick(guild:, ..) -> {
       use actor <- result.try(own(facts, guild))
+      use <- needs(actor, kick_bit)
+      use target <- result.try(named(facts, guild))
       use <- bool.guard(
-        int.bitwise_and(actor.permissions, kick_bit) == 0,
-        Error(guild_result.RankLacksSufficientPermissions),
+        target.rank_index <= actor.rank_index,
+        Error(guild_result.CannotKickHigherOrEqualRankedMember),
       )
-      case facts.other {
-        Some(target) if target.guild == guild -> {
-          use <- bool.guard(
-            target.rank_index <= actor.rank_index,
-            Error(guild_result.CannotKickHigherOrEqualRankedMember),
-          )
-          Ok(Remove(guild:, member: target.character))
-        }
-        Some(_) | None -> Error(guild_result.CharacterNotInYourGuild)
-      }
+      Ok(Remove(guild:, member: target.character, kicked: True))
     }
     store.Disband(guild:) -> {
       use actor <- result.try(own(facts, guild))
-      use <- bool.guard(
-        actor.rank_index != leader_rank,
-        Error(guild_result.RankLacksSufficientPermissions),
-      )
+      use <- leads(actor)
       Ok(Delete(guild:))
+    }
+    store.AddRank(guild:, rank_index:, name:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- slot(rank_index)
+      use <- needs(actor, create_rank_bit)
+      use <- bool.guard(
+        rank_index == leader_rank
+          || rank_index == last_rank_slot
+          || result.is_ok(rank_at(facts, rank_index)),
+        Error(guild_result.UnableToProcess),
+      )
+      use <- rank_name(facts, rank_index, name)
+      Ok(InsertRank(
+        guild:,
+        rank: store.GuildRank(rank_index:, name:, permissions: 0),
+      ))
+    }
+    store.RemoveRank(guild:, rank_index:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- slot(rank_index)
+      use <- needs(actor, create_rank_bit)
+      use <- bool.guard(
+        list.contains([leader_rank, second_rank, last_rank_slot], rank_index),
+        Error(guild_result.CannotDeleteDefaultRanks),
+      )
+      use _ <- result.try(rank_at(facts, rank_index))
+      use <- below(actor, rank_index)
+      use <- bool.guard(
+        list.contains(facts.held_ranks, rank_index),
+        Error(guild_result.CanOnlyDeleteEmptyRanks),
+      )
+      Ok(DeleteRank(guild:, rank_index:))
+    }
+    store.ModifyRank(guild:, rank_index:, word:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- slot(rank_index)
+      let permissions = int.bitwise_and(word, int.bitwise_not(valid_bit))
+      use <- bool.guard(
+        int.bitwise_and(permissions, guild_bits) != permissions,
+        Error(guild_result.UnableToProcess),
+      )
+      use <- needs(actor, change_rank_bit)
+      use <- below(actor, rank_index)
+      use rank <- result.try(rank_at(facts, rank_index))
+      Ok(SetRank(guild:, rank: store.GuildRank(..rank, permissions:)))
+    }
+    store.RenameRank(guild:, rank_index:, name:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- slot(rank_index)
+      use <- needs(actor, rename_rank_bit)
+      use <- below(actor, rank_index)
+      use rank <- result.try(rank_at(facts, rank_index))
+      use <- rank_name(facts, rank_index, name)
+      Ok(SetRank(guild:, rank: store.GuildRank(..rank, name:)))
+    }
+    store.Promote(guild:, ..) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, change_member_rank_bit)
+      use target <- result.try(named(facts, guild))
+      let too_high = Error(guild_result.CannotPromoteMemberAboveYourRank)
+      use <- bool.guard(target.rank_index <= actor.rank_index, too_high)
+      // The next rank up that the guild has, never the leader's. It is never above the
+      // asker's, whose rank is one of those above the target's.
+      let above =
+        list.filter(slots(facts), fn(index) { index < target.rank_index })
+      case list.reduce(above, int.max) {
+        Ok(rank_index) if rank_index != leader_rank ->
+          Ok(MoveMember(guild:, member: target.character, rank_index:))
+        Ok(_) | Error(Nil) -> too_high
+      }
+    }
+    store.Demote(guild:, ..) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, change_member_rank_bit)
+      use target <- result.try(named(facts, guild))
+      use <- bool.guard(
+        target.rank_index <= actor.rank_index,
+        Error(guild_result.CanOnlyDemoteLowerRankedMembers),
+      )
+      let lower =
+        list.filter(slots(facts), fn(index) { index > target.rank_index })
+      case list.reduce(lower, int.min) {
+        Ok(rank_index) ->
+          Ok(MoveMember(guild:, member: target.character, rank_index:))
+        Error(Nil) -> Error(guild_result.MemberIsAlreadyLowestRank)
+      }
+    }
+    store.MakeLeader(guild:, data:, ..) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- leads(actor)
+      // The client only ever sends 1.
+      use <- bool.guard(data != 1, Error(guild_result.UnableToProcess))
+      use target <- result.try(named(facts, guild))
+      use <- bool.guard(
+        target.character == actor.character,
+        Error(guild_result.CharacterNotInYourGuild),
+      )
+      Ok(PassLead(guild:, member: target.character, former: actor.character))
+    }
+    store.SetMessageOfTheDay(guild:, text:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, message_of_the_day_bit)
+      use <- text_of(text, 200, True, guild_result.InvalidMessageOfTheDay)
+      Ok(SetMessage(guild:, text:))
+    }
+    store.SetInfo(guild:, text:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, message_of_the_day_bit)
+      use <- text_of(text, 400, True, guild_result.InvalidGuildInfo)
+      Ok(SetInfoText(guild:, text:))
+    }
+    store.SetNote(guild:, note:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- text_of(note, 32, False, guild_result.InvalidMemberNote)
+      Ok(SetMemberNote(guild:, member: actor.character, note:))
     }
   }
 }
@@ -112,6 +283,112 @@ fn own(facts: Facts, guild: GuildId) -> Result(Membership, GuildResult) {
     Some(actor) if actor.guild == guild -> Ok(actor)
     Some(_) -> Error(guild_result.NotInThatGuild)
   }
+}
+
+/// The member of the guild that the change names.
+fn named(facts: Facts, guild: GuildId) -> Result(Membership, GuildResult) {
+  case facts.other {
+    Some(target) if target.guild == guild -> Ok(target)
+    Some(_) | None -> Error(guild_result.CharacterNotInYourGuild)
+  }
+}
+
+fn needs(
+  actor: Membership,
+  bit: Int,
+  then: fn() -> Result(Write, GuildResult),
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    !holds(actor.permissions, bit),
+    Error(guild_result.RankLacksSufficientPermissions),
+  )
+  then()
+}
+
+fn leads(
+  actor: Membership,
+  then: fn() -> Result(Write, GuildResult),
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    actor.rank_index != leader_rank,
+    Error(guild_result.RankLacksSufficientPermissions),
+  )
+  then()
+}
+
+/// Refuses a rank past the ten slots, which no client sends.
+fn slot(
+  rank_index: Int,
+  then: fn() -> Result(Write, GuildResult),
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    rank_index < leader_rank || rank_index > last_rank_slot,
+    Error(guild_result.UnableToProcess),
+  )
+  then()
+}
+
+/// Refuses a rank that is not below the asker's: the leader's always.
+fn below(
+  actor: Membership,
+  rank_index: Int,
+  then: fn() -> Result(Write, GuildResult),
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    rank_index <= actor.rank_index,
+    Error(guild_result.CanOnlyModifyRanksBelowYours),
+  )
+  then()
+}
+
+fn slots(facts: Facts) -> List(Int) {
+  list.map(facts.ranks, fn(rank) { rank.rank_index })
+}
+
+fn rank_at(
+  facts: Facts,
+  rank_index: Int,
+) -> Result(store.GuildRank, GuildResult) {
+  list.find(facts.ranks, fn(rank) { rank.rank_index == rank_index })
+  |> result.replace_error(guild_result.UnableToProcess)
+}
+
+/// Refuses a name text rule 4 refuses, or one another rank of the guild has in any case.
+fn rank_name(
+  facts: Facts,
+  rank_index: Int,
+  name: String,
+  then: fn() -> Result(Write, GuildResult),
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    !text_rule.rank_name_fits(name),
+    Error(guild_result.InvalidRankName),
+  )
+  use <- bool.guard(
+    list.any(facts.ranks, fn(rank) {
+      rank.rank_index != rank_index
+      && string.lowercase(rank.name) == string.lowercase(name)
+    }),
+    Error(guild_result.DuplicateRankName),
+  )
+  then()
+}
+
+/// Refuses a text its client text rule refuses: rule 14 for the message of the day, 17 for the
+/// guild's information and 15 for a member's note, each with its own `most` units
+/// (`0x1403e0b60`).
+fn text_of(
+  text: String,
+  most: Int,
+  line_breaks_allowed: Bool,
+  refusal: GuildResult,
+  then: fn() -> Result(Write, GuildResult),
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    !text_rule.fits(text:, least: 0, most:, line_breaks_allowed:),
+    Error(refusal),
+  )
+  then()
 }
 
 fn joined(facts: Facts, guild: GuildId) -> Result(Write, GuildResult) {

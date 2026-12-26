@@ -9,27 +9,40 @@
 //// still makes the node and a buff of 0 stacks). The effect rows are the client's
 //// Spell4Effects rows, each named where it is used.
 
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/item_visual.{ItemVisual}
 import genesis_prime/data/message/spell_position
 import genesis_prime/data/message/spell_started.{SpellStarted}
 import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
+import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
+import genesis_prime/platform/socket/frame
 import genesis_prime/shared/spell/lasting.{LastingRow, LifeOnly, Listed, Node}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_casts.{
   type CastView, type HeldEffect, CastView, HeldEffect, UntilRemoved, ViewTarget,
 }
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/cast/frame as cast_frame
+import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/string
 import support/fixture_tables
+import support/game_connection_support as connection_support
+import support/number_support
 import support/place_support
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -667,4 +680,175 @@ pub fn a_held_cast_is_started_and_gone_for_a_viewer_with_the_targets_its_create_
       ]),
     ]
     as "at a negative clock the effect has no delay and 7000 ms left"
+}
+
+// ---- the casts that fit one frame ----
+
+/// A cast that holds one target with `effects` effects that last until removed: 163
+/// bits of the entry, 76 of the target and 118 of each effect (the schema's
+/// `unit_create_cast`, `spell_target_info` and `spell_effect_info`), so 783 bytes at
+/// 51 effects, the most held rows a spell of the client's tables has.
+fn holding(
+  cast_id cast_id: Int,
+  effects effects: Int,
+  current current: Bool,
+) -> CastView {
+  let held =
+    HeldEffect(
+      effect_id: Spell4EffectsId(96_819),
+      starts_ms: 0,
+      ends: UntilRemoved,
+    )
+  CastView(..view(cast_id:), current:, targets: [
+    ViewTarget(
+      unit_id: 21,
+      count: 1,
+      effects: list.repeat(held, times: effects),
+    ),
+  ])
+}
+
+/// A player's create with `casts`, and every other list at its count's most: 255
+/// owned units, 31 guild ids, 63 bone values, 31 stats, 31 movement commands, 255
+/// properties and 127 item visuals (the schema's count widths), and names of 100 units.
+fn widest_create(casts casts: List(UnitCreateCast)) -> frame.Frame {
+  let body =
+    bit_stream.must(
+      UnitCreatePlayer(
+        unit_id: 21,
+        character_id: 1,
+        realm_id: 1,
+        name: string.repeat("a", 100),
+        race_id: 1,
+        class_id: 1,
+        gender: 0,
+        group_id: 1,
+        owned_unit_ids: list.repeat(1, times: 255),
+        guild_name: string.repeat("a", 100),
+        guild_type: 1,
+        guild_ids: list.repeat(1, times: 31),
+        bone_values: list.repeat(1, times: 63),
+        pvp_flags: 0,
+        premium_tier: 0,
+        title_id: 0,
+        tail: UnitCreateTail(
+          create_flags: 0,
+          stats: list.repeat(
+            unit_fields.integer_stat(stat_id: unit_fields.health_stat, value: 1),
+            times: 31,
+          ),
+          server_time_estimate_start: 0,
+          movement_commands: list.repeat(
+            start_movement.Position(UnitPositionCommand(
+              x: 0,
+              y: 0,
+              z: 0,
+              blends: 0,
+            )),
+            times: 31,
+          ),
+          properties: list.repeat(
+            UnitProperty(property_id: 1, base: 0, value: 0),
+            times: 255,
+          ),
+          item_visuals: list.repeat(
+            ItemVisual(slot: 1, display_id: 1, item_color_set_id: 0, dye: 0),
+            times: 127,
+          ),
+          casts:,
+          cast_id: 0,
+          faction_id: 0,
+          base_faction_id: 0,
+          tagged_by_unit_id: 0,
+          tagged_by_group_id: 0,
+          unread_14: 0,
+          world_object_id: 0,
+          world_socket_id: 0,
+          cluster_id: 0,
+          field_20: 0,
+          minimap_marker_id: 0,
+          display_info_id: 0,
+          outfit_info_id: 0,
+        ),
+      ),
+      unit_create_player.encode,
+    )
+  frame.Frame(message_id: unit_create_player.message_id, body:)
+}
+
+pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let ids = fn(entries: List(UnitCreateCast)) {
+    list.map(entries, fn(entry) { entry.cast_id })
+  }
+  let small = [
+    holding(cast_id: 2, effects: 1, current: False),
+    holding(cast_id: 3, effects: 1, current: True),
+    holding(cast_id: 1, effects: 1, current: False),
+  ]
+  assert ids(unit_casts.entries_of(small, now_ms: 0)) == [1, 2, 3]
+    as "a list that fits is unchanged: every cast, in cast id order"
+  // The server keeps 8,192 of the 131,058 bytes for the create's other fields: the 122,866
+  // left are 982,928 bits, which hold 157 casts of 6,257 bits. Rounded up to 783 bytes each,
+  // only 156 would seem to fit.
+  let full =
+    list.append(
+      list.map(number_support.counting(from: 1, count: 156), fn(cast_id) {
+        holding(cast_id:, effects: 51, current: False)
+      }),
+      [holding(cast_id: 157, effects: 51, current: True)],
+    )
+  assert ids(unit_casts.entries_of(full, now_ms: 0))
+    == number_support.counting(from: 1, count: 157)
+    as "a list that fits by its bits is unchanged"
+  // 511 of the same casts, the current one last in id order, and a small one after it.
+  let many =
+    list.append(
+      list.map(number_support.counting(from: 1, count: 510), fn(cast_id) {
+        holding(cast_id:, effects: 51, current: False)
+      }),
+      [
+        holding(cast_id: 511, effects: 51, current: True),
+        holding(cast_id: 600, effects: 1, current: False),
+      ],
+    )
+  let kept = unit_casts.entries_of(many, now_ms: 0)
+  // 157 of them, the current one first, and the 579 bits left hold the small one's 357.
+  assert ids(kept)
+    == list.flatten([
+      [511],
+      number_support.counting(from: 1, count: 156),
+      [600],
+    ])
+  assert connection_support.wraps(widest_create(casts: kept))
+    as "the create of the casts that fit wraps"
+  let every = list.filter_map(many, unit_casts.entry_of(_, now_ms: 0))
+  assert !connection_support.wraps(widest_create(casts: list.take(every, 511)))
+    as "a create of as many of them as the list counts does not"
+}
+
+pub fn the_bits_counted_for_a_cast_are_the_bits_the_codec_writes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Enough targets and effects that a width one bit off changes the bytes, which the codec
+  // fills up to a whole one at the end.
+  let held = holding(cast_id: 1, effects: 255, current: False)
+  let empty = holding(cast_id: 2, effects: 0, current: False)
+  let views = [
+    view(cast_id: 3),
+    held,
+    CastView(
+      ..empty,
+      targets: list.flat_map([1, 2, 3, 4, 5, 6, 7, 8], fn(_) { empty.targets }),
+    ),
+  ]
+  list.each(views, fn(view) {
+    let assert Ok(entry) = unit_casts.entry_of(view, now_ms: 0)
+    let written =
+      bit_stream.must(entry, fn(entry) {
+        bit_stream.new_writer()
+        |> unit_create_cast.write(entry)
+        |> bit_stream.finish
+      })
+    assert { unit_casts.bits_of(entry) + 7 } / 8 == bit_array.byte_size(written)
+  })
 }
