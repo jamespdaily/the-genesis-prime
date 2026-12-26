@@ -905,6 +905,21 @@ pub type SeatFailure {
   Database(failure: dev_database.Failure)
 }
 
+/// Why a bot was not seated, as its tool tells it.
+pub fn describe_seat_failure(failure: SeatFailure) -> String {
+  case failure {
+    NoSuchCharacter(name:) ->
+      "no character is named "
+      <> name
+      <> ": the bot sits near a character that exists"
+    NoSavedPlace(name:) ->
+      name <> " has no saved place: play it into the world once, so it has one"
+    PlaceRefused(refusal:) -> seat_rule.describe(refusal:)
+    Database(failure:) ->
+      dev_database.describe(failure:, change: "seat the bot")
+  }
+}
+
 /// The bot's character's name when `--as` gives none, which names no other:
 /// character names are unique.
 const default_character_name = "Sitting Bot"
@@ -4194,15 +4209,7 @@ fn print(line: String) -> Nil {
 fn describe_failure(failure: Failure) -> String {
   case failure {
     BadArguments(usage:) -> describe_usage(usage)
-    NotSeated(failure: NoSuchCharacter(name:)) ->
-      "no character is named "
-      <> name
-      <> ": the bot sits near a character that exists"
-    NotSeated(failure: NoSavedPlace(name:)) ->
-      name <> " has no saved place: play it into the world once, so it has one"
-    NotSeated(failure: PlaceRefused(refusal:)) -> seat_rule.describe(refusal:)
-    NotSeated(failure: Database(failure:)) ->
-      dev_database.describe(failure:, change: "seat the sitting bot")
+    NotSeated(failure:) -> describe_seat_failure(failure)
     TablesNotLoaded(failure:) -> ability.describe_load_failure(failure)
     NoSuchTarget(name:) ->
       "no character is named "

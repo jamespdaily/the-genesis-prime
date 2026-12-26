@@ -1,14 +1,541 @@
-//// The partner bot. Stub.
+//// The partner bot: a second character that does the other player's half of a live check when
+//// the person it serves whispers to it, against a server that is already running.
+////
+//// ```
+//// gleam run -m bots/partner_bot -- --near "<character name>" [--as "<bot character name>"] [--faction ID] [--ports STS,AUTH,GAME]
+//// ```
+////
+//// The database is the one the server uses, from PGHOST, PGPORT, PGUSER, PGPASSWORD and
+//// PGDATABASE. The bot is seated as the sitting bot seats its own (`bots/sitting_bot`
+//// `seat_as`: an account and a character from `--as`, "Partner Bot" when not given, at the
+//// named character's saved place). `--faction` is the named character's Faction2 id (166, the
+//// Dominion, or 167, the Exiles; 167 for a new bot); it reads the client's tables. It walks
+//// where the named character walks, 2 s behind, so it stays in reach to trade and at the
+//// mailbox. It runs until it is told to camp or is killed, and prints one line for each
+//// command: `passed`, what the server sent instead, or `no answer`.
+////
+//// The person whispers it one of these:
+//// - `invite`: invites you to a party.
+//// - `leave`: leaves the party.
+//// - `say <text>`: says it aloud.
+//// - `psay <text>`: says it to the party.
+//// - `gsay <text>`: says it to the guild.
+//// - `osay <text>`: says it to the guild's officers.
+//// - `channel make <name> [password]`: makes a custom channel (a join of a name no one holds).
+//// - `channel join <name> [password]`: joins a custom channel.
+//// - `channel say <text>`: speaks in the channel it joined last.
+//// - `channel leave`: leaves that channel.
+//// - `offer <item id> <credits>`: invites you to trade, if no trade is open, and offers both (0 for none).
+//// - `confirm`: commits to the trade.
+//// - `cancel`: cancels the trade.
+//// - `mail <credits> <item id> [cod]`: mails you both (0 for no item); with `cod` the credits are the price on delivery.
+//// - `pay`: pays your newest mail with a price on delivery (stand at a mailbox).
+//// - `return`: returns your newest mail.
+//// - `take`: takes what your newest mail with goods holds (stand at a mailbox).
+//// - `camp`: camps, and the run ends.
+//// - `!<command> ...`: says a development command as its own (`!item`, `!currency`, `!go`, after which it walks with you only once it sees you anew).
+////
+//// Your party, guild, trade and friend invites are accepted with no whisper. Everyone else is
+//// ignored.
+////
+//// ```
+//// a frame ─▶ heard_in ─▶ partner_bot/rule.heard ─▶ Do(action) ─▶ the action modules ─▶ server
+////                                               └▶ Print(line)
+//// ```
+////
+//// This is the shell: it decodes, sends and prints, and the rule decides.
 
-import bots/login_client.{type Ports}
+import argv
+import bots/channel_bot
+import bots/friend_bot
+import bots/game_client.{type Game}
+import bots/group_bot
+import bots/guild_bot
+import bots/login_client.{type Ports, Ports}
+import bots/mail_bot
+import bots/partner_bot/rule.{type Heard}
 import bots/sitting_bot
+import bots/sitting_bot/ability
+import bots/sitting_bot/follow
+import bots/sitting_bot/seat_rule
+import bots/trade_bot
+import genesis_prime/data/message/camp_countdown
+import genesis_prime/data/message/camp_finished.{CampFinished}
+import genesis_prime/data/message/camp_request.{CampRequest}
+import genesis_prime/data/message/chat_channel_join_failed
+import genesis_prime/data/message/chat_channel_joined
+import genesis_prime/data/message/chat_channel_left
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/chat_result
+import genesis_prime/data/message/currency_changed
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/friendship_invites_received
+import genesis_prime/data/message/group_invite_result
+import genesis_prime/data/message/group_invited
+import genesis_prime/data/message/group_join
+import genesis_prime/data/message/group_left
+import genesis_prime/data/message/group_operation_result
+import genesis_prime/data/message/guild_invite
+import genesis_prime/data/message/guild_joined
+import genesis_prime/data/message/guild_list
+import genesis_prime/data/message/guild_removed
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/leave_world
+import genesis_prime/data/message/mail_deleted
+import genesis_prime/data/message/mail_inbox
+import genesis_prime/data/message/mail_item_result
+import genesis_prime/data/message/mail_result
+import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/trade_invited
+import genesis_prime/data/message/trade_item_added
+import genesis_prime/data/message/trade_money_changed
+import genesis_prime/data/message/trade_result
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_movement
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/runtime
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/creature/static_object
+import gleam/io
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import load/load_player
+import mug
+import tools/dev_database
 
-/// Logs in as the seated bot and serves the character `near` until it is told to camp.
+/// The bot's character's name when `--as` gives none.
+const default_bot_name = "Partner Bot"
+
+/// The guild type of a guild, in 0x0497 (`GuildLib.GuildType_Guild`); the others are circles,
+/// teams and war parties.
+const guild_type_guild = 1
+
+/// How long one look at the socket waits before the bot looks at its clock again, in
+/// milliseconds.
+const look_ms = 50
+
+/// What the tool is run with.
+pub type Options {
+  Options(near: String, bot_name: String, faction: Option(Int), ports: Ports)
+}
+
+/// Why the tool did not run.
+pub type Failure {
+  BadArguments
+  NotSeated(failure: sitting_bot.SeatFailure)
+  TablesNotLoaded(failure: ability.LoadFailure)
+  FactionRefused(refusal: seat_rule.Refusal)
+  NotWritten(failure: dev_database.Failure)
+}
+
+/// The options the arguments make: `--near`, which is needed, and optionally `--as`,
+/// `--faction` and `--ports`.
+pub fn parse_arguments(arguments: List(String)) -> Result(Options, Nil) {
+  parse(
+    arguments:,
+    near: None,
+    options: Options(
+      near: "",
+      bot_name: default_bot_name,
+      faction: None,
+      // The play server's ports, the client's own.
+      ports: Ports(sts_port: 6600, auth_port: 23_115, game_port: 24_000),
+    ),
+  )
+}
+
+fn parse(
+  arguments arguments: List(String),
+  near near: Option(String),
+  options options: Options,
+) -> Result(Options, Nil) {
+  case arguments {
+    [] ->
+      case near {
+        Some(near) -> Ok(Options(..options, near:))
+        None -> Error(Nil)
+      }
+    ["--near", name, ..rest] if name != "" ->
+      parse(arguments: rest, near: Some(name), options:)
+    ["--as", name, ..rest] if name != "" ->
+      parse(arguments: rest, near:, options: Options(..options, bot_name: name))
+    ["--faction", text, ..rest] -> {
+      use faction <- result.try(seat_rule.read_whole(text))
+      parse(
+        arguments: rest,
+        near:,
+        options: Options(..options, faction: Some(faction)),
+      )
+    }
+    ["--ports", text, ..rest] -> {
+      use ports <- result.try(login_client.read_ports(text))
+      parse(arguments: rest, near:, options: Options(..options, ports:))
+    }
+    _ -> Error(Nil)
+  }
+}
+
+pub fn main() -> Nil {
+  dev_database.finish(result: run(), describe:)
+}
+
+fn run() -> Result(String, Failure) {
+  use options <- result.try(
+    parse_arguments(argv.load().arguments)
+    |> result.replace_error(BadArguments),
+  )
+  use pool <- result.try(
+    dev_database.connect()
+    |> result.map_error(fn(failure) {
+      NotSeated(sitting_bot.Database(failure:))
+    }),
+  )
+  // The faction is checked against the client's tables before anything is written.
+  use Nil <- result.try(case options.faction {
+    None -> Ok(Nil)
+    Some(faction_id) -> {
+      use tables <- result.try(
+        ability.load_tables() |> result.map_error(TablesNotLoaded),
+      )
+      seat_rule.check_faction(tables:, faction_id:)
+      |> result.map_error(FactionRefused)
+    }
+  })
+  use seat <- result.try(
+    sitting_bot.seat_as(
+      pool:,
+      near: options.near,
+      character_name: options.bot_name,
+    )
+    |> result.map_error(NotSeated),
+  )
+  use Nil <- result.map(
+    sitting_bot.change_faction_and_level(
+      pool:,
+      seat:,
+      faction_id: options.faction,
+      level: None,
+    )
+    |> result.map_error(NotWritten),
+  )
+  play(ports: options.ports, seat:, near: options.near, report: io.println)
+  "partner bot left"
+}
+
+fn describe(failure: Failure) -> String {
+  case failure {
+    BadArguments ->
+      "usage: gleam run -m bots/partner_bot -- --near \"<character name>\" [--as \"<bot character name>\"] [--faction ID] [--ports STS,AUTH,GAME]"
+    NotSeated(failure:) -> sitting_bot.describe_seat_failure(failure)
+    TablesNotLoaded(failure:) -> ability.describe_load_failure(failure)
+    FactionRefused(refusal:) -> seat_rule.describe(refusal:)
+    NotWritten(failure:) ->
+      dev_database.describe(
+        failure:,
+        change: "give the partner bot its faction",
+      )
+  }
+}
+
+// ---- the run ----
+
+/// The bot in the world: its connection, what it has read and not used, what it holds and when
+/// its run began.
+type Run {
+  Run(
+    game: Game,
+    have: BitArray,
+    state: rule.State,
+    started_ms: Int,
+    stopped: Bool,
+    report: fn(String) -> Nil,
+  )
+}
+
+/// Logs in as the seated bot's account, plays its character into the world and serves the
+/// character `near` until it is told to camp or the server closes the connection.
 pub fn play(
-  ports _ports: Ports,
-  seat _seat: sitting_bot.Seat,
-  near _near: String,
-  report _report: fn(String) -> Nil,
+  ports ports: Ports,
+  seat seat: sitting_bot.Seat,
+  near near: String,
+  report report: fn(String) -> Nil,
 ) -> Nil {
-  panic as "the partner bot is not built"
+  let #(game, auth) = load_player.log_in(account: seat.account, ports:)
+  load_player.list_characters(game)
+  let #(burst, have) =
+    load_player.play_into_world(game:, character_id: seat.character_id)
+  // The client reports its zone when its terrain is loaded.
+  game_client.send_encoded(
+    game:,
+    message_id: terrain_loaded.message_id,
+    encoded: terrain_loaded.encode(TerrainLoaded(
+      world_zone_id: seat.place.world_zone_id,
+    )),
+  )
+  let name = seat.account.character_name
+  let run =
+    Run(
+      game:,
+      have:,
+      state: rule.new(own: name, near:, place: #(
+        seat.place.x,
+        seat.place.y,
+        seat.place.z,
+      )),
+      started_ms: runtime.now().monotonic_ms,
+      stopped: False,
+      report:,
+    )
+  let run = list.fold(burst, run, taken)
+  report("in the world as " <> name <> ", beside " <> near)
+  serve(run)
+  game_client.close(game:)
+  let _closed = mug.shutdown(auth)
+  Nil
+}
+
+fn serve(run: Run) -> Nil {
+  case run.stopped {
+    True -> Nil
+    False ->
+      case game_client.poll(game: run.game, have: run.have, wait_ms: look_ms) {
+        Ok(#(frames, have)) ->
+          list.fold(frames, Run(..run, have:), taken)
+          |> hear(rule.Tick)
+          |> serve
+        Error(_) -> run.report("the server closed the connection")
+      }
+  }
+}
+
+fn taken(run: Run, frame: Frame) -> Run {
+  list.fold(heard_in(frame), run, hear)
+}
+
+/// The run after the rule heard this, its effects carried out in order.
+fn hear(run: Run, heard: Heard) -> Run {
+  let now_ms = runtime.now().monotonic_ms - run.started_ms
+  let #(state, effects) = rule.heard(run.state, heard, now_ms:)
+  list.fold(effects, Run(..run, state:), fn(run, effect) {
+    case effect {
+      rule.Do(action) -> {
+        send(game: run.game, action:, now_ms:)
+        run
+      }
+      rule.Print(line) -> {
+        run.report(line)
+        run
+      }
+      rule.Stop -> Run(..run, stopped: True)
+    }
+  })
+}
+
+fn send(
+  game game: Game,
+  action action: rule.Action,
+  now_ms now_ms: Int,
+) -> Nil {
+  case action {
+    rule.InviteToParty(name:) -> group_bot.invite(game:, name:, realm_name: "")
+    rule.AcceptParty(invite_id:) -> group_bot.accept(game:, invite_id:)
+    rule.LeaveParty(group_id:) -> group_bot.leave(game:, group_id:, disband: 0)
+    rule.AcceptGuild -> guild_bot.accept(game:)
+    rule.AcceptFriend(invite_id:) -> friend_bot.send_accept(game:, invite_id:)
+    rule.InviteToTrade(unit_id:) ->
+      trade_bot.invite(game:, partner_unit_id: unit_id)
+    rule.AcceptTrade -> trade_bot.accept(game:)
+    rule.OfferItem(item_guid:) -> trade_bot.add_item(game:, item_guid:)
+    rule.OfferCredits(amount:) -> trade_bot.set_money(game:, amount:)
+    rule.ConfirmTrade -> trade_bot.commit(game:)
+    rule.CancelTrade -> trade_bot.cancel(game:)
+    rule.Speak(channel_type:, channel_id:, text:, chat_message_id:) ->
+      game_client.send_line(
+        game:,
+        channel_type:,
+        channel_id:,
+        text:,
+        chat_message_id:,
+      )
+    rule.JoinChannel(name:, password:, command_number:) ->
+      channel_bot.join(game:, name:, password:, command_number:)
+    rule.LeaveChannel(channel_id:) -> channel_bot.leave(game:, channel_id:)
+    rule.SendMail(recipient:, gift:, cod:, item_guid:, mailbox_unit_id:) ->
+      mail_bot.post(
+        game:,
+        message: MailSend(
+          recipient_name: recipient,
+          recipient_realm_name: "",
+          subject: "Partner",
+          body: "From the partner bot.",
+          gift_amount: gift,
+          cash_on_delivery_amount: cod,
+          delivery_speed: 0,
+          mailbox_unit_id:,
+          item_ids: mail_bot.item_ids(guids: option.values([item_guid])),
+        ),
+      )
+    rule.PayMail(mail_id:, mailbox_unit_id:) ->
+      mail_bot.post_pay(game:, mail_id:, mailbox_unit_id:)
+    rule.ReturnMail(mail_id:) -> mail_bot.post_return(game:, mail_id:)
+    rule.TakeMail(mail_id:, mailbox_unit_id:) ->
+      mail_bot.post_take_all(game:, mail_ids: [mail_id], mailbox_unit_id:)
+    rule.Camp ->
+      game_client.send_encoded(
+        game:,
+        message_id: camp_request.message_id,
+        encoded: camp_request.encode(CampRequest(start: 1)),
+      )
+    rule.FinishCamp ->
+      game_client.send_encoded(
+        game:,
+        message_id: camp_finished.message_id,
+        encoded: camp_finished.encode(CampFinished),
+      )
+    rule.Move(commands:) ->
+      game_client.send_world(
+        game:,
+        message_id: 0x0637,
+        body: game_client.moves_body(
+          client_clock: now_ms,
+          commands: follow.stamped(commands:, clock_ms: now_ms),
+        ),
+      )
+  }
+}
+
+// ---- what is heard ----
+
+/// What a message of the server tells the rule; a message it does not follow tells it nothing.
+fn heard_in(frame: Frame) -> List(Heard) {
+  let read = fn(decode: fn(BitArray) -> Result(a, e), heard: fn(a) -> Heard) {
+    let assert Ok(message) = decode(frame.body)
+      as "the client's reader reads a message the server wrote"
+    [heard(message)]
+  }
+  case frame.message_id {
+    id if id == chat_line.message_id -> line_heard(frame)
+    id if id == unit_movement.message_id ->
+      read(unit_movement.decode, fn(m) {
+        rule.UnitMoved(m.unit_id, m.server_time, m.commands)
+      })
+    id if id == unit_destroyed.message_id ->
+      read(unit_destroyed.decode, fn(m) { rule.UnitRemoved(m.unit_id) })
+    id if id == enter_world.message_id -> [rule.WorldChanged]
+    id if id == group_invited.message_id ->
+      read(group_invited.decode, rule.PartyInvited)
+    id if id == group_invite_result.message_id ->
+      read(group_invite_result.decode, rule.PartyInviteAnswered)
+    id if id == group_join.message_id ->
+      read(group_join.decode, fn(m) { rule.PartyJoined(m.group.group_id) })
+    id if id == group_left.message_id ->
+      read(group_left.decode, fn(m) { rule.PartyLeft(m.group_id) })
+    id if id == group_operation_result.message_id ->
+      read(group_operation_result.decode, fn(m) { rule.PartyRefused(m.result) })
+    id if id == guild_invite.message_id ->
+      read(guild_invite.decode, rule.GuildInvited)
+    id if id == guild_joined.message_id ->
+      read(guild_joined.decode, fn(m) { rule.GuildHeld(m.guild.guild_id) })
+    id if id == guild_list.message_id -> {
+      let assert Ok(listed) = guild_list.decode(frame.body) as "0x0497 decodes"
+      list.filter_map(listed.guilds, fn(guild) {
+        case guild.guild_type == guild_type_guild {
+          True -> Ok(rule.GuildHeld(guild.guild_id))
+          False -> Error(Nil)
+        }
+      })
+    }
+    id if id == guild_removed.message_id ->
+      read(guild_removed.decode, fn(m) { rule.GuildGone(m.guild_id) })
+    id if id == friendship_invites_received.message_id ->
+      read(friendship_invites_received.decode, fn(m) {
+        rule.FriendInvited(m.invites)
+      })
+    id if id == trade_invited.message_id ->
+      read(trade_invited.decode, fn(m) { rule.TradeInvited(m.inviter_unit_id) })
+    id if id == trade_result.message_id ->
+      read(trade_result.decode, fn(m) {
+        rule.TradeResulted(m.result, m.ended == 1)
+      })
+    id if id == trade_item_added.message_id ->
+      read(trade_item_added.decode, fn(m) {
+        rule.TradeItemShown(m.owner_unit_id, m.item_guid)
+      })
+    id if id == trade_money_changed.message_id ->
+      read(trade_money_changed.decode, fn(m) {
+        rule.TradeMoneyShown(m.unit_id, m.amount)
+      })
+    id if id == chat_line_accepted.message_id ->
+      read(chat_line_accepted.decode, fn(m) {
+        rule.LineAccepted(m.chat_message_id)
+      })
+    id if id == chat_result.message_id ->
+      read(chat_result.decode, fn(m) {
+        rule.LineRefused(m.chat_message_id, m.result)
+      })
+    id if id == chat_channel_joined.message_id ->
+      list.map(channel_bot.joined_in(frames: [frame]), fn(joined) {
+        rule.ChannelJoined(joined.channel_id, joined.name)
+      })
+    id if id == chat_channel_join_failed.message_id ->
+      read(chat_channel_join_failed.decode, fn(m) {
+        rule.ChannelJoinRefused(m.name, m.result)
+      })
+    id if id == chat_channel_left.message_id ->
+      read(chat_channel_left.decode, fn(m) { rule.ChannelLeft(m.channel_id) })
+    id if id == item_added.message_id ->
+      read(item_added.decode, fn(m) {
+        let item = m.held_item.item
+        rule.ItemHeld(item.item_guid, item.item_id, item.location)
+      })
+    id if id == item_removed.message_id ->
+      read(item_removed.decode, fn(m) { rule.ItemGone(m.item_guid) })
+    id if id == currency_changed.message_id -> [rule.CreditsChanged]
+    id if id == mail_inbox.message_id ->
+      read(mail_inbox.decode, fn(m) { rule.MailsListed(m.mails) })
+    id if id == mail_deleted.message_id ->
+      read(mail_deleted.decode, fn(m) { rule.MailGone(m.mail_id) })
+    id if id == mail_result.message_id ->
+      read(mail_result.decode, rule.MailAnswered)
+    id if id == mail_item_result.message_id ->
+      read(mail_item_result.decode, rule.MailItemAnswered)
+    id if id == camp_countdown.message_id -> [rule.CampStarted]
+    id if id == leave_world.message_id -> [rule.AtCharacterSelect]
+    0x0262 -> unit_heard(frame)
+    _ -> []
+  }
+}
+
+/// A whisper of another player, or a line of the System channel; every other line tells nothing.
+fn line_heard(frame: Frame) -> List(Heard) {
+  let assert Ok(line) = chat_line.decode(frame.body) as "0x01C8 decodes"
+  let channel = chat_channel.from_id(line.channel_type)
+  let text = game_client.from_units(line.text)
+  case channel, line.from_self {
+    chat_channel.Whisper, 0 -> [
+      rule.Whispered(line.sender_name, line.sender_character_id, text),
+    ]
+    // Row 2 of ChatChannel is System (`chat.system_line`).
+    chat_channel.Other(2), _ -> [rule.SystemLine(text)]
+    _, _ -> []
+  }
+}
+
+/// A player's unit or a mailbox shown; every other unit tells nothing.
+fn unit_heard(frame: Frame) -> List(Heard) {
+  case game_client.created_unit(body: frame.body) {
+    Ok(game_client.PlayerCreated(unit:)) -> [
+      rule.UnitShown(unit.unit_id, unit.name),
+    ]
+    Ok(game_client.ObjectCreated(
+      unit_id:,
+      unit_type: static_object.Mailbox,
+      tail:,
+    )) -> [rule.MailboxShown(unit_id, game_client.placed_by_tail(tail:))]
+    _ -> []
+  }
 }

@@ -20,6 +20,7 @@ import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_money_changed
@@ -251,6 +252,12 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
       },
     )
   let seen = list.append(entry, listed)
+  // The channels service answers a player whose terrain is loaded.
+  game_client.send_encoded(
+    game:,
+    message_id: terrain_loaded.message_id,
+    encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id: 2546)),
+  )
   let pair =
     with_partner(started:, time:, game:, have:, seen:, seeded: fn(_) { Nil })
 
