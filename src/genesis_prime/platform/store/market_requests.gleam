@@ -4,17 +4,19 @@
 ////
 //// ```
 //// every write: one transaction, on the asking character's row lock, its login checked
-//// PostOrder    ─▶ commodity lock ─▶ read book ─▶ lock its owners ─▶ read again ─▶ trade
-////                 ─▶ take goods and credits ─▶ fill orders ─▶ the rest waits ─▶ letters
+//// PostOrder    ─▶ commodity lock ─▶ read book ─▶ lock its owners ─▶ read again, until no
+////                 owner is new ─▶ trade ─▶ take goods and credits ─▶ fill orders ─▶ the
+////                 rest waits ─▶ letters
 //// CancelOrder  ─▶ commodity lock ─▶ delete the order ─▶ its return letter
 //// SettleOrders ─▶ commodity locks, ascending ─▶ delete the orders run out ─▶ their letters
 //// ReadPrices   ─▶ the best 50 units of each side, no lock
 //// ```
 ////
 //// - **Lock order:** the character's row, then the commodity's lock, then a key share lock on
-////   each other owner the post may trade with, ascending, then order rows, then mail rows. A
-////   character's deletion takes its row and its orders go by the foreign key, so it takes no
-////   commodity lock and cannot close a cycle with a post.
+////   every other owner the post may trade with (ascending within each read of the book), then
+////   order rows, then mail rows. A character's deletion takes its row and its orders go by the
+////   foreign key; a post holds no order row while it waits for an owner's row, so the two
+////   cannot close a cycle.
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
@@ -22,7 +24,7 @@ import genesis_prime/platform/market/order_book
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/platform/store/unit_of_work.{
-  type Pool, type RolledBack, Failed,
+  type Pool, type RolledBack, Failed, Unchanged,
 }
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -30,6 +32,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 import pog
 
 /// The units the window's dearest price averages over, so the most orders it can reach.
@@ -209,34 +212,50 @@ fn lock_commodity(
   |> result.map_error(Failed)
 }
 
-/// The orders of the other side a post may trade with, their owners locked: a taker needs no
-/// more orders than it has units, as each order holds one at least.
+/// The orders of the other side a post may trade with, every other owner among them locked: a
+/// taker needs no more orders than it has units, as each order holds one at least.
 fn locked_book(
   connection connection: pog.Connection,
   taker taker: order_book.Taker,
 ) -> Result(List(Resting), RolledBack) {
-  let read = fn() {
+  read_until_locked(connection:, taker:, locked: set.new())
+}
+
+/// Reads the book and locks the owners in it that are not `locked`, until a read holds none. An
+/// owner deleted while the post waited for its lock takes its orders, so the next read may
+/// reach the order of an owner that no earlier read held.
+fn read_until_locked(
+  connection connection: pog.Connection,
+  taker taker: order_book.Taker,
+  locked locked: Set(Int),
+) -> Result(List(Resting), RolledBack) {
+  use seen <- result.try(
     book(
       connection:,
       item2_id: taker.item2_id,
       side: order_book.opposite(taker.side),
       limit: taker.count,
     )
-    |> result.map_error(Failed)
-  }
-  use seen <- result.try(read())
-  let others =
-    seen
-    |> list.map(fn(resting) { resting.order.owner })
-    |> list.filter(fn(owner) { owner != taker.owner })
-    |> list.unique
-  // Only another owner's deletion changes the book under the commodity's lock.
-  use <- bool.guard(list.is_empty(others), Ok(seen))
-  use _ <- result.try(
-    sql.lock_market_owners(connection, others)
     |> result.map_error(Failed),
   )
-  read()
+  let new =
+    seen
+    |> list.map(fn(resting) { resting.order.owner })
+    |> list.filter(fn(owner) {
+      owner != taker.owner && !set.contains(locked, owner)
+    })
+    |> list.unique
+  // Only another owner's deletion changes the book under the commodity's lock.
+  use <- bool.guard(list.is_empty(new), Ok(seen))
+  use _ <- result.try(
+    sql.lock_market_owners(connection, new)
+    |> result.map_error(Failed),
+  )
+  read_until_locked(
+    connection:,
+    taker:,
+    locked: set.union(locked, set.from_list(new)),
+  )
 }
 
 /// How many orders of `side` with time left the character has waiting.
@@ -419,17 +438,24 @@ fn traded(
   )
 }
 
+/// Takes what the fills traded out of their orders: `Unchanged` when one of them is not there to
+/// take from.
 fn fill_orders(
   connection connection: pog.Connection,
   fills fills: List(order_book.Fill),
 ) -> Result(Nil, RolledBack) {
-  sql.fill_market_orders(
-    connection,
-    list.map(fills, fn(fill) { fill.order.order_id }),
-    list.map(fills, fn(fill) { fill.count }),
+  use filled <- result.try(
+    unit_of_work.changed(sql.fill_market_orders(
+      connection,
+      list.map(fills, fn(fill) { fill.order.order_id }),
+      list.map(fills, fn(fill) { fill.count }),
+    )),
   )
-  |> result.replace(Nil)
-  |> result.map_error(Failed)
+  use <- bool.guard(
+    when: filled.changed != list.length(fills),
+    return: Error(Unchanged),
+  )
+  Ok(Nil)
 }
 
 /// The rest of a post stored to wait.
