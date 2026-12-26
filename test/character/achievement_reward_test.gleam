@@ -11,7 +11,6 @@
 ////   teaches a reward recipe (`TradeskillAchievementReward.tradeSkillSchematicId00`).
 
 import bots/bot_frames
-import character/character_loot_support as loot
 import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
@@ -76,10 +75,6 @@ fn saved(
   driver.steps(state: asking, rules:, messages: [
     driver.an_achievements_answer(answer: store.AchievementsSaved),
   ]).0
-}
-
-fn end(state state: State, rules rules: Rules) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [loot.end_of_input()])
 }
 
 /// The list of recipes of each save the outs ask the store to learn.
@@ -160,14 +155,16 @@ pub fn the_recipe_queue_tries_each_recipe_once_test() -> Nil {
   use tables <- achievement_support.with_listed(listed: [])
   let #(state, rules) = crafter(tables:)
   let queued = State(..state, recipes_owed: [held, reward, other])
-  let #(asking, outs) = end(state: queued, rules:)
+  let #(asking, outs) =
+    achievement_support.end_of_input_taken(state: queued, rules:)
   assert learns(outs:) == [[reward, other]]
     as "the recipe the set holds is skipped and the two others are asked in one save"
   assert asking.recipes_owed == [] as "all are taken off the queue"
   let answered = fn(answer) {
     let #(after, answer_outs) =
       driver.steps(state: asking, rules:, messages: [learn_answer(answer:)])
-    let #(_, next) = end(state: after, rules:)
+    let #(_, next) =
+      achievement_support.end_of_input_taken(state: after, rules:)
     #(
       after,
       told(outs: answer_outs),
@@ -197,10 +194,15 @@ pub fn the_recipe_queue_tries_each_recipe_once_test() -> Nil {
   assert frames == [] && later.recipes_owed == [] && next == []
     as "a later login holds the character: nothing is told or asked"
   // A title ask is out before any recipe is taken.
-  let #(titled, outs) = end(state: State(..queued, titles_owed: [1]), rules:)
+  let #(titled, outs) =
+    achievement_support.end_of_input_taken(
+      state: State(..queued, titles_owed: [1]),
+      rules:,
+    )
   assert learns(outs:) == [] && titled.recipes_owed == [held, reward, other]
     as "the titles are asked first and the queue waits"
-  let #(_, waiting) = end(state: titled, rules:)
+  let #(_, waiting) =
+    achievement_support.end_of_input_taken(state: titled, rules:)
   assert learns(outs: waiting) == []
     as "while the title ask is out no recipe is asked"
   let #(granted, _) =
@@ -209,7 +211,8 @@ pub fn the_recipe_queue_tries_each_recipe_once_test() -> Nil {
         outcome: Answered(store.ForTitles(store.TitleSaved)),
       ),
     ])
-  let #(_, after_title) = end(state: granted, rules:)
+  let #(_, after_title) =
+    achievement_support.end_of_input_taken(state: granted, rules:)
   assert learns(outs: after_title) == [[reward, other]]
     as "and are taken once the title is saved"
 }
@@ -240,7 +243,7 @@ pub fn a_turn_in_that_completes_an_achievement_queues_its_title_and_recipes_test
     )
   assert state.titles_owed == [1] as "the saved turn-in owes the title"
   assert state.recipes_owed == [reward] as "and the reward recipe"
-  let #(titled, outs) = end(state:, rules:)
+  let #(titled, outs) = achievement_support.end_of_input_taken(state:, rules:)
   let assert [store.Titles(store.SaveTitle(title_id: 1, ..))] =
     path_unlock_support.asked(outs:)
     as "the next boundary asks for the title"
@@ -250,7 +253,8 @@ pub fn a_turn_in_that_completes_an_achievement_queues_its_title_and_recipes_test
         outcome: Answered(store.ForTitles(store.TitleSaved)),
       ),
     ])
-  let #(_, after_title) = end(state: granted, rules:)
+  let #(_, after_title) =
+    achievement_support.end_of_input_taken(state: granted, rules:)
   assert learns(outs: after_title) == [[reward]]
     as "and the one after it asks for the recipe"
 }
@@ -262,12 +266,17 @@ pub fn a_taught_recipe_feeds_the_recipe_checklist_and_its_reward_test() -> Nil {
     rewards: [#(20_001, [other])],
   )
   let #(state, rules) = crafter(tables:)
-  let #(asking, _) = end(state: State(..state, recipes_owed: [reward]), rules:)
+  let #(asking, _) =
+    achievement_support.end_of_input_taken(
+      state: State(..state, recipes_owed: [reward]),
+      rules:,
+    )
   let #(learned, _) =
     driver.steps(state: asking, rules:, messages: [
       learn_answer(answer: store.Learned(added: [reward])),
     ])
-  let #(saving, outs) = end(state: learned, rules:)
+  let #(saving, outs) =
+    achievement_support.end_of_input_taken(state: learned, rules:)
   let complete =
     store.HeldAchievement(
       achievement_id: 20_001,
@@ -281,7 +290,8 @@ pub fn a_taught_recipe_feeds_the_recipe_checklist_and_its_reward_test() -> Nil {
     driver.steps(state: saving, rules:, messages: [
       driver.an_achievements_answer(answer: store.AchievementsSaved),
     ])
-  let #(_, next) = end(state: rewarded, rules:)
+  let #(_, next) =
+    achievement_support.end_of_input_taken(state: rewarded, rules:)
   assert learns(outs: next) == [[other]] as "and its reward is learned in turn"
 }
 
@@ -345,17 +355,20 @@ pub fn the_checklists_of_reward_recipes_are_judged_once_when_the_queue_is_empty_
     fn(row) {
       let #(which, stands, filetime) = row
       let queued = State(..state, stands:, recipes_owed: [reward, other])
-      let #(first, outs) = end(state: queued, rules:)
+      let #(first, outs) =
+        achievement_support.end_of_input_taken(state: queued, rules:)
       assert learns(outs:) == [[reward, other]] && reward_saves(outs:) == []
         as { which <> ": the queue is learned before any achievement is asked" }
-      let #(judging, outs) = end(state: answered(first), rules:)
+      let #(judging, outs) =
+        achievement_support.end_of_input_taken(state: answered(first), rules:)
       assert reward_saves(outs:) == [#(True, complete(filetime))]
         as { which <> ": one judging holds both checklists" }
       let #(judged, _) =
         driver.steps(state: judging, rules:, messages: [
           driver.an_achievements_answer(answer: store.AchievementsSaved),
         ])
-      let #(_, outs) = end(state: judged, rules:)
+      let #(_, outs) =
+        achievement_support.end_of_input_taken(state: judged, rules:)
       assert reward_saves(outs:) == [] as { which <> ": and nothing after it" }
     },
   )
@@ -367,12 +380,17 @@ pub fn a_reward_recipes_tick_with_no_answer_is_earned_at_the_next_play_test() ->
     achievement_support.schematic_listing(20_001, [reward]),
   ])
   let #(state, rules) = crafter(tables:)
-  let #(asking, _) = end(state: State(..state, recipes_owed: [reward]), rules:)
+  let #(asking, _) =
+    achievement_support.end_of_input_taken(
+      state: State(..state, recipes_owed: [reward]),
+      rules:,
+    )
   let #(learned, _) =
     driver.steps(state: asking, rules:, messages: [
       learn_answer(answer: store.Learned(added: [reward])),
     ])
-  let #(saving, outs) = end(state: learned, rules:)
+  let #(saving, outs) =
+    achievement_support.end_of_input_taken(state: learned, rules:)
   let assert [#(_, [_])] = reward_saves(outs:) as "the checklist is ticked"
   let #(_, outs) =
     driver.steps(state: saving, rules:, messages: [
@@ -392,7 +410,10 @@ pub fn a_reward_recipes_tick_with_no_answer_is_earned_at_the_next_play_test() ->
       achievements: [],
     )
   let #(_, outs) =
-    end(state: State(..played, schematics: set.from_list([reward])), rules:)
+    achievement_support.end_of_input_taken(
+      state: State(..played, schematics: set.from_list([reward])),
+      rules:,
+    )
   assert reward_saves(outs:)
     == [
       #(True, [

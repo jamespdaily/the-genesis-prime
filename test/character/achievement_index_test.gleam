@@ -321,9 +321,11 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
     result.is_ok(taxi_node.get(tables:, id: TaxiNodeId(slot.object_id)))
   })
     as "each type 101 slot names a TaxiNode"
+  // No rule of the server reads the Emotes table, so the server's tables do not hold it.
+  let every = client_tables.every_table()
   assert list.all(new_slots(104), fn(slot) {
     result.is_ok(creature2.get(tables:, id: Creature2Id(slot.object_id)))
-    && result.is_ok(emotes.get(tables:, id: EmotesId(slot.object_id_alt)))
+    && result.is_ok(emotes.get(tables: every, id: EmotesId(slot.object_id_alt)))
   })
     as "each type 104 slot names a Creature2 and an Emotes row"
   assert list.all(listed(tables:, type_id: 37), fn(row) {

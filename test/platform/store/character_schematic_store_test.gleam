@@ -40,29 +40,6 @@ fn loaded(
   #(session_epoch, schematics)
 }
 
-fn learn(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: Int,
-  epoch epoch: store.SessionEpoch,
-  recipe recipe: Int,
-) -> store.SchematicsAnswer {
-  let assert ForSchematics(answer) =
-    account_store_support.ask(
-      store:,
-      request: Schematics(
-        LearnSchematic(
-          account_id: account,
-          character_id: store.character_id(character_id),
-          session_epoch: epoch,
-          tradeskill_schematic2_ids: [recipe],
-        ),
-      ),
-    )
-    as "a learn is answered with the answer of the recipes"
-  answer
-}
-
 fn learn_list(
   store store: Store,
   account account: AccountId,
@@ -82,6 +59,16 @@ fn learn_list(
     )
     as "a learn is answered with the answer of the recipes"
   answer
+}
+
+fn learn(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: store.SessionEpoch,
+  recipe recipe: Int,
+) -> store.SchematicsAnswer {
+  learn_list(store:, account:, character_id:, epoch:, recipes: [recipe])
 }
 
 /// The list is one statement: the ids it stored come back in id order, one held already is not

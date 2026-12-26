@@ -426,11 +426,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
   list.each(
     [
       #(
-        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 72, 76, 80, 82, 104 and 113 that a crash",
         "a save the store refuses is not tried again",
       ),
       #(
-        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 72, 76, 80, 82, 104 and 113 that a crash",
         "the next play judges again what the saved state still proves",
       ),
       #("type 44 progress of the 24 rows", "exactly 1"),

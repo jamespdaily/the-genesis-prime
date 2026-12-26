@@ -14,22 +14,18 @@
 //// - That a challenge counts each time it completes, and that any win meets an event row of
 ////   objectIdAlt 0 or 1, are marked guesses of this server.
 
-import character/character_loot_support as loot
 import character/event_pay_support
 import character/quest/dorian_support
-import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
-import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
-import genesis_prime/character/quest/quest_log
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
@@ -41,11 +37,7 @@ import genesis_prime/data/world/event_medal.{Gold, Speed}
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
-import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/friendship/friend_tell
-import genesis_prime/shared/unit/copy
-import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/sight/shown
 import gleam/dict
@@ -53,18 +45,18 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import support/achievement_support.{type Listed, Listed}
-import support/character_rule_driver_support.{type Player, Player} as driver
+import support/character_rule_driver_support.{Player} as driver
 import support/decor_entry_support
 import support/decor_rule_support
 import support/facts_support
 import support/fixture_tables
+import support/friend_invite_support
 import support/friendship_support
 import support/groups_rule_support as groups
 import support/guilds_rule_support
 import support/item_builder
 import support/planted_table.{Integer}
 import support/player_state_support
-import support/quest_support
 import support/quest_walker_support
 import tools/owned_test
 
@@ -128,10 +120,6 @@ fn plain_row(
   achievement_support.object_listing(id:, type_id:, object:, value:)
 }
 
-fn end(state state: State, rules rules: Rules) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [loot.end_of_input()])
-}
-
 /// The entries of the achievements `of` that the outs ask the store to save.
 fn saves(
   outs outs: List(Out),
@@ -166,7 +154,7 @@ fn then_saves(
   of of: List(Int),
 ) -> #(State, List(List(store.HeldAchievement))) {
   let #(state, _) = driver.steps(state:, rules:, messages:)
-  let #(asking, outs) = end(state:, rules:)
+  let #(asking, outs) = achievement_support.end_of_input_taken(state:, rules:)
   let asked = driver.achievement_changes(outs:) != []
   let state = case asked {
     True -> saved(state: asking, rules:)
@@ -372,7 +360,11 @@ pub fn a_path_total_counts_each_mission_once_and_only_for_its_path_test() -> Nil
       driver.steps(state:, rules:, messages: [
         driver.a_kill_of(creature: 32_807, from: player.unit.address),
       ])
-    let #(asking, _) = end(state: State(..state, achievements_owed: []), rules:)
+    let #(asking, _) =
+      achievement_support.end_of_input_taken(
+        state: State(..state, achievements_owed: []),
+        rules:,
+      )
     then_saves(
       state: asking,
       rules:,
@@ -399,47 +391,17 @@ pub fn a_path_total_counts_each_mission_once_and_only_for_its_path_test() -> Nil
   let #(state, again) = killed(state)
   assert again
     == [
-      [achievement_support.completed(id: 4618, word_a: 25)],
+      [
+        achievement_support.held(
+          id: 4618,
+          word_a: 25,
+          completed: world_entry_support.filetime,
+        ),
+      ],
     ]
     as "the second kill completes 1792, the 25th, of another kind: 4388 stays at 9"
   let #(_, third) = killed(state)
   assert third == [] as "a mission done already is counted no second time"
-}
-
-/// The turn-in of the fixture's contract 9884 (PeriodicQuestGroup 49: PvP, Good) at the
-/// Protostar Contract Dispenser, Creature2 69721.
-fn at_the_dispenser(
-  tables tables: table_store.Tables,
-) -> #(Player, Rules, unit_facts.Facts) {
-  let #(entered, rules, _) =
-    dorian_support.a_player_at_dorian_holding(
-      tables:,
-      quest_id: 9884,
-      tradeskills: [],
-    )
-  let log =
-    quest_support.log_of(rows: [quest_turn_in_support.achieved(quest_id: 9884)])
-  let state =
-    State(
-      ..entered.character,
-      quests: log,
-      sent_quests: copy.Quests(
-        ..entered.character.sent_quests,
-        view: quest_log.view(log:),
-      ),
-      reward_tracks: [],
-    )
-  let facts =
-    facts_support.at(
-      picture: quest_walker_support.creature(
-        creature_id: 69_721,
-        gap: 1.0,
-        alive: True,
-        hostile: False,
-      ),
-      now_ms: 0,
-    )
-  #(Player(..entered, character: state), rules, facts)
 }
 
 /// The achievement entries the ask of the store saves with the turn-in.
@@ -463,7 +425,8 @@ pub fn a_contract_turn_in_saves_its_achievements_with_the_quest_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: contract_rows())
   let of = list.map(contract_rows(), fn(row) { row.id })
-  let #(entered, rules, facts) = at_the_dispenser(tables:)
+  let #(entered, rules, facts) =
+    dorian_support.at_the_dispenser(tables:, contracts: [9884], tracks: [])
   let #(asking, outs) =
     dorian_support.turn_in_of_asked(entered:, rules:, facts:, quest_id: 9884)
   assert turn_in_entries(outs:, of:)
@@ -487,15 +450,6 @@ pub fn a_contract_turn_in_saves_its_achievements_with_the_quest_test() -> Nil {
     as "quest 10520 is no contract, so it counts toward none"
 }
 
-fn roster() -> groups_rule.Roster {
-  groups_rule.Roster(
-    group: groups_rule.GroupId(3),
-    leader: groups.id(1),
-    max_size: 5,
-    members: [groups.leader(1), groups.member(2)],
-  )
-}
-
 fn group_joined(state state: State) -> List(character_message.Message) {
   let me =
     groups_rule.Identity(
@@ -509,7 +463,7 @@ fn group_joined(state state: State) -> List(character_message.Message) {
     ),
     character_message.GroupDelivered(groups_rule.Addressed(
       to: me,
-      delivery: groups_rule.Joined(roster: roster()),
+      delivery: groups_rule.Joined(roster: groups.roster_of_group_3()),
     )),
   ]
 }
@@ -526,28 +480,6 @@ fn standing_told(
       enter_number:,
     ),
   ))
-}
-
-fn invite() -> friend_invite.Held {
-  let assert Ok(epoch) = store.session_epoch(number: 1)
-    as "1 is a login epoch the store can give"
-  friend_invite.Held(
-    id: 3,
-    from: ConnectionId(8),
-    watch: 1_000_000_006,
-    invitee: 1234,
-    sender: friend_tell.Sender(
-      realm_id: 5,
-      character_id: 777,
-      name: "Zed Sender",
-      class_id: 4,
-      path_id: 1,
-      level: 12,
-      account_id: store.AccountId(5),
-      epoch:,
-    ),
-    note: "",
-  )
 }
 
 fn friendships_answered(
@@ -604,7 +536,18 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
   assert told_again == [] as "the standing told again counts no second time"
   // The friend.
   let accepting =
-    State(..start, asking: Some(character_ask.Accepting(invite: invite())))
+    State(
+      ..start,
+      asking: Some(
+        character_ask.Accepting(invite: friend_invite_support.held_invite(
+          id: 3,
+          sender: friend_invite_support.sender(number: 777, name: "Zed Sender"),
+          watch: 1_000_000_006,
+          invitee: 1234,
+          note: "",
+        )),
+      ),
+    )
   let #(_, friended) =
     then_saves(
       state: accepting,
@@ -686,7 +629,9 @@ pub fn a_taxi_slot_is_set_when_the_client_would_show_the_node_open_test() -> Nil
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [taxi_listing()])
   let of = [taxi_row]
-  let #(player, rules) = driver.a_player_in(tables:, level: 1, quests: [])
+  // Row 4714 is the Exiles' (faction 167).
+  let #(player, rules) =
+    driver.a_player_of_faction(tables:, faction: 167, level: 1, quests: [])
   let from = player.unit.address
   let kill = driver.a_kill_of(creature: 73_464, from:)
   let ticked = fn(word) {

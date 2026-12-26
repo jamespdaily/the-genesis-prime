@@ -21,9 +21,12 @@
 //// - A FILETIME is the Windows tick count of a moment: the 100 ns ticks since 1601, which is
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
+import character/character_loot_support as loot
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/achievement_earn
+import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
@@ -40,6 +43,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import support/character_rule_driver_support as driver
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 
@@ -674,4 +678,12 @@ pub fn rows_of_type(
 ) -> List(achievement.Achievement) {
   achievement.all(tables)
   |> list.filter(fn(row) { row.achievement_type_id == type_id })
+}
+
+/// One end of the input: the state it leaves and what it asks.
+pub fn end_of_input_taken(
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [loot.end_of_input()])
 }
