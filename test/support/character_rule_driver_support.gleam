@@ -170,7 +170,7 @@ pub fn a_player_of_faction(
       now: world_entry_support.now(),
     )
   #(
-    Player(character: played, unit:),
+    Player(character: world_entry_support.judged(state: played), unit:),
     world_entry_support.character_rules(character: played, tables:),
   )
 }
@@ -231,6 +231,32 @@ pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
       _ -> False
     }
   })
+}
+
+/// The changes of each achievement save the outs ask of the store, whatever ask made it.
+pub fn achievement_changes(
+  outs outs: List(Out),
+) -> List(List(store.HeldAchievement)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Ask(request: store.Achievements(store.SaveAchievements(changes:, ..)), ..) ->
+        Ok(changes)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Every way the store gives the character's ask no answer.
+pub fn no_answers() -> List(#(String, character_ask.Outcome)) {
+  [
+    #(
+      "the store unavailable",
+      character_ask.Answered(answer: store.Unavailable),
+    ),
+    #("the store not running", character_ask.NotRunning),
+    #("the store ended before it answered", character_ask.EndedBeforeAnswer),
+    #("no answer in time", character_ask.NoAnswerInTime),
+  ]
 }
 
 /// The outs that ask the map to take the player out, or hand a move back to the unit.
