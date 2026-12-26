@@ -370,6 +370,14 @@ fn strike_of(
   ))
 }
 
+/// Whether the step tells the map of a kill to share.
+fn shares_a_kill(taken: QuietServiceStep(creature.Outgoing)) -> Bool {
+  list.any(creature_news_support.said_to_the_map(taken), string.starts_with(
+    _,
+    "share of ",
+  ))
+}
+
 /// The tells of the step to players in the fight, by connection.
 fn fights_told(
   taken: QuietServiceStep(creature.Outgoing),
@@ -1890,13 +1898,13 @@ pub fn death_takes_the_creature_out_of_combat_and_releases_everyone_on_its_list_
     )
   assert said(killed)
     == [
-      "Landed to 2", "KillCredit to 2", "0x937(0) to 2", "0x937(0) to 5",
-      "0x88c to 2", "0x88c to 5", "turn(kind 14) to 2", "turn(kind 14) to 5",
+      "Landed to 2", "0x937(0) to 2", "0x937(0) to 5", "0x88c to 2",
+      "0x88c to 5", "turn(kind 14) to 2", "turn(kind 14) to 5",
       "0x90a(20, 0) to 2", "0x90a(20, 0) to 5", "0x90a(50, 0) to 2",
       "0x90a(50, 0) to 5", "0x89a(0) to 2", "0x89a(0) to 5", "Released(7) to 2",
       "Released(7) to 5",
     ]
-    as "death.combat_flag: each entry's 0x90a (C, P, 0) to every viewer (the client erases an entry only on 0x90a, `0x14045bdc0`, and the corpse is Hostile while one holds, `0x14045a950`), then 0x89a (C, 0) and Released to everyone on the threat list, after the turn that freezes the corpse's facing; the credit goes to the killing blow's connection only, after its answer"
+    as "death.combat_flag: each entry's 0x90a (C, P, 0) to every viewer (the client erases an entry only on 0x90a, `0x14045bdc0`, and the corpse is Hostile while one holds, `0x14045a950`), then 0x89a (C, 0) and Released to everyone on the threat list, after the turn that freezes the corpse's facing; no player but the striker is told anything of the credit, which the map picks"
 }
 
 // The death's threat erase is the server's choice from the client's disposition rule, not a retail
@@ -5095,8 +5103,7 @@ pub fn a_damaging_strike_on_a_guarded_turret_takes_no_health_test() -> Nil {
   assert answers_of(lethal)
     == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "damage past its health takes nothing too"
-  assert !list.contains(said(lethal), "KillCredit to 2")
-    && !list.contains(said(lethal), "0x88c to 2")
+  assert !shares_a_kill(lethal) && !list.contains(said(lethal), "0x88c to 2")
     as "and kills nothing"
 }
 
@@ -5317,8 +5324,8 @@ pub fn a_turret_killed_while_opened_gives_its_kill_credit_test() -> Nil {
   let #(state, stunned) = stunned_at(state: held.state, at_ms: 4000)
   let #(_, killed) =
     tell(state:, at_ms: 5000, message: damaging(damage: 1_000_000))
-  assert list.contains(said(killed), "KillCredit to 2")
-    as "the turret dies of the strike, which credits its killer"
+  assert shares_a_kill(killed)
+    as "the turret dies of the strike, which tells the map of its kill"
   let assert [_, _, CastStarted(start: opening), ..] = news_named(stunned, 2)
     as "the opening's cast is the third news of the interrupt"
   let assert [CastFinished(cast_id: finished)] = news_named(killed, 2)

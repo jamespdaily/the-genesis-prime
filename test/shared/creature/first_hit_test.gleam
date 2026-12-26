@@ -13,6 +13,7 @@ import gleam/int
 import gleam/list
 import support/client_tables
 import support/fixture_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -37,9 +38,9 @@ pub fn a_creature_is_first_hit_or_open_by_the_clients_own_rule_test() -> Nil {
 }
 
 pub fn every_creature_row_is_first_hit_or_open_as_its_three_columns_say_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let rows = creature2.all(tables)
   let first =

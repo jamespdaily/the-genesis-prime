@@ -54,7 +54,8 @@ const path_creature = 32_807
 
 const stimpack = 14_838
 
-const scrap = 16_136
+/// An item of the Coldburrow Xenobreeder's page (`loot.xenobreeder_page`).
+const other_drop = 8195
 
 /// A kill of this creature owed to the player of `from` with `share`, the creature's
 /// checklist index `index`, told with no picture of the creature.
@@ -94,7 +95,7 @@ fn taken(
 
 /// The 0x1ac gains among the outs.
 fn gains(outs: List(Out)) -> List(Int) {
-  list.filter_map(driver.link_frames(outs:), fn(frame) {
+  list.filter_map(loot.written(outs:), fn(frame) {
     case frame.message_id == experience_gained.message_id {
       True -> {
         let assert Ok(gain) = experience_gained.decode(frame.body)
@@ -307,7 +308,7 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
         ..rules,
         drops: loot.lists_for(creature: beast, items: [
           #(stimpack, 1),
-          #(scrap, 1),
+          #(other_drop, 1),
         ]),
       )
     #(entered, rules)
@@ -346,10 +347,12 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
     let #(killed, on_kill) =
       driver.steps(state: entered.character, rules:, messages: [
         owed(creature: beast, from: entered.unit.address, share:, index: 0),
-        loot.end_of_input(),
       ])
     let #(done, _) =
-      driver.steps(state: killed, rules:, messages: [loot.drawn(entropy)])
+      driver.steps(state: killed, rules:, messages: [
+        loot.end_of_input(),
+        loot.drawn(entropy),
+      ])
     let expected =
       experience.credited(
         progress: experience.Progress(
@@ -381,7 +384,8 @@ pub fn two_members_roll_their_own_loot_and_earn_by_their_own_level_test() -> Nil
     rolled(first, first_share, <<0:32>>)
   let #(second_drops, second_gains, second_expected) =
     rolled(second, second_share, <<0xFFFFFFFF:32>>)
-  assert first_drops == [Item2Id(stimpack)] && second_drops == [Item2Id(scrap)]
+  assert first_drops == [Item2Id(stimpack)]
+    && second_drops == [Item2Id(other_drop)]
     as "each member rolls with its own entropy"
   assert first_gains == [first_expected] && second_gains == [second_expected]
     as "each member earns by its own level"

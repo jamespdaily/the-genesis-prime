@@ -66,7 +66,8 @@
 ////                                    landed: the fight takes StruckBy (genesis_prime/unit/creature/creature_fight)
 ////                                    killed: Send(map, Slain(unit, life)) first; Broadcast(Died);
 ////                                            StartServiceTimer(corpse, respawn_ms); the fight takes Killed
-////                                            Relay(c0, KillCredit(unit, creature row, faction, level)), once, for the blow that killed it
+////                                            the striker joins the hits and Send(map, KillShared(life, credit, hits, fights)),
+////                                            once, after the answer (genesis_prime/map/map picks who is owed)
 ////                                    dead:  Relay(c0, Struck(Refused(Dead)))
 ////                                    walking home: Relay(c0, Struck(Refused(Returning)))
 ////
@@ -1872,8 +1873,9 @@ fn hit_by(
     ]
     Some(..), None | None, _ -> []
   }
-  let credit = credit_for(state:, tell:, reaction:, now_ms:)
-  // The map is told of the kill first, so it holds it before anything else the kill does.
+  // The corpse lies where the creature stood as the blow reached it.
+  let credit = credit_for(state:, reaction:, now_ms:)
+  // The map is told of the death first, so it holds it before anything else the kill does.
   let slain = case reaction.corpse_for_ms {
     Some(..) -> {
       let creature = state.settings.creature
@@ -1905,16 +1907,36 @@ fn hit_by(
     False, strike_tell.Immune(..) -> Some([])
     False, strike_tell.Deflected(..) | False, strike_tell.Refused(..) -> None
   }
+  // The striker of the blow that kills is a hit before the kill is shared.
+  let #(state, last) = case reaction.corpse_for_ms, tell.striker, tell.from {
+    Some(..), PlayerStriker(unit_id:, group_id:, ..), step.Unit(by) ->
+      fought(
+        state:,
+        input: creature_fight.LastBlow(hit: kill_share.Hit(
+          address: by,
+          unit_id:,
+          group_id:,
+          away: False,
+        )),
+        now_ms:,
+      )
+    Some(..), PlayerStriker(..), _
+    | Some(..), CreatureStriker(..), _
+    | None, _, _
+    -> #(state, [])
+  }
+  let shared = kill_shared(state:, credit:)
   let input = case landed, tell.striker, tell.from, reaction.corpse_for_ms {
     _, _, _, Some(..) -> Some(creature_fight.Killed)
     Some(descriptions),
-      PlayerStriker(unit_id:, place:, seq:, hit_radius:, dead:, ..),
+      PlayerStriker(unit_id:, group_id:, place:, seq:, hit_radius:, dead:, ..),
       step.Unit(by),
       None
     ->
       Some(creature_fight.StruckBy(
         by:,
         unit_id:,
+        group_id:,
         place:,
         seq:,
         hit_radius:,
@@ -1941,11 +1963,12 @@ fn hit_by(
       list.flatten([
         slain,
         answer,
-        credit,
+        shared,
         news,
         despawn_cancelled,
         corpse,
         shield_asked,
+        last,
         fought,
         guarded,
         lodging.ended,
@@ -1957,34 +1980,46 @@ fn hit_by(
   )
 }
 
-/// The kill credit for the blow that killed the creature: a player's strike that left
-/// a corpse sends its connection the creature's row and level, the place the corpse lies at and
-/// how long the corpse lasts, once. A creature
-/// dies once per stay, so no other strike reaches a corpse.
+/// The kill's credit, when the strike left a corpse: the creature's row and level, the place
+/// the corpse lies at and how long the corpse lasts. A creature dies once per stay, so no
+/// other strike reaches a corpse.
 fn credit_for(
   state state: State,
-  tell tell: StrikeTell,
   reaction reaction: creature_life.Reaction,
   now_ms now_ms: Int,
+) -> Option(Credit) {
+  use corpse_for_ms <- option.map(reaction.corpse_for_ms)
+  Credit(
+    unit_id: state.settings.creature.unit_id,
+    creature_id: state.settings.spawn.creature_id,
+    faction_id: Faction2Id(state.settings.spawn.faction_id),
+    level: state.settings.spawn.level,
+    place: creature_fight.place_at(state: state.fight, now_ms:),
+    corpse_for_ms:,
+    share: kill_credit.Full,
+    checklist_index: state.settings.spawn.checklist_index,
+  )
+}
+
+/// The kill, told to the map once with the players that hit the creature, for the map to pick
+/// who it is owed to: nothing when no player hit it.
+fn kill_shared(
+  state state: State,
+  credit credit: Option(Credit),
 ) -> List(Effect(ServiceEffect(Outgoing))) {
-  case reaction.corpse_for_ms, strike_tell.player_sender(tell:) {
-    Some(corpse_for_ms), Ok(address) -> [
-      relayed(
+  case credit, creature_fight.hits_of(state: state.fight) {
+    Some(credit), [_, ..] as hits -> [
+      to_the_map(
         state:,
-        to: address,
-        payload: map_message.KillCredit(credit: Credit(
-          unit_id: state.settings.creature.unit_id,
-          creature_id: state.settings.spawn.creature_id,
-          faction_id: Faction2Id(state.settings.spawn.faction_id),
-          level: state.settings.spawn.level,
-          place: creature_fight.place_at(state: state.fight, now_ms:),
-          corpse_for_ms:,
-          share: kill_credit.Full,
-          checklist_index: state.settings.spawn.checklist_index,
-        )),
+        message: KillShared(
+          life: state.settings.creature.life,
+          credit:,
+          hits:,
+          fights: state.body.combat.fights,
+        ),
       ),
     ]
-    Some(..), Error(Nil) | None, _ -> []
+    Some(..), [] | None, _ -> []
   }
 }
 

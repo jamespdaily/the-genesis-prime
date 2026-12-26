@@ -702,11 +702,16 @@ pub type Sighting {
 /// (genesis_prime/shared/creature/creature_turn): the facing of its spawn until the fight turns it,
 /// and `facing`, the facing its viewers' clients showed it at the end of the last input: the
 /// one it keeps when the unit it faces stands on its own ground point (`facing_of`), and
-/// `tagger`, the unit of the player whose strike landed first in this fight, told to the viewers in
-/// 0x93e: it is set by the first strike that leaves the creature fighting, cleared by the leash and a
-/// despawn, and kept by a kill (the corpse keeps its tag, so a viewer that comes later is created with
-/// it). A fight a walk-in started has none until a strike lands, and a strike its player's connection
-/// tells after the player's death (`StruckBy.striker_dead`) tags no one.
+/// `hits`, the players that hit the creature in this fight, in the order of each one's first
+/// blow (genesis_prime/shared/combat/kill_share). The first is the tagger, told to the viewers
+/// in 0x93e with its group: it is set by the first strike that leaves the creature fighting, or
+/// by the blow that kills it (`LastBlow`), told again when a later strike of the first hitter
+/// names another group, cleared with the whole list by the leash and a despawn, and kept by a
+/// kill (the corpse keeps its tag, so a viewer that comes later is created with it). A later
+/// hitter the creature stops seeing leaves the list, and the first one is marked away until it
+/// strikes again; a death drops nobody. A fight a walk-in started has no hit until a strike
+/// lands, and a strike its player's connection tells after the player's death
+/// (`StruckBy.striker_dead`) adds none.
 pub opaque type State {
   State(
     status: Status,
@@ -724,7 +729,7 @@ pub opaque type State {
     turn: Face,
     facing: Facing,
     leash_centre: Place,
-    tagger: Option(Int),
+    hits: List(kill_share.Hit),
     entries: Dict(UnitAddress, Option(Int)),
     route: Option(KeptRoute),
     aim: Option(creature_path.Rejoining),
@@ -779,10 +784,12 @@ pub type Input {
   TargetMoved(by: UnitAddress, place: Place, seq: Int, hit_radius: Float)
   /// A player's strike landed on the creature for `threat`
   /// (`threat_of`), from `place` of move `seq`; its race's hit radius is `hit_radius`;
-  /// `striker_dead` is whether the player was dead as it told the strike.
+  /// `group_id` is the group the player struck in (0 for none) and `striker_dead` is whether
+  /// the player was dead as it told the strike.
   StruckBy(
     by: UnitAddress,
     unit_id: Int,
+    group_id: Int,
     place: Place,
     seq: Int,
     hit_radius: Float,
@@ -795,6 +802,10 @@ pub type Input {
   StrikeAnswered(answered: Answered)
   /// One of the fight's timers fired.
   TimerFired(timer: Timer)
+  /// creature_life: a player's strike is about to kill the creature. Its striker joins the
+  /// hits whatever it is to the creature (no viewer of it, dead, or a creature that does not
+  /// fight), so a kill by a player has an owner. Told before `Killed`.
+  LastBlow(hit: kill_share.Hit)
   /// creature_life: a strike killed the creature.
   Killed
   /// creature_life: a DespawnUnit effect removed the creature from the field. The fight ends
@@ -891,7 +902,7 @@ pub fn new(home home: Place) -> State {
     turn: Fixed(facing: start_place.facing(home)),
     facing: start_place.facing(home),
     leash_centre: home,
-    tagger: None,
+    hits: [],
     entries: dict.new(),
     route: None,
     aim: None,
@@ -913,18 +924,24 @@ pub fn path_of(state state: State) -> Path {
 }
 
 /// The players that hit the creature in this fight, in the order of each one's first blow.
-pub fn hits_of(state _state: State) -> List(kill_share.Hit) {
-  []
+pub fn hits_of(state state: State) -> List(kill_share.Hit) {
+  state.hits
 }
 
 /// The group of the player that tagged the creature, 0 for none.
-pub fn tag_group_of(state _state: State) -> Int {
-  0
+pub fn tag_group_of(state state: State) -> Int {
+  case state.hits {
+    [first, ..] -> first.group_id
+    [] -> 0
+  }
 }
 
 /// The unit id of the player that tagged the creature, 0 for none.
 pub fn tagger_of(state state: State) -> Int {
-  option.unwrap(state.tagger, 0)
+  case state.hits {
+    [first, ..] -> first.unit_id
+    [] -> 0
+  }
 }
 
 /// The monotonic time the creature next has a player within the aggro range of the place it walks to, for the creature's
@@ -1170,16 +1187,34 @@ fn stepped(
         Fighting(..), _ | Resting, _ | Returning(..), _ -> #(state, [])
       }
     }
-    StruckBy(by:, unit_id:, place:, seq:, hit_radius:, striker_dead:, threat:) -> {
+    StruckBy(
+      by:,
+      unit_id:,
+      group_id:,
+      place:,
+      seq:,
+      hit_radius:,
+      striker_dead:,
+      threat:,
+    ) -> {
       use <- bool.guard(when: !set.contains(viewers, by), return: #(state, []))
       let state = sighted(state:, by:, unit_id:, place:, seq:, hit_radius:)
       case alive {
         False -> #(state, [])
         True ->
-          threatened_by(state:, fighter:, by:, striker_dead:, threat:, now_ms:)
+          threatened_by(
+            state:,
+            fighter:,
+            by:,
+            group_id:,
+            striker_dead:,
+            threat:,
+            now_ms:,
+          )
       }
     }
-    Unseen(by:) -> fell(state:, fighter:, by:, now_ms:)
+    Unseen(by:) -> fell(state: lost_sight(state:, by:), fighter:, by:, now_ms:)
+    LastBlow(hit:) -> joined(state:, hit:)
     StrikeAnswered(answered:) ->
       answered_strike(state:, fighter:, answered:, now_ms:)
     TimerFired(timer: AttackTick(generation:)) ->
@@ -1990,40 +2025,92 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
   }
 }
 
-/// A viewer's strike, and the tag it leaves: the first striker that leaves the fight going tags
-/// the creature, unless it is dead as it tells the strike (it threatens the creature all the same).
+/// A viewer's strike, and the hit it leaves when the creature fights after it, unless the
+/// player is dead as it tells the strike (it threatens the creature all the same).
 fn threatened_by(
   state state: State,
   fighter fighter: Fighter,
   by by: UnitAddress,
+  group_id group_id: Int,
   striker_dead striker_dead: Bool,
   threat threat: Float,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, effects) = struck_at(state:, fighter:, by:, threat:, now_ms:)
   use <- bool.guard(when: striker_dead, return: #(state, effects))
-  case state.tagger, state.status {
-    None, Fighting(..) -> {
-      let unit_id = unit_of(state:, by:)
-      #(
-        State(..state, tagger: Some(unit_id)),
-        list.append(effects, [
-          ToViewers(unit_news.Tagged(tagger_unit_id: unit_id, group_id: 0)),
-        ]),
-      )
+  case state.status {
+    Fighting(..) -> {
+      let hit =
+        kill_share.Hit(
+          address: by,
+          unit_id: unit_of(state:, by:),
+          group_id:,
+          away: False,
+        )
+      let #(state, tagged) = joined(state:, hit:)
+      #(state, list.append(effects, tagged))
     }
-    Some(_), _ | None, Resting | None, Returning(..) -> #(state, effects)
+    Resting | Returning(..) -> #(state, effects)
   }
 }
 
-/// The state with no tagger, and the viewers told it has none (0x93e with the tagger 0): nothing
-/// when it has none.
+/// The hits with this one: a player's first blow adds it after those before it, and a later one
+/// takes the place of its entry, so it holds the group of that blow and is not away. The viewers
+/// are told the tag when the first hitter or its group changed.
+fn joined(
+  state state: State,
+  hit hit: kill_share.Hit,
+) -> #(State, List(Effect)) {
+  let same = fn(one: kill_share.Hit) { one.address == hit.address }
+  let hits = case list.any(state.hits, same) {
+    True ->
+      list.map(state.hits, fn(one) {
+        case same(one) {
+          True -> hit
+          False -> one
+        }
+      })
+    False -> list.append(state.hits, [hit])
+  }
+  let tagged = case tag_news(hits) == tag_news(state.hits) {
+    True -> []
+    False -> [ToViewers(tag_news(hits))]
+  }
+  #(State(..state, hits:), tagged)
+}
+
+/// The news of 0x93e for these hits: the first hitter's unit and group, 0 and 0 for none.
+fn tag_news(hits: List(kill_share.Hit)) -> News {
+  case hits {
+    [first, ..] ->
+      unit_news.Tagged(tagger_unit_id: first.unit_id, group_id: first.group_id)
+    [] -> unit_news.Tagged(tagger_unit_id: 0, group_id: 0)
+  }
+}
+
+/// The hits once the creature no longer sees the player of `by`: the first hitter is marked
+/// away, and a later one leaves the list.
+fn lost_sight(state state: State, by by: UnitAddress) -> State {
+  let hits = case state.hits {
+    [first, ..later] if first.address == by -> [
+      kill_share.Hit(..first, away: True),
+      ..later
+    ]
+    [first, ..later] -> [
+      first,
+      ..list.filter(later, fn(one) { one.address != by })
+    ]
+    [] -> []
+  }
+  State(..state, hits:)
+}
+
+/// The state with no hits, and the viewers told it has no tagger (0x93e with the tagger 0):
+/// nothing when it had none.
 fn untagged(state state: State) -> #(State, List(Effect)) {
-  case state.tagger {
-    Some(_) -> #(State(..state, tagger: None), [
-      ToViewers(unit_news.Tagged(tagger_unit_id: 0, group_id: 0)),
-    ])
-    None -> #(state, [])
+  case state.hits {
+    [] -> #(state, [])
+    [_, ..] -> #(State(..state, hits: []), [ToViewers(tag_news([]))])
   }
 }
 
@@ -4223,15 +4310,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "the tag's group id is always 0, a tagger in a group included, so a creature a party member tagged offers the player no interaction: the client takes a unit as tagged by another unless the player is the tagger or in the tag's group (0x140482450), and a kill's credit goes to no group",
+      missing: "the tag viewers are shown stays with the first hitter when that player is unseen or dies while others still fight the creature, though the kill may then go to the next hitter: no client rule or retail record says who is tagger then (a guess)",
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "a first strike that kills the creature tags nobody (the creature does not start a fight), and a creature that does not fight (`Fighter.fights`) is never tagged; whether the client expects a tag on either is not read",
+      missing: "a later hitter of a creature open to everyone that the creature stops seeing is forgotten, so the members of its party that struck nothing get nothing for the kill",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "a quest collect item owed to a member of a dungeon copy that is dead or far from the kill goes to its bags, and is lost when they are full",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "no path experience is shared with a party: the client has a text for it, and no source gives the amount",
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "the tag stays with the first striker when that player is unseen or dies while others still fight the creature: no client rule or retail record says who is tagger then (a guess), and kill credit by tag is not worked out",
+      missing: "a creature that does not fight (`Fighter.fights`) is tagged only by the blow that kills it and only that blow's player is a hitter; whether the client expects a tag on it before its death is not read",
     ),
     gap.Entry(
       area: "Creature fights",
