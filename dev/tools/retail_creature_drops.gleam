@@ -10,12 +10,7 @@
 ////      takes the page, or a same-name creature that fits takes it, or the creature is left out
 //// ```
 ////
-//// - **Name and zone match a page to a creature,** the server's choice: no client table
-////   links a creature to a page. A Jabbithole zone is a MapZone id; the client's
-////   MapZoneWorldJoin gives it its worlds and its MapZone a WorldZone (0: none) that is a
-////   spawn's area or one of its parents (WorldZone.parentZoneId). A MapZone with no WorldZone
-////   (Kel Voreth's, 21) holds every spawn of a world that no other MapZone joins; in a world
-////   that several join it holds none. There is no other fallback to a world alone.
+//// - **Name and zone match a page to a creature** (`tools/retail_zone_match`).
 //// - **Several pages are not guessed between:** a creature with two or more matching pages
 ////   that have a Drops tab, or one with a Drops page and a page without, is left out
 ////   (Jim, 2026-12-02).
@@ -40,8 +35,7 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_drops.{type Listing, type Page, type Row}
-import tools/map_zone_worlds
-import tools/retail_creature_spell
+import tools/retail_zone_match
 
 /// A creature of the client's Creature2 table: its id, the text of its name and its
 /// Creature2Difficulty row.
@@ -66,23 +60,13 @@ pub type Spawned {
   )
 }
 
-/// The client's places: the worlds of a MapZone, the WorldZone of a MapZone and the parent
-/// of a WorldZone.
-pub type Geography {
-  Geography(
-    zone_worlds: Dict(Int, Set(Int)),
-    zone_world_zone: Dict(Int, Int),
-    parents: Dict(Int, Int),
-  )
-}
-
 /// What the rule reads besides the spawns.
 pub type Inputs {
   Inputs(
     pages: List(Page),
     creatures: List(Creature),
     difficulties: List(Difficulty),
-    geography: Geography,
+    geography: retail_zone_match.Geography,
     item2_ids: Set(Int),
   )
 }
@@ -140,19 +124,6 @@ pub type Counts {
   )
 }
 
-/// A geography from its three relations.
-pub fn geography(
-  zone_worlds zone_worlds: List(#(Int, Int)),
-  zone_world_zone zone_world_zone: List(#(Int, Int)),
-  parents parents: List(#(Int, Int)),
-) -> Geography {
-  Geography(
-    zone_worlds: map_zone_worlds.by_map_zone(joins: zone_worlds),
-    zone_world_zone: dict.from_list(zone_world_zone),
-    parents: dict.from_list(parents),
-  )
-}
-
 /// What `plan` builds once for all the creatures.
 type Context {
   Context(
@@ -184,7 +155,7 @@ pub fn plan(
     |> list.sort(fn(first, second) { int.compare(first.id, second.id) })
   let names =
     list.map(population, fn(creature) {
-      #(creature.id, plain_name(creature.name))
+      #(creature.id, retail_zone_match.plain_name(text: creature.name))
     })
     |> dict.from_list
   let context =
@@ -196,9 +167,11 @@ pub fn plan(
         population,
         dict.new(),
         fn(by_name, creature) {
-          dict.upsert(by_name, plain_name(creature.name), fn(found) {
-            list.append(option.unwrap(found, []), [creature.id])
-          })
+          dict.upsert(
+            by_name,
+            retail_zone_match.plain_name(text: creature.name),
+            fn(found) { list.append(option.unwrap(found, []), [creature.id]) },
+          )
         },
       ),
       difficulties: list.map(inputs.difficulties, fn(row) { #(row.id, row) })
@@ -210,20 +183,6 @@ pub fn plan(
         |> dict.from_list,
     )
   list.map(population, fn(creature) { outcome_of(context:, creature:) })
-}
-
-/// The name a creature's text gives: the plural marks `{p:..}`, a ` <title>` suffix and the
-/// spaces around the text are not part of it (eight creature names end in a space).
-fn plain_name(text: String) -> String {
-  let name = retail_creature_spell.without_plural_marks(text:) |> string.trim
-  case string.ends_with(name, ">") {
-    False -> name
-    True ->
-      case string.split_once(name, " <") {
-        Ok(#(before, _)) -> before
-        Error(Nil) -> name
-      }
-  }
 }
 
 fn outcome_of(
@@ -399,33 +358,18 @@ fn matches_any(
   list.any(spawns, fn(spawn) { matches(context:, page:, spawn:) })
 }
 
-/// Whether the page's MapZone joins the spawn's world and its WorldZone is the spawn's area or
-/// one of its parents; a MapZone with no WorldZone (0) must be the one MapZone of that world.
+/// Whether the page's zone holds the spawn (`tools/retail_zone_match`).
 fn matches(
   context context: Context,
   page page: Page,
   spawn spawn: Spawned,
 ) -> Bool {
-  let geography = context.inputs.geography
-  let zones_of_world =
-    dict.filter(geography.zone_worlds, fn(_, worlds) {
-      set.contains(worlds, spawn.world_id)
-    })
-  let in_world = dict.has_key(zones_of_world, page.zone)
-  case in_world, dict.get(geography.zone_world_zone, page.zone) {
-    True, Ok(0) -> dict.size(zones_of_world) == 1
-    True, Ok(world_zone) ->
-      set.contains(
-        retail_creature_spell.inside(
-          parents: geography.parents,
-          area: spawn.area_id,
-          areas: set.new(),
-          steps: 32,
-        ),
-        world_zone,
-      )
-    _, _ -> False
-  }
+  retail_zone_match.holds(
+    geography: context.inputs.geography,
+    map_zone: page.zone,
+    world_id: spawn.world_id,
+    area_id: spawn.area_id,
+  )
 }
 
 /// The versions in the order a list is taken: the newest game version first, a table with

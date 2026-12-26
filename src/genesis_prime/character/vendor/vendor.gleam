@@ -1,7 +1,8 @@
 //// The creatures that sell, and what each sells: a creature of the `vendor` table
 //// shows the client its bag icon (create flag 4) and answers a right-click with its
 //// stock (genesis_prime/character/interaction). The client's tables hold no stock, so the
-//// stock is the content table `vendor_item`, a retail record (genesis_prime/root/content/vendor).
+//// stock is the content table `vendor_item`, a retail record that `tools/import_retail_vendors`
+//// writes (genesis_prime/root/content/vendor).
 ////
 //// ```
 //// content.load: vendor rows, item rows ─▶ select(…, tables) ─▶ Vendors | refusals (the load stops)
@@ -45,8 +46,9 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 
 /// One row of the vendor table as the load reads it.
 pub type VendorRow {
@@ -108,7 +110,7 @@ pub fn select(
           ))
       }
     })
-  let known = list.map(vendors, fn(row) { row.creature_id })
+  let known = set.from_list(list.map(vendors, fn(row) { row.creature_id }))
   let #(priced, item_refusals) =
     result.partition(
       list.map(items, fn(row) {
@@ -123,46 +125,29 @@ pub fn select(
             rule:,
           )
         }
-        case
-          list.contains(known, row.creature_id),
-          item2.get(tables:, id: Item2Id(row.item_id))
-        {
-          False, _ ->
+        case set.contains(known, row.creature_id) {
+          False ->
             Error(refused(
               "creature "
               <> int.to_string(row.creature_id)
               <> " has no row in the vendor table",
             ))
-          True, Error(Nil) ->
-            Error(refused(
-              "Item2 "
-              <> int.to_string(row.item_id)
-              <> " has no row in the client's table",
-            ))
-          True, Ok(item) ->
-            case
-              item_property.is_proxy(item),
-              item.buy_from_vendor_stack_count
-            {
-              True, _ -> Ok(None)
-              False, 0 ->
-                Error(refused(
-                  "Item2 "
-                  <> int.to_string(row.item_id)
-                  <> " holds a buy lot of 0, which would sell no items (opcode.0xbe, 0x14047aba0 copies the lot as it stands)",
-                ))
-              False, _ ->
-                item_price.base(tables:, item2_id: Item2Id(row.item_id))
-                |> result.map(fn(base) { Some(#(row, base)) })
-                |> result.map_error(fn(error) {
-                  refused(item_price.describe(error:))
-                })
-            }
+          True ->
+            check_item(tables:, item_id: row.item_id)
+            |> result.map(option.map(_, fn(base) { #(row, base) }))
+            |> result.map_error(fn(refusal) {
+              refused(describe_refusal(refusal:))
+            })
         }
       }),
     )
-  let priced = option.values(priced)
-  let stocks = list.map(vendors, fn(row) { #(row, stock_of(priced, row)) })
+  let priced =
+    list.group(option.values(priced), fn(entry) { { entry.0 }.creature_id })
+  let stocks =
+    list.map(vendors, fn(row) {
+      let own = result.unwrap(dict.get(priced, row.creature_id), [])
+      #(row, stock_of(own, row))
+    })
   let cap = stock_cap()
   let crowded =
     list.filter_map(stocks, fn(stock) {
@@ -203,6 +188,50 @@ pub fn select(
       ),
     ),
   )
+}
+
+/// Why a vendor's stock cannot take an item.
+pub type ItemRefusal {
+  /// The client's Item2 table holds no row of the id.
+  NoItemRow(item_id: Int)
+  /// The row sells a lot of 0, which would sell no items.
+  NoBuyLot(item_id: Int)
+  /// The item has no price in credits.
+  NoPrice(error: item_price.PriceError)
+}
+
+/// What the load does with one item a vendor lists: `Some` of its buy price in credits stocks
+/// it, `None` leaves it out as a deprecated item. The load and the vendor import both ask here,
+/// so both decide one item the same way.
+pub fn check_item(
+  tables tables: table_store.Tables,
+  item_id item_id: Int,
+) -> Result(Option(Int), ItemRefusal) {
+  use item <- result.try(
+    item2.get(tables:, id: Item2Id(item_id))
+    |> result.replace_error(NoItemRow(item_id:)),
+  )
+  case item_property.is_proxy(item), item.buy_from_vendor_stack_count {
+    True, _ -> Ok(None)
+    False, 0 -> Error(NoBuyLot(item_id:))
+    False, _ ->
+      item_price.base(tables:, item2_id: Item2Id(item_id))
+      |> result.map(Some)
+      |> result.map_error(NoPrice)
+  }
+}
+
+/// The sentence for a refused item.
+fn describe_refusal(refusal refusal: ItemRefusal) -> String {
+  case refusal {
+    NoItemRow(item_id:) ->
+      "Item2 " <> int.to_string(item_id) <> " has no row in the client's table"
+    NoBuyLot(item_id:) ->
+      "Item2 "
+      <> int.to_string(item_id)
+      <> " holds a buy lot of 0, which would sell no items (opcode.0xbe, 0x14047aba0 copies the lot as it stands)"
+    NoPrice(error:) -> item_price.describe(error:)
+  }
 }
 
 /// The item of a 0x90B for one stocked item: named by its position, with price slots of
@@ -256,7 +285,6 @@ fn stock_cap() -> Int {
 /// its buy price.
 fn stock_of(priced: List(#(ItemRow, Int)), vendor: VendorRow) -> List(Stocked) {
   priced
-  |> list.filter(fn(entry) { { entry.0 }.creature_id == vendor.creature_id })
   |> list.sort(fn(left, right) {
     int.compare({ left.0 }.position, { right.0 }.position)
   })

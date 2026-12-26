@@ -29,9 +29,6 @@ import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
-import genesis_prime/data/table/map_zone
-import genesis_prime/data/table/map_zone_world_join
-import genesis_prime/data/table/world_zone
 import genesis_prime/root/table_loader/table
 import gleam/dict.{type Dict}
 import gleam/list
@@ -42,8 +39,8 @@ import simplifile
 import tools/dev_database
 import tools/import_retail_record/sql as spawn_sql
 import tools/retail_creature_drops
-import tools/retail_creature_spell
 import tools/retail_drop_import.{DryRun, Write}
+import tools/retail_zone_match
 import tools/table_folder
 
 /// Why the command did not finish.
@@ -107,7 +104,7 @@ fn run() -> Result(String, Failure) {
   retail_drop_import.report(
     done:,
     names: dict.map_values(names, fn(_, text) {
-      retail_creature_spell.without_plural_marks(text:)
+      retail_zone_match.without_plural_marks(text:)
     }),
     list_all:,
     dry_run:,
@@ -174,17 +171,7 @@ fn context_of(
         group_value: row.group_value,
       )
     }),
-    geography: retail_creature_drops.geography(
-      zone_worlds: list.map(map_zone_world_join.all(tables), fn(row) {
-        #(row.map_zone_id, row.world_id)
-      }),
-      zone_world_zone: list.map(map_zone.all(tables), fn(row) {
-        #(row.id, row.world_zone_id)
-      }),
-      parents: list.map(world_zone.all(tables), fn(row) {
-        #(row.id, row.parent_zone_id)
-      }),
-    ),
+    geography: retail_zone_match.from_tables(tables:),
     item2_ids: set.from_list(list.map(item2.all(tables), fn(row) { row.id })),
   )
 }

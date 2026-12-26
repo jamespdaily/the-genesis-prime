@@ -1,8 +1,9 @@
-//// What the tests of the retail drop records share: lines of Jabbithole's `npcs.jsonl` as
-//// the file writes them (one page to a line, its Drops tab one table to each game version
-//// and each row's "Drop chance" a text with the share, the drops and the kills), and the
-//// planted places, creatures and spawns the join reads.
+//// What the tests of the retail drop and vendor records share: lines of Jabbithole's
+//// `npcs.jsonl` as the file writes them (one page to a line, its Drops tab one table to each
+//// game version and each row's "Drop chance" a text with the share, the drops and the kills,
+//// and its Sells tab or the older "Sells items" one), and the planted places, creatures and spawns the join reads.
 
+import genesis_prime/data/kind/creation_type
 import genesis_prime/data/table/creature2_difficulty
 import gleam/int
 import gleam/json.{type Json}
@@ -13,6 +14,8 @@ import gleam/string
 import support/character_tables
 import support/content_support
 import tools/retail_creature_drops
+import tools/retail_creature_vendor
+import tools/retail_zone_match
 
 /// One row of a Drops table: the item, the text of its "Drop chance" and the drops and
 /// kills that cell carries as fields.
@@ -25,8 +28,23 @@ pub type Table {
   Table(version: Option(String), rows: List(Drop))
 }
 
+/// What a Sells row's "Cost" cell holds: copper, a text such as another currency's, or an
+/// item given in barter.
+pub type Cost {
+  Coin(copper: Int)
+  Written(text: String)
+  Barter(item: Int)
+}
+
+/// One row of a Sells tab.
+pub type Sold {
+  Sold(item: Int, cost: Cost)
+}
+
 /// A page of the file. `drops` is `None` for a page with no Drops tab; `abilities` is
-/// `True` for a page with an Abilities tab holding one spell.
+/// `True` for a page with an Abilities tab holding one spell; a page with no `sells` row has
+/// no Sells tab, and one with no `sells_items` row none of the older "Sells items" tab, whose
+/// cost column is "Price".
 pub type Page {
   Page(
     zone: Int,
@@ -38,6 +56,8 @@ pub type Page {
     eliteness: Option(String),
     drops: Option(List(Table)),
     abilities: Bool,
+    sells: List(Sold),
+    sells_items: List(Sold),
   )
 }
 
@@ -55,6 +75,8 @@ pub fn page(name name: String) -> Page {
     eliteness: Some("Solo"),
     drops: None,
     abilities: False,
+    sells: [],
+    sells_items: [],
   )
 }
 
@@ -122,6 +144,48 @@ fn table_json(table: Table) -> Json {
   )
 }
 
+fn sold_json(sold: Sold, cost_column cost_column: String) -> Json {
+  json.object([
+    #(
+      "Name",
+      json.object([
+        #("name", json.string("an item")),
+        #("section", json.string("items")),
+        #("id", json.int(sold.item)),
+      ]),
+    ),
+    #("Family", json.string("Miscellaneous")),
+    #(cost_column, case sold.cost {
+      Coin(copper:) ->
+        json.object([
+          #("text", json.string("1c")),
+          #("copper", json.int(copper)),
+        ])
+      Written(text:) -> json.string(text)
+      Barter(item:) ->
+        json.object([
+          #("name", json.string("a fragment")),
+          #("section", json.string("items")),
+          #("id", json.int(item)),
+        ])
+    }),
+  ])
+}
+
+/// One spawn row of a fighting unit type in world 1.
+pub fn spawn(
+  creature_id creature_id: Int,
+  area area: Int,
+) -> retail_creature_drops.Spawned {
+  retail_creature_drops.Spawned(
+    entity_type: 0,
+    creature_id:,
+    world_id: 1,
+    area_id: area,
+    spawns: 1,
+  )
+}
+
 /// The page as one line of the file.
 pub fn line(page: Page) -> String {
   let ability =
@@ -158,6 +222,35 @@ pub fn line(page: Page) -> String {
         True -> [#("Abilities", json.array([ability], fn(table) { table }))]
         False -> []
       },
+      case page.sells {
+        [] -> []
+        rows -> [
+          #(
+            "Sells",
+            json.array([rows], fn(rows) {
+              json.object([
+                #("columns", json.array(["Name", "Cost"], json.string)),
+                #("rows", json.array(rows, sold_json(_, cost_column: "Cost"))),
+                #("version", json.string("launch")),
+              ])
+            }),
+          ),
+        ]
+      },
+      case page.sells_items {
+        [] -> []
+        rows -> [
+          #(
+            "Sells items",
+            json.array([rows], fn(rows) {
+              json.object([
+                #("columns", json.array(["Name", "Price"], json.string)),
+                #("rows", json.array(rows, sold_json(_, cost_column: "Price"))),
+              ])
+            }),
+          ),
+        ]
+      },
     ])
   json.object([
     #("section", json.string("npcs")),
@@ -182,8 +275,8 @@ pub fn file(pages pages: List(Page)) -> String {
 /// The planted places: MapZone 15 is WorldZone 10 in world 1, MapZone 16 is WorldZone 20
 /// in world 1 and MapZone 17 is WorldZone 30 in world 2. MapZones 18 and 19 have no WorldZone:
 /// both are in world 1, and 19 is the one MapZone of world 3. Area 100 is inside WorldZone 10, area 200 inside 20, area 300 inside 30.
-pub fn geography() -> retail_creature_drops.Geography {
-  retail_creature_drops.geography(
+pub fn geography() -> retail_zone_match.Geography {
+  retail_zone_match.geography(
     zone_worlds: [#(15, 1), #(16, 1), #(17, 2), #(18, 1), #(19, 1), #(19, 3)],
     zone_world_zone: [#(15, 10), #(16, 20), #(17, 30), #(18, 0), #(19, 0)],
     parents: [#(100, 10), #(10, 0), #(200, 20), #(20, 0), #(300, 30), #(30, 0)],
@@ -224,6 +317,22 @@ pub fn context(
     difficulties: difficulties(),
     geography: geography(),
     item2_ids: item2_ids(),
+  )
+}
+
+/// A creature of the vendor import's rule with no window of its own, to change with record
+/// update.
+pub fn vendor_creature(
+  id id: Int,
+  name name: String,
+  mark mark: retail_creature_vendor.Mark,
+) -> retail_creature_vendor.Creature {
+  retail_creature_vendor.Creature(
+    id:,
+    name:,
+    mark:,
+    activation_flags: 0,
+    creation_type: creation_type.NonPlayer,
   )
 }
 

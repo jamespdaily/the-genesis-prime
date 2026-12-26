@@ -149,6 +149,7 @@ import genesis_prime/unit/spell/strike
 import gleam/int
 import gleam/list
 import gleam/string
+import tools/retail_creature_vendor
 
 /// Every module's entries, in the order the modules are listed.
 pub fn registry() -> List(Entry) {
@@ -238,6 +239,7 @@ pub fn registry() -> List(Entry) {
     spell_missed.gaps(),
     spell_started.gaps(),
     vendor_items.gaps(),
+    retail_creature_vendor.gaps(),
     server_proxy.gaps(),
     cooldown.gaps(),
     look.gaps(),

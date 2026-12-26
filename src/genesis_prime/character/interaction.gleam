@@ -358,10 +358,10 @@ pub const registrar_kind = 70
 const registrar_flag = 0x100
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
-const bank_flag = 0x1
+pub const bank_flag = 0x1
 
 /// The Creature2 activationFlags bit of a realm banker (`Creature2.activationFlags.bank`).
-const realm_bank_flag = 0x10000000
+pub const realm_bank_flag = 0x10000000
 
 /// The lowest level at which the client marks a unit with the trainer kind
 /// (`0x140479560.trainer_kinds`).
