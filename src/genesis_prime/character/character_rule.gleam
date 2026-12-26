@@ -7407,7 +7407,7 @@ fn ask_turn_in(
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
       return_place: saves.return_place,
-      copy: saves.copy,
+      copy: character.copy_beside(saves:, place: facts.place),
       health:,
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),

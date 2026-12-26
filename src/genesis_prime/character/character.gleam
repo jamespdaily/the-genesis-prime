@@ -43,6 +43,7 @@ import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -451,6 +452,15 @@ pub type Saves {
   )
 }
 
+/// The dungeon copy a save of `place` writes: the stay's, for a place in a dungeon. The
+/// stay's map is named at its join, so the save of a move out of the dungeon writes none.
+pub fn copy_beside(saves saves: Saves, place place: Place) -> Option(Int) {
+  case dungeon.by_world(start_place.world_id(place)) {
+    Ok(_) -> saves.copy
+    Error(Nil) -> None
+  }
+}
+
 /// The saves after the next one, one above the last this login asked, and that
 /// number: for a request that carries the save's number itself.
 pub fn next_save(saves saves: Saves) -> #(Saves, Int) {
@@ -530,7 +540,7 @@ pub fn save(
       saved_at_unix_ms:,
       place:,
       return_place: saves.return_place,
-      copy: None,
+      copy: copy_beside(saves:, place:),
       health:,
       experience:,
       rest_experience:,

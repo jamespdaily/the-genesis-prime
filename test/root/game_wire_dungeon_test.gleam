@@ -37,18 +37,24 @@ import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
-import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_fields
+import gleam/erlang/process
 import gleam/int
 import gleam/list
+import gleam/option.{None}
+import gleam/set
 import pog
 import root/ask_support
 import shared/creature/spawn_support
@@ -56,10 +62,13 @@ import support/character_support
 import support/character_tables
 import support/driven_time
 import support/game_wire_support.{read_settled, send_play}
+import support/join_support
+
 import support/login_support
 import support/path_unlock_support
 import support/place_support
 import support/quest_plan_support
+import tools/open_wait
 import tools/owned_test
 
 const folder = "test/fixture/world_data_dungeon"
@@ -138,11 +147,10 @@ fn stands_at_the_return_place(frames: List(Frame)) -> Bool {
 
 /// The character ids of the players the frames create.
 fn players_in(frames: List(Frame)) -> List(Int) {
-  bot_frames.decoded(
-    frames,
-    unit_create_player.message_id,
-    unit_create_player.decode,
-  )
+  // Creatures are created by the same message, so each frame is read alone.
+  list.filter_map(frames, fn(frame) {
+    game_client.player_created_in(frames: [frame])
+  })
   |> list.map(fn(player) { player.character_id })
 }
 
@@ -171,6 +179,56 @@ fn at_the_entrance(
   )
   let #(_, have) = entered(time:, game:, character:)
   #(game, character, have)
+}
+
+/// Saves the character in its own copy of the dungeon and leaves that copy in use: a player
+/// of no client, connection and character 999, enters the copy's map and leaves it, so the map
+/// counts its ten minutes from now and the character's next login enters its saved place.
+fn saved_in_its_copy_in_use(
+  started started: login_support.Started,
+  character character: Int,
+) -> Nil {
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(_) =
+    pog.query("update character set copy_instance = $1 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is saved in its own copy"
+  let assert Ok(map) =
+    open_wait.named("Maps to answer the find", fn() {
+      world_map_registry.find_or_start(
+        started.settings.world.maps,
+        MapId(world_id: 1336, instance: character),
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+      )
+    })
+    as "the copy's map runs"
+  let ready = process.new_subject()
+  process.spawn_unlinked(fn() {
+    registry.join(started.settings.registry, connection: ConnectionId(999))
+    process.send(ready, Nil)
+    process.sleep_forever()
+  })
+  let Nil =
+    open_wait.received(from: ready, what: "the connection to join the registry")
+  let ask = fn(message) {
+    ask_support.ask_and_wait(send: fn(reply) {
+      service.call_subject(map.subject, message, reply)
+    }).1
+  }
+  let assert map_message.Joined(address:, ..) =
+    ask(map_message.Join(
+      joiner: ConnectionId(999),
+      character: character_support.character(number: 999),
+      place: place_support.live_character_place(),
+      alive: True,
+      hidden: set.new(),
+      start: join_support.start(),
+      ordinal: 1,
+      stamp: step.Now(monotonic_ms: 0, filetime: 0),
+      writer: None,
+    ))
+  assert ask(map_message.Leave(unit: address)) == map_message.Left
 }
 
 /// The messages among `frames` that close the removal window or change the world, in the
@@ -313,6 +371,7 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
     world_zone_id: 1662,
     position: #(x, y, z +. 40.0),
   )
+  saved_in_its_copy_in_use(started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [beast] =
     list.filter(game_client.creatures_created_in(frames: entry), fn(creature) {
@@ -416,6 +475,7 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
     |> pog.parameter(pog.int(character))
     |> pog.execute(pool)
     as "the character is saved dead"
+  saved_in_its_copy_in_use(started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   assert list.unique(
       list.map(game_client.offers_in(frames: entry), fn(offer) { offer.choices }),
@@ -495,6 +555,7 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
     world_zone_id: 1662,
     position: #(x, y, z +. 40.0),
   )
+  saved_in_its_copy_in_use(started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [door] =
     list.filter_map(of_id(entry, unit_create_door.message_id), fn(frame) {
