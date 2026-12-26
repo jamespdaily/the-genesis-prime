@@ -358,6 +358,7 @@ fn matches_any(
   list.any(spawns, fn(spawn) { matches(context:, page:, spawn:) })
 }
 
+/// Whether the page's zone holds the spawn (`tools/retail_zone_match`).
 fn matches(
   context context: Context,
   page page: Page,

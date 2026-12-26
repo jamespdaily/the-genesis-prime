@@ -618,7 +618,7 @@ type Catalog {
     worlds: Set(Int),
     property_rows: Dict(Int, #(Float, Int)),
     run_stopped_by: Int,
-    special_plans: Dict(Int, Result(SpecialPlan, PlanError)),
+    special_plans: Dict(SpecialKey, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
     /// The captured healths of the rows the load was given (`captures_of`).
     captures: Dict(#(Int, Int), #(Int, Int)),
@@ -1626,6 +1626,11 @@ fn catalog(
   Catalog(..lookups, healths: healths_of(catalog: lookups, rows:))
 }
 
+/// A special's Spell4 id and the reading its cast is made by: a boss's cast goes without some
+/// rows an ordinary creature's is refused for (`creature_attack.cast_rows`).
+type SpecialKey =
+  #(Int, creature_attack.Reading)
+
 /// A special's plan with what each of its gos carries: the states it puts on a struck unit
 /// (genesis_prime/shared/creature/creature_attack `states_named`) and its move of the creature
 /// itself (`move_named`), one pair per go in order, read once for the spell. `carried` is the
@@ -1643,29 +1648,36 @@ type SpecialPlan {
 }
 
 /// The plan of each spell a kind lists as a special (`creature_attack.creature_spell`), by Spell4
-/// id: the gos and the hold of a special come from it, and the states of each go. The plan's
-/// rows are grouped once, and only when a kind lists a special.
+/// id and reading: the gos and the hold of a special come from it, and the states of each go.
+/// The plan's rows are grouped once, and only when a kind lists a special.
 fn special_plans(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,
-) -> Dict(Int, Result(SpecialPlan, PlanError)) {
-  let spell4_ids =
+) -> Dict(SpecialKey, Result(SpecialPlan, PlanError)) {
+  let keys =
     list.flat_map([kinds.default, ..dict.values(kinds.by_creature)], fn(kind) {
-      list.map(kind.specials, fn(special) { special.spell4_id })
+      list.map(kind.specials, fn(special) {
+        #(special.spell4_id, special.reading)
+      })
     })
     |> list.unique
-  case spell4_ids {
+  case keys {
     [] -> dict.new()
     _ -> {
       let sources = spell_plan.sources_of(tables:)
-      list.map(spell4_ids, fn(spell4_id) {
+      list.map(keys, fn(key) {
+        let #(spell4_id, reading) = key
         #(
-          spell4_id,
+          key,
           creature_attack.creature_spell(tables:, sources:, spell4_id:)
             |> result.map(fn(spell) {
               SpecialPlan(
                 spell:,
-                effects: spell_plan.effects_of(sources:, spell4_id:),
+                effects: creature_attack.cast_rows(
+                  tables:,
+                  effects: spell_plan.effects_of(sources:, spell4_id:),
+                  reading:,
+                ),
                 carried: spell_plan.go_numbers(
                   go_count: list.length(spell_plan.go_times_ms(spell:)),
                 )
@@ -1674,6 +1686,7 @@ fn special_plans(
                       tables:,
                       spell4_id:,
                       go:,
+                      reading:,
                     ))
                     use move <- result.map(creature_attack.move_named(
                       tables:,
@@ -1852,7 +1865,7 @@ fn combat_of(
       attack_of(
         catalog:,
         formulas:,
-        role: Special,
+        role: Special(reading: ref.reading),
         spell4_id: id.Spell4Id(ref.spell4_id),
         creature:,
         level:,
@@ -1862,7 +1875,13 @@ fn combat_of(
       )
       |> result.map(fn(built) {
         #(
-          creature_combat.Special(attack: built.0, cooldown_ms: ref.cooldown_ms),
+          creature_combat.Special(
+            attack: built.0,
+            cooldown_ms: ref.cooldown_ms,
+            first_ms: ref.first_ms,
+            health_above: ref.health_above,
+            health_at_most: ref.health_at_most,
+          ),
           built.2,
         )
       })
@@ -1949,7 +1968,7 @@ fn interrupt_armor_in(value value: Value) -> creature_combat.InterruptArmor {
 /// as the same spell may be listed as either.
 type Role {
   AutoAttack
-  Special
+  Special(reading: creature_attack.Reading)
 }
 
 /// The attack of the spell `spell4_id` (genesis_prime/unit/creature/creature_life `Attack`),
@@ -2054,7 +2073,7 @@ fn attack_of(
     })
   let instant = case role {
     AutoAttack -> spell.cast_time <= 0
-    Special -> False
+    Special(..) -> False
   }
   use cast <- result.try(case instant {
     True -> Ok(creature_combat.Instant)
@@ -2071,8 +2090,8 @@ fn attack_of(
           // (`creature_attack.aimed_alone`, which `creature_attack.special_checked` also runs):
           // its gos strike that target. A special whose plan the load could not make is refused
           // by `timeline_of`.
-          Ok(None), Special ->
-            case dict.get(catalog.special_plans, spell4_id.value) {
+          Ok(None), Special(reading:) ->
+            case dict.get(catalog.special_plans, #(spell4_id.value, reading)) {
               Ok(Ok(SpecialPlan(effects:, ..))) ->
                 creature_attack.aimed_alone(
                   tables: catalog.tables,
@@ -2085,7 +2104,7 @@ fn attack_of(
                 |> result.replace(None)
               Ok(Error(_)) | Error(Nil) -> Ok(None)
             }
-          Ok(Some(area_read)), Special -> Ok(Some(area_read))
+          Ok(Some(area_read)), Special(..) -> Ok(Some(area_read))
           Ok(Some(area_read)), AutoAttack -> Ok(Some(area_read))
         },
       )
@@ -2197,7 +2216,8 @@ fn timeline_of(
 ) -> Result(#(List(creature_combat.Go), Int), SpawnError) {
   let plan = case role {
     AutoAttack -> Error(Nil)
-    Special -> dict.get(catalog.special_plans, spell4_id.value)
+    Special(reading:) ->
+      dict.get(catalog.special_plans, #(spell4_id.value, reading))
   }
   case plan {
     Error(Nil) ->
