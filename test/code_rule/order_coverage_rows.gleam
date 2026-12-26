@@ -646,6 +646,22 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "CharacterTold",
+      variants: ["StandProp"],
+      cover: Order(
+        "map/map_prop_test.an_owner_who_leaves_takes_their_props_and_an_old_logins_leave_keeps_the_new_ones_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
+      variants: ["RemoveProp"],
+      cover: Order(
+        "map/map_prop_test.a_chair_prop_that_goes_frees_its_claim_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",

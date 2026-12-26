@@ -213,17 +213,20 @@ fn saved_in_its_copy_in_use(
     }).1
   }
   let assert map_message.Joined(address:, ..) =
-    ask(map_message.Join(
-      joiner: ConnectionId(999),
-      character: character_support.character(number: 999),
-      place: place_support.live_character_place(),
-      alive: True,
-      hidden: set.new(),
-      start: join_support.start(),
-      ordinal: 1,
-      stamp: step.Now(monotonic_ms: 0, filetime: 0),
-      writer: None,
-    ))
+    ask(
+      map_message.Join(
+        joiner: ConnectionId(999),
+        character: character_support.character(number: 999),
+        place: place_support.live_character_place(),
+        alive: True,
+        hidden: set.new(),
+        start: join_support.start(),
+        ordinal: 1,
+        stamp: step.Now(monotonic_ms: 0, filetime: 0),
+        writer: None,
+        plugs: [],
+      ),
+    )
   assert ask(map_message.Leave(unit: address)) == map_message.Left
   driven_time.advance(time:, ms: 1)
   let saved_at_ms = step.unix_milliseconds(now: driven_time.now(time))

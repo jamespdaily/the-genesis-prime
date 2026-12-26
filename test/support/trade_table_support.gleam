@@ -172,13 +172,16 @@ fn in_world(number: Int) -> #(game_connection.State, ConnectionStep(Request)) {
         taken:,
         outcome: step.Answer(
           FromGame(
-            FromMap(map_message.Joined(
-              unit:,
-              loadout:,
-              address: map_support.address(number:),
-              incarnation:,
-              clock_origin_ms:,
-            )),
+            FromMap(
+              map_message.Joined(
+                unit:,
+                loadout:,
+                address: map_support.address(number:),
+                incarnation:,
+                clock_origin_ms:,
+                buildings: [],
+              ),
+            ),
           ),
         ),
       )
