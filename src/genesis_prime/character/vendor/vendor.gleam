@@ -45,7 +45,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// One row of the vendor table as the load reads it.
@@ -123,41 +123,19 @@ pub fn select(
             rule:,
           )
         }
-        case
-          list.contains(known, row.creature_id),
-          item2.get(tables:, id: Item2Id(row.item_id))
-        {
-          False, _ ->
+        case list.contains(known, row.creature_id) {
+          False ->
             Error(refused(
               "creature "
               <> int.to_string(row.creature_id)
               <> " has no row in the vendor table",
             ))
-          True, Error(Nil) ->
-            Error(refused(
-              "Item2 "
-              <> int.to_string(row.item_id)
-              <> " has no row in the client's table",
-            ))
-          True, Ok(item) ->
-            case
-              item_property.is_proxy(item),
-              item.buy_from_vendor_stack_count
-            {
-              True, _ -> Ok(None)
-              False, 0 ->
-                Error(refused(
-                  "Item2 "
-                  <> int.to_string(row.item_id)
-                  <> " holds a buy lot of 0, which would sell no items (opcode.0xbe, 0x14047aba0 copies the lot as it stands)",
-                ))
-              False, _ ->
-                item_price.base(tables:, item2_id: Item2Id(row.item_id))
-                |> result.map(fn(base) { Some(#(row, base)) })
-                |> result.map_error(fn(error) {
-                  refused(item_price.describe(error:))
-                })
-            }
+          True ->
+            check_item(tables:, item_id: row.item_id)
+            |> result.map(option.map(_, fn(base) { #(row, base) }))
+            |> result.map_error(fn(refusal) {
+              refused(describe_refusal(refusal:))
+            })
         }
       }),
     )
@@ -203,6 +181,50 @@ pub fn select(
       ),
     ),
   )
+}
+
+/// Why a vendor's stock cannot take an item.
+pub type ItemRefusal {
+  /// The client's Item2 table holds no row of the id.
+  NoItemRow(item_id: Int)
+  /// The row sells a lot of 0, which would sell no items.
+  NoBuyLot(item_id: Int)
+  /// The item has no price in credits.
+  NoPrice(error: item_price.PriceError)
+}
+
+/// What the load does with one item a vendor lists: `Some` of its buy price in credits stocks
+/// it, `None` leaves it out as a deprecated item. The load and the vendor import both ask here,
+/// so the import writes only rows the load takes.
+pub fn check_item(
+  tables tables: table_store.Tables,
+  item_id item_id: Int,
+) -> Result(Option(Int), ItemRefusal) {
+  use item <- result.try(
+    item2.get(tables:, id: Item2Id(item_id))
+    |> result.replace_error(NoItemRow(item_id:)),
+  )
+  case item_property.is_proxy(item), item.buy_from_vendor_stack_count {
+    True, _ -> Ok(None)
+    False, 0 -> Error(NoBuyLot(item_id:))
+    False, _ ->
+      item_price.base(tables:, item2_id: Item2Id(item_id))
+      |> result.map(Some)
+      |> result.map_error(NoPrice)
+  }
+}
+
+/// The sentence for a refused item.
+fn describe_refusal(refusal refusal: ItemRefusal) -> String {
+  case refusal {
+    NoItemRow(item_id:) ->
+      "Item2 " <> int.to_string(item_id) <> " has no row in the client's table"
+    NoBuyLot(item_id:) ->
+      "Item2 "
+      <> int.to_string(item_id)
+      <> " holds a buy lot of 0, which would sell no items (opcode.0xbe, 0x14047aba0 copies the lot as it stands)"
+    NoPrice(error:) -> item_price.describe(error:)
+  }
 }
 
 /// The item of a 0x90B for one stocked item: named by its position, with price slots of
