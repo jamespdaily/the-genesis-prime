@@ -9,6 +9,7 @@
 //// 0x0093 ─▶ CancelOrder ─▶ 0x024B, or the own orders (0x064C) when it names none
 //// 0x03E6 ─▶ ReadPrices ─▶ 0x024C
 //// 0x03EC, the expiry timer ─▶ SettleOrders ─▶ 0x064C, or 0x024B for each order that ran out
+////           no answer ─▶ the timer asks again, answered with 0x064C
 //// another player's post ─▶ told: 0x024A or 0x024B
 //// ```
 ////
@@ -17,6 +18,10 @@
 //// - **Only plain stacks are sold** (a server choice): not soulbound, full charges, no random
 ////   stats and no time limit, so an order keeps no item words. The bags give first, in slot
 ////   order, then the supply satchel.
+//// - **A trade is sent only when it lowers what the client's own list shows**: each is told by
+////   the process that made it, so one may come after a later trade, a cancel or a list, and
+////   the client's `MarketplaceListings.lua` `OnCommodityAuctionUpdated` adds an order it does
+////   not hold.
 
 import genesis_prime/character/character_frame
 import genesis_prime/character/chat/chat
@@ -49,10 +54,12 @@ import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/reward_property
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -85,15 +92,23 @@ const unix_epoch_filetime_ms = 11_644_473_600_000
 
 const filetime_per_ms = 10_000
 
-/// What the character holds of the exchange: the monotonic moment its timer is set for, when an
-/// order of its own runs out.
+/// What the character holds of the exchange.
 pub type State {
-  State(expiry_ms: Option(Int))
+  State(
+    /// The monotonic moment its timer is set for: when an order of its own runs out, or when a
+    /// settlement that got no answer is asked again.
+    expiry_ms: Option(Int),
+    /// The count left of each own order the client's list shows, by order id, as the client was
+    /// last told.
+    shown: Dict(Int, Int),
+    /// A settlement got no answer, so the client's list may be wrong until it is sent whole.
+    list_due: Bool,
+  )
 }
 
 /// The exchange before the character has asked anything.
 pub fn new() -> State {
-  State(expiry_ms: None)
+  State(expiry_ms: None, shown: dict.new(), list_due: False)
 }
 
 /// The start of the expiry timer of a player whose next expiry is known: when the claim is made
@@ -142,7 +157,7 @@ pub type Asking {
   )
   Cancelling
   ReadingPrices(item_id: Int)
-  /// The own orders the client asked for.
+  /// The whole list of own orders: the client asked for it, or a settlement got no answer.
   SettlingAsked
   /// The orders the timer says ran out.
   SettlingDue
@@ -228,13 +243,23 @@ pub fn asked(
   }
 }
 
-/// The ask the expiry timer makes.
+/// The ask the expiry timer makes, and the state without the timer that rang: the orders that
+/// ran out, or the whole list after a settlement that got no answer.
 pub fn due(
+  state state: State,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
-) -> #(store.MarketRequest, Asking) {
-  #(store.SettleOrders(account_id:, character_id:, session_epoch:), SettlingDue)
+) -> #(State, store.MarketRequest, Asking) {
+  let asking = case state.list_due {
+    True -> SettlingAsked
+    False -> SettlingDue
+  }
+  #(
+    State(..state, expiry_ms: None),
+    store.SettleOrders(account_id:, character_id:, session_epoch:),
+    asking,
+  )
 }
 
 fn side(is_buy is_buy: Int) -> order_book.Side {
@@ -413,10 +438,16 @@ pub fn answered(
   answer answer: store.MarketAnswer,
 ) -> Result(Left, Nil) {
   let same = fn(effects) { Ok(Left(state:, held:, effects:)) }
-  let left = fn(held, next, effects) {
+  // `market` is the state with what the answer changed; its timer is set from the answer here.
+  let left = fn(market: State, held, next, effects) {
     let after = option.map(next, fn(in_ms) { now_ms + in_ms })
+    // A settlement's retry is not pushed later by another answer's next expiry.
+    let after = case market.list_due {
+      True -> item_expiry.earlier(first: state.expiry_ms, second: after)
+      False -> after
+    }
     Ok(Left(
-      state: State(expiry_ms: after),
+      state: State(..market, expiry_ms: after),
       held:,
       effects: list.append(
         effects,
@@ -427,8 +458,20 @@ pub fn answered(
   case answer {
     store.Posted(credits:, order:, fills:, next_expiry_in_ms:) ->
       case asking {
-        Posting(sent:, taken:, satchel:) ->
+        Posting(sent:, taken:, satchel:) -> {
+          let waiting = case order {
+            Some(order) ->
+              dict.insert(state.shown, order.order_id, order.count_left)
+            None -> state.shown
+          }
+          let #(market, traded) =
+            fill_effects(
+              state: State(..state, shown: waiting),
+              fills:,
+              character_id:,
+            )
           left(
+            market,
             Held(
               items: inventory.lowered(items: held.items, taken:),
               materials: supply_satchel.after(
@@ -448,9 +491,10 @@ pub fn answered(
               ),
               credits_effects(before: held.credits, after: credits),
               [posted_result(sent:, order:, tables:)],
-              fill_effects(fills:, character_id:),
+              traded,
             ]),
           )
+        }
         Cancelling | ReadingPrices(..) | SettlingAsked | SettlingDue ->
           Error(Nil)
       }
@@ -463,7 +507,7 @@ pub fn answered(
     store.Cancelled(order:, next_expiry_in_ms:) ->
       case asking {
         Cancelling ->
-          left(held, next_expiry_in_ms, [
+          left(without(state:, orders: [order]), held, next_expiry_in_ms, [
             Send(removed(
               order: record(order:),
               event_type: auction_event_type.Cancelled,
@@ -475,7 +519,10 @@ pub fn answered(
       }
     store.NoSuchOrder(orders:, next_expiry_in_ms:) ->
       case asking {
-        Cancelling -> left(held, next_expiry_in_ms, [Send(own_list(orders:))])
+        Cancelling ->
+          left(showing(state:, orders:), held, next_expiry_in_ms, [
+            Send(own_list(orders:)),
+          ])
         Posting(..) | ReadingPrices(..) | SettlingAsked | SettlingDue ->
           Error(Nil)
       }
@@ -486,13 +533,22 @@ pub fn answered(
       }
     store.OrdersSettled(expired:, orders:, next_expiry_in_ms:) ->
       case asking {
-        SettlingAsked ->
-          left(held, next_expiry_in_ms, [
-            Send(own_list(orders:)),
-            ..listed(expired:)
-          ])
+        SettlingAsked -> {
+          // A settlement that got no answer may have committed and left letters.
+          let mail = case state.list_due {
+            True -> [ListMail]
+            False -> listed(expired:)
+          }
+          left(
+            State(..showing(state:, orders:), list_due: False),
+            held,
+            next_expiry_in_ms,
+            [Send(own_list(orders:)), ..mail],
+          )
+        }
         SettlingDue ->
           left(
+            without(state:, orders: expired),
             held,
             next_expiry_in_ms,
             list.append(
@@ -530,6 +586,27 @@ fn failed(
     Cancelling | SettlingAsked | SettlingDue -> left([log])
     ReadingPrices(..) -> Error(Nil)
   }
+}
+
+/// The state after the client was sent `orders` as its whole list.
+fn showing(
+  state state: State,
+  orders orders: List(store.MarketOrder),
+) -> State {
+  let shown =
+    orders
+    |> list.map(fn(order) { #(order.order_id, order.count_left) })
+    |> dict.from_list
+  State(..state, shown:)
+}
+
+/// The state after the client was told that `orders` left its list.
+fn without(
+  state state: State,
+  orders orders: List(store.MarketOrder),
+) -> State {
+  let ids = list.map(orders, fn(order) { order.order_id })
+  State(..state, shown: dict.drop(state.shown, ids))
 }
 
 /// The purse's new total, when the post changed it.
@@ -604,33 +681,34 @@ fn code(refusal refusal: order_book.Refusal) -> AuctionPostResult {
 /// What the trades of a post tell: the poster's own orders to its client, each other owner's
 /// orders to the owner's process, then that mail came, and the poster's mail is listed again.
 fn fill_effects(
+  state state: State,
   fills fills: List(store.OrderFill),
   character_id character_id: store.CharacterId,
-) -> List(Effect) {
-  use <- bool.guard(when: list.is_empty(fills), return: [])
+) -> #(State, List(Effect)) {
+  use <- bool.guard(when: list.is_empty(fills), return: #(state, []))
   let #(own, others) =
     list.partition(fills, fn(fill) { fill.owner == character_id })
-  list.flatten([
-    list.flat_map(own, fn(fill) {
-      told(order: record(order: fill.order), filled: fill.filled)
-    }),
+  let #(state, own_told) =
+    list.map_fold(own, state, fn(state, fill) {
+      told(state:, order: record(order: fill.order), filled: fill.filled)
+    })
+  let others_told =
     others
-      |> list.map(fn(fill) { #(fill.owner, fill.owner_name) })
-      |> list.unique
-      |> list.flat_map(fn(other) {
-        let #(owner, name) = other
-        let tells =
-          others
-          |> list.filter(fn(fill) { fill.owner == owner })
-          |> list.map(fn(fill) { tell_of(fill:) })
-        mail.arrival_effects(
-          name:,
-          tells: list.append(tells, [chat_tell.MailWaiting]),
-        )
-        |> list.map(Chat)
-      }),
-    [ListMail],
-  ])
+    |> list.map(fn(fill) { #(fill.owner, fill.owner_name) })
+    |> list.unique
+    |> list.flat_map(fn(other) {
+      let #(owner, name) = other
+      let tells =
+        others
+        |> list.filter(fn(fill) { fill.owner == owner })
+        |> list.map(fn(fill) { tell_of(fill:) })
+      mail.arrival_effects(
+        name:,
+        tells: list.append(tells, [chat_tell.MailWaiting]),
+      )
+      |> list.map(Chat)
+    })
+  #(state, list.flatten([list.flatten(own_told), others_told, [ListMail]]))
 }
 
 /// What a fill tells the owner of the waiting order.
@@ -737,14 +815,14 @@ pub fn unanswered(
   let log = Log(level: LogWarning, text: "the commodity exchange: " <> text)
   case asking {
     SettlingAsked | SettlingDue -> {
-      let retry = now_ms + retry_ms
-      let after = case state.expiry_ms {
-        Some(expiry) -> int.min(expiry, retry)
-        None -> retry
-      }
-      #(State(expiry_ms: Some(after)), [
+      let after =
+        item_expiry.earlier(
+          first: state.expiry_ms,
+          second: Some(now_ms + retry_ms),
+        )
+      #(State(..state, expiry_ms: after, list_due: True), [
         log,
-        ..moved(before: state.expiry_ms, after: Some(after), now_ms:)
+        ..moved(before: state.expiry_ms, after:, now_ms:)
       ])
     }
     ReadingPrices(..) | Posting(..) | Cancelling -> #(state, [log])
@@ -753,27 +831,40 @@ pub fn unanswered(
 
 /// What a trade tells the owner of the waiting order: `order` as it stands after, its count 0
 /// when the trade took it whole, and `filled` the items traded. One taken whole leaves the list
-/// (0x024B, with the count traded); one taken in part stays (0x024A).
-pub fn told(order order: CommodityOrder, filled filled: Int) -> List(Effect) {
+/// (0x024B, with the count traded); one taken in part stays (0x024A). Nothing is sent of an
+/// order the client's list does not show, or of a count no lower than the one it shows.
+pub fn told(
+  state state: State,
+  order order: CommodityOrder,
+  filled filled: Int,
+) -> #(State, List(Effect)) {
+  let lowers = case dict.get(state.shown, order.order_id) {
+    Ok(count) -> order.count < count
+    Error(Nil) -> False
+  }
+  use <- bool.guard(when: !lowers, return: #(state, []))
   case order.count {
-    0 -> [
+    0 -> #(State(..state, shown: dict.delete(state.shown, order.order_id)), [
       Send(removed(
         order: CommodityOrder(..order, count: filled),
         event_type: auction_event_type.Filled,
       )),
-    ]
-    _ -> [
-      Send(Frame(
-        message_id: commodity_order_filled.message_id,
-        body: bit_stream.must(
-          commodity_order_filled.CommodityOrderFilled(
-            order:,
-            filled_count: filled,
+    ])
+    count -> #(
+      State(..state, shown: dict.insert(state.shown, order.order_id, count)),
+      [
+        Send(Frame(
+          message_id: commodity_order_filled.message_id,
+          body: bit_stream.must(
+            commodity_order_filled.CommodityOrderFilled(
+              order:,
+              filled_count: filled,
+            ),
+            commodity_order_filled.encode,
           ),
-          commodity_order_filled.encode,
-        ),
-      )),
-    ]
+        )),
+      ],
+    )
   }
 }
 

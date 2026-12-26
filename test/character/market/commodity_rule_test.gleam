@@ -426,17 +426,35 @@ fn answered(
   held held: commodity.Held,
   answer answer: store.MarketAnswer,
 ) -> commodity.Left {
+  answered_in(state: commodity.new(), asking:, held:, answer:)
+}
+
+fn answered_in(
+  state state: commodity.State,
+  asking asking: commodity.Asking,
+  held held: commodity.Held,
+  answer answer: store.MarketAnswer,
+) -> commodity.Left {
   let assert Ok(left) =
     commodity.answered(
       asking:,
       character_id: store.character_id(number: character_number),
-      state: commodity.new(),
+      state:,
       held:,
       tables: tables(),
       now_ms: 1000,
       answer:,
     )
   left
+}
+
+/// The exchange of a client that was sent `orders` as its list of own orders.
+fn shown_the_list(orders: List(store.MarketOrder)) -> commodity.State {
+  answered(
+    asking: commodity.SettlingAsked,
+    held: nothing_held(),
+    answer: store.OrdersSettled(expired: [], orders:, next_expiry_in_ms: None),
+  ).state
 }
 
 /// A waiting order as the store gives it, listed at unix time 1,000 ms for 7 days.
@@ -659,8 +677,9 @@ pub fn a_posted_order_answers_with_its_id_and_a_filled_one_with_none_test() -> N
 
 pub fn an_order_that_expires_while_its_owner_plays_leaves_the_list_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert #(store.SettleOrders(..), commodity.SettlingDue) =
+  let assert #(_, store.SettleOrders(..), commodity.SettlingDue) =
     commodity.due(
+      state: commodity.new(),
       account_id: store.AccountId(7),
       character_id: store.character_id(number: character_number),
       session_epoch: epoch(),
@@ -799,7 +818,11 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
     )
   }
   let left =
-    answered(
+    answered_in(
+      // The poster's own order 4 waits.
+      state: shown_the_list([
+        stored(order_id: 4, side: order_book.Sell, count: 4, price: 10),
+      ]),
       asking: commodity.Posting(
         sent: buy(stack_item, 12, 10),
         taken: [],
@@ -854,8 +877,12 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
     == [#(4, auction_event_type.Filled)]
   assert list.contains(left.effects, commodity.ListMail)
   // What the told character's own rule sends its client.
+  let listed =
+    shown_the_list([
+      stored(order_id: 1, side: order_book.Sell, count: 5, price: 10),
+    ])
   let order = record(order_id: 1, buy: False, count: 3, price: 10)
-  let part = commodity.told(order:, filled: 2)
+  let #(_, part) = commodity.told(state: listed, order:, filled: 2)
   assert bot_frames.decoded(
       frames(part),
       commodity_order_filled.message_id,
@@ -864,8 +891,9 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
     |> list.map(fn(sent) { #(sent.order, sent.filled_count) })
     == [#(order, 2)]
   // Taken whole: its record holds no count, and the removal names the count traded.
-  let whole =
+  let #(_, whole) =
     commodity.told(
+      state: listed,
       order: record(order_id: 1, buy: False, count: 0, price: 10),
       filled: 3,
     )

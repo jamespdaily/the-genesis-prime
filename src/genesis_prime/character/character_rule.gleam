@@ -1135,8 +1135,11 @@ fn taken(
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
-    character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) ->
-      market_told(state:, seq: None, effects: commodity.told(order:, filled:))
+    character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
+      let #(market, effects) =
+        commodity.told(state: state.market, order:, filled:)
+      market_told(state: State(..state, market:), seq: None, effects:)
+    }
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
@@ -2588,17 +2591,17 @@ fn market_asked(
   }
 }
 
-/// The expiry timer: the orders that ran out are settled.
+/// The expiry timer: the orders are settled (`commodity.due`).
 fn market_due(state state: State, rules rules: Rules) -> #(State, List(Out)) {
-  let state = State(..state, market: commodity.new())
-  let #(request, asking) =
+  let #(market, request, asking) =
     commodity.due(
+      state: state.market,
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
     )
   asks_store(
-    state:,
+    state: State(..state, market:),
     request: store.Market(request:),
     kind: character_ask.Marketing(asking:, intent: None),
   )
