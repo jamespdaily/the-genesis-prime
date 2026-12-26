@@ -458,8 +458,7 @@ fn keys_of(need: Need) -> List(Subject) {
 fn key_of(subject: Subject) -> Subject {
   case subject {
     LevelReached(..) -> LevelReached(level: 0)
-    ReputationLevel(faction2_id:, ..) ->
-      ReputationLevel(faction2_id:, level: 0)
+    ReputationLevel(faction2_id:, ..) -> ReputationLevel(faction2_id:, level: 0)
     TierReached(trade_skill_id:, ..) -> TierReached(trade_skill_id:, tier: 0)
     _ -> subject
   }
@@ -1008,6 +1007,14 @@ pub fn titles_of(
       }
     })
   Titled(grants: list.reverse(grants), missing: list.reverse(missing))
+}
+
+/// The subjects the index holds slots or counted rows under, the levels, standings and tiers as
+/// the key without the number read against each row.
+pub fn indexed_subjects(tables tables: table_store.Tables) -> List(Subject) {
+  let Index(by_subject:, keyed:, ..) =
+    table_store.derived(tables:, key: index_key)
+  list.append(dict.keys(by_subject), dict.keys(keyed)) |> list.unique
 }
 
 /// The achievement ids of the counted rows the index holds under the key of this subject.

@@ -131,6 +131,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
 import genesis_prime/character/account_inventory
 import genesis_prime/character/achievement_earn
+import genesis_prime/character/achievement_stands
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State, State}
@@ -5642,15 +5643,22 @@ fn recipes_queued(
 
 /// The achievements the kills of the input ticked, taken after the quests and before the drops:
 /// one batch for every creature owed, asked of the store as one save, so the answer sends one
-/// 0x00AF. A batch that changes nothing goes on to the path missions in the same step, and the
-/// owed creatures are dropped from the queue either way, since the next kill owes its own.
+/// 0x00AF. The first batch of a play also judges what the saved state proves
+/// (`achievement_stands`). A batch that changes nothing goes on to the path missions in the same
+/// step, and the owed creatures are dropped from the queue either way, since the next kill owes
+/// its own.
 fn achievements_started(
   state state: State,
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  case state.achievements_owed {
+  let proved = case state.stands_owed {
+    True -> achievement_stands.subjects(state:, tables: rules.tables)
+    False -> []
+  }
+  let state = State(..state, stands_owed: False)
+  case list.append(proved, state.achievements_owed) {
     [] -> path_missions_started(state:, rules:, now:, facts:)
     subjects -> {
       let earned =
@@ -12355,11 +12363,9 @@ fn earned(
   let #(state, joined) = auto_recipes_joined(state:, rules:)
   case experience_after == entry.experience {
     True -> #(state, joined, [])
-    False -> #(
-      tiers_owed(state:, rules:, changes: [gained]),
-      joined,
-      [tradeskill_book.frame(entry: gained)],
-    )
+    False -> #(tiers_owed(state:, rules:, changes: [gained]), joined, [
+      tradeskill_book.frame(entry: gained),
+    ])
   }
 }
 

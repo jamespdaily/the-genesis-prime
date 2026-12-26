@@ -482,6 +482,7 @@ type Entry {
     completing: List(Int),
     titles_owed: List(Int),
     recipes_owed: List(Int),
+    stands_owed: Bool,
     home_asked: Bool,
     told: Option(String),
   )
@@ -1913,6 +1914,7 @@ pub fn joined(
                 achievements:,
                 known: schematics,
               ),
+              stands_owed: stands_owed_at(entry:),
               logged: set.new(),
               challenges: challenged.book,
               reported_zone: 0,
@@ -2408,6 +2410,15 @@ fn recipes_owed_at(
   }
 }
 
+/// Whether the saved state is still to be judged for the achievements: at a play, and at a join
+/// from inside the world only when the stay it leaves had not judged it.
+fn stands_owed_at(entry entry: Entry) -> Bool {
+  case entry {
+    PlayEntry(..) -> True
+    InWorldEntry(stands_owed:, ..) -> stands_owed
+  }
+}
+
 /// Whether the stay has asked for the home a housing quest owes: not at a play, and at a join
 /// from inside the world what the stay it leaves had done.
 fn home_asked_at(entry entry: Entry) -> Bool {
@@ -2586,6 +2597,7 @@ pub fn rejoining(
       completing: character.completing,
       titles_owed: character.titles_owed,
       recipes_owed: character.recipes_owed,
+      stands_owed: character.stands_owed,
       home_asked: character.home_asked,
       told:,
     ),

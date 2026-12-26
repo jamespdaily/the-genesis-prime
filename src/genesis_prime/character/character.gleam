@@ -285,6 +285,9 @@ pub type State {
     titles_owed: List(Int),
     /// The recipes the character's completed achievements reward that it has not learned yet.
     recipes_owed: List(Int),
+    /// Whether what the saved state already proves to the achievements is still to be judged:
+    /// set at a play, cleared by the judging (`achievement_stands`).
+    stands_owed: Bool,
     /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
@@ -387,9 +390,9 @@ pub type Waiting {
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, a home a housing quest owes, a title or a reward recipe the character lacks, what it
-/// owes achievement credit for, the kills and uses not yet counted for the path missions, or an
-/// item a kill owes. The connection fires the completion only when this holds, so the facts are built
+/// owes, a home a housing quest owes, a title or a reward recipe the character lacks, the
+/// judging of the saved state a play owes, what it owes achievement credit for, the kills and
+/// uses not yet counted for the path missions, or an item a kill owes. The connection fires the completion only when this holds, so the facts are built
 /// only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
@@ -400,7 +403,7 @@ pub fn owes_completion(state state: State) -> Bool {
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [], [] -> owes_home(state:)
+    [], [], [], [], [], [] -> state.stands_owed || owes_home(state:)
     _, _, _, _, _, _ -> True
   }
 }

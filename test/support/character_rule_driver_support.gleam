@@ -170,7 +170,7 @@ pub fn a_player_of_faction(
       now: world_entry_support.now(),
     )
   #(
-    Player(character: played, unit:),
+    Player(character: world_entry_support.judged(state: played), unit:),
     world_entry_support.character_rules(character: played, tables:),
   )
 }

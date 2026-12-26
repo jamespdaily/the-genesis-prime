@@ -563,7 +563,9 @@ fn holding_the_used_item(
       ),
       items: [held],
     )
-  let state = character.State(..played, items: [held], schematics: set.new())
+  let state =
+    character.State(..played, items: [held], schematics: set.new())
+    |> world_entry_support.judged
   let rules =
     character_rule.Rules(
       ..world_entry_support.character_rules(character: played, tables:),

@@ -106,9 +106,9 @@ import genesis_prime/platform/step/step.{
   TimerId, Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/platform/store/store.{
-  AccountId, Character, CharacterLoaded, ForMove, ForSelect, ForWorld,
-  HeldCurrency, Listed, Move, NameStands, NotTheAccounts, PlaceSaved, SavePlace,
-  Unavailable,
+  AccountId, AchievementsSaved, Character, CharacterLoaded, ForAchievements,
+  ForMove, ForSelect, ForWorld, HeldCurrency, Listed, Move, NameStands,
+  NotTheAccounts, PlaceSaved, SavePlace, Unavailable,
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_tell
@@ -4776,7 +4776,7 @@ pub fn spellslinger_holding_a_salve_on_the_ally() -> #(
       saved_health: None,
     )
   let bag_index = bag_index_of(tables:, class_id: 7, level: 10, ability: 23_468)
-  let #(state, _) =
+  let #(state, seen) =
     feed(
       state:,
       event: sent_by_the_map(SeenBy(
@@ -4784,6 +4784,13 @@ pub fn spellslinger_holding_a_salve_on_the_ally() -> #(
         unit_id: 9,
         generation: generation.first(),
       )),
+    )
+  // The play judges its level rows at the end of this input, and the save is answered.
+  let #(state, _) =
+    answer(
+      state:,
+      taken: seen,
+      outcome: step.Answer(FromStore(ForAchievements(AchievementsSaved))),
     )
   let #(state, _) = feed(state:, event: event_of(Appears))
   let #(state, pressed) =
