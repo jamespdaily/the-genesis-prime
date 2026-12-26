@@ -174,10 +174,11 @@ fn two_in_a_group_on(
   group_bot.invite(game: first, name: "ann qu", realm_name: "")
   let #(invite, second_have) = invited(game: second, have: second_have)
   group_bot.accept(game: second, invite_id: invite.invite_id)
-  let #(first_frames, first_have) =
-    read_settled(time:, game: first, have: first_have)
+  // The second player sent the accept, so its settled read comes first (`read_settled`).
   let #(second_frames, second_have) =
     read_settled(time:, game: second, have: second_have)
+  let #(first_frames, first_have) =
+    read_settled(time:, game: first, have: first_have)
   let assert [joined] =
     bot_frames.decoded(first_frames, group_join.message_id, group_join.decode)
     as "the inviter is told it is in a group"
