@@ -148,6 +148,14 @@ pub type Save {
     facts: unit_facts.Facts,
     seq: Int,
   )
+  /// A change of the house plot's plug (0x0510): the plug stored after it, none for the
+  /// Construction Yard, and the money and crated decor saved with it.
+  SavingPlug(
+    plug: Option(Int),
+    change: Change,
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
 }
 
 /// The client's HousingResult codes of the refusals (`opcode.0x536`; HousingAlerts.lua's texts

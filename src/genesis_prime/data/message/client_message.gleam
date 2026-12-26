@@ -147,6 +147,10 @@ import genesis_prime/data/message/housing_decor_prop_report.{
 }
 import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
 import genesis_prime/data/message/housing_edit_mode.{type HousingEditMode}
+import genesis_prime/data/message/housing_plug_update.{type HousingPlugUpdate}
+import genesis_prime/data/message/housing_vendor_list_request.{
+  type HousingVendorListRequest,
+}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -398,6 +402,8 @@ pub type ClientMessage {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  HousingVendorListRequest(message: HousingVendorListRequest)
+  HousingPlugUpdate(message: HousingPlugUpdate)
   HousingDecorUpdate(message: HousingDecorUpdate)
   HousingDecorItemUse(message: HousingDecorItemUse)
   HousingEditMode(message: HousingEditMode)
@@ -801,6 +807,15 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x0525 ->
+      decoded(
+        body,
+        message_id,
+        housing_vendor_list_request.decode,
+        HousingVendorListRequest,
+      )
+    0x0510 ->
+      decoded(body, message_id, housing_plug_update.decode, HousingPlugUpdate)
     0x050B ->
       decoded(body, message_id, housing_decor_update.decode, HousingDecorUpdate)
     0x04E7 ->
@@ -1103,6 +1118,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    HousingVendorListRequest(message:) ->
+      housing_vendor_list_request.encode(message)
+    HousingPlugUpdate(message:) -> housing_plug_update.encode(message)
     HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
     HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
     HousingEditMode(message:) -> housing_edit_mode.encode(message)
@@ -1281,6 +1299,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    HousingVendorListRequest(..) -> housing_vendor_list_request.message_id
+    HousingPlugUpdate(..) -> housing_plug_update.message_id
     HousingDecorUpdate(..) -> housing_decor_update.message_id
     HousingDecorItemUse(..) -> housing_decor_item_use.message_id
     HousingEditMode(..) -> housing_edit_mode.message_id
@@ -1454,6 +1474,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
     | CharacterInfoRequest(..)
+    | HousingVendorListRequest(..)
+    | HousingPlugUpdate(..)
     | HousingDecorUpdate(..)
     | HousingDecorItemUse(..)
     | HousingEditMode(..)
@@ -1627,6 +1649,8 @@ pub fn name(message: ClientMessage) -> String {
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    HousingVendorListRequest(..) -> "housing_vendor_list_request"
+    HousingPlugUpdate(..) -> "housing_plug_update"
     HousingDecorUpdate(..) -> "housing_decor_update"
     HousingDecorItemUse(..) -> "housing_decor_item_use"
     HousingEditMode(..) -> "housing_edit_mode"

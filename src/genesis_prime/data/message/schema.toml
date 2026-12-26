@@ -5471,7 +5471,7 @@ fields = [
 [[record]]
 name = "housing_residence"
 evidence = "opcode.0x4df"
-summary = "one residence of the 0x04DF list in the client's wire order: the realm, the residence id, the neighbourhood id, the owner character id, the community owner id, the type (5 is tested by CurrentResidence), the tile, the name, the HousingPropertyInfo id, eleven 32-bit values, 64 raw bytes and the remove flag (opcode.0x4df); the names of the neighbourhood id, the eleven values and the 64 bytes are bezgelor's and no client reader confirms them"
+summary = "one residence of the 0x04DF list in the client's wire order: the realm, the residence id, the neighbourhood id, the owner character id, the community owner id, the type (5 is tested by CurrentResidence), the tile, the name, the HousingPropertyInfo id, the five values that build the house (the HousingResidenceInfo id, the wallpaper and the entryway, roof and door decor, opcode.0x4df.house_parts), six more 32-bit values, 64 raw bytes and the remove flag (opcode.0x4df); the names of the neighbourhood id, the six values and the 64 bytes are bezgelor's and no client reader confirms them"
 fields = [
   { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
   { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
@@ -5482,11 +5482,11 @@ fields = [
   { name = "tile", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
   { name = "name", kind = "wide_text", evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
   { name = "property_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
-  { name = "field_10", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x3c for? Its name (bezgelor: residence info) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_11", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x40 for? Its name (bezgelor: wallpaper) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_12", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x44 for? Its name (bezgelor: entryway) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_13", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x48 for? Its name (bezgelor: roof) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_14", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x4c for? Its name (bezgelor: door) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "residence_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "wallpaper_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "entryway_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "roof_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "door_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
   { name = "field_15", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x50 for? Its name (bezgelor: sky) is not confirmed by a client reader (opcode.0x4df)." },
   { name = "field_16", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x54 for? Its name (bezgelor: music) is not confirmed by a client reader (opcode.0x4df)." },
   { name = "field_17", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x58 for? Its name (bezgelor: ground) is not confirmed by a client reader (opcode.0x4df)." },
@@ -5521,6 +5521,66 @@ fields = [
   { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x16c", named_by = "opcode.0x16c.value" },
 ]
 
+[[message]]
+id = 0x0508
+name = "housing_vendor_list"
+direction = "server_to_client"
+evidence = "opcode.0x508"
+summary = "a vendor list of a residence: a 32-bit count, the entries, then the 2-bit list kind; the client keeps only kind 0, the plug list (opcode.0x508)"
+fields = [
+  { name = "entries", kind = "array", count_bits = 32, element = "housing_vendor_entry", evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "kind", kind = "unsigned", bits = 8, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+]
+
+[[record]]
+name = "housing_vendor_entry"
+evidence = "opcode.0x508"
+summary = "one entry of a vendor list, 64, 32, 32 and 32 bits; of a plug list the client reads only the second value, the HousingPlugItem id (opcode.0x508)"
+fields = [
+  { name = "field_1", kind = "unsigned", bits = 64, evidence = "opcode.0x508", open = "What is the 64-bit value of a vendor list entry? No reader of it was found in the plug list's two readers (opcode.0x508)." },
+  { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "field_3", kind = "unsigned", bits = 32, evidence = "opcode.0x508", open = "What is the second value after the plug id of a vendor list entry? No reader of it was found (opcode.0x508)." },
+  { name = "field_4", kind = "unsigned", bits = 32, evidence = "opcode.0x508", open = "What is the last value of a vendor list entry? No reader of it was found (opcode.0x508)." },
+]
+
+[[message]]
+id = 0x0525
+name = "housing_vendor_list_request"
+direction = "client_to_server"
+feature = "housing_plug"
+process = "character_after_unit"
+evidence = "opcode.0x525"
+summary = "asks for a vendor list of a residence; kind 0 is the plug list the Landscape window asks for (opcode.0x525)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x525", named_by = "opcode.0x525" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x525", named_by = "opcode.0x525" },
+  { name = "kind", kind = "unsigned", bits = 8, evidence = "opcode.0x525", named_by = "opcode.0x525" },
+]
+
+[[message]]
+id = 0x0510
+name = "housing_plug_update"
+direction = "client_to_server"
+feature = "housing_plug"
+process = "character_after_unit"
+reads = ["place"]
+evidence = "opcode.0x510"
+summary = "a change of a plot's plug: the residence, the plot's HousingPlotInfo id, the plug, the facing, 32 bits the client leaves 0, the operation (1 places or replaces, 2 removes, 4 pays into a plug) and five contributions of 20 bytes, whose first four are each cost row's price (opcode.0x510)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "plot_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "unused", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "operation", kind = "unsigned", bits = 8, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_0", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_1", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_2", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_3", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_4", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+]
+
 [[record]]
 name = "housing_plot"
 evidence = "opcode.0x4e1"
@@ -5528,7 +5588,7 @@ summary = "one plot of the 0x04E1 list in the client's wire order: the index, th
 fields = [
   { name = "index", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
   { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
-  { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", open = "What does the client do with a plot's plug facing? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+  { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "HousingPropertyInfo.housingFacingEnum" },
   { name = "plot_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
   { name = "field_5", kind = "raw_bytes", count = 20, evidence = "opcode.0x4e1", open = "What does the client do with the first block of 20 raw bytes (bezgelor: five 32-bit contributions)? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
   { name = "field_6", kind = "raw_bytes", count = 20, evidence = "opcode.0x4e1", open = "What does the client do with the second block of 20 raw bytes (bezgelor: five 32-bit decay values)? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },

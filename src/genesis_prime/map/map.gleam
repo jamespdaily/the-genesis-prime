@@ -858,7 +858,7 @@ import genesis_prime/map/message.{
   MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
   ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerLook,
   PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, ReleaseChair, Released,
-  RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
+  RemoveProp, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive, StandPlugs,
   SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
   SpawnWaitingForRestart, StandProp, StartsUnit, StealthChanged, Summon,
   Summoned, TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart,
@@ -1446,6 +1446,7 @@ fn character_told(
     StandProp(unit:, prop:) -> prop_stood(state:, unit:, prop:, now_ms:)
     RemoveProp(unit:, decor_id:) ->
       prop_removed(state:, unit:, decor_id:, now_ms:)
+    StandPlugs(..) -> #(state, Effects([]))
     ReleaseChair(unit:, chair_unit_id:) ->
       chair_released(state:, unit:, chair_unit_id:)
     Say(from:, said:) -> line_said(state:, from:, said:)

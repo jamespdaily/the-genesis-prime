@@ -4782,6 +4782,15 @@ fn forwarded(
       market_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.HousingPlug(asked: _) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
   }
 }
 
@@ -5001,7 +5010,7 @@ fn decor_answered(
           change:,
           refusals:,
         )
-      decor.SavingItem(..) -> []
+      decor.SavingItem(..) | decor.SavingPlug(..) -> []
     }
     intent_settled(
       state:,
@@ -5027,6 +5036,7 @@ fn decor_answered(
           state.items,
           [],
         )
+        decor.SavingPlug(change:, ..) -> #(change, [], state.items, [])
         decor.SavingItem(item:, spend:, ..) -> {
           let #(items, item_frame) =
             item_charge.spent(items: state.items, item:, spend:)

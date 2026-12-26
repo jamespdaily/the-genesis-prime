@@ -2798,6 +2798,7 @@ fn decor(
       )
       Ok(saved)
     }
+    store.SaveHousePlug(..) -> Error(Unchanged)
     store.CrateDecorItem(residence_id:, item:, stack_count:, decor:, ..) -> {
       use _ <- result.try(case stack_count {
         None ->

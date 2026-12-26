@@ -471,6 +471,7 @@ pub fn map_sent(
           )
         },
       )
+    map_message.PlugsStood(..) -> #(entered, [])
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {

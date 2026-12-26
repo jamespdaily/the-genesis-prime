@@ -612,7 +612,40 @@ pub type FriendshipType {
 /// never 0 (the client treats 0 as owning no residence), and the HousingPropertyInfo id it stands
 /// on. A character holds at most one.
 pub type HeldResidence {
+  /// No plug is stored for the house plot: the Construction Yard stands on it.
   HeldResidence(residence_id: Int, housing_property_info_id: Int)
+  /// The house plot's stored plug (`residence_plug`), a HousingPlugItem id.
+  HousedResidence(
+    residence_id: Int,
+    housing_property_info_id: Int,
+    house_plug_item_id: Int,
+  )
+}
+
+/// The plug stored for the residence's house plot, none while the Construction Yard stands.
+pub fn house_plug(residence residence: HeldResidence) -> Option(Int) {
+  case residence {
+    HeldResidence(..) -> None
+    HousedResidence(house_plug_item_id:, ..) -> Some(house_plug_item_id)
+  }
+}
+
+/// The residence with this plug stored for its house plot.
+pub fn with_house_plug(
+  residence residence: HeldResidence,
+  plug plug: Option(Int),
+) -> HeldResidence {
+  let residence_id = residence.residence_id
+  let housing_property_info_id = residence.housing_property_info_id
+  case plug {
+    None -> HeldResidence(residence_id:, housing_property_info_id:)
+    Some(house_plug_item_id) ->
+      HousedResidence(
+        residence_id:,
+        housing_property_info_id:,
+        house_plug_item_id:,
+      )
+  }
 }
 
 /// The type of a decor that stands on a plot, the client's own numbers 4, 6 and 8
@@ -1489,9 +1522,9 @@ pub type ResidenceRequest {
   )
 }
 
-/// What the player's decor asks the store. Each request is one transaction on the character's row
-/// lock that changes rows only while the character's `session_epoch` is still `session_epoch`,
-/// and changes everything it names or nothing. Both are answered by `ForDecor`.
+/// What the player's decor and house ask the store. Each request is one transaction on the
+/// character's row lock that changes rows only while the character's `session_epoch` is still `session_epoch`,
+/// and changes everything it names or nothing. All are answered by `ForDecor`.
 pub type DecorRequest {
   /// Adds the decor `added` to the residence `residence_id`, stores each decor of `changed` as it
   /// is given, destroys the decor `removed` of it, and sets each currency of the character
@@ -1519,6 +1552,21 @@ pub type DecorRequest {
     item: HeldItem,
     stack_count: Option(Int),
     decor: NewDecor,
+  )
+  /// A change of the plug of plot `plot_index` of the residence `residence_id`, from `known`,
+  /// the plug the login holds, to `plug` (none for either is no stored row), with the decor it
+  /// crates (`changed`) and each currency it takes. It stores nothing when the stored plug is
+  /// not `known`.
+  SaveHousePlug(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    residence_id: Int,
+    plot_index: Int,
+    known: Option(Int),
+    plug: Option(Int),
+    changed: List(HeldDecor),
+    currencies: List(CurrencyChange),
   )
 }
 

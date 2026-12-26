@@ -294,6 +294,11 @@ pub type CharacterTold {
   /// The prop of the decor `decor_id` of the unit's player is gone: the map takes it from the
   /// players who see it.
   RemoveProp(unit: UnitAddress, decor_id: Int)
+  /// The plot of the unit's player now holds these plugs: the map takes the units of the plugs
+  /// it held for the player (`ObjectsUnseen`) and then makes one for each of these
+  /// (`PlugsStood`), since the client loads nothing for a socket that still holds a plug
+  /// (`0x1403dc9f0.socket`).
+  StandPlugs(unit: UnitAddress, plugs: List(static_object.Plug))
 }
 
 /// One decor's active prop as the character asks the map to stand it.
@@ -566,9 +571,11 @@ pub type Notice {
   /// followed by its own `ChairInUse` notice in the same step, since a chair the client
   /// creates starts free.
   ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
-  /// The player no longer sees the static objects of these unit ids: the
-  /// connection writes a 0x355 for each one its client shows.
+  /// The player no longer sees the static objects, or the plot's buildings, of these unit ids:
+  /// the connection writes a 0x355 for each one its client shows.
   ObjectsUnseen(unit_ids: List(Int))
+  /// The units of the plugs the player's plot now holds (`StandPlugs`), each as its 0x262.
+  PlugsStood(buildings: List(UnitCreatePlug))
   /// The chair `chair_unit_id` is taken (`in_use` True) or free again (`in_use` False): the
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.
