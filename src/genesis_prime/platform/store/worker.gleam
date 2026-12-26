@@ -666,6 +666,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Homes(request:) ->
+      homes(pool, request)
+      |> result.map(store.ForHomes)
     store.Decor(request:) ->
       decor(pool, request)
       |> result.map(store.ForDecor)
@@ -3076,6 +3079,13 @@ fn updated_decor(
     return: Error(Unchanged),
   )
   Ok(Nil)
+}
+
+fn homes(
+  _pool: Pool,
+  _request: store.HomeRequest,
+) -> Result(store.HomeAnswer, Nil) {
+  Ok(store.NoOwner)
 }
 
 /// A decor as its row holds it.

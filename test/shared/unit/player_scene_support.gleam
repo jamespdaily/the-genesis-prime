@@ -1045,6 +1045,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Chat(..)
     | store.KeySets(..)
     | store.Residence(..)
+    | store.Homes(..)
     | store.Info(..)
     | store.Guilds(..)
     | store.GridCraft(..)
