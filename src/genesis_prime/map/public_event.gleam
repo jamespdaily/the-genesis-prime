@@ -38,7 +38,7 @@ import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/dungeon_event.{type DungeonEvent, type Step}
+import genesis_prime/data/world/dungeon_event.{type DungeonEvent}
 import genesis_prime/data/world/public_event.{
   type Event, type Objective, type Record, type Start, type UnitRecord, Area,
   Brought, Clock, Exterminate, KillOwnUnits, KillTargetGroup, Objective,
@@ -398,7 +398,9 @@ fn dungeon_rules(
     }
   }
   let goals =
-    list.map(record.steps, fn(step) { goal(row(step.objective), step) })
+    list.map(dungeon_event.goals(record), fn(named) {
+      goal(row(named.objective), named)
+    })
   let enough = fn(goal: Goal) {
     let counting = list.filter(stored, fn(kind) { goal.counts(kind.unit) })
     int.sum(list.map(counting, fn(kind) { kind.spawns }))
@@ -418,8 +420,8 @@ fn dungeon_rules(
 
 /// A step that names its creatures counts their deaths up to its row's count, and needs one
 /// where the row has none.
-fn goal(objective: Objective, step: Step) -> Goal {
-  case step {
+fn goal(objective: Objective, named: dungeon_event.Goal) -> Goal {
+  case named {
     dungeon_event.Named(creatures:, ..) ->
       Goal(
         objective: Objective(..objective, needed: int.max(objective.needed, 1)),
@@ -457,8 +459,8 @@ pub fn doors(state state: State) -> Dict(Creature2Id, DoorStand) {
 
 /// How a door stands that the step `opened_by` opens, in a dungeon's run: open once the
 /// step has succeeded, which in a run that is done every step has.
-fn stand(run: Run, opened_by: Option(PublicEventObjectiveId)) -> DoorStand {
-  case opened_by, run {
+fn stand(run: Run, opened_by: List(PublicEventObjectiveId)) -> DoorStand {
+  case option.from_result(list.first(opened_by)), run {
     None, _ | Some(_), Done -> DoorOpen
     Some(id), Running(live) ->
       case is_at(live, id, Succeeded) {

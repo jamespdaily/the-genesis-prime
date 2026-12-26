@@ -22,6 +22,7 @@ import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
+import gleam/result
 import root/unit_take_support
 
 /// `Creature2.33528`: the entrance.
@@ -103,19 +104,25 @@ pub fn dialog_frames(outs: List(Out)) -> List(Frame) {
   })
 }
 
-/// The visit the unit asks its character about among `outs`, `Error(Nil)` for none. A unit
-/// that asks shows no dialog yet.
-pub fn visit(outs: List(Out)) -> Result(Int, Nil) {
+/// The world and the visit the unit asks its character about among `outs`, `Error(Nil)` for
+/// none. A unit that asks shows no dialog yet.
+pub fn asked(outs: List(Out)) -> Result(#(Int, Int), Nil) {
   list.find_map(outs, fn(written) {
     case written {
       out.ToCharacter(character_message.EntranceAsked(visit:, world_id:, ..)) -> {
-        assert world_id == 1336
         assert dialog_frames(outs) == []
-        Ok(visit)
+        Ok(#(world_id, visit))
       }
       _ -> Error(Nil)
     }
   })
+}
+
+/// The visit the unit asks about for Kel Voreth, `Error(Nil)` for none.
+pub fn visit(outs: List(Out)) -> Result(Int, Nil) {
+  use #(world_id, visit) <- result.map(asked(outs))
+  assert world_id == 1336
+  visit
 }
 
 /// A level 22 player that walked from 10 m away into the entrance, which stands 100 m along

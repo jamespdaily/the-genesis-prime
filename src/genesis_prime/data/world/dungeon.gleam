@@ -18,6 +18,12 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/list
+import gleam/option.{type Option, None}
+
+/// The circle on the ground, centre and radius, in which a walk-in entrance asks.
+pub type Circle {
+  Circle(x: Float, z: Float, radius: Float)
+}
 
 /// One built dungeon.
 pub type Dungeon {
@@ -32,6 +38,10 @@ pub type Dungeon {
     start_location_id: Int,
     /// The WorldLocation2 row the exit returns a player to.
     return_location_id: Int,
+    /// Where its entrance asks, when not within the portal's own hit radius.
+    entrance_circle: Option(Circle),
+    /// The height below which a player is moved to the start, for a dungeon with a pit.
+    fall_height: Option(Float),
   )
 }
 
@@ -43,6 +53,8 @@ const dungeons: List(Dungeon) = [
     exit_creature_id: 40_771,
     start_location_id: 40_297,
     return_location_id: 24_997,
+    entrance_circle: None,
+    fall_height: None,
   ),
 ]
 
@@ -99,6 +111,26 @@ pub fn return_place(
   dungeon dungeon: Dungeon,
 ) -> Result(Place, Nil) {
   start_place.place_of_row(tables:, location_id: dungeon.return_location_id)
+}
+
+/// Where the teleport pad of this Creature2 row moves its user, `Error(Nil)` for a creature
+/// that is no pad.
+pub fn pad_place(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Result(Place, Nil) {
+  let _ = #(tables, creature_id)
+  Error(Nil)
+}
+
+/// Where a player standing at `place` is moved for having fallen, `Error(Nil)` for a place
+/// above its world's fall height or in a world with none.
+pub fn fall_landing(
+  tables tables: table_store.Tables,
+  place place: Place,
+) -> Result(Place, Nil) {
+  let _ = #(tables, place)
+  Error(Nil)
 }
 
 /// Each dungeon's start and return rows must be in the tables.

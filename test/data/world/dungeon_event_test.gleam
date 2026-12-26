@@ -1,35 +1,52 @@
 //// What the server holds of a dungeon's event beside the client's rows
-//// (`genesis_prime/data/world/dungeon_event`), checked against those rows. Expected values
-//// come from the PublicEventObjective rows of event 161: 24 of them, of which 445, 444, 446
-//// and 449 are the steps, 3202 the timer bonus, 1695 has a count of -1 and 18 are not run.
-//// PublicEvent 401 is another event.
+//// (`genesis_prime/data/world/dungeon_event`), checked against those rows and the stored
+//// spawns. Expected values come from these places.
+//// - The PublicEventObjective rows of event 161 (Kel Voreth), 24 of them: 445, 444, 446 and
+////   449 are the steps, 3202 the timer bonus, 1695 has a count of -1 and 18 are not run.
+////   PublicEvent 401 is another event.
+//// - Those of event 145 (Stormtalon's Lair): 312, 313 and 314 are the steps, 3201 the
+////   timer bonus, 1692 has a count of -1 and 22 are not run.
+//// - Those of event 166 (the Sanctuary of the Swordmaiden): 479, then 480, 483 and 486,
+////   then 492 are the steps, 3204 the timer bonus, 1700 has a count of -1 and 43 are not
+////   run.
+//// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
+////   of a built dungeon whose model can open (`model.m3.collision_states`).
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, PublicEventId, PublicEventObjectiveId,
+  type Creature2Id, Creature2Id, Faction2Id, PublicEventId,
+  PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
-  type DungeonEvent, type Step, Counted, Named,
+  type DungeonEvent, type Goal, Counted, Named,
 }
+import genesis_prime/data/world/public_event as event_rows
+import genesis_prime/data/world/target_group
+import genesis_prime/map/public_event as event_rule
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/set
+import gleam/string
+import simplifile
 import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
 import support/planted_table
+import tools/coverage/gaps
 import tools/owned_test
 import unitest
 
-fn step_objective(step: Step) -> Int {
-  step.objective.value
+fn goal_objective(goal: Goal) -> Int {
+  goal.objective.value
 }
 
 fn rows_of(
@@ -58,15 +75,15 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     let named = [
       record.timer.objective.value,
       ..list.append(
-        list.map(record.steps, step_objective),
+        list.map(dungeon_event.goals(record), goal_objective),
         list.map(record.unrun, fn(objective) { objective.value }),
       )
     ]
     list.each(named, fn(id) {
       assert list.contains(rows, id) as int.to_string(id)
     })
-    list.each(record.steps, fn(step) {
-      case step {
+    list.each(dungeon_event.goals(record), fn(goal) {
+      case goal {
         Counted(..) -> Nil
         Named(creatures:, ..) -> are_creatures(tables, creatures)
       }
@@ -80,29 +97,61 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
 
 pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_completes_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use <- unitest.guard(client_tables.present())
-  let assert Ok(record) = dungeon_event.of_event(PublicEventId(161))
-    as "Kel Voreth's event is run"
-  let steps = list.map(record.steps, step_objective)
-  let unrun = list.map(record.unrun, fn(objective) { objective.value })
-  list.each(rows_of(record), fn(row) {
-    let classes =
-      list.count(
-        [
-          list.contains(steps, row.id),
-          record.timer.objective == PublicEventObjectiveId(row.id),
-          list.contains(unrun, row.id),
-          row.count == -1,
-        ],
-        fn(in) { in },
-      )
-    assert classes == 1 as int.to_string(row.id)
-  })
-  assert list.sort(unrun, int.compare)
-    == [
-      447, 448, 450, 451, 453, 456, 457, 459, 461, 845, 846, 847, 869, 975, 976,
-      977, 5178, 5344,
-    ]
+  let measured = list.map(gaps.registry(), fn(entry) { entry.missing })
+  // Each run event, and the rows of it that are not run.
+  list.each(
+    [
+      #(161, [
+        447, 448, 450, 451, 453, 456, 457, 459, 461, 845, 846, 847, 869, 975,
+        976, 977, 5178, 5344,
+      ]),
+      #(145, [
+        464, 539, 540, 554, 555, 556, 557, 558, 559, 561, 562, 828, 842, 843,
+        844, 2380, 2381, 2382, 2487, 4867, 5177, 5343,
+      ]),
+      #(166, [
+        481, 482, 493, 494, 495, 496, 497, 499, 500, 501, 502, 503, 504, 505,
+        613, 614, 615, 627, 628, 629, 630, 639, 641, 655, 661, 662, 1366, 1468,
+        1469, 1470, 1503, 1504, 1506, 2211, 2212, 2383, 2384, 2385, 2386, 2387,
+        5180, 5346,
+      ]),
+    ],
+    fn(expected) {
+      let #(event_id, not_run) = expected
+      let why = "PublicEvent " <> int.to_string(event_id)
+      let assert Ok(record) = dungeon_event.of_event(PublicEventId(event_id))
+        as why
+      let steps = list.map(dungeon_event.goals(record), goal_objective)
+      let unrun = list.map(record.unrun, fn(objective) { objective.value })
+      list.each(rows_of(record), fn(row) {
+        let classes =
+          list.count(
+            [
+              list.contains(steps, row.id),
+              record.timer.objective == PublicEventObjectiveId(row.id),
+              list.contains(unrun, row.id),
+              row.count == -1,
+            ],
+            fn(in) { in },
+          )
+        assert classes == 1 as int.to_string(row.id)
+      })
+      assert list.sort(unrun, int.compare) == not_run as why
+      // The measure lists how many goals are not run, and each gap of the record.
+      let count =
+        int.to_string(list.length(not_run))
+        <> " goals of "
+        <> record.name
+        <> "'s event are not run"
+      assert list.any(measured, string.starts_with(_, count)) as count
+      assert record.gaps != [] as why
+      list.each(record.gaps, fn(missing) {
+        assert list.contains(measured, missing) as missing
+      })
+    },
+  )
 }
 
 /// The fixture's rows as edited, loaded with the dungeon events' requirements.
@@ -153,6 +202,64 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
   )
 }
 
+/// What a model of the scan's list is: a door a unit claims or that is named as shut, or
+/// not a door, with the reason.
+type Sorted {
+  Door
+  NotADoor(why: String)
+}
+
+/// Every model of the scan's list, sorted. The reasons read the models' names.
+const models = [
+  #("prp_door_osun_a_000.m3", Door),
+  #("prp_door_generic_forcefield_001.m3", Door),
+  #("prp_door_torineboss_000.m3", Door),
+  #("prp_natural_vine_vinedoor_000.m3", Door),
+  #("prp_walls_generic_bossindicator_hexagon_001.m3", Door),
+  #("prp_artifact_eldan_002.m3", NotADoor("an Eldan artifact")),
+  #("prp_banner_pelltech_life_000.m3", NotADoor("a banner")),
+  #("prp_banner_pelltech_wind_000.m3", NotADoor("a banner")),
+  #(
+    "prp_cage_generic_rusty_door_001.m3",
+    NotADoor("the door of a cage, which shuts no passage"),
+  ),
+  #("prp_cage_sunfishtrap_brown_002.m3", NotADoor("a fish trap")),
+  #("prp_controlpanel_pell_000.m3", NotADoor("a control panel")),
+  #("prp_controlpanels_eldanexolab_000.m3", NotADoor("control panels")),
+  #("prp_machinery_eldan_projector_large_000.m3", NotADoor("a projector")),
+  #("prp_machinery_pell_incubator_000.m3", NotADoor("an incubator")),
+  #("prp_marauders_slavecage_000.m3", NotADoor("a prisoners' cage")),
+  #("prp_mushroom_tanspotted_000.m3", NotADoor("a mushroom")),
+  #("prp_mushroom_tanspotted_001.m3", NotADoor("a mushroom")),
+  #("prp_relic_statue_torine_000.m3", NotADoor("a statue")),
+  #("prp_strain_lonelyheart_000.m3", NotADoor("a growth of the Strain")),
+  #("prp_strain_marrowtubes_001.m3", NotADoor("a growth of the Strain")),
+  #("prp_strain_spawner_000.m3", NotADoor("a growth of the Strain")),
+  #("prp_strain_tubeslarge_000.m3", NotADoor("a growth of the Strain")),
+  #("prp_tools_ladder_tan_000.m3", NotADoor("a ladder")),
+  #("prp_totem_eyeballclawbark_greenyellow_002.m3", NotADoor("a totem")),
+  #("prp_tree_twisted_climbing_moss_gray_000.m3", NotADoor("a tree")),
+  #("prp_vent_hinged_shiphand_000.m3", NotADoor("a hinged vent")),
+  #("prp_weaponrack_osun_001.m3", NotADoor("a weapon rack")),
+]
+
+/// The door props no unit claims, which so stand shut: Kel Voreth's third Osun door, whose
+/// creature is not known.
+const named_as_shut = [#(1336, 1_376_281)]
+
+/// The scan's list as #(world, prop, model).
+fn scanned() -> List(#(Int, Int, String)) {
+  let assert Ok(text) = simplifile.read("test/fixture/dungeon_props.tsv")
+    as "the scan's list is committed"
+  let assert [_header, ..lines] = string.split(string.trim_end(text), "\n")
+  list.map(lines, fn(line) {
+    let assert [world, prop, model, ..] = string.split(line, "\t") as line
+    let assert Ok(world) = int.parse(world) as line
+    let assert Ok(prop) = int.parse(prop) as line
+    #(world, prop, model)
+  })
+}
+
 pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
@@ -175,35 +282,121 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   assert set.from_list(placed) == set.from_list(ruled)
     as "each stored door has a rule of its own dungeon's event, and each rule a stored door"
   list.each(dungeon_event.all(), fn(record) {
-    let steps = list.map(record.steps, step_objective)
+    let steps =
+      list.map(record.steps, fn(step) {
+        list.map(step, fn(goal) { goal.objective })
+      })
     list.each(record.doors, fn(door) {
-      case door.opened_by {
-        Some(objective) -> {
-          assert list.contains(steps, objective.value)
-            as "a door opens on a step, which a finished run has done"
-        }
-        None -> Nil
-      }
+      assert door.opened_by == [] || list.contains(steps, door.opened_by)
+        as "a door opens on a whole step, which a finished run has done"
     })
   })
-  // Each door of the Ruins of Kel Voreth claims one prop of World 1336's area files
-  // (`area_file.props`), on the world's own socket 0.
-  assert list.filter(stored, fn(row) { row.world_id == 1336 })
-    |> list.map(fn(row) {
-      #(row.world_object_id, row.creature_id, row.world_socket_id)
+
+  // Every model the scan found is sorted, and the scan covers every built dungeon.
+  let scanned = scanned()
+  assert list.map(scanned, fn(prop) { prop.0 })
+    |> list.unique
+    |> list.sort(int.compare)
+    == list.sort(dungeon.worlds(), int.compare)
+  let found = set.from_list(list.map(scanned, fn(prop) { prop.2 }))
+  assert set.to_list(found) |> list.sort(string.compare)
+    == list.map(models, fn(model) { model.0 }) |> list.sort(string.compare)
+    as "each model of the list is sorted, and no other"
+  let doors =
+    list.filter_map(scanned, fn(prop) {
+      case list.key_find(models, prop.2) {
+        Ok(Door) -> Ok(#(prop.0, prop.1))
+        Ok(NotADoor(..)) | Error(Nil) -> Error(Nil)
+      }
     })
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-    == [
-      #(1_376_282, 32_778, 0),
-      #(1_382_663, 32_779, 0),
-      #(2_697_115, 34_155, 0),
-      #(2_697_119, 34_155, 0),
-      #(2_697_123, 34_155, 0),
-      #(2_697_132, 34_155, 0),
-      #(2_697_135, 34_155, 0),
-      #(2_697_136, 34_155, 0),
-      #(2_697_141, 34_155, 0),
-      #(2_697_142, 34_155, 0),
-      #(4_709_293, 54_221, 0),
-    ]
+  let claimed =
+    list.map(stored, fn(row) { #(row.world_id, row.world_object_id) })
+  assert list.sort(doors, by_world_and_prop)
+    == list.sort(list.append(claimed, named_as_shut), by_world_and_prop)
+    as "each door prop is claimed by one stored door or named as shut, and each door claims one"
+
+  // Which creature stands at which prop (the doors are on the world's own socket 0).
+  assert list.all(stored, fn(row) { row.world_socket_id == 0 })
+  let claims = fn(creature: Int) {
+    list.filter(stored, fn(row) { row.creature_id == creature })
+    |> list.map(fn(row) { row.world_object_id })
+    |> list.sort(int.compare)
+  }
+  list.each(
+    [
+      #(32_778, [1_376_282]),
+      #(32_779, [1_382_663]),
+      #(54_221, [4_709_293]),
+      #(34_155, [
+        2_697_115, 2_697_119, 2_697_123, 2_697_132, 2_697_135, 2_697_136,
+        2_697_141, 2_697_142,
+      ]),
+      #(35_180, [23_557_895_667_907]),
+      #(40_735, [23_678_154_752_195]),
+      #(36_078, [23_656_679_915_715]),
+      #(36_079, [23_652_384_948_419]),
+      #(29_894, [1_294_653]),
+      #(39_856, [
+        2_368_434, 2_368_444, 2_368_456, 2_368_457, 2_368_468, 2_368_469,
+        2_368_471, 2_368_637, 2_368_641, 2_368_642, 2_368_644, 2_368_645,
+      ]),
+      #(44_332, [
+        2_692_636, 2_692_637, 2_692_640, 2_695_905, 2_695_909, 2_695_910,
+        2_695_961, 2_695_968, 2_695_975, 2_695_987, 2_695_989, 2_696_034,
+        7_050_329, 7_050_330,
+      ]),
+    ],
+    fn(door) {
+      assert claims(door.0) == door.1 as int.to_string(door.0)
+    },
+  )
+}
+
+fn by_world_and_prop(first: #(Int, Int), second: #(Int, Int)) -> order.Order {
+  order.break_tie(
+    int.compare(first.0, second.0),
+    int.compare(first.1, second.1),
+  )
+}
+
+/// Each step of each built dungeon can be finished by the creatures the world stores, so the
+/// event runs: a dungeon's dead do not come back (genesis_prime/map/public_event `new`).
+pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let database = database_support.new_database(on: database_support.shared())
+  let rows = content_support.stored_spawns(database:)
+  let tables = character_tables.shared()
+  list.each([1336, 382, 1271], fn(world_id) {
+    let stored =
+      list.filter(rows, fn(row) {
+        row.world_id == world_id && row.entity_type == 0
+      })
+      |> list.group(fn(row) { #(row.creature_id, row.faction_id) })
+      |> dict.to_list
+      |> list.map(fn(kind) {
+        let #(#(creature_id, faction_id), spawns) = kind
+        let assert Ok(creature) =
+          creature2.get(tables:, id: Creature2Id(creature_id))
+          as int.to_string(creature_id)
+        event_rule.Stored(
+          unit: target_group.Unit(
+            creature_id: Creature2Id(creature_id),
+            faction_id: Faction2Id(faction_id),
+            unit_race_id: creature2.unit_race_id(creature),
+            set_id: 0,
+          ),
+          spawns: list.length(spawns),
+        )
+      })
+    let state =
+      event_rule.new(
+        tables:,
+        events: event_rows.of_world(tables:, world_id:),
+        records: [],
+        stored:,
+        found: set.new(),
+      )
+    assert !event_rule.is_empty(state) as int.to_string(world_id)
+  })
 }

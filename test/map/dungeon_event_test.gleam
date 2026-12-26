@@ -10,21 +10,35 @@
 //// - Objectives 444 and 446 need one kill of Grond or of Drokk, and 449, a script objective,
 ////   the death of Trogun. Objective 3202 is "within 40 minutes": 2,400,000 ms.
 //// - The order 445, 444, 446, 449 is retail guides' and bezgelor's: no row gives it.
+//// - The Sanctuary of the Swordmaiden's event 166 and Stormtalon's Lair's 145: the client's
+////   objective rows give each goal's creatures (480 Creature2 28721, 483 28727, 486 28733,
+////   479 28600, 492 28735; 312 17160). That 480, 483 and 486 are one step, finished in any
+////   order, is another server's (bezgelor), and the goals' texts agree. Which creature's
+////   door opens on which step is this project's guess, on the client's creature names.
 
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Failed, Succeeded,
 }
-import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
+}
+import genesis_prime/data/world/dungeon_event
+import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
   type Input, type State, Camped, Dead, Due, Ended, Loaded, Moved, Removed,
 } as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/shared/creature/static_object.{
+  type DoorStand, DoorClosed, DoorOpen,
+}
 import genesis_prime/shared/public_event/news.{
   type News, End, Ended as EventEnded, ObjectiveChanged,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
+import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -353,4 +367,117 @@ pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
   // Long after: an open-world event would rest and then start again.
   let #(_, news) = news_of.run(state, [#(limit * 2, loaded(3))])
   assert news == [#(map_support.address(3), news_of.kel_voreth_leave())]
+}
+
+/// A creature of one of the two later dungeons, which its goals count by its Creature2 id.
+fn boss(creature_id: Int) -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(creature_id),
+    faction_id: Faction2Id(978),
+    unit_race_id: UnitRaceId(0),
+    set_id: 0,
+  )
+}
+
+/// The event of the dungeon world with these creatures stored, its first player ready.
+fn begun(world_id: Int, stored: List(target_group.Unit)) -> State {
+  let state =
+    events.new(
+      tables: fixture_tables.shared(),
+      events: public_event.of_world(tables: fixture_tables.shared(), world_id:),
+      records: [],
+      stored: news_of.stored(stored),
+      found: set.new(),
+    )
+  news_of.run(state, [#(start, loaded(1))]).0
+}
+
+fn sanctuary() -> State {
+  begun(1271, list.map([28_600, 28_721, 28_727, 28_733, 28_735], boss))
+}
+
+/// Each objective the news changed, with how it then stood.
+fn statuses(
+  news: List(#(UnitAddress, News)),
+) -> List(#(Int, public_event_objective_status.PublicEventObjectiveStatus)) {
+  list.filter_map(told(news, 1), fn(one) {
+    case one {
+      ObjectiveChanged(objective) -> Ok(#(objective.id.value, objective.status))
+      _ -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+}
+
+/// The three wings' goals, each with its boss, in every order.
+fn wing_orders() -> List(List(#(Int, Int))) {
+  list.permutations([#(480, 28_721), #(483, 28_727), #(486, 28_733)])
+}
+
+pub fn goals_of_one_step_finish_in_any_order_and_the_next_waits_for_all_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use order <- list.each(wing_orders())
+  let dead = [boss(28_600)]
+  let #(state, news) = news_of.run(sanctuary(), [#(2000, Dead(dead))])
+  assert statuses(news)
+    == [#(479, Succeeded), #(480, Active), #(483, Active), #(486, Active)]
+    as "the three wings open at once"
+  let assert [
+    #(first, first_boss),
+    #(second, second_boss),
+    #(third, third_boss),
+  ] = order
+  let dead = [boss(first_boss), ..dead]
+  let #(state, news) = news_of.run(state, [#(3000, Dead(dead))])
+  assert statuses(news) == [#(first, Succeeded)] as "one wing done"
+  let dead = [boss(second_boss), ..dead]
+  let #(state, news) = news_of.run(state, [#(4000, Dead(dead))])
+  assert statuses(news) == [#(second, Succeeded)] as "two wings done"
+  let dead = [boss(third_boss), ..dead]
+  let #(_, news) = news_of.run(state, [#(5000, Dead(dead))])
+  assert statuses(news)
+    == [#(third, Succeeded), #(492, Active)]
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    as "the last wing opens Selene's step"
+}
+
+/// How the door of the creature stands.
+fn door(state: State, creature: Int) -> Result(DoorStand, Nil) {
+  dict.get(events.doors(state:), Creature2Id(creature))
+}
+
+pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The temple's south door (29894) waits for the three wings, whatever their order.
+  list.each(wing_orders(), fn(order) {
+    let state = sanctuary()
+    assert door(state, 29_894) == Ok(DoorClosed)
+    let #(_, stands) =
+      list.map_fold(order, #([boss(28_600)], state), fn(done, wing) {
+        let #(dead, state) = done
+        let dead = [boss(wing.1), ..dead]
+        let state = news_of.run(state, [#(2000, Dead(dead))]).0
+        #(#(dead, state), door(state, 29_894))
+      })
+    assert stands == [Ok(DoorClosed), Ok(DoorClosed), Ok(DoorOpen)]
+  })
+  // A boss wall of one goal (35180, after 312), and the walls that stand open from the start.
+  let lair = begun(382, list.map([17_160, 17_166, 17_163], boss))
+  assert list.map([35_180, 36_078, 40_735, 36_079], door(lair, _))
+    == [Ok(DoorClosed), Ok(DoorClosed), Ok(DoorOpen), Ok(DoorOpen)]
+  let lair = news_of.run(lair, [#(2000, Dead([boss(17_160)]))]).0
+  assert list.map([35_180, 36_078], door(lair, _))
+    == [Ok(DoorOpen), Ok(DoorClosed)]
+
+  // One creature has one rule.
+  assert dungeon_event.door_refusal(dungeon_event.all()) == Ok(Nil)
+  let assert [record, ..] = dungeon_event.all()
+  let twice =
+    dungeon_event.DungeonEvent(..record, doors: [
+      dungeon_event.Door(Creature2Id(32_778), opened_by: []),
+      ..record.doors
+    ])
+  assert dungeon_event.door_refusal([twice])
+    == Error(dungeon_event.TwoDoorRules(Creature2Id(32_778)))
+    as "a creature with two rules is refused"
 }

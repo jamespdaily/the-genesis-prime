@@ -34,11 +34,10 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
 import gleam/result
 
-/// One step of the event.
-pub type Step {
+/// One goal of a step of the event.
+pub type Goal {
   /// Its row counts the kills of its TargetGroup.
   Counted(objective: PublicEventObjectiveId)
   /// The deaths of these creatures count for it: it needs as many as its row's count, and
@@ -61,53 +60,64 @@ pub type Medals {
 pub type Door {
   Door(
     creature: Creature2Id,
-    /// The step whose success opens it; `None` for one that stands open from the start.
-    opened_by: Option(PublicEventObjectiveId),
+    /// The goals of the step whose success opens it, every one of them; none for a door
+    /// that stands open from the start.
+    opened_by: List(PublicEventObjectiveId),
   )
 }
 
 /// One dungeon's event.
 pub type DungeonEvent {
   DungeonEvent(
+    /// The dungeon, as the gaps name it.
+    name: String,
     event_id: PublicEventId,
-    /// In order: each opens when every one before it has succeeded.
-    steps: List(Step),
+    /// In order: each step opens when every one before it has succeeded, and all of its
+    /// goals open at once.
+    steps: List(List(Goal)),
     timer: TimerBonus,
     medals: Medals,
     /// The rows that are not run.
     unrun: List(PublicEventObjectiveId),
     /// A door with no record here is never sent a stand state.
     doors: List(Door),
+    /// What this dungeon's event does not do, beside what every record lacks (`gaps`).
+    gaps: List(String),
   )
 }
 
 const kel_voreth =
   DungeonEvent(
+    name: "Kel Voreth",
     event_id: PublicEventId(161),
     steps: [
-      Named(
-        PublicEventObjectiveId(445),
-        creatures: [
-          Creature2Id(51_068),
-          Creature2Id(51_069),
-          Creature2Id(50_991),
-          Creature2Id(50_992),
-        ],
-      ),
-      Counted(PublicEventObjectiveId(444)),
-      Counted(PublicEventObjectiveId(446)),
-      Named(
-        PublicEventObjectiveId(449),
-        creatures: [Creature2Id(32_531), Creature2Id(32_533)],
-      ),
+      [
+        Named(
+          PublicEventObjectiveId(445),
+          creatures: [
+            Creature2Id(51_068),
+            Creature2Id(51_069),
+            Creature2Id(50_991),
+            Creature2Id(50_992),
+          ],
+        ),
+      ],
+      [Counted(PublicEventObjectiveId(444))],
+      [Counted(PublicEventObjectiveId(446))],
+      [
+        Named(
+          PublicEventObjectiveId(449),
+          creatures: [Creature2Id(32_531), Creature2Id(32_533)],
+        ),
+      ],
     ],
     timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
     medals: Medals(bronze: 4250, silver: 6750, gold: 8350),
     doors: [
-      Door(Creature2Id(32_778), opened_by: Some(PublicEventObjectiveId(445))),
-      Door(Creature2Id(32_779), opened_by: Some(PublicEventObjectiveId(444))),
-      Door(Creature2Id(54_221), opened_by: Some(PublicEventObjectiveId(446))),
-      Door(Creature2Id(34_155), opened_by: None),
+      Door(Creature2Id(32_778), opened_by: [PublicEventObjectiveId(445)]),
+      Door(Creature2Id(32_779), opened_by: [PublicEventObjectiveId(444)]),
+      Door(Creature2Id(54_221), opened_by: [PublicEventObjectiveId(446)]),
+      Door(Creature2Id(34_155), opened_by: []),
     ],
     unrun: [
       PublicEventObjectiveId(447),
@@ -129,7 +139,26 @@ const kel_voreth =
       PublicEventObjectiveId(5178),
       PublicEventObjectiveId(5344),
     ],
+    gaps: [
+      "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
+      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
+      "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
+      "that a closed door stops the player's own movement is not seen on a live client",
+      "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
+    ],
   )
+
+/// Why the records' doors cannot be run.
+pub type DoorRefusal {
+  /// The creature has two rules: its units would stand by one of them and not the other.
+  TwoDoorRules(creature: Creature2Id)
+}
+
+/// Whether each door creature of the records has one rule.
+pub fn door_refusal(records: List(DungeonEvent)) -> Result(Nil, DoorRefusal) {
+  let _ = records
+  Ok(Nil)
+}
 
 /// The events of the dungeons the server runs.
 pub fn all() -> List(DungeonEvent) {
@@ -170,31 +199,36 @@ pub fn requirements() -> List(table_store.Requirement) {
   ]
 }
 
+/// The goals of the record's steps, in the steps' order.
+pub fn goals(record: DungeonEvent) -> List(Goal) {
+  list.flatten(record.steps)
+}
+
 /// Every row the record names: its steps', its timer bonus's and those that are not run.
 fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
   list.flatten([
-    list.map(record.steps, fn(step) { step.objective }),
+    list.map(goals(record), fn(goal) { goal.objective }),
     [record.timer.objective],
     record.unrun,
   ])
 }
 
-/// What a dungeon's event does not do.
+/// What the dungeons' events do not do.
 pub fn gaps() -> List(gap.Entry) {
-  list.map(
+  list.flat_map(all(), fn(record) {
     [
-      int.to_string(list.length(kel_voreth.unrun))
-        <> " goals of Kel Voreth's event are not run, so its tracker shows none of them, which is a guess of what a player should see",
-      "the points of Kel Voreth's medals are another server's guess",
-      "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
-      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
-      "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
-      "that a closed door stops the player's own movement is not seen on a live client",
-      "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
+      int.to_string(list.length(record.unrun))
+        <> " goals of "
+        <> record.name
+        <> "'s event are not run, so its tracker shows none of them, which is a guess of what a player should see",
+      "the points of " <> record.name <> "'s medals are another server's guess",
       // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not
       // seen in the client.
-      "the medals button of the end window of Kel Voreth's event opens a list with no goals, because the goals it lists are among those not run",
-    ],
-    fn(missing) { gap.Entry(area: "Dungeons", missing:) },
-  )
+      "the medals button of the end window of "
+        <> record.name
+        <> "'s event opens a list with no goals, because the goals it lists are among those not run",
+      ..record.gaps
+    ]
+  })
+  |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }
