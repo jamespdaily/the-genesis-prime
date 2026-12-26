@@ -53,7 +53,7 @@ import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/market/order_book
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/item/reward_property
@@ -1281,6 +1281,28 @@ pub fn another_answer_does_not_push_a_settlements_retry_later_test() -> Nil {
           ),
         )
       assert left.state.expiry_ms == Some(moment) as what
+    },
+  )
+}
+
+pub fn a_write_a_later_login_stopped_is_a_warning_and_a_broken_constraint_an_error_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [
+      #(store.MarketNotHeld, LogWarning),
+      #(store.MarketRefused(constraint: "market_order_pkey"), LogError),
+    ],
+    fn(row) {
+      let #(answer, level) = row
+      let left =
+        answered(asking: commodity.Cancelling, held: nothing_held(), answer:)
+      assert list.filter_map(left.effects, fn(effect) {
+          case effect {
+            commodity.Log(level:, ..) -> Ok(level)
+            _ -> Error(Nil)
+          }
+        })
+        == [level]
     },
   )
 }

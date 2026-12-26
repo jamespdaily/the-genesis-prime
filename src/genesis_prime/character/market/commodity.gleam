@@ -563,22 +563,36 @@ pub fn answered(
           )
         Posting(..) | Cancelling | ReadingPrices(..) -> Error(Nil)
       }
+    // A later login is an expected case; a broken constraint is not.
     store.MarketNotHeld ->
-      failed(asking:, state:, held:, why: "found another state stored")
+      failed(
+        asking:,
+        state:,
+        held:,
+        level: LogWarning,
+        why: "found another state stored",
+      )
     store.MarketRefused(constraint:) ->
-      failed(asking:, state:, held:, why: "broke " <> constraint)
+      failed(
+        asking:,
+        state:,
+        held:,
+        level: LogError,
+        why: "broke " <> constraint,
+      )
   }
 }
 
-/// A write the store did not make: a post is answered as failed, any other is only logged, and
-/// a read of prices is refused no write.
+/// A write the store did not make, logged at `level`: a post is answered as failed, any other
+/// is only logged, and a read of prices is refused no write.
 fn failed(
   asking asking: Asking,
   state state: State,
   held held: Held,
+  level level: LogLevel,
   why why: String,
 ) -> Result(Left, Nil) {
-  let log = Log(level: LogError, text: "the commodity exchange " <> why)
+  let log = Log(level:, text: "the commodity exchange " <> why)
   let left = fn(effects) { Ok(Left(state:, held:, effects:)) }
   case asking {
     Posting(sent:, ..) ->
@@ -908,6 +922,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Commodity exchange",
       missing: "the order list of the price answer (0x024C): it is sent empty, since the stock window reads the counts and the prices only",
+    ),
+    gap.Entry(
+      area: "Commodity exchange",
+      missing: "an at-once order of more than 50 units at the window's own price: it can be refused as not enough to fill (19), since the window's dearest price averages over 50 units",
     ),
     gap.Entry(
       area: "Commodity exchange",
