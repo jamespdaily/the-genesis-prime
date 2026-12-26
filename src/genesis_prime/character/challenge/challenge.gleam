@@ -604,8 +604,8 @@ fn ended(
     True -> 0
     False -> active.tiers
   }
-  // An end by time or by leaving the area after a tier is a completion: the client shows it as
-  // one (`0x14048e2b0`). That leaving is one too is a marked guess.
+  // An end by time or by leaving the area after a tier is a completion: the client says so of
+  // both (`challenge.ended_after_tier`).
   let book = Book(..book, active: None)
   let book = case tiers > 0 {
     True -> with_completion(book:, challenge_id: row.id)

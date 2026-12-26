@@ -8,6 +8,8 @@
 //// The tests read the client's real tables and are skipped where its files are absent.
 
 import genesis_prime/character/achievement_earn
+import genesis_prime/character/quest/quest
+import genesis_prime/character/taxi_unlock
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/creature2
@@ -306,7 +308,7 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
       earnable,
     )
     == [59, 12, 47, 4, 2, 12, 1, 1, 1, 4, 2, 2, 7]
-    as "the rows of each of these types that can be earned: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out"
+    as "the rows of each of these types that the rules count, met in play or not: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out"
   assert list.all(listed(tables:, type_id: 57), fn(row) {
     !achievement_earn.is_counted(tables:, achievement_id: row.id)
     || result.is_ok(public_event.get(tables:, id: PublicEventId(row.object_id)))
@@ -321,6 +323,31 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
     result.is_ok(taxi_node.get(tables:, id: TaxiNodeId(slot.object_id)))
   })
     as "each type 101 slot names a TaxiNode"
+  // The level alone opens every node of both rows, the last at 39 (`Achievement.type101.slots`).
+  let by_level = fn(asker: quest.Asker) {
+    achievement_support.earn_by(
+      tables:,
+      held: [],
+      subjects: slots_of_type(101)
+        |> list.filter(fn(slot) {
+          let assert Ok(node) =
+            taxi_node.get(tables:, id: TaxiNodeId(slot.object_id))
+            as "the node is a row"
+          taxi_unlock.is_open(node:, level: asker.player.level, held: [])
+        })
+        |> list.map(fn(slot) { achievement_earn.TaxiNodeOpen(slot.object_id) }),
+      asker:,
+    ).changes
+    |> list.map(fn(change) {
+      #(change.achievement_id, change.completed_filetime != 0)
+    })
+  }
+  assert by_level(achievement_support.exile(level: 38)) == [#(4714, False)]
+    && by_level(achievement_support.dominion(level: 38)) == [#(4715, False)]
+    as "level 38 leaves a node of each row closed"
+  assert by_level(achievement_support.exile(level: 39)) == [#(4714, True)]
+    && by_level(achievement_support.dominion(level: 39)) == [#(4715, True)]
+    as "level 39 completes the row of the player's side with no node unlocked"
   // No rule of the server reads the Emotes table, so the server's tables do not hold it.
   let every = client_tables.every_table()
   assert list.all(slots_of_type(104), fn(slot) {

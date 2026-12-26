@@ -56,6 +56,8 @@ import support/friendship_support
 import support/groups_rule_support as groups
 import support/guilds_rule_support
 import support/item_builder
+import support/path_change_support
+import support/path_unlock_support
 import support/planted_table.{Integer}
 import support/player_state_support
 import support/quest_walker_support
@@ -395,6 +397,50 @@ pub fn a_path_total_counts_each_mission_once_and_only_for_its_path_test() -> Nil
     as "the second kill completes 1792, the 25th, of another kind: 4388 stays at 9"
   let #(_, third) = killed(state)
   assert third == [] as "a mission done already is counted no second time"
+  // An Explorer whose Soldier missions were never counted changes to the Soldier's path.
+  let explorer =
+    State(
+      ..state,
+      loaded: store.Character(..state.loaded, path: 3),
+      unlocked_paths: 15,
+      achievements: [],
+      achievements_owed: [],
+    )
+  let #(changing, _) =
+    path_change_support.requested(
+      state: explorer,
+      rules:,
+      now: world_entry_support.now(),
+      seq: 1,
+      path: 0,
+      pays: False,
+      in_combat: False,
+      place: path_change_support.zone_of_episodes(),
+    )
+  assert changing.asking != None as "the change asks the store"
+  let #(_, changed) =
+    then_saves(
+      state: changing,
+      rules:,
+      messages: [
+        character_message.Answered(
+          outcome: character_ask.Answered(store.ForItems(store.ItemsSaved)),
+        ),
+      ],
+      of:,
+    )
+  assert changed
+    == [
+      [
+        achievement_support.held(id: 4388, word_a: 9, completed: 0),
+        achievement_support.held(
+          id: 4618,
+          word_a: 25,
+          completed: world_entry_support.filetime,
+        ),
+      ],
+    ]
+    as "a change of path counts the missions the new path has completed"
 }
 
 /// The achievement entries the ask of the store saves with the turn-in.
@@ -1029,12 +1075,20 @@ pub fn bought_decor_counts_each_piece_test() -> Nil {
     then_saves(state: using, rules:, messages: [decor_saved(count: 1)], of:)
   assert used == [] as "a decor made from an item is not a purchase"
   // HousingDecorInfo 27 costs 5,000 credits: the second entry is refused.
-  let #(asking, _) =
+  let #(asking, outs) =
     bought(
       state: owning(state: player.character, credits: 6000),
       rules:,
       entries: 2,
     )
+  assert list.filter_map(path_unlock_support.asked(outs:), fn(request) {
+      case request {
+        store.Decor(store.SaveDecor(added:, ..)) -> Ok(list.length(added))
+        _ -> Error(Nil)
+      }
+    })
+    == [1]
+    as "the save asks for the one the purse pays for"
   let #(_, one) =
     then_saves(state: asking, rules:, messages: [decor_saved(count: 1)], of:)
   assert one

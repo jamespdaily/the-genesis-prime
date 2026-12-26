@@ -183,6 +183,26 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
+      missing: "type 57 progress in play: a row whose PublicEvent the server does not run is never earned, since the server starts no such event, though the rules count the row",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 57 progress of the 13 rows behind Prerequisite 39296 (Achievements 1438, 3530, 3559, 3571, 3791, 3942, 3950, 4191, 5754, 5755, 5756, 5757 and 5759): it asks a unit level less than 1, which no character meets, so no win completes them",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 62 and type 63 progress in play: the server completes path missions of types 4, 5, 6, 7 and 17 alone, so a Settler or a Scientist completes none (6 of the 12 type 62 rows are theirs), and the type 63 rows of every mission type but 4, 5 and 7 never rise; of the missions it completes, the world data the server imported places targets for 84 of an Exile Soldier's, 76 of a Dominion Soldier's, 5 of an Exile Explorer's and 7 of a Dominion Explorer's, so a row that asks for more never completes",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 63 progress of Achievements 2904 and 2905: their prerequisites 18624 and 18641 ask condition type 67 (a completed path mission), which the server does not read, so no mission completes them",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 104 progress in play: 8 of the 12 achievements (4788, 5384, 5385, 5386, 6094, 6229, 6230 and 6231) name a creature with no spawn row in the world data the server imported, so an emote at it cannot happen in play",
+    ),
+    gap.Entry(
+      area: "Achievements",
       missing: "type 106 progress of a circle: Achievement 4884 is not earned, as circles are not built",
     ),
     gap.Entry(

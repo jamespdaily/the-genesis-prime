@@ -110,10 +110,10 @@ pub fn subjects(
 }
 
 /// What an input added to the state that only the state shows: a first group, guild or friend,
-/// the path totals once a mission more is completed, the open taxi nodes once the level or the
-/// nodes unlocked changed, and one subject for each challenge completed. Every step is judged
-/// for it (`character_rule.progress_gained`), so each comparison is skipped where the state it
-/// reads did not change.
+/// the path totals once a mission more is completed or the path changed, the open taxi nodes once
+/// the level or the nodes unlocked changed, and one subject for each challenge completed. Every
+/// step is judged for it (`character_rule.progress_gained`), so each comparison is skipped where
+/// the state it reads did not change.
 pub fn gained(
   before before: State,
   after after: State,
@@ -143,7 +143,8 @@ pub fn gained(
     False -> []
   }
   let missions = case
-    before.path_book.rows != after.path_book.rows
+    before.loaded.path != after.loaded.path
+    || before.path_book.rows != after.path_book.rows
     && completed_missions(state: after) > completed_missions(state: before)
   {
     True -> path_totals(state: after, tables:)

@@ -1325,7 +1325,8 @@ pub fn titles_of(
 }
 
 /// The subjects the index holds slots or counted rows under, each once. A level, a reputation
-/// level and a tier are not among them, as they are read against each row's own.
+/// level, a tier, a contract and a path total are not among them, as they are read against each
+/// row's own.
 pub fn indexed_subjects(tables tables: table_store.Tables) -> List(Subject) {
   let Index(subjects:, ..) = table_store.derived(tables:, key: index_key)
   subjects
