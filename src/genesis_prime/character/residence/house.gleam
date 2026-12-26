@@ -12,7 +12,8 @@
 ////
 //// - `opcode.0x510`: operation 1 places or replaces, 2 removes, 4 pays into a plug. Each of
 ////   the five contributions starts with its cost row's price; the client leaves the rest, and
-////   the 32 bits after the facing, 0. A removal names plug 0 and no price.
+////   the 32 bits after the facing, 0. A placement names facing 4, whichever way the house
+////   will face; a removal names plug 0, facing 0 and no price.
 //// - `0x1404b72b0`: what the client checks before it sends a placement.
 //// - A replace or a removal returns every decor of the house plot, and every one inside the
 ////   house, to the crate (client text 581200).
@@ -54,6 +55,9 @@ pub const cannot_place = 35
 
 /// The vendor list kind of the plugs (`opcode.0x525`).
 const plug_list = 0
+
+/// The facing every placement of a house names (`opcode.0x510`).
+const placed_facing = 4
 
 /// The house plot's index.
 pub const house_plot_index = 0
@@ -124,6 +128,7 @@ pub fn judge(
       use <- bool.guard(
         when: standing == Some(design.plug_item_id)
           || inside
+          || asked.plug_facing != placed_facing
           || asked.unused != 0
           || contributions != list.map(design.price_words, contribution),
         return: Error(cannot_place),
@@ -148,6 +153,7 @@ pub fn judge(
         || inside
         || asked.unused != 0
         || asked.plug_item_id != 0
+        || asked.plug_facing != 0
         || contributions != list.repeat(contribution(0), 5)
       {
         True -> Error(cannot_place)
@@ -177,10 +183,10 @@ pub fn list_frame(tables tables: table_store.Tables, kind kind: Int) -> Frame {
     True ->
       list.map(house_design.listed(tables:), fn(design) {
         HousingVendorEntry(
-          field_1: 0,
+          unread_1: 0,
           plug_item_id: design.plug_item_id,
-          field_3: 0,
-          field_4: 0,
+          unread_3: 0,
+          unread_4: 0,
         )
       })
     False -> []

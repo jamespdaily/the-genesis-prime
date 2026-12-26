@@ -5537,10 +5537,10 @@ name = "housing_vendor_entry"
 evidence = "opcode.0x508"
 summary = "one entry of a vendor list, 64, 32, 32 and 32 bits; of a plug list the client reads only the second value, the HousingPlugItem id (opcode.0x508)"
 fields = [
-  { name = "field_1", kind = "unsigned", bits = 64, evidence = "opcode.0x508", open = "What is the 64-bit value of a vendor list entry? No reader of it was found in the plug list's two readers (opcode.0x508)." },
+  { name = "unread_1", kind = "unsigned", bits = 64, evidence = "opcode.0x508", named_by = "opcode.0x508" },
   { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x508", named_by = "opcode.0x508" },
-  { name = "field_3", kind = "unsigned", bits = 32, evidence = "opcode.0x508", open = "What is the second value after the plug id of a vendor list entry? No reader of it was found (opcode.0x508)." },
-  { name = "field_4", kind = "unsigned", bits = 32, evidence = "opcode.0x508", open = "What is the last value of a vendor list entry? No reader of it was found (opcode.0x508)." },
+  { name = "unread_3", kind = "unsigned", bits = 32, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "unread_4", kind = "unsigned", bits = 32, evidence = "opcode.0x508", named_by = "opcode.0x508" },
 ]
 
 [[message]]

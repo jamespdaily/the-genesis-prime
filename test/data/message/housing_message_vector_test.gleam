@@ -1164,18 +1164,18 @@ pub fn the_plug_messages_read_and_write_the_clients_bits_test() -> Nil {
   )
   let entry = fn(base: Int) {
     HousingVendorEntry(
-      field_1: 0x4000000000000000 + base,
+      unread_1: 0x4000000000000000 + base,
       plug_item_id: 0x10000000 + base,
-      field_3: 0x20000000 + base,
-      field_4: 0x30000000 + base,
+      unread_3: 0x20000000 + base,
+      unread_4: 0x30000000 + base,
     )
   }
   let entry_bits = fn(entry: housing_vendor_entry.HousingVendorEntry) {
     [
-      #(64, entry.field_1),
+      #(64, entry.unread_1),
       #(32, entry.plug_item_id),
-      #(32, entry.field_3),
-      #(32, entry.field_4),
+      #(32, entry.unread_3),
+      #(32, entry.unread_4),
     ]
   }
   list.each([[], [entry(1), entry(2)]], fn(entries) {

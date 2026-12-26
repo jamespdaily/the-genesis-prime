@@ -221,10 +221,10 @@ pub fn the_plug_list_names_the_listed_house_designs_test() {
       0,
       list.map(listed, fn(plug) {
         HousingVendorEntry(
-          field_1: 0,
+          unread_1: 0,
           plug_item_id: plug,
-          field_3: 0,
-          field_4: 0,
+          unread_3: 0,
+          unread_4: 0,
         )
       }),
       "the plug list",
@@ -374,7 +374,21 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
       at_plot,
       35,
     ),
+    #(
+      "a facing the client places no house with",
+      HousingPlugUpdate(..good, plug_facing: 2),
+      yard(),
+      at_plot,
+      35,
+    ),
     #("a removal with no house", removal(), yard(), at_plot, 35),
+    #(
+      "a removal that names a facing",
+      HousingPlugUpdate(..removal(), plug_facing: 4),
+      housed(295),
+      at_plot,
+      35,
+    ),
     #("a removal from inside", removal(), housed(295), inside, 35),
     #(
       "another residence's id",
