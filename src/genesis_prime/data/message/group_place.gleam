@@ -2,10 +2,10 @@
 //// never edited by hand.
 ////
 //// A record inside a message body: a place the client keeps for a group
-//// member: a 14-bit value, a 15-bit value and two 32-bit values; the client
-//// reads them in this order and what each one is was not traced. Its fields
-//// are listed in `schema.toml` with the client's evidence, and the fact file's
-//// `0x1400a8bf0` names the record.
+//// member: a 14-bit value, the World id and two 32-bit values; the client
+//// reads them in this order, and what the 14-bit and the two 32-bit values are
+//// was not traced. Its fields are listed in `schema.toml` with the client's
+//// evidence, and the fact file's `0x1400a8bf0` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -20,9 +20,7 @@ pub type GroupPlace {
     /// Open: Is this 14-bit value the realm id of the member's place? The
     /// reader keeps it and no use was traced.
     realm_id: Int,
-    /// Open: Is this 15-bit value the zone id of the member's place? The reader
-    /// keeps it and no use was traced.
-    zone_id: Int,
+    world_id: Int,
     /// Open: Is this 32-bit value the map id of the member's place? The reader
     /// keeps it and no use was traced.
     map_id: Int,
@@ -36,7 +34,7 @@ pub type GroupPlace {
 pub fn write(writer writer: Writer, record record: GroupPlace) -> Writer {
   writer
   |> bit_stream.write_unsigned("realm_id", record.realm_id, 14)
-  |> bit_stream.write_unsigned("zone_id", record.zone_id, 15)
+  |> bit_stream.write_unsigned("world_id", record.world_id, 15)
   |> bit_stream.write_unsigned("map_id", record.map_id, 32)
   |> bit_stream.write_unsigned("phase_id", record.phase_id, 32)
 }
@@ -44,8 +42,8 @@ pub fn write(writer writer: Writer, record record: GroupPlace) -> Writer {
 /// Reads the record from the stream, and the stream after it.
 pub fn read(reader: Reader) -> Result(#(GroupPlace, Reader), DecodeError) {
   use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
-  use #(zone_id, reader) <- result.try(bit_stream.read_unsigned(reader, 15))
+  use #(world_id, reader) <- result.try(bit_stream.read_unsigned(reader, 15))
   use #(map_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(phase_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  Ok(#(GroupPlace(realm_id:, zone_id:, map_id:, phase_id:), reader))
+  Ok(#(GroupPlace(realm_id:, world_id:, map_id:, phase_id:), reader))
 }

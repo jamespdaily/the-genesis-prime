@@ -110,6 +110,7 @@ import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
+import genesis_prime/data/message/instance_reset_request.{InstanceResetRequest}
 import genesis_prime/data/message/instance_settings_chosen.{
   InstanceSettingsChosen,
 }
@@ -547,6 +548,12 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         invite_id: 9,
         accepted: 1,
         roles: 5,
+      )),
+    ),
+    #(
+      0x0153,
+      client_message.InstanceResetRequest(message: InstanceResetRequest(
+        unit_id: 9,
       )),
     ),
     #(

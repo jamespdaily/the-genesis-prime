@@ -534,6 +534,14 @@ pub fn directory(settings: Settings) -> Directory {
           deadline_ms: deadline.ends_at_ms(due),
           reply: fn(answer) { reply(FromGame(FromMap(answer))) },
         )
+      AskGame(exchange.AskRunning(map:, message:)) ->
+        world_map_registry.ask_any(
+          maps: maps_name,
+          map:,
+          message:,
+          deadline_ms: deadline.ends_at_ms(due),
+          reply: fn(answer) { reply(FromGame(FromMap(answer))) },
+        )
       AskGame(AskPresence(folded_name:)) -> {
         // The registry's own group: a connection is in it from the player's entry to its end.
         // The answer is in the asker's mailbox before the ask's wait starts, and the asker is
@@ -1134,7 +1142,9 @@ pub fn stay_sent(
     | map_message.PlayerDied(..)
     | map_message.CasterGone(..)
     | map_message.Looked(..)
-    | map_message.ToldCreature(..) -> Error(Nil)
+    | map_message.ToldCreature(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> Error(Nil)
   }
 }
 
@@ -1656,7 +1666,9 @@ pub fn unit_launch(
     | map_message.PlayerDied(..)
     | map_message.CasterGone(..)
     | map_message.Looked(..)
-    | map_message.ToldCreature(..) -> Error(Nil)
+    | map_message.ToldCreature(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> Error(Nil)
   }
 }
 
