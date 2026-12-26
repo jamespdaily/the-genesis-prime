@@ -2120,6 +2120,7 @@ pub fn unit_settings_of(
     tables: settings.tables,
     zone_welcomes: settings.zone_welcomes,
     projector_landings: settings.projector_landings,
+    cave_pads: settings.cave_pads,
     plot_arrival: skyplot_property.skyplot(tables: settings.tables).entry,
     server_proxies: settings.server_proxies,
     visibility: settings.visibility,

@@ -2802,6 +2802,9 @@ fn grounded_in(
   }
 }
 
+/// Creature2 37865, the pad at a hidden cave (genesis_prime/unit/movement/pad).
+pub const cave_pad_creature = 37_865
+
 /// The static object types a spawn row can be, in the coverage's order, by the type's number.
 pub const object_types = [
   static_object.Door,

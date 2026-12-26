@@ -1710,8 +1710,11 @@ pub fn the_written_rows_take_no_circle_creature_out_of_its_world_and_fill_the_wo
     })
   assert taken == []
     as "a creature a circle places in a world still has a unit there"
+  // A cave pad opens no world: the placement leaves it out (`objective_spawn`).
   let worlds_of = fn(rows: List(spawn.Row)) {
-    set.from_list(list.map(rows, fn(row) { row.world_id }))
+    list.filter(rows, fn(row) { row.creature_id != spawn.cave_pad_creature })
+    |> list.map(fn(row) { row.world_id })
+    |> set.from_list
   }
   let opened_worlds =
     set.difference(from: worlds_of(givers), minus: worlds_of(before))
