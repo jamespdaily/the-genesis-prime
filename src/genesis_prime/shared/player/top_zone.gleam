@@ -120,6 +120,20 @@ pub fn chain(
   }
 }
 
+/// The zone and every zone inside it, as the parents give them, in the table's row order.
+pub fn zones_under(
+  tables tables: table_store.Tables,
+  world_zone_id world_zone_id: Int,
+) -> List(Int) {
+  world_zone.all(tables)
+  |> list.filter_map(fn(row) {
+    case list.contains(chain(tables:, world_zone_id: row.id), world_zone_id) {
+      True -> Ok(row.id)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// The zone, then its parents up to its top zone, as the walk the client's zone check
 /// makes (0x1403c92e0, `Prerequisite.prerequisiteTypeId.26`): a zone with no row has no
 /// parent to walk to, so it is the one zone it is in.

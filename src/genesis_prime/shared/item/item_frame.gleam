@@ -44,6 +44,10 @@ pub const script = 10
 /// (`Item.CodeEnumItemUpdateReason`).
 pub const trade = 23
 
+/// The reason Auction of an item that went to the commodity exchange
+/// (`Item.CodeEnumItemUpdateReason`).
+pub const auction = 13
+
 /// The reason of the frames that tell the materials a craft took and the item it made: 17
 /// Crafting (`Item.CodeEnumItemUpdateReason`).
 pub const crafting = 17
