@@ -128,10 +128,17 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/housing_decor_crate_all.{
+  type HousingDecorCrateAll,
+}
 import genesis_prime/data/message/housing_decor_item_use.{
   type HousingDecorItemUse,
 }
+import genesis_prime/data/message/housing_decor_prop_report.{
+  type HousingDecorPropReport,
+}
 import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
+import genesis_prime/data/message/housing_edit_mode.{type HousingEditMode}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -370,6 +377,9 @@ pub type ClientMessage {
   CharacterInfoRequest(message: CharacterInfoRequest)
   HousingDecorUpdate(message: HousingDecorUpdate)
   HousingDecorItemUse(message: HousingDecorItemUse)
+  HousingEditMode(message: HousingEditMode)
+  HousingDecorCrateAll(message: HousingDecorCrateAll)
+  HousingDecorPropReport(message: HousingDecorPropReport)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -756,6 +766,22 @@ pub fn decode(
         housing_decor_item_use.decode,
         HousingDecorItemUse,
       )
+    0x053C ->
+      decoded(body, message_id, housing_edit_mode.decode, HousingEditMode)
+    0x04EC ->
+      decoded(
+        body,
+        message_id,
+        housing_decor_crate_all.decode,
+        HousingDecorCrateAll,
+      )
+    0x04E6 ->
+      decoded(
+        body,
+        message_id,
+        housing_decor_prop_report.decode,
+        HousingDecorPropReport,
+      )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -1002,6 +1028,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
     HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
     HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
+    HousingEditMode(message:) -> housing_edit_mode.encode(message)
+    HousingDecorCrateAll(message:) -> housing_decor_crate_all.encode(message)
+    HousingDecorPropReport(message:) ->
+      housing_decor_prop_report.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1167,6 +1197,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     CharacterInfoRequest(..) -> character_info_request.message_id
     HousingDecorUpdate(..) -> housing_decor_update.message_id
     HousingDecorItemUse(..) -> housing_decor_item_use.message_id
+    HousingEditMode(..) -> housing_edit_mode.message_id
+    HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
+    HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1329,6 +1362,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | CharacterInfoRequest(..)
     | HousingDecorUpdate(..)
     | HousingDecorItemUse(..)
+    | HousingEditMode(..)
+    | HousingDecorCrateAll(..)
+    | HousingDecorPropReport(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1491,6 +1527,9 @@ pub fn name(message: ClientMessage) -> String {
     CharacterInfoRequest(..) -> "character_info_request"
     HousingDecorUpdate(..) -> "housing_decor_update"
     HousingDecorItemUse(..) -> "housing_decor_item_use"
+    HousingEditMode(..) -> "housing_edit_mode"
+    HousingDecorCrateAll(..) -> "housing_decor_crate_all"
+    HousingDecorPropReport(..) -> "housing_decor_prop_report"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"

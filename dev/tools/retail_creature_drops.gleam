@@ -13,8 +13,9 @@
 //// - **Name and zone match a page to a creature,** the server's choice: no client table
 ////   links a creature to a page. A Jabbithole zone is a MapZone id; the client's
 ////   MapZoneWorldJoin gives it its worlds and its MapZone a WorldZone (0: none) that is a
-////   spawn's area or one of its parents (WorldZone.parentZoneId). There is no fallback to a
-////   world alone and none for a MapZone with no WorldZone.
+////   spawn's area or one of its parents (WorldZone.parentZoneId). A MapZone with no WorldZone
+////   (Kel Voreth's, 21) holds every spawn of a world that no other MapZone joins; in a world
+////   that several join it holds none. There is no other fallback to a world alone.
 //// - **Several pages are not guessed between:** a creature with two or more matching pages
 ////   that have a Drops tab, or one with a Drops page and a page without, is left out
 ////   (Jim, 2026-12-02).
@@ -398,20 +399,22 @@ fn matches_any(
   list.any(spawns, fn(spawn) { matches(context:, page:, spawn:) })
 }
 
-/// Whether the page's MapZone holds the spawn's world and its WorldZone (not 0) is the
-/// spawn's area or one of its parents.
+/// Whether the page's MapZone joins the spawn's world and its WorldZone is the spawn's area or
+/// one of its parents; a MapZone with no WorldZone (0) must be the one MapZone of that world.
 fn matches(
   context context: Context,
   page page: Page,
   spawn spawn: Spawned,
 ) -> Bool {
   let geography = context.inputs.geography
-  let in_world = case dict.get(geography.zone_worlds, page.zone) {
-    Ok(worlds) -> set.contains(worlds, spawn.world_id)
-    Error(Nil) -> False
-  }
+  let zones_of_world =
+    dict.filter(geography.zone_worlds, fn(_, worlds) {
+      set.contains(worlds, spawn.world_id)
+    })
+  let in_world = dict.has_key(zones_of_world, page.zone)
   case in_world, dict.get(geography.zone_world_zone, page.zone) {
-    True, Ok(world_zone) if world_zone != 0 ->
+    True, Ok(0) -> dict.size(zones_of_world) == 1
+    True, Ok(world_zone) ->
       set.contains(
         retail_creature_spell.inside(
           parents: geography.parents,
