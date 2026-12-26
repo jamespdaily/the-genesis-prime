@@ -170,8 +170,8 @@ pub fn a_dungeon_gives_each_character_its_own_copy_and_other_worlds_give_the_sha
     as "`!go` inside one's own copy stays in it"
   assert go(MapId(world_id: 22, instance: 0), kel_voreth_place()) == Leaves
     as "`!go` from outside leaves for one's own copy"
-  assert go(MapId(world_id: 1336, instance: 8), kel_voreth_place()) == Leaves
-    as "another character's copy is another map"
+  assert go(MapId(world_id: 1336, instance: 8), kel_voreth_place()) == Stays
+    as "a move inside a dungeon stays in the copy it is in, whosever it is"
   assert go(MapId(world_id: 1336, instance: 7), entrance_side_place()) == Leaves
     as "a place outside the dungeon leaves it"
 }

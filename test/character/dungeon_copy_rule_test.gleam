@@ -49,15 +49,24 @@ import genesis_prime/platform/groups/groups_rule.{
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/unit_facts.{type Facts}
+import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/out
+import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
+import root/unit_take_support
 import support/character_rule_driver_support.{type Player} as driver
 import support/facts_support
 import support/friendship_support
 import support/groups_rule_support as groups
+import support/place_support
+import support/portal_support
 import support/quest_plan_support
 import tools/owned_test
+import unit/life/player_life_support
 
 /// The player of these tests in the world, with its identity to the groups.
 type Scene {
@@ -236,6 +245,13 @@ pub fn the_countdowns_end_or_the_leave_button_moves_the_player_outside_test() ->
   })
   let #(_, outs) = steps(scene, [timer(1)])
   assert orders_move_out(scene, outs) as "the countdown's end"
+  // The unit moves its player to the return place, alive with the health it has, and dead the
+  // way Exit Instance does, alive again at full health.
+  let assert #([#(place, Some(_))], player_life.Alive) =
+    unit_moved_out(dead: False)
+  assert place == return_place()
+  assert unit_moved_out(dead: True)
+    == #([#(return_place(), None)], player_life.Alive)
 
   // With no countdown the button moves nobody.
   let calm = arrives(new_scene(), group_copy(9))
@@ -405,6 +421,44 @@ pub fn an_old_answer_opens_no_dialog_test() -> Nil {
     )
   let #(_, outs) = steps(moved, [answer])
   assert told_unit(outs) == [] as "a new unit"
+
+  // The unit's half: it shows the dialog only for the visit that is still going on.
+  let start = portal_support.player(level: 22)
+  let entrance = portal_support.along_x(unit: start, metres: 100.0)
+  let unit =
+    portal_support.seeing(
+      unit: start,
+      creature_id: portal_support.entrance_creature,
+      place: entrance,
+    )
+  let at = fn(unit: unit_state.State, metres: Float) {
+    portal_support.walked(unit:, to: portal_support.along_x(start, metres))
+  }
+  let #(near, _) = at(unit, 90.0)
+  let #(inside, outs) = at(near, 99.0)
+  let assert Ok(first) = portal_support.visit(outs) as "the entrance asks"
+  let shows = fn(unit: unit_state.State) {
+    portal_support.shown_existing(
+      portal_support.answered(unit:, visit: first, in_use: True).1,
+    )
+  }
+  assert shows(inside) == Ok(0) as "the visit still going on"
+  let #(off, _) = at(inside, 90.0)
+  let #(back, outs) = at(off, 99.0)
+  let assert Ok(second) = portal_support.visit(outs)
+  assert second != first
+  list.each(
+    [
+      #("walked off", off),
+      #("walked off and back", back),
+      #("died", unit_state.State(..inside, life: player_life_support.dead())),
+      #("leaving", unit_state.State(..inside, departing: Some(start_place()))),
+    ],
+    fn(row) {
+      let #(why, unit) = row
+      assert #(why, shows(unit)) == #(why, Error(Nil))
+    },
+  )
 }
 
 pub fn only_an_empty_copy_is_reset_and_only_by_its_owner_or_leader_test() -> Nil {
@@ -562,4 +616,46 @@ pub fn a_request_for_saved_raids_lists_none_test() -> Nil {
   let assert [frame] = driver.settled_frames(outs) as "one answer"
   assert frame.message_id == saved_instances.message_id
   assert saved_instances.decode(frame.body) == Ok(SavedInstances(instances: []))
+}
+
+/// What the unit of a player in the dungeon, alive or dead, does with its character's word to
+/// move it out: the moves it asks for, and whether it is alive after.
+fn unit_moved_out(
+  dead dead: Bool,
+) -> #(List(#(Place, Option(Int))), player_life.State) {
+  let deep =
+    place_support.at(
+      world_id: 1336,
+      world_zone_id: 1662,
+      x: 400.0,
+      y: -870.0,
+      z: 300.0,
+    )
+  let unit = unit_take_support.entered_as(class_id: 4, level: 22)
+  let unit =
+    unit_state.State(
+      ..unit,
+      entered_at: deep,
+      movement: movement.entered(place: deep),
+      life: case dead {
+        True -> player_life_support.dead()
+        False -> unit.life
+      },
+    )
+  let #(after, outs) =
+    unit_take_support.take(
+      state: unit,
+      input: unit_input.FromCharacter(unit_message.MovedOut(
+        from: unit.character,
+      )),
+    )
+  let moves =
+    list.filter_map(outs, fn(written) {
+      case written {
+        out.ToCharacter(character_message.MapChange(move:, ..)) ->
+          Ok(#(move.place, move.health))
+        _ -> Error(Nil)
+      }
+    })
+  #(moves, player_life.state(after.life))
 }

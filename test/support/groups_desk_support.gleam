@@ -11,9 +11,10 @@ import genesis_prime/character/character_name
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/group_invited
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/groups_rule.{type Addressed}
-import genesis_prime/platform/socket/exchange.{AskGame} as _
+import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, type TimerId,
@@ -115,21 +116,25 @@ pub fn enter(desk desk: Desk, number number: Int) -> Desk {
 
 /// `enter` for a player saved in the world of `map`, which that map takes.
 pub fn enter_in(desk desk: Desk, number number: Int, map map: MapId) -> Desk {
-  let character =
-    store.Character(
-      ..character_of(number),
-      place: Some(place_support.at(
-        world_id: map.world_id,
-        world_zone_id: 0,
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-      )),
-    )
+  let character = placed_in(number:, map:)
   let #(state, joining) =
     support.joining_from(in_character_select: selecting(number), character:)
   let entered = departures_support.joined_in_map(state:, joining:, map:)
   seat(desk:, number:, name: character.name, entered:)
+}
+
+/// The player of this number, saved in the world of `map`.
+fn placed_in(number number: Int, map map: MapId) -> store.Character {
+  store.Character(
+    ..character_of(number),
+    place: Some(place_support.at(
+      world_id: map.world_id,
+      world_zone_id: 0,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    )),
+  )
 }
 
 fn seat(
@@ -295,6 +300,11 @@ fn ended(desk desk: Desk, number number: Int, watch watch: Int) -> Desk {
   |> carry(number:, taken:)
 }
 
+/// The timers the connection started when a watch ended, not yet fired.
+pub fn retries(desk desk: Desk, number number: Int) -> List(TimerId) {
+  the_player(desk:, number:).retries
+}
+
 /// Fires the timers the connection started when a watch ended.
 pub fn retry(desk desk: Desk, number number: Int) -> Desk {
   let timers = the_player(desk:, number:).retries
@@ -370,6 +380,46 @@ pub fn reenter(desk desk: Desk, number number: Int) -> Desk {
     support.entered_again_from(
       in_character_select: the_player(desk:, number:).state,
       character: character_of(number),
+    )
+  desk
+  |> changed(number:, change: fn(player) { Player(..player, state:) })
+  |> carry(number:, taken:)
+}
+
+/// `reenter` for a player saved in the dungeon copy `map`, which is in use and takes it.
+pub fn reenter_copy(
+  desk desk: Desk,
+  number number: Int,
+  map map: MapId,
+) -> Desk {
+  let #(state, loaded) =
+    support.joining_in_copy(
+      in_character_select: the_player(desk:, number:).state,
+      character: placed_in(number:, map:),
+      copy: Some(map.instance),
+    )
+  // The login asks whether its saved copy is in use before it asks a map.
+  let #(state, joining) = case support.ask_request(loaded) {
+    AskGame(exchange.AskRunning(..)) ->
+      support.answer(
+        state:,
+        taken: loaded,
+        outcome: step.Answer(
+          FromGame(exchange.FromMap(map_message.CopyUse(in_use: True))),
+        ),
+      )
+    _ -> #(state, loaded)
+  }
+  let #(_, answer) =
+    support.mapped(
+      map_state: support.map_of_world_with_four_players(map:, run: 6),
+      taken: joining,
+    )
+  let #(state, taken) =
+    support.answer(
+      state:,
+      taken: joining,
+      outcome: step.Answer(FromGame(exchange.FromMap(answer))),
     )
   desk
   |> changed(number:, change: fn(player) { Player(..player, state:) })

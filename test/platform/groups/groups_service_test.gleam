@@ -16,6 +16,8 @@ import genesis_prime/data/message/group_join
 import genesis_prime/data/message/group_left
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_result
+import genesis_prime/data/message/pending_removal_start
+import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule.{
   type GroupId, Absent, Addressed, Answer, FlagsChanged, InviteId, InviteResult,
   Invited, Joined, Message, Offer,
@@ -369,4 +371,75 @@ pub fn groups_service_tell_from_before_a_restart_is_not_taken_test() -> Nil {
   let assert [Invited(members: [card], ..)] = service.of(taken:, connection: 2)
     as "one invite reached the player"
   assert card == rule.card(3)
+}
+
+pub fn a_groups_restart_leaves_players_in_their_copy_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let groups = service.started()
+  let name = groups.settings.groups
+  let desk = desk_support.grouped(groups)
+  let assert [joined, ..] =
+    desk_support.frames(
+      desk:,
+      number: 2,
+      id: group_join.message_id,
+      decode: group_join.decode,
+    )
+    as "player 2 has joined"
+  // Kel Voreth's copy of the group.
+  let copy = MapId(world_id: 1336, instance: -joined.group.group_id)
+  let desk =
+    desk
+    |> desk_support.camp(number: 1)
+    |> desk_support.camp(number: 2)
+    |> desk_support.reenter_copy(number: 1, map: copy)
+    |> desk_support.reenter_copy(number: 2, map: copy)
+    |> desk_support.forget
+
+  let old = dashboard_coverage_support.holder(name)
+  process.kill(old)
+  let desk =
+    desk_support.until(desk:, what: "both watches to end", done: fn(desk) {
+      desk_support.retries(desk:, number: 1) != []
+      && desk_support.retries(desk:, number: 2) != []
+    })
+  let _new = ask_support.await_new_pid(name:, not: old)
+  // The new service knows no group. The invite is answered after it, so by the time it shows
+  // each player has heard that it is in none.
+  let desk =
+    desk
+    |> desk_support.retry(number: 1)
+    |> desk_support.retry(number: 2)
+    |> desk_support.invite(from: 1, to: 2)
+    |> desk_support.until(what: "the invite to player 2", done: fn(desk) {
+      list.contains(desk_support.group_ids(desk:, number: 2), 0x041F)
+    })
+  assert desk_support.written_among(desk:, number: 1, ids: [
+      pending_removal_start.message_id,
+    ])
+    == []
+  assert desk_support.written_among(desk:, number: 2, ids: [
+      pending_removal_start.message_id,
+    ])
+    == []
+
+  // A login after the crash finds no group, and its player is counted out. A second invite
+  // is answered after it has heard so.
+  let desk =
+    desk
+    |> desk_support.camp(number: 1)
+    |> desk_support.forget
+    |> desk_support.reenter_copy(number: 1, map: copy)
+    |> desk_support.invite(from: 1, to: 2)
+    |> desk_support.until(what: "the second invite answered", done: fn(desk) {
+      desk_support.written_among(desk:, number: 1, ids: [
+        group_invite_result.message_id,
+      ])
+      != []
+    })
+  assert desk_support.written_among(desk:, number: 1, ids: [
+      pending_removal_start.message_id,
+    ])
+    == [pending_removal_start.message_id]
+    as "the removal window"
 }

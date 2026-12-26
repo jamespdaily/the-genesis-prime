@@ -934,6 +934,45 @@ pub fn joining_holding_rested(
   seconds_away seconds_away: Int,
   return_place return_place: Option(Place),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_loaded(
+    in_character_select:,
+    character:,
+    saved_health:,
+    saved_experience:,
+    quests:,
+    items:,
+    currencies:,
+    action_sets:,
+    reputations:,
+    friendships:,
+    account_currencies:,
+    residence:,
+    rest_experience:,
+    seconds_away:,
+    return_place:,
+    copy: None,
+  )
+}
+
+/// `joining_holding_rested` for a character whose saved place lies in the dungeon copy `copy`.
+fn joining_loaded(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  quests quests: List(store.QuestRow),
+  items items: List(store.HeldItem),
+  currencies currencies: List(store.HeldCurrency),
+  action_sets action_sets: store.ActionSets,
+  reputations reputations: List(store.HeldReputation),
+  friendships friendships: List(store.HeldFriendship),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+  residence residence: Option(store.HeldResidence),
+  rest_experience rest_experience: Int,
+  seconds_away seconds_away: Int,
+  return_place return_place: Option(Place),
+  copy copy: Option(Int),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
   answer(
     state:,
@@ -977,10 +1016,37 @@ pub fn joining_holding_rested(
             - seconds_away
             * 1000,
           return_place:,
-          copy: None,
+          copy:,
         )),
       ),
     ),
+  )
+}
+
+/// The connection in character select after the store gave `character`, whose saved place
+/// lies in the dungeon copy `copy`.
+pub fn joining_in_copy(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  copy copy: Option(Int),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_loaded(
+    in_character_select:,
+    character:,
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    items: world_entry_support.novice_items(character:),
+    currencies: [],
+    action_sets: no_action_sets(),
+    reputations: [],
+    friendships: [],
+    account_currencies: [],
+    residence: None,
+    rest_experience: 0,
+    seconds_away: 0,
+    return_place: None,
+    copy:,
   )
 }
 
