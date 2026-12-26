@@ -5,7 +5,9 @@
 //// (`character_rule.achievements_started`), so a row whose need the character met without the
 //// server counting it, or whose save was lost, is earned then. A kill, a craft and a use leave
 //// no state that names them, so none is judged. That the server judges at a play is its own
-//// choice: the client holds no rule for what raises an achievement's progress.
+//// choice: the client holds no rule for what raises an achievement's progress. An event that
+//// changes a standing or a tradeskill makes its subjects the same way (`standing_reached`,
+//// `tiers_reached`).
 
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State}
@@ -13,9 +15,12 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/faction_level
+import gleam/bool
 import gleam/dict
 import gleam/list
+import gleam/result
 import gleam/set
 
 /// The subjects the state proves. It reads the index's subjects once against the sets of what
@@ -60,17 +65,10 @@ pub fn subjects(
     })
   let standings =
     list.map(reputation_standing.rows(standings: state.standings), fn(row) {
-      achievement_earn.ReputationLevel(
-        faction2_id: row.faction2_id,
-        level: faction_level.of_reputation(reputation: row.value),
-      )
+      standing_reached(faction2_id: row.faction2_id, reputation: row.value)
     })
   let tiers =
-    tradeskill_book.tiers(book: state.tradeskills, tables:)
-    |> dict.to_list
-    |> list.map(fn(found) {
-      achievement_earn.TierReached(trade_skill_id: found.0, tier: found.1)
-    })
+    tiers_reached(book: state.tradeskills, changes: state.tradeskills, tables:)
   list.flatten([
     [achievement_earn.LevelReached(level: state.loaded.level)],
     standings,
@@ -78,4 +76,33 @@ pub fn subjects(
     list.take(quests, 1) |> list.map(achievement_earn.Quest),
     named,
   ])
+}
+
+/// The subject of a standing of `reputation` with a faction: the reputation level it is.
+pub fn standing_reached(
+  faction2_id faction2_id: Int,
+  reputation reputation: Float,
+) -> achievement_earn.Subject {
+  achievement_earn.ReputationLevel(
+    faction2_id:,
+    level: faction_level.of_reputation(reputation:),
+  )
+}
+
+/// The tier each tradeskill of `changes` holds in the book, when it is active there, as the
+/// achievements read it.
+pub fn tiers_reached(
+  book book: List(store.HeldTradeskill),
+  changes changes: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+) -> List(achievement_earn.Subject) {
+  use <- bool.guard(when: list.is_empty(changes), return: [])
+  let tiers = tradeskill_book.tiers(book:, tables:)
+  list.filter_map(changes, fn(entry) {
+    dict.get(tiers, entry.tradeskill_id)
+    |> result.map(achievement_earn.TierReached(
+      trade_skill_id: entry.tradeskill_id,
+      tier: _,
+    ))
+  })
 }

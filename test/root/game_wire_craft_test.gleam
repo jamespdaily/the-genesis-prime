@@ -69,9 +69,15 @@ fn ids(frames frames: List(Frame)) -> List(Int) {
   cast_support.ids(frames:)
 }
 
-// Whole server: a click on a Crafting Station and the client's 0x0852 are answered with a 0x07FD and then, after the 2500 ms cast, a 0x0853 last, with the bags and the satchel as the store saved them, over one real connection, which no layer below holds
-pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_test() -> Nil {
-  use <- owned_test.run(60_000)
+/// A new level 10 player beside the crafting station on the whole server, on the world the
+/// station spawns in, not yet played.
+fn at_the_station() -> #(
+  driven_time.Time,
+  login_support.Started,
+  pog.Connection,
+  game_client.Game,
+  Int,
+) {
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(
@@ -96,6 +102,50 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
     world_zone_id: 21,
     position: #(station_place.0 +. 3.0, station_place.1, station_place.2),
   )
+  #(time, started, pool, game, character)
+}
+
+/// The character played into the world until it settles: the station's unit id and the bytes
+/// read past.
+fn played(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  character character: Int,
+) -> #(Int, BitArray) {
+  send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+    })
+  let #(settled, have) = read_settled(time:, game:, have:)
+  #(only_object_unit(frames: list.append(entry, settled)), have)
+}
+
+/// The press of Craft for one of `schematic_id` at the station (0x0852).
+fn press_craft(
+  game game: game_client.Game,
+  station station: Int,
+  schematic_id schematic_id: Int,
+) -> Nil {
+  let assert Ok(press) =
+    tradeskill_craft.encode(TradeskillCraft(
+      client_cast_id: craft_cast_id,
+      station_unit_id: station,
+      schematic_id:,
+      count: 1,
+    ))
+    as "the 0x0852 encodes"
+  game_client.send_world(
+    game:,
+    message_id: tradeskill_craft.message_id,
+    body: press,
+  )
+}
+
+// Whole server: a click on a Crafting Station and the client's 0x0852 are answered with a 0x07FD and then, after the 2500 ms cast, a 0x0853 last, with the bags and the satchel as the store saved them, over one real connection, which no layer below holds
+pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(time, started, pool, game, character) = at_the_station()
   // 6 metal and 2 cloth in the satchel, 4 metal and 2 cloth in the bags (the recipe needs 10 and
   // 4), the recipe known, and Weaponsmithing (16) active with no experience.
   craft_store_support.seed(
@@ -128,13 +178,7 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
     sql: "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, $2, 0, true)",
     params: [character, tradeskill],
   )
-  send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      game_client.entry_ended(frames)
-    })
-  let #(settled, have) = read_settled(time:, game:, have:)
-  let station = only_object_unit(frames: list.append(entry, settled))
+  let #(station, have) = played(time:, game:, character:)
   let held_before = craft_store_support.bags(pool:, character:)
   assert held_before == [#(metal_item, 4), #(cloth_item, 2)]
     as "the bags hold the seeded metal and cloth only"
@@ -144,19 +188,7 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
   assert opened == []
     as "opcode.0x7ea: the client opens its own crafting window, so nothing is written"
   // The press of Craft: one 0x07FD under the client's own cast id, and nothing taken yet.
-  let assert Ok(press) =
-    tradeskill_craft.encode(TradeskillCraft(
-      client_cast_id: craft_cast_id,
-      station_unit_id: station,
-      schematic_id: schematic,
-      count: 1,
-    ))
-    as "the 0x0852 encodes"
-  game_client.send_world(
-    game:,
-    message_id: tradeskill_craft.message_id,
-    body: press,
-  )
+  press_craft(game:, station:, schematic_id: schematic)
   let #(started_cast, have) =
     await_settled(
       time:,
@@ -218,30 +250,7 @@ const third_recipe = 270
 // Whole server: the third craft of an item is told by three saves in order, the craft's 0x0853, then the 0x00AF of achievement 1471, then the 0x085F of its reward recipe, over one real connection and database, which no layer below holds
 pub fn a_third_craft_completes_and_teaches_over_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
-  let time = driven_time.new()
-  let started =
-    game_wire_support.world_on(
-      folder:,
-      tables: character_tables.shared(),
-      time:,
-      tutorial: False,
-    )
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id: 4,
-      level: 10,
-    )
-  character_support.move_to(
-    pool:,
-    character_id: character,
-    world_id: 51,
-    world_zone_id: 21,
-    position: #(station_place.0 +. 3.0, station_place.1, station_place.2),
-  )
+  let #(time, started, pool, game, character) = at_the_station()
   craft_store_support.seed(
     pool:,
     sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 11, $2)",
@@ -258,28 +267,10 @@ pub fn a_third_craft_completes_and_teaches_over_the_wire_test() -> Nil {
     sql: "insert into character_achievement (character_id, achievement_id, word_a, word_b, completed_filetime) values ($1, 1471, $2, 0, 0)",
     params: [character, 2],
   )
-  send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      game_client.entry_ended(frames)
-    })
-  let #(settled, have) = read_settled(time:, game:, have:)
-  let station = only_object_unit(frames: list.append(entry, settled))
+  let #(station, have) = played(time:, game:, character:)
   game_client.click(game:, unit_id: station, kind: station_kind)
   let #(_, have) = read_settled(time:, game:, have:)
-  let assert Ok(press) =
-    tradeskill_craft.encode(TradeskillCraft(
-      client_cast_id: craft_cast_id,
-      station_unit_id: station,
-      schematic_id: third_recipe,
-      count: 1,
-    ))
-    as "the 0x0852 encodes"
-  game_client.send_world(
-    game:,
-    message_id: tradeskill_craft.message_id,
-    body: press,
-  )
+  press_craft(game:, station:, schematic_id: third_recipe)
   let #(_, have) =
     await_settled(
       time:,

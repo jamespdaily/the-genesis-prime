@@ -188,11 +188,30 @@ const item_use_checklist_type = 80
 /// (`NameAchievementChecklistSlot` `0x14048c100`).
 const item_craft_checklist_type = 40
 
-/// The achievement types that a slot ticks.
+/// What the object of a checklist slot names.
+type SlotObject {
+  NamesKilledCreature
+  NamesUsedCreature
+  NamesZone
+  NamesSchematic
+  NamesQuest
+  NamesAchievement
+  NamesGainedItem
+  NamesUsedItem
+  NamesCraftedItem
+}
+
+/// The achievement types that a slot ticks, each with what its slot names.
 const slot_types = [
-  creature_checklist_type, quest_checklist_type, meta_checklist_type,
-  zone_checklist_type, item_gain_checklist_type, use_checklist_type,
-  item_craft_checklist_type, schematic_checklist_type, item_use_checklist_type,
+  #(creature_checklist_type, NamesKilledCreature),
+  #(use_checklist_type, NamesUsedCreature),
+  #(zone_checklist_type, NamesZone),
+  #(schematic_checklist_type, NamesSchematic),
+  #(quest_checklist_type, NamesQuest),
+  #(meta_checklist_type, NamesAchievement),
+  #(item_gain_checklist_type, NamesGainedItem),
+  #(item_use_checklist_type, NamesUsedItem),
+  #(item_craft_checklist_type, NamesCraftedItem),
 ]
 
 /// What word A of a row counts or holds, for the types the client names no event for: the types,
@@ -304,20 +323,31 @@ type Counted {
   Counted(achievement_id: Int, count: Int, need: Need)
 }
 
+/// What the index holds counted rows under: the subject of the events that can meet them or,
+/// for a level, a reputation level and a tier, which are read against each row's own, the event
+/// without that number.
+type Key {
+  Named(subject: Subject)
+  AnyLevel
+  AnyStanding(faction2_id: Int)
+  AnyTier(trade_skill_id: Int)
+}
+
 /// The slots that name each subject, the counters of one kill that name each (each as a slot at bit
 /// 0), the bits of the slots of each achievement, the counted rows in ascending achievement id and
 /// under the key of the events that can meet them (`key_of`), apart from the TargetGroup rows,
-/// which a unit is matched against, and the all-quest rows, which every quest meets; and the
-/// recipes each achievement rewards.
+/// which a unit is matched against, and the all-quest rows, which every quest meets; the subjects
+/// that hold slots or counted rows; and the recipes each achievement rewards.
 type Index {
   Index(
     by_subject: Dict(Subject, List(Slot)),
     counters: Dict(Subject, List(Slot)),
     slot_bits: Dict(Int, Int),
     counted: List(Counted),
-    keyed: Dict(Subject, List(Counted)),
+    keyed: Dict(Key, List(Counted)),
     groups: List(Counted),
     every_quest: List(Counted),
+    subjects: List(Subject),
     rewards: Dict(Int, List(Int)),
   )
 }
@@ -381,8 +411,15 @@ fn build(tables tables: table_store.Tables) -> Index {
   let counters = kill_counters(tables:)
   let counted = counted_rows(tables:)
   let named = list.map(in_order, fn(found) { #(found.1, slot_of(found.0)) })
+  let by_subject = grouped(named)
+  let keyed =
+    grouped(
+      list.flat_map(counted, fn(row) {
+        list.map(keys_of(row.need), fn(key) { #(key, row) })
+      }),
+    )
   Index(
-    by_subject: grouped(named),
+    by_subject:,
     counters: grouped(counters),
     slot_bits: list.fold(
       list.append(named, counters),
@@ -398,11 +435,7 @@ fn build(tables tables: table_store.Tables) -> Index {
       },
     ),
     counted:,
-    keyed: list.fold(list.reverse(counted), dict.new(), fn(keyed, row) {
-      list.fold(keys_of(row.need), keyed, fn(keyed, key) {
-        dict.upsert(keyed, key, fn(rows) { [row, ..option.unwrap(rows, [])] })
-      })
-    }),
+    keyed:,
     groups: list.filter(counted, fn(row) {
       case row.need {
         InGroup(..) -> True
@@ -417,6 +450,16 @@ fn build(tables tables: table_store.Tables) -> Index {
       }
     }),
     every_quest: list.filter(counted, fn(row) { row.need == LastingQuests }),
+    subjects: list.append(
+      dict.keys(by_subject),
+      list.filter_map(dict.keys(keyed), fn(key) {
+        case key {
+          Named(subject:) -> Ok(subject)
+          AnyLevel | AnyStanding(..) | AnyTier(..) -> Error(Nil)
+        }
+      }),
+    )
+      |> list.unique,
     rewards: rewarded(tables:),
   )
 }
@@ -448,28 +491,27 @@ fn rewarded(tables tables: table_store.Tables) -> Dict(Int, List(Int)) {
 
 /// The keys of the events that can meet a need. A TargetGroup row and an all-quest row have
 /// none: the index holds them apart.
-fn keys_of(need: Need) -> List(Subject) {
+fn keys_of(need: Need) -> List(Key) {
   case need {
-    KillOf(creature_id:) -> [Creature(creature_id:)]
-    LevelAtLeast(..) -> [LevelReached(level: 0)]
-    StandingAtLeast(faction2_id:, ..) -> [
-      ReputationLevel(faction2_id:, level: 0),
-    ]
-    CraftOf(item2_ids:) -> list.map(set.to_list(item2_ids), ItemCrafted)
-    UseOf(creature_id:) -> [UsedCreature(creature_id:)]
-    TierAtLeast(trade_skill_id:, ..) -> [TierReached(trade_skill_id:, tier: 0)]
-    QuestsAmong(quest_ids:) -> list.map(set.to_list(quest_ids), Quest)
+    KillOf(creature_id:) -> [Named(Creature(creature_id:))]
+    LevelAtLeast(..) -> [AnyLevel]
+    StandingAtLeast(faction2_id:, ..) -> [AnyStanding(faction2_id:)]
+    CraftOf(item2_ids:) ->
+      list.map(set.to_list(item2_ids), fn(id) { Named(ItemCrafted(id)) })
+    UseOf(creature_id:) -> [Named(UsedCreature(creature_id:))]
+    TierAtLeast(trade_skill_id:, ..) -> [AnyTier(trade_skill_id:)]
+    QuestsAmong(quest_ids:) ->
+      list.map(set.to_list(quest_ids), fn(id) { Named(Quest(id)) })
     InGroup(..) | LastingQuests -> []
   }
 }
 
-/// The key a subject's counted rows are held under: a level, a reputation level and a tier are
-/// read against each row's own, so the key holds none.
-fn key_of(subject: Subject) -> Subject {
+/// The key the counted rows an event of this subject can meet are held under.
+fn key_of(subject: Subject) -> Key {
   case subject {
-    LevelReached(..) -> LevelReached(level: 0)
-    ReputationLevel(faction2_id:, ..) -> ReputationLevel(faction2_id:, level: 0)
-    TierReached(trade_skill_id:, ..) -> TierReached(trade_skill_id:, tier: 0)
+    LevelReached(..) -> AnyLevel
+    ReputationLevel(faction2_id:, ..) -> AnyStanding(faction2_id:)
+    TierReached(trade_skill_id:, ..) -> AnyTier(trade_skill_id:)
     Quest(..)
     | Creature(..)
     | Zone(..)
@@ -479,7 +521,7 @@ fn key_of(subject: Subject) -> Subject {
     | Achievement(..)
     | ItemGained(..)
     | ItemUsed(..)
-    | ItemCrafted(..) -> subject
+    | ItemCrafted(..) -> Named(subject)
   }
 }
 
@@ -634,10 +676,10 @@ fn looked_up_counted(
 ) -> List(Counted) {
   let Index(keyed:, groups:, every_quest:, ..) =
     table_store.derived(tables:, key: index_key)
-  let under = result.unwrap(dict.get(keyed, key_of(subject)), [])
+  let under = fn() { result.unwrap(dict.get(keyed, key_of(subject)), []) }
   case subject {
     KilledUnit(..) -> groups
-    Quest(..) -> list.append(under, every_quest)
+    Quest(..) -> list.append(under(), every_quest)
     Creature(..)
     | Zone(..)
     | UsedCreature(..)
@@ -648,7 +690,7 @@ fn looked_up_counted(
     | ItemGained(..)
     | ItemUsed(..)
     | ItemCrafted(..)
-    | TierReached(..) -> under
+    | TierReached(..) -> under()
   }
 }
 
@@ -662,11 +704,11 @@ fn counted_by(
   })
 }
 
-/// The slots grouped under their subject, each group in the order given.
-fn grouped(named: List(#(Subject, Slot))) -> Dict(Subject, List(Slot)) {
-  list.fold(list.reverse(named), dict.new(), fn(by_subject, found) {
-    dict.upsert(by_subject, found.0, fn(slots) {
-      [found.1, ..option.unwrap(slots, [])]
+/// The values grouped under their key, each group in the order given.
+fn grouped(pairs: List(#(key, value))) -> Dict(key, List(value)) {
+  list.fold(list.reverse(pairs), dict.new(), fn(by_key, found) {
+    dict.upsert(by_key, found.0, fn(values) {
+      [found.1, ..option.unwrap(values, [])]
     })
   })
 }
@@ -706,31 +748,29 @@ fn named_subject(
   type_id type_id: Int,
   object_id object_id: Int,
 ) -> Result(Subject, Nil) {
-  case type_id {
-    _ if type_id == creature_checklist_type ->
-      named_creature(tables:, object_id:, kind: Creature)
-    _ if type_id == use_checklist_type ->
-      named_creature(tables:, object_id:, kind: UsedCreature)
-    _ if type_id == zone_checklist_type ->
+  use object <- result.try(list.key_find(slot_types, type_id))
+  case object {
+    NamesKilledCreature -> named_creature(tables:, object_id:, kind: Creature)
+    NamesUsedCreature -> named_creature(tables:, object_id:, kind: UsedCreature)
+    NamesZone ->
       world_zone.get(tables:, id: WorldZoneId(object_id))
       |> result.replace(Zone(world_zone_id: object_id))
-    _ if type_id == schematic_checklist_type ->
+    NamesSchematic ->
       tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(object_id))
       |> result.replace(Schematic(tradeskill_schematic2_id: object_id))
-    _ if type_id == quest_checklist_type -> Ok(Quest(quest_id: object_id))
-    _ if type_id == meta_checklist_type ->
+    NamesQuest -> Ok(Quest(quest_id: object_id))
+    NamesAchievement ->
       achievement.get(tables:, id: AchievementId(object_id))
       |> result.replace(Achievement(achievement_id: object_id))
-    _ if type_id == item_gain_checklist_type ->
+    NamesGainedItem ->
       item2.get(tables:, id: Item2Id(object_id))
       |> result.replace(ItemGained(item2_id: object_id))
-    _ if type_id == item_use_checklist_type ->
+    NamesUsedItem ->
       item2.get(tables:, id: Item2Id(object_id))
       |> result.replace(ItemUsed(item2_id: object_id))
-    _ if type_id == item_craft_checklist_type ->
+    NamesCraftedItem ->
       item2.get(tables:, id: Item2Id(object_id))
       |> result.replace(ItemCrafted(item2_id: object_id))
-    _ -> Error(Nil)
   }
 }
 
@@ -785,7 +825,9 @@ pub fn names(
 ) -> Bool {
   slots_of(tables:, subject:) != []
   || counters_of(tables:, subject:) != []
-  || counted_by(tables:, subject:) != []
+  || list.any(looked_up_counted(tables:, subject:), fn(row) {
+    meets(need: row.need, subject:)
+  })
 }
 
 /// The numbers the index holds one kind of subject under, in ascending order: `kind` is the
@@ -947,18 +989,27 @@ fn earned_round(
         now_filetime:,
       )
     })
-  let counted_outcomes =
-    list.flat_map(list.unique(subjects), fn(subject) {
-      counted_by(tables:, subject:)
+  // Each row is met once for each subject that finds it.
+  let matched =
+    list.flat_map(subjects, fn(subject) { counted_by(tables:, subject:) })
+  let met =
+    list.fold(matched, dict.new(), fn(met, row) {
+      dict.upsert(met, row.achievement_id, fn(times) {
+        option.unwrap(times, 0) + 1
+      })
     })
-    |> list.unique
-    |> list.map(fn(row) {
+  let rows = list.unique(matched)
+  let lasting = case list.any(rows, fn(row) { row.need == LastingQuests }) {
+    True -> lasting_quests_done(tables:, asker:)
+    False -> 0
+  }
+  let counted_outcomes =
+    list.map(rows, fn(row) {
       tick_counted(
         tables:,
         row:,
-        met: list.count(subjects, fn(subject) {
-          meets(need: row.need, subject:)
-        }),
+        met: result.unwrap(dict.get(met, row.achievement_id), 0),
+        lasting:,
         entry: entry_of(held:, achievement_id: row.achievement_id),
         asker:,
         now_filetime:,
@@ -1051,12 +1102,11 @@ pub fn titles_of(
   Titled(grants: list.reverse(grants), missing: list.reverse(missing))
 }
 
-/// The subjects the index holds slots or counted rows under, the levels, standings and tiers as
-/// the key without the number read against each row.
+/// The subjects the index holds slots or counted rows under, each once. A level, a reputation
+/// level and a tier are not among them, as they are read against each row's own.
 pub fn indexed_subjects(tables tables: table_store.Tables) -> List(Subject) {
-  let Index(by_subject:, keyed:, ..) =
-    table_store.derived(tables:, key: index_key)
-  list.append(dict.keys(by_subject), dict.keys(keyed)) |> list.unique
+  let Index(subjects:, ..) = table_store.derived(tables:, key: index_key)
+  subjects
 }
 
 /// The achievement ids of the counted rows the index holds under the key of this subject.
@@ -1071,7 +1121,7 @@ pub fn looked_up(
 /// `meanings`, and the kill, TargetGroup, level and reputation counters.
 pub fn counted_types() -> List(Int) {
   [kill_counter_type, group_counter_type, level_type, standing_type]
-  |> list.append(slot_types)
+  |> list.append(list.map(slot_types, fn(found) { found.0 }))
   |> list.append(list.map(meanings, fn(found) { found.0 }))
   |> list.sort(int.compare)
 }
@@ -1233,6 +1283,7 @@ fn tick_counted(
   tables tables: table_store.Tables,
   row row: Counted,
   met met: Int,
+  lasting lasting: Int,
   entry entry: store.HeldAchievement,
   asker asker: quest.Asker,
   now_filetime now_filetime: Int,
@@ -1247,7 +1298,7 @@ fn tick_counted(
         return: Ticked(change: option.None, unread: []),
       )
       use <- past_gate(tables:, achievement:, entry:, asker:, now_filetime:)
-      let word_a = case measured(tables:, need: row.need, asker:) {
+      let word_a = case measured(need: row.need, asker:, lasting:) {
         option.Some(done) -> int.max(entry.word_a, int.min(done, row.count))
         option.None -> int.min(entry.word_a + met, row.count)
       }
@@ -1273,24 +1324,23 @@ fn tick_counted(
 }
 
 /// How far the state is toward a need it holds whole, so that no event is counted twice and a
-/// lost one is made up: the completed quests of the list, or those that cannot be taken again.
-/// The other needs count their events.
+/// lost one is made up: the completed quests of the list, or those that cannot be taken again
+/// (`lasting`, `lasting_quests_done`). The other needs count their events.
 fn measured(
-  tables tables: table_store.Tables,
   need need: Need,
   asker asker: quest.Asker,
+  lasting lasting: Int,
 ) -> option.Option(Int) {
-  let completed = fn(counts) {
-    option.Some(list.count(quest_log.completed_ids(asker.log), counts))
-  }
   case need {
-    QuestsAmong(quest_ids:) -> completed(set.contains(quest_ids, _))
-    LastingQuests ->
-      completed(fn(id) {
-        quest2.get(tables:, id: Quest2Id(id))
-        |> result.map(fn(row) { !quest.takes_again(quest: row) })
-        |> result.unwrap(False)
-      })
+    QuestsAmong(quest_ids:) ->
+      option.Some(
+        set.size(
+          set.filter(quest_ids, fn(quest_id) {
+            quest_log.is_completed(log: asker.log, quest_id:)
+          }),
+        ),
+      )
+    LastingQuests -> option.Some(lasting)
     KillOf(..)
     | InGroup(..)
     | LevelAtLeast(..)
@@ -1299,6 +1349,18 @@ fn measured(
     | UseOf(..)
     | TierAtLeast(..) -> option.None
   }
+}
+
+/// How many completed quests the asker's log holds that cannot be taken again.
+fn lasting_quests_done(
+  tables tables: table_store.Tables,
+  asker asker: quest.Asker,
+) -> Int {
+  list.count(quest_log.completed_ids(asker.log), fn(id) {
+    quest2.get(tables:, id: Quest2Id(id))
+    |> result.map(fn(row) { !quest.takes_again(quest: row) })
+    |> result.unwrap(False)
+  })
 }
 
 /// The open slots whose own prerequisite holds tick; the entry changes when one does.

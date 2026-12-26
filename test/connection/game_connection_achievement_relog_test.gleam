@@ -14,6 +14,7 @@
 ////   `through_the_store`. A counted row (type 2 of value 3) keeps its count in word A with the time 0
 ////   (`GetNumCompleted` 0x14048c3d0), and the next event continues from the word the load gives.
 
+import bots/bot_frames
 import character/character_loot_support as loot
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
@@ -237,16 +238,12 @@ fn played(
     updated: world_entry_support.achievement_updates(frames:)
       |> list.flat_map(fn(update) { update.entries })
       |> list.map(fn(entry) { entry.achievement_id }),
-    taught: list.filter_map(frames, fn(frame) {
-      case frame.message_id == schematic_learned.message_id {
-        True -> {
-          let assert Ok(message) = schematic_learned.decode(frame.body)
-            as "a 0x85F the codec reads"
-          Ok(message.tradeskill_schematic2_id)
-        }
-        False -> Error(Nil)
-      }
-    }),
+    taught: bot_frames.decoded(
+      frames,
+      schematic_learned.message_id,
+      schematic_learned.decode,
+    )
+      |> list.map(fn(message) { message.tradeskill_schematic2_id }),
   )
 }
 

@@ -1111,14 +1111,9 @@ fn tier_rows() -> List(achievement_support.Listed) {
 /// The achievements the end of the input after this state asks the store to save, by id.
 fn completed_tiers(state state: State, rules rules: Rules) -> List(Int) {
   let #(_, outs) = driver.steps(state:, rules:, messages: [loot.end_of_input()])
-  path_unlock_support.asked(outs:)
-  |> list.flat_map(fn(request) {
-    case request {
-      store.Achievements(store.SaveAchievements(changes:, ..)) ->
-        list.map(changes, fn(change) { change.achievement_id })
-      _ -> []
-    }
-  })
+  driver.achievement_changes(outs:)
+  |> list.flatten
+  |> list.map(fn(change) { change.achievement_id })
 }
 
 pub fn a_tier_of_an_active_tradeskill_completes_its_rows_test() -> Nil {

@@ -1575,13 +1575,8 @@ pub fn a_grid_finish_counts_its_crafts_once_and_a_refused_one_none_test() -> Nil
     as "a finish of one item"
   let counted = fn(state) {
     let #(_, outs) = step(state:, bench:, message: loot.end_of_input())
-    path_unlock_support.asked(outs:)
-    |> list.flat_map(fn(request) {
-      case request {
-        store.Achievements(store.SaveAchievements(changes:, ..)) -> changes
-        _ -> []
-      }
-    })
+    driver.achievement_changes(outs:)
+    |> list.flatten
     |> list.filter(fn(change) { change.achievement_id == 20_001 })
   }
   let #(made, _) =

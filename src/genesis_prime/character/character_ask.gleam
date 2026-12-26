@@ -1475,7 +1475,61 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     JudgingAchievements(..)
     | LearningReward(..)
     | SavingTitle(source: ByAchievement(..), ..) -> True
-    _ -> False
+    TurningIn(..)
+    | ResettingAmps(..)
+    | SavingPlace(..)
+    | MovingItem(..)
+    | MovingSatchel(..)
+    | Buying(..)
+    | Selling(..)
+    | Granting(..)
+    | TakingCash(..)
+    | PayingFare(..)
+    | Spending(..)
+    | Learning(..)
+    | Tradeskilling(..)
+    | Unlocking(..)
+    | ClaimingDailyLogin(..)
+    | ClaimingRewardTrack(..)
+    | TakingAccountItem(..)
+    | GivingAccountItem
+    | UnlockingGeneric(..)
+    | OpeningBag(..)
+    | Crafting(..)
+    | GridCrafting(..)
+    | Gathering(..)
+    | Changing(..)
+    | SavingAchievements(..)
+    | SavingPathMissions(..)
+    | SavingTaxiNode(..)
+    | SavingTitle(..)
+    | RevokingTitle(..)
+    | SavingShownTitle(..)
+    | FoundingGuild(..)
+    | Binding(..)
+    | Summoning(..)
+    | LeavingMap(..)
+    | Loading
+    | Joining
+    | Informing(..)
+    | Finding(..)
+    | Listing(..)
+    | FindingMailRecipient(..)
+    | SendingMail(..)
+    | TakingMail(..)
+    | ListingMail(..)
+    | OpeningMail(..)
+    | DeletingMail(..)
+    | SavingReport
+    | FindingReportedPlayer(..)
+    | SavingPlayerReport(..)
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | Readying
+    | Swapping(..)
+    | SavingKeySetKind(..)
+    | Accepting(..)
+    | Settling(..) -> False
   }
 }
 

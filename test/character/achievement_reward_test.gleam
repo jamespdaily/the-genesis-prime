@@ -10,6 +10,7 @@
 //// - That the server teaches the recipe at the completion is a marked guess: no client code
 ////   teaches a reward recipe (`TradeskillAchievementReward.tradeSkillSchematicId00`).
 
+import bots/bot_frames
 import character/character_loot_support as loot
 import character/quest/dorian_support
 import character/world_entry_support
@@ -20,7 +21,6 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option
@@ -98,16 +98,12 @@ fn learn_answer(
 
 /// The recipes the frames of 0x85F name.
 fn told(outs outs: List(Out)) -> List(Int) {
-  list.filter_map(driver.link_frames(outs:), fn(frame: Frame) {
-    case frame.message_id == frame_0x85f {
-      True -> {
-        let assert Ok(message) = schematic_learned.decode(frame.body)
-          as "a 0x85F the codec reads"
-        Ok(message.tradeskill_schematic2_id)
-      }
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    driver.link_frames(outs:),
+    frame_0x85f,
+    schematic_learned.decode,
+  )
+  |> list.map(fn(message) { message.tradeskill_schematic2_id })
 }
 
 pub fn a_completed_achievement_queues_each_reward_recipe_once_test() -> Nil {

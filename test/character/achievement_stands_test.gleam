@@ -11,7 +11,7 @@ import character/world_entry_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, Ask}
+import genesis_prime/character/character_rule.{type Out}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
@@ -80,17 +80,8 @@ fn with_rows(body: fn(table_store.Tables) -> Nil) -> Nil {
 
 /// The changes of the achievements that the outs ask the store to save, of those in `read`.
 fn saves(outs outs: List(Out)) -> List(List(store.HeldAchievement)) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request: store.Achievements(store.SaveAchievements(changes:, ..)), ..) ->
-        Ok(
-          list.filter(changes, fn(change) {
-            list.contains(read, change.achievement_id)
-          }),
-        )
-      _ -> Error(Nil)
-    }
-  })
+  use changes <- list.map(driver.achievement_changes(outs:))
+  list.filter(changes, fn(change) { list.contains(read, change.achievement_id) })
 }
 
 /// A play of a level 10 character whose saved state proves every row but what is already held
@@ -175,16 +166,6 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
     as "a join from inside the world judges nothing"
 }
 
-/// Every way the store gives the character's ask no answer.
-fn no_answers() -> List(#(String, character_ask.Outcome)) {
-  [
-    #("unavailable", character_ask.Answered(answer: store.Unavailable)),
-    #("not running", character_ask.NotRunning),
-    #("ended before it answered", character_ask.EndedBeforeAnswer),
-    #("no answer in time", character_ask.NoAnswerInTime),
-  ]
-}
-
 pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_rows
@@ -197,7 +178,7 @@ pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_te
   ]
   list.each(asks, fn(ask) {
     let #(which, state) = ask
-    list.each(no_answers(), fn(row) {
+    list.each(driver.no_answers(), fn(row) {
       let #(how, outcome) = row
       let what = which <> ", " <> how
       let #(asking, asked) = end(state:, rules:)

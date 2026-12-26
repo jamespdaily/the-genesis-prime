@@ -927,6 +927,14 @@ pub fn completed_ids(log log: QuestLog) -> List(Int) {
   })
 }
 
+/// Whether the log holds the quest completed.
+pub fn is_completed(log log: QuestLog, quest_id quest_id: Int) -> Bool {
+  case dict.get(log.entries, quest_id) {
+    Ok(Completed(..)) -> True
+    Ok(Active(..)) | Ok(Known(..)) | Error(Nil) -> False
+  }
+}
+
 /// Whether the quest is completed at or after the start of its current repeat period, as
 /// of the reset time the client was last told: false for a quest that does not repeat or
 /// one the log does not hold completed.

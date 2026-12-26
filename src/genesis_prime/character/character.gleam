@@ -279,9 +279,9 @@ pub type State {
     achievements_owed: List(achievement_earn.Subject),
     /// The path mission progress of the character.
     path_book: path_mission.Book,
-    /// The titles the character's completed achievements name that it did not own when it was
-    /// loaded at a play, in ascending achievement id: the end of the first input takes them, one
-    /// ask at a time, and none is owed again in that login (`character_rule` `titles_reconciled`).
+    /// The titles the character's completed achievements name that it lacks, as a play finds
+    /// them or a turn-in's achievements name them, that no ask is out for yet: the end of an input
+    /// takes them, one ask at a time (`character_rule` `titles_reconciled`).
     titles_owed: List(Int),
     /// The recipes the character's completed achievements reward that it has not learned yet.
     recipes_owed: List(Int),
@@ -404,8 +404,8 @@ pub type Stands {
 /// Whether the end of an input has something to complete for the character: a quest the server
 /// owes, a home a housing quest owes, a title or a reward recipe the character lacks, the
 /// judging of the saved state a play owes, what it owes achievement credit for, the kills and
-/// uses not yet counted for the path missions, or an item a kill owes. The connection fires the completion only when this holds, so the facts are built
-/// only then.
+/// uses not yet counted for the path missions, or an item a kill owes. The connection fires the
+/// completion only when this holds, so the facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,

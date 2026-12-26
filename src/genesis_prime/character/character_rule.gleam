@@ -5626,11 +5626,11 @@ fn completing(
 
 /// The titles the character is owed (`State.titles_owed`: those the load found missing and those
 /// a turn-in's achievements name), taken after the quests: the first is asked of the store as an
-/// earn's title is, with the same epoch fence, and the others follow its answers. The server's choice: the title is repaired at the next play,
-/// not saved in the transaction of the achievement, so that a title lost between the two saves
-/// (a lost answer, a crash, a logout) is granted when its achievement is next loaded. A title
-/// the character owns by then, or whose row is gone, is skipped; when none is asked the input
-/// goes on to the reward recipes.
+/// earn's title is, with the same epoch fence, and the others follow its answers. The server's
+/// choice: the title is repaired at the next play, not saved in the transaction of the
+/// achievement, so that a title lost between the two saves (a lost answer, a crash, a logout) is
+/// granted when its achievement is next loaded. A title the character owns by then, or whose row
+/// is gone, is skipped; when none is asked the input goes on to the reward recipes.
 fn titles_reconciled(
   state state: State,
   rules rules: Rules,
@@ -5743,7 +5743,7 @@ fn achievements_started(
       }
     }
     _, [] -> path_missions_started(state:, rules:, now:, facts:)
-    stands, owed -> {
+    stands, [_, ..] as owed -> {
       let subjects = case stands {
         character.StandsAsked -> list.append(proved(), owed)
         character.StandsOwed | character.StandsJudged -> owed
@@ -7268,9 +7268,9 @@ fn achievements_earned(
   }
   let standings =
     list.map(turn_in.gains, fn(gain) {
-      achievement_earn.ReputationLevel(
+      achievement_stands.standing_reached(
         faction2_id: gain.faction2_id,
-        level: faction_level.of_reputation(reputation: gain.after),
+        reputation: gain.after,
       )
     })
   achievement_earn.earned_by(
@@ -7281,7 +7281,7 @@ fn achievements_earned(
       ..list.flatten([
         reached,
         standings,
-        tiers_reached(
+        achievement_stands.tiers_reached(
           book: after.tradeskills,
           changes: turn_in.tradeskills,
           tables: rules.tables,
@@ -12485,23 +12485,6 @@ fn earned(
   }
 }
 
-/// The tier each tradeskill of `changes` holds in the book, when it is active there, as the
-/// achievements read it.
-fn tiers_reached(
-  book book: List(store.HeldTradeskill),
-  changes changes: List(store.HeldTradeskill),
-  tables tables: table_store.Tables,
-) -> List(achievement_earn.Subject) {
-  let tiers = tradeskill_book.tiers(book:, tables:)
-  list.filter_map(changes, fn(entry) {
-    dict.get(tiers, entry.tradeskill_id)
-    |> result.map(achievement_earn.TierReached(
-      trade_skill_id: entry.tradeskill_id,
-      tier: _,
-    ))
-  })
-}
-
 /// The state that owes the achievements the tiers the tradeskills of `changes` hold.
 fn tiers_owed(
   state state: State,
@@ -12511,7 +12494,7 @@ fn tiers_owed(
   achievements_owed_by(
     state:,
     rules:,
-    subjects: tiers_reached(
+    subjects: achievement_stands.tiers_reached(
       book: state.tradeskills,
       changes:,
       tables: rules.tables,
