@@ -145,7 +145,11 @@ pub fn go_row_on_a_struck_creature_waits_for_its_answer_test() -> Nil {
   let #(cast, asked) = cast_struck_support.pressed(spell:, target: 20)
   let selection =
     cast_struck_support.selection_of(spell:, asked:, units: [20, 21])
-  assert strike.entropy_needed(selection:, caster: strike_support.caster_unit_id) == 2 * 12
+  assert strike.entropy_needed(
+      selection:,
+      caster: strike_support.caster_unit_id,
+    )
+    == 2 * 12
     as "a round of gates alone takes the 12 bytes of each unit and no roll"
   let #(state, effects) = cast_struck_support.begun(selection:)
   assert gates_told(effects:)
@@ -256,7 +260,11 @@ pub fn ungated_go_rows_send_no_strike_test() -> Nil {
   let #(cast, asked) = cast_struck_support.pressed(spell:, target: 20)
   let selection =
     cast_struck_support.selection_of(spell:, asked:, units: [20, 21])
-  assert strike.entropy_needed(selection:, caster: strike_support.caster_unit_id) == 0
+  assert strike.entropy_needed(
+      selection:,
+      caster: strike_support.caster_unit_id,
+    )
+    == 0
     as "a phase of rows with no gate, no blow and no state draws nothing"
   let #(_, effects) = cast_struck_support.begun(selection:)
   assert gates_told(effects:) == [] as "no unit is told a strike"

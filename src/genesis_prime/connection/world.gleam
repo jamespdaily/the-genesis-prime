@@ -975,6 +975,7 @@ pub fn entry_answered(
           invite_numbers: session.invite_numbers,
           next_group_watch: session.next_group_watch,
           next_guild_invite: session.next_guild_invite,
+          last_channel_entry: session.last_channel_entry,
           origin: origin_of(session:, now:),
           now:,
         )
@@ -1073,6 +1074,17 @@ pub fn entry_answered(
                   )
                 })
                 |> result.unwrap(#(session, []))
+              let #(session, unchannelled) =
+                world_entry.channels_held(entry:)
+                |> result.map(fn(held) {
+                  connection_character.channels_left(
+                    session:,
+                    held: held.0,
+                    character_id: held.1,
+                    name: held.2,
+                  )
+                })
+                |> result.unwrap(#(session, []))
               // No map takes the player, so it is in the world no more.
               let unlisted =
                 connection_character.who_effect(effect: who_list.exit(
@@ -1082,7 +1094,7 @@ pub fn entry_answered(
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
-                ..list.append(left, unguilded)
+                ..list.flatten([left, unguilded, unchannelled])
               ])
             }
           }
@@ -1323,6 +1335,7 @@ fn in_the_world(
       own_realm: session.settings.realm_id,
     ),
   )
+  |> decided_by_character(now:, message: character_message.ChannelsEntered)
   |> mail_entered_decided(now:)
 }
 
@@ -1344,6 +1357,7 @@ fn chat_frames(burst: List(chat.Effect)) -> #(List(Frame), List(chat.Effect)) {
       | chat.Unhandled(..)
       | chat.SaysToParty(..)
       | chat.SaysToGuild(..)
+      | chat.SaysToCustom(..)
       | chat.RunCommand(..) -> #(frames, [effect, ..others])
     }
   })

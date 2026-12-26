@@ -56,6 +56,7 @@ import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type TradeskillId}
+import genesis_prime/platform/channels/channel_rule
 import gleam/option.{type Option}
 
 /// A message the character takes, with what it says.
@@ -103,6 +104,8 @@ pub type Intent {
   /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
   /// 0x0453).
   Group(asked: group.Asked)
+  /// The client's join, leave or member list of a chat channel (0x01BA, 0x01BE, 0x01D2).
+  Channel(asked: channel_rule.Request)
   /// The client's request to register a guild at a registrar (0x0481).
   GuildRegister(register: guild_register.GuildRegister)
   /// The client's guild operation request (0x04B1).

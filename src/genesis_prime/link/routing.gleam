@@ -56,6 +56,9 @@ import genesis_prime/data/message/chair_sit_request
 import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
+import genesis_prime/data/message/chat_channel_join_request
+import genesis_prime/data/message/chat_channel_leave_request
+import genesis_prime/data/message/chat_channel_list_request
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
@@ -341,6 +344,9 @@ pub type Feature {
   /// The founding of a guild at a registrar, 0x0481, and the guild operations, 0x04B1
   /// (genesis_prime/character/guild/guild).
   Guild
+  /// The client's join, leave and member list of a chat channel, 0x01BA, 0x01BE and 0x01D2
+  /// (genesis_prime/character/chat/custom_channels).
+  Channel
   /// The /who search.
   Who
   /// The player trade's messages, which the message schema names
@@ -1321,6 +1327,30 @@ const table = [
     guild_operation_request.message_id,
     InsideWorldMessage,
     Guild,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_join_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_leave_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_list_request.message_id,
+    InsideWorldMessage,
+    Channel,
     Character,
     [],
     [AtWorld],

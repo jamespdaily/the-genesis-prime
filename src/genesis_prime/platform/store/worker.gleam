@@ -83,7 +83,9 @@
 ////   every check in one statement, so two asks at once never both pass a check. Locks are taken
 ////   in this order on every path, so none waits in a cycle: the character's row, then the name,
 ////   then channel rows (lowest id first when several), then the member rows a statement changes.
-////   A join takes the character's row lock (lock_character_for_chat.sql), a lock on the folded
+////   A join and a leave first hold the channels service's writer epoch for share
+////   (`service_writer.fenced`), which a settle raises, so each commits before the settle reads
+////   or changes nothing. A join takes the character's row lock (lock_character_for_chat.sql), a lock on the folded
 ////   name (lock_chat_name.sql) and then makes or joins the channel
 ////   (join_or_create_chat_channel.sql), which takes the found channel's row lock. A leave, a
 ////   kick, a mute, a moderator change and a password change take the channel's row lock
@@ -116,6 +118,7 @@ import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
+import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest, type Answer,
@@ -2268,45 +2271,48 @@ fn chat(
   request: store.ChatRequest,
 ) -> Result(store.ChatAnswer, Nil) {
   case request {
-    store.JoinChatChannel(character_id:, name:, password:) -> {
+    store.JoinChatChannel(
+      epoch:,
+      character_id:,
+      name:,
+      password:,
+      number: wanted,
+    ) -> {
       let number = store.character_id_number(character_id)
-      chat_unit(pool, fn(connection) {
-        use _ <- result.try(sql.lock_character_for_chat(connection, number))
-        use _ <- result.try(sql.lock_chat_name(connection, name))
-        sql.join_or_create_chat_channel(
-          connection,
-          number,
-          name,
-          option.unwrap(password, ""),
-          store.chat_channel_limit,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          let sql.JoinOrCreateChatChannelRow(
-            result:,
-            channel_id:,
-            name:,
-            is_owner:,
-          ) = row
-          case result {
+      fenced_chat_write(
+        pool,
+        epoch,
+        fn(connection) {
+          use _ <- result.try(sql.lock_character_for_chat(connection, number))
+          use _ <- result.try(sql.lock_chat_name(connection, name))
+          sql.join_or_create_chat_channel(
+            connection,
+            number,
+            name,
+            option.unwrap(password, ""),
+            store.chat_channel_limit,
+            wanted,
+          )
+        },
+        fn(row: sql.JoinOrCreateChatChannelRow) {
+          case row.result {
             0 ->
               store.ChatJoined(store.ChatMembership(
                 character_id:,
-                channel_id:,
-                name:,
-                is_owner:,
+                channel_id: row.channel_id,
+                name: row.name,
+                is_owner: row.is_owner,
                 is_moderator: False,
                 is_muted: False,
+                number: row.slot,
               ))
             result -> chat_result(result)
           }
         },
-        refused: store.ChatConstraintRefused,
       )
     }
-    store.LeaveChatChannel(character_id:, channel_id:) ->
-      leaving_channel(pool, character_id, channel_id)
+    store.LeaveChatChannel(epoch:, character_id:, channel_id:) ->
+      leaving_channel(pool, epoch, character_id, channel_id)
     store.KickChatMember(character_id:, channel_id:, target_id:) ->
       changing_channel(pool, character_id, channel_id, target_id, Kicked, "")
     store.SetChatModerator(character_id:, channel_id:, target_id:, moderator:) ->
@@ -2370,29 +2376,25 @@ fn chat(
           )
         }),
       )
-      store.ChatMemberships(
-        list.map(rows, fn(row) {
-          store.ChatMembership(
-            character_id: store.character_id(row.character_id),
-            channel_id: row.channel_id,
-            name: row.name,
-            is_owner: row.is_owner,
-            is_moderator: row.is_moderator,
-            is_muted: row.is_muted,
-          )
-        }),
-      )
+      store.ChatMemberships(list.map(rows, chat_membership))
     }
-    store.ListChatMembers(channel_id:) -> {
+    store.SettleChatChannels(character_ids:, channel_ids:) ->
+      settle_chat(pool, character_ids, channel_ids)
+    store.ListChatMembers(channel_id:, asker:) -> {
       use rows <- result.map(
         unit_of_work.query(fn() {
-          sql.list_chat_members(pool.connection, channel_id)
+          sql.list_chat_members(
+            pool.connection,
+            channel_id,
+            store.character_id_number(asker),
+            store.chat_member_list_limit,
+          )
         }),
       )
       store.ChatMembers(
         list.map(rows, fn(row) {
-          store.ChatMember(
-            character_id: store.character_id(row.character_id),
+          chat_member(
+            character_id: row.character_id,
             name: row.name,
             is_owner: row.is_owner,
             is_moderator: row.is_moderator,
@@ -2402,6 +2404,109 @@ fn chat(
       )
     }
   }
+}
+
+/// The channels service's name in the writer epochs (genesis_prime/platform/store/service_writer).
+const channels_writer = "channels"
+
+/// Raises the channels service's writer epoch and then reads the characters' places and the
+/// channels' owners (`service_writer.settle`).
+fn settle_chat(
+  pool: Pool,
+  character_ids: List(store.CharacterId),
+  channel_ids: List(Int),
+) -> Result(store.ChatAnswer, Nil) {
+  let ids = list.map(character_ids, store.character_id_number)
+  use answers <- result.map(
+    unit_of_work.query(fn() {
+      service_writer.settle(
+        pool:,
+        service: channels_writer,
+        read: fn(connection) {
+          use memberships <- result.try(sql.load_chat_memberships(
+            connection,
+            ids,
+          ))
+          use owners <- result.map(sql.load_chat_owners(connection, channel_ids))
+          #(memberships.rows, owners.rows)
+        },
+      )
+    }),
+  )
+  let #(epoch, #(memberships, owners)) = case answers {
+    [answer] -> answer
+    _ -> panic as "a settle gives one answer"
+  }
+  store.ChatSettled(
+    epoch:,
+    memberships: list.map(memberships, chat_membership),
+    owners: list.map(owners, chat_owner),
+  )
+}
+
+fn chat_membership(row: sql.LoadChatMembershipsRow) -> store.ChatMembership {
+  store.ChatMembership(
+    character_id: store.character_id(row.character_id),
+    channel_id: row.channel_id,
+    name: row.name,
+    is_owner: row.is_owner,
+    is_moderator: row.is_moderator,
+    is_muted: row.is_muted,
+    number: row.slot,
+  )
+}
+
+fn chat_owner(row: sql.LoadChatOwnersRow) -> store.ChatOwner {
+  store.ChatOwner(
+    channel_id: row.channel_id,
+    member: chat_member(
+      character_id: row.character_id,
+      name: row.name,
+      is_owner: True,
+      is_moderator: row.is_moderator,
+      is_muted: row.is_muted,
+    ),
+  )
+}
+
+fn chat_member(
+  character_id character_id: Int,
+  name name: String,
+  is_owner is_owner: Bool,
+  is_moderator is_moderator: Bool,
+  is_muted is_muted: Bool,
+) -> store.ChatMember {
+  store.ChatMember(
+    character_id: store.character_id(character_id),
+    name:,
+    is_owner:,
+    is_moderator:,
+    is_muted:,
+  )
+}
+
+/// A write of the channels service in one unit of work, fenced by its writer epoch
+/// (`service_writer.fenced`): `answer` reads the one row `work` gives, and an older epoch is
+/// `ChatStale`.
+fn fenced_chat_write(
+  pool: Pool,
+  epoch: Int,
+  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
+  answer: fn(row) -> store.ChatAnswer,
+) -> Result(store.ChatAnswer, Nil) {
+  unit_of_work.attempt(fn() {
+    service_writer.fenced(pool:, service: channels_writer, epoch:, work:)
+  })
+  |> one_row_answer(
+    answer: fn(fenced) {
+      case fenced {
+        service_writer.Stale -> store.ChatStale
+        service_writer.Ran(pog.Returned(rows: [row], ..)) -> answer(row)
+        service_writer.Ran(_) -> panic as "a chat write returns exactly one row"
+      }
+    },
+    refused: store.ChatConstraintRefused,
+  )
 }
 
 /// The client's ChatChannelAction values (client-facts.toml, "lua.ChatSystemLib.ChatChannelAction"),
@@ -2485,64 +2590,46 @@ fn pass_chat_owner(
   }
 }
 
-/// The member that holds the ownership in the rows of a channel's members after an owner's
-/// leave. No rows is a channel the leave deleted. Rows with no owner are a state the trigger never
-/// leaves (migration 0092), so it crashes.
-fn new_owner_of(
-  rows: List(sql.ListChatMembersRow),
-) -> Option(store.ChatMember) {
-  case rows {
-    [] -> None
-    _ ->
-      case list.find(rows, fn(row) { row.is_owner }) {
-        Ok(row) ->
-          Some(store.ChatMember(
-            character_id: store.character_id(row.character_id),
-            name: row.name,
-            is_owner: row.is_owner,
-            is_moderator: row.is_moderator,
-            is_muted: row.is_muted,
-          ))
-        Error(Nil) -> panic as "an owner's leave leaves members with an owner"
-      }
-  }
-}
-
-/// A leave of a channel in one transaction: the channel's row lock, the leave and, when the
-/// leaver was the owner, the members list. The table's trigger has passed the ownership on by the
-/// time the list is read, so the member that holds it now is the new owner; none when the channel
+/// A leave of a channel in one fenced write: the channel's row lock, the leave and, when the
+/// leaver was the owner, the owner's row. The table's trigger has passed the ownership on by the
+/// time it is read, so the member that holds it now is the new owner; none when the channel
 /// was deleted with the leaver's row.
 fn leaving_channel(
   pool: Pool,
+  epoch: Int,
   character_id: CharacterId,
   channel_id: Int,
 ) -> Result(store.ChatAnswer, Nil) {
-  chat_unit(pool, fn(connection) {
-    use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
-    use left <- result.try(sql.leave_chat_channel(
-      connection,
-      channel_id,
-      store.character_id_number(character_id),
-    ))
-    case left.rows {
-      [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
-        sql.list_chat_members(connection, channel_id)
-        |> result.map(fn(members) {
-          let new_owner = new_owner_of(members.rows)
-          pog.Returned(count: 1, rows: [#(0, new_owner)])
-        })
-      [row] -> Ok(pog.Returned(count: 1, rows: [#(row.result, None)]))
-      _ -> panic as "the leave statement returns exactly one row"
-    }
-  })
-  |> one_row_answer(
-    answer: fn(left) {
+  fenced_chat_write(
+    pool,
+    epoch,
+    fn(connection) {
+      use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+      use left <- result.try(sql.leave_chat_channel(
+        connection,
+        channel_id,
+        store.character_id_number(character_id),
+      ))
+      case left.rows {
+        [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
+          sql.load_chat_owners(connection, [channel_id])
+          |> result.map(fn(owners) {
+            let new_owner =
+              list.first(owners.rows)
+              |> option.from_result
+              |> option.map(fn(row) { chat_owner(row).member })
+            unit_of_work.one(#(0, new_owner))
+          })
+        [row] -> Ok(unit_of_work.one(#(row.result, None)))
+        _ -> panic as "the leave statement returns exactly one row"
+      }
+    },
+    fn(left) {
       case left {
         #(0, new_owner) -> store.ChatLeft(new_owner:)
         #(result, _) -> chat_result(result)
       }
     },
-    refused: store.ChatConstraintRefused,
   )
 }
 

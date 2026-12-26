@@ -138,6 +138,7 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/daily_login
 import genesis_prime/character/experience.{
@@ -272,6 +273,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/hit_radius
@@ -491,6 +493,9 @@ pub type Out {
   /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
   /// carries out.
   Guilded(effect: guild.ShellEffect)
+  /// A watch, unwatch, tell, group change or retry timer of the custom channels feature that
+  /// the host carries out.
+  Channelled(effect: custom_channels.ShellEffect)
   /// What the trade feature has the connection carry out.
   Traded(effect: trade.ShellEffect)
   /// A tell, table read or resend timer of the who list that the host carries out.
@@ -755,6 +760,9 @@ fn sent_by(
     | character_message.GroupAsked(..)
     | character_message.GroupTold(..)
     | character_message.GroupDelivered(..)
+    | character_message.ChannelsEntered
+    | character_message.ChannelAsked(..)
+    | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
     | character_message.GuildDelivered(..)
@@ -1088,6 +1096,17 @@ fn taken(
           let effects = chat.guild_answered(chat:, line:, verdict:)
           chat_decided(state:, chat:, effects:)
         }
+        // And the custom channels held.
+        [chat.SaysToCustom(line:)] -> {
+          let #(channels, verdict) =
+            custom_channels.may_say(
+              state: state.channels,
+              channel_id: line.line.channel_id,
+              now_ms: now.monotonic_ms,
+            )
+          let effects = chat.custom_answered(chat:, line:, verdict:)
+          chat_decided(state: State(..state, channels:), chat:, effects:)
+        }
         _ -> chat_decided(state:, chat:, effects:)
       }
     }
@@ -1097,6 +1116,19 @@ fn taken(
         when: !guild.hears(
           state: state.guild,
           channel_type: line.channel_type,
+          channel_id: line.channel_id,
+        ),
+        return: #(state, []),
+      )
+      let #(chat, effects) = chat.told(chat: state.chat, tell:)
+      chat_decided(state:, chat:, effects:)
+    }
+    // A custom channel's line is shown only while the channel is held.
+    character_message.Told(tell: chat_tell.RealmLine(line:, ..) as tell) -> {
+      use <- bool.guard(
+        when: line.channel_type == chat_channel.Custom
+          && !custom_channels.hears(
+          state: state.channels,
           channel_id: line.channel_id,
         ),
         return: #(state, []),
@@ -1142,6 +1174,38 @@ fn taken(
       group_decided(
         state:,
         decided: group.delivered(group: state.group, addressed:),
+      )
+    character_message.ChannelsEntered ->
+      channels_decided(
+        state:,
+        decided: custom_channels.entered(
+          state: state.channels,
+          player: channel_player(state:, rules:),
+        ),
+      )
+    character_message.ChannelAsked(request:) ->
+      case state.leaving {
+        Some(_) ->
+          dropped(state:, what: "a channel request of a leaving player")
+        None ->
+          channels_decided(
+            state:,
+            decided: custom_channels.asked(
+              state: state.channels,
+              player: channel_player(state:, rules:),
+              request:,
+              now_ms: now.monotonic_ms,
+            ),
+          )
+      }
+    character_message.ChannelDelivered(addressed:) ->
+      channels_decided(
+        state:,
+        decided: custom_channels.delivered(
+          state: state.channels,
+          player: channel_player(state:, rules:),
+          addressed:,
+        ),
       )
     character_message.GuildEntered(own_realm:) ->
       guild_decided(
@@ -3327,6 +3391,15 @@ pub fn watch_ended(
   )
   |> result.map(guild_decided(state:, decided: _))
   |> result.lazy_or(fn() {
+    custom_channels.watch_ended(
+      state: state.channels,
+      player: channel_player(state:, rules:),
+      watch:,
+      end:,
+    )
+    |> result.map(channels_decided(state:, decided: _))
+  })
+  |> result.lazy_or(fn() {
     trade.watch_ended(trade: state.trade, watch:)
     |> result.map(trade_decided(state:, decided: _))
   })
@@ -3453,6 +3526,36 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     level: state.loaded.level,
     path: state.loaded.path,
   )
+}
+
+/// What the custom channels feature reads of this character.
+fn channel_player(
+  state state: State,
+  rules rules: Rules,
+) -> custom_channels.Player {
+  custom_channels.Player(
+    connection: rules.connection,
+    character_id: state.character_id,
+    name: state.loaded.name,
+  )
+}
+
+/// The custom channels feature's new state and what it decided, as outs in the order made.
+fn channels_decided(
+  state state: State,
+  decided decided: #(custom_channels.State, List(custom_channels.Effect)),
+) -> #(State, List(Out)) {
+  let #(channels, effects) = decided
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        custom_channels.Log(level:, text:) -> AsLine(level:, text:)
+        custom_channels.Send(frame:) -> AsFrame(frame:)
+        custom_channels.Shell(effect:) -> AsCarried(Channelled(effect:))
+      }
+    })
+  let #(state, written) = writing(state: State(..state, channels:), frames:)
+  #(state, list.flatten([logs, written, carried]))
 }
 
 /// The unit is copied the guild its nameplate shows.
@@ -3946,7 +4049,8 @@ fn chat_decided_now(
         | chat.LeaveGroup(..)
         | chat.Unhandled(..)
         | chat.SaysToParty(..)
-        | chat.SaysToGuild(..) -> #(barrier, [Chatted(effect:), ..outs])
+        | chat.SaysToGuild(..)
+        | chat.SaysToCustom(..) -> #(barrier, [Chatted(effect:), ..outs])
       }
     })
   let state = State(..state, barrier:)
@@ -4089,6 +4193,8 @@ fn forwarded(
       panic as "the group request is the character's own and is not forwarded by the unit"
     intent_character.GuildOperation(..) ->
       panic as "the guild request is the character's own and is not forwarded by the unit"
+    intent_character.Channel(..) ->
+      panic as "the channel request is the character's own and is not forwarded by the unit"
     intent_character.GuildRegister(register:) ->
       guild_registered(state:, rules:, seq:, facts:, register:)
     intent_character.GuildInviteResponse(..) ->
@@ -5216,19 +5322,27 @@ fn event_taken(
           [],
         )
       }
-    character_message.TerrainReady(world_zone_id:) ->
-      zone_reported(
-        state:,
-        rules:,
-        now:,
-        world_zone_id:,
-        place: facts.place,
-        chat_step: chat.terrain_ready(
-          chat: state.chat,
+    character_message.TerrainReady(world_zone_id:) -> {
+      let #(state, zoned) =
+        zone_reported(
+          state:,
+          rules:,
+          now:,
           world_zone_id:,
-          top_zones: top_zone.top_zones(rules.tables),
-        ),
-      )
+          place: facts.place,
+          chat_step: chat.terrain_ready(
+            chat: state.chat,
+            world_zone_id:,
+            top_zones: top_zone.top_zones(rules.tables),
+          ),
+        )
+      let #(state, channelled) =
+        channels_decided(
+          state:,
+          decided: custom_channels.terrain_ready(state: state.channels),
+        )
+      #(state, list.append(zoned, channelled))
+    }
   }
 }
 
@@ -6458,6 +6572,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Invited(..)
     | Grouped(..)
     | Guilded(..)
+    | Channelled(..)
     | Traded(..)
     | Listed(..)
     | RunCommand(..)
@@ -11493,6 +11608,14 @@ fn timer_fired(
           card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
         ),
       )
+    character_message.ChannelRetryTimer ->
+      channels_decided(
+        state:,
+        decided: custom_channels.retry_due(
+          state: state.channels,
+          player: channel_player(state:, rules:),
+        ),
+      )
     character_message.GuildRetryTimer ->
       guild_decided(
         state:,
@@ -11622,7 +11745,18 @@ fn pull(
                 character_id: state.character_id,
               ),
             )
-          #(state, list.flatten([behind, invited, ungrouped, unguilded]))
+          let #(state, unchannelled) =
+            channels_decided(
+              state:,
+              decided: custom_channels.left(
+                state: state.channels,
+                player: channel_player(state:, rules:),
+              ),
+            )
+          #(
+            state,
+            list.flatten([behind, invited, ungrouped, unguilded, unchannelled]),
+          )
         }
         // A logout ends the connection, and the drops in the holder end with it.
         after_save.Leaving(..) -> #(

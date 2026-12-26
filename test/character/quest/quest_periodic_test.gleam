@@ -71,7 +71,9 @@ fn group_29(
 ) -> List(#(String, Int, List(#(String, Cell)))) {
   [
     group_edit(group: 29, offered:, max:),
-    ..list.map(members, fn(quest_id) { contract_accept_support.into_group(quest: quest_id, group: 29) })
+    ..list.map(members, fn(quest_id) {
+      contract_accept_support.into_group(quest: quest_id, group: 29)
+    })
   ]
 }
 

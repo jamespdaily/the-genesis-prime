@@ -494,20 +494,13 @@ fn report_taken(
 }
 
 fn line_allowance(group: State, now_ms: Int) -> Allowance {
-  case group.allowance {
-    Some(allowance) -> allowance
-    None ->
-      case
-        client_connection.bucket(
-          burst: line_burst,
-          per_second: lines_a_second,
-          longest_wait_ms: 0,
-        )
-      {
-        Ok(bucket) -> client_connection.allowance(bucket:, now_ms:)
-        Error(refused) -> panic as client_connection.describe_refusal(refused:)
-      }
-  }
+  option.lazy_unwrap(group.allowance, fn() {
+    client_connection.fixed_allowance(
+      burst: line_burst,
+      per_second: lines_a_second,
+      now_ms:,
+    )
+  })
 }
 
 fn refused_line(

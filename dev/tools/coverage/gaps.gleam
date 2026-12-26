@@ -90,11 +90,11 @@ import genesis_prime/link/routing
 import genesis_prime/map/dungeon_copy
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/public_event
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/health/look as look_record
 import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
 import genesis_prime/platform/socket/shell as socket_shell
-import genesis_prime/shared/chat/channel_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/cooldown

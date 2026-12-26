@@ -7,6 +7,7 @@ import bots/game_client
 import character/quest/tutorial_support
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
@@ -86,6 +87,7 @@ import genesis_prime/platform/account_session.{Claim, Claimed, TakenOver}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/platform/groups/groups_rule
@@ -736,6 +738,27 @@ pub fn guilds_told(
         ConnectionId(1),
         store.character_id(42),
         command,
+      )),
+    ),
+  ))
+}
+
+/// What the connection 1 tells the channels service for its character's entry `number`,
+/// through the watch the character's custom channels open.
+pub fn channels_told(
+  number number: Int,
+  command command: channels_rule.Command,
+) -> step.Effect(step.ConnectionEffect(Request)) {
+  OwnEffect(step.TellWatched(
+    custom_channels.service_watch,
+    connection_exchange.AskGame(
+      exchange.TellChannels(channels_rule.FromCharacter(
+        entry: channels_rule.Entry(
+          character: store.character_id(42),
+          connection: ConnectionId(1),
+          number:,
+        ),
+        command:,
       )),
     ),
   ))
@@ -2194,6 +2217,7 @@ pub fn mapped_logging(
     | AskGame(exchange.TellFriend(..))
     | AskGame(exchange.TellGroups(..))
     | AskGame(exchange.TellGuilds(..))
+    | AskGame(exchange.TellChannels(..))
     | AskGame(exchange.TellGroupPeer(..))
     | AskGame(exchange.TellGuildPeer(..))
     | AskGame(exchange.TellTrades(..))
@@ -4724,6 +4748,7 @@ pub fn session_in(
     invite_numbers: friend_invite.first_numbers(),
     next_group_watch: group.new().next_watch,
     next_guild_invite: guild_invite.first_number(),
+    last_channel_entry: 0,
     carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,

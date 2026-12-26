@@ -1159,6 +1159,7 @@ fn tell(
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.GuildChannel(..)
+    | step.CustomChannel(..)
     | step.WhoIndex
     | step.WhoTable -> {
       let _delivered = connection.settings.deliver(to, request)
@@ -1196,6 +1197,7 @@ fn tell(
     | step.CharacterNamed(..)
     | step.Groups
     | step.Guilds
+    | step.Channels
     | step.Trades ->
       case watch.sender_at(watches: running.watches, address: to) {
         Ok(sender) -> sender(request)
