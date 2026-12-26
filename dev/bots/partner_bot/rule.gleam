@@ -335,20 +335,18 @@ fn take(
     PartyJoined(group_id:) -> #(State(..state, party: Some(group_id)), [])
     PartyLeft(..) -> #(State(..state, party: None), [])
     GuildHeld(guild_id:) -> #(State(..state, guild: Some(guild_id)), [])
-    GuildGone(guild_id:) ->
-      case state.guild == Some(guild_id) {
-        True -> #(State(..state, guild: None), [])
-        False -> #(state, [])
-      }
+    GuildGone(guild_id:) -> #(
+      State(..state, guild: unless(state.guild, guild_id)),
+      [],
+    )
     ChannelJoined(channel_id:, ..) -> #(
       State(..state, channel: Some(channel_id)),
       [],
     )
-    ChannelLeft(channel_id:) ->
-      case state.channel == Some(channel_id) {
-        True -> #(State(..state, channel: None), [])
-        False -> #(state, [])
-      }
+    ChannelLeft(channel_id:) -> #(
+      State(..state, channel: unless(state.channel, channel_id)),
+      [],
+    )
     TradeResulted(result:, ended:) -> #(traded(state:, result:, ended:), [])
     ItemHeld(item_guid:, item_id:, location:) -> #(
       State(
@@ -402,10 +400,8 @@ fn invite_taken(
   accept accept: Action,
   line line: String,
 ) -> #(State, List(Effect)) {
-  case named {
-    True -> #(state, [Do(accept), Print(line)])
-    False -> #(state, [])
-  }
+  use <- bool.guard(!named, #(state, []))
+  #(state, [Do(accept), Print(line)])
 }
 
 fn shown(state state: State, unit_id unit_id: Int, name name: String) -> State {
@@ -424,13 +420,16 @@ fn shown(state state: State, unit_id unit_id: Int, name name: String) -> State {
 fn removed(state state: State, unit_id unit_id: Int) -> State {
   State(
     ..state,
-    near_unit: case state.near_unit == Some(unit_id) {
-      True -> None
-      False -> state.near_unit
-    },
+    near_unit: unless(state.near_unit, unit_id),
     mailboxes: dict.delete(state.mailboxes, unit_id),
     following: follow.removed(following: state.following, unit_id:),
   )
+}
+
+/// What is held, none when it is the one that went.
+fn unless(held: Option(Int), gone: Int) -> Option(Int) {
+  use <- bool.guard(held == Some(gone), None)
+  held
 }
 
 fn traded(state state: State, result result: Int, ended ended: Bool) -> State {
@@ -869,10 +868,10 @@ fn squared_distance(
   a: #(Float, Float, Float),
   b: #(Float, Float, Float),
 ) -> Float {
-  let x = a.0 -. b.0
-  let y = a.1 -. b.1
-  let z = a.2 -. b.2
-  x *. x +. y *. y +. z *. z
+  let across = a.0 -. b.0
+  let up = a.1 -. b.1
+  let along = a.2 -. b.2
+  across *. across +. up *. up +. along *. along
 }
 
 /// The credits and items a mail holds, counted as the answers a take of it gets.
@@ -973,21 +972,32 @@ fn answer(
       case is_near(state:, name: answer.name), answer.result {
         True, group_result.Sent -> Ok(Passed)
         True, result ->
-          Ok(Instead("group_invite_result " <> string.inspect(result)))
+          Ok(
+            Instead(numbered(
+              "group_invite_result",
+              group_result.to_value(result),
+            )),
+          )
         False, _ -> Error(Nil)
       }
     LeaveAnswer, PartyLeft(..) -> Ok(Passed)
     LeaveAnswer, PartyRefused(result: group_action_result.LeaveSuccess) ->
       Error(Nil)
     LeaveAnswer, PartyRefused(result:) ->
-      Ok(Instead("group_operation_result " <> string.inspect(result)))
+      Ok(
+        Instead(numbered(
+          "group_operation_result",
+          group_action_result.to_value(result),
+        )),
+      )
     LineAnswer(number), LineAccepted(chat_message_id:)
       if number == chat_message_id
     -> Ok(Passed)
     LineAnswer(number), LineRefused(chat_message_id:, result:)
     | DevAnswer(number), LineRefused(chat_message_id:, result:)
       if number == chat_message_id
-    -> Ok(Instead("chat_result " <> string.inspect(result)))
+    ->
+      Ok(Instead(numbered("chat_result", chat_channel_result.to_value(result))))
     DevAnswer(..), SystemLine(text:) -> Ok(Instead(text))
     JoinAnswer(wanted), ChannelJoined(name:, ..) ->
       same_channel(wanted, name, Passed)
@@ -995,7 +1005,10 @@ fn answer(
       same_channel(
         wanted,
         name,
-        Instead("chat_channel_join_failed " <> string.inspect(result)),
+        Instead(numbered(
+          "chat_channel_join_failed",
+          chat_channel_result.to_value(result),
+        )),
       )
     ChannelLeftAnswer(wanted), ChannelLeft(channel_id:)
       if wanted == channel_id
@@ -1003,7 +1016,7 @@ fn answer(
     TradeOpened(item_guid:, credits:), TradeResulted(result:, ..) -> {
       use <- bool.guard(
         result != trades_rule.code(trades_rule.PlayerAcceptedInvite),
-        Ok(Instead(trade_result(result))),
+        Ok(Instead(numbered("trade_result", result))),
       )
       case offered(item_guid:, credits:) {
         #(_, []) -> Ok(Passed)
@@ -1039,21 +1052,21 @@ fn answer(
       }
     Sent, CreditsChanged -> Ok(Passed)
     Sent, MailAnswered(answer:) if answer.action == mail_rule.send_action ->
-      Ok(Instead(mail_result_text(answer.result)))
+      Ok(Instead(numbered("mail_result", answer.result)))
     Paid(mail_id), MailAnswered(answer:) if answer.mail_id == mail_id ->
       case answer.result {
         0 -> Ok(Passed)
-        result -> Ok(Instead(mail_result_text(result)))
+        result -> Ok(Instead(numbered("mail_result", result)))
       }
     Returned(mail_id), MailGone(mail_id: gone) if mail_id == gone -> Ok(Passed)
     Returned(mail_id), MailAnswered(answer:)
       if answer.mail_id == mail_id && answer.result != 0
-    -> Ok(Instead(mail_result_text(answer.result)))
+    -> Ok(Instead(numbered("mail_result", answer.result)))
     Taken(mail_id, left), MailAnswered(answer:) if answer.mail_id == mail_id ->
-      taken(mail_id:, left:, result: answer.result, named: "mail_result ")
+      taken(mail_id:, left:, result: answer.result, named: "mail_result")
     Taken(mail_id, left), MailItemAnswered(answer:)
       if answer.mail_id == mail_id
-    -> taken(mail_id:, left:, result: answer.result, named: "mail_item_result ")
+    -> taken(mail_id:, left:, result: answer.result, named: "mail_item_result")
     CampCounting, CampStarted ->
       Ok(Still(await: CampOver, effects: [Do(FinishCamp)]))
     CampOver, AtCharacterSelect -> Ok(Passed)
@@ -1066,10 +1079,11 @@ fn same_channel(
   name: String,
   answer: Answer,
 ) -> Result(Answer, Nil) {
-  case string.lowercase(wanted) == string.lowercase(name) {
-    True -> Ok(answer)
-    False -> Error(Nil)
-  }
+  use <- bool.guard(
+    string.lowercase(wanted) != string.lowercase(name),
+    Error(Nil),
+  )
+  Ok(answer)
 }
 
 /// The bot's own offer shown back; what the partner offers says nothing to the command.
@@ -1086,8 +1100,9 @@ fn own_shown(
   }
 }
 
-fn trade_result(result: Int) -> String {
-  "trade_result " <> int.to_string(result)
+/// A result the server sent, by its message and its number.
+fn numbered(message: String, result: Int) -> String {
+  message <> " " <> int.to_string(result)
 }
 
 /// A trade result that refuses what the bot did. The partner's own commit and its taking back
@@ -1107,11 +1122,7 @@ fn trade_refused(state: State, result: Int) -> Result(Answer, Nil) {
     list.any(partner, fn(code) { trades_rule.code(code) == result }),
     Error(Nil),
   )
-  Ok(Instead(trade_result(result)))
-}
-
-fn mail_result_text(result: Int) -> String {
-  "mail_result " <> int.to_string(result)
+  Ok(Instead(numbered("trade_result", result)))
 }
 
 fn taken(
@@ -1123,6 +1134,6 @@ fn taken(
   case result, left {
     0, 1 -> Ok(Passed)
     0, _ -> Ok(Still(await: Taken(mail_id, left: left - 1), effects: []))
-    _, _ -> Ok(Instead(named <> int.to_string(result)))
+    _, _ -> Ok(Instead(numbered(named, result)))
   }
 }

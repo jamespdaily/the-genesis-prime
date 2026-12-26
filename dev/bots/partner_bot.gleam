@@ -46,6 +46,7 @@
 //// This is the shell: it decodes, sends and prints, and the rule decides.
 
 import argv
+import bots/bot_frames
 import bots/channel_bot
 import bots/friend_bot
 import bots/game_client.{type Game}
@@ -99,6 +100,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/creature/static_object
+import gleam/bool
 import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -299,16 +301,14 @@ pub fn play(
 }
 
 fn serve(run: Run) -> Nil {
-  case run.stopped {
-    True -> Nil
-    False ->
-      case game_client.poll(game: run.game, have: run.have, wait_ms: look_ms) {
-        Ok(#(frames, have)) ->
-          list.fold(frames, Run(..run, have:), taken)
-          |> hear(rule.Tick)
-          |> serve
-        Error(_) -> run.report("the server closed the connection")
-      }
+  use <- bool.guard(run.stopped, Nil)
+  case game_client.poll(game: run.game, have: run.have, wait_ms: look_ms) {
+    Ok(#(frames, have)) ->
+      list.fold(frames, Run(..run, have:), taken)
+      |> hear(rule.Tick)
+      |> serve
+    Error(error) ->
+      run.report("the connection ended: " <> mug.describe_error(error))
   }
 }
 
@@ -413,9 +413,7 @@ fn send(
 /// What a message of the server tells the rule; a message it does not follow tells it nothing.
 fn heard_in(frame: Frame) -> List(Heard) {
   let read = fn(decode: fn(BitArray) -> Result(a, e), heard: fn(a) -> Heard) {
-    let assert Ok(message) = decode(frame.body)
-      as "the client's reader reads a message the server wrote"
-    [heard(message)]
+    bot_frames.decoded([frame], frame.message_id, decode) |> list.map(heard)
   }
   case frame.message_id {
     id if id == chat_line.message_id -> line_heard(frame)
@@ -440,15 +438,15 @@ fn heard_in(frame: Frame) -> List(Heard) {
       read(guild_invite.decode, rule.GuildInvited)
     id if id == guild_joined.message_id ->
       read(guild_joined.decode, fn(m) { rule.GuildHeld(m.guild.guild_id) })
-    id if id == guild_list.message_id -> {
-      let assert Ok(listed) = guild_list.decode(frame.body) as "0x0497 decodes"
-      list.filter_map(listed.guilds, fn(guild) {
+    id if id == guild_list.message_id ->
+      bot_frames.decoded([frame], id, guild_list.decode)
+      |> list.flat_map(fn(listed) { listed.guilds })
+      |> list.filter_map(fn(guild) {
         case guild.guild_type == guild_type_guild {
           True -> Ok(rule.GuildHeld(guild.guild_id))
           False -> Error(Nil)
         }
       })
-    }
     id if id == guild_removed.message_id ->
       read(guild_removed.decode, fn(m) { rule.GuildGone(m.guild_id) })
     id if id == friendship_invites_received.message_id ->
@@ -512,10 +510,13 @@ fn heard_in(frame: Frame) -> List(Heard) {
 
 /// A whisper of another player, or a line of the System channel; every other line tells nothing.
 fn line_heard(frame: Frame) -> List(Heard) {
-  let assert Ok(line) = chat_line.decode(frame.body) as "0x01C8 decodes"
-  let channel = chat_channel.from_id(line.channel_type)
+  use line <- list.flat_map(bot_frames.decoded(
+    [frame],
+    chat_line.message_id,
+    chat_line.decode,
+  ))
   let text = game_client.from_units(line.text)
-  case channel, line.from_self {
+  case chat_channel.from_id(line.channel_type), line.from_self {
     chat_channel.Whisper, 0 -> [
       rule.Whispered(line.sender_name, line.sender_character_id, text),
     ]

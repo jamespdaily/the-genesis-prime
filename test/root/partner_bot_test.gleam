@@ -19,6 +19,7 @@ import genesis_prime/data/message/guild_list
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
+import genesis_prime/data/message/mail_entry.{type MailEntry}
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_invited
@@ -32,9 +33,7 @@ import pog
 import support/character_support
 import support/character_tables
 import support/driven_time.{type Time}
-import support/game_wire_support.{
-  new_player_at_level, only_object_unit, read_settled, send_play,
-}
+import support/game_wire_support
 import support/login_support
 import support/mail_store_support
 import support/mail_support
@@ -225,7 +224,7 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
-    new_player_at_level(
+    game_wire_support.new_player_at_level(
       started:,
       number: 1,
       character_name: person,
@@ -238,7 +237,7 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
     world_zone_id: 2546,
     position: beside_the_registrar,
   )
-  send_play(game:, character_id: character)
+  game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) = game_client.read_entry_kept(game:, have: <<>>)
   driven_time.advance(time, ms: 1)
   let #(listed, have) =
@@ -252,14 +251,15 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
       },
     )
   let seen = list.append(entry, listed)
+  let pair =
+    with_partner(started:, time:, game:, have:, seen:, seeded: fn(_) { Nil })
+
   // The channels service answers a player whose terrain is loaded.
   game_client.send_encoded(
-    game:,
+    game: pair.game,
     message_id: terrain_loaded.message_id,
     encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id: 2546)),
   )
-  let pair =
-    with_partner(started:, time:, game:, have:, seen:, seeded: fn(_) { Nil })
 
   // The party: the person invites, the bot accepts, and speaks in it.
   group_bot.invite(game: pair.game, name: bot, realm_name: "")
@@ -355,7 +355,7 @@ pub fn a_partner_trades_and_mails_with_a_person_test() -> Nil {
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
-    new_player_at_level(
+    game_wire_support.new_player_at_level(
       started:,
       number: 1,
       character_name: person,
@@ -371,11 +371,11 @@ pub fn a_partner_trades_and_mails_with_a_person_test() -> Nil {
       bag_index: 5,
       stack_count: 20,
     )
-  send_play(game:, character_id: character)
+  game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) = game_client.read_entry_kept(game:, have: <<>>)
-  let #(settled, have) = read_settled(time:, game:, have:)
+  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
   let seen = list.append(entry, settled)
-  let box = only_object_unit(frames: seen)
+  let box = game_wire_support.only_object_unit(frames: seen)
   let pair =
     with_partner(started:, time:, game:, have:, seen:, seeded: fn(partner) {
       mail_store_support.set_credits_in(
@@ -474,7 +474,10 @@ pub fn a_partner_trades_and_mails_with_a_person_test() -> Nil {
 }
 
 /// Reads until the person's inbox is told of a mail `wanted` takes.
-fn mail_to_person(pair: Pair, wanted) {
+fn mail_to_person(
+  pair: Pair,
+  wanted: fn(MailEntry) -> Bool,
+) -> #(MailEntry, Pair) {
   read_for(pair, fn(frames) {
     mail_support.mails_in(frames:) |> list.find(wanted)
   })

@@ -18,10 +18,12 @@ import bots/partner_bot/rule.{
   TradeResulted, UnitShown, Whispered,
 }
 import genesis_prime/data/message/chat_channel_result
-import genesis_prime/data/message/friendship_invite.{FriendshipInvite}
+import genesis_prime/data/message/friendship_invite.{
+  type FriendshipInvite, FriendshipInvite,
+}
 import genesis_prime/data/message/group_invite_result.{GroupInviteResult}
 import genesis_prime/data/message/group_invited.{GroupInvited}
-import genesis_prime/data/message/group_result
+import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/data/message/guild_invite.{GuildInvite}
 import genesis_prime/data/message/mail_attachment.{MailAttachment}
 import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
@@ -175,7 +177,7 @@ pub fn a_whisper_from_the_named_player_is_a_command_test() -> Nil {
   )
 }
 
-fn friend(name: String) {
+fn friend(name: String) -> FriendshipInvite {
   FriendshipInvite(
     invite_id: 4,
     realm_id: 1,
@@ -265,7 +267,7 @@ fn answered(command: String, heard: List(Heard)) -> List(Effect) {
   }).1
 }
 
-fn invite_answer(result) -> Heard {
+fn invite_answer(result: GroupResult) -> Heard {
   PartyInviteAnswered(GroupInviteResult(word_id: 0, name: "Zed Qu", result:))
 }
 
@@ -280,14 +282,14 @@ pub fn a_command_prints_passed_or_what_the_server_sent_instead_test() -> Nil {
       #(
         "invite",
         [invite_answer(group_result.Grouped)],
-        "invite: group_invite_result Grouped",
+        "invite: group_invite_result 6",
       ),
       #("leave", [PartyLeft(7)], "leave: passed"),
       #("say hi", [LineAccepted(1)], "say: passed"),
       #(
         "psay hi",
         [LineRefused(1, chat_channel_result.NotInGroup)],
-        "psay: chat_result NotInGroup",
+        "psay: chat_result 8",
       ),
       #(
         "channel join Beta",
@@ -297,7 +299,7 @@ pub fn a_command_prints_passed_or_what_the_server_sent_instead_test() -> Nil {
       #(
         "channel join Beta",
         [ChannelJoinRefused("Beta", chat_channel_result.BadPassword)],
-        "channel join: chat_channel_join_failed BadPassword",
+        "channel join: chat_channel_join_failed 2",
       ),
       #("channel leave", [ChannelLeft(9)], "channel leave: passed"),
       #(
