@@ -17,6 +17,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
 import gleam/bool
 import gleam/int
+import gleam/result
 
 /// The GameFormula row whose dataint01 is what an item holds above its power level
 /// (`0x1403b5400`) and whose datafloat03 is the share of its price a repair of all its
@@ -35,9 +36,13 @@ pub fn most(tables tables: table_store.Tables, item2_id item2_id: Int) -> Int {
         !item_property.is_armor_or_weapon(family: item.item2_family_id),
         0,
       )
-      let assert Ok(source) = item_property.proxy_source(tables:, item:)
-        as "the client's tables hold the proxy item's row"
-      source.power_level + required(tables:).dataint01
+      // The client builds no proxy item whose source row it cannot read, so such an item
+      // holds none (`0x1404445d0.proxy`).
+      item_property.proxy_source(tables:, item:)
+      |> result.map(fn(source) {
+        source.power_level + required(tables:).dataint01
+      })
+      |> result.unwrap(0)
     }
   }
 }

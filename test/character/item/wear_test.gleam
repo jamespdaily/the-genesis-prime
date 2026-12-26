@@ -8,33 +8,11 @@
 ////   most (the game number gear_death_loss_percent), at least 1 point: 1 of 25 and 4 of 70.
 
 import genesis_prime/character/item/wear
-import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/platform/store/store.{
-  type HeldItem, DurabilityChange, ItemWords,
-}
+import genesis_prime/platform/store/store.{DurabilityChange}
 import genesis_prime/shared/item/durability
 import support/character_tables
-import support/item_builder
+import support/durability_support.{item}
 import tools/owned_test
-
-fn item(
-  guid guid: Int,
-  item2_id item2_id: Int,
-  location location: Int,
-  bag_index bag_index: Int,
-  lost lost: Int,
-) -> HeldItem {
-  item_builder.made(
-    item_guid: guid,
-    item2_id: Item2Id(item2_id),
-    stack: store.NewStack(
-      location:,
-      bag_index:,
-      stack_count: 1,
-      words: ItemWords(..store.plain_words, durability_lost: lost),
-    ),
-  )
-}
 
 pub fn a_death_wears_each_equipped_armor_and_weapon_and_nothing_else_test() -> Nil {
   use <- owned_test.run(60_000)
