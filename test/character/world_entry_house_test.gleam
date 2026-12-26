@@ -15,29 +15,14 @@ import genesis_prime/character/world_entry
 import genesis_prime/data/message/housing_residence.{type HousingResidence}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
-import genesis_prime/platform/store/store.{
-  type HeldResidence, HeldResidence, HousedResidence,
-}
+import genesis_prime/platform/store/store.{type HeldResidence}
 import genesis_prime/shared/creature/static_object
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_tables
+import support/decor_rule_support
 import tools/owned_test
-
-const residence_id = 9
-
-fn yard() -> HeldResidence {
-  HeldResidence(residence_id:, housing_property_info_id: 35)
-}
-
-fn housed(plug: Int) -> HeldResidence {
-  HousedResidence(
-    residence_id:,
-    housing_property_info_id: 35,
-    house_plug_item_id: plug,
-  )
-}
 
 fn player() {
   support.character(class: 4, faction: 166, level: 3)
@@ -67,9 +52,9 @@ fn record(residence residence: HeldResidence) -> HousingResidence {
 pub fn a_house_sends_its_default_parts_with_the_door_last_test() {
   use <- owned_test.run(60_000)
   [
-    #(housed(295), [19, 68, 552, 553, 551], "every part"),
-    #(housed(530), [32, 0, 0, 0, 1818], "a door alone"),
-    #(yard(), [0, 0, 0, 0, 0], "the Construction Yard"),
+    #(decor_rule_support.housed(295), [19, 68, 552, 553, 551], "every part"),
+    #(decor_rule_support.housed(530), [32, 0, 0, 0, 1818], "a door alone"),
+    #(decor_rule_support.yard(), [0, 0, 0, 0, 0], "the Construction Yard"),
   ]
   |> list.each(fn(row) {
     let #(residence, parts, reason) = row
@@ -88,7 +73,7 @@ pub fn a_house_sends_its_default_parts_with_the_door_last_test() {
 
 pub fn the_house_plot_is_sent_with_the_propertys_facing_test() {
   use <- owned_test.run(60_000)
-  [#(yard(), 531), #(housed(295), 295)]
+  [#(decor_rule_support.yard(), 531), #(decor_rule_support.housed(295), 295)]
   |> list.each(fn(row) {
     let #(residence, plug) = row
     let assert [message] = support.housing_plots_of(frames: entry(residence:))
@@ -132,7 +117,10 @@ fn play(
 
 pub fn the_join_names_the_stored_plug_of_each_plot_test() {
   use <- owned_test.run(60_000)
-  [#(housed(295), 1829, "a house"), #(yard(), 3281, "no row")]
+  [
+    #(decor_rule_support.housed(295), 1829, "a house"),
+    #(decor_rule_support.yard(), 3281, "no row"),
+  ]
   |> list.each(fn(row) {
     let #(residence, world_id, reason) = row
     let building = [static_object.Plug(world_socket_id: 1159, world_id:)]

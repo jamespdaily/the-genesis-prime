@@ -17,7 +17,7 @@ import genesis_prime/data/message/housing_decor_prop_report.{
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/store/store.{
-  DecorPosition, FreeDecor, HeldDecor, HousedResidence, Placement,
+  DecorPosition, FreeDecor, HeldDecor, Placement,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/int
@@ -79,11 +79,7 @@ fn on_house(plug plug: Int, x x: Float, z z: Float) -> #(State, Rules) {
       tables: rules.tables,
       character: support.character(class: 4, faction: 166, level: 3),
       place: support.skyplot_place(),
-      residence: Some(HousedResidence(
-        residence_id:,
-        housing_property_info_id: 35,
-        house_plug_item_id: plug,
-      )),
+      residence: Some(decor_rule_support.housed(plug)),
       decor: [chair],
       realm_id: realm,
     )

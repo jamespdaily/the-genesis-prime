@@ -22,9 +22,9 @@ import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{
-  type HeldDecor, type PlacedType, type Placement, DecorPosition, DecorRotation,
-  HeldAccountCurrency, HeldAchievement, HeldCurrency, HeldDecor, HeldResidence,
-  Placement,
+  type HeldDecor, type HeldResidence, type PlacedType, type Placement,
+  DecorPosition, DecorRotation, HeldAccountCurrency, HeldAchievement,
+  HeldCurrency, HeldDecor, HeldResidence, HousedResidence, Placement,
 }
 import genesis_prime/shared/unit/unit_facts
 import gleam/list
@@ -49,6 +49,20 @@ pub const service_token = 9
 
 pub const purse = 1_000_000
 
+/// The player's residence with the Construction Yard on its house plot.
+pub fn yard() -> HeldResidence {
+  HeldResidence(residence_id:, housing_property_info_id: 35)
+}
+
+/// The player's residence with the house of this plug.
+pub fn housed(plug: Int) -> HeldResidence {
+  HousedResidence(
+    residence_id:,
+    housing_property_info_id: 35,
+    house_plug_item_id: plug,
+  )
+}
+
 /// A character at the faction, holding the achievements, on its own plot, holding no decor,
 /// with a purse of 1,000,000 of each currency and 5 service tokens, under the limit of 1,000.
 pub fn at_with(
@@ -57,7 +71,7 @@ pub fn at_with(
   achievements achievements: List(Int),
 ) -> At {
   At(
-    residence: Some(HeldResidence(residence_id:, housing_property_info_id: 35)),
+    residence: Some(yard()),
     realm_id: realm,
     on_plot: True,
     decor: [],

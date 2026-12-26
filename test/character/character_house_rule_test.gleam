@@ -45,7 +45,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldResidence, CurrencyChange, DecorPosition, ForDecor,
-  FreeDecor, HeldDecor, HeldResidence, HousedResidence, Placement,
+  FreeDecor, HeldDecor, Placement,
 }
 import genesis_prime/shared/creature/static_object
 import genesis_prime/unit/message as unit_message
@@ -65,18 +65,6 @@ const credits = 1
 const socket = 1159
 
 const purse = 100_000
-
-fn yard() -> HeldResidence {
-  HeldResidence(residence_id:, housing_property_info_id: 35)
-}
-
-fn housed(plug: Int) -> HeldResidence {
-  HousedResidence(
-    residence_id:,
-    housing_property_info_id: 35,
-    house_plug_item_id: plug,
-  )
-}
 
 /// A medic in the world holding this residence, with this many credits and this decor.
 fn owning(
@@ -211,7 +199,7 @@ fn parts_told(outs: List(Out)) -> List(Int) {
 pub fn the_plug_list_names_the_listed_house_designs_test() {
   use <- owned_test.run(60_000)
   let #(state, rules) =
-    owning(residence: yard(), credits_held: purse, decor: [])
+    owning(residence: decor_rule_support.yard(), credits_held: purse, decor: [])
   let listed = [
     80, 83, 86, 291, 292, 293, 294, 295, 296, 297, 298, 299, 367, 530, 534, 543,
     554, 557,
@@ -269,7 +257,11 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
   |> list.each(fn(row) {
     let #(plug, price, world_id) = row
     let #(state, rules) =
-      owning(residence: yard(), credits_held: purse, decor: [])
+      owning(
+        residence: decor_rule_support.yard(),
+        credits_held: purse,
+        decor: [],
+      )
     let #(asking, outs) = sends(state:, rules:, order: order(plug:, price:))
     assert path_unlock_support.asked(outs:)
       == [
@@ -301,7 +293,8 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
     assert plugs_told(told)
       == [[static_object.Plug(world_socket_id: socket, world_id:)]]
       as "the map is told the new building"
-    assert after.residence == Some(housed(plug)) && after.asking == None
+    assert after.residence == Some(decor_rule_support.housed(plug))
+      && after.asking == None
     assert currency.held(
         currencies: after.currencies,
         currency_type_id: credits,
@@ -310,7 +303,7 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
   })
   // A save the store did not make changes nothing and answers 35.
   let #(state, rules) =
-    owning(residence: yard(), credits_held: purse, decor: [])
+    owning(residence: decor_rule_support.yard(), credits_held: purse, decor: [])
   let #(asking, _) = sends(state:, rules:, order: order(plug: 295, price: 1))
   let #(after, told) =
     decor_rule_support.answered(
@@ -320,7 +313,8 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
     )
   assert driver.all_frames(told) == [decor.result_frame(code: 35)]
   assert plugs_told(told) == []
-  assert after.residence == Some(yard()) && after.asking == None
+  assert after.residence == Some(decor_rule_support.yard())
+    && after.asking == None
 }
 
 pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
@@ -340,64 +334,112 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
       0:size(128),
     >>)
   [
-    #("a plug with no build", order(plug: 125, price: 0), yard(), at_plot, 33),
-    #("the yard itself", order(plug: 531, price: 0), housed(295), at_plot, 33),
+    #(
+      "a plug with no build",
+      order(plug: 125, price: 0),
+      decor_rule_support.yard(),
+      at_plot,
+      33,
+    ),
+    #(
+      "the yard itself",
+      order(plug: 531, price: 0),
+      decor_rule_support.housed(295),
+      at_plot,
+      33,
+    ),
     #(
       "a plot that is not the house plot",
       HousingPlugUpdate(..good, plot_info_id: 166),
-      yard(),
+      decor_rule_support.yard(),
       at_plot,
       33,
     ),
     #(
       "too little money",
       order(plug: 291, price: 3_000_000),
-      yard(),
+      decor_rule_support.yard(),
       at_plot,
       34,
     ),
-    #("another price", order(plug: 295, price: 2), yard(), at_plot, 35),
-    #("a price in another contribution", price_elsewhere, yard(), at_plot, 35),
-    #("the plug already there", good, housed(295), at_plot, 35),
-    #("a player inside", good, yard(), inside, 35),
+    #(
+      "another price",
+      order(plug: 295, price: 2),
+      decor_rule_support.yard(),
+      at_plot,
+      35,
+    ),
+    #(
+      "a price in another contribution",
+      price_elsewhere,
+      decor_rule_support.yard(),
+      at_plot,
+      35,
+    ),
+    #(
+      "the plug already there",
+      good,
+      decor_rule_support.housed(295),
+      at_plot,
+      35,
+    ),
+    #("a player inside", good, decor_rule_support.yard(), inside, 35),
     #(
       "a payment into a plug",
       HousingPlugUpdate(..good, operation: 4),
-      yard(),
+      decor_rule_support.yard(),
       at_plot,
       35,
     ),
     #(
       "an operation the client has none of",
       HousingPlugUpdate(..good, operation: 7),
-      yard(),
+      decor_rule_support.yard(),
       at_plot,
       35,
     ),
     #(
       "a facing the client places no house with",
       HousingPlugUpdate(..good, plug_facing: 2),
-      yard(),
+      decor_rule_support.yard(),
       at_plot,
       35,
     ),
-    #("a removal with no house", removal(), yard(), at_plot, 35),
+    #(
+      "a removal with no house",
+      removal(),
+      decor_rule_support.yard(),
+      at_plot,
+      35,
+    ),
     #(
       "a removal that names a facing",
       HousingPlugUpdate(..removal(), plug_facing: 4),
-      housed(295),
+      decor_rule_support.housed(295),
       at_plot,
       35,
     ),
-    #("a removal from inside", removal(), housed(295), inside, 35),
+    #(
+      "a removal from inside",
+      removal(),
+      decor_rule_support.housed(295),
+      inside,
+      35,
+    ),
     #(
       "another residence's id",
       HousingPlugUpdate(..good, residence_id: 10),
-      yard(),
+      decor_rule_support.yard(),
       at_plot,
       38,
     ),
-    #("not on their own plot", good, yard(), support.join_place(), 14),
+    #(
+      "not on their own plot",
+      good,
+      decor_rule_support.yard(),
+      support.join_place(),
+      14,
+    ),
   ]
   |> list.each(fn(row) {
     let #(reason, asked, residence, place, code) = row
@@ -413,7 +455,7 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
 pub fn a_second_order_of_the_standing_design_charges_nothing_test() {
   use <- owned_test.run(60_000)
   let #(state, rules) =
-    owning(residence: yard(), credits_held: purse, decor: [])
+    owning(residence: decor_rule_support.yard(), credits_held: purse, decor: [])
   let #(asking, _) = sends(state:, rules:, order: order(plug: 295, price: 1))
   let #(stood, _) =
     decor_rule_support.answered(state: asking, rules:, outcome: saved())
@@ -470,9 +512,11 @@ pub fn replacing_a_house_crates_the_decor_of_the_house_plot_test() {
   // On another plot, linked to a decor of the house plot: it stays, unlinked.
   let child = placed(decor_id: 1005, plot: 2, height: 0.5, parent: Some(1001))
   let #(state, rules) =
-    owning(residence: housed(295), credits_held: purse, decor: [
-      outside, inside, elsewhere, in_the_crate, child,
-    ])
+    owning(
+      residence: decor_rule_support.housed(295),
+      credits_held: purse,
+      decor: [outside, inside, elsewhere, in_the_crate, child],
+    )
   let changed = [crated(outside), crated(inside), unlinked(child)]
   let #(asking, outs) =
     sends(state:, rules:, order: order(plug: 367, price: 2500))
@@ -516,7 +560,11 @@ pub fn removing_the_house_puts_the_construction_yard_back_test() {
   use <- owned_test.run(60_000)
   let lamp = placed(decor_id: 1001, plot: 0, height: 0.5, parent: None)
   let #(state, rules) =
-    owning(residence: housed(295), credits_held: purse, decor: [lamp])
+    owning(
+      residence: decor_rule_support.housed(295),
+      credits_held: purse,
+      decor: [lamp],
+    )
   let #(asking, outs) = sends(state:, rules:, order: removal())
   assert path_unlock_support.asked(outs:)
     == [
@@ -542,5 +590,5 @@ pub fn removing_the_house_puts_the_construction_yard_back_test() {
   assert parts_told(told) == [0, 0, 0, 0, 0]
   assert plugs_told(told)
     == [[static_object.Plug(world_socket_id: socket, world_id: 3281)]]
-  assert after.residence == Some(yard())
+  assert after.residence == Some(decor_rule_support.yard())
 }

@@ -5067,7 +5067,10 @@ fn decor_answered(
       state:,
       seq:,
       before: [
-        Log(level: LogWarning, text: "a change of decor was not saved: " <> why),
+        Log(
+          level: LogWarning,
+          text: decor.save_named(save:) <> " was not saved: " <> why,
+        ),
       ],
       frames: [decor.result_frame(code:), ..resent],
       told: quiet,

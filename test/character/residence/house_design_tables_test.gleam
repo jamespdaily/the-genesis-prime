@@ -97,7 +97,16 @@ pub fn each_listed_house_design_has_a_build_a_residence_info_a_door_and_two_plac
     let reason = "plug " <> int.to_string(design.plug_item_id)
     let assert Ok(plug) =
       housing_plug_item.get(tables:, id: HousingPlugItemId(design.plug_item_id))
-    assert plug.prerequisite_id_unlock == 0 as reason
+    // The client tests these before it lists the plug and before it sends a placement
+    // (`0x1404b72b0`); the server tests none, since every listed plug has none.
+    assert [
+        plug.prerequisite_id_unlock,
+        plug.prerequisite_id00,
+        plug.prerequisite_id01,
+        plug.prerequisite_id02,
+      ]
+      == [0, 0, 0, 0]
+      as reason
     let assert Ok(_) =
       housing_build.get(tables:, id: HousingBuildId(plug.housing_build_id))
       as reason

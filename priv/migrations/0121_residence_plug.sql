@@ -15,3 +15,6 @@ create table "character".residence_plug (
 
 comment on table "character".residence_plug is
   'The plug each plot of a residence holds, a HousingPlugItem id; a plot with no row holds none, the house plot the Construction Yard.';
+comment on column "character".residence_plug.residence_id is 'The residence whose plot it is; the plug goes with it.';
+comment on column "character".residence_plug.plot_index is 'The plot, by the client''s plot index: 0 is the house plot.';
+comment on column "character".residence_plug.housing_plug_item_id is 'The HousingPlugItem row of the plug; 1 or more.';

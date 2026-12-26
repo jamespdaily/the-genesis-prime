@@ -158,6 +158,14 @@ pub type Save {
   )
 }
 
+/// What a save is called in a log line.
+pub fn save_named(save save: Save) -> String {
+  case save {
+    SavingChange(..) | SavingItem(..) -> "a change of decor"
+    SavingPlug(..) -> "a change of the house plot's plug"
+  }
+}
+
 /// The client's HousingResult codes of the refusals (`opcode.0x536`; HousingAlerts.lua's texts
 /// of HousingLib.HousingResult).
 pub const failed = 1

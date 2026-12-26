@@ -174,25 +174,19 @@ pub fn plots_of(
   ])
 }
 
-/// The house plot's WorldSocket, which the building of every plug on it names, or why the
-/// tables cannot give it.
+/// The WorldSocket of the house plot the load built, which the building of every plug on it
+/// names, or why the tables cannot give it.
 fn house_socket_of(
   tables tables: table_store.Tables,
-  property_id property_id: Int,
 ) -> Result(Int, PlotsError) {
-  use plots <- result.try(plots_of(
-    tables:,
-    property_id:,
-    house_stage: house_build_stage,
-  ))
+  let no_plots =
+    NoPlots(property_id: skyplot_property.skyplot(tables:).property_id)
   use house <- result.try(
-    list.first(plots) |> result.replace_error(NoPlots(property_id:)),
+    list.first(plots(tables:)) |> result.replace_error(no_plots),
   )
-  use info <- result.map(
-    housing_plot_info.get(tables:, id: HousingPlotInfoId(house.plot_info_id))
-    |> result.replace_error(NoPlots(property_id:)),
-  )
-  info.world_socket_id
+  housing_plot_info.get(tables:, id: HousingPlotInfoId(house.plot_info_id))
+  |> result.map(fn(info) { info.world_socket_id })
+  |> result.replace_error(no_plots)
 }
 
 /// The World of a plug at a facing.
@@ -223,13 +217,10 @@ pub fn at_facing(
   }
 }
 
-/// The house plot's WorldSocket as the tables' load finds it once.
+/// The house plot's WorldSocket as the tables' load finds it once, after the plots.
 pub fn house_socket_derivation() -> table_store.Derivation {
   table_store.derivation(key: house_socket_key, build: fn(tables) {
-    house_socket_of(
-      tables:,
-      property_id: skyplot_property.skyplot(tables:).property_id,
-    )
+    house_socket_of(tables:)
     |> result.map_error(describe)
   })
 }
