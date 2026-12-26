@@ -13,6 +13,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, PublicEventId, WorldZoneId}
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain
 import genesis_prime/root/content/cave_entrance
@@ -93,7 +94,19 @@ pub fn every_cave_has_a_pad_in_and_a_pad_out_test() -> Nil {
     as "a row for each of the 22 caves"
   assert list.map(rows, fn(row) { row.arrival_world_location2_id })
     == list.map(pad_support.caves, fn(cave) { cave.2 })
-  let assert Ok(_) = pad.select(rows:, tables:) as "the load takes every row"
+  let assert Ok(cave_pads) = pad.select(rows:, tables:)
+    as "the load takes every row"
+  // A player arrives in the event's own zone, which starts the event. The arrival markers of
+  // events 265 and 268 are filed under zones 1054 and 989, on the ground above.
+  list.each(rows, fn(row) {
+    let name = "event " <> int.to_string(row.public_event_id)
+    let assert Ok(event) =
+      public_event.get(tables:, id: PublicEventId(row.public_event_id))
+    let assert Ok(arrival) =
+      dict.get(cave_pads.by_spawn, SpawnId(row.surface_spawn_id))
+      as name
+    assert start_place.world_zone_id(arrival) == event.world_zone_id as name
+  })
   // Each of these rows is refused by its event's id, so the load stops.
   let assert [first, ..] = rows
   let refused = [

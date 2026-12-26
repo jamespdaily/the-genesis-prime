@@ -13,7 +13,8 @@
 ////   guess, bezgelor's `teleporters.ex` values. The height covers the arrival markers, 2 to
 ////   5 above their pads.
 //// - **It fires on the step in.** A player who arrives on the other end's pad is already on
-////   it, so it moves nobody until the player walks off and back.
+////   it, so it moves nobody until the player walks off and back. Off is past the same 4 m:
+////   this server's own guess, where bezgelor waits for 2 m more.
 //// - **The arrival above** is 2 m above the pad, as the client's arrival markers lie above
 ////   their exit markers, so the player does not land inside the pad.
 ////
@@ -136,8 +137,12 @@ fn ends_of(
     )
     |> result.replace_error(refused("the pad above the cave is in no world")),
   )
+  // The cave lies in the event's zone, and that zone starts the event. The client files two of
+  // the arrival markers (events 265 and 268) under a zone of the ground above.
+  let in_the_cave =
+    start_place.in_zone(place: arrival, world_zone_id: event.world_zone_id)
   Ok([
-    #(SpawnId(row.surface_spawn_id), arrival),
+    #(SpawnId(row.surface_spawn_id), in_the_cave),
     #(SpawnId(row.cave_spawn_id), above),
   ])
 }

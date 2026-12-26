@@ -1602,6 +1602,7 @@ pub fn gaps() -> List(gap.Entry) {
         "a sub-event of a parent event, a live event's event and an objective with a parent are not run",
         "what a timed win's end starts, such as a new wave, is not run",
         "the countdowns to the return of the boss of The Ascendant (objective 949) and of Aggregor the Dust Eater (objective 2656) are not run, since no boss's return is",
+        "52 of the 109 creatures of the hidden caves stand more than 2 above or below the floor of the client's model of their cave, or over no floor; they are in the caves of events 262 to 268, 532, 539, 542, 547, 549, 551 and 569",
         "a won event pays no reward and there are no votes, stats, medal points, scoreboard or end lists",
         "a bar goal's ratio is the number of units left over the total, not a unit's own health",
         "the goal of Maker Ward's event that a script counts (\"Use the Strain Cauterizer\") is not sent to anyone",
