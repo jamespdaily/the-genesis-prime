@@ -6056,39 +6056,72 @@ pub type LoadCharacterFriendshipsRow {
     other_character_id: Int,
     friendship_type: Int,
     note: String,
+    name: String,
+    faction_id: Int,
+    class_id: Int,
+    path: Int,
+    level: Int,
+    last_saved_ms: Int,
   )
 }
 
-/// The ignored and rival entries of one character, in id order, as the load hands them to world entry.
+/// The entries of one character about other characters, in id order, as the load hands them to
+/// world entry, each with the name, faction, class, path, level and last save of the character it
+/// is about.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn load_character_friendships(
   db: pog.Connection,
-  character_id: Int,
+  held_character_id: Int,
 ) -> Result(pog.Returned(LoadCharacterFriendshipsRow), pog.QueryError) {
   let decoder = {
     use friendship_id <- decode.field(0, decode.int)
     use other_character_id <- decode.field(1, decode.int)
     use friendship_type <- decode.field(2, decode.int)
     use note <- decode.field(3, decode.string)
+    use name <- decode.field(4, decode.string)
+    use faction_id <- decode.field(5, decode.int)
+    use class_id <- decode.field(6, decode.int)
+    use path <- decode.field(7, decode.int)
+    use level <- decode.field(8, decode.int)
+    use last_saved_ms <- decode.field(9, decode.int)
     decode.success(LoadCharacterFriendshipsRow(
       friendship_id:,
       other_character_id:,
       friendship_type:,
       note:,
+      name:,
+      faction_id:,
+      class_id:,
+      path:,
+      level:,
+      last_saved_ms:,
     ))
   }
 
-  "-- The ignored and rival entries of one character, in id order, as the load hands them to world entry.
-select friendship_id, other_character_id, friendship_type, note
-from character_friendship
-where character_id = $1
-order by friendship_id;
+  "-- The entries of one character about other characters, in id order, as the load hands them to
+-- world entry, each with the name, faction, class, path, level and last save of the character it
+-- is about.
+select
+  held.friendship_id,
+  held.other_character_id,
+  held.friendship_type,
+  held.note,
+  other.name,
+  other.faction_id,
+  other.class_id::int as class_id,
+  other.path::int as path,
+  other.level,
+  (extract(epoch from other.last_saved_at) * 1000)::bigint as last_saved_ms
+from character_friendship as held
+join character as other on other.character_id = held.other_character_id
+where held.character_id = $1
+order by held.friendship_id;
 "
   |> pog.query
-  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(held_character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -9593,11 +9626,12 @@ pub type ReadCharacterInfoRow {
     class_id: Int,
     path: Int,
     level: Int,
+    last_saved_ms: Int,
   )
 }
 
-/// The name, faction, class, path and level of the character with this id, for the client's
-/// character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+/// The name, faction, class, path, level and last save of the character with this id, for the
+/// client's character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
 /// by primary key that takes no lock and changes nothing, so the owner's login, its
 /// `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
 /// lookup must not). No row means no character has the id, as after delete_character.sql.
@@ -9616,6 +9650,7 @@ pub fn read_character_info(
     use class_id <- decode.field(3, decode.int)
     use path <- decode.field(4, decode.int)
     use level <- decode.field(5, decode.int)
+    use last_saved_ms <- decode.field(6, decode.int)
     decode.success(ReadCharacterInfoRow(
       character_id:,
       name:,
@@ -9623,11 +9658,12 @@ pub fn read_character_info(
       class_id:,
       path:,
       level:,
+      last_saved_ms:,
     ))
   }
 
-  "-- The name, faction, class, path and level of the character with this id, for the client's
--- character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
+  "-- The name, faction, class, path, level and last save of the character with this id, for the
+-- client's character info lookup (0x0597). It is the character's own row whoever holds it: a plain read
 -- by primary key that takes no lock and changes nothing, so the owner's login, its
 -- `session_epoch` and its saves are as they were (load_character.sql raises the epoch, which a
 -- lookup must not). No row means no character has the id, as after delete_character.sql.
@@ -9637,7 +9673,8 @@ select
   faction_id,
   class_id::int as class_id,
   path::int as path,
-  level
+  level,
+  (extract(epoch from last_saved_at) * 1000)::bigint as last_saved_ms
 from character
 where character_id = $1;
 "

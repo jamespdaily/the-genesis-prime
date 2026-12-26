@@ -241,6 +241,8 @@ fn to_character(
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)
+    | character_message.FriendsEntered
+    | character_message.FriendsRead(..)
     | character_message.WhoEntered
     | character_message.WhoAsked(..)
     | character_message.WhoFound(..)

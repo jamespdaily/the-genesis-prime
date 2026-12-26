@@ -15,29 +15,35 @@
 ////                      the timer fires ─▶ `SaveRetry` ─▶ the same request is asked again
 ////   Done            ─▶ the save is over (a note when nothing was saved)
 ////   GiveUp(reason)  ─▶ a warning naming the outcome; an end writes its notice and stops, a
-////                      periodic save goes on and the next save timer's tick stands
+////                      camp goes on to leave, a periodic save goes on and the next save
+////                      timer's tick stands
 //// ```
 ////
-//// | Outcome | End | Periodic |
+//// | Outcome | End | Periodic and Camp |
 //// |---|---|---|
 //// | `Saved`, `NothingSaved` | `Done` | `Done` |
 //// | the five refusals | `GiveUp`, never asked again | `GiveUp` |
 //// | `Unavailable`, `NotRunning`, `EndedBeforeAnswer`, `NoAnswerInTime` | `Retry` while more than `retry_wait_ms` is left | `Retry` while `tries` is below `periodic_tries` |
-//// | `StoppedWaiting` | `Retry` while more than `retry_wait_ms` is left | `Done`: the stop follows and saves fresh |
+//// | `StoppedWaiting` | `Retry` while more than `retry_wait_ms` is left | `Done`: the stop follows and saves fresh; a camp's ends the connection with no other save |
 ////
-//// A passed deadline: an end's budget spent (in an ask or in the wait) is a `GiveUp`, and a
-//// retry timer that fires with no time left asks nothing. A dead process: the connection's
+//// While a camp's save waits the player is held in the stay: the client's frames wait, and only
+//// an end drops the save. A quest the server owes can still be turned in then, which saves the
+//// place with a higher number: the camp's repeat answers `NothingSaved` and the camp goes on.
+////
+//// A passed deadline: an end's budget spent (in an ask or in the wait) is a `GiveUp`, and an
+//// end's retry timer that fires with no time left asks nothing. A dead process: the connection's
 //// crash saves nothing and nothing restarts it; what changed since the last landed save is lost,
 //// at most one save period plus the retry window.
 
-/// What the save is for: an end of the connection (`after_save.Leaving`) or the periodic save
-/// (`after_save.Playing`). A camp's and a rejoin's saves are not retried, and neither is the save
-/// of an end the unit's own last message brings (a logout the unit ends, a lost map): that end has
-/// no budget (`character_rule` `time_left_ms` is 0), so a refused save of it ends the connection
-/// with the place not saved. A gap, stated here as the retry's own limit.
+/// What the save is for: an end of the connection (`after_save.Leaving`), the periodic save
+/// (`after_save.Playing`) or a camp's (`after_save.Camped`). An end the unit's own last message
+/// brings gets its budget when its save is asked (`connection/character` `begun_by_its_save`). A
+/// rejoin's save is not retried: the place goes into the new stay, whose periodic save writes
+/// it.
 pub type Why {
   End
   Periodic
+  Camp
 }
 
 /// What an ask of the place save came back with.
@@ -82,7 +88,7 @@ pub type Decision {
 /// A guess: the wait before a save is asked again, in milliseconds.
 pub const retry_wait_ms = 1000
 
-/// A guess: the asks of a periodic save's request in all, the first included.
+/// A guess: the asks of a periodic or a camp's request in all, the first included.
 pub const periodic_tries = 5
 
 /// Whether a save of `why` that got `outcome` is asked again: `time_left_ms` is what an end has
@@ -105,7 +111,7 @@ pub fn decide(
       asked_again(why:, time_left_ms:, tries:, outcome:)
     StoppedWaiting ->
       case why {
-        Periodic -> Done
+        Periodic | Camp -> Done
         End -> asked_again(why:, time_left_ms:, tries:, outcome:)
       }
   }
@@ -119,7 +125,7 @@ fn asked_again(
 ) -> Decision {
   let more = case why {
     End -> time_left_ms > retry_wait_ms
-    Periodic -> tries < periodic_tries
+    Periodic | Camp -> tries < periodic_tries
   }
   case more {
     True -> Retry(after_ms: retry_wait_ms)

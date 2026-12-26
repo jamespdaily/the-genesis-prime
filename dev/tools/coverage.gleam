@@ -112,14 +112,10 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/world/combatant
-import genesis_prime/map/objective_spawn
 import genesis_prime/platform/store/worker
-import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
-import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_names
-import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
@@ -128,10 +124,8 @@ import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess
-import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
-import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/held_tier
@@ -174,6 +168,7 @@ import tools/coverage/step_class
 import tools/coverage/virtual_class
 import tools/dev_database
 import tools/dev_exit
+import tools/play_creature_kinds
 import tools/retail_giver_import.{DryRun}
 import tools/table_folder
 import tools/tooltip_token
@@ -681,27 +676,29 @@ fn kinds_selected(
   ),
   pog.QueryError,
 ) {
-  case content_creature_kind.rows(db) {
-    Error(content_creature_kind.QueryFailed(reason:)) -> Error(reason)
-    Error(content_creature_kind.RowsRefused(refusals:)) ->
+  case play_creature_kinds.rows(db) {
+    Error(reason) -> Error(reason)
+    Ok(Error(refusals)) ->
       Ok(#(
         Error(refusals),
         creature_attack_guess.Derived(guesses: [], punching: [], no_strike: []),
         [],
         set.new(),
       ))
-    Ok(kind_rows) -> {
-      use special_rows <- result.try(content_creature_special.rows(db))
-      use auto_attack_rows <- result.try(content_creature_auto_attack.rows(db))
-      use boss_rows <- result.try(content_boss_ability.rows(db))
-      use retail_rows <- result.try(content_creature_auto_attack.retail_rows(db))
+    Ok(Ok(play_creature_kinds.Rows(
+      kind: kind_rows,
+      special: special_rows,
+      auto_attack: auto_attack_rows,
+      boss: boss_rows,
+      retail: retail_rows,
+    ))) -> {
       use by_name_rows <- result.try(content_creature_auto_attack.by_name_rows(
         db,
       ))
       let kills =
         objective_set.accepted(checked: objectives, table: kill_objective.table)
       let #(selected, guessed) =
-        kinds_of_rows(
+        play_creature_kinds.kinds_of_rows(
           tables:,
           kind_rows:,
           special_rows:,
@@ -733,84 +730,6 @@ fn kinds_selected(
       ))
     }
   }
-}
-
-/// The creature kinds the load selects from these stored rows, with the guesses it adds, in the
-/// one row set the load reads (`creature_attack_guess.attack_rows`); or why the kinds refuse.
-/// A creature whose boss kit holds an auto-attack strikes with the kit's
-/// (`creature_kind.select`), so its guess is left out of the ones returned.
-pub fn kinds_of_rows(
-  tables tables: store.Tables,
-  kind_rows kind_rows: List(creature_kind.Row),
-  special_rows special_rows: List(creature_special.Row),
-  auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
-  retail_rows retail_rows: List(creature_auto_attack.Row),
-  boss_rows boss_rows: List(boss_ability.Row),
-  spawn_rows spawn_rows: List(spawn.Row),
-  kills kills: Set(Int),
-  clicks clicks: Set(Int),
-  factions factions: creature_faction.Factions,
-  names names: Dict(Int, String),
-) -> #(
-  Result(creature_kind.Kinds, List(refusal.Refusal)),
-  creature_attack_guess.Derived,
-) {
-  let guessed =
-    creature_attack_guess.plan_of_rows(
-      names:,
-      tables:,
-      kills:,
-      kind_rows:,
-      special_rows: boss_ability.with_armed(special_rows:, boss_rows:),
-      auto_attack_rows:,
-      retail_rows:,
-      spawn_rows:,
-      named: objective_spawn.named_creatures(
-        tables:,
-        kills:,
-        clicks:,
-        stored: spawn_rows,
-      ),
-      factions:,
-    )
-  #(
-    creature_kind.select(
-      boss_rows:,
-      rows: kind_rows,
-      special_rows:,
-      auto_attack_rows: creature_attack_guess.attack_rows(
-        stored: auto_attack_rows,
-        derived: guessed,
-        tables:,
-      ),
-      no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
-      tables:,
-    ),
-    without_kit_struck(derived: guessed, boss_rows:),
-  )
-}
-
-/// `derived` without the guesses and the punches of the creatures a boss kit gives an
-/// auto-attack.
-fn without_kit_struck(
-  derived derived: creature_attack_guess.Derived,
-  boss_rows boss_rows: List(boss_ability.Row),
-) -> creature_attack_guess.Derived {
-  let struck =
-    set.from_list(
-      list.map(boss_ability.auto_attack_rows(rows: boss_rows), fn(row) {
-        row.creature_id
-      }),
-    )
-  creature_attack_guess.Derived(
-    ..derived,
-    guesses: list.filter(derived.guesses, fn(guess) {
-      !set.contains(struck, guess.creature_id)
-    }),
-    punching: list.filter(derived.punching, fn(punch) {
-      !set.contains(struck, punch.creature_id)
-    }),
-  )
 }
 
 /// The text `render` makes of the play database's stored spawn rows, or why `what` cannot be
@@ -1136,14 +1055,6 @@ fn spawn_coverage_kinds(
   }
 }
 
-/// The Creature2 ids of the creatures the selection starts, in any world.
-fn started_creatures(selection selection: spawn.Selection) -> Set(Int) {
-  dict.values(selection.worlds)
-  |> list.flat_map(fn(world) { dict.values(world.by_id) })
-  |> list.map(fn(started) { started.creature_id.value })
-  |> set.from_list
-}
-
 /// The coverage run's lines for the station creatures: the Creature2 rows with a station
 /// (`tradeSkillIdStation` not 0), how many name a tradeskill, how many are -1, how many of them
 /// no player faction may attack with no quest (each by its own faction), the stored spawn rows
@@ -1233,7 +1144,7 @@ fn spawn_coverage_text(
         virtual_class.render_difference(
           tables:,
           stored: content_spawn.standing(rows),
-          started: started_creatures(selection:),
+          started: spawn.started_creatures(selection:),
         ),
       ],
       ["", "Bind creatures and the service-link gap:"],
