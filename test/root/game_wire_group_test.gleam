@@ -31,6 +31,7 @@ import support/game_wire_support.{
   plays, read_settled, start, two_players_enter,
 }
 import support/login_support
+import support/mailbox_support
 import tools/owned_test
 
 fn invited(
@@ -198,7 +199,7 @@ pub fn a_dead_groups_service_leaves_both_units_with_no_group_test() -> Nil {
     two_in_a_group(time:)
   let assert Ok(service) = process.named(started.settings.groups)
     as "the groups service runs"
-  process.kill(service)
+  mailbox_support.kill_known_to_watchers(service)
   let #(first_frames, _) = read_settled(time:, game: first, have: first_have)
   let #(second_frames, _) = read_settled(time:, game: second, have: second_have)
   assert group_id != 0
