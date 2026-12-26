@@ -2802,7 +2802,10 @@ pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and
   let rows = [
     Failing(
       name: "send",
+      // The read right after the answer is sent without a wait; the one after its echo waits.
       steps: [
+        echo_line(),
+        support.Out(0, record(replay_rule.echoed, 7)),
         echo_line(),
         support.Out(0, record(replay_rule.echoed, 7)),
         support.In(0, support.now_at(5), PeerClosed),
@@ -2813,7 +2816,7 @@ pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and
       ends: True,
       expected: wire_replay.WorkNeverEnded(
         connection: support.rule_recording_file(),
-        line: 4,
+        line: 6,
       ),
     ),
     Failing(

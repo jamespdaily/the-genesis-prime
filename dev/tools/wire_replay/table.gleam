@@ -42,12 +42,12 @@
 ////   message or the end of a watch owns that kind, for the recorded line holds no value that
 ////   tells shells apart; a take by another fails (`Ambiguous`). The connection's shell for its
 ////   end is the first to take an input.
-//// - **A read right after a read.** Where the recording holds a read right after another of the
-////   same connection (`Prepared.reads_after_reads`), nothing the first one's work sent the
-////   connection had reached it when it took the second. So from the take of the first to the take
-////   of the second the table holds each `dispatched` of another shell of the player, which waits
-////   before it sends, and `await_quiet` answers at once, so the client sends the second read. The
-////   take of the second lets the held shells go on, the oldest first.
+//// - **An early input.** Where the recording holds a read before anything another shell of the
+////   player sent the connection had shown (`Prepared.early_inputs`), nothing the work of the line
+////   before it sent had reached the connection. So from the take of the input before it to the take
+////   of the read the table holds each `dispatched` of another shell of the player, which waits
+////   before it sends, and `await_quiet` answers at once, so the client sends the read. The
+////   take of the read lets the held shells go on, the oldest first.
 //// - **A table that ends.** The client's calls watch the table's process: a
 ////   table that ends (its supervisor starts another that knows no connection)
 ////   answers no call, and the client's call says so (`TableEnded`) instead of
@@ -80,16 +80,15 @@ pub type Recorded {
 }
 
 /// A connection as the table is loaded with it: its file's name, its accept
-/// ordinal, its seed, its recorded inputs in order, the lines of the reads that
-/// come right after another of its reads, no other line of the session between
-/// them, and the line its closing line is on.
+/// ordinal, its seed, its recorded inputs in order, the lines of the inputs it took before
+/// what its player's other shells had under way reached it, and the line its closing line is on.
 pub type Prepared {
   Prepared(
     name: String,
     ordinal: Int,
     seed: Seed,
     inputs: List(Recorded),
-    reads_after_reads: Set(Int),
+    early_inputs: Set(Int),
     closing_line: Int,
   )
 }
@@ -225,7 +224,7 @@ type Plan {
     name: String,
     ordinal: Int,
     seed: Seed,
-    reads_after_reads: Set(Int),
+    early_inputs: Set(Int),
     closing_line: Int,
     last_input_at: Option(Now),
   )
@@ -415,7 +414,7 @@ pub fn caused(
 
 /// The calling shell (`shell`, 0 for the connection's own) is about to send a peer shell of its
 /// player a message. Another shell than the connection's waits here while the recording's next
-/// line is a read right after the read the connection took last.
+/// line is an early input.
 pub fn dispatched(
   table table: Subject(Command),
   connection connection: String,
@@ -439,7 +438,7 @@ pub fn finished(
 /// Waits up to `within_ms` until no message between the connection's shells is
 /// in flight and every second shell handed out has finished each step it began.
 /// A connection with no second shell is quiet at once, and so is one whose next
-/// line is a read right after a read, which does not wait for that work; one whose shell took an
+/// line is an early input, which does not wait for that work; one whose shell took an
 /// input that matches no recorded one answers with that mismatch, since the
 /// wait would otherwise never end.
 pub fn await_quiet(
@@ -765,7 +764,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
           change_work(entry, fn(work) {
             Work(..work, in_flight: work.in_flight + 1)
           })
-        case shell > 0 && read_comes_next(entry) {
+        case shell > 0 && early_input_comes_next(entry) {
           True ->
             change_work(entry, fn(work) {
               Work(..work, held: [reply, ..work.held])
@@ -924,7 +923,7 @@ fn entry_of(prepared: Prepared) -> Entry {
       name: prepared.name,
       ordinal: prepared.ordinal,
       seed: prepared.seed,
-      reads_after_reads: prepared.reads_after_reads,
+      early_inputs: prepared.early_inputs,
       closing_line: prepared.closing_line,
       last_input_at: option.from_result(
         list.last(list.map(prepared.inputs, fn(recorded) { recorded.at })),
@@ -1001,7 +1000,7 @@ fn await_quiet_by(
       entry
     }
     NotHanded(..) | HandedOutNotRunning(..) | Running(..) ->
-      case quiet(progress.work) || read_comes_next(entry) {
+      case quiet(progress.work) || early_input_comes_next(entry) {
         True -> {
           process.send(reply, Ok(Nil))
           entry
@@ -1036,10 +1035,9 @@ fn answer_quiet_waiters(entry: Entry) -> Entry {
   }
 }
 
-/// Whether the next line is a read right after the read the connection took last, not yet taken
-/// whole. A failed connection takes no more lines.
-fn read_comes_next(entry: Entry) -> Bool {
-  let lines = plan_of(entry).reads_after_reads
+/// Whether the next input is an early one, not yet taken whole. A failed connection takes no more lines.
+fn early_input_comes_next(entry: Entry) -> Bool {
+  let lines = plan_of(entry).early_inputs
   case entry, progress_of(entry).pending {
     Failed(..), _ | _, Untouched(inputs: []) -> False
     _, Untouched(inputs: [next, ..]) | _, PartlyRead(first: next, ..) ->
@@ -1047,10 +1045,10 @@ fn read_comes_next(entry: Entry) -> Bool {
   }
 }
 
-/// The entry with its held shells let go on, the oldest first, unless a read right after a read
-/// is still to be taken.
+/// The entry with its held shells let go on, the oldest first, unless an early input is still to
+/// be taken.
 fn release_held(entry: Entry) -> Entry {
-  use <- bool.guard(when: read_comes_next(entry), return: entry)
+  use <- bool.guard(when: early_input_comes_next(entry), return: entry)
   list.each(list.reverse(progress_of(entry).work.held), process.send(_, Nil))
   change_work(entry, fn(work) { Work(..work, held: []) })
 }

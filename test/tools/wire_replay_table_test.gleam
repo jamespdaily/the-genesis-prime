@@ -153,6 +153,8 @@ pub fn a_stamped_take_gets_the_senders_time_and_touches_no_recorded_line_test() 
     handed_out(folder:, steps: [
       support.In(0, support.now_at(1), Accepted),
       support.In(0, support.now_at(2), Read(<<1, 2, 3, 4, 5, 6, 7, 8>>)),
+      // A write, so the second shell's messages are not held for the next read.
+      support.Out(0, <<9>>),
       support.In(0, support.now_at(3), Woken),
       support.In(0, support.now_at(4), Read(<<9, 9>>)),
       support.In(0, support.now_at(5), PeerClosed),
@@ -724,6 +726,65 @@ pub fn a_message_to_the_link_waits_while_a_read_right_after_a_read_is_to_be_take
   Nil
 }
 
+pub fn a_message_to_the_link_waits_while_the_recording_shows_only_what_needs_no_unit_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let ping = <<7:32-little, 0:16, 9>>
+  let pong = <<7:32-little, 1:16-little, 9>>
+  // Rows: the lines from the one the link has taken to the read that came before the unit's
+  // message, and the inputs the link takes on the way to it.
+  let rows = [
+    #("a read right after an ask's answer", answer(), [], []),
+    #(
+      "a read after the link's own pong",
+      Read(ping),
+      [support.Out(0, pong)],
+      [],
+    ),
+    #(
+      "a read after a pong and a service's message to the link",
+      Read(ping),
+      [support.Out(0, pong), support.In(0, support.now_at(2), Woken)],
+      [Woken],
+    ),
+  ]
+  list.index_map(rows, fn(row, index) {
+    let #(name, first, between, on_the_way) = row
+    let #(replay, link) =
+      handed_out(
+        folder: folder <> "/" <> int.to_string(index),
+        steps: list.flatten([
+          [support.In(0, support.now_at(1), first)],
+          between,
+          [
+            support.In(0, support.now_at(3), Read(<<2>>)),
+            support.In(0, support.now_at(4), PeerClosed),
+            support.Closed(0, Client),
+          ],
+        ]),
+      )
+    let assert Ok(unit) = replay.players(1) as "a second shell"
+    assert link.clock(first) == support.now_at(1) as name
+    let sending = dispatching(unit)
+    list.each(on_the_way, fn(input) {
+      assert link.clock(input) == support.now_at(2) as name
+    })
+    assert quiet_answered(replay) == Ok(Ok(Nil))
+      as { name <> ": the client sends the read without waiting for the unit" }
+    waits(sending.shell)
+    already_there.nothing(
+      on: sending.sent,
+      because: name
+        <> ": the unit waits until the read is taken, as the table has answered this process since it took the unit's call",
+    )
+    assert link.clock(Read(<<2>>)) == support.now_at(3) as name
+    assert open_wait.received(from: sending.sent, what: name) == Nil as name
+    let _lines = wire_replay.finish(replay)
+    Nil
+  })
+  |> list.each(fn(_row) { Nil })
+}
+
 pub fn a_mismatch_lets_a_held_message_go_on_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -758,6 +819,10 @@ pub fn a_line_between_two_reads_leaves_a_message_to_the_link_its_place_test() ->
     #(
       "an input of another connection",
       support.In(1, support.now_at(2), Accepted),
+    ),
+    #(
+      "an input the unit took",
+      support.InBy(0, "unit_rule", support.now_at(2), Woken),
     ),
   ]
   list.index_map(rows, fn(row, index) {
