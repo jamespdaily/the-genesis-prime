@@ -927,11 +927,11 @@ pub fn viewer_takes(
         creature_news(entered:, unit_id:, news: unit_news.Died)
       // The player's fields end their hold on the dead unit.
       let #(entered, ended) =
-        casts_changed(
+        connection_casting.cast_carried(
           entered:,
           unit_settings:,
           now:,
-          changed: cast.ally_died(
+          taken: cast.ally_died(
             cast: entered.cast,
             unit_id:,
             now_ms: now.monotonic_ms,
@@ -2177,30 +2177,15 @@ fn cast_loses_unit(
   now now: Now,
   unit_id unit_id: Int,
 ) -> #(unit_state.State, List(Out)) {
-  casts_changed(
+  connection_casting.cast_carried(
     entered:,
     unit_settings:,
     now:,
-    changed: cast_proc.unit_removed(
+    taken: cast_proc.unit_removed(
       cast: entered.cast,
       unit_id:,
       now_ms: now.monotonic_ms,
     ),
-  )
-}
-
-/// The unit with the new cast state a unit's end left and what the cast rule asks written.
-fn casts_changed(
-  entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
-  now now: Now,
-  changed changed: #(cast_state.State, List(cast_state.Effect)),
-) -> #(unit_state.State, List(Out)) {
-  connection_casting.cast_effects(
-    entered: connection_casting.with_cast(entered:, cast: changed.0),
-    unit_settings:,
-    now:,
-    effects: changed.1,
   )
 }
 
