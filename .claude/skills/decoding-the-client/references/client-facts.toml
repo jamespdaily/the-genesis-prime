@@ -6784,7 +6784,7 @@ grade = "fairly sure"
 gap = "That 0x1401f9bd0 returns the row count is inferred from the table (101 rows, last id 101), not read in the table class."
 
 ["Creature2.creature2AffiliationId"]
-statement = "A creature's affiliation names a mini map marker (Creature2Affiliation.miniMapMarkerId, then MiniMapMarker.luaName), and the markers of the vendors are those whose Lua name starts 'Vendor': General, Armor, Consumable, ElderGem, Flight, Housing, Mount, Renown, Reputation, ResourceConversion, Tradeskill, Weapon, PvPArena, PvPBattlegrounds, PvPWarplots and Fortune. 1,239 of the 56,369 creatures hold one, the client's only sign in its tables that a creature trades."
+statement = "A creature's affiliation names a mini map marker (Creature2Affiliation.miniMapMarkerId, then MiniMapMarker.luaName), and the markers of the vendors are those whose Lua name starts 'Vendor': General, Armor, Consumable, ElderGem, Flight, Housing, Mount, Renown, Reputation, ResourceConversion, Tradeskill, Weapon, PvPArena, PvPBattlegrounds, PvPWarplots and Fortune. 1,239 of the 56,369 creatures hold one."
 proof = "`gleam run -m tools/table_rows -- MiniMapMarker` (ids 73 to 87 and 97 hold the Vendor names) and `-- Creature2Affiliation` (175 rows name one of them); Creature2.tbl column 'creature2AffiliationId' counted over all 56,369 records: 1,239."
 grade = "fairly sure"
 gap = "Table data only: no client code was read for what the client does with the marker, so whether a Flight, Housing or Fortune marked creature opens a vendor window is not known."
