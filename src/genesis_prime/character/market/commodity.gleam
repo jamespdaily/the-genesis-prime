@@ -819,7 +819,8 @@ fn moved(
   deadline_timer.moved(before:, after:, now_ms:) |> list.map(Timer)
 }
 
-/// A read or a settlement that got no answer: the player plays on, and the timer asks again.
+/// A read or a settlement that got no answer: the player plays on, and the timer asks a
+/// settlement again.
 pub fn unanswered(
   asking asking: Asking,
   state state: State,

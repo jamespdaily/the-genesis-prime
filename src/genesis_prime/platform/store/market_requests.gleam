@@ -213,18 +213,11 @@ fn lock_commodity(
 }
 
 /// The orders of the other side a post may trade with, every other owner among them locked: a
-/// taker needs no more orders than it has units, as each order holds one at least.
+/// taker needs no more orders than it has units, as each order holds one at least. It reads the
+/// book and locks the owners in it that are not `locked`, until a read holds none: an owner
+/// deleted while the post waited for its lock takes its orders, so the next read may reach the
+/// order of an owner that no earlier read held.
 fn locked_book(
-  connection connection: pog.Connection,
-  taker taker: order_book.Taker,
-) -> Result(List(Resting), RolledBack) {
-  read_until_locked(connection:, taker:, locked: set.new())
-}
-
-/// Reads the book and locks the owners in it that are not `locked`, until a read holds none. An
-/// owner deleted while the post waited for its lock takes its orders, so the next read may
-/// reach the order of an owner that no earlier read held.
-fn read_until_locked(
   connection connection: pog.Connection,
   taker taker: order_book.Taker,
   locked locked: Set(Int),
@@ -251,7 +244,7 @@ fn read_until_locked(
     sql.lock_market_owners(connection, new)
     |> result.map_error(Failed),
   )
-  read_until_locked(
+  locked_book(
     connection:,
     taker:,
     locked: set.union(locked, set.from_list(new)),
@@ -325,7 +318,7 @@ fn post(
   ) = order
   let owner = store.character_id_number(character_id)
   use _ <- result.try(lock_commodity(connection:, item2_id: taker.item2_id))
-  use resting <- result.try(locked_book(connection:, taker:))
+  use resting <- result.try(locked_book(connection:, taker:, locked: set.new()))
   // An at-once order never waits, so the order limit does not reach it.
   use waiting_on_side <- result.try(case taker.at_once {
     True -> Ok(0)

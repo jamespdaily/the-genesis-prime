@@ -935,16 +935,13 @@ pub fn a_lost_market_answer_ends_the_connection_test() -> Nil {
       state: player.character,
       rules:,
       now: world_entry_support.now(),
-      message: character_message.Forwarded(
+      message: from_client(
         seq: 1,
-        intent: intent_character.Market(
-          asked: market_asked.CommodityOrderCancel(CommodityOrderCancel(
-            order_id: 5,
-            item_id: stack_item,
-            is_buy: 1,
-          )),
-        ),
-        facts: facts_support.none(),
+        asked: market_asked.CommodityOrderCancel(CommodityOrderCancel(
+          order_id: 5,
+          item_id: stack_item,
+          is_buy: 1,
+        )),
       ),
     )
   let assert [
@@ -1018,11 +1015,7 @@ pub fn a_settlement_without_an_answer_lets_the_player_play_on_test() -> Nil {
       state: player.character,
       rules:,
       now: world_entry_support.now(),
-      message: character_message.Forwarded(
-        seq: 1,
-        intent: intent_character.Market(asked: own_orders_asked()),
-        facts: facts_support.none(),
-      ),
+      message: from_client(seq: 1, asked: own_orders_asked()),
     )
   let assert [Ask(request: store.Market(request: store.SettleOrders(..)), ..)] =
     outs
