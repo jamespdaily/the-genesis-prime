@@ -336,8 +336,10 @@ pub type Message {
   /// its spawn's place, not where it walks).
   Look
   /// Is this copy of a dungeon in use (genesis_prime/map/dungeon_copy `in_use`)? An ask,
-  /// answered `CopyUse`.
-  InUse
+  /// answered `CopyUse`. A login gives the time of its save, in Unix milliseconds, and the
+  /// copy is in use for it only if it was made new before that time; the entrance's question
+  /// gives none.
+  InUse(saved_at_unix_ms: Option(Int))
   /// Reset this copy of a dungeon, when no player is inside or starting. An ask, answered
   /// `CopyReset`.
   ResetCopy

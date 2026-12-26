@@ -513,8 +513,8 @@
 ////   logged as an error: the connection's rule tells only while joined. A
 ////   tell in the form of an ask, or an ask in the form of a tell, is a bug and
 ////   crashes the map.
-//// - **Started** sets the map's clock and starts the sweep timer, `TimerId(0)`
-////   (spawn numbers start at 1): a map starts with no player and no creature.
+//// - **Started** sets the map's clock, makes a dungeon's copy new and starts the sweep timer,
+////   `TimerId(0)` (spawn numbers start at 1): a map starts with no player and no creature.
 //// - **The spawns a player sees** are the spawns of the map's world within sight
 ////   (`sight.sees`, exact, 3D) of its place, found through the cell index
 ////   (`spawn_cell.near`) so a move reads only the spawns near it. The map keeps
@@ -1237,8 +1237,10 @@ pub fn step(
   case input.event {
     OwnEvent(step.ServiceAnswered(..)) ->
       panic as "a map makes no ask, so no outcome comes to it"
-    OwnEvent(Started) ->
-      started(State(..state, started_ms: input.now.monotonic_ms))
+    OwnEvent(Started) -> {
+      let copy = dungeon_copy.reset(copy: state.copy, now: input.now)
+      started(State(..state, copy:, started_ms: input.now.monotonic_ms))
+    }
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(step.CreatureNotStarted(watch:, reason:)) ->
       creature_not_started(state:, watch:, reason:)
@@ -1274,14 +1276,14 @@ pub fn step(
         ordinal:,
         stamp:,
         writer:,
-        now_ms: input.now.monotonic_ms,
+        now: input.now,
       )
     OwnEvent(Asked(caller:, message: Leave(unit:))) ->
       left(state:, caller:, unit:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:))) ->
       summoned(state:, caller:, unit:, creature_id:, level:)
     OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
-    OwnEvent(Asked(caller:, message: map_message.InUse)) -> #(
+    OwnEvent(Asked(caller:, message: map_message.InUse(saved_at_unix_ms:))) -> #(
       state,
       Effects([
         OwnEffect(Reply(
@@ -1289,13 +1291,14 @@ pub fn step(
           map_message.CopyUse(in_use: dungeon_copy.in_use(
             copy: state.copy,
             occupied: occupied(state),
+            saved_at_unix_ms:,
             now_ms: input.now.monotonic_ms,
           )),
         )),
       ]),
     )
     OwnEvent(Asked(caller:, message: map_message.ResetCopy)) ->
-      reset_asked(state:, caller:, now_ms: input.now.monotonic_ms)
+      reset_asked(state:, caller:, now: input.now)
     OwnEvent(Told(message: Tells(told:))) ->
       told_by(state:, told:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(message: Tells(..), ..))
@@ -1303,7 +1306,7 @@ pub fn step(
     | OwnEvent(Told(message: Leave(..)))
     | OwnEvent(Told(message: Summon(..)))
     | OwnEvent(Told(message: Look))
-    | OwnEvent(Told(message: map_message.InUse))
+    | OwnEvent(Told(message: map_message.InUse(..)))
     | OwnEvent(Told(message: map_message.ResetCopy)) ->
       panic as "a map is asked Join, Leave, Summon, Look, InUse and ResetCopy and told Tells only"
     WatchEnded(watch:, ..) ->
@@ -4299,7 +4302,7 @@ fn joined(
   ordinal ordinal: Int,
   stamp stamp: Now,
   writer writer: Option(Writer),
-  now_ms now_ms: Int,
+  now now: Now,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, removal) = case
     list.find(dict.to_list(state.players), fn(entry) {
@@ -4307,11 +4310,11 @@ fn joined(
     })
   {
     Ok(#(address, player)) ->
-      without(state:, address:, player:, why: Camped, now_ms:)
+      without(state:, address:, player:, why: Camped, now_ms: now.monotonic_ms)
     Error(Nil) -> #(state, [])
   }
   let #(state, reset) = case dict.is_empty(state.players) {
-    True -> joined_empty(state:, now_ms:)
+    True -> joined_empty(state:, now:)
     False -> #(state, [])
   }
   let #(state, joining) =
@@ -4335,11 +4338,11 @@ fn joined(
 /// long enough.
 fn joined_empty(
   state state: State,
-  now_ms now_ms: Int,
+  now now: Now,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let copy = dungeon_copy.joined_empty(copy: state.copy, now_ms:)
+  let copy = dungeon_copy.joined_empty(copy: state.copy, now:)
   use <- bool.guard(when: copy == state.copy, return: #(state, []))
-  started_again(state:, copy:, now_ms:)
+  started_again(state:, copy:, now_ms: now.monotonic_ms)
 }
 
 /// A player is in the map or on its way in.
@@ -4351,13 +4354,15 @@ fn occupied(state: State) -> Bool {
 fn reset_asked(
   state state: State,
   caller caller: CallerId,
-  now_ms now_ms: Int,
+  now now: Now,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let refused = occupied(state)
   let #(state, effects) = case refused {
     True -> #(state, [])
-    False ->
-      started_again(state:, copy: dungeon_copy.reset(copy: state.copy), now_ms:)
+    False -> {
+      let copy = dungeon_copy.reset(copy: state.copy, now:)
+      started_again(state:, copy:, now_ms: now.monotonic_ms)
+    }
   }
   let reply = OwnEffect(Reply(caller, map_message.CopyReset(reset: !refused)))
   #(state, Effects(list.append(effects, [reply])))

@@ -5,7 +5,7 @@
 ////
 //// A tell goes to the process the connection's watch found, never to whatever holds the name,
 //// so none from before a restart reaches the new service, whose invite and request numbers
-//// start at 1 again; a group's number is never used again (`group_id`). Each
+//// start at 1 again; a group's number is not used again while the node runs (`group_id`). Each
 //// `Message` names its connection, and the service drops one whose connection is not the
 //// character's present one. Each delivery names its character (`Addressed`): a camp keeps the
 //// connection, which drops what is for a character it no longer plays.
@@ -1481,8 +1481,10 @@ fn put_group(state state: State, roster roster: Roster) -> State {
 
 /// The id of the last group made: the start's number in the high 40 bits, the groups made since in
 /// the low 24. So no id is used again after a restart of the service, and a late line or copy
-/// never reaches another group; the end of the node ends every holder of an id. A clock would not
-/// do for the start: the system time of Erlang 29 may step back (`multi_time_warp`).
+/// never reaches another group. The start's number begins again with the node, and a saved place
+/// holds a copy's number longer than that, so a saved copy is told from a later group's by the
+/// time it was made new (`genesis_prime/map/dungeon_copy` `in_use`). A clock would not do for the
+/// start: the system time of Erlang 29 may step back (`multi_time_warp`).
 fn group_id(state: State) -> GroupId {
   GroupId(state.settings.start * groups_a_start + state.groups_made)
 }

@@ -183,17 +183,14 @@ fn at_the_entrance(
 
 /// Saves the character in its own copy of the dungeon and leaves that copy in use: a player
 /// of no client, connection and character 999, enters the copy's map and leaves it, so the map
-/// counts its ten minutes from now and the character's next login enters its saved place.
+/// counts its ten minutes from now, and the character's save is then dated a millisecond on,
+/// after the map's start, so its next login enters its saved place.
 fn saved_in_its_copy_in_use(
+  time time: driven_time.Time,
   started started: login_support.Started,
   character character: Int,
 ) -> Nil {
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let assert Ok(_) =
-    pog.query("update character set copy_instance = $1 where character_id = $1")
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the character is saved in its own copy"
   let assert Ok(map) =
     open_wait.named("Maps to answer the find", fn() {
       world_map_registry.find_or_start(
@@ -228,6 +225,17 @@ fn saved_in_its_copy_in_use(
       writer: None,
     ))
   assert ask(map_message.Leave(unit: address)) == map_message.Left
+  driven_time.advance(time:, ms: 1)
+  let saved_at_ms = step.unix_milliseconds(now: driven_time.now(time))
+  let assert Ok(_) =
+    pog.query(
+      "update character set copy_instance = $1, last_saved_at = 'epoch'::timestamptz + ($2::bigint::text || ' milliseconds')::interval where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(saved_at_ms))
+    |> pog.execute(pool)
+    as "the character is saved in its own copy"
+  Nil
 }
 
 /// The messages among `frames` that close the removal window or change the world, in the
@@ -370,7 +378,7 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
     world_zone_id: 1662,
     position: #(x, y, z +. 40.0),
   )
-  saved_in_its_copy_in_use(started:, character:)
+  saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [beast] =
     list.filter(game_client.creatures_created_in(frames: entry), fn(creature) {
@@ -474,7 +482,7 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
     |> pog.parameter(pog.int(character))
     |> pog.execute(pool)
     as "the character is saved dead"
-  saved_in_its_copy_in_use(started:, character:)
+  saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   assert list.unique(
       list.map(game_client.offers_in(frames: entry), fn(offer) { offer.choices }),
@@ -554,7 +562,7 @@ pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
     world_zone_id: 1662,
     position: #(x, y, z +. 40.0),
   )
-  saved_in_its_copy_in_use(started:, character:)
+  saved_in_its_copy_in_use(time:, started:, character:)
   let #(entry, have) = entered(time:, game:, character:)
   let assert [door] =
     list.filter_map(of_id(entry, unit_create_door.message_id), fn(frame) {

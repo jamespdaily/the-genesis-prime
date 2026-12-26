@@ -1539,7 +1539,7 @@ pub fn the_question_of_a_login_starts_no_map_test() -> Nil {
       world_map_registry.ask_any(
         world.maps,
         copy,
-        message: map_message.InUse,
+        message: map_message.InUse(saved_at_unix_ms: Some(0)),
         deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
         reply:,
       )

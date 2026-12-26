@@ -322,6 +322,9 @@ pub opaque type State {
     return_place: Option(Place),
     /// The instance of the dungeon copy `place` lies in, `None` for any other place.
     copy: Option(Int),
+    /// The time of the save the load gave, in Unix milliseconds: the question about `copy`
+    /// carries it.
+    saved_at_unix_ms: Int,
     session_epoch: store.SessionEpoch,
     saved_health: Option(Int),
     saved_experience: Option(Int),
@@ -871,13 +874,15 @@ pub fn copy_answered(
   }
 }
 
-/// The character saved at `place` goes on by `enter`. A place in a built dungeon is entered
-/// only in the copy it was saved in while that copy is in use, which is asked first; with no
-/// saved copy the character enters at the dungeon's return place.
+/// The character saved at `place`, at `saved_at_unix_ms`, goes on by `enter`. A place in a
+/// built dungeon is entered only in the copy it was saved in while that copy is in use and is
+/// the run of that save, which is asked first; with no saved copy the character enters at the
+/// dungeon's return place.
 fn at_the_saved_copy(
   tables tables: table_store.Tables,
   place place: Place,
   copy copy: Option(Int),
+  saved_at_unix_ms saved_at_unix_ms: Int,
   enter enter: fn(Place, Option(MapId)) -> Loaded,
 ) -> Loaded {
   case dungeon.by_world(start_place.world_id(place)) {
@@ -892,8 +897,10 @@ fn at_the_saved_copy(
         Ok(outside), None -> enter(outside, None)
         Ok(outside), Some(instance) -> {
           let copy = MapId(world_id: built.world_id, instance:)
+          let message =
+            map_message.InUse(saved_at_unix_ms: Some(saved_at_unix_ms))
           Join(state: Placing(copy:, place:, outside:, enter:), effects: [
-            AskCopy(map: copy, message: map_message.InUse),
+            AskCopy(map: copy, message:),
           ])
         }
       }
@@ -1021,6 +1028,7 @@ pub fn loaded(
                     place:,
                     return_place:,
                     copy:,
+                    saved_at_unix_ms:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
@@ -1071,6 +1079,7 @@ pub fn loaded(
                     place:,
                     return_place:,
                     copy:,
+                    saved_at_unix_ms:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
@@ -1117,6 +1126,7 @@ pub fn loaded(
       place:,
       return_place:,
       copy:,
+      saved_at_unix_ms:,
       session_epoch:,
       saved_health:,
       saved_experience:,
@@ -1160,6 +1170,7 @@ pub fn loaded(
             place:,
             return_place:,
             copy:,
+            saved_at_unix_ms:,
             session_epoch:,
             saved_health:,
             saved_experience:,
@@ -1270,6 +1281,7 @@ fn charges_asked(
   place place: Place,
   return_place return_place: Option(Place),
   copy copy: Option(Int),
+  saved_at_unix_ms saved_at_unix_ms: Int,
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -1326,6 +1338,7 @@ fn charges_asked(
           place:,
           return_place:,
           copy:,
+          saved_at_unix_ms:,
           session_epoch:,
           saved_health:,
           saved_experience:,
@@ -1419,6 +1432,7 @@ fn joining_a_play(
   place saved_place: Place,
   return_place return_place: Option(Place),
   copy copy: Option(Int),
+  saved_at_unix_ms saved_at_unix_ms: Int,
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -1635,7 +1649,7 @@ fn joining_a_play(
                 )
             }
           }
-          at_the_saved_copy(tables:, place:, copy:, enter:)
+          at_the_saved_copy(tables:, place:, copy:, saved_at_unix_ms:, enter:)
         }
       }
     }

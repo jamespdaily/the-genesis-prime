@@ -378,7 +378,8 @@ pub fn an_old_answer_opens_no_dialog_test() -> Nil {
   use <- owned_test.run(60_000)
   let scene = arrives(new_scene(), MapId(world_id: 22, instance: 0))
   let #(asking, outs) = steps(scene, [entrance_asked(scene)])
-  assert copy_asks(outs) == [#(own_copy(scene), map_message.InUse)]
+  assert copy_asks(outs)
+    == [#(own_copy(scene), map_message.InUse(saved_at_unix_ms: None))]
   let answer = mapped(map_message.CopyUse(in_use: True))
   let #(_, outs) = steps(asking, [answer])
   assert told_unit(outs)

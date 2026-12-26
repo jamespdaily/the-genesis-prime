@@ -15,8 +15,10 @@
 ////   project's marked guess: no table or recording names an instance.
 //// - A built dungeon (genesis_prime/data/world/dungeon) has one copy for each player alone and
 ////   one for each group, so no registry of copies is needed. Character ids and group ids are
-////   positive, so the two never share a number, and a group id is never used again
-////   (`groups_rule`). The number stays inside the server: no message carries it.
+////   positive, so the two never share a number. A group id is not used again while the server
+////   runs (`groups_rule`), and a saved place may hold one for longer, so a login also asks
+////   whether the copy was made new since its save (genesis_prime/map/dungeon_copy `in_use`).
+////   The number stays inside the server: no message carries it.
 //// - A move inside a built dungeon (the Holocrypt, a lost map, a `!go`) stays in the copy the
 ////   player is in, whatever its group is by then.
 //// - A dungeon-kind world that is not built gives each character its own copy.

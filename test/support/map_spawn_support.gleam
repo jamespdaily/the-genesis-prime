@@ -60,12 +60,16 @@ pub fn standing(x x: Float, y y: Float) -> Place {
   )
 }
 
+/// The map's step on `event` at `at_ms` of the monotonic clock. Its system clock reads `at_ms`
+/// Unix milliseconds, so a test names one number for both.
 pub fn feed(
   state state: State,
   at_ms at_ms: Int,
   event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  map.step(state, support.input_at_ms(ms: at_ms, event:))
+  let filetime = support.filetime_of_unix_ms(at_ms)
+  let now = step.Now(monotonic_ms: at_ms, filetime:)
+  map.step(state, step.Input(now:, event:))
 }
 
 /// A map with a spawn at each of these x positions, numbered from 1, started.

@@ -3627,7 +3627,11 @@ fn entrance_asked(
   let group_id = group.held_id(group: state.group)
   let kind = character_ask.Visiting(unit: from, visit:, group_id:)
   #(State(..state, asking: Some(kind)), [
-    AskCopy(map: own_copy(state:, world_id:), message: map_message.InUse, kind:),
+    AskCopy(
+      map: own_copy(state:, world_id:),
+      message: map_message.InUse(saved_at_unix_ms: None),
+      kind:,
+    ),
   ])
 }
 

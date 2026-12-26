@@ -15,6 +15,9 @@
 //// - `opcode.0x153`: the client's Reset asks for the instance to be reset. A copy is in use
 ////   while a player is inside or starting, and for ten minutes after the last one (the issue's
 ////   decision); only an empty copy is reset.
+//// - The issue's decision that a login never uses old coordinates in another copy: a copy is
+////   in use for a login only if it was made new (its map's start, a reset) before the login's
+////   save, and not at the same millisecond.
 
 import genesis_prime/data/message/public_event_objective_status.{Active}
 import genesis_prime/data/table/id.{Creature2Id}
@@ -38,6 +41,7 @@ import genesis_prime/shared/unit/unit_fields
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/set
 import map/map_support
 import shared/creature/spawn_support
@@ -632,7 +636,17 @@ fn asked(
 }
 
 fn in_use(state: State, at_ms: Int) -> map_message.Outgoing {
-  asked(state:, at_ms:, message: map_message.InUse).1
+  asked(state:, at_ms:, message: map_message.InUse(saved_at_unix_ms: None)).1
+}
+
+/// The question of a login whose save was made at `saved_at_ms` of the map's system clock.
+fn login_finds(
+  state: State,
+  saved_at_ms saved_at_ms: Int,
+  at_ms at_ms: Int,
+) -> map_message.Outgoing {
+  let message = map_message.InUse(saved_at_unix_ms: Some(saved_at_ms))
+  asked(state:, at_ms:, message:).1
 }
 
 fn reset(state: State, at_ms: Int) -> #(State, map_message.Outgoing) {
@@ -680,6 +694,56 @@ pub fn a_copy_is_in_use_until_ten_minutes_after_its_last_player_test() -> Nil {
   assert in_use(empty, 10_000 + reset_ms - 1) == used
     as "1 ms short of ten minutes"
   assert in_use(empty, 10_000 + reset_ms) == unused as "ten minutes"
+}
+
+pub fn a_login_finds_a_copy_in_use_only_in_the_run_it_was_saved_in_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let used = map_message.CopyUse(in_use: True)
+  let unused = map_message.CopyUse(in_use: False)
+
+  // The copy's map started at 5000 and player 1 has been inside since 6000.
+  let inside = entered(map: copy)
+  list.each(
+    [
+      #("saved before the copy's map started", 4999, unused),
+      #("saved as the copy's map started", 5000, unused),
+      #("saved after the copy was made new, with a player inside", 5001, used),
+    ],
+    fn(row) {
+      let #(why, saved_at_ms, answer) = row
+      assert #(why, login_finds(inside, saved_at_ms:, at_ms: 7000))
+        == #(why, answer)
+    },
+  )
+
+  // Saved at 7000, inside; the last player goes at 10,000.
+  let #(empty, _) = spawns.leave(state: inside, at_ms: 10_000, connection: 1)
+  let at_ms = 10_000 + reset_ms - 1
+  assert login_finds(empty, saved_at_ms: 7000, at_ms:) == used
+    as "empty for less than ten minutes"
+  let at_ms = 10_000 + reset_ms
+  assert login_finds(empty, saved_at_ms: 7000, at_ms:) == unused
+    as "empty for ten minutes"
+
+  let #(back, _) = spawns.join(state: empty, at_ms:, connection: 2, x: 95.0)
+  assert login_finds(back, saved_at_ms: 7000, at_ms: at_ms + 1) == unused
+    as "ten minutes empty, then another player inside"
+  assert login_finds(back, saved_at_ms: at_ms + 1, at_ms: at_ms + 2) == used
+    as "saved in the run that began then"
+
+  let #(fresh, _) = reset(empty, 11_000)
+  let #(back, _) =
+    spawns.join(state: fresh, at_ms: 12_000, connection: 2, x: 95.0)
+  assert login_finds(back, saved_at_ms: 7000, at_ms: 13_000) == unused
+    as "reset, then another player inside"
+
+  let #(back, _) =
+    spawns.join(state: empty, at_ms: 11_000, connection: 2, x: 95.0)
+  assert login_finds(back, saved_at_ms: 7000, at_ms: 12_000) == used
+    as "another player inside within ten minutes: the same run"
+  let #(refused, _) = reset(back, 13_000)
+  assert login_finds(refused, saved_at_ms: 7000, at_ms: 14_000) == used
+    as "a reset refused makes nothing new"
 }
 
 pub fn a_join_still_starting_keeps_the_copy_from_a_reset_test() -> Nil {

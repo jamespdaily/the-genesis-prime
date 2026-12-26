@@ -5,10 +5,11 @@
 //// - `opcode.0x689`: the removal window. `GameFormula 1123`: 30,000 ms.
 //// - `opcode.0x1b3`: the Holocrypt goes to the dungeon's start.
 //// - The issue's decisions: a login enters the copy it was saved in while the copy is in use,
-////   and stands at the return place at any other end; a countdown keeps its moment through a
+////   which it asks with the time of its save, and stands at the return place at any other end; a countdown keeps its moment through a
 ////   new map of the same copy, and ends with a camp. An answer that comes late never reaches
 ////   the rule: the shell drops it by its tag (genesis_prime/platform/step/asking).
 
+import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -98,10 +99,11 @@ pub fn a_login_enters_the_saved_copy_in_use_or_stands_outside_test() -> Nil {
     let #(why, instance) = row
     let copy = MapId(world_id: 1336, instance:)
     let asking = login(Some(instance))
-    let assert AskGame(AskRunning(map:, message: InUse)) =
+    let assert AskGame(AskRunning(map:, message: InUse(saved_at_unix_ms:))) =
       support.ask_request(asking.1)
       as "the saved copy is asked about before a map is chosen"
-    assert #(why, map) == #(why, copy)
+    assert #(why, map, saved_at_unix_ms)
+      == #(why, copy, Some(world_entry_support.saved_at_entry()))
     let entering = answered(asking, from_map(CopyUse(in_use: True)))
     assert join_asked(entering.1) == #(copy, place_support.in_kel_voreth())
       as why
