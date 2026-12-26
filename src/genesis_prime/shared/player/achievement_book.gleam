@@ -187,7 +187,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 44 progress of a recipe no item teaches and no achievement reward names: a character gains a recipe by learning it from an item (a learn or the spend of an item's charge) or as the reward of a completed achievement, so a slot that names a recipe no item teaches and no reward names is never ticked, and a type 44 achievement all of whose slots are such recipes never completes",
+      missing: "type 44 progress of 18 recipes nothing gives: hidden variants (TradeskillSchematic2 flags bit 1) whose base recipe has no row, which no item teaches and no achievement reward names, so no grid craft finds them; the 4 achievements whose slots name them (2544, 2546, 2547 and 3301) have no other slot and never complete",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 54 progress of Achievement 7157: its prerequisite 44322 asks condition type 293, which the server does not read, so the level never completes it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "the reward recipes 3502 (TradeskillAchievementReward row 2096, Achievement 5724) and 3510 (row 2097, Achievement 5746): no TradeskillSchematic2 row holds either, so no character is taught them",
     ),
     gap.Entry(
       area: "Achievements",

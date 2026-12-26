@@ -343,15 +343,13 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
   assert achievement_earn.reward_recipes(tables:, achievement_id: 1471)
     == [2954]
     as "reward row 162: achievement 1471 rewards recipe 2954"
-  assert list.filter(rewards, fn(recipe) {
-      result.is_error(tradeskill_schematic2.get(
-        tables:,
-        id: TradeskillSchematic2Id(recipe),
-      ))
-    })
-    |> list.length
-    == 2
-    as "every reward recipe is a TradeskillSchematic2 row but 2"
+  assert list.all(rewards, fn(recipe) {
+    result.is_ok(tradeskill_schematic2.get(
+      tables:,
+      id: TradeskillSchematic2Id(recipe),
+    ))
+  })
+    as "each reward recipe is a TradeskillSchematic2 row: the two the table holds no row for are left out"
 }
 
 /// The achievement types of the rows the index holds under a subject.

@@ -433,7 +433,8 @@ fn build(tables tables: table_store.Tables) -> Index {
 
 /// The recipes the TradeskillAchievementReward rows of each achievement name, each once, in the
 /// order of the rows and their columns (`TradeskillAchievementReward.tradeSkillSchematicId00`
-/// in `client-facts.toml`).
+/// in `client-facts.toml`). A recipe no TradeskillSchematic2 row holds is left out: it can be
+/// taught to nobody.
 fn rewarded(tables tables: table_store.Tables) -> Dict(Int, List(Int)) {
   tradeskill_achievement_reward.all(tables)
   |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
@@ -449,7 +450,12 @@ fn rewarded(tables tables: table_store.Tables) -> Dict(Int, List(Int)) {
         row.trade_skill_schematic_id06,
         row.trade_skill_schematic_id07,
       ]
-      |> list.filter(fn(id) { id != 0 })
+      |> list.filter(fn(id) {
+        result.is_ok(tradeskill_schematic2.get(
+          tables:,
+          id: TradeskillSchematic2Id(id),
+        ))
+      })
     dict.upsert(rewards, row.achievement_id, fn(held) {
       list.unique(list.append(option.unwrap(held, []), named))
     })
