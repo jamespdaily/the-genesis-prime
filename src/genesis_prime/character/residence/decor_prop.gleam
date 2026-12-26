@@ -4,6 +4,7 @@
 //// ```
 //// 0x04E6 state 0 ─▶ reported ─▶ StandProp ─▶ the map ─▶ PropStood ─▶ attached ─▶ 0x053A
 //// 0x04E6 state 2 ─▶ reported ─▶ RemoveProp
+//// 0x04E6 refused ─▶ reported ─▶ one info line for each reason in a stay
 //// a saved crate or destroy ─▶ saved ─▶ RemoveProp
 //// ```
 ////
@@ -12,6 +13,8 @@
 ////   residence is the player's, the decor is placed, the info id is the decor's in every state,
 ////   and the place is the stored one seen from the plot (`at_stored_place`). The house doors'
 ////   reports name no held decor (`opcode.0x4e6.door`), so they are nothing.
+//// - A refused report of a loaded prop is logged, and so is one of another residence or of
+////   a state above 2. One an ordinary client sends that changes nothing is quiet.
 //// - A state of 1 (unloaded) changes nothing, so the unit keeps its id while the client has no
 ////   model of the decor; a state of 2 (removed) takes it down.
 
@@ -41,6 +44,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/spell/activate
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -56,7 +60,6 @@ pub type Class {
   Mailbox
   HouseDoor
   PathLocked
-  NoClickOffered
   OtherActivateSpell
   Mannequin
   TargetDummy
@@ -112,7 +115,6 @@ fn class_of_creature(creature: Creature2) -> Class {
     when: list.any(spells, fn(spell) { spell != 0 }),
     return: OtherActivateSpell,
   )
-  use <- bool.guard(when: creature.gossip_set_id != 0, return: NoClickOffered)
   use <- bool.guard(
     when: creature.faction_id == target_dummy_faction,
     return: TargetDummy,
@@ -124,7 +126,7 @@ fn class_of_creature(creature: Creature2) -> Class {
 /// (`decor.gaps`); a house door comes with the house.
 pub fn served(class class: Class) -> Bool {
   case class {
-    LooksOnly | InstantActivate | Chair | Mailbox | NoClickOffered -> True
+    LooksOnly | InstantActivate | Chair | Mailbox -> True
     HouseDoor | PathLocked | OtherActivateSpell | Mannequin | TargetDummy ->
       False
   }
@@ -135,20 +137,80 @@ pub type Held {
   /// The stay is not on a plot, or has ended: a report is nothing.
   Away
   /// The stay is on the plot: each decor whose prop the map was asked to stand, by its decor
-  /// id, at the place asked.
-  OnPlot(standing: Dict(Int, Place))
+  /// id, at the place asked, and each reason a report was refused for that is logged.
+  OnPlot(standing: Dict(Int, Place), logged: set.Set(String))
 }
 
 /// The props of a stay that begins at `place`.
 pub fn entered(place place: Place) -> Held {
   case residence_map.on_a_plot(place:) {
-    True -> OnPlot(standing: dict.new())
+    True -> OnPlot(standing: dict.new(), logged: set.new())
     False -> Away
   }
 }
 
-/// A 0x04E6 of the player's client: what the map is asked, if anything, and the props held
-/// after it.
+/// Why a report of a prop is refused and logged. A report that changes nothing and that an
+/// ordinary client sends is quiet instead.
+type Refusal {
+  AnotherResidence
+  UnknownState
+  UnknownDecor
+  AnotherInfo
+  Unserved(class: Class)
+  NoPlaceOrTurn
+  WrongPlace(off: Float, plot_index: Int)
+}
+
+const wrong_place_words = "a place that is not the stored one"
+
+/// What the log line says of a refusal.
+fn words(refusal refusal: Refusal) -> String {
+  case refusal {
+    AnotherResidence -> "a residence that is not the player's"
+    UnknownState -> "a state above 2"
+    UnknownDecor -> "a decor the residence does not hold"
+    AnotherInfo -> "an info id that is not the decor's"
+    Unserved(class:) ->
+      "a class the server does not stand: " <> class_words(class:)
+    NoPlaceOrTurn -> "a place or turn that is no finite number or has no length"
+    WrongPlace(off:, plot_index:) ->
+      wrong_place_words
+      <> ", "
+      <> float.to_string(float.to_precision(off, 2))
+      <> " units off on plot index "
+      <> int.to_string(plot_index)
+  }
+}
+
+/// What a refusal is logged once under: its words, without how far off a wrong place is.
+fn reason_key(refusal refusal: Refusal) -> String {
+  case refusal {
+    WrongPlace(..) -> wrong_place_words
+    AnotherResidence
+    | UnknownState
+    | UnknownDecor
+    | AnotherInfo
+    | Unserved(..)
+    | NoPlaceOrTurn -> words(refusal:)
+  }
+}
+
+fn class_words(class class: Class) -> String {
+  case class {
+    LooksOnly -> "looks alone"
+    InstantActivate -> "instant activate"
+    Chair -> "chair"
+    Mailbox -> "mailbox"
+    HouseDoor -> "house door"
+    PathLocked -> "locked to a path"
+    OtherActivateSpell -> "another activate spell"
+    Mannequin -> "mannequin"
+    TargetDummy -> "target dummy"
+  }
+}
+
+/// A 0x04E6 of the player's client: what the map is asked, if anything, the props held after
+/// it, and the line to log, if any.
 pub fn reported(
   tables tables: table_store.Tables,
   held held: Held,
@@ -157,35 +219,58 @@ pub fn reported(
   realm_id realm_id: Int,
   residence residence: Option(HeldResidence),
   decor held_decor: List(HeldDecor),
-) -> #(Held, List(map_message.CharacterTold)) {
-  let asked = {
-    use standing <- result.try(case held {
-      OnPlot(standing:) -> Ok(standing)
-      Away -> Error(Nil)
-    })
-    use _ <- result.try(
-      decor.own_residence(
-        held: residence,
-        realm_id:,
-        residence_realm: report.residence_realm,
-        residence_id: report.residence_id,
-      )
-      |> result.replace_error(Nil),
-    )
-    use one <- result.try(
-      list.find(held_decor, fn(one) { one.decor_id == report.decor_id }),
-    )
-    use <- bool.guard(
-      when: one.housing_decor_info_id.value != report.housing_decor_info_id,
-      return: Error(Nil),
-    )
-    case report.state {
-      0 -> loaded(tables:, standing:, report:, unit:, one:)
-      2 -> removed(standing:, unit:, decor_id: one.decor_id)
-      _ -> Error(Nil)
+) -> #(Held, List(map_message.CharacterTold), Option(String)) {
+  case held {
+    Away -> #(held, [], None)
+    OnPlot(standing:, logged:) -> {
+      // `Error(None)` is a quiet report.
+      let asked = {
+        use home <- result.try(
+          decor.own_residence(
+            held: residence,
+            realm_id:,
+            residence_realm: report.residence_realm,
+            residence_id: report.residence_id,
+          )
+          |> result.replace_error(Some(AnotherResidence)),
+        )
+        case report.state {
+          0 -> loaded(tables:, standing:, report:, unit:, home:, held_decor:)
+          1 -> Error(None)
+          2 -> removed(standing:, report:, unit:, held_decor:)
+          _ -> Error(Some(UnknownState))
+        }
+      }
+      case asked {
+        Ok(#(standing, told)) -> #(OnPlot(standing:, logged:), told, None)
+        Error(None) -> #(held, [], None)
+        Error(Some(refusal)) -> refused(standing:, logged:, refusal:)
+      }
     }
   }
-  result.unwrap(asked, #(held, []))
+}
+
+/// The stay's props after a refusal, with its line the first time for its reason.
+fn refused(
+  standing standing: Dict(Int, Place),
+  logged logged: set.Set(String),
+  refusal refusal: Refusal,
+) -> #(Held, List(map_message.CharacterTold), Option(String)) {
+  let key = reason_key(refusal:)
+  let line = case set.contains(logged, key) {
+    True -> None
+    False -> Some("a prop's report is refused: " <> words(refusal:))
+  }
+  #(OnPlot(standing:, logged: set.insert(logged, key)), [], line)
+}
+
+/// Whether no decor has the id: 0, a part of the house itself (`opcode.0x4e6.decor_id_0`),
+/// and the two a house door sends, the residence id cut to its low 60 bits, without and with
+/// the top bit (`opcode.0x4e6.door`).
+fn no_decor_id(decor_id decor_id: Int, residence_id residence_id: Int) -> Bool {
+  let outside = int.bitwise_and(residence_id, 0x0fffffffffffffff)
+  let inside = int.bitwise_or(outside, 0x8000000000000000)
+  list.contains([0, outside, inside], decor_id)
 }
 
 /// A report of a loaded prop: the unit stands where the client has it, unless it already
@@ -195,16 +280,40 @@ fn loaded(
   standing standing: Dict(Int, Place),
   report report: HousingDecorPropReport,
   unit unit: UnitAddress,
-  one one: HeldDecor,
-) -> Result(#(Held, List(map_message.CharacterTold)), Nil) {
-  use placement <- result.try(option.to_result(one.placed, Nil))
-  use row <- result.try(housing_decor_info.get(
-    tables:,
-    id: one.housing_decor_info_id,
-  ))
-  use class <- result.try(class_of(tables:, row:))
-  use <- bool.guard(when: !served(class:), return: Error(Nil))
-  let number = fn(bits) { decor.finite(bits) |> result.replace_error(Nil) }
+  home home: HeldResidence,
+  held_decor held_decor: List(HeldDecor),
+) -> Result(
+  #(Dict(Int, Place), List(map_message.CharacterTold)),
+  Option(Refusal),
+) {
+  use one <- result.try(
+    list.find(held_decor, fn(one) { one.decor_id == report.decor_id })
+    |> result.replace_error(
+      case
+        no_decor_id(decor_id: report.decor_id, residence_id: home.residence_id)
+      {
+        True -> None
+        False -> Some(UnknownDecor)
+      },
+    ),
+  )
+  use <- bool.guard(
+    when: one.housing_decor_info_id.value != report.housing_decor_info_id,
+    return: Error(Some(AnotherInfo)),
+  )
+  use placement <- result.try(option.to_result(one.placed, None))
+  use row <- result.try(
+    housing_decor_info.get(tables:, id: one.housing_decor_info_id)
+    |> result.replace_error(None),
+  )
+  use class <- result.try(class_of(tables:, row:) |> result.replace_error(None))
+  use <- bool.guard(
+    when: !served(class:),
+    return: Error(Some(Unserved(class:))),
+  )
+  let number = fn(bits) {
+    decor.finite(bits) |> result.replace_error(Some(NoPlaceOrTurn))
+  }
   use x <- result.try(number(report.position_x))
   use y <- result.try(number(report.position_y))
   use z <- result.try(number(report.position_z))
@@ -213,29 +322,28 @@ fn loaded(
   use turn_z <- result.try(number(report.rotation_z))
   use turn_w <- result.try(number(report.rotation_w))
   // A turn of no length faces no way.
-  use _ <- result.try(
+  use turn <- result.try(
     decor.normalised(turn_x, turn_y, turn_z, turn_w)
-    |> result.replace_error(Nil),
+    |> result.replace_error(Some(NoPlaceOrTurn)),
   )
-  use <- bool.guard(
-    when: !at_stored_place(placement:, x:, y:, z:),
-    return: Error(Nil),
+  use Nil <- result.try(
+    at_stored_place(placement:, x:, y:, z:) |> result.map_error(Some),
   )
   let place =
     skyplot_property.skyplot(tables:).entry
     |> start_place.moved(x:, y:, z:)
     |> start_place.turned(start_place.facing_of_quaternion(
-      x: turn_x,
-      y: turn_y,
-      z: turn_z,
-      w: turn_w,
+      x: turn.x,
+      y: turn.y,
+      z: turn.z,
+      w: turn.w,
     ))
   use <- bool.guard(
     when: dict.get(standing, one.decor_id) == Ok(place),
-    return: Error(Nil),
+    return: Error(None),
   )
   Ok(
-    #(OnPlot(standing: dict.insert(standing, one.decor_id, place)), [
+    #(dict.insert(standing, one.decor_id, place), [
       map_message.StandProp(
         unit:,
         prop: map_message.Prop(
@@ -271,7 +379,7 @@ fn at_stored_place(
   x x: Float,
   y y: Float,
   z z: Float,
-) -> Bool {
+) -> Result(Nil, Refusal) {
   let off_x = x -. { plot_middle_x +. placement.position.z }
   let off_y = y -. { plot_height +. placement.position.y }
   let off_z = z -. { plot_middle_z -. placement.position.x }
@@ -279,7 +387,16 @@ fn at_stored_place(
     0 -> house_margin
     _ -> exact_margin
   }
-  off_x *. off_x +. off_y *. off_y +. off_z *. off_z <=. margin *. margin
+  let squared = off_x *. off_x +. off_y *. off_y +. off_z *. off_z
+  case squared <=. margin *. margin {
+    True -> Ok(Nil)
+    False ->
+      Error(WrongPlace(
+        // A sum of squares is never negative, so it has a root.
+        off: result.unwrap(float.square_root(squared), 0.0),
+        plot_index: placement.plot_index,
+      ))
+  }
 }
 
 /// The decor's model, which the unit claims, filed under the decor id and the house plot's
@@ -304,15 +421,29 @@ fn link(
   }
 }
 
-/// A report of a removed prop takes down the unit that stands for it.
+/// A report of a removed prop takes down the unit that stands for it. The client sends it
+/// after a crate or a destroy is saved too, so one that takes nothing down is quiet.
 fn removed(
   standing standing: Dict(Int, Place),
+  report report: HousingDecorPropReport,
   unit unit: UnitAddress,
-  decor_id decor_id: Int,
-) -> Result(#(Held, List(map_message.CharacterTold)), Nil) {
-  use <- bool.guard(when: !dict.has_key(standing, decor_id), return: Error(Nil))
+  held_decor held_decor: List(HeldDecor),
+) -> Result(
+  #(Dict(Int, Place), List(map_message.CharacterTold)),
+  Option(Refusal),
+) {
+  let decor_id = report.decor_id
+  let backed =
+    list.any(held_decor, fn(one) {
+      one.decor_id == decor_id
+      && one.housing_decor_info_id.value == report.housing_decor_info_id
+    })
+  use <- bool.guard(
+    when: !backed || !dict.has_key(standing, decor_id),
+    return: Error(None),
+  )
   Ok(
-    #(OnPlot(standing: dict.delete(standing, decor_id)), [
+    #(dict.delete(standing, decor_id), [
       map_message.RemoveProp(unit:, decor_id:),
     ]),
   )
@@ -327,7 +458,7 @@ pub fn saved(
 ) -> #(Held, List(map_message.CharacterTold)) {
   case held {
     Away -> #(held, [])
-    OnPlot(standing:) -> {
+    OnPlot(standing:, logged:) -> {
       let placed =
         list.filter(decor_after, fn(one) { option.is_some(one.placed) })
         |> list.map(fn(one) { one.decor_id })
@@ -337,7 +468,7 @@ pub fn saved(
         |> list.filter(fn(decor_id) { !set.contains(placed, decor_id) })
         |> list.sort(int.compare)
       #(
-        OnPlot(standing: dict.drop(standing, gone)),
+        OnPlot(standing: dict.drop(standing, gone), logged:),
         list.map(gone, fn(decor_id) { map_message.RemoveProp(unit:, decor_id:) }),
       )
     }
@@ -354,7 +485,7 @@ pub fn attached(
   unit_id unit_id: Int,
 ) -> List(Frame) {
   case held, residence {
-    OnPlot(standing:), Some(home) ->
+    OnPlot(standing:, ..), Some(home) ->
       case dict.has_key(standing, decor_id) {
         True -> [
           Frame(

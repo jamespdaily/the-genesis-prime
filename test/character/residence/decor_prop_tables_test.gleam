@@ -250,14 +250,13 @@ pub fn the_decor_gaps_name_every_class_that_is_not_served_test() {
       count(decor_prop.InstantActivate),
       count(decor_prop.Chair),
       count(decor_prop.Mailbox),
-      count(decor_prop.NoClickOffered),
       count(decor_prop.HouseDoor),
       count(decor_prop.PathLocked),
       count(decor_prop.OtherActivateSpell),
       count(decor_prop.Mannequin),
       count(decor_prop.TargetDummy),
     ]
-    == [3432, 126, 51, 7, 24, 51, 35, 5, 2, 5]
+    == [3456, 126, 51, 7, 51, 35, 5, 2, 5]
   assert int.sum(dict.values(counts)) == 3738
   let visibility =
     list.count(served(tables), fn(entry) {

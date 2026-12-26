@@ -4579,7 +4579,7 @@ fn decor_asked(
     }
     // The client reports by itself where a prop or a door stands (`opcode.0x4e6`).
     housing_decor_asked.HousingDecorPropReport(message) -> {
-      let #(props, asks) =
+      let #(props, asks, line) =
         decor_prop.reported(
           tables: rules.tables,
           held: state.props,
@@ -4592,7 +4592,10 @@ fn decor_asked(
       intent_settled(
         state: State(..state, props:),
         seq:,
-        before: list.map(asks, tells_map(state:, told: _)),
+        before: list.append(
+          option.values([option.map(line, Log(level: LogInfo, text: _))]),
+          list.map(asks, tells_map(state:, told: _)),
+        ),
         frames: [],
         told: quiet,
         copied: [],

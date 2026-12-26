@@ -1,6 +1,7 @@
 //// A decor's active prop, at the character's rule: the client reports by itself where the prop
 //// stands (0x04E6), the character asks its map to stand it, tells the client which unit the map
-//// made (0x053A) and takes it down when the decor goes. Expected values come from these places.
+//// made (0x053A) and takes it down when the decor goes. A report it refuses leaves one info line
+//// for each reason in a stay. Expected values come from these places.
 //// - `opcode.0x4e6`: the report's fields and its states, 0 loaded, 1 unloaded, 2 removed;
 ////   `opcode.0x4e6.door` and `opcode.0x4e6.decor_id_0`: the ids no decor has.
 //// - The pairs of a stored and a reported place are those a real client reported for decor the
@@ -24,6 +25,7 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/decor
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/float32
@@ -40,6 +42,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
   type HeldDecor, DecorPosition, DecorRotation, FreeDecor, HeldDecor, Placement,
 }
@@ -307,8 +310,8 @@ fn told(outs: List(Out)) -> List(map_message.CharacterTold) {
   })
 }
 
-/// The ask to stand the pair's prop: the reported place in the plot's world and area, and the
-/// link to the decor's model.
+/// The ask to stand the pair's prop: the reported place in the plot's world and area, facing
+/// as the reported turn does at length 1, and the link to the decor's model.
 fn stand(
   state state: State,
   pair pair: Pair,
@@ -316,6 +319,9 @@ fn stand(
 ) -> map_message.CharacterTold {
   let #(x, y, z) = pair.reported
   let #(rx, ry, rz, rw) = pair.reported_turn
+  let assert Ok(turn) =
+    decor.normalised(single(rx), single(ry), single(rz), single(rw))
+    as "the reported turn has a length"
   map_message.StandProp(
     unit: state.unit,
     prop: map_message.Prop(
@@ -324,10 +330,10 @@ fn stand(
       place: support.skyplot_place()
         |> start_place.moved(x: single(x), y: single(y), z: single(z))
         |> start_place.turned(start_place.facing_of_quaternion(
-          x: single(rx),
-          y: single(ry),
-          z: single(rz),
-          w: single(rw),
+          x: turn.x,
+          y: turn.y,
+          z: turn.z,
+          w: turn.w,
         )),
       link:,
     ),
@@ -344,6 +350,27 @@ fn linked_to(pair: Pair) -> Option(map_message.WorldLink) {
 fn removal(state state: State, n n: Int) -> map_message.CharacterTold {
   map_message.RemoveProp(unit: state.unit, decor_id: first_id + n)
 }
+
+/// The log lines of a refused report: one info line with `why`, or none for a quiet report.
+fn refused(why why: Option(String)) -> List(#(step.LogLevel, String)) {
+  option.values([why])
+  |> list.map(fn(why) { #(step.LogInfo, "a prop's report is refused: " <> why) })
+}
+
+const another_residence = "a residence that is not the player's"
+
+const unknown_state = "a state above 2"
+
+const unknown_decor = "a decor the residence does not hold"
+
+const another_info = "an info id that is not the decor's"
+
+const unserved = "a class the server does not stand: "
+
+const bad_numbers = "a place or turn that is no finite number or has no length"
+
+/// A wrong place's line says how far it is from the stored one and the decor's plot index.
+const wrong_place = "a place that is not the stored one, "
 
 /// Whether the outs settle the intent with nothing asked of the map and nothing written.
 fn quiet(outs: List(Out)) -> Bool {
@@ -430,68 +457,107 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
   let of_off_plot = report_of(off_plot, status: 0)
   let nan = 0x7FC00000
   let infinite = 0x7F800000
+  // The distance of the first: 5.5 along x and 0.834 along y, the building's move on plot 0.
+  let off_on_plot_0 = Some(wrong_place <> "5.56 units off on plot index 0")
+  let off_off_plot =
+    Some(wrong_place <> "0.02 units off on plot index 2147483647")
+  let mannequin = Some(unserved <> "mannequin")
+  let locked = Some(unserved <> "locked to a path")
+  let door = Some(unserved <> "house door")
+  let another_spell = Some(unserved <> "another activate spell")
+  let dummy = Some(unserved <> "target dummy")
+  let outside_door =
+    HousingDecorPropReport(
+      ..good,
+      decor_id: residence_id,
+      housing_decor_info_id: 0,
+    )
+  let inside_door =
+    HousingDecorPropReport(..outside_door, decor_id: 0x8000000000000009)
   [
-    #(HousingDecorPropReport(..good, residence_realm: 2), "another realm"),
-    #(HousingDecorPropReport(..good, residence_id: 10), "another residence"),
-    #(at(999, 49), "a decor the server does not know"),
-    #(at(10, 455), "a decor in the crate"),
-    #(at(20, 27), "a decor with no prop"),
-    #(at(21, 61), "a decor whose prop is creature -1"),
-    #(at(22, 726), "a mannequin"),
-    #(at(23, 1894), "a path-locked prop"),
-    #(at(24, 26), "a house door"),
-    #(at(25, 1819), "a prop with an activate spell of its own"),
-    #(at(26, 1778), "a target dummy"),
-    #(HousingDecorPropReport(..good, decor_id: 0), "decor id 0"),
     #(
-      HousingDecorPropReport(
-        ..good,
-        decor_id: residence_id,
-        housing_decor_info_id: 0,
-      ),
-      "the outside door",
+      HousingDecorPropReport(..good, residence_realm: 2),
+      "another realm",
+      Some(another_residence),
     ),
     #(
-      HousingDecorPropReport(
-        ..good,
-        decor_id: 0x8000000000000009,
-        housing_decor_info_id: 0,
-      ),
-      "the inside door",
+      HousingDecorPropReport(..good, residence_id: 10),
+      "another residence",
+      Some(another_residence),
     ),
-    #(HousingDecorPropReport(..good, housing_decor_info_id: 50), "another info"),
+    #(
+      HousingDecorPropReport(..good, residence_id: 10, state: 1),
+      "another residence, unloaded",
+      Some(another_residence),
+    ),
+    #(at(999, 49), "a decor the server does not know", Some(unknown_decor)),
+    #(
+      HousingDecorPropReport(..at(999, 49), state: 2),
+      "an unknown decor, removed",
+      None,
+    ),
+    #(at(10, 455), "a decor in the crate", None),
+    #(at(20, 27), "a decor with no prop", None),
+    #(at(21, 61), "a decor whose prop is creature -1", None),
+    #(at(22, 726), "a mannequin", mannequin),
+    #(at(23, 1894), "a path-locked prop", locked),
+    #(at(24, 26), "a house door", door),
+    #(at(25, 1819), "a prop with an activate spell of its own", another_spell),
+    #(at(26, 1778), "a target dummy", dummy),
+    #(HousingDecorPropReport(..good, decor_id: 0), "decor id 0", None),
+    #(outside_door, "the outside door", None),
+    #(inside_door, "the inside door", None),
+    #(HousingDecorPropReport(..inside_door, state: 2), "a door unloaded", None),
+    #(
+      HousingDecorPropReport(..good, housing_decor_info_id: 50),
+      "another info",
+      Some(another_info),
+    ),
     #(
       HousingDecorPropReport(..good, state: 2, housing_decor_info_id: 50),
       "another info, removed",
+      None,
     ),
-    #(HousingDecorPropReport(..good, state: 3), "state 3"),
-    #(HousingDecorPropReport(..good, state: 4), "state 4"),
-    #(HousingDecorPropReport(..good, state: 5), "state 5"),
-    #(HousingDecorPropReport(..good, state: 6), "state 6"),
-    #(HousingDecorPropReport(..good, state: 7), "state 7"),
+    #(HousingDecorPropReport(..good, state: 1), "unloaded", None),
+    #(
+      HousingDecorPropReport(..of_off_plot, state: 2),
+      "removed, with no unit standing",
+      None,
+    ),
+    #(HousingDecorPropReport(..good, state: 3), "state 3", Some(unknown_state)),
+    #(HousingDecorPropReport(..good, state: 4), "state 4", Some(unknown_state)),
+    #(HousingDecorPropReport(..good, state: 5), "state 5", Some(unknown_state)),
+    #(HousingDecorPropReport(..good, state: 6), "state 6", Some(unknown_state)),
+    #(HousingDecorPropReport(..good, state: 7), "state 7", Some(unknown_state)),
     #(
       HousingDecorPropReport(..of_off_plot, rotation_y: 0, rotation_w: 0),
       "a rotation of no length",
+      Some(bad_numbers),
     ),
     #(
       HousingDecorPropReport(..of_off_plot, rotation_x: nan),
       "a rotation that is no number",
+      Some(bad_numbers),
     ),
     #(
       HousingDecorPropReport(..of_off_plot, rotation_w: infinite),
       "an endless rotation",
+      Some(bad_numbers),
     ),
     #(
       HousingDecorPropReport(..of_off_plot, position_x: nan),
       "a place that is no number",
+      Some(bad_numbers),
     ),
     #(
       HousingDecorPropReport(..of_off_plot, position_y: infinite),
       "an endless place",
+      Some(bad_numbers),
     ),
     #(
       HousingDecorPropReport(..good, position_x: float32.to_bits(1497.5)),
       "5.5 from the stored place on plot 0",
+      off_on_plot_0,
     ),
     #(
       HousingDecorPropReport(
@@ -499,13 +565,75 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
         position_x: float32.to_bits(1492.02),
       ),
       "0.02 from the stored place off plot 0",
+      off_off_plot,
     ),
   ]
   |> list.each(fn(row) {
-    let #(report, reason) = row
+    let #(report, reason, why) = row
     let #(_, outs) = reports(state:, rules:, report:)
     assert quiet(outs) as reason
+    assert driver.logs(outs) == refused(why) as reason
   })
+}
+
+pub fn a_refusal_is_logged_once_for_each_reason_in_a_stay_test() {
+  use <- owned_test.run(60_000)
+  let first = pair(0)
+  let decor = [
+    stored(first),
+    stored(Pair(..first, n: 22, info: 726)),
+    stored(Pair(..first, n: 23, info: 1894)),
+  ]
+  let good = report_of(first, status: 0)
+  let off = fn(x) {
+    HousingDecorPropReport(..good, position_x: float32.to_bits(x))
+  }
+  let of = fn(n, info) {
+    HousingDecorPropReport(
+      ..good,
+      decor_id: first_id + n,
+      housing_decor_info_id: info,
+    )
+  }
+  let off_first = Some(wrong_place <> "5.56 units off on plot index 0")
+  let #(state, rules) = on_plot(decor:)
+  let state =
+    [
+      #(off(1497.5), "a wrong place", off_first),
+      #(off(1497.5), "the same report again", None),
+      #(off(1600.0), "another wrong place", None),
+      #(of(22, 726), "a mannequin", Some(unserved <> "mannequin")),
+      #(of(23, 1894), "another class", Some(unserved <> "locked to a path")),
+      #(of(22, 726), "the mannequin again", None),
+      #(of(999, 49), "an unknown decor", Some(unknown_decor)),
+      #(of(998, 49), "another unknown decor", None),
+    ]
+    |> list.fold(state, fn(state, row) {
+      let #(report, reason, why) = row
+      let #(state, outs) = reports(state:, rules:, report:)
+      assert driver.logs(outs) == refused(why) as reason
+      state
+    })
+  let #(_, outs) = reports(state:, rules:, report: good)
+  assert told(outs) == [stand(state:, pair: first, link: linked_to(first))]
+    as "a refusal leaves the stay's props as they were"
+  let #(state, rules) = on_plot(decor:)
+  let #(_, outs) = reports(state:, rules:, report: off(1497.5))
+  assert driver.logs(outs) == refused(off_first) as "a new stay logs again"
+}
+
+pub fn a_turn_longer_than_one_faces_as_the_turn_at_length_one_test() {
+  use <- owned_test.run(60_000)
+  let facing = fn(turn) {
+    let pair = Pair(..pair(0), reported_turn: turn)
+    let #(state, rules) = on_plot(decor: [stored(pair)])
+    let #(_, outs) = reports(state:, rules:, report: report_of(pair, status: 0))
+    let assert [map_message.StandProp(prop:, ..)] = told(outs)
+      as "the prop stands"
+    start_place.facing(prop.place)
+  }
+  assert facing(#(0.0, 1.414, 0.0, 1.414))
+    == facing(#(0.0, 0.7071, 0.0, 0.7071))
 }
 
 pub fn a_report_at_the_same_place_sends_nothing_while_the_unit_stands_test() {
