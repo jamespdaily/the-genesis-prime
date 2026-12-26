@@ -1397,7 +1397,7 @@ create view content_import as select file, rows, imported_at, case when nextval(
 }
 
 pub fn the_load_holds_every_row_the_giver_import_wrote_test() -> Nil {
-  // deadline: this test's own load takes about 20 s, with the two imports before it
+  // deadline: this test's own load takes about 27 s; the database it reads is built once for the run
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1411,8 +1411,8 @@ pub fn the_load_holds_every_row_the_giver_import_wrote_test() -> Nil {
   // The load over the world database after the giver import has written its rows: the counted
   // stands (`retail_giver_support.first_position_stands`).
   let after =
-    world_content_support.world_content_after(
-      retail_giver_support.write_the_real_record,
+    world_content_support.world_content_over(
+      database: retail_giver_support.real_written(),
     )
   let written = retail_giver_support.written_ids(database: after.database)
   assert set.size(written) == retail_giver_support.first_position_stands
