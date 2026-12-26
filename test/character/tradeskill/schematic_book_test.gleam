@@ -16,6 +16,7 @@
 ////   10800, 57600 and 109134 experience. The rows a test adds are copies of 2955 with the
 //// tradeskill, tier and flags it names (`recipe_rows_support`).
 
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/schematic_book.{
   AlreadyKnown, Learned, NoRow,
 }
@@ -49,8 +50,8 @@ pub fn learn_answers_learned_already_known_or_no_row_test() -> Nil {
         Learned(SchematicLearned(
           tradeskill_id: 17,
           tradeskill_schematic2_id: 374,
-          field_3: 0,
-          field_4: 0,
+          centre_x: 0,
+          centre_y: 0,
         )),
         "a recipe with a row that the set does not hold is learned, told with its row's tradeskill",
       ),
@@ -71,6 +72,7 @@ pub fn learn_answers_learned_already_known_or_no_row_test() -> Nil {
           known: set.from_list(known),
           tables:,
           schematic:,
+          places: discovery.Places(character_id: 1, stored: dict.new()),
         )
         == expected
         as why

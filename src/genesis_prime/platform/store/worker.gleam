@@ -72,6 +72,8 @@
 //// - **A settled residence is one statement** (settle_character.sql) after the character's row
 ////   lock, fenced by the epoch: it inserts the one residence a character holds, or answers the
 ////   one it holds; the load reads it with the character (load_character_residence.sql).
+//// - **A change of decor is one transaction** on the character's row lock, its statements fenced
+////   by the epoch; the load reads the residence's decor (load_character_decor.sql).
 //// - **The time of a create and of a save is the caller's**: each writes the Unix milliseconds
 ////   it is given into `last_saved_at` (create_character.sql, save_place.sql) and the load
 ////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
@@ -101,7 +103,9 @@
 ////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
-import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
+import genesis_prime/data/table/id.{
+  type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
+}
 import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
@@ -111,6 +115,7 @@ import genesis_prime/platform/migration.{
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
+import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type AchievementsAnswer, type AchievementsRequest, type Answer,
@@ -654,6 +659,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Decor(request:) ->
+      decor(pool, request)
+      |> result.map(store.ForDecor)
     store.Guilds(request:) ->
       guild_requests.run(pool, request) |> result.map(store.ForGuilds)
   }
@@ -887,6 +895,8 @@ fn grid_craft(
       experience_after:,
       satchel_in:,
       placed:,
+      centres:,
+      found:,
     ) -> {
       let character_id = store.character_id_number(character_id)
       use <- bool.lazy_guard(
@@ -910,6 +920,12 @@ fn grid_craft(
           )
         },
         then: fn(connection) {
+          use _ <- result.try(kept_discoveries(
+            connection:,
+            character_id:,
+            centres:,
+            found:,
+          ))
           craft_statement(
             connection:,
             account_id:,
@@ -949,6 +965,33 @@ fn grid_craft(
       |> grid_craft_answer(saved: fn(_, _) { store.CraftAbandoned })
     }
   }
+}
+
+/// What a grid craft's finish keeps of hidden recipes, in its transaction: each circle the
+/// character holds none of yet, and the recipe it found, when it found one.
+fn kept_discoveries(
+  connection connection: pog.Connection,
+  character_id character_id: Int,
+  centres centres: List(store.HiddenCentre),
+  found found: Option(Int),
+) -> Result(Nil, pog.QueryError) {
+  use _ <- result.try(
+    stored_unless_empty(
+      list.map(centres, fn(kept) { kept.tradeskill_schematic2_id }),
+      fn(variants) {
+        sql.insert_hidden_centres(
+          connection,
+          character_id,
+          variants,
+          list.map(centres, fn(kept) { grid_point.x(kept.centre) }),
+          list.map(centres, fn(kept) { grid_point.y(kept.centre) }),
+        )
+      },
+    ),
+  )
+  stored_unless_empty(option.values([found]), fn(recipes) {
+    sql.learn_character_schematics(connection, character_id, recipes)
+  })
 }
 
 /// The answer to a grid craft's save from what its statements gave.
@@ -1535,12 +1578,23 @@ fn friendship_changed(
 /// it back (`Unchanged`) and answers `MailNotHeld`; a check or key that refuses a row rolls it back
 /// too and answers `MailRefused`. `Error(Nil)` when the database is away.
 ///
+/// One order of locks: the character's row, the rows of the other characters a write will name
+/// (lock_mail_parties.sql), the mails by ascending id, the inbox of the recipient of a send
+/// (lock_mail_inbox.sql), then the items and the purse. Only a send takes an inbox lock, as only a
+/// send is held to the cap: a payment and a returned mail may pass it.
+///
 /// ```
-/// SendMail        ─▶ send_mail (its debit is cost + gift_credits) ─ not held: back
+/// SendMail        ─▶ lock_mail_inbox ─▶ send_mail (its debit is cost + gift) ─ not held: back
 ///                 ─▶ move_items_to_mail ─ fewer than named: back
-/// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ list_due_mail ─▶ list_due_mail_items
+/// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ the mail that ran out, if any:
+///                    lock_mail_parties ─▶ lock_either_mail ─▶ end_run_out_mail
+///                 ─▶ list_due_mail ─▶ list_due_mail_items ─▶ mail_changes
 /// TakeMailItem    ─▶ lock_mail ─▶ take_mail_item ─ no row: back
 /// TakeMailCredits ─▶ lock_mail ─▶ set_currency ─ no row: back ─▶ empty_mail_gift ─ no row: back
+/// TakeAllMail     ─▶ lock_mail ─▶ each take_mail_item ─▶ set_currency ─▶ each empty_mail_gift
+/// PayMail         ─▶ lock_mail_parties ─▶ lock_mail ─▶ pay_mail
+///                 ─▶ a seller: set_currency ─▶ send_payment_mail
+/// ReturnMail      ─▶ lock_mail_parties ─▶ lock_mail ─▶ return_mail
 /// MarkMailRead    ─▶ lock_mail ─▶ mark_mail_read
 /// DeleteMail      ─▶ lock_mail ─▶ delete_mail
 /// ```
@@ -1548,39 +1602,45 @@ fn mail(
   pool: Pool,
   request: store.MailRequest,
 ) -> Result(store.MailAnswer, Nil) {
+  let AccountId(account_id) = request.account_id
+  let character_id = store.character_id_number(request.character_id)
+  let epoch = store.session_epoch_number(request.session_epoch)
+  use connection <- mail_transaction(pool:, account_id:, character_id:)
+  let owner = MailOwner(connection:, account_id:, character_id:, epoch:)
   case request {
     store.SendMail(
-      account_id:,
-      character_id:,
-      session_epoch:,
       recipient_id:,
       credits_held:,
       cost:,
       gift_credits:,
+      cod_credits:,
       items:,
       subject:,
       body:,
       deliver_after_seconds:,
       expire_after_days:,
+      inbox_cap:,
+      ..,
     ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      let recipient_id = store.character_id_number(recipient_id)
+      use _ <- result.try(lock_inbox(owner:, character_id: recipient_id))
       use made <- result.try(
         changed(sql.send_mail(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
+          epoch,
           currency_kind.credits_type,
           credits_held,
           cost + gift_credits,
-          store.character_id_number(recipient_id),
+          recipient_id,
           subject,
           body,
           deliver_after_seconds,
           gift_credits,
           expire_after_days,
+          cod_credits,
+          inbox_cap,
         )),
       )
       use <- bool.guard(made.held == 0, Error(Unchanged))
@@ -1606,85 +1666,103 @@ fn mail(
       )
       Ok(store.MailSent(mail_id: made.mail_id, credits: made.amount))
     }
-    store.SettleMail(account_id:, character_id:, session_epoch:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      settled_mail(connection:, account_id:, character_id:, session_epoch:)
-    }
-    store.TakeMailItem(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      mail_id:,
-      item_guid:,
-      bag_index:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      use _ <- result.try(
-        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
-      )
-      use _ <- result.map(
-        changed(sql.take_mail_item(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          mail_id,
-          item_guid,
-          bag_index,
-        )),
-      )
+    store.SettleMail(held:, ..) -> settled_mail(owner:, held:)
+    store.TakeMailItem(mail_id:, item_guid:, bag_index:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids: [mail_id]))
+      use _ <- result.map(taken_item(
+        owner:,
+        slot: store.MailSlot(mail_id:, item_guid:, bag_index:),
+      ))
       store.MailItemTaken
     }
-    store.TakeMailCredits(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      mail_id:,
-      gift_credits:,
-      credits_held:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
+    store.TakeMailCredits(mail_id:, gift_credits:, credits_held:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids: [mail_id]))
+      use credits <- result.try(purse_set(
+        owner:,
+        from: credits_held,
+        to: credits_held + gift_credits,
+      ))
+      use _ <- result.map(emptied_gift(
+        owner:,
+        gift: store.MailGift(mail_id:, gift_credits:),
+      ))
+      store.MailCreditsTaken(credits:)
+    }
+    store.TakeAllMail(items:, gifts:, credits_held:, ..) -> {
+      let mail_ids =
+        list.append(
+          list.map(items, fn(slot) { slot.mail_id }),
+          list.map(gifts, fn(gift) { gift.mail_id }),
+        )
+      use _ <- result.try(lock_mail(owner:, mail_ids:))
       use _ <- result.try(
-        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
+        list.try_each(items, fn(slot) { taken_item(owner:, slot:) }),
       )
-      use set <- result.try(
-        changed(sql.set_currency(
+      let total =
+        list.fold(gifts, credits_held, fn(sum, gift) { sum + gift.gift_credits })
+      use credits <- result.try(case gifts {
+        [] -> Ok(credits_held)
+        _ -> purse_set(owner:, from: credits_held, to: total)
+      })
+      use _ <- result.map(
+        list.try_each(gifts, fn(gift) { emptied_gift(owner:, gift:) }),
+      )
+      store.MailAllTaken(credits:)
+    }
+    store.PayMail(mail_id:, cod_credits:, credits_held:, ..) -> {
+      use _ <- result.try(named_others_locked(owner:, mail_id:))
+      use paid <- result.try(
+        changed(sql.pay_mail(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
-          currency_kind.credits_type,
-          credits_held,
-          credits_held + gift_credits,
+          epoch,
+          mail_id,
+          cod_credits,
         )),
       )
-      use _ <- result.map(
-        changed(sql.empty_mail_gift(
+      case paid.sender_id {
+        0 -> Ok(store.MailPaid(credits: credits_held, seller_name: None))
+        seller_id -> {
+          use <- bool.guard(credits_held < cod_credits, Error(Unchanged))
+          use credits <- result.try(purse_set(
+            owner:,
+            from: credits_held,
+            to: credits_held - cod_credits,
+          ))
+          use made <- result.map(
+            changed(sql.send_payment_mail(
+              connection,
+              seller_id,
+              character_id,
+              cod_credits,
+            )),
+          )
+          store.MailPaid(credits:, seller_name: Some(made.name))
+        }
+      }
+    }
+    store.ReturnMail(mail_id:, ..) -> {
+      use _ <- result.try(named_others_locked(owner:, mail_id:))
+      use back <- result.map(
+        changed(sql.return_mail(
           connection,
           character_id,
+          account_id,
+          epoch,
           mail_id,
-          gift_credits,
         )),
       )
-      store.MailCreditsTaken(credits: set.amount)
+      store.MailReturned(sender_name: back.name)
     }
-    store.MarkMailRead(account_id:, character_id:, session_epoch:, mail_ids:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+    store.MarkMailRead(mail_ids:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids:))
       use marked <- result.try(
         changed(sql.mark_mail_read(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
+          epoch,
           mail_ids,
         )),
       )
@@ -1693,17 +1771,14 @@ fn mail(
         sql.MarkMailReadRow(mail_ids:, ..) -> Ok(store.MailMarked(mail_ids:))
       }
     }
-    store.DeleteMail(account_id:, character_id:, session_epoch:, mail_ids:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      use connection <- mail_transaction(pool:, account_id:, character_id:)
-      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+    store.DeleteMail(mail_ids:, ..) -> {
+      use _ <- result.try(lock_mail(owner:, mail_ids:))
       use removed <- result.try(
         changed(sql.delete_mail(
           connection,
           character_id,
           account_id,
-          store.session_epoch_number(session_epoch),
+          epoch,
           mail_ids,
         )),
       )
@@ -1715,15 +1790,125 @@ fn mail(
   }
 }
 
-/// One mail request as one transaction on the character's row lock: `work` runs after the lock
-/// and its error rolls all of it back. `Unchanged` answers `MailNotHeld`, a refusing check or key
-/// `MailRefused`, and `Error(Nil)` is the database away.
+/// The character a mail request is made for, in its transaction.
+type MailOwner {
+  MailOwner(
+    connection: pog.Connection,
+    account_id: Int,
+    character_id: Int,
+    epoch: Int,
+  )
+}
+
+/// The locks of a write that makes a mail name the other character of the character's mail
+/// `mail_id`: that character's row, then the mail.
+fn named_others_locked(
+  owner owner: MailOwner,
+  mail_id mail_id: Int,
+) -> Result(Nil, RolledBack) {
+  use _ <- result.try(lock_parties(owner:, mail_ids: [mail_id]))
+  lock_mail(owner:, mail_ids: [mail_id])
+}
+
+/// The key share locks of the other characters of the mails (lock_mail_parties.sql).
+fn lock_parties(
+  owner owner: MailOwner,
+  mail_ids mail_ids: List(Int),
+) -> Result(Nil, RolledBack) {
+  sql.lock_mail_parties(owner.connection, owner.character_id, mail_ids)
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
+}
+
+/// The inbox lock of the character `character_id` (lock_mail_inbox.sql).
+fn lock_inbox(
+  owner owner: MailOwner,
+  character_id character_id: Int,
+) -> Result(Nil, RolledBack) {
+  sql.lock_mail_inbox(owner.connection, character_id)
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
+}
+
+/// One item moved out of its mail into the bags (take_mail_item.sql).
+fn taken_item(
+  owner owner: MailOwner,
+  slot slot: store.MailSlot,
+) -> Result(Nil, RolledBack) {
+  changed(sql.take_mail_item(
+    owner.connection,
+    owner.character_id,
+    owner.account_id,
+    owner.epoch,
+    slot.mail_id,
+    slot.item_guid,
+    slot.bag_index,
+  ))
+  |> result.replace(Nil)
+}
+
+/// The purse set from the credits the request holds to `to`, and what it then holds
+/// (set_currency.sql).
+fn purse_set(
+  owner owner: MailOwner,
+  from from: Int,
+  to to: Int,
+) -> Result(Int, RolledBack) {
+  changed(sql.set_currency(
+    owner.connection,
+    owner.character_id,
+    owner.account_id,
+    owner.epoch,
+    currency_kind.credits_type,
+    from,
+    to,
+  ))
+  |> result.map(fn(set) { set.amount })
+}
+
+/// The credits taken out of a mail (empty_mail_gift.sql).
+fn emptied_gift(
+  owner owner: MailOwner,
+  gift gift: store.MailGift,
+) -> Result(Nil, RolledBack) {
+  changed(sql.empty_mail_gift(
+    owner.connection,
+    owner.character_id,
+    gift.mail_id,
+    gift.gift_credits,
+  ))
+  |> result.replace(Nil)
+}
+
+/// One mail request as one transaction on the character's row lock: `Unchanged` answers
+/// `MailNotHeld` and a refusing check or key `MailRefused` (`character_transaction`).
 fn mail_transaction(
   pool pool: Pool,
   account_id account_id: Int,
   character_id character_id: Int,
   work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
 ) -> Result(store.MailAnswer, Nil) {
+  character_transaction(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.MailNotHeld,
+    refused: store.MailRefused,
+    work:,
+  )
+}
+
+/// One transaction on the character's row lock: `work` runs after the lock and its error rolls
+/// all of it back. `Unchanged` answers `not_held`, a refusing check or key `refused` of its
+/// constraint, and `Error(Nil)` is the database away.
+fn character_transaction(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  not_held not_held: answer,
+  refused refused: fn(String) -> answer,
+  work work: fn(pog.Connection) -> Result(answer, RolledBack),
+) -> Result(answer, Nil) {
   let transaction = fn() {
     unit_of_work.in_unit(pool, fn(connection) {
       use _ <- result.try(
@@ -1735,10 +1920,10 @@ fn mail_transaction(
   }
   case attempt_transaction(transaction) {
     Ok([answer]) -> Ok(answer)
-    Ok([]) -> Ok(store.MailNotHeld)
-    Ok(_) -> panic as "a mail request gives one answer"
+    Ok([]) -> Ok(not_held)
+    Ok(_) -> panic as "a transaction gives one answer"
     Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
     Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
   }
 }
@@ -1757,42 +1942,46 @@ fn changed(
 
 /// The row locks of the character's mails among `mail_ids` (lock_mail.sql).
 fn lock_mail(
-  connection connection: pog.Connection,
-  character_id character_id: Int,
+  owner owner: MailOwner,
   mail_ids mail_ids: List(Int),
 ) -> Result(Nil, RolledBack) {
-  sql.lock_mail(connection, character_id, mail_ids)
+  sql.lock_mail(owner.connection, owner.character_id, mail_ids)
   |> result.replace(Nil)
   |> result.map_error(Failed)
 }
 
-/// The mail the character sent to a character that is gone made its own (bring_mail_home.sql),
-/// then every due mail for it with its items.
+/// The mail put in order, then listed: what the character sent to a character that is gone is its
+/// own again (bring_mail_home.sql), the mail to or from it that ran out goes home or is deleted,
+/// and its due mail that `held` does not name is read with its items, beside the ids of `held`
+/// that are gone and the next moment the mail changes by itself.
 fn settled_mail(
-  connection connection: pog.Connection,
-  account_id account_id: Int,
-  character_id character_id: Int,
-  session_epoch session_epoch: store.SessionEpoch,
+  owner owner: MailOwner,
+  held held: List(Int),
 ) -> Result(store.MailAnswer, RolledBack) {
+  let MailOwner(connection:, account_id:, character_id:, epoch:) = owner
   use home <- result.try(
-    changed(sql.bring_mail_home(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-    )),
+    changed(sql.bring_mail_home(connection, character_id, account_id, epoch)),
   )
   use <- bool.guard(home.held == 0, Error(Unchanged))
+  use destroyed <- result.try(ended_mail(owner:))
   use mails <- result.try(
-    sql.list_due_mail(connection, character_id) |> result.map_error(Failed),
-  )
-  use items <- result.map(
-    sql.list_due_mail_items(connection, character_id)
+    sql.list_due_mail(connection, character_id, held)
     |> result.map_error(Failed),
+  )
+  // With no mail to list there are no items to read, the usual answer to the mail timer.
+  use items <- result.try(case mails.rows {
+    [] -> Ok([])
+    _ ->
+      sql.list_due_mail_items(connection, character_id, held)
+      |> result.map(fn(returned) { returned.rows })
+      |> result.map_error(Failed)
+  })
+  use changes <- result.map(
+    changed(sql.mail_changes(connection, character_id, held)),
   )
   // The rows come by the mail's id, so each mail's items are one run, in their order.
   let attached =
-    list.chunk(items.rows, fn(item) { item.mail_id })
+    list.chunk(items, fn(item) { item.mail_id })
     |> list.filter_map(fn(run) {
       use first <- result.map(list.first(run))
       #(first.mail_id, list.map(run, mailed_item))
@@ -1807,6 +1996,10 @@ fn settled_mail(
         body:,
         read:,
         gift_credits:,
+        cod_credits:,
+        returnable:,
+        payment:,
+        expires_in_ms:,
       ) = row
       store.StoredMail(
         mail_id:,
@@ -1818,10 +2011,50 @@ fn settled_mail(
         body:,
         read:,
         gift_credits:,
+        cod_credits:,
+        returnable:,
+        payment:,
+        expires_in_ms: moment(expires_in_ms),
         items: result.unwrap(dict.get(attached, mail_id), []),
       )
     }),
+    gone: changes.gone,
+    next_in_ms: moment(changes.next_in_ms),
+    destroyed:,
   )
+}
+
+/// The statements' sign for no such moment, -1, as `None`.
+fn moment(in_ms in_ms: Int) -> Option(Int) {
+  use <- bool.guard(when: in_ms < 0, return: None)
+  Some(in_ms)
+}
+
+/// The mail to or from the character that has run out ended (end_run_out_mail.sql), and the
+/// guids of the items deleted with it.
+fn ended_mail(owner owner: MailOwner) -> Result(List(Int), RolledBack) {
+  use run_out <- result.try(
+    sql.list_run_out_mail(owner.connection, owner.character_id)
+    |> result.map_error(Failed),
+  )
+  case list.map(run_out.rows, fn(row) { row.mail_id }) {
+    [] -> Ok([])
+    mail_ids -> {
+      use _ <- result.try(lock_parties(owner:, mail_ids:))
+      use _ <- result.try(
+        sql.lock_either_mail(owner.connection, owner.character_id, mail_ids)
+        |> result.map_error(Failed),
+      )
+      use ended <- result.map(
+        changed(sql.end_run_out_mail(
+          owner.connection,
+          owner.character_id,
+          mail_ids,
+        )),
+      )
+      ended.item_guids
+    }
+  }
 }
 
 fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
@@ -2421,6 +2654,203 @@ fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
   )
 }
 
+/// Runs one of the player's decor's requests as one transaction on the character's row lock, so
+/// the decor, the money and the bag item are stored together or not at all.
+///
+/// ```text
+/// SaveDecor      ─▶ set_currency / set_account_currency, each ─▶ insert_residence_decor
+///                   ─▶ delete_residence_decor
+/// CrateDecorItem ─▶ delete_character_item or spend_character_item ─▶ insert_residence_decor
+/// a statement that changes fewer rows than asked ─▶ all of it back (`DecorNotSaved`)
+/// ```
+fn decor(
+  pool: Pool,
+  request: store.DecorRequest,
+) -> Result(store.DecorAnswer, Nil) {
+  let AccountId(account_id) = request.account_id
+  let character_id = store.character_id_number(request.character_id)
+  let session_epoch = store.session_epoch_number(request.session_epoch)
+  use connection <- character_transaction(
+    pool:,
+    account_id:,
+    character_id:,
+    not_held: store.DecorNotSaved,
+    refused: fn(constraint) { store.DecorRefused(constraint:) },
+  )
+  case request {
+    store.SaveDecor(
+      residence_id:,
+      added:,
+      removed:,
+      currencies:,
+      account_currencies:,
+      ..,
+    ) -> {
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currencies:,
+      ))
+      use _ <- result.try(
+        list.try_map(account_currencies, fn(change) {
+          changed(sql.set_account_currency(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            change.currency_type_id,
+            change.held,
+            change.after,
+          ))
+        }),
+      )
+      use made <- result.try(added_decor(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        residence_id:,
+        decor: added,
+      ))
+      let saved = store.DecorSaved(added: made)
+      use <- bool.guard(removed == [], Ok(saved))
+      use destroyed <- result.try(
+        sql.delete_residence_decor(
+          connection,
+          character_id,
+          account_id,
+          session_epoch,
+          residence_id,
+          removed,
+        )
+        |> result.map_error(Failed),
+      )
+      use <- bool.guard(
+        list.length(destroyed.rows) != list.length(removed),
+        Error(Unchanged),
+      )
+      Ok(saved)
+    }
+    store.CrateDecorItem(residence_id:, item:, stack_count:, decor:, ..) -> {
+      use _ <- result.try(case stack_count {
+        None ->
+          changed(sql.delete_character_item(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            item.item_guid,
+            item.location,
+            item.bag_index,
+            item.stack_count,
+            item.words.charges,
+          ))
+          |> result.replace(Nil)
+        Some(left) ->
+          changed(sql.spend_character_item(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            item.item_guid,
+            item.location,
+            item.bag_index,
+            item.stack_count,
+            left,
+            item.words.charges,
+            item.words.charges,
+          ))
+          |> result.replace(Nil)
+      })
+      use made <- result.map(
+        added_decor(
+          connection:,
+          account_id:,
+          character_id:,
+          session_epoch:,
+          residence_id:,
+          decor: [decor],
+        ),
+      )
+      store.DecorSaved(added: made)
+    }
+  }
+}
+
+/// Each currency set from what the login holds to its new total (set_currency.sql); `Unchanged`
+/// when one is not as held or a later login holds the character.
+fn set_currencies(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  currencies currencies: List(store.CurrencyChange),
+) -> Result(Nil, RolledBack) {
+  list.try_each(currencies, fn(change) {
+    changed(sql.set_currency(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      change.currency_type_id,
+      change.held,
+      change.after,
+    ))
+  })
+}
+
+/// The new crate decor of a residence in the order given (insert_residence_decor.sql);
+/// `Unchanged` when the residence is not the character's or a later login holds it. No decor
+/// runs no statement.
+fn added_decor(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  residence_id residence_id: Int,
+  decor decor: List(store.NewDecor),
+) -> Result(List(store.HeldDecor), RolledBack) {
+  use <- bool.guard(decor == [], Ok([]))
+  use returned <- result.try(
+    sql.insert_residence_decor(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      residence_id,
+      list.map(decor, fn(new) {
+        let HousingDecorInfoId(number) = new.housing_decor_info_id
+        number
+      }),
+      list.map(decor, fn(new) { new.color_shift_id }),
+    )
+    |> result.map_error(Failed),
+  )
+  use <- bool.guard(
+    list.length(returned.rows) != list.length(decor),
+    Error(Unchanged),
+  )
+  Ok(
+    list.map(returned.rows, fn(row) {
+      held_decor(row.decor_id, row.housing_decor_info_id, row.color_shift_id)
+    }),
+  )
+}
+
+fn held_decor(
+  decor_id: Int,
+  housing_decor_info_id: Int,
+  color_shift_id: Int,
+) -> store.HeldDecor {
+  store.HeldDecor(
+    decor_id:,
+    housing_decor_info_id: HousingDecorInfoId(housing_decor_info_id),
+    color_shift_id:,
+  )
+}
+
 /// Runs the player's residence's request: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then settle_character.sql, which names the account, the
 /// character, the epoch and the property. A residence made is `ResidenceSettled`, the one the
@@ -2990,25 +3420,13 @@ fn turn_in_quest(
         |> result.map_error(Failed),
       )
       use <- bool.guard(rewarded.rows == [], Error(Unchanged))
-      use _ <- result.try(
-        list.try_fold(currencies, Nil, fn(_, change) {
-          case
-            sql.set_currency(
-              connection,
-              character_id,
-              account_id,
-              store.session_epoch_number(session_epoch),
-              change.currency_type_id,
-              change.held,
-              change.after,
-            )
-          {
-            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
-            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
-            Error(error) -> Error(Failed(error))
-          }
-        }),
-      )
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch: store.session_epoch_number(session_epoch),
+        currencies:,
+      ))
       use added <- result.try(case account_currencies {
         [] -> Ok([])
         _ ->
@@ -5132,6 +5550,44 @@ fn held_account_currency(
   )
 }
 
+/// The tradeskills a load hands on, in id order: the stored ones and the hobby the character
+/// lacks (`hobby.lacked`), which is stored here, in the load's transaction, under the epoch the
+/// load raised.
+fn with_hobby(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  loaded loaded: List(sql.LoadCharacterRow),
+  stored stored: List(sql.LoadCharacterTradeskillsRow),
+) -> Result(List(store.HeldTradeskill), pog.QueryError) {
+  let held =
+    list.map(stored, fn(row) {
+      store.HeldTradeskill(
+        tradeskill_id: row.tradeskill_id,
+        experience: row.experience,
+        active: row.active,
+      )
+    })
+  case loaded, hobby.lacked(held:) {
+    [character], [_, ..] as lacked -> {
+      use _ <- result.try(sql.save_character_tradeskills(
+        connection,
+        character_id,
+        account_id,
+        character.session_epoch,
+        list.map(lacked, fn(entry) { entry.tradeskill_id }),
+        list.map(lacked, fn(entry) { entry.experience }),
+        list.map(lacked, fn(entry) { entry.active }),
+      ))
+      Ok(
+        list.append(held, lacked)
+        |> list.sort(fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) }),
+      )
+    }
+    _, _ -> Ok(held)
+  }
+}
+
 /// The rows of one kind (items, quests, currencies, action slots) of the character a
 /// load found: `read` runs only when the load found exactly one character, and no
 /// character gives no rows. A failed read is passed on, so the transaction ends.
@@ -5237,6 +5693,18 @@ fn load_character(
           sql.load_character_tradeskills(connection, character_id)
         }),
       )
+      use held_tradeskills <- result.try(with_hobby(
+        connection:,
+        account_id:,
+        character_id:,
+        loaded: loaded.rows,
+        stored: tradeskill_rows.rows,
+      ))
+      use hidden_centre_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_hidden_centres(connection, character_id)
+        }),
+      )
       use current_craft_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_current_craft(connection, character_id)
@@ -5270,6 +5738,11 @@ fn load_character(
       use residence_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_residence(connection, character_id)
+        }),
+      )
+      use decor_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_decor(connection, character_id)
         }),
       )
       use account_currency_rows <- result.try(
@@ -5313,7 +5786,8 @@ fn load_character(
             schematics: schematic_rows.rows,
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
-            tradeskills: tradeskill_rows.rows,
+            tradeskills: held_tradeskills,
+            hidden_centres: hidden_centre_rows.rows,
             current_crafts: current_craft_rows.rows,
             achievements: achievement_rows.rows,
             path_missions: path_mission_rows.rows,
@@ -5321,6 +5795,7 @@ fn load_character(
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
             residences: residence_rows.rows,
+            decor: decor_rows.rows,
             account_currencies: account_currency_rows.rows,
             daily_logins: daily_login_rows.rows,
             generic_unlocks: generic_unlock_rows.rows,
@@ -5347,7 +5822,8 @@ fn load_character(
         schematics: schematic_rows,
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
-        tradeskills: tradeskill_rows,
+        tradeskills: held_tradeskills,
+        hidden_centres: hidden_centre_rows,
         current_crafts: current_craft_rows,
         achievements: achievement_rows,
         path_missions: path_mission_rows,
@@ -5355,6 +5831,7 @@ fn load_character(
         satchel: satchel_rows,
         friendships: friendship_rows,
         residences: residence_rows,
+        decor: decor_rows,
         account_currencies: account_currency_rows,
         account_items: account_item_rows,
         daily_logins: daily_login_rows,
@@ -5457,6 +5934,12 @@ fn load_character(
           account_currency_rows,
           held_account_currency,
         ),
+        hidden_centres: list.map(hidden_centre_rows, fn(row) {
+          store.HiddenCentre(
+            tradeskill_schematic2_id: row.tradeskill_schematic2_id,
+            centre: grid_point.new(x: row.centre_x, y: row.centre_y),
+          )
+        }),
         current_craft: current_craft_rows
           |> list.first
           |> option.from_result
@@ -5469,13 +5952,7 @@ fn load_character(
               marker: grid_point.new(x: row.marker_x, y: row.marker_y),
             )
           }),
-        tradeskills: list.map(tradeskill_rows, fn(row) {
-          store.HeldTradeskill(
-            tradeskill_id: row.tradeskill_id,
-            experience: row.experience,
-            active: row.active,
-          )
-        }),
+        tradeskills: held_tradeskills,
         achievements: list.map(achievement_rows, fn(row) {
           store.HeldAchievement(
             achievement_id: row.achievement_id,
@@ -5520,6 +5997,13 @@ fn load_character(
           _ ->
             panic as "a character's residence is unique, so a read returns at most one"
         },
+        decor: list.map(decor_rows, fn(row) {
+          held_decor(
+            row.decor_id,
+            row.housing_decor_info_id,
+            row.color_shift_id,
+          )
+        }),
         rest_experience: row.rest_experience,
         path_experience: store.PathExperience(
           soldier: row.soldier_experience,
@@ -5553,7 +6037,8 @@ type LoadRow {
     schematics: List(sql.LoadCharacterSchematicsRow),
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
-    tradeskills: List(sql.LoadCharacterTradeskillsRow),
+    tradeskills: List(store.HeldTradeskill),
+    hidden_centres: List(sql.LoadHiddenCentresRow),
     current_crafts: List(sql.LoadCurrentCraftRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
     path_missions: List(sql.LoadCharacterPathMissionsRow),
@@ -5561,6 +6046,7 @@ type LoadRow {
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
     residences: List(sql.LoadCharacterResidenceRow),
+    decor: List(sql.LoadCharacterDecorRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
     daily_logins: List(sql.LoadAccountDailyLoginRow),
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
@@ -6150,7 +6636,8 @@ type CreateRow {
 /// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
 /// another member's row goes with the character. Then the row locks of the mail to and from it
 /// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
-/// holds the goods of a sender who exists stays, and the sender's next listing brings it home.
+/// holds the goods of a sender who exists stays, unless it never runs out, and the sender's next
+/// listing brings it home.
 /// `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,

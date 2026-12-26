@@ -289,7 +289,10 @@ pub fn a_player_resumes_a_grid_craft_after_a_relog_and_abandons_another_on_the_w
     == #([#(11, 4), #(100, 4)], [#(output_item, 4)], 93, 0)
     as "the item is given, no material leaves and no craft is stored"
   assert account_store_support.tradeskills_of(pool:, character_id: character)
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+    ]
     as "the experience is saved"
   // A second craft, abandoned.
   let #(second, have) =

@@ -68,6 +68,7 @@ import genesis_prime/data/table/id.{type RaceId, type UnitProperty2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/spell/class_resource.{type Resource}
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
@@ -178,7 +179,7 @@ pub fn create(
     guild_ids: [],
     bone_values: character.bones,
     pvp_flags: 0,
-    premium_tier: 0,
+    premium_tier: reward_property.signature_tier,
     title_id: character.shown_title_id,
     tail: unit_fields.tail(
       stats: [

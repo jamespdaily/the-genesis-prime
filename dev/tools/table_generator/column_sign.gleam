@@ -119,6 +119,24 @@ pub fn all() -> List(ColumnSign) {
       evidence: "the spawns read only a creature's level, faction, display group and the ids and multipliers of its Base Health (genesis_prime/shared/creature/spawn); no rule reads questAnimObjectiveIndex, which holds a value with bit 31 set in some rows",
     ),
     ColumnSign(
+      table: "HousingDecorInfo",
+      column: "prerequisiteIdUnlock",
+      sign: Unread,
+      evidence: "0x1406ad5f0 only tests the column against 0 and hands it to the prerequisite check; a row holding -1 names no Prerequisite under either reading, so genesis_prime/character/residence/decor refuses its decor",
+    ),
+    ColumnSign(
+      table: "HousingDecorInfo",
+      column: "creature2IdActiveProp",
+      sign: Unread,
+      evidence: "no rule of the server reads creature2IdActiveProp: no unit is made for a decor's prop; some rows hold a value with bit 31 set",
+    ),
+    ColumnSign(
+      table: "HousingDecorInfo",
+      column: "spell4IdInteriorBuff",
+      sign: Unread,
+      evidence: "no rule of the server reads spell4IdInteriorBuff: no decor gives a buff; some rows hold a value with bit 31 set",
+    ),
+    ColumnSign(
       table: "Creature2",
       column: "activationFlags",
       sign: Unread,

@@ -162,6 +162,7 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.CreddExchangeRequest(message: request) ->
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
+    client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->
@@ -371,6 +372,12 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Mail(asked: mail.TakesItem(message:)))
     client_request.MailTakeCredits(message:) ->
       ByCharacter(character.Mail(asked: mail.TakesCredits(message:)))
+    client_request.MailPayCod(message:) ->
+      ByCharacter(character.Mail(asked: mail.Pays(message:)))
+    client_request.MailReturn(message:) ->
+      ByCharacter(character.Mail(asked: mail.Returns(message:)))
+    client_request.MailTakeAll(message:) ->
+      ByCharacter(character.Mail(asked: mail.TakesAll(message:)))
     client_request.BugReport(message:) ->
       ByCharacter(character.Report(asked: report.ReportsBug(message:)))
     client_request.Suggestion(message:) ->

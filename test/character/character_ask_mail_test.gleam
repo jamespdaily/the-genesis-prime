@@ -7,7 +7,8 @@
 ////   another process or from the map is `NotAsked`, a bug of the server; the end saves the
 ////   player's place while the ask is out, as it does for any ask of a player in the world.
 //// - The inbox read at world entry is lost like a write: the connection ends and the next play
-////   reads the rows (the issue's failure table).
+////   reads the rows (the issue's failure table). A read after it is asked again by the mail timer
+////   (`mail_time_rule_test`), as a settle can be repeated.
 
 import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
@@ -29,6 +30,7 @@ fn a_draft() -> mail.Draft {
     body: "Hello",
     delivery_speed: 0,
     gift_credits: 0,
+    cod_credits: 0,
     items: [],
   )
 }
@@ -40,9 +42,14 @@ fn kinds() -> List(
 ) {
   let draft = a_draft()
   let parcel =
-    mail.Parcel(draft:, recipient: store.character_id(number: 42), cost: 50)
+    mail.Parcel(
+      draft:,
+      recipient: store.character_id(number: 42),
+      cost: 50,
+      delay_seconds: 0,
+    )
   let take = mail.CreditsTake(mail_id: 7, gift_credits: 5)
-  let listing = mail.MailCame
+  let listing = mail.PlayBegins(own_realm: 1)
   let facts = facts_support.none()
   let friendships = store.CharacterNotFound
   let mail_answer = store.MailRemoved(mail_ids: [7])
@@ -71,7 +78,7 @@ fn kinds() -> List(
       character_ask.ReadMailTaken(take:, facts:, seq: 1, answer: mail_answer),
     ),
     #(
-      "the inbox read",
+      "the inbox read at entry",
       character_ask.ListingMail(listing:),
       store.ForMail(answer: mail_answer),
       character_ask.ReadMailListed(listing:, answer: mail_answer),

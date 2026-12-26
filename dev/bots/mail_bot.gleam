@@ -11,6 +11,7 @@ import genesis_prime/data/message/mail_deleted
 import genesis_prime/data/message/mail_inbox.{type MailInbox}
 import genesis_prime/data/message/mail_item_result.{type MailItemResult}
 import genesis_prime/data/message/mail_open.{MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{MailPayCod}
 import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/mail_send.{type MailSend, MailSend}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
@@ -138,6 +139,22 @@ pub fn take_credits(
       mail_id:,
       mailbox_unit_id:,
     )),
+  )
+}
+
+/// Pays the cash on delivery of the mail at the mailbox of the unit id `mailbox_unit_id`: what
+/// the server wrote up to its pong.
+pub fn pay(
+  game game: Game,
+  have have: BitArray,
+  mail_id mail_id: Int,
+  mailbox_unit_id mailbox_unit_id: Int,
+) -> #(Answer, BitArray) {
+  asked(
+    game:,
+    have:,
+    message_id: mail_pay_cod.message_id,
+    encoded: mail_pay_cod.encode(MailPayCod(mail_id:, mailbox_unit_id:)),
   )
 }
 

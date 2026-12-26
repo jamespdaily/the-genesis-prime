@@ -181,7 +181,8 @@ fn additive(
   )
 }
 
-/// A finish of the craft: the output made at place 1 and 10 experience.
+/// A finish of the craft: the output made at `place`, 10 experience, and the hidden recipe 201
+/// found with its centre.
 fn finish(
   stored stored: Stored,
   epoch epoch: store.SessionEpoch,
@@ -205,6 +206,13 @@ fn finish(
         character_support.plain_stack(index: place, count: 4),
       ]),
     ],
+    centres: [
+      store.HiddenCentre(
+        tradeskill_schematic2_id: 201,
+        centre: grid_point.new(x: 1.5, y: -0.25),
+      ),
+    ],
+    found: Some(201),
   )
 }
 
@@ -231,11 +239,14 @@ fn refused(
   answer answer: store.GridCraftAnswer,
   request request: fn(store.SessionEpoch) -> store.GridCraftRequest,
 ) -> Nil {
+  let discovered_before = discovered(stored:)
   let before = held(stored:)
   assert craft(stored:, request: request(before.epoch)) == answer
     as { what <> ": the answer" }
   assert rows(held: held(stored:)) == rows(held: before)
     as { what <> ": no row changed" }
+  assert discovered(stored:) == discovered_before
+    as { what <> ": no recipe is learned and no centre kept" }
 }
 
 pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil {
@@ -418,8 +429,12 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     == [#(stack, metal_item, 0, 4), #(made, output_item, 1, 4)]
     as "the item is given and no material leaves"
   assert finished.satchel == [#(paste_material, 4)]
+  // The load gives Cooking with the tradeskill the craft raised.
   assert finished.tradeskills
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    == [
+      HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+    ]
   // An abandon removes the craft and nothing comes back; with none it changes nothing.
   refused(
     stored:,
@@ -528,4 +543,99 @@ pub fn a_late_grid_craft_save_changes_nothing_on_a_later_craft_of_the_same_recip
     },
   )
   account_store_support.stop(stored.store)
+}
+
+/// The recipes and the hidden centres a login finds the character holds.
+fn discovered(stored stored: Stored) -> #(List(Int), List(store.HiddenCentre)) {
+  let assert CharacterLoaded(schematics:, hidden_centres:, ..) =
+    account_store_support.load_character(
+      store: stored.store,
+      account: stored.account,
+      character_id: stored.character_id,
+    )
+    as "the character loads"
+  #(schematics, hidden_centres)
+}
+
+/// The experience a login found the character holds in the tradeskill.
+fn experience_of(held held: Held) -> Int {
+  let assert Ok(entry) =
+    list.find(held.tradeskills, fn(entry) { entry.tradeskill_id == tradeskill })
+    as "the character holds the tradeskill"
+  entry.experience
+}
+
+pub fn a_finish_saves_the_recipe_it_found_and_keeps_each_centre_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = seeded()
+  let at = fn(schematic, x, y) {
+    store.HiddenCentre(
+      tradeskill_schematic2_id: schematic,
+      centre: grid_point.new(x:, y:),
+    )
+  }
+  let finishing = fn(craft_id, place, centres, found) {
+    let before = held(stored:)
+    let assert store.FinishCraft(..) as request =
+      finish(
+        stored:,
+        epoch: before.epoch,
+        craft_id:,
+        count: 0,
+        experience: experience_of(held: before),
+        place:,
+      )
+    store.FinishCraft(..request, centres:, found:)
+  }
+  let started = fn() {
+    let before = held(stored:)
+    let assert [#(stack, _, _, metal), ..] =
+      list.filter(before.stacks, fn(stack) { stack.1 == metal_item })
+    let assert Ok(#(_, paste)) =
+      list.find(before.satchel, fn(row) { row.0 == paste_material })
+    let assert store.CraftStarted(craft_id:) =
+      craft(
+        stored:,
+        request: start(
+          stored:,
+          epoch: before.epoch,
+          stack:,
+          metal_held: metal,
+          paste_held: paste,
+          experience: experience_of(held: before),
+        ),
+      )
+      as "the start saves"
+    craft_id
+  }
+  let first = started()
+  let assert store.CraftFinished(..) =
+    craft(
+      stored:,
+      request: finishing(
+        first,
+        1,
+        [at(201, 1.5, -0.25), at(204, 0.5, 2.0)],
+        Some(201),
+      ),
+    )
+    as "the finish saves"
+  let #(schematics, centres) = discovered(stored:)
+  assert schematics == [201] as "the recipe found is learned"
+  assert centres == [at(201, 1.5, -0.25), at(204, 0.5, 2.0)]
+  let second = started()
+  let assert store.CraftFinished(..) =
+    craft(
+      stored:,
+      request: finishing(
+        second,
+        2,
+        [at(201, 9.0, 9.0), at(207, 3.0, 3.0)],
+        None,
+      ),
+    )
+    as "a later finish saves"
+  assert discovered(stored:)
+    == #([201], [at(201, 1.5, -0.25), at(204, 0.5, 2.0), at(207, 3.0, 3.0)])
+    as "a stored centre never moves"
 }

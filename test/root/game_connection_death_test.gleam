@@ -1524,7 +1524,7 @@ pub fn a_player_dead_at_camp_enters_again_dead_at_the_body_and_a_character_never
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(never_saved),
     )
-    == game_client.world_entry_written_ids()
+    == game_connection_support.entry_ids_with_no_tradeskill()
     as "NULL is nothing saved: alive, no ghost, no 0x1b3"
   assert unit_fields.stat(
       tail: game_connection_support.player_in(never_saved).tail,

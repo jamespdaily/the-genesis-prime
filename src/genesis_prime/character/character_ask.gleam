@@ -157,6 +157,10 @@
 ////                                                (a send or a take may have committed, so no frame is
 ////                                                sent and nothing is asked again; the next login
 ////                                                loads the items, the credits and the mail)
+////                                     ─▶ MailUnlisted   instead, for a ListingMail after the entry's
+////                                                (`MailCame`): a warning, and the mail timer asks
+////                                                again, as a settle can be repeated and nothing of
+////                                                the bags or the purse waits on it
 //// SavingReport an answer of the support reports ─▶ ReadReportSaved
 //// FindingReportedPlayer an answer of the friendships (the find) ─▶ ReadReportedPlayerFound   (found: then the save of the report about that character)
 //// SavingPlayerReport an answer of the support reports ─▶ ReadPlayerReportSaved   (saved: then the ignore entry the report asked for, when it asked)
@@ -170,6 +174,11 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a save may have committed; the client sends a set
 ////                                                only to the server and asks for it again at entry)
+//// Decorating  an answer of the decor    ─▶ ReadDecor   (DecorSaved, DecorNotSaved, DecorRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the change may have committed; no frame, the next
+////                                                login loads the crate, the purse and the bags)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -218,6 +227,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
+import genesis_prime/character/residence/decor
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
@@ -243,6 +253,7 @@ import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/unit/unit_facts
+import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
@@ -506,6 +517,8 @@ pub type Kind {
   /// The residence the store is asked to save for the character, for the `asker`: the player
   /// stays in the world.
   Settling(asker: SettleAsker)
+  /// The store is asked to save a change of the player's decor, in one transaction.
+  Decorating(save: decor.Save)
 }
 
 /// Who asked the store to settle a residence, which decides what its answer tells the player.
@@ -763,6 +776,7 @@ pub type Reading {
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence, with who asked for it.
   ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
+  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
   /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
   ReadSwap(
     invite: InviteRef,
@@ -799,6 +813,10 @@ pub type Next {
   /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
   /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
   Unanswered(text: String)
+  /// The listing of the mail after the entry's (`mail.MailCame`) got no answer: the player plays
+  /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
+  /// or purse waits on its answer.
+  MailUnlisted(text: String)
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -862,6 +880,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
+    | Decorating(..)
     | Readying
     | Swapping(..) -> None
   }
@@ -925,6 +944,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
+    | Decorating(..)
     | Readying
     | Swapping(..)
     | Summoning(..) -> True
@@ -988,6 +1008,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
+    | Decorating(..)
     | Swapping(..) -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -1047,6 +1068,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForResidence(answer:), ExpectsResidence(read:) ->
           ReadStore(reading: read(answer))
+        store.ForDecor(answer:), ExpectsDecor(read:) ->
+          ReadStore(reading: read(answer))
         store.ForAchievements(answer:), ExpectsAchievements(read:) ->
           ReadStore(reading: read(answer))
         store.ForPathMissions(answer:), ExpectsPathMissions(read:) ->
@@ -1082,6 +1105,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForFriendships(..), _
         | store.ForInfo(..), _
         | store.ForResidence(..), _
+        | store.ForDecor(..), _
         | store.ForGuilds(..), _
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
@@ -1130,6 +1154,7 @@ type Expects {
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
+  ExpectsDecor(read: fn(store.DecorAnswer) -> Reading)
   ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
   ExpectsPathMissions(read: fn(store.PathMissionsAnswer) -> Reading)
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
@@ -1260,6 +1285,7 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling(asker:) ->
       ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
+    Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -1420,6 +1446,7 @@ fn what(kind kind: Kind) -> String {
     Accepting(..) -> "the write of an accepted friend invite"
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
+    Decorating(..) -> "a change of decor"
   }
 }
 
@@ -1438,9 +1465,10 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
   }
 }
 
-/// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`;
-/// any other is lost, with the player's place saved by the connection's end unless the ask's own
-/// request saved it (a turn-in's, an AMP reset's), for the store may be committing it.
+/// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`,
+/// and the listing of the mail after the entry's is left to the mail timer. Any other is lost,
+/// with the player's place saved by the connection's end unless the ask's own request saved it
+/// (a turn-in's, an AMP reset's), for the store may be committing it.
 fn without_answer(
   kind kind: Kind,
   why why: String,
@@ -1459,6 +1487,7 @@ fn without_answer(
     | ExpectsBind(..)
     | ExpectsInfo(..)
     | ExpectsResidence(..)
+    | ExpectsDecor(..)
     | ExpectsAchievements(..)
     | ExpectsPathMissions(..)
     | ExpectsTitles(..)
@@ -1468,11 +1497,17 @@ fn without_answer(
     | ExpectsKeySets(..)
     | ExpectsAccountItems(..)
     | ExpectsGuilds(..)
-    | ExpectsNone ->
+    | ExpectsNone -> {
+      let text = what(kind:) <> ": " <> why
+      use <- bool.guard(
+        kind == ListingMail(listing: mail.MailCame),
+        MailUnlisted(text:),
+      )
       case saved_then(kind:) {
         Some(_) -> SaveUnanswered(outcome:, saved:)
-        None -> Lost(text: what(kind:) <> ": " <> why)
+        None -> Lost(text:)
       }
+    }
   }
 }
 
@@ -1542,6 +1577,7 @@ fn not_asked(kind kind: Kind) -> Next {
       asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling(..) -> asked_for(kind:, asked: "a settle")
+    Decorating(..) -> asked_for(kind:, asked: "a change of decor")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

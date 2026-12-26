@@ -1,7 +1,13 @@
-//// What a connection's timer for the earliest of several deadlines is told when that
-//// earliest deadline moves: the quest log's (genesis_prime/character/quest/quest_log
-//// `next_deadline`) and the held items' (genesis_prime/shared/item/item_expiry `next_deadline`)
-//// each keep one timer, started for the earliest deadline and moved when it changes.
+//// What a timer for the earliest of several deadlines is told when that earliest deadline
+//// moves. A connection keeps one such timer each for the quest log
+//// (genesis_prime/character/quest/quest_log `next_deadline`), the held items
+//// (genesis_prime/shared/item/item_expiry `next_deadline`), the loot holder
+//// (genesis_prime/character/loot_holder `next_deadline`) and the started challenge
+//// (genesis_prime/character/challenge/challenge `next_deadline`), and a map one for its public
+//// events (genesis_prime/map/public_event `next_deadline`): each is started for the earliest
+//// deadline and moved when it changes (`moved`). The mail timer
+//// (genesis_prime/character/mail/mail) is told the same moves, for the next moment the store
+//// names.
 
 import gleam/int
 import gleam/option.{type Option, None, Some}

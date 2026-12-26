@@ -66,8 +66,8 @@ pub fn a_learn_writes_one_0x85f_and_saves_and_a_second_writes_nothing_test() -> 
     == Ok(SchematicLearned(
       tradeskill_id: 17,
       tradeskill_schematic2_id: recipe,
-      field_3: 0,
-      field_4: 0,
+      centre_x: 0,
+      centre_y: 0,
     ))
     as "the frame holds the row's tradeskill and the recipe"
   assert store_support.schematics_found(stored:) == [recipe]

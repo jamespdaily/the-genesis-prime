@@ -635,7 +635,9 @@ pub const unit_fact_features = [
     0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
   ]),
   #("character/guild/guild", [0x0481, 0x0490, 0x04B1]),
-  #("character/mail/mail", [0x0168, 0x0122, 0x011E, 0x0126, 0x0127]),
+  #("character/mail/mail", [
+    0x0168, 0x0122, 0x011E, 0x0123, 0x0124, 0x0125, 0x0126, 0x0127,
+  ]),
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),
   #("character/path_window", [0x06BD, 0x06B2]),
@@ -656,12 +658,14 @@ pub const unit_fact_features = [
 /// `unit_fact_features` and the features whose messages name them in the message schema, each
 /// with the ids of its messages.
 pub fn feature_messages() -> List(#(String, List(Int))) {
-  let trade =
-    list.filter(client_route.after_unit, fn(route) {
-      route.feature == client_route.Trade
-    })
+  let messages_of = fn(feature) {
+    list.filter(client_route.after_unit, fn(route) { route.feature == feature })
     |> list.map(fn(route) { route.message_id })
-  list.append(unit_fact_features, [#("character/trade/trade", trade)])
+  }
+  list.append(unit_fact_features, [
+    #("character/trade/trade", messages_of(client_route.Trade)),
+    #("character/residence/decor", messages_of(client_route.HousingDecor)),
+  ])
 }
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it
