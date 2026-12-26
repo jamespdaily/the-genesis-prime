@@ -17,8 +17,7 @@
 ////   (`Creature2.40771`, `Creature2.40770`), so the server moves the player when the cast
 ////   finishes.
 //// - **Starts:** WorldLocation2 40297 and 17697 are another server's values, marked
-////   guesses. 34428, the first of the run 34428 to 34431 whose others are the wings'
-////   entrances, is this project's marked guess.
+////   guesses. 34428 is this project's marked guess.
 //// - **Return places:** WorldLocation2 24997, 12676 and 32913, beside each entrance and
 ////   outside it: this project's marked guesses, because no column names a row's purpose.
 //// - **Entrance circles:** Stormtalon's Lair's is from another server's testers, the
@@ -97,6 +96,7 @@ const dungeons: List(Dungeon) = [
     world_id: 1271,
     entrance_creature_id: 52_411,
     exit_creature_id: 41_148,
+    // A guess: the row before the three wing entrances 34429 to 34431, on the ground.
     start_location_id: 34_428,
     return_location_id: 32_913,
     entrance_circle: Some(

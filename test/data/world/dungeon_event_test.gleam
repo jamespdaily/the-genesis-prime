@@ -331,7 +331,8 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
     == list.sort(list.append(claimed, named_as_shut), by_world_and_prop)
     as "each door prop is claimed by one stored door or named as shut, and each door claims one"
 
-  // Which creature stands at which prop (the doors are on the world's own socket 0).
+  // Which creature stands at which prop (the doors are on the world's own socket 0). Each pair
+  // is a guess, read from the creature's name and the prop's model.
   assert list.all(stored, fn(row) { row.world_socket_id == 0 })
   let claims = fn(creature: Int) {
     list.filter(stored, fn(row) { row.creature_id == creature })

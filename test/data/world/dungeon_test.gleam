@@ -3,11 +3,11 @@
 //// - `Creature2.instancePortalId` with the InstancePortal table: Kel Voreth's entrance
 ////   33528 and exit 40771 (portals 26 and 42), Stormtalon's Lair's 23700 and 40770 (13 and
 ////   41), and the Sanctuary of the Swordmaiden's 52411 and 41148 (52 and 53).
-//// - WorldLocation2 40297 (another server's), 17697 and 34428: the starts. 24997, 12676
-////   and 32913: the places beside the entrances, in the world each entrance stands in,
-////   World 22 or 51 (this project's guesses).
+//// - WorldLocation2 40297 (another server's), 17697 and 34428 (this project's guess): the
+////   starts. 24997, 12676 and 32913: the places beside the entrances, in the world each
+////   entrance stands in, World 22 or 51 (this project's guesses).
 //// - WorldLocation2 51099 and 51100: the places of Stormtalon's Lair's and the Sanctuary's
-////   exits. Kel Voreth's exit stands at a retail tester's place.
+////   exits, this project's guess. Kel Voreth's exit stands at a retail tester's place.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}

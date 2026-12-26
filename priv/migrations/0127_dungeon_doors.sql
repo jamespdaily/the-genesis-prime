@@ -10,7 +10,8 @@
 -- Doors (`client`, unit type 4): each claims one prop by the prop's id, on the world's own
 -- socket 0, at the prop's place (a 'PROp' record of the Map area files, or a prop of one of
 -- their layouts; test/fixture/dungeon_props.tsv). Guess, every one: which creature stands at
--- which prop, read from the creature's description in the client:
+-- which prop. The creature's description in the client and the prop's model suggest it, and no
+-- row of the client ties the two:
 --   35180 "Blade-Wind Door", 40735 and 36078 "Aethros Door", 36079 "Stormtalon Door"
 --       the four stone walls of Stormtalon's Lair, one each
 --   29894 "Sanctum Door"              the temple's south door, before Selene
@@ -19,6 +20,9 @@
 -- When each opens is the event's rule (genesis_prime/data/world/dungeon_event).
 --
 -- Exit portals (`client`, unit type 14): 40770 at WorldLocation2 51099 and 41148 at 51100.
+-- Guess: that the exits stand there. The next rows of the run lie beside the exits retail
+-- players saw in the Ruins of Kel Voreth and Skullcano, and 51099 beside the Lair's, but
+-- the Sanctuary's was seen 48 units from 51100, and no row says what the places are for.
 --
 -- Teleport pads (`server_choice`, unit type 10): the client's "Teleportation Pad" creatures
 -- 42801 (Strain Wing), 42803 (Pell Wing) and 42804 (Temple Wing), one at the end of each

@@ -264,6 +264,8 @@ const swordmaiden =
     timer: TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000),
     medals: Medals(bronze: 9400, silver: 11_600, gold: 14_300),
     doors: [
+      // A guess that this is the temple's door: its name, "Sanctum Door", and the map's one
+      // boss door.
       Door(
         Creature2Id(29_894),
         opened_by: [
@@ -272,7 +274,9 @@ const swordmaiden =
           PublicEventObjectiveId(486),
         ],
       ),
+      // A guess that these are the vine doors: the name "Torine Route Door" and their model.
       Door(Creature2Id(39_856), opened_by: []),
+      // A guess that these are the boss walls: the name "Generic Boss Door" and their model.
       Door(Creature2Id(44_332), opened_by: []),
     ],
     unrun: [
@@ -325,6 +329,8 @@ const swordmaiden =
       "23 of the 139 places of the Sanctuary where retail players saw creatures are on a hub platform or on no floor that a walk reaches, so no creature stands there",
       "four quests of the Sanctuary cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9346, 9849 and 9850 count Selene's, and 9366 counts Skash's",
       "a player who left its group inside the Sanctuary gets its 30 seconds anew each time a pad or the pit moves it, so it can put off its removal",
+      "where a player starts in the Sanctuary of the Swordmaiden is this project's guess",
+      "that the exit portals of Stormtalon's Lair and the Sanctuary stand at the client's places WorldLocation2 51099 and 51100 is this project's guess: a retail record puts the Sanctuary's exit 48 units away",
       "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
       "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
     ],
