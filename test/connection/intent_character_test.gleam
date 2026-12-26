@@ -48,11 +48,26 @@ import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/chat_channel_join_request.{
   ChatChannelJoinRequest,
 }
+import genesis_prime/data/message/chat_channel_kick_request.{
+  ChatChannelKickRequest,
+}
 import genesis_prime/data/message/chat_channel_leave_request.{
   ChatChannelLeaveRequest,
 }
 import genesis_prime/data/message/chat_channel_list_request.{
   ChatChannelListRequest,
+}
+import genesis_prime/data/message/chat_channel_moderator_request.{
+  ChatChannelModeratorRequest,
+}
+import genesis_prime/data/message/chat_channel_mute_request.{
+  ChatChannelMuteRequest,
+}
+import genesis_prime/data/message/chat_channel_owner_request.{
+  ChatChannelOwnerRequest,
+}
+import genesis_prime/data/message/chat_channel_password_request.{
+  ChatChannelPasswordRequest,
 }
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/client_route
@@ -162,6 +177,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import support/channels_rule_support
 import support/message_support
 import support/routed_message
 import tools/owned_test
@@ -1155,6 +1171,100 @@ fn rows() -> List(Row) {
       Refused,
       "0x01D2, the member list of custom channel 77",
     ),
+    Row(
+      0x01BD,
+      bit_stream.must(
+        ChatChannelKickRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+        ),
+        chat_channel_kick_request.encode,
+      ),
+      character.Channel(asked: channel_rule.Kick(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+      )),
+      Refused,
+      "0x01BD, the kick of a member of custom channel 77",
+    ),
+    Row(
+      0x01CD,
+      bit_stream.must(
+        ChatChannelModeratorRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+          moderator: 1,
+        ),
+        chat_channel_moderator_request.encode,
+      ),
+      character.Channel(asked: channel_rule.SetModerator(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+        on: True,
+      )),
+      Refused,
+      "0x01CD, the making of a moderator on custom channel 77",
+    ),
+    Row(
+      0x01CE,
+      bit_stream.must(
+        ChatChannelMuteRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+          muted: 1,
+        ),
+        chat_channel_mute_request.encode,
+      ),
+      character.Channel(asked: channel_rule.SetMute(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+        on: True,
+      )),
+      Refused,
+      "0x01CE, the silencing of a member of custom channel 77",
+    ),
+    Row(
+      0x01CF,
+      bit_stream.must(
+        ChatChannelOwnerRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+        ),
+        chat_channel_owner_request.encode,
+      ),
+      character.Channel(asked: channel_rule.PassOwner(
+        channel_type: 18,
+        channel_id: 77,
+        name: "Bex Vane",
+      )),
+      Refused,
+      "0x01CF, the handing on of custom channel 77",
+    ),
+    Row(
+      0x01D0,
+      bit_stream.must(
+        ChatChannelPasswordRequest(
+          channel_type: 18,
+          channel_id: 77,
+          password: "seven",
+        ),
+        chat_channel_password_request.encode,
+      ),
+      character.Channel(asked: channel_rule.SetPassword(
+        channel_type: 18,
+        channel_id: 77,
+        password: "seven",
+      )),
+      Refused,
+      "0x01D0, the password of custom channel 77",
+    ),
   ]
 }
 
@@ -1476,4 +1586,50 @@ pub fn roll_malformed_request_ends_connection_test() -> Nil {
     message_id: 0x071B,
   )
     as "0x071B with no body is refused under its own id"
+}
+
+pub fn the_channel_moderation_requests_are_read_as_the_client_writes_them_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Each body in the widths and order of the client's writers: the type (14 bits), the channel
+  // id (64), a text and, for two of them, 1 bit (`opcode.0x1bd`, `opcode.0x1cd`,
+  // `opcode.0x1ce`, `opcode.0x1cf`, `opcode.0x1d0`).
+  let name = "Abe Cd"
+  let named = channels_rule_support.named_body(77, _)
+  let switched = fn(text, bit) {
+    channels_rule_support.switched_body(77, text, bit)
+  }
+  let moderator = fn(on) {
+    channel_rule.SetModerator(channel_type: 18, channel_id: 77, name:, on:)
+  }
+  let mute = fn(name, on) {
+    channel_rule.SetMute(channel_type: 18, channel_id: 77, name:, on:)
+  }
+  let password = fn(password) {
+    channel_rule.SetPassword(channel_type: 18, channel_id: 77, password:)
+  }
+  [
+    #(
+      "kick",
+      0x01BD,
+      named(name),
+      channel_rule.Kick(channel_type: 18, channel_id: 77, name:),
+    ),
+    #("moderator", 0x01CD, switched(name, 1), moderator(True)),
+    #("no moderator", 0x01CD, switched(name, 0), moderator(False)),
+    #("mute", 0x01CE, switched(name, 1), mute(name, True)),
+    #("unmute the channel", 0x01CE, switched("", 0), mute("", False)),
+    #(
+      "owner",
+      0x01CF,
+      named(name),
+      channel_rule.PassOwner(channel_type: 18, channel_id: 77, name:),
+    ),
+    #("password", 0x01D0, named("pw"), password("pw")),
+    #("no password", 0x01D0, named(""), password("")),
+  ]
+  |> list.each(fn(row) {
+    let #(case_name, message_id, body, request) = row
+    assert #(case_name, intent.for_character(message_id:, body:))
+      == #(case_name, Ok(character.Channel(asked: request)))
+  })
 }

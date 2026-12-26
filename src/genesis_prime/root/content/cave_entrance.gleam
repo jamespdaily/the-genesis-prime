@@ -1,0 +1,47 @@
+//// The cave_entrance table as the server reads it at start: one query for every row with
+//// its two pads' spawns, the rows handed to the pure check (genesis_prime/unit/movement/pad
+//// `select`), and the pads they make put into one persistent term under the load's key, as
+//// the other content tables are (genesis_prime/root/content/content).
+
+import genesis_prime/data/table/loader/store.{type Key}
+import genesis_prime/data/world/cave_pads.{type Pads}
+import genesis_prime/root/content/sql
+import genesis_prime/unit/movement/pad.{type Row, Row}
+import gleam/list
+import gleam/result
+import pog
+
+/// The table's name in the log and in a term.
+pub const table = pad.table
+
+/// Every row of the cave_entrance table, in event order, or why the query failed.
+pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
+  sql.load_cave_entrances(db)
+  |> result.map(fn(returned) {
+    list.map(returned.rows, fn(row) {
+      Row(
+        public_event_id: row.public_event_id,
+        arrival_world_location2_id: row.arrival_world_location2_id,
+        surface_spawn_id: row.surface_spawn_id,
+        surface_world_id: row.surface_world_id,
+        surface_zone_id: row.surface_zone_id,
+        surface_x: row.surface_x,
+        surface_y: row.surface_y,
+        surface_z: row.surface_z,
+        cave_spawn_id: row.cave_spawn_id,
+        cave_world_id: row.cave_world_id,
+      )
+    })
+  })
+}
+
+/// Writes the pads under the key, once.
+pub fn put(key key: Key, pads pads: Pads) -> Nil {
+  store.put_content(key:, table:, id: 0, value: pads)
+}
+
+/// The pads the load put under the key. The load puts the term before the tree starts, so a
+/// reader that finds none is a bug and crashes.
+pub fn pads(key key: Key) -> Pads {
+  store.content(key:, table:, id: 0)
+}

@@ -83,7 +83,7 @@
 ////   every check in one statement, so two asks at once never both pass a check. Locks are taken
 ////   in this order on every path, so none waits in a cycle: the character's row, then the name,
 ////   then channel rows (lowest id first when several), then the member rows a statement changes.
-////   A join and a leave first hold the channels service's writer epoch for share
+////   Every write first holds the channels service's writer epoch for share
 ////   (`service_writer.fenced`), which a settle raises, so each commits before the settle reads
 ////   or changes nothing. A join takes the character's row lock (lock_character_for_chat.sql), a lock on the folded
 ////   name (lock_chat_name.sql) and then makes or joins the channel
@@ -105,6 +105,7 @@
 ////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/name_fold
 import genesis_prime/data/table/id.{
   type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
 }
@@ -2289,60 +2290,73 @@ fn chat(
     }
     store.LeaveChatChannel(epoch:, character_id:, channel_id:) ->
       leaving_channel(pool, epoch, character_id, channel_id)
-    store.KickChatMember(character_id:, channel_id:, target_id:) ->
-      changing_channel(pool, character_id, channel_id, target_id, Kicked, "")
-    store.SetChatModerator(character_id:, channel_id:, target_id:, moderator:) ->
+    store.KickChatMember(epoch:, character_id:, channel_id:, target:) ->
       changing_channel(
         pool,
+        epoch,
         character_id,
         channel_id,
-        target_id,
+        Kicked,
+        target,
+        "",
+      )
+    store.SetChatModerator(
+      epoch:,
+      character_id:,
+      channel_id:,
+      target:,
+      moderator:,
+    ) ->
+      changing_channel(
+        pool,
+        epoch,
+        character_id,
+        channel_id,
         case moderator {
           True -> AddModerator
           False -> RemoveModerator
         },
+        target,
         "",
       )
-    store.SetChatMute(character_id:, channel_id:, target_id:, muted:) ->
+    store.SetChatMute(epoch:, character_id:, channel_id:, target:, muted:) ->
       changing_channel(
         pool,
+        epoch,
         character_id,
         channel_id,
-        target_id,
         case muted {
           True -> Muted
           False -> Unmuted
         },
+        target,
         "",
       )
-    store.PassChatOwner(character_id:, channel_id:, target_id:) ->
-      channel_unit(
+    store.PassChatOwner(epoch:, character_id:, channel_id:, target:) ->
+      changing_channel(
         pool,
+        epoch,
+        character_id,
         channel_id,
-        pass_chat_owner(_, character_id, channel_id, target_id),
-        fn(row) { row.result },
+        PassOwner,
+        target,
+        "",
       )
-    store.SetChatPassword(character_id:, channel_id:, password:) ->
-      case password {
-        Some(password) if password != "" ->
-          changing_channel(
-            pool,
-            character_id,
-            channel_id,
-            character_id,
-            AddPassword,
-            password,
-          )
-        Some(_) | None ->
-          changing_channel(
-            pool,
-            character_id,
-            channel_id,
-            character_id,
-            RemovePassword,
-            "",
-          )
+    store.SetChatPassword(epoch:, character_id:, channel_id:, password:) -> {
+      let #(action, password) = case password {
+        Some(password) if password != "" -> #(AddPassword, password)
+        Some(_) | None -> #(RemovePassword, "")
       }
+      changing_channel(
+        pool,
+        epoch,
+        character_id,
+        channel_id,
+        action,
+        "",
+        password,
+      )
+    }
     store.LoadChatMemberships(character_ids:) -> {
       use rows <- result.map(
         unit_of_work.query(fn() {
@@ -2511,61 +2525,6 @@ fn chat_channel_action_number(action: ChatChannelAction) -> Int {
   }
 }
 
-/// change_chat_channel.sql's statement for the action: `target_id` is the member an action 1 to 6
-/// changes, and `password` is the one an AddPassword gives.
-fn change_chat_channel(
-  connection: pog.Connection,
-  character_id: CharacterId,
-  channel_id: Int,
-  target_id: CharacterId,
-  action: ChatChannelAction,
-  password: String,
-) -> Result(pog.Returned(sql.ChangeChatChannelRow), pog.QueryError) {
-  sql.change_chat_channel(
-    connection,
-    store.character_id_number(character_id),
-    channel_id,
-    store.character_id_number(target_id),
-    chat_channel_action_number(action),
-    password,
-  )
-}
-
-/// The two statements of passing ownership: the asker's flag is cleared (PassOwner), and when
-/// that was allowed the target is promoted. The target's row is there to promote, since the
-/// first statement found it and the channel's lock is held, as is a delete's of the target's
-/// character.
-fn pass_chat_owner(
-  connection: pog.Connection,
-  character_id: CharacterId,
-  channel_id: Int,
-  target_id: CharacterId,
-) -> Result(pog.Returned(sql.ChangeChatChannelRow), pog.QueryError) {
-  use demoted <- result.try(change_chat_channel(
-    connection,
-    character_id,
-    channel_id,
-    target_id,
-    PassOwner,
-    "",
-  ))
-  case demoted.rows {
-    [sql.ChangeChatChannelRow(result: 0)] -> {
-      use promoted <- result.map(sql.promote_chat_owner(
-        connection,
-        channel_id,
-        store.character_id_number(target_id),
-      ))
-      case promoted.rows {
-        [_] -> demoted
-        _ ->
-          panic as "the target the demote found is promoted, the channel being locked and a character's delete holding it too"
-      }
-    }
-    _ -> Ok(demoted)
-  }
-}
-
 /// A leave of a channel in one fenced write: the channel's row lock, the leave and, when the
 /// leaver was the owner, the owner's row. The table's trigger has passed the ownership on by the
 /// time it is read, so the member that holds it now is the new owner; none when the channel
@@ -2588,14 +2547,8 @@ fn leaving_channel(
       ))
       case left.rows {
         [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
-          sql.load_chat_owners(connection, [channel_id])
-          |> result.map(fn(owners) {
-            let new_owner =
-              list.first(owners.rows)
-              |> option.from_result
-              |> option.map(fn(row) { chat_owner(row).member })
-            unit_of_work.one(#(0, new_owner))
-          })
+          present_owner(connection, channel_id)
+          |> result.map(fn(new_owner) { unit_of_work.one(#(0, new_owner)) })
         [row] -> Ok(unit_of_work.one(#(row.result, None)))
         _ -> panic as "the leave statement returns exactly one row"
       }
@@ -2609,58 +2562,111 @@ fn leaving_channel(
   )
 }
 
-/// A change of a channel or of one of its members by the action, in one `channel_unit`.
+/// The member that owns the channel as the transaction sees it, after the table's trigger has
+/// passed the ownership on; none when the channel was deleted.
+fn present_owner(
+  connection: pog.Connection,
+  channel_id: Int,
+) -> Result(Option(store.ChatMember), pog.QueryError) {
+  use owners <- result.map(sql.load_chat_owners(connection, [channel_id]))
+  list.first(owners.rows)
+  |> option.from_result
+  |> option.map(fn(row) { chat_owner(row).member })
+}
+
+/// A change of a channel or of one of its members by the action, in one fenced write: the
+/// channel's row lock, change_chat_channel.sql and then what the action needs more. `target` is
+/// the name of the member an action 1 to 6 changes, and `password` the one an AddPassword gives.
+/// Passing ownership promotes the target once the asker's flag is cleared: its row is there to
+/// promote, since the first statement found it and the channel's lock is held, as is a delete's
+/// of the target's character. A kick of the owner reads the owner the table's trigger passed
+/// the channel to.
 fn changing_channel(
   pool: Pool,
+  epoch: Int,
   character_id: CharacterId,
   channel_id: Int,
-  target_id: CharacterId,
   action: ChatChannelAction,
+  target: String,
   password: String,
 ) -> Result(store.ChatAnswer, Nil) {
-  channel_unit(
+  fenced_chat_write(
     pool,
-    channel_id,
+    epoch,
     fn(connection) {
-      change_chat_channel(
+      use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+      use changed <- result.try(sql.change_chat_channel(
         connection,
-        character_id,
+        store.character_id_number(character_id),
         channel_id,
-        target_id,
-        action,
+        name_fold.fold(name: target),
+        chat_channel_action_number(action),
         password,
-      )
+      ))
+      let row = case changed.rows {
+        [row] -> row
+        _ -> panic as "the change statement returns exactly one row"
+      }
+      let unchanged = Ok(unit_of_work.one(#(row, None)))
+      use <- bool.guard(when: row.result != 0, return: unchanged)
+      case action {
+        PassOwner -> {
+          use promoted <- result.try(sql.promote_chat_owner(
+            connection,
+            channel_id,
+            row.target_id,
+          ))
+          case promoted.rows {
+            [_] -> unchanged
+            _ ->
+              panic as "the target the demote found is promoted, the channel being locked and a character's delete holding it too"
+          }
+        }
+        Kicked if row.target_is_owner -> {
+          use new_owner <- result.map(present_owner(connection, channel_id))
+          unit_of_work.one(#(row, new_owner))
+        }
+        Kicked
+        | AddModerator
+        | RemoveModerator
+        | Muted
+        | Unmuted
+        | AddPassword
+        | RemovePassword -> unchanged
+      }
     },
-    fn(row) { row.result },
+    fn(changed) {
+      let #(row, new_owner) = changed
+      change_answer(action, row, new_owner)
+    },
   )
 }
 
-/// One write to a channel: its row lock (lock_chat_channel.sql), then the statements of `work`,
-/// the last of which gives one row whose result number `result_of` reads and `chat_result` makes
-/// the answer of, or `ChatConstraintRefused` with the constraint the database refused.
-fn channel_unit(
-  pool: Pool,
-  channel_id: Int,
-  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
-  result_of: fn(row) -> Int,
-) -> Result(store.ChatAnswer, Nil) {
-  chat_unit(pool, fn(connection) {
-    use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
-    work(connection)
+/// The answer of a change from its statement's row, with the owner a kick passed the channel to.
+fn change_answer(
+  action: ChatChannelAction,
+  row: sql.ChangeChatChannelRow,
+  new_owner: Option(store.ChatMember),
+) -> store.ChatAnswer {
+  use <- bool.lazy_guard(when: row.result != 0, return: fn() {
+    chat_result(row.result)
   })
-  |> one_row_answer(
-    answer: fn(row) { chat_result(result_of(row)) },
-    refused: store.ChatConstraintRefused,
-  )
-}
-
-/// One chat write's transaction: its locks and its statement, from the pool, with the unit's
-/// limit.
-fn chat_unit(
-  pool: Pool,
-  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
-) -> Result(List(row), Failure) {
-  unit_of_work.attempt(fn() { unit_of_work.in_transaction(pool, work) })
+  let target =
+    chat_member(
+      character_id: row.target_id,
+      name: row.target_name,
+      is_owner: row.target_is_owner,
+      is_moderator: row.target_is_moderator,
+      is_muted: row.target_is_muted,
+    )
+  case action {
+    Kicked -> store.ChatKicked(target:, new_owner:)
+    PassOwner ->
+      store.ChatPassed(target:, asker_muted: row.asker_is_muted)
+    AddModerator | RemoveModerator | Muted | Unmuted ->
+      store.ChatMemberChanged(target:)
+    AddPassword | RemovePassword -> store.ChatDone
+  }
 }
 
 /// The answer for the number a chat statement gives, which is the client's result: 0 is done.
@@ -2723,6 +2729,8 @@ fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
 /// ```text
 /// SaveDecor      ─▶ set_currency / set_account_currency, each ─▶ insert_residence_decor
 ///                   ─▶ update_residence_decor ─▶ delete_residence_decor
+/// SaveHousePlug  ─▶ set_currency, each ─▶ update_residence_decor
+///                   ─▶ save_residence_plug or delete_residence_plug
 /// CrateDecorItem ─▶ delete_character_item or spend_character_item ─▶ insert_residence_decor
 /// a statement that changes fewer rows than asked ─▶ all of it back (`DecorNotSaved`)
 /// ```
@@ -2806,6 +2814,59 @@ fn decor(
         Error(Unchanged),
       )
       Ok(saved)
+    }
+    store.SaveHousePlug(
+      residence_id:,
+      plot_index:,
+      known:,
+      plug:,
+      changed: crated,
+      currencies:,
+      ..,
+    ) -> {
+      use _ <- result.try(set_currencies(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currencies:,
+      ))
+      use _ <- result.try(updated_decor(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        residence_id:,
+        decor: crated,
+      ))
+      // The statements take no row as 0, which no stored plug is.
+      let known = option.unwrap(known, 0)
+      use _ <- result.map(case plug {
+        Some(plug) ->
+          unit_of_work.changed(sql.save_residence_plug(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            residence_id,
+            plot_index,
+            known,
+            plug,
+          ))
+          |> result.replace(Nil)
+        None ->
+          unit_of_work.changed(sql.delete_residence_plug(
+            connection,
+            character_id,
+            account_id,
+            session_epoch,
+            residence_id,
+            plot_index,
+            known,
+          ))
+          |> result.replace(Nil)
+      })
+      store.DecorSaved(added: [])
     }
     store.CrateDecorItem(residence_id:, item:, stack_count:, decor:, ..) -> {
       use _ <- result.try(case stack_count {
@@ -3092,9 +3153,10 @@ fn residence(
     attempted,
     answer: fn(row) {
       let residence =
-        store.HeldResidence(
+        held_residence(
           residence_id: row.residence_id,
           housing_property_info_id: row.housing_property_info_id,
+          house_plug_item_id: row.house_plug_item_id,
         )
       case row {
         sql.SettleCharacterRow(held: 0, ..) -> store.ResidenceNotHeld
@@ -3104,6 +3166,21 @@ fn residence(
       }
     },
     refused: store.ResidenceRefused,
+  )
+}
+
+/// A residence as its row holds it, with the house plot's stored plug: 0 is none.
+fn held_residence(
+  residence_id residence_id: Int,
+  housing_property_info_id housing_property_info_id: Int,
+  house_plug_item_id house_plug_item_id: Int,
+) -> store.HeldResidence {
+  store.with_house_plug(
+    residence: store.HeldResidence(residence_id:, housing_property_info_id:),
+    plug: case house_plug_item_id {
+      0 -> None
+      plug -> Some(plug)
+    },
   )
 }
 
@@ -6170,9 +6247,10 @@ fn load_character(
         residence: case residence_rows {
           [] -> None
           [row] ->
-            Some(store.HeldResidence(
+            Some(held_residence(
               residence_id: row.residence_id,
               housing_property_info_id: row.housing_property_info_id,
+              house_plug_item_id: row.house_plug_item_id,
             ))
           _ ->
             panic as "a character's residence is unique, so a read returns at most one"
