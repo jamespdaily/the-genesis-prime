@@ -118,9 +118,9 @@ def _crosses(start: Point, end: Point, corners: list[Point]) -> bool:
 class Cave:
     """A cave's triangles, sorted into squares of x and z."""
 
-    def __init__(self, meshes: list[tuple[str, dungeon_scan.Mesh]]):
+    def __init__(self, scene: dungeon_scan.Scene):
         self.squares: dict[tuple[int, int], list[tuple[str, list[Point], Box]]] = defaultdict(list)
-        for model, (vertices, indices) in meshes:
+        for model, (vertices, indices), _ in scene.meshes:
             for at in range(0, len(indices) - 2, 3):
                 corners = [vertices[indices[at + i]] for i in range(3)]
                 low, high = box = _box(corners)
@@ -229,16 +229,15 @@ def listed(client: dungeon_scan.Client, creatures: list[Creature], assets: dict[
     for event, of_event in itertools.groupby(sorted(creatures), key=lambda creature: creature.event):
         units = list(of_event)
         asset, arrival = assets[units[0].world], units[0].arrival
-        scene = dungeon_scan.Scene(client, asset, dungeon_scan.props_near(client, asset, arrival))
-        cave = Cave([(model, mesh) for model, mesh, _ in scene.meshes])
+        cave = Cave(dungeon_scan.Scene(client, asset, dungeon_scan.props_near(client, asset, arrival)))
         walk = Walk(cave, arrival)
         for creature in units:
             found = floor_of(cave, walk, creature.x, creature.y, creature.z)
-            height, model, reached = ("none", "none", False)
+            floor = ("none", "none", "no")
             if found:
-                height, model, reached = "%.2f" % found[0], found[1].rsplit("/", 1)[-1], found[2]
-            answer = "yes" if reached else "no"
-            rows.append("%d\t%d\t%.4f\t%.4f\t%s\t%s\t%s\n" % (event, creature.unit, creature.x, creature.z, height, model, answer))
+                height, model, reached = found
+                floor = ("%.2f" % height, model.rsplit("/", 1)[-1], "yes" if reached else "no")
+            rows.append("%d\t%d\t%.4f\t%.4f\t%s\t%s\t%s\n" % (event, creature.unit, creature.x, creature.z, *floor))
     return HEADER + "".join(rows)
 
 

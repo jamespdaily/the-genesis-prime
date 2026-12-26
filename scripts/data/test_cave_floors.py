@@ -12,9 +12,8 @@ sys.path.insert(0, str(REPOSITORY / "scripts" / "data"))
 
 import cave_floors  # noqa: E402
 import extract_tables  # noqa: E402
+from dungeon_scan import Mesh  # noqa: E402
 from test_dungeon_scan import area_file, client_of, model_file, square  # noqa: E402
-
-Mesh = tuple[list[tuple[float, float, float]], list[int]]
 
 
 def quad(a, b, c, d) -> Mesh:
@@ -88,8 +87,7 @@ def row_of(files: dict[str, bytes], x: float, y: float) -> list[str]:
     """The floor, model and reached columns of a creature at (x, y, 0) of a cave a player arrives in at (0, 1, 0)."""
     creature = cave_floors.Creature(262, 1, 9, (0.0, 1.0, 0.0), x, y, 0.0)
     text = cave_floors.listed(client_of(files), [creature], {9: "Map\\Test"})
-    lines = text.splitlines()[1:]
-    return lines[0].split("\t")[4:] if lines else []
+    return text.splitlines()[1].split("\t")[4:]
 
 
 class CaveFloors(unittest.TestCase):

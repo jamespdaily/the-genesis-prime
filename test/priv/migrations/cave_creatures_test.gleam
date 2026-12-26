@@ -16,11 +16,13 @@ import support/route_world_data
 import tools/owned_test
 import unit/movement/pad_support
 
-/// One creature's row: its event and number, then its place or its floor.
+/// A stored creature: its event and number, its place and its row's source.
 type Unit {
   Unit(event: Int, number: Int, x: Float, y: Float, z: Float, source: String)
 }
 
+/// A creature's row of the list: its event and number, its x and z, the floor there and
+/// whether the walk reaches it.
 type Floor {
   Floor(
     event: Int,
