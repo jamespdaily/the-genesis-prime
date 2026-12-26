@@ -1283,20 +1283,13 @@ pub fn step(
     OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:))) ->
       summoned(state:, caller:, unit:, creature_id:, level:)
     OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
-    OwnEvent(Asked(caller:, message: map_message.InUse(saved_at_unix_ms:))) -> #(
-      state,
-      Effects([
-        OwnEffect(Reply(
-          caller,
-          map_message.CopyUse(in_use: dungeon_copy.in_use(
-            copy: state.copy,
-            occupied: occupied(state),
-            saved_at_unix_ms:,
-            now_ms: input.now.monotonic_ms,
-          )),
-        )),
-      ]),
-    )
+    OwnEvent(Asked(caller:, message: map_message.InUse(saved_at_unix_ms:))) ->
+      use_asked(
+        state:,
+        caller:,
+        saved_at_unix_ms:,
+        now_ms: input.now.monotonic_ms,
+      )
     OwnEvent(Asked(caller:, message: map_message.ResetCopy)) ->
       reset_asked(state:, caller:, now: input.now)
     OwnEvent(Told(message: Tells(told:))) ->
@@ -4348,6 +4341,23 @@ fn joined_empty(
 /// A player is in the map or on its way in.
 fn occupied(state: State) -> Bool {
   !dict.is_empty(state.players) || !dict.is_empty(state.starting)
+}
+
+/// The copy is asked whether it is in use, for a login with the time of its save.
+fn use_asked(
+  state state: State,
+  caller caller: CallerId,
+  saved_at_unix_ms saved_at_unix_ms: Option(Int),
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let in_use =
+    dungeon_copy.in_use(
+      copy: state.copy,
+      occupied: occupied(state),
+      saved_at_unix_ms:,
+      now_ms:,
+    )
+  #(state, Effects([OwnEffect(Reply(caller, map_message.CopyUse(in_use:)))]))
 }
 
 /// The copy is asked to be reset: it is, unless a player is in the map or on its way in.
