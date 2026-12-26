@@ -7,6 +7,7 @@
 //// choice: the client holds no rule for what raises an achievement's progress.
 
 import character/character_loot_support as loot
+import character/quest/dorian_support
 import character/world_entry_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
@@ -220,4 +221,57 @@ pub fn a_judging_with_no_answer_is_judged_again_with_the_next_event_test() -> Ni
   let #(_, outs) =
     end(state: State(..answered, achievements_owed: [event]), rules:)
   assert saves(outs:) == [] as "and once it is answered nothing is judged again"
+}
+
+pub fn a_turn_in_after_a_judging_with_no_answer_judges_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let of_the_quest = 20_001
+  let of_the_recipe = 20_002
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.listing(id: of_the_quest, quests: [quest]),
+    achievement_support.schematic_listing(id: of_the_recipe, schematics: [
+      recipe,
+    ]),
+  ])
+  let #(entered, rules, facts) =
+    dorian_support.a_player_holding_at_dorian(tables:, held: [])
+  let turned_in = fn(stands) {
+    let #(asking, outs) =
+      dorian_support.turn_in_asked(
+        entered: driver.Player(
+          ..entered,
+          character: State(
+            ..entered.character,
+            stands:,
+            schematics: set.from_list([recipe]),
+          ),
+        ),
+        rules:,
+        facts:,
+      )
+    let assert [
+      character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
+    ] = outs
+      as "the turn-in asks the store once"
+    let #(state, _) =
+      dorian_support.after(
+        state: asking,
+        rules:,
+        message: dorian_support.saved(turn_in:),
+      )
+    let changed =
+      list.filter_map(turn_in.achievements, fn(entry) {
+        case entry.achievement_id {
+          id if id == of_the_quest || id == of_the_recipe -> Ok(id)
+          _ -> Error(Nil)
+        }
+      })
+    #(changed, state.stands)
+  }
+  assert turned_in(character.StandsAsked)
+    == #([of_the_quest, of_the_recipe], character.StandsJudged)
+    as "the turn-in's save holds the judged rows too, so it takes none of them away, and its answer ends the judging"
+  assert turned_in(character.StandsOwed)
+    == #([of_the_quest], character.StandsOwed)
+    as "a judging still owed keeps its own save"
 }
