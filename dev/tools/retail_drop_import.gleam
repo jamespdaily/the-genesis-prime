@@ -139,20 +139,7 @@ pub fn run(
 fn read_spawned(
   db db: pog.Connection,
 ) -> Result(List(retail_creature_drops.Spawned), Failure) {
-  use returned <- result.try(
-    spawn_sql.spawned_creatures(db)
-    |> result.map_error(stopped),
-  )
-  let spawned =
-    list.map(returned.rows, fn(row) {
-      retail_creature_drops.Spawned(
-        entity_type: row.entity_type,
-        creature_id: row.creature_id,
-        world_id: row.world_id,
-        area_id: row.area_id,
-        spawns: row.spawns,
-      )
-    })
+  use spawned <- result.try(spawned_rows(db:) |> result.map_error(stopped))
   case
     list.any(spawned, fn(row) {
       creature_unit_type.is_fighting(entity_type: row.entity_type)
@@ -161,6 +148,22 @@ fn read_spawned(
     True -> Ok(spawned)
     False -> Error(NoSpawns(groups_read: list.length(spawned)))
   }
+}
+
+/// Where the creatures of every unit type have their active spawns.
+pub fn spawned_rows(
+  db db: pog.Connection,
+) -> Result(List(retail_creature_drops.Spawned), pog.QueryError) {
+  use returned <- result.map(spawn_sql.spawned_creatures(db))
+  list.map(returned.rows, fn(row) {
+    retail_creature_drops.Spawned(
+      entity_type: row.entity_type,
+      creature_id: row.creature_id,
+      world_id: row.world_id,
+      area_id: row.area_id,
+      spawns: row.spawns,
+    )
+  })
 }
 
 fn incoming_of(outcome: Outcome) -> Result(Incoming, Nil) {

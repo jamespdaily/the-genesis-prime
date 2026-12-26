@@ -543,18 +543,18 @@ pub const newly_tied_stands_by_world = [
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 139
+pub const first_position_stands_in_read_squares = 140
 
-pub const first_position_stands_in_added_squares = 39
+pub const first_position_stands_in_added_squares = 38
 
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
 /// placement stands kill, click, collect and receiver units only in a world that holds a stored
 /// spawn (`objective_spawn.served_worlds`), so the import's rows make it fill these.
-pub const first_position_opened_worlds = [1271, 1421, 1658, 2979, 2997, 3045]
+pub const first_position_opened_worlds = [1421, 1658, 2979, 2997, 3045]
 
 /// The units placed after the import and not before it: the kill, click, collect and receiver
 /// units of the opened worlds, and those of World 22 the written rows now open a circle to.
-pub const first_position_opened_units = 620
+pub const first_position_opened_units = 618
 
 /// The giver creatures that stand within 25 units of a stored row of a creature of their name,
 /// and the quests they give.

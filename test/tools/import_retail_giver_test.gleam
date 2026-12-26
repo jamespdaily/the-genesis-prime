@@ -48,7 +48,9 @@ import gleam/set
 import gleam/string
 import shared/creature/spawn_support
 import simplifile
+import support/character_tables
 import support/client_tables
+import support/collect_placement_support as collect
 import support/content_support
 import support/retail_giver_support as support
 import support/world_content_support
@@ -58,7 +60,7 @@ import tools/jabbithole_location.{Location, Page}
 import tools/owned_test
 import tools/retail_giver_import.{Counts, DryRun, Write}
 import tools/retail_giver_spawn.{
-  type Inputs, type Why, AtItsCircle, Crowd, Inputs, LeftOut,
+  type Inputs, type Why, AtItsCircle, Crowd, Inputs, Kill, LeftOut,
   MapNotTiedToOneWorld, Need, NoGroundRead, Plan, Quest, Receiver, Stacked,
   Standing, Stands, Stored, Talk, TwoGiverCreatures, TwoPositions, Use,
 }
@@ -1704,6 +1706,31 @@ fn placed_units(stored: List(spawn.Row)) -> List(spawn.Row) {
   |> objective_spawn.rows_of
 }
 
+/// QuestObjective 18830 and 18842 count Creature2 28736, the Veteran Selene, at marker 43969 in
+/// World 1271, and TargetGroup 3211, which the dungeon's PublicEventObjective 492 counts, holds
+/// her and 28735, the Normal one, whom World 1271 stores.
+pub fn a_boss_whose_other_version_is_stored_is_settled_so_the_import_writes_her_no_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed =
+    objective_spawn.place(
+      tables:,
+      stored: [
+        collect.stored(tables:, id: 5, creature_id: 28_735, world_id: 1271),
+      ],
+      factions: creature_faction.none(),
+      kinds: spawn_support.turret_kinds(),
+      kills: set.new(),
+      clicks: set.new(),
+      grounds: dict.new(),
+    )
+  let veteran = #(1271, 28_736)
+  assert !set.contains(creatures_in(objective_spawn.rows_of(placed)), veteran)
+    as "no circle stands the Veteran beside the Normal one"
+  assert set.contains(retail_giver_import.settled_pairs(placed:), veteran)
+    as "and the import leaves her to the Normal one too"
+}
+
 /// The world and creature of each of these spawn rows.
 fn creatures_in(rows: List(spawn.Row)) -> set.Set(#(Int, Int)) {
   set.from_list(list.map(rows, fn(row) { #(row.world_id, row.creature_id) }))
@@ -1758,8 +1785,11 @@ pub fn every_giver_at_its_circle_and_every_served_need_has_a_unit_after_the_impo
         False -> Error(Nil)
       }
     })
-  assert without_a_creature == []
-    as "each need the import calls served has a creature with a unit"
+  // The three count Creature2 28736, the Veteran Selene, who is left to the stored Normal one
+  // (`settled_pairs`); `dungeon_event` states them as a gap.
+  assert without_a_creature
+    == [#(9346, Kill(17_828)), #(9849, Kill(18_830)), #(9850, Kill(18_842))]
+    as "each other need the import calls served has a creature with a unit"
 }
 
 pub fn the_written_rows_take_no_circle_creature_out_of_its_world_and_fill_the_worlds_they_open_test() -> Nil {
@@ -1794,14 +1824,11 @@ pub fn the_written_rows_take_no_circle_creature_out_of_its_world_and_fill_the_wo
     })
   assert taken == []
     as "a creature a circle places in a world still has a unit there"
-  // A cave pad opens no world: the placement leaves it out (`objective_spawn`).
-  let worlds_of = fn(rows: List(spawn.Row)) {
-    list.filter(rows, fn(row) { row.creature_id != spawn.cave_pad_creature })
-    |> list.map(fn(row) { row.world_id })
-    |> set.from_list
-  }
   let opened_worlds =
-    set.difference(from: worlds_of(givers), minus: worlds_of(before))
+    set.difference(
+      from: spawn_support.creature_worlds(rows: givers),
+      minus: spawn_support.creature_worlds(rows: before),
+    )
   assert opened_worlds == set.from_list(support.first_position_opened_worlds)
     as "the written rows are the first stored spawns of the counted worlds"
   // A written row opens a world no stored spawn was in to the units the placement stands only

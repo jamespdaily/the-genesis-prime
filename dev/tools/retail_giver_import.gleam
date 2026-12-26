@@ -41,7 +41,7 @@ import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
-import genesis_prime/map/objective_spawn
+import genesis_prime/map/objective_spawn.{GoalCreatureStored}
 import genesis_prime/platform/digest
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
@@ -86,8 +86,8 @@ pub type Mode {
   DryRun
 }
 
-/// The (world, creature) pairs the content load's circles place beside these stored spawn
-/// rows.
+/// The (world, creature) pairs the content load's placement settles beside these stored spawn
+/// rows (`settled_pairs`).
 pub type Circles =
   fn(List(spawn.Row)) -> Result(Set(#(Int, Int)), Failure)
 
@@ -329,9 +329,7 @@ fn load_of(
         clicks:,
         grounds: dict.new(),
       )
-      |> objective_spawn.rows_of
-      |> list.map(fn(row) { #(row.world_id, row.creature_id) })
-      |> set.from_list
+      |> settled_pairs
     }
     let started = fn(asked: List(spawn.Row)) {
       use kinds <- result.map(kinds_over(asked))
@@ -339,6 +337,27 @@ fn load_of(
     }
     Load(circles:, started:)
   }
+}
+
+/// The (world, creature) pairs the placement leaves no retail row to write for: the ones a
+/// circle stands, and the ones it leaves out because a stored creature counts for the same
+/// dungeon goal (`GoalCreatureStored`), so a Veteran boss does not stand beside the Normal one.
+/// The quests that count such a boss are a stated gap of its dungeon (`dungeon_event`).
+pub fn settled_pairs(
+  placed placed: objective_spawn.Placed,
+) -> Set(#(Int, Int)) {
+  let left_to_a_stored_one =
+    list.filter_map(placed.skipped, fn(skipped) {
+      case skipped.why {
+        GoalCreatureStored(creature_id:, world_id:, ..) ->
+          Ok(#(world_id, creature_id))
+        _ -> Error(Nil)
+      }
+    })
+  objective_spawn.rows_of(placed)
+  |> list.map(fn(row) { #(row.world_id, row.creature_id) })
+  |> list.append(left_to_a_stored_one)
+  |> set.from_list
 }
 
 /// The creatures of these spawn rows that the content load starts or sends as static objects
