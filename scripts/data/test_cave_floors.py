@@ -38,6 +38,14 @@ def wall(x: float) -> Mesh:
     return quad((x, 0.0, -4.0), (x, 4.0, -4.0), (x, 4.0, 4.0), (x, 0.0, 4.0))
 
 
+def doorway(x: float, low: float, high: float) -> list[Mesh]:
+    """A wall across the floor with a gap from z = low to z = high."""
+    return [
+        quad((x, 0.0, start), (x, 4.0, start), (x, 4.0, end), (x, 0.0, end))
+        for start, end in ((-4.0, low), (high, 4.0))
+    ]
+
+
 def box(half: float, low: float, high: float) -> Mesh:
     """The top and the underside of a rock of side 2 * half."""
     top, under = square(half, high), square(half, low)
@@ -94,6 +102,7 @@ class CaveFloors(unittest.TestCase):
             ("a gentle slope", [level(-4.0, 6.0, 0.0), level(6.0, 12.0, 0.0, 3.0), level(12.0, 16.0, 3.0)], (14.0, 3.0), "yes"),
             ("a step", [level(-4.0, 6.7, 0.0), level(6.7, 16.0, 3.0)], (12.0, 3.0), "no"),
             ("a low roof", [floor, underside(5.0, 9.0, 1.2)], (12.0, 0.0), "no"),
+            ("a gap between two grid lines", [floor, *doorway(7.1, 0.6, 0.9)], (12.0, 0.0), "yes"),
         ]:
             with self.subTest(name):
                 self.assertEqual(row_of(cave(*room), *at), ["%.2f" % at[1], "cave.sector.i3", reached])
