@@ -508,6 +508,13 @@ pub type Address {
   /// The connections whose players are in this guild: a group of the connections' registry,
   /// joined and left as `ZoneChannel` is, that spans every map and run.
   GuildChannel(guild_id: Int)
+  /// The service that orders what is done to custom chat channels
+  /// (genesis_prime/platform/channels/channels_rule): a connection watches it and tells it what
+  /// its player does about a channel.
+  Channels
+  /// The connections whose players are in this custom chat channel: a group of the
+  /// connections' registry, joined and left as `ZoneChannel` is, that spans every map and run.
+  CustomChannel(channel_id: Int)
   /// The one trades service, which holds every trade between players
   /// (genesis_prime/platform/trades/trades_rule).
   Trades

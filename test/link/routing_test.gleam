@@ -425,6 +425,8 @@ pub fn routing_table_test() -> Nil {
       ),
       // opcode.0x481 and opcode.0x4b1: the founding and the guild operations.
       #([0x0481, 0x0490, 0x04B1], routing.Guild, "guild"),
+      // opcode.0x1ba, opcode.0x1be and opcode.0x1d2: a custom channel's join, leave and list.
+      #([0x01BA, 0x01BE, 0x01D2], routing.Channel, "channel"),
     ],
     fn(row) {
       let #(message_ids, taken_by, name) = row
@@ -668,6 +670,9 @@ const owners = [
   // The character, reading no unit fact: chat and four quest messages.
   #(InsideWorldMessage, 0x01C3, Character, []),
   #(InsideWorldMessage, 0x01D4, Character, []),
+  #(InsideWorldMessage, 0x01BA, Character, []),
+  #(InsideWorldMessage, 0x01BE, Character, []),
+  #(InsideWorldMessage, 0x01D2, Character, []),
   #(InsideWorldMessage, 0x035A, Character, []),
   #(InsideWorldMessage, 0x0360, Character, []),
   #(InsideWorldMessage, 0x0364, Character, []),

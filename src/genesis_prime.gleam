@@ -36,6 +36,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/client_archive
 import genesis_prime/platform/client_connection.{type Bucket}
 import genesis_prime/platform/digest
@@ -607,6 +608,9 @@ pub fn settings(
     groups_shutdown_ms: 5000,
     guilds_shutdown_ms: 5000,
     guilds_limits: guilds_rule.rule().settings,
+    channels: process.new_name("channels"),
+    channels_shutdown_ms: 5000,
+    channels_limits: channels_rule.rule().settings,
     trades: process.new_name("trades"),
     trades_shutdown_ms: 5000,
     registry: registry.new(),

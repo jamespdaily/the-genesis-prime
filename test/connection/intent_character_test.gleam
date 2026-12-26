@@ -45,6 +45,15 @@ import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
+import genesis_prime/data/message/chat_channel_join_request.{
+  ChatChannelJoinRequest,
+}
+import genesis_prime/data/message/chat_channel_leave_request.{
+  ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  ChatChannelListRequest,
+}
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/client_route
 import genesis_prime/data/message/daily_login_rewards_request.{
@@ -148,6 +157,7 @@ import genesis_prime/data/message/who_term_race.{WhoTermRace}
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{AtWorld, InsideWorldMessage}
+import genesis_prime/platform/channels/channel_rule
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -1098,6 +1108,52 @@ fn rows() -> List(Row) {
       character.GuildInviteResponse(response: accept),
       Refused,
       "0x0490, the accept of a guild invite",
+    ),
+    Row(
+      0x01BA,
+      bit_stream.must(
+        ChatChannelJoinRequest(
+          channel_type: 18,
+          name: "Prime",
+          password: "",
+          command_number: 3,
+        ),
+        chat_channel_join_request.encode,
+      ),
+      character.Channel(asked: channel_rule.Join(
+        channel_type: 18,
+        name: "Prime",
+        password: "",
+        number: 3,
+      )),
+      Refused,
+      "0x01BA, the join of a custom channel asked as number 3",
+    ),
+    Row(
+      0x01BE,
+      bit_stream.must(
+        ChatChannelLeaveRequest(channel_type: 18, channel_id: 77),
+        chat_channel_leave_request.encode,
+      ),
+      character.Channel(asked: channel_rule.Leave(
+        channel_type: 18,
+        channel_id: 77,
+      )),
+      Refused,
+      "0x01BE, the leaving of custom channel 77",
+    ),
+    Row(
+      0x01D2,
+      bit_stream.must(
+        ChatChannelListRequest(channel_type: 18, channel_id: 77),
+        chat_channel_list_request.encode,
+      ),
+      character.Channel(asked: channel_rule.ListMembers(
+        channel_type: 18,
+        channel_id: 77,
+      )),
+      Refused,
+      "0x01D2, the member list of custom channel 77",
     ),
   ]
 }
