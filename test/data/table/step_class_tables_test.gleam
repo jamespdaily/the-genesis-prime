@@ -84,8 +84,11 @@ pub fn the_coverage_step_creature_line_drops_by_the_closed_quests_test() -> Nil 
     let assert Ok(objective) =
       quest_objective.get(tables:, id: id.QuestObjectiveId(objective_id))
       as "the objective is in the table"
+    let kind = objective_kind.of_row(objective)
     let creatures = case
-      objective_kind.used_group(objective_kind.of_row(objective))
+      objective_kind.used_group(kind)
+      |> result.or(objective_kind.used_checklist_group(kind))
+      |> result.or(objective_kind.talked_checklist_group(kind))
     {
       Ok(group) -> target_group.listed_creatures(tables:, group: group.value)
       Error(Nil) -> [objective.data]
