@@ -13,9 +13,7 @@
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
-import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
-}
+import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
 import genesis_prime/data/world/public_event.{type Event}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -31,6 +29,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import map/map_support
 import support/event_record_support as records
 import support/fixture_tables
 import support/place_support
@@ -55,15 +54,6 @@ fn at(east: Float) -> Place {
 }
 
 /// A creature the group does not hold.
-fn bystander() -> target_group.Unit {
-  target_group.Unit(
-    creature_id: Creature2Id(1),
-    faction_id: Faction2Id(1),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  )
-}
-
 /// Event 401 as the fixture's rows give it.
 fn zombie_invasion() -> Event {
   let assert Ok(event) =
@@ -79,26 +69,26 @@ fn whitevale() -> State {
     tables: fixture_tables.shared(),
     events: [zombie_invasion()],
     records: [records.zombie_invasion()],
-    stored: news_of.stored([news_of.zombie(), bystander()]),
+    stored: news_of.stored([news_of.zombie(), news_of.bystander()]),
     found: set.new(),
   )
 }
 
 /// What one player is told of a step's news, in order.
 fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
-  list.key_filter(news, records.address(number))
+  list.key_filter(news, map_support.address(number))
 }
 
 fn loaded(number: Int, east: Float) -> Input {
-  Loaded(player: records.address(number), place: at(east), faction: Exile)
+  Loaded(player: map_support.address(number), place: at(east), faction: Exile)
 }
 
 fn moved(number: Int, east: Float) -> Input {
-  Moved(player: records.address(number), place: at(east))
+  Moved(player: map_support.address(number), place: at(east))
 }
 
 fn kill(number: Int) -> Input {
-  Killed(by: records.address(number), unit: news_of.zombie(), key: None)
+  Killed(by: map_support.address(number), unit: news_of.zombie(), key: None)
 }
 
 /// `count` kills by the player, all at `at_ms`.
@@ -186,7 +176,7 @@ pub fn a_player_outside_the_radius_joins_nothing_test() -> Nil {
   // The distance is on the ground: height does not count.
   let above =
     Loaded(
-      player: records.address(1),
+      player: map_support.address(1),
       place: place_support.at(
         world_id: 51,
         world_zone_id: 1242,
@@ -251,7 +241,10 @@ pub fn a_kill_outside_the_group_or_by_an_outsider_counts_nothing_test() -> Nil {
   let #(state, _) = news_of.run(whitevale(), [#(0, loaded(1, 0.0))])
   let #(state, news) =
     news_of.run(state, [
-      #(1000, Killed(by: records.address(1), unit: bystander(), key: None)),
+      #(
+        1000,
+        Killed(by: map_support.address(1), unit: news_of.bystander(), key: None),
+      ),
     ])
   assert news == []
   let #(state, news) = news_of.run(state, [#(1000, kill(3))])
@@ -320,7 +313,7 @@ pub fn an_empty_run_is_dropped_after_three_minutes_test() -> Nil {
     news_of.run(whitevale(), [
       #(0, loaded(1, 0.0)),
       #(1000, kill(1)),
-      #(2000, Removed(player: records.address(1), why: Camped)),
+      #(2000, Removed(player: map_support.address(1), why: Camped)),
     ])
   let #(state, news) = news_of.run(state, [#(30_000, Due(standing: []))])
   assert news == []
@@ -353,8 +346,8 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
   assert told(news, 3) == fresh_join(0)
   // The timer's `Due` joins each standing player inside the radius and tells no other.
   let standing = [
-    #(records.address(1), at(0.0)),
-    #(records.address(2), at(376.0)),
+    #(map_support.address(1), at(0.0)),
+    #(map_support.address(2), at(376.0)),
   ]
   let #(after, news) = news_of.run(state, [#(301_000, Due(standing:))])
   assert told(news, 1) == fresh_join(0)
@@ -367,8 +360,8 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
   assert events.next_deadline(state) == Some(301_000)
   assert events.standing_wanted(state:, now_ms: 301_000)
   let standing = [
-    #(records.address(1), at(0.0)),
-    #(records.address(2), at(0.0)),
+    #(map_support.address(1), at(0.0)),
+    #(map_support.address(2), at(0.0)),
   ]
   let #(_, news) = news_of.run(state, [#(301_000, Due(standing:))])
   assert told(news, 2) == fresh_join(0)
@@ -381,18 +374,18 @@ pub fn a_lost_connection_is_told_nothing_and_a_camp_is_told_the_leave_test() -> 
     news_of.run(whitevale(), [#(0, loaded(1, 0.0)), #(0, loaded(2, 0.0))])
   let #(state, news) =
     news_of.run(state, [
-      #(1000, Removed(player: records.address(1), why: Camped)),
+      #(1000, Removed(player: map_support.address(1), why: Camped)),
     ])
-  assert news == [#(records.address(1), news_of.leave())]
+  assert news == [#(map_support.address(1), news_of.leave())]
   let #(state, news) =
     news_of.run(state, [
-      #(1000, Removed(player: records.address(2), why: Ended)),
+      #(1000, Removed(player: map_support.address(2), why: Ended)),
     ])
   assert news == []
   // A player that never took part is told nothing, and one that left counts nothing.
   let #(state, news) =
     news_of.run(state, [
-      #(1000, Removed(player: records.address(3), why: Camped)),
+      #(1000, Removed(player: map_support.address(3), why: Camped)),
     ])
   assert news == []
   let #(_, news) = news_of.run(state, [#(2000, kill(1))])

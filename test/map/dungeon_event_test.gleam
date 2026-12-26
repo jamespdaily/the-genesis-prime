@@ -28,7 +28,7 @@ import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
-import support/event_record_support as records
+import map/map_support
 import support/fixture_tables
 import support/place_support
 import support/public_event_support as news_of
@@ -86,11 +86,11 @@ fn dungeon() -> State {
 }
 
 fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
-  list.key_filter(news, records.address(number))
+  list.key_filter(news, map_support.address(number))
 }
 
 fn loaded(number: Int) -> Input {
-  Loaded(player: records.address(number), place: place(0.0), faction: Exile)
+  Loaded(player: map_support.address(number), place: place(0.0), faction: Exile)
 }
 
 /// A dungeon whose first player is ready.
@@ -128,7 +128,7 @@ pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_te
   // No radius: the first player stands far from the event's place.
   let #(state, news) =
     news_of.run(dungeon(), [
-      #(start, Loaded(records.address(1), place(50_000.0), Exile)),
+      #(start, Loaded(map_support.address(1), place(50_000.0), Exile)),
     ])
   assert told(news, 1) == news_of.fresh_kel_voreth_join(0)
   let #(state, news) = news_of.run(state, [#(6000, loaded(2))])
@@ -137,7 +137,7 @@ pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_te
   // Nobody leaves it by walking away.
   let #(_, news) =
     news_of.run(state, [
-      #(7000, Moved(player: records.address(1), place: place(90_000.0))),
+      #(7000, Moved(player: map_support.address(1), place: place(90_000.0))),
     ])
   assert news == []
 }
@@ -313,13 +313,13 @@ pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(camped, news) =
     news_of.run(started(), [
-      #(1500, Removed(player: records.address(1), why: Camped)),
+      #(1500, Removed(player: map_support.address(1), why: Camped)),
     ])
   assert told(news, 1) == [news_of.kel_voreth_leave()]
     as "a player who goes elsewhere"
   let #(state, news) =
     news_of.run(started(), [
-      #(1500, Removed(player: records.address(1), why: Ended)),
+      #(1500, Removed(player: map_support.address(1), why: Ended)),
     ])
   assert news == [] as "a player whose client is gone"
   assert events.next_deadline(state) == events.next_deadline(camped)
@@ -336,7 +336,7 @@ pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
   // The last boss dies with nobody inside: the run ends and nobody is told.
   let #(state, news) =
     news_of.run(back, [
-      #(202_000, Removed(player: records.address(1), why: Ended)),
+      #(202_000, Removed(player: map_support.address(1), why: Ended)),
       #(203_000, Dead([trogun(), ..all_but_trogun()])),
     ])
   assert news == []
@@ -349,8 +349,8 @@ pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
   let #(state, _) =
     news_of.run(started(), [#(2000, Dead([trogun(), ..all_but_trogun()]))])
   let #(state, news) = news_of.run(state, [#(3000, loaded(2))])
-  assert news == [#(records.address(2), news_of.kel_voreth_leave())]
+  assert news == [#(map_support.address(2), news_of.kel_voreth_leave())]
   // Long after: an open-world event would rest and then start again.
   let #(_, news) = news_of.run(state, [#(limit * 2, loaded(3))])
-  assert news == [#(records.address(3), news_of.kel_voreth_leave())]
+  assert news == [#(map_support.address(3), news_of.kel_voreth_leave())]
 }

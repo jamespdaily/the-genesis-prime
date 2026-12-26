@@ -12,16 +12,18 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/id.{
   type Creature2Id, type Faction2Id, type PublicEventId,
-  type PublicEventObjectiveId, type WorldLocation2Id, Faction2Id, UnitRaceId,
+  type PublicEventObjectiveId, type WorldLocation2Id, Faction2Id,
   WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective as objective_table
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import gleam/bool
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -279,6 +281,17 @@ pub type Origin {
   StoredElseBrought
 }
 
+/// How far a stored spawn may lie from a record's stored unit, on each ground axis: the
+/// record holds the spawn's own place, which a 32-bit float carries.
+const stored_unit_reach = 0.1
+
+/// Whether `place` is the unit's own on the ground. Height is not compared, since a creature
+/// is put on the ground at load.
+pub fn stands_at(unit unit: UnitRecord, place place: Place) -> Bool {
+  float.absolute_value(start_place.x(place) -. unit.x) <. stored_unit_reach
+  && float.absolute_value(start_place.z(place) -. unit.z) <. stored_unit_reach
+}
+
 /// One creature of an event, at its place.
 pub type UnitRecord {
   UnitRecord(
@@ -322,10 +335,16 @@ pub type Record {
   )
 }
 
+/// The team of a faction in an event that has teams: which of the client's "Red" and "Blue"
+/// teams is whose is worked out from the zones of their events, a guess.
+pub const exile_team = 3
+
+pub const dominion_team = 2
+
 /// The teams of the PublicEventTeam table a player takes part for: every player of an event
 /// with no other, and one of the two faction teams ("Red" and "Blue") of an event whose
 /// objectives name them.
-pub const faction_teams = [2, 3]
+pub const faction_teams = [dominion_team, exile_team]
 
 /// The numbers of the units that count for the objective: a kill of a group takes every unit of
 /// the group, every other kind the units asked for with it, and a timed win none. A kill of a
@@ -356,7 +375,7 @@ fn creature_unit(
       target_group.Unit(
         creature_id:,
         faction_id: Faction2Id(row.faction_id),
-        unit_race_id: UnitRaceId(row.unit_race_id),
+        unit_race_id: creature2.unit_race_id(row),
         set_id: 0,
       )
     Error(Nil) -> panic as "a record's creature was held to its Creature2 row"
@@ -424,16 +443,12 @@ fn record_refusals(
     list.filter_map(units, fn(unit) {
       let counted =
         list.any(record.goals, fn(goal) {
-          case objective_of(event, goal.objective_id) {
-            Ok(objective) ->
-              goal.objective_id == unit.objective_id
-              && list.contains(
-                counting(tables:, objective:, units: [unit]),
-                unit.number,
-              )
-            Error(Nil) -> False
-          }
+          goal.objective_id == unit.objective_id
         })
+        && case objective_of(event, unit.objective_id) {
+          Ok(objective) -> counting(tables:, objective:, units: [unit]) != []
+          Error(Nil) -> False
+        }
       case counted {
         True -> Error(Nil)
         False ->
@@ -499,10 +514,8 @@ fn goal_refusals(
             True -> []
             False -> named("is a timed win with no time")
           }
-        // A goal that no unit of the record counts for counts the world's creatures.
-        KillTargetGroup(..)
-          if count == 0 && objective.needed > 0 && record.units == []
-        -> []
+        // A record with no unit counts the world's creatures (event 401).
+        KillTargetGroup(..) if objective.needed > 0 && record.units == [] -> []
         KillTargetGroup(..) | KillOwnUnits | Exterminate ->
           case count, objective.needed {
             0, _ -> named("has no unit that counts for it")

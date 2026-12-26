@@ -14,6 +14,7 @@ import genesis_prime/shared/player/top_zone
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, Some}
+import gleam/result
 import gleam/set
 
 /// A row of public_event_run.
@@ -71,11 +72,10 @@ pub fn select(
   let records =
     list.map(runs, fn(run) {
       let of = fn(rows: dict.Dict(Int, List(row))) {
-        case dict.get(rows, run.public_event_id) {
-          // `list.group` holds each group last row first.
-          Ok(rows) -> list.reverse(rows)
-          Error(Nil) -> []
-        }
+        // `list.group` holds each group last row first.
+        dict.get(rows, run.public_event_id)
+        |> result.unwrap([])
+        |> list.reverse
       }
       Record(
         event_id: PublicEventId(run.public_event_id),

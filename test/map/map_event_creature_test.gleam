@@ -8,7 +8,6 @@ import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
 import genesis_prime/data/world/public_event.{
   type Record, type Start, Area, Circle, Stored, UnitRecord,
 }
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
@@ -16,9 +15,7 @@ import genesis_prime/platform/step/step.{
   Told,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
-import genesis_prime/shared/public_event/news.{
-  type News, Ended, Joined, Left, Marked,
-}
+import genesis_prime/shared/public_event/news.{Ended, Joined, Left, Marked}
 import gleam/list
 import map/map_support
 import shared/creature/spawn_support
@@ -191,10 +188,6 @@ fn retired(taken: QuietServiceStep(map_message.Outgoing)) -> List(Int) {
   })
 }
 
-fn gone(state: State, spawn: Int) -> Bool {
-  map.spawn_state(state:, spawn: SpawnId(spawn)) == Error(Nil)
-}
-
 pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   // In a player's sight: both start for the player, and go once they are killed and the
@@ -213,14 +206,12 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
     let #(state, one) = spawns.slay(state:, at_ms: 7000, spawn: -1)
     assert retired(one) == []
     let #(state, last) = spawns.slay(state:, at_ms: 7100, spawn: -2)
-    let assert Ok(Ended(end:)) =
-      list.last(news_of.noticed_to(last, state, 1))
-      |> result_of_end
+    let assert Ok(Ended(end:)) = list.last(news_of.noticed_to(last, state, 1))
       as "the last kill ends the event"
     assert end.won
     assert retired(last) == units
     let state = ended(state, 8000, starts)
-    assert gone(state, -1) && gone(state, -2)
+    assert spawns.dormant(state, -1) && spawns.dormant(state, -2)
   }
   // With no player seeing the place: they start for nobody, and go when the event fails.
   let wide = Area(Circle(x: 0.0, z: 0.0, radius: 100_000.0))
@@ -242,15 +233,7 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
     )
   assert retired(failed) == units
   let state = ended(state, 607_000, starts)
-  assert gone(state, -1) && gone(state, -2)
-}
-
-/// The end the news tells, if it is one.
-fn result_of_end(news: Result(News, Nil)) -> Result(News, Nil) {
-  case news {
-    Ok(Ended(..)) -> news
-    _ -> Error(Nil)
-  }
+  assert spawns.dormant(state, -1) && spawns.dormant(state, -2)
 }
 
 pub fn a_removed_event_creature_stays_gone_test() -> Nil {
@@ -269,7 +252,7 @@ pub fn a_removed_event_creature_stays_gone_test() -> Nil {
   let #(state, last) = spawns.creature_ended(state:, at_ms: 8100, watch:)
   assert spawns.starts(last) == []
   assert support.logs_of(step: last, level: LogError) == []
-  assert gone(state, -1) && gone(state, -2)
+  assert spawns.dormant(state, -1) && spawns.dormant(state, -2)
   // Nothing starts them again: not the player walking away and back, nor the sweep.
   let #(state, away) = spawns.sweep(state:, at_ms: 80_000)
   let #(_, back) = spawns.sweep(state:, at_ms: 160_000)
@@ -318,7 +301,7 @@ pub fn a_borrowed_creature_is_not_retired_during_its_event_test() -> Nil {
     as "its kill ends the event"
   assert retired(won) == []
   let #(state, _) = spawns.slay(state:, at_ms: 162_100, spawn: 1)
-  assert !gone(state, 1)
+  assert !spawns.dormant(state, 1)
 }
 
 pub fn a_creature_that_fails_to_start_is_no_summon_test() -> Nil {
@@ -341,5 +324,5 @@ pub fn a_creature_that_fails_to_start_is_no_summon_test() -> Nil {
   assert retired(refused) == [second_unit]
   assert support.logs_of(step: refused, level: LogError) |> list.length == 2
     as "one line for the creature and one for the run"
-  assert gone(state, -1)
+  assert spawns.dormant(state, -1)
 }

@@ -14,12 +14,8 @@ import genesis_prime/data/message/public_event_objective_update.{
   type PublicEventObjectiveUpdate, PublicEventObjectiveUpdate,
 }
 import genesis_prime/data/message/public_event_stats.{PublicEventStats}
-import genesis_prime/data/message/public_event_unit_mark.{
-  type PublicEventUnitMark, PublicEventUnitMark,
-}
-import genesis_prime/data/message/public_event_unit_mark_kind.{
-  type PublicEventUnitMarkKind,
-}
+import genesis_prime/data/message/public_event_unit_mark.{PublicEventUnitMark}
+import genesis_prime/data/message/public_event_unit_mark_kind
 import genesis_prime/data/message/unit_public_events.{UnitPublicEvents}
 import genesis_prime/data/table/id.{type WorldLocation2Id}
 import genesis_prime/data/world/dungeon_event
@@ -116,11 +112,14 @@ pub fn of(news: News) -> Frame {
         message_id: unit_public_events.message_id,
         body: bit_stream.must(
           UnitPublicEvents(unit_id:, marks: [
-            mark(event_id.value, public_event_unit_mark_kind.PublicEventMark),
+            PublicEventUnitMark(
+              id: event_id.value,
+              kind: public_event_unit_mark_kind.PublicEventMark,
+            ),
             ..list.map(objectives, fn(objective) {
-              mark(
-                objective.value,
-                public_event_unit_mark_kind.PublicEventObjectiveMark,
+              PublicEventUnitMark(
+                id: objective.value,
+                kind: public_event_unit_mark_kind.PublicEventObjectiveMark,
               )
             })
           ]),
@@ -128,10 +127,6 @@ pub fn of(news: News) -> Frame {
         ),
       )
   }
-}
-
-fn mark(id: Int, kind: PublicEventUnitMarkKind) -> PublicEventUnitMark {
-  PublicEventUnitMark(id:, kind:)
 }
 
 /// The client shows `ratio` as the percentage done, so it is the count over the count needed.

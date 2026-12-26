@@ -293,6 +293,16 @@ pub fn told(effects: List(events.Effect)) -> List(#(UnitAddress, News)) {
   })
 }
 
+/// A creature no objective's group holds.
+pub fn bystander() -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(1),
+    faction_id: Faction2Id(1),
+    unit_race_id: UnitRaceId(0),
+    set_id: 0,
+  )
+}
+
 /// A zombie of faction 874, which event 401's TargetGroup holds.
 pub fn zombie() -> target_group.Unit {
   target_group.Unit(

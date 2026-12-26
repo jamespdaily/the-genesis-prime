@@ -3,16 +3,17 @@
 //// made up: what the rule counts is their numbers, creatures and goals.
 
 import genesis_prime/data/table/id.{
-  Creature2Id, PublicEventId, PublicEventObjectiveId,
+  type PublicEventId, Creature2Id, PublicEventId, PublicEventObjectiveId,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/public_event.{
   type Circle, type Event, type GoalRecord, type Record, type Start,
   type UnitRecord, Area, Brought, Circle, GoalRecord, Record, UnitRecord,
 }
-import genesis_prime/platform/address/map_id.{MapId}
-import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/map/public_event as events
 import gleam/list
 import gleam/option.{None}
+import gleam/set
 import support/fixture_tables
 
 /// The record of PublicEvent 401 ("Zombie Invasion") around WorldLocation2 18766: it counts
@@ -35,14 +36,34 @@ pub fn zombie_invasion_at_origin() -> Record {
   )
 }
 
-/// The event of the client's rows.
+/// The event of the fixture's rows.
 pub fn event(id: Int) -> Event {
-  let assert [event] =
-    public_event.of_ids(tables: fixture_tables.shared(), ids: [
-      PublicEventId(id),
-    ])
-    as "the fixture holds the event"
+  event_in(fixture_tables.shared(), PublicEventId(id))
+}
+
+/// The event of the tables' rows.
+pub fn event_in(tables: table_store.Tables, id: PublicEventId) -> Event {
+  let assert [event] = public_event.of_ids(tables:, ids: [id])
+    as "the tables hold the event"
   event
+}
+
+/// A map of the one event and its record that stores the record's every unit that is a
+/// stored creature's.
+pub fn map_storing(
+  tables tables: table_store.Tables,
+  event event: Event,
+  record record: Record,
+) -> events.State {
+  events.new(
+    tables:,
+    events: [event],
+    records: [record],
+    stored: [],
+    found: set.from_list(
+      list.map(record.units, fn(unit) { #(event.id, unit.number) }),
+    ),
+  )
 }
 
 /// A circle of 100 around the world's origin.
@@ -112,15 +133,4 @@ pub fn brought(
 fn int_range(from: Int, count: Int) -> List(Int) {
   list.repeat(Nil, count)
   |> list.index_map(fn(_, index) { from + index })
-}
-
-/// The unit address of player `number` in the tests of the event rule, which reads an
-/// address as a name alone.
-pub fn address(number: Int) -> UnitAddress {
-  unit_address.issue(
-    map: MapId(world_id: 22, instance: 0),
-    incarnation: 1,
-    number:,
-    rank: number,
-  )
 }

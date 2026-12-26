@@ -80,12 +80,6 @@ const leave_radii = 1.25
 /// How long a run with no participant is kept (a guess, bezgelor's).
 const empty_ms = 180_000
 
-/// The team of a faction in an event that has teams: which of the client's "Red" and "Blue"
-/// teams is whose is worked out from the zones of their events, a guess.
-const exile_team = 3
-
-const dominion_team = 2
-
 /// How a player's unit left the map.
 pub type Removal {
   /// Its client goes on: it goes to a camp or a Holocrypt and is told what it left.
@@ -180,19 +174,37 @@ type Rules {
   )
 }
 
-/// One goal of an open-world event, with the count it needs and the units that count for it.
+/// One goal of an open-world event, with the count it needs.
 type Plan {
   Plan(
     objective: Objective,
-    /// The row's own count, 0 for none.
-    row_count: Int,
-    /// The numbers of the units that count; none for a timed win, and for a kill that counts
-    /// the world's creatures.
-    counted: List(Int),
+    counts: Counts,
+    shows: Shows,
     step: Int,
     needed: Bool,
     may_fail: Bool,
   )
+}
+
+/// What counts for a goal.
+type Counts {
+  /// The slain among the record's units of these numbers; a timed win has none.
+  RecordUnits(numbers: List(Int))
+  /// The world's creatures of the group that a participant kills, for a kill of a group
+  /// with no unit of the record (event 401).
+  WorldCreatures(targets: target_group.Tree)
+}
+
+/// What a goal sends the client's tracker.
+type Shows {
+  /// The count alone.
+  CountAlone
+  /// The count and the total, for a kill of the event's own units with no count in its row.
+  CountOfTotal
+  /// The number left, as the client reads an Exterminate with no count ("Remaining").
+  Remaining
+  /// The number left and the total, which the client draws as a bar.
+  Bar
 }
 
 /// A step of a dungeon's event: its objective, with the count it needs, and which dead
@@ -209,10 +221,10 @@ type Run {
   Done
 }
 
+/// A run under way, the `runs`th of its event.
 type Live {
   Live(
     started_ms: Int,
-    number: Int,
     /// In the order they joined.
     participants: List(UnitAddress),
     objectives: List(Progress),
@@ -240,6 +252,12 @@ type Progress {
     count: Int,
     opened_ms: Int,
   )
+}
+
+/// Whether the events read the world's stored creatures: only a dungeon's event is checked
+/// against them.
+pub fn reads_stored(events: List(Event)) -> Bool {
+  list.any(events, fn(event) { result.is_ok(dungeon_event.of_event(event.id)) })
 }
 
 /// The state of a map whose world has these events. An open-world event runs when it has a
@@ -330,14 +348,38 @@ fn plans(
       }
     needed -> needed
   }
+  let counts = case objective.objective_type, counted {
+    KillTargetGroup(targets:), [] -> WorldCreatures(targets:)
+    KillTargetGroup(..), [_, ..]
+    | KillOwnUnits, _
+    | Exterminate, _
+    | TimedWin, _
+    | OtherObjective(..), _
+    -> RecordUnits(numbers: counted)
+  }
   Plan(
     objective: Objective(..objective, needed:),
-    row_count: objective.needed,
-    counted:,
+    counts:,
+    shows: shown_as(objective),
     step: goal.step,
     needed: goal.needed,
     may_fail: goal.may_fail,
   )
+}
+
+/// What a goal of the row `objective` sends the client's tracker.
+fn shown_as(objective: Objective) -> Shows {
+  let bar = int.bitwise_and(objective.type_flags, server_counts) != 0
+  case objective.objective_type {
+    KillOwnUnits | Exterminate if bar -> Bar
+    Exterminate if objective.needed == 0 -> Remaining
+    KillOwnUnits if objective.needed == 0 -> CountOfTotal
+    KillOwnUnits
+    | Exterminate
+    | KillTargetGroup(..)
+    | TimedWin
+    | OtherObjective(..) -> CountAlone
+  }
 }
 
 /// A dungeon's event runs when, for each of its steps, at least as many stored spawns count
@@ -441,8 +483,22 @@ pub fn step(
       let #(tracked, done) = apply(state, tracked, input, now_ms)
       #(tracked, list.append(due, done))
     })
+  // A player that left is loaded again before it takes part again.
+  let teams = case input {
+    Removed(player:, ..) -> dict.delete(state.teams, player)
+    Began
+    | Loaded(..)
+    | Moved(..)
+    | Killed(..)
+    | UnitSlain(..)
+    | UnitLost(..)
+    | UnitNotStarted(..)
+    | Dead(..)
+    | Reset
+    | Due(..) -> state.teams
+  }
   #(
-    State(..state, events: list.map(stepped, pair.first)),
+    State(..state, teams:, events: list.map(stepped, pair.first)),
     list.flat_map(stepped, pair.second),
   )
 }
@@ -469,8 +525,8 @@ fn noted(state: State, input: Input) -> State {
       State(
         ..state,
         teams: dict.insert(state.teams, player, case faction {
-          player_faction.Exile -> exile_team
-          player_faction.Dominion -> dominion_team
+          player_faction.Exile -> public_event.exile_team
+          player_faction.Dominion -> public_event.dominion_team
         }),
       )
     Began
@@ -530,9 +586,13 @@ pub fn marks(
       #(
         key.event_id,
         list.filter_map(plans, fn(plan) {
-          case list.contains(plan.counted, key.unit) {
-            True -> Ok(plan.objective.id)
-            False -> Error(Nil)
+          case plan.counts {
+            RecordUnits(numbers:) ->
+              case list.contains(numbers, key.unit) {
+                True -> Ok(plan.objective.id)
+                False -> Error(Nil)
+              }
+            WorldCreatures(..) -> Error(Nil)
           }
         }),
       )
@@ -681,7 +741,7 @@ fn apply(
     Began, DungeonRun(..) -> #(tracked, [])
     Loaded(player:, place:, ..), _ ->
       arrive(state, tracked, player, place, now_ms)
-    Removed(player:, why:), _ -> remove(state, tracked, player, why, now_ms)
+    Removed(player:, why:), _ -> remove(tracked, player, why, now_ms)
     Due(standing:), _ -> {
       let #(tracked, struck) = strike(state, tracked, standing, now_ms)
       let #(tracked, gathered) = gather(state, tracked, standing, now_ms)
@@ -692,12 +752,10 @@ fn apply(
     Killed(by:, unit:, key:), OpenWorld(plans:, ..) ->
       kill(state, tracked, plans, by, unit, key, now_ms)
     UnitSlain(key:), OpenWorld(..) -> slain(state, tracked, key, now_ms)
-    UnitLost(key:), OpenWorld(record:, ..) ->
-      lost(state, tracked, record, key, now_ms)
+    UnitLost(key:), OpenWorld(record:, ..) -> lost(tracked, record, key, now_ms)
     UnitNotStarted(key:), OpenWorld(..) ->
       case run_of(tracked, key) {
-        Ok(live) ->
-          drop(state, tracked, live, "a creature did not start", now_ms)
+        Ok(live) -> drop(tracked, live, "a creature did not start", now_ms)
         Error(Nil) -> #(tracked, [])
       }
     Dead(units:), DungeonRun(goals:, timer:, ..) ->
@@ -814,7 +872,6 @@ fn move(
 }
 
 fn remove(
-  _state: State,
   tracked: Tracked,
   player: UnitAddress,
   why: Removal,
@@ -853,17 +910,8 @@ fn strike(
           case starts {
             True -> {
               let #(tracked, live, asked) = begin(state, tracked, [], now_ms)
-              let tracked =
-                Tracked(
-                  ..tracked,
-                  run: Running(Live(..live, empty_since: Some(now_ms))),
-                )
-              list.fold(standing, #(tracked, asked), fn(taken, stands) {
-                let #(tracked, done) = taken
-                let #(tracked, more) =
-                  move(state, tracked, record, stands.0, stands.1, now_ms)
-                #(tracked, list.append(done, more))
-              })
+              let tracked = Tracked(..tracked, run: Running(live))
+              move_all(state, tracked, record, standing, now_ms, asked)
             }
             False -> #(tracked, [])
           }
@@ -871,6 +919,24 @@ fn strike(
       }
     OpenWorld(..), _ | DungeonRun(..), _ -> #(tracked, [])
   }
+}
+
+/// Each of the players `standing` on the map moves to where it stands, so those in the
+/// event join it; `done` is what was asked before them.
+fn move_all(
+  state: State,
+  tracked: Tracked,
+  record: Record,
+  standing: List(#(UnitAddress, Place)),
+  now_ms: Int,
+  done: List(Effect),
+) -> #(Tracked, List(Effect)) {
+  list.fold(standing, #(tracked, done), fn(taken, stands) {
+    let #(tracked, done) = taken
+    let #(tracked, more) =
+      move(state, tracked, record, stands.0, stands.1, now_ms)
+    #(tracked, list.append(done, more))
+  })
 }
 
 /// A participant's kill counts for each goal that counts the world's creatures of its group,
@@ -887,30 +953,23 @@ fn kill(
   case run_with(tracked, by) {
     Ok(live) -> {
       let live = case key {
-        Some(Key(event_id:, run:, unit: number))
-          if event_id == tracked.event.id && run == live.number
-        ->
-          case dict.get(live.units, number) {
-            Ok(held) if held.borrowed -> mark_slain(live, number, held)
-            _ -> live
+        Some(key) ->
+          case held_unit(tracked, key) {
+            Ok(#(_, held)) if held.borrowed -> mark_slain(live, key.unit, held)
+            Ok(_) | Error(Nil) -> live
           }
-        _ -> live
+        None -> live
       }
       advance(state, tracked, live, now_ms, fn(progress) {
         case plan_of(plans, progress) {
-          Ok(Plan(counted: [], objective:, ..)) ->
-            case objective.objective_type {
-              KillTargetGroup(targets:) ->
-                case
-                  progress.status == Active && target_group.holds(targets, unit)
-                {
-                  True -> at_count(progress, progress.count + 1)
-                  False -> progress
-                }
-              KillOwnUnits | Exterminate | TimedWin | OtherObjective(..) ->
-                progress
+          Ok(Plan(counts: WorldCreatures(targets:), ..)) ->
+            case
+              progress.status == Active && target_group.holds(targets, unit)
+            {
+              True -> at_count(progress, progress.count + 1)
+              False -> progress
             }
-          _ -> progress
+          Ok(Plan(counts: RecordUnits(..), ..)) | Error(Nil) -> progress
         }
       })
     }
@@ -925,21 +984,24 @@ fn slain(
   key: Key,
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  case run_of(tracked, key) {
-    Ok(live) ->
-      case dict.get(live.units, key.unit) {
-        Ok(held) if !held.borrowed && !held.slain ->
-          advance(
-            state,
-            tracked,
-            mark_slain(live, key.unit, held),
-            now_ms,
-            fn(progress) { progress },
-          )
-        _ -> #(tracked, [])
-      }
-    Error(Nil) -> #(tracked, [])
+  case held_unit(tracked, key) {
+    Ok(#(live, held)) if !held.borrowed && !held.slain ->
+      advance(
+        state,
+        tracked,
+        mark_slain(live, key.unit, held),
+        now_ms,
+        fn(progress) { progress },
+      )
+    Ok(_) | Error(Nil) -> #(tracked, [])
   }
+}
+
+/// The run the key is of, with what it holds of the key's unit.
+fn held_unit(tracked: Tracked, key: Key) -> Result(#(Live, UnitState), Nil) {
+  use live <- result.try(run_of(tracked, key))
+  use held <- result.map(dict.get(live.units, key.unit))
+  #(live, held)
 }
 
 fn mark_slain(live: Live, number: Int, held: UnitState) -> Live {
@@ -952,40 +1014,33 @@ fn mark_slain(live: Live, number: Int, held: UnitState) -> Live {
 /// A brought creature that ended without being killed is brought once more; a second loss
 /// drops the run.
 fn lost(
-  state: State,
   tracked: Tracked,
   record: Record,
   key: Key,
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  case run_of(tracked, key) {
-    Ok(live) ->
-      case dict.get(live.units, key.unit) {
-        Ok(held) if !held.borrowed && !held.slain ->
-          case
-            held.lost,
-            list.find(record.units, fn(unit) { unit.number == key.unit })
-          {
-            False, Ok(unit) -> {
-              let units =
-                dict.insert(live.units, key.unit, UnitState(..held, lost: True))
-              #(Tracked(..tracked, run: Running(Live(..live, units:))), [
-                SpawnUnit(key, unit, tracked.event.world_zone_id),
-              ])
-            }
-            _, _ ->
-              drop(state, tracked, live, "a creature was lost twice", now_ms)
-          }
-        _ -> #(tracked, [])
+  case held_unit(tracked, key) {
+    Ok(#(live, held)) if !held.borrowed && !held.slain ->
+      case
+        held.lost,
+        list.find(record.units, fn(unit) { unit.number == key.unit })
+      {
+        False, Ok(unit) -> {
+          let units =
+            dict.insert(live.units, key.unit, UnitState(..held, lost: True))
+          #(Tracked(..tracked, run: Running(Live(..live, units:))), [
+            SpawnUnit(key, unit, tracked.event.world_zone_id),
+          ])
+        }
+        _, _ -> drop(tracked, live, "a creature was lost twice", now_ms)
       }
-    Error(Nil) -> #(tracked, [])
+    Ok(_) | Error(Nil) -> #(tracked, [])
   }
 }
 
 /// A run that cannot go on: its participants are told to drop it, its units are removed and
 /// the event rests.
 fn drop(
-  _state: State,
   tracked: Tracked,
   live: Live,
   why: String,
@@ -1017,7 +1072,7 @@ fn rested(tracked: Tracked, at_ms: Int) -> Tracked {
 fn removed(tracked: Tracked, live: Live) -> List(Effect) {
   dict.keys(live.units)
   |> list.sort(int.compare)
-  |> list.map(fn(unit) { RemoveUnit(Key(tracked.event.id, live.number, unit)) })
+  |> list.map(fn(unit) { RemoveUnit(Key(tracked.event.id, tracked.runs, unit)) })
 }
 
 /// The objective with `count` of what it needs, and no more.
@@ -1047,25 +1102,18 @@ fn gather(
   standing: List(#(UnitAddress, Place)),
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  use <- bool.guard(
-    when: !reached(tracked.gather_ms, now_ms),
-    return: #(tracked, []),
-  )
-  list.fold(
-    standing,
-    #(Tracked(..tracked, gather_ms: None), []),
-    fn(taken, stands) {
-      let #(tracked, done) = taken
-      case tracked.rules {
-        OpenWorld(record:, ..) -> {
-          let #(tracked, more) =
-            move(state, tracked, record, stands.0, stands.1, now_ms)
-          #(tracked, list.append(done, more))
-        }
-        DungeonRun(..) -> taken
-      }
-    },
-  )
+  case tracked.rules {
+    OpenWorld(record:, ..) -> {
+      use <- bool.guard(
+        when: !reached(tracked.gather_ms, now_ms),
+        return: #(tracked, []),
+      )
+      let tracked = Tracked(..tracked, gather_ms: None)
+      move_all(state, tracked, record, standing, now_ms, [])
+    }
+    // Only an open-world event rests, so no dungeon's run has a gather to make.
+    DungeonRun(..) -> #(tracked, [])
+  }
 }
 
 /// Whether the place is in the start: within that many radii of the circle on the ground
@@ -1098,7 +1146,7 @@ fn run_with(tracked: Tracked, player: UnitAddress) -> Result(Live, Nil) {
 fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
   case tracked.run {
     Running(live)
-      if live.number == key.run && tracked.event.id == key.event_id
+      if tracked.runs == key.run && tracked.event.id == key.event_id
     -> Ok(live)
     Running(..) | Idle | Resting(..) | Done -> Error(Nil)
   }
@@ -1132,16 +1180,14 @@ fn join(
   use #(tracked, live, asked) <- result.map(case tracked.run {
     Idle ->
       case tracked.rules {
-        OpenWorld(record:, ..) ->
-          case record.start {
-            Clock(..) -> Error(Nil)
-            Area(..) | Zone(..) ->
-              case startable(state, tracked) {
-                True -> Ok(begin(state, tracked, [player], now_ms))
-                False -> Error(Nil)
-              }
+        // A clock's event is started by its clock alone.
+        OpenWorld(record: public_event.Record(start: Clock(..), ..), ..) ->
+          Error(Nil)
+        OpenWorld(..) | DungeonRun(..) ->
+          case startable(state, tracked) {
+            True -> Ok(begin(state, tracked, [player], now_ms))
+            False -> Error(Nil)
           }
-        DungeonRun(..) -> Ok(begin(state, tracked, [player], now_ms))
       }
     Running(live) -> {
       let live =
@@ -1197,16 +1243,14 @@ fn begin(
   participants: List(UnitAddress),
   now_ms: Int,
 ) -> #(Tracked, Live, List(Effect)) {
-  let number = tracked.runs + 1
-  let tracked = Tracked(..tracked, runs: number)
+  let tracked = Tracked(..tracked, runs: tracked.runs + 1)
   let live =
     Live(
       started_ms: now_ms,
-      number:,
       participants:,
       objectives: opening(tracked, now_ms),
       units: dict.new(),
-      empty_since: None,
+      empty_since: empty_since(participants, now_ms),
     )
   let #(live, asked) = ask(state, tracked, live, live.objectives)
   #(tracked, live, asked)
@@ -1274,7 +1318,7 @@ fn recounted(
 ) -> List(Progress) {
   list.map(objectives, fn(progress) {
     case progress.status, plan_of(plans, progress) {
-      Active, Ok(Plan(counted: [_, ..] as counted, ..)) -> {
+      Active, Ok(Plan(counts: RecordUnits([_, ..] as counted), ..)) -> {
         let slain =
           list.count(counted, fn(number) {
             case dict.get(units, number) {
@@ -1284,7 +1328,8 @@ fn recounted(
           })
         at_count(progress, slain)
       }
-      Active, Ok(Plan(counted: [], ..))
+      Active, Ok(Plan(counts: RecordUnits([]), ..))
+      | Active, Ok(Plan(counts: WorldCreatures(..), ..))
       | Active, Error(Nil)
       | Inactive, _
       | Succeeded, _
@@ -1305,25 +1350,17 @@ fn ask(
   case tracked.rules {
     DungeonRun(..) -> #(live, [])
     OpenWorld(record:, found:, ..) -> {
-      let open =
-        list.filter_map(goals, fn(progress) {
-          case progress.status {
-            Active -> Ok(progress.objective.id)
-            Inactive
-            | Succeeded
-            | Failed
-            | public_event_objective_status.Other(..) -> Error(Nil)
-          }
-        })
       let wanted =
         list.filter(record.units, fn(unit) {
-          list.contains(open, unit.objective_id)
-          && !dict.has_key(live.units, unit.number)
+          !dict.has_key(live.units, unit.number)
+          && list.any(goals, fn(progress) {
+            progress.status == Active
+            && progress.objective.id == unit.objective_id
+          })
         })
       let #(units, effects) =
-        list.fold(wanted, #(live.units, []), fn(taken, unit) {
-          let #(units, effects) = taken
-          let key = Key(tracked.event.id, live.number, unit.number)
+        list.map_fold(wanted, live.units, fn(units, unit) {
+          let key = Key(tracked.event.id, tracked.runs, unit.number)
           let borrowed = case unit.origin {
             Brought -> False
             StoredUnit -> True
@@ -1335,16 +1372,10 @@ fn ask(
             True -> UseStored(key)
             False -> SpawnUnit(key, unit, tracked.event.world_zone_id)
           }
-          #(
-            dict.insert(
-              units,
-              unit.number,
-              UnitState(slain: False, lost: False, borrowed:),
-            ),
-            [effect, ..effects],
-          )
+          let held = UnitState(slain: False, lost: False, borrowed:)
+          #(dict.insert(units, unit.number, held), effect)
         })
-      #(Live(..live, units:), list.reverse(effects))
+      #(Live(..live, units:), effects)
     }
   }
 }
@@ -1358,11 +1389,16 @@ fn without(
 ) -> Tracked {
   let participants =
     list.filter(live.participants, fn(other) { other != player })
-  let empty_since = case participants {
+  let empty_since = empty_since(participants, now_ms)
+  Tracked(..tracked, run: Running(Live(..live, participants:, empty_since:)))
+}
+
+/// Since when nobody has taken part: `now_ms` for a run with no participant.
+fn empty_since(participants: List(UnitAddress), now_ms: Int) -> Option(Int) {
+  case participants {
     [] -> Some(now_ms)
     [_, ..] -> None
   }
-  Tracked(..tracked, run: Running(Live(..live, participants:, empty_since:)))
 }
 
 /// Take each objective's progress as `changed` answers it, open what that opens and count the
@@ -1481,9 +1517,7 @@ fn has(objective: Objective, flag: Int) -> Bool {
   int.bitwise_and(objective.flags, flag) != 0
 }
 
-/// How the objective is told: a goal the client draws as a bar sends how many are left, the
-/// total it needs and their ratio; an Exterminate with no count in its row sends the number
-/// left, as the client reads it ("Remaining"); any other goal with none sends the total.
+/// The objective as it is told, with the count and the total its goal shows (`Shows`).
 fn objective_news(
   tracked: Tracked,
   progress: Progress,
@@ -1491,33 +1525,18 @@ fn objective_news(
 ) -> ObjectiveNews {
   let needed = progress.objective.needed
   let left = needed - progress.count
-  let plain = #(progress.count, 0)
-  let #(count, dynamic_required) = case tracked.rules {
-    DungeonRun(..) -> plain
+  let shows = case tracked.rules {
+    DungeonRun(..) -> CountAlone
     OpenWorld(plans:, ..) ->
-      case plan_of(plans, progress) {
-        Error(Nil) -> plain
-        Ok(plan) ->
-          case progress.objective.objective_type {
-            KillOwnUnits | Exterminate ->
-              case
-                int.bitwise_and(progress.objective.type_flags, server_counts),
-                plan.row_count
-              {
-                0, 0 ->
-                  case progress.objective.objective_type {
-                    Exterminate -> #(left, 0)
-                    KillTargetGroup(..)
-                    | KillOwnUnits
-                    | TimedWin
-                    | OtherObjective(..) -> #(progress.count, needed)
-                  }
-                0, _ -> plain
-                _, _ -> #(left, needed)
-              }
-            KillTargetGroup(..) | TimedWin | OtherObjective(..) -> plain
-          }
-      }
+      plan_of(plans, progress)
+      |> result.map(fn(plan) { plan.shows })
+      |> result.unwrap(CountAlone)
+  }
+  let #(count, dynamic_required) = case shows {
+    CountAlone -> #(progress.count, 0)
+    CountOfTotal -> #(progress.count, needed)
+    Remaining -> #(left, 0)
+    Bar -> #(left, needed)
   }
   ObjectiveNews(
     id: progress.objective.id,

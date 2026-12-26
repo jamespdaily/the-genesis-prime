@@ -7,8 +7,8 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/public_event.{
-  type Event, type Record, Area, Brought, Clock, Record, Stored,
-  StoredElseBrought, UnitRecord, Zone,
+  type Record, Area, Brought, Clock, Record, Stored, StoredElseBrought,
+  UnitRecord, Zone,
 }
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -24,12 +24,12 @@ import genesis_prime/shared/public_event/news.{Ended}
 import genesis_prime/shared/public_event/records
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/dict
-import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
+import map/map_support
 import support/client_tables
 import support/content_support
 import support/database_support
@@ -55,12 +55,6 @@ fn migrated_records(tables: table_store.Tables) -> List(Record) {
   let assert Ok(records) = records.select(runs:, goals:, units:, tables:)
     as "every migrated record agrees with the client's rows"
   records
-}
-
-fn event_of(tables: table_store.Tables, record: Record) -> Event {
-  let assert [event] = public_event.of_ids(tables:, ids: [record.event_id])
-    as "the client's tables hold the event"
-  event
 }
 
 /// The rules the records' refusals name.
@@ -218,7 +212,7 @@ pub fn every_event_creature_starts_test() -> Nil {
   assert list.length(records) == 44
   let wrong =
     list.flat_map(records, fn(record) {
-      let event = event_of(tables, record)
+      let event = record_of.event_in(tables, record.event_id)
       let world_id = world_of(tables, record)
       let stored =
         content_spawn.world(key: content.key, world_id:).by_id |> dict.values
@@ -246,8 +240,7 @@ pub fn every_event_creature_starts_test() -> Nil {
         let is_stored =
           list.any(stored, fn(row) {
             row.creature_id == unit.creature_id
-            && float.absolute_value(start_place.x(row.place) -. unit.x) <. 0.1
-            && float.absolute_value(start_place.z(row.place) -. unit.z) <. 0.1
+            && public_event.stands_at(unit:, place: row.place)
           })
         case unit.origin, starts, is_stored {
           Brought, True, _ -> Error(Nil)
@@ -293,22 +286,14 @@ fn stands(record: Record) -> start_place.Place {
 /// How a run of the record ends when one player kills all it brings and waits out its timed
 /// goals: whether it was won, or `Error` for a run that does not end.
 fn plays(tables: table_store.Tables, record: Record) -> Result(Bool, Nil) {
-  let state =
-    events.new(
-      tables:,
-      events: [event_of(tables, record)],
-      records: [record],
-      stored: [],
-      found: set.from_list(
-        list.map(record.units, fn(unit) { #(record.event_id, unit.number) }),
-      ),
-    )
+  let event = record_of.event_in(tables, record.event_id)
+  let state = record_of.map_storing(tables:, event:, record:)
   let place = stands(record)
   let #(state, started) = events.step(state:, input: Began, now_ms: 0)
   let #(state, arrived) =
     events.step(
       state:,
-      input: Loaded(record_of.address(1), place, Exile),
+      input: Loaded(map_support.address(1), place, Exile),
       now_ms: 0,
     )
   let #(state, struck, now_ms) = case record.start {
@@ -316,7 +301,7 @@ fn plays(tables: table_store.Tables, record: Record) -> Result(Bool, Nil) {
       let #(state, struck) =
         events.step(
           state:,
-          input: Due([#(record_of.address(1), place)]),
+          input: Due([#(map_support.address(1), place)]),
           now_ms: first_after_ms,
         )
       #(state, struck, first_after_ms)
@@ -353,10 +338,13 @@ fn play(
     }
     Error(Nil), [], _ -> {
       let #(input, now_ms) = case events.next_deadline(state) {
-        Some(at_ms) -> #(Due([#(record_of.address(1), stands(record))]), at_ms)
+        Some(at_ms) -> #(
+          Due([#(map_support.address(1), stands(record))]),
+          at_ms,
+        )
         // Event 401's goal counts the zombies of the world.
         None -> #(
-          Killed(by: record_of.address(1), unit: news_of.zombie(), key: None),
+          Killed(by: map_support.address(1), unit: news_of.zombie(), key: None),
           now_ms,
         )
       }
@@ -369,7 +357,7 @@ fn play(
 /// What a player and the unit's creature do with a unit the run asks for.
 fn kills(effect: Effect) -> List(Input) {
   let struck = fn(key: Key) {
-    Killed(by: record_of.address(1), unit: news_of.zombie(), key: Some(key))
+    Killed(by: map_support.address(1), unit: news_of.zombie(), key: Some(key))
   }
   case effect {
     SpawnUnit(key:, ..) -> [UnitSlain(key)]

@@ -15,7 +15,6 @@ import genesis_prime/data/world/public_event.{
   UnitRecord,
 }
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
   type Effect, type Input, type Key, type State, Began, Camped, Due, Key, Killed,
   Loaded, Moved, RemoveUnit, Removed, RunDropped, SpawnUnit, Tell, UnitLost,
@@ -32,6 +31,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import map/map_support
 import qcheck
 import support/event_record_support as record_of
 import support/fixture_tables
@@ -61,19 +61,33 @@ fn map_of(event: Event, record: Record) -> State {
 
 /// A map that stores the record's every unit that is a stored creature's.
 fn map_storing(event: Event, record: Record) -> State {
-  events.new(
-    tables: fixture_tables.shared(),
-    events: [event],
-    records: [record],
-    stored: [],
-    found: set.from_list(
-      list.map(record.units, fn(unit) { #(event.id, unit.number) }),
+  record_of.map_storing(tables: fixture_tables.shared(), event:, record:)
+}
+
+/// The record of PublicEvent 100: its timed win, which ends it, and two waves of two.
+fn arena() -> Record {
+  record_of.record(
+    event_id: 100,
+    start: Area(record_of.here()),
+    goals: [
+      record_of.bonus(255, step: 1),
+      record_of.goal(341, step: 1),
+      record_of.goal(342, step: 2),
+    ],
+    units: list.append(
+      record_of.brought(341, creature: 11_791, from: 1, count: 2),
+      record_of.brought(342, creature: 11_791, from: 3, count: 2),
     ),
   )
 }
 
+/// Player `by`'s killing blow on the unit `key` names, a creature of no objective's group.
+fn struck(by: Int, key: Key) -> Input {
+  Killed(by: map_support.address(by), unit: news_of.bystander(), key: Some(key))
+}
+
 fn arrives(number: Int, place: Place, faction: PlayerFaction) -> Input {
-  Loaded(player: record_of.address(number), place:, faction:)
+  Loaded(player: map_support.address(number), place:, faction:)
 }
 
 /// Player 1, ready at the centre.
@@ -145,7 +159,7 @@ fn joins(effects: List(Effect), number: Int) -> Bool {
 }
 
 fn told(effects: List(Effect), number: Int) -> List(News) {
-  list.key_filter(news_of.told(effects), record_of.address(number))
+  list.key_filter(news_of.told(effects), map_support.address(number))
 }
 
 /// Each objective change player `number` is told: the objective, its status, its count and
@@ -288,9 +302,9 @@ pub fn an_event_starts_by_its_record_test() -> Nil {
   let clock = after(clock, [#(0, Began)])
   assert events.next_deadline(clock) == Some(600_000)
   let clock = after(clock, [#(1000, arrived())])
-  assert !joins(asks(clock, 2000, Moved(record_of.address(1), at(0.0))), 1)
+  assert !joins(asks(clock, 2000, Moved(map_support.address(1), at(0.0))), 1)
   let #(_, struck) =
-    step(clock, 600_000, Due([#(record_of.address(1), at(0.0))]))
+    step(clock, 600_000, Due([#(map_support.address(1), at(0.0))]))
   assert brought(struck) == [1, 2, 3, 4, 5, 6]
   assert joins(struck, 1)
   let #(empty, struck) = step(clock, 600_000, Due([]))
@@ -349,23 +363,7 @@ pub fn a_goals_units_are_asked_for_when_it_opens_test() -> Nil {
   assert brought(last) == [6, 7, 8, 9, 10, 11, 12, 13]
   assert changes(last, 1) == [#(773, Succeeded, 5, 0), #(774, Active, 0, 0)]
   // A wave of event 100: the next comes when the last of it is slain.
-  let arena =
-    map_of(
-      record_of.event(100),
-      record_of.record(
-        event_id: 100,
-        start: Area(record_of.here()),
-        goals: [
-          record_of.bonus(255, step: 1),
-          record_of.goal(341, step: 1),
-          record_of.goal(342, step: 2),
-        ],
-        units: list.append(
-          record_of.brought(341, creature: 11_791, from: 1, count: 2),
-          record_of.brought(342, creature: 11_791, from: 3, count: 2),
-        ),
-      ),
-    )
+  let arena = map_of(record_of.event(100), arena())
   let #(state, first) = step(arena, 0, arrived())
   assert brought(first) == [1, 2]
   let #(state, one) = step(state, 1000, UnitSlain(key(100, 1, 1)))
@@ -378,48 +376,24 @@ pub fn a_slain_unit_counts_once_test() -> Nil {
   use <- owned_test.run(10_000)
   // A brought unit counts whoever struck it.
   let #(state, _) = step(cave_map(), 0, arrived())
-  let strike = fn(by) {
-    Killed(
-      by: record_of.address(by),
-      unit: creature(),
-      key: Some(key(262, 1, 1)),
-    )
-  }
-  let state = after(state, [#(100, strike(1))])
+  let state = after(state, [#(100, struck(1, key(262, 1, 1)))])
   let #(state, counted) = step(state, 100, UnitSlain(key(262, 1, 1)))
   assert changes(counted, 1) == [#(1020, Active, 5, 0)] as "by a participant"
   let #(state, again) = step(state, 200, UnitSlain(key(262, 1, 1)))
   assert again == [] as "the same unit again"
-  let state = after(state, [#(300, strike(3))])
+  let state = after(state, [#(300, struck(3, key(262, 1, 1)))])
   let #(_, outside) = step(state, 300, UnitSlain(key(262, 1, 2)))
   assert changes(outside, 1) == [#(1020, Active, 4, 0)] as "by someone outside"
   // A borrowed unit counts only when a participant struck.
   let borrowed = map_storing(record_of.event(238), ascendant(Stored))
   let #(state, _) = step(borrowed, 0, arrived())
-  let strike = fn(by) {
-    Killed(
-      by: record_of.address(by),
-      unit: creature(),
-      key: Some(key(238, 1, 1)),
-    )
-  }
   let #(state, died) = step(state, 100, UnitSlain(key(238, 1, 1)))
   assert died == []
-  let #(state, outside) = step(state, 100, strike(3))
+  let #(state, outside) = step(state, 100, struck(3, key(238, 1, 1)))
   assert outside == [] as "by someone outside"
-  let #(_, participant) = step(state, 200, strike(1))
+  let #(_, participant) = step(state, 200, struck(1, key(238, 1, 1)))
   assert changes(participant, 1) == [#(946, Succeeded, 1, 0)]
   assert ends(participant, 1) == [True]
-}
-
-/// A creature no objective's group holds.
-fn creature() -> target_group.Unit {
-  target_group.Unit(
-    creature_id: id.Creature2Id(1),
-    faction_id: id.Faction2Id(1),
-    unit_race_id: id.UnitRaceId(0),
-    set_id: 0,
-  )
 }
 
 pub fn each_goal_type_counts_its_own_units_test() -> Nil {
@@ -547,20 +521,7 @@ pub fn a_goal_sends_what_the_tracker_reads_test() -> Nil {
 pub fn an_event_is_won_by_its_goals_test() -> Nil {
   use <- owned_test.run(10_000)
   // A goal with flag 0x10 (255, event 100's timed win) ends the event with waves left.
-  let arena =
-    record_of.record(
-      event_id: 100,
-      start: Area(record_of.here()),
-      goals: [
-        record_of.bonus(255, step: 1),
-        record_of.goal(341, step: 1),
-        record_of.goal(342, step: 2),
-      ],
-      units: list.append(
-        record_of.brought(341, creature: 11_791, from: 1, count: 2),
-        record_of.brought(342, creature: 11_791, from: 3, count: 2),
-      ),
-    )
+  let arena = arena()
   let state = after(map_of(record_of.event(100), arena), [#(0, arrived())])
   let #(_, timed) = step(state, 600_000, Due([]))
   assert ends(timed, 1) == [True] as "the winning goal succeeded"
@@ -597,16 +558,7 @@ pub fn an_event_is_won_by_its_goals_test() -> Nil {
       found: set.from_list([#(event.id, 1)]),
     )
   let state = after(state, [#(0, arrived())])
-  let #(_, won) =
-    step(
-      state,
-      100,
-      Killed(
-        by: record_of.address(1),
-        unit: creature(),
-        key: Some(key(238, 1, 1)),
-      ),
-    )
+  let #(_, won) = step(state, 100, struck(1, key(238, 1, 1)))
   assert ends(won, 1) == [True]
 }
 
@@ -667,7 +619,7 @@ pub fn an_ended_event_leaves_no_creature_test() -> Nil {
   // Failed.
   assert let_go(asks(state, 600_000, Due([]))) == all
   // Empty for 3 minutes: dropped, and it may start again at once.
-  let left = after(state, [#(1000, Removed(record_of.address(1), Camped))])
+  let left = after(state, [#(1000, Removed(map_support.address(1), Camped))])
   let #(left, gone) = step(left, 181_000, Due([]))
   assert let_go(gone) == all
   let #(_, again) = step(left, 181_000, arrived())
@@ -678,16 +630,7 @@ pub fn an_ended_event_leaves_no_creature_test() -> Nil {
   let #(state, first) = step(borrowed, 0, arrived())
   assert used(first) == [1]
   assert brought(first) == []
-  let #(_, won) =
-    step(
-      state,
-      100,
-      Killed(
-        by: record_of.address(1),
-        unit: creature(),
-        key: Some(key(238, 1, 1)),
-      ),
-    )
+  let #(_, won) = step(state, 100, struck(1, key(238, 1, 1)))
   assert let_go(won) == [1]
 }
 
@@ -733,14 +676,7 @@ pub fn an_old_runs_creature_changes_nothing_test() -> Nil {
       #("slain", UnitSlain(key(262, 1, 1))),
       #("lost", UnitLost(key(262, 1, 2))),
       #("refused", UnitNotStarted(key(262, 1, 3))),
-      #(
-        "struck",
-        Killed(
-          by: record_of.address(2),
-          unit: creature(),
-          key: Some(key(262, 1, 4)),
-        ),
-      ),
+      #("struck", struck(2, key(262, 1, 4))),
     ],
     fn(row) {
       let #(name, input) = row
@@ -763,12 +699,12 @@ fn input_of(number: Int, run: Int) -> Input {
     0 | 1 | 2 -> UnitSlain(key(262, run, unit))
     3 -> UnitLost(key(262, run, unit))
     4 -> arrives(1, at(0.0), Exile)
-    5 -> Removed(record_of.address(1), Camped)
+    5 -> Removed(map_support.address(1), Camped)
     6 -> UnitSlain(key(262, run - 1, unit))
     _ ->
       case unit {
         1 -> UnitNotStarted(key(262, run, unit))
-        _ -> Due([#(record_of.address(1), at(0.0))])
+        _ -> Due([#(map_support.address(1), at(0.0))])
       }
   }
 }
@@ -832,13 +768,11 @@ pub fn any_order_of_inputs_keeps_the_count_right_test() -> Nil {
           }
         })
       // No unit of a run that is over is left out in the world.
-      let outlived = case set.to_list(seen.out) {
-        [] -> []
-        out ->
-          case list.all(out, fn(unit) { unit.0 == next }) {
-            True -> []
-            False -> ["a unit outlived its run"]
-          }
+      let outlived = case
+        list.all(set.to_list(seen.out), fn(unit) { unit.0 == next })
+      {
+        True -> []
+        False -> ["a unit outlived its run"]
       }
       #(
         state,

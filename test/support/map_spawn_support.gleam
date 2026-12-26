@@ -498,6 +498,11 @@ pub fn release_chair(
   )
 }
 
+/// Whether the map holds no state for the spawn.
+pub fn dormant(state state: State, spawn spawn: Int) -> Bool {
+  map.spawn_state(state:, spawn: SpawnId(spawn)) == Error(Nil)
+}
+
 /// The unit id and life of the creature of the spawn, in any state that runs one.
 pub fn creature_of(state state: State, spawn spawn: Int) -> #(Int, Int) {
   case map.spawn_state(state:, spawn: SpawnId(spawn)) {
