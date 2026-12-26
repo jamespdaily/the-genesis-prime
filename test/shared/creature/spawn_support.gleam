@@ -1479,3 +1479,11 @@ pub const default_kind_row =
     attack_interval_ms: 1500,
     guard: option.None,
   )
+
+/// The worlds these rows stand creatures in. A pad of a hidden cave is a way between two places,
+/// so it makes no world served (`objective_spawn.place`).
+pub fn creature_worlds(rows rows: List(Row)) -> set.Set(Int) {
+  list.filter(rows, fn(row) { row.creature_id != spawn.cave_pad_creature })
+  |> list.map(fn(row) { row.world_id })
+  |> set.from_list
+}
