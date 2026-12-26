@@ -26,6 +26,8 @@ import genesis_prime/data/table/id
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file.{type Schema}
+import genesis_prime/data/table/matching_game_map
+import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2_reward
@@ -34,6 +36,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/bind_creature
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess.{
   type Guess, GroupHoldsSeveralSets, Guess, HeldWeapon, LookShare,
   NoRetailGroupMate, Punch,
@@ -60,6 +63,7 @@ import support/planted_table.{Integer}
 import support/whole_data
 import support/world_content_support
 import tools/coverage
+import tools/coverage/boss_fight
 import tools/coverage/checklist
 import tools/coverage/engine.{
   type EngineDeclaration, EngineDeclaration, Listed, Missing, Unreachable,
@@ -2003,6 +2007,97 @@ pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the
     guess.creature_id == 24_051
   })
     as "the same Hatchling with no name text is no species guess: its description holds no word"
+}
+
+/// Blade-Wind (Creature2 17160) strikes with its kit's auto-attack, Spell4 38818, so the
+/// guess the coverage run would make for it is one the server never strikes with: the run
+/// lists the boss under the boss fights alone. A kit with no auto-attack keeps the guess
+/// (genesis_prime/shared/creature/creature_kind).
+pub fn the_measure_lists_a_boss_by_its_kit_and_not_by_a_guess_the_server_ignores_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  let tables = fixture_tables.shared()
+  let spawned =
+    spawn.Row(
+      ..spawn_support.beast_row(number: 1),
+      creature_id: 17_160,
+      world_id: 382,
+      faction_id: 586,
+    )
+  let guessed = fn(boss_rows: List(boss_ability.Row)) {
+    let #(_, derived) =
+      coverage.kinds_of_rows(
+        tables:,
+        kind_rows: [kind_row_of(0)],
+        special_rows: [],
+        auto_attack_rows: [],
+        retail_rows: [],
+        boss_rows:,
+        spawn_rows: [spawned],
+        kills: set.new(),
+        clicks: set.new(),
+        factions: creature_faction.none(),
+        names: dict.new(),
+      )
+    list.any(derived.guesses, fn(guess) { guess.creature_id == 17_160 })
+    || list.any(derived.punching, fn(punch) { punch.creature_id == 17_160 })
+  }
+  let struck =
+    boss_ability.Row(
+      creature_id: 17_160,
+      spell4_id: 38_818,
+      slot: boss_ability.Auto,
+      order_index: 0,
+    )
+  let special =
+    boss_ability.Row(
+      creature_id: 17_160,
+      spell4_id: 39_935,
+      slot: boss_ability.Special(
+        first_ms: 6000,
+        every_ms: 8000,
+        health_above: 0,
+        health_at_most: 100,
+      ),
+      order_index: 0,
+    )
+  assert guessed([]) as "with no kit the run speaks for the creature's attack"
+  assert guessed([special])
+    as "a kit with no auto-attack strikes with the guess"
+  assert !guessed([struck, special])
+    as "a kit's auto-attack leaves the guess unused"
+  assert string.contains(
+    boss_fight.report(
+      tables: with_stormtalons_map(tables:),
+      kits: [struck, special],
+      spawns: [spawned],
+    ),
+    "- world 382: Creature2 17160",
+  )
+}
+
+/// `tables` with the two content tables the boss section takes its dungeons from, holding
+/// Stormtalon's Lair alone: MatchingGameMap 10, of World 382, and its MatchingGameType 7,
+/// whose matchTypeEnum 1 is a dungeon's.
+fn with_stormtalons_map(tables tables: store.Tables) -> store.Tables {
+  let entries = [matching_game_map.entry(), matching_game_type.entry()]
+  let map = list.map([10, 0, 0, 0, 7, 382, 0, 0, 0], Integer)
+  let kind = list.map([7, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], Integer)
+  use folder <- planted_table.in_folder([
+    #(
+      "MatchingGameMap",
+      planted_table.bytes(planted_table.table(matching_game_map.schema, [map])),
+    ),
+    #(
+      "MatchingGameType",
+      planted_table.bytes(
+        planted_table.table(matching_game_type.schema, [kind]),
+      ),
+    ),
+  ])
+  let assert Ok(maps) = store.read_without_digest(folder:, entries:)
+    as "the two planted tables read"
+  store.merge(tables:, more: maps)
 }
 
 /// A punch line counted by its reason, not by the class its faction gives.
