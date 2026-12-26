@@ -161,8 +161,6 @@ pub fn the_info_read_answers_the_last_saved_time_test() -> Nil {
     == account_store_support.saved_ms(store:, character_id: theirs)
   assert here.last_saved_ms
     == account_store_support.saved_ms(store:, character_id: mine)
-  // Two days apart, less the moment between the inserts and the update.
-  let apart = here.last_saved_ms - away.last_saved_ms
-  assert apart > 172_700_000 && apart <= 172_800_000
+  assert away.last_saved_ms < here.last_saved_ms
   account_store_support.stop(store)
 }

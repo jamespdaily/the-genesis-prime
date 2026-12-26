@@ -4,7 +4,7 @@
 //// - `vector.opcode.0x3c0.body`, `vector.opcode.0x3c6.body` and `vector.opcode.0x3ca.body`: the
 ////   emulator ran the client's readers on the bytes, which they take whole.
 //// - `opcode.0x3bf`: an 8-bit count of identities (a realm in 14 bits, a character id in 64),
-////   then an 8-bit count of friendship ids of 64 bits.
+////   then an 8-bit count of account friendship ids of 64 bits.
 //// - `opcode.0x3c8`: the name, the realm's name and the note, three wide texts.
 ////   Neither of the two the client sends has a vector, so their bytes are the widths of the
 ////   client's code in its order (`message_support.packed`), which owe nothing to the codec under
@@ -84,22 +84,22 @@ pub fn friend_status_messages_round_trip_test() -> Nil {
       message_support.few(message_support.unsigned_of(64)),
     ),
     fn(drawn) {
-      let #(account_identities, friendship_ids) = drawn
+      let #(identities, account_friendship_ids) = drawn
       let body =
         message_support.packed(
           list.flatten([
-            [#(8, list.length(account_identities))],
-            list.flat_map(account_identities, fn(identity) {
+            [#(8, list.length(identities))],
+            list.flat_map(identities, fn(identity) {
               [#(14, identity.realm_id), #(64, identity.character_id)]
             }),
-            [#(8, list.length(friendship_ids))],
-            list.map(friendship_ids, fn(friendship_id) { #(64, friendship_id) }),
+            [#(8, list.length(account_friendship_ids))],
+            list.map(account_friendship_ids, fn(id) { #(64, id) }),
           ]),
         )
       message_support.assert_codec(
         name: "0x3bf",
         body:,
-        value: FriendshipLocationsRequest(account_identities:, friendship_ids:),
+        value: FriendshipLocationsRequest(identities:, account_friendship_ids:),
         encode: friendship_locations_request.encode,
         decode: friendship_locations_request.decode,
       )

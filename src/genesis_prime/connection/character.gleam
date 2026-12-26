@@ -13,7 +13,7 @@
 ////   MovesDeadline       ─▶ the quest deadline, item expiry or loot holder timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
-////   Online(row, realm)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
+////   Online(row, asked)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
 ////                          name is in the registry's group (`AskPresence`) ─▶ `Presence`, which ends the step
 ////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, MovingSatchel, Buying, Selling, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
@@ -924,11 +924,11 @@ fn carried_out(
           )
         }
       }
-    [character_rule.Online(row:, realm:), ..rest] ->
+    [character_rule.Online(row:, asked:), ..rest] ->
       looked_up(
         session:,
         now:,
-        what: connection_state.Presence(row:, realm:),
+        what: connection_state.Presence(row:, asked:),
         rest:,
         written:,
       )

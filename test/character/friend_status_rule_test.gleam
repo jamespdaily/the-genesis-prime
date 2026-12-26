@@ -13,6 +13,9 @@ import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/friendship_level_changed
 import genesis_prime/data/message/friendship_locations
@@ -88,6 +91,11 @@ fn table(
   Ok(LookedUp(players:, start:, age_ms:))
 }
 
+/// The 0x0597 the client's friend entry sends: the kind 2 of the types 0 and 4 (`opcode.0x597`).
+fn entry_asks(id: Int) -> CharacterInfoRequest {
+  character_info_support.request(kind: 2, realm:, character_id: id)
+}
+
 /// The friend 7, told online at level 10 by the answer to its 0x0597 from a row of no start the
 /// later reads use.
 fn told_online() -> friend_status.State {
@@ -102,6 +110,7 @@ fn told(online online: Bool) -> friend_status.State {
   friend_status.presented(
     state: friend_status.loaded(cards: [card(7, level: 10)]),
     held: [friend(7)],
+    asked: entry_asks(7),
     row: card(7, level: 10),
     online:,
   )
@@ -186,7 +195,7 @@ pub fn a_round_sends_only_what_differs_from_what_was_told_test() -> Nil {
   let #(went, _) = round(told_online(), held, gone)
   assert round(went, held, gone).1 == []
 
-  // A rival (3) and an ignore (1) show no status; an account friend (4) does.
+  // A rival (3) and an ignore (1) show no status; a friend that is a rival too (4) does.
   assert round(told_offline(), [typed(7, 3)], here).1 == []
   assert round(told_offline(), [typed(7, 1)], here).1 == []
   assert round(told_offline(), [typed(7, 4)], here).1 == [Came(7)]
@@ -195,7 +204,7 @@ pub fn a_round_sends_only_what_differs_from_what_was_told_test() -> Nil {
   let #(_, answer) =
     friend_status.informed(
       state: went,
-      character_id: 7,
+      asked: entry_asks(7),
       found: gone,
       now_ms: now + 60_000,
     )
@@ -260,7 +269,7 @@ pub fn a_friends_info_is_answered_from_the_table_or_the_card_test() -> Nil {
   let loaded = friend_status.loaded(cards: [card(7, level: 9)])
   let here = table([player(7, level: 10, zone: 1)], start: 1, age: old)
   let ask = fn(state, found) {
-    friend_status.informed(state:, character_id: 7, found:, now_ms: now)
+    friend_status.informed(state:, asked: entry_asks(7), found:, now_ms: now)
   }
 
   // A row in the table: online, with the row's level.
@@ -302,9 +311,32 @@ pub fn a_friends_info_is_answered_from_the_table_or_the_card_test() -> Nil {
   assert sent == [Went(7)]
   let assert #(_, friend_status.Answered(online: True, ..)) = ask(went, here)
 
+  // The kind 4 of a housing neighbour (`opcode.0x597.kinds`) is answered alike, but the friend's
+  // entry in the window did not ask, so the next round still tells it.
+  let neighbour_asks =
+    character_info_support.request(kind: 4, realm:, character_id: 7)
+  let #(looked_up, answer) =
+    friend_status.informed(
+      state: told_offline(),
+      asked: neighbour_asks,
+      found: here,
+      now_ms: now,
+    )
+  let assert friend_status.Answered(online: True, ..) = answer
+  assert round(looked_up, held, here).1 == [Came(7)]
+  let presented =
+    friend_status.presented(
+      state: told_offline(),
+      held:,
+      asked: neighbour_asks,
+      row: card(7, level: 10),
+      online: True,
+    )
+  assert round(presented, held, here).1 == [Came(7)]
+
   // In the character: a friend's 0x0597 reads the table, a rival's and an ignore's the store.
   let #(state, rules) = friendship_support.a_player()
-  let asked = character_info_support.request(kind: 1, realm:, character_id: 7)
+  let asked = entry_asks(7)
   let informed = fn(number) {
     character_info_support.informed(
       state: friendship_support.holding(state:, entries: [typed(7, number)]),
@@ -492,16 +524,19 @@ pub fn friend_locations_test() -> Nil {
     typed(11, 3),
     typed(12, 1),
   ]
-  // 999 is no entry of the player's.
+  // The client names a character friend by its identity (`opcode.0x3bf`). 99 is no entry of the
+  // player's, and 7 of another realm is another character.
+  let here = fn(id) { GroupIdentity(realm_id: realm, character_id: id) }
   let asked =
-    friend_status.asked_friends(held:, friendship_ids: [
-      107,
-      108,
-      109,
-      110,
-      111,
-      112,
-      999,
+    friend_status.asked_friends(held:, own_realm: realm, identities: [
+      here(7),
+      here(8),
+      here(9),
+      here(10),
+      here(11),
+      here(12),
+      here(99),
+      GroupIdentity(realm_id: realm + 1, character_id: 7),
     ])
   assert asked == [#(107, 7), #(108, 8), #(109, 9), #(110, 10)]
   // 9 is in no zone and 10 has no row.
@@ -530,8 +565,9 @@ pub fn friend_locations_test() -> Nil {
     )
   assert news(effects) == [Zones([], [])]
 
-  // The character reads the rows of the friendship ids alone: the identities the 0x03BF also
-  // names are account friends' characters, which the server does not hold.
+  // The character reads the rows of the identities alone: the ids the 0x03BF also names are
+  // account friendships', which the server does not hold, also when one equals the friendship id
+  // of an entry (107).
   let #(state, rules) = friendship_support.a_player()
   let state = friendship_support.holding(state:, entries: held)
   let #(_, outs) =
@@ -542,8 +578,10 @@ pub fn friend_locations_test() -> Nil {
         intent: intent_character.FriendWindow(
           asked: friend_window_asked.FriendshipLocationsRequest(
             message: FriendshipLocationsRequest(
-              account_identities: [GroupIdentity(realm_id: 1, character_id: 7)],
-              friendship_ids: [108],
+              identities: [
+                GroupIdentity(realm_id: rules.realm_id, character_id: 8),
+              ],
+              account_friendship_ids: [107],
             ),
           ),
         ),
@@ -699,14 +737,20 @@ fn answered_one(model: Model) -> Model {
       let #(state, answer) =
         friend_status.informed(
           state: model.state,
-          character_id: id,
+          asked: entry_asks(id),
           found: rows_of(model, [id]),
           now_ms: model.now,
         )
       let online = set.contains(model.online, id)
       let presence = fn(row: CharacterInfo) {
         let state =
-          friend_status.presented(state:, held: model.held, row:, online:)
+          friend_status.presented(
+            state:,
+            held: model.held,
+            asked: entry_asks(id),
+            row:,
+            online:,
+          )
         Model(
           ..model,
           state:,

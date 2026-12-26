@@ -16,6 +16,7 @@ import genesis_prime/data/message/friendship_locations_request.{
 import genesis_prime/data/message/friendship_online_changed.{
   type FriendshipOnlineChanged,
 }
+import genesis_prime/data/message/group_identity.{GroupIdentity}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/who_table
 import gleam/list
@@ -110,7 +111,8 @@ pub fn game_wire_friend_status_test() -> Nil {
     #(
       character_info_request.message_id,
       info_support.body_of(request: info_support.request(
-        kind: 1,
+        // As a friend entry asks (`opcode.0x597`).
+        kind: 2,
         realm: started.settings.game.settings().realm_id,
         character_id: friend_id,
       )),
@@ -157,9 +159,16 @@ pub fn game_wire_friend_status_test() -> Nil {
   )
   let assert Ok(body) =
     friendship_locations_request.encode(
-      FriendshipLocationsRequest(account_identities: [], friendship_ids: [
-        entry.friendship_id,
-      ]),
+      // As the client's window asks for a character friend: by the identity of its entry.
+      FriendshipLocationsRequest(
+        identities: [
+          GroupIdentity(
+            realm_id: entry.realm_id,
+            character_id: entry.character_id,
+          ),
+        ],
+        account_friendship_ids: [],
+      ),
     )
   game_client.send_worlds(game: asker, messages: [
     #(friendship_locations_request.message_id, body),

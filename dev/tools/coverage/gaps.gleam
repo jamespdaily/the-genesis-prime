@@ -29,6 +29,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/cinematic
 import genesis_prime/character/daily_login
 import genesis_prime/character/flight_purchase
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
@@ -187,6 +188,7 @@ pub fn registry() -> List(Entry) {
     who.gaps(),
     character_info.gaps(),
     friendship.gaps(),
+    friend_status.gaps(),
     group.gaps(),
     guild.gaps(),
     mail.gaps(),

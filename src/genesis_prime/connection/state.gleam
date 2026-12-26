@@ -15,6 +15,9 @@ import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/world_entry
 import genesis_prime/connection/unit_handle
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -331,9 +334,9 @@ pub type Waiting {
 
 /// What a wait in `Looking` is for.
 pub type Lookup {
-  /// Whether the character of `row` is online, for the 0x599 of the `realm` the client asked
-  /// about (`character_rule.Online`).
-  Presence(row: store.CharacterInfo, realm: Int)
+  /// Whether the character of `row` is online, for the 0x599 that answers the client's 0x597
+  /// `asked` (`character_rule.Online`).
+  Presence(row: store.CharacterInfo, asked: CharacterInfoRequest)
   /// The who table's rows of the friends `character_ids`, for `reading`
   /// (`character_rule.ReadFriends`).
   FriendRows(character_ids: List(Int), reading: friend_status.Reading)

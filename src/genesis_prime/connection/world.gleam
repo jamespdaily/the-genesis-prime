@@ -859,13 +859,13 @@ pub fn looked(
   outcome outcome: Outcome(Answer),
 ) -> exchange.Handled(Session) {
   case what, outcome {
-    Presence(row:, realm:), step.Answer(FromGame(FromPresence(online:))) ->
+    Presence(row:, asked:), step.Answer(FromGame(FromPresence(online:))) ->
       in_world_again(
         holder:,
         taken: connection_character.in_world_step(
           session:,
           now:,
-          message: character_message.Presence(row:, realm:, online:),
+          message: character_message.Presence(row:, asked:, online:),
         ),
       )
     FriendRows(reading:, ..), step.Answer(FromGame(FromFriends(found:))) ->

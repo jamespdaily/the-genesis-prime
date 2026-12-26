@@ -148,14 +148,14 @@ pub fn present(
   state state: State,
   rules rules: Rules,
   row row: CharacterInfo,
-  realm realm: Int,
+  asked asked: CharacterInfoRequest,
   online online: Bool,
 ) -> #(State, List(Out)) {
   character_rule.step(
     state:,
     rules:,
     now: world_entry_support.now(),
-    message: character_message.Presence(row:, realm:, online:),
+    message: character_message.Presence(row:, asked:, online:),
   )
 }
 

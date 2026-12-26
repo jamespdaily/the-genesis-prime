@@ -227,7 +227,9 @@ import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
-import genesis_prime/data/message/character_info_request
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
@@ -502,10 +504,10 @@ pub type Out {
   /// entry's and the camp's. Never a `Send` (a frame goes to the link), a `TellSay` (it goes to
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
   Chatted(effect: chat.Effect)
-  /// The host asks the directory whether the character of `row`, of the realm `realm` the client
-  /// asked in, is online (`AskPresence`: the registry's group of the row's folded name) and takes
+  /// The host asks the directory whether the character of `row`, which the client's 0x597 `asked`
+  /// is about, is online (`AskPresence`: the registry's group of the row's folded name) and takes
   /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
-  Online(row: store.CharacterInfo, realm: Int)
+  Online(row: store.CharacterInfo, asked: CharacterInfoRequest)
   /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
   /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
   ReadFriends(character_ids: List(Int), reading: friend_status.Reading)
@@ -1375,8 +1377,8 @@ fn taken(
     character_message.KeysAsked(asked:) -> keys_asked(state:, rules:, asked:)
     character_message.MailEntered(own_realm:) ->
       mail_listing_asked(state:, rules:, listing: mail.PlayBegins(own_realm:))
-    character_message.Presence(row:, realm:, online:) ->
-      presence_read(state:, now:, row:, realm:, online:)
+    character_message.Presence(row:, asked:, online:) ->
+      presence_read(state:, now:, row:, asked:, online:)
     character_message.FriendsEntered -> friends_entered(state)
     character_message.FriendsRead(reading:, found:) ->
       friends_read(state:, rules:, now:, reading:, found:)
@@ -2203,7 +2205,7 @@ fn read_store(
 /// answer. Every kind is answered alike (`opcode.0x599`).
 fn info_asked(
   state state: State,
-  asked asked: character_info_request.CharacterInfoRequest,
+  asked asked: CharacterInfoRequest,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
   case
@@ -2227,7 +2229,7 @@ fn info_asked(
 /// The store is asked for the row of the character the client's 0x597 `asked` names.
 fn info_stored(
   state state: State,
-  asked asked: character_info_request.CharacterInfoRequest,
+  asked asked: CharacterInfoRequest,
 ) -> #(State, List(Out)) {
   asks_store(
     state:,
@@ -2264,21 +2266,14 @@ fn friends_read(
       )
     friend_status.ForInfo(asked:) -> {
       let #(friends, answer) =
-        friend_status.informed(
-          state: state.friends,
-          character_id: asked.character_id,
-          found:,
-          now_ms:,
-        )
+        friend_status.informed(state: state.friends, asked:, found:, now_ms:)
       let state = State(..state, friends:)
       case answer {
         friend_status.Answered(row:, online:) ->
           writing(state:, frames: [
             info.answer(row:, realm: asked.realm, online:, now_ms:),
           ])
-        friend_status.Lookup(row:) -> #(state, [
-          Online(row:, realm: asked.realm),
-        ])
+        friend_status.Lookup(row:) -> #(state, [Online(row:, asked:)])
         friend_status.Unread -> info_stored(state:, asked:)
       }
     }
@@ -2306,11 +2301,12 @@ fn friend_window_asked(
 ) -> #(State, List(Out)) {
   let #(state, outs) = case asked {
     friend_window_asked.FriendshipLocationsRequest(message:) -> {
-      // The identities are account friends' characters, which the server does not hold.
+      // The other ids are account friendships', which the server does not hold.
       let asked =
         friend_status.asked_friends(
           held: state.friendships,
-          friendship_ids: message.friendship_ids,
+          own_realm: rules.realm_id,
+          identities: message.identities,
         )
       #(state, [
         ReadFriends(
@@ -2357,7 +2353,7 @@ fn rotation_asked(
 /// hold is not cut: it is answered not found too, and the row is logged.
 fn info_read(
   state state: State,
-  asked asked: character_info_request.CharacterInfoRequest,
+  asked asked: CharacterInfoRequest,
   answer answer: store.InfoAnswer,
 ) -> #(State, List(Out)) {
   case answer {
@@ -2378,7 +2374,7 @@ fn info_read(
             ..outs
           ])
         }
-        False -> #(state, [Online(row:, realm: asked.realm)])
+        False -> #(state, [Online(row:, asked:)])
       }
   }
 }
@@ -3418,18 +3414,24 @@ fn presence_read(
   state state: State,
   now now: Now,
   row row: store.CharacterInfo,
-  realm realm: Int,
+  asked asked: CharacterInfoRequest,
   online online: Bool,
 ) -> #(State, List(Out)) {
   let friends =
     friend_status.presented(
       state: state.friends,
       held: state.friendships,
+      asked:,
       row:,
       online:,
     )
   writing(state: State(..state, friends:), frames: [
-    info.answer(row:, realm:, online:, now_ms: step.unix_milliseconds(now:)),
+    info.answer(
+      row:,
+      realm: asked.realm,
+      online:,
+      now_ms: step.unix_milliseconds(now:),
+    ),
   ])
 }
 

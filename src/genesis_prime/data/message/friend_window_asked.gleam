@@ -13,10 +13,9 @@ import genesis_prime/data/message/friendship_set_note_by_name.{
 
 /// A message the feature takes, with what it says.
 pub type FriendWindowAsked {
-  /// 0x03BF: the client asks for the zones of friends: the identities of
-  /// account friends' characters, then the friendship ids of the character
-  /// friends; the friends window sends it for the listed friends it shows
-  /// online.
+  /// 0x03BF: the client asks for the zones of friends: the identities of the
+  /// character friends, then the account friendship ids of the account friends;
+  /// the friends window sends it for the listed friends it shows online.
   FriendshipLocationsRequest(message: FriendshipLocationsRequest)
   /// 0x03C8: the client sets the note of a friend it names, which /friendNote
   /// sends; the client has checked the note against text rule 12 before it

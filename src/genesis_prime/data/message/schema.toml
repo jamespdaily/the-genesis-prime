@@ -5220,10 +5220,10 @@ direction = "client_to_server"
 feature = "friend_window"
 process = "character_after_unit"
 evidence = "opcode.0x3bf"
-summary = "the client asks for the zones of friends: the identities of account friends' characters, then the friendship ids of the character friends; the friends window sends it for the listed friends it shows online"
+summary = "the client asks for the zones of friends: the identities of the character friends, then the account friendship ids of the account friends; the friends window sends it for the listed friends it shows online"
 fields = [
-  { name = "account_identities", kind = "array", count_bits = 8, element = "group_identity", evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
-  { name = "friendship_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
+  { name = "identities", kind = "array", count_bits = 8, element = "group_identity", evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
+  { name = "account_friendship_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
 ]
 
 [[message]]

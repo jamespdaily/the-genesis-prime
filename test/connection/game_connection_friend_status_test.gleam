@@ -81,8 +81,16 @@ pub fn a_friend_round_reads_the_table_and_sends_the_news_test() -> Nil {
 
   // The client asks about the friend: no row and an old table, so the store reads it and the
   // registry says it is offline.
+  // As a friend entry asks (`opcode.0x597`).
   let #(state, taken) =
-    support.read(state:, bytes: info_support.lookup_bytes(character_id: friend))
+    support.read(
+      state:,
+      bytes: info_support.client_bytes(request: info_support.request(
+        kind: 2,
+        realm: info_support.realm(),
+        character_id: friend,
+      )),
+    )
   let #(state, taken) = read_as(state:, taken:, players: [])
   assert support.ask_request(taken)
     == AskStore(

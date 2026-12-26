@@ -22,6 +22,7 @@
 //// with the character.
 
 import genesis_prime/character/friendship/friendship
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -34,6 +35,7 @@ import genesis_prime/data/message/friendship_locations.{FriendshipLocations}
 import genesis_prime/data/message/friendship_online_changed.{
   FriendshipOnlineChanged,
 }
+import genesis_prime/data/message/group_identity.{type GroupIdentity}
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -43,6 +45,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -58,6 +61,16 @@ pub const round_ms = 5000
 /// That wait is itself a guess.
 pub fn table_wait_ms() -> Int {
   2 * who_index.resend_ms
+}
+
+/// What the friends' status leaves out, and what it guesses.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Friend status",
+      missing: "the zones of account friends: the server holds no account friends, so the account friendship ids of a 0x03BF are passed over and the 0x03C0 has no zone for them. The server's choices, marked guesses: a round of the friends' rows every 5 seconds, so that a coming, a going or a level is told up to 5 seconds late; the first round after 1 ms and the character's id modulo 5,000 ms; a friend with no row is offline only once the who table is 120 seconds old or has held the friend's row; and an offline friend was last online at least 1 second ago",
+    ),
+  ]
 }
 
 /// What the client was last told of a friend: in the world at this level, or not in it.
@@ -359,21 +372,39 @@ pub fn round(
   #(state, list.flatten(sent))
 }
 
-/// How the 0x597 of the friend `character_id` is answered, from the read at `now_ms`; what the
-/// answer says is what the client is told.
+/// The kind of the 0x597 the client's friend entry sends (`opcode.0x597`: the types 0 and 4).
+const entry_kind = 2
+
+/// What the client was told of the friend once `asked` is answered with `told`: only the answer
+/// to the friend entry's own request reaches the friends window (`0x1405e2a30`), so another
+/// kind's leaves it as it was.
+fn told_by(
+  friend friend: Friend,
+  asked asked: CharacterInfoRequest,
+  told told: Told,
+) -> Option(Told) {
+  case asked.kind == entry_kind {
+    True -> Some(told)
+    False -> friend.told
+  }
+}
+
+/// How the 0x597 `asked` of a friend is answered, from the read at `now_ms`; what the answer to
+/// the friend entry's own request says is what the client is told.
 pub fn informed(
   state state: State,
-  character_id character_id: Int,
+  asked asked: CharacterInfoRequest,
   found found: Result(LookedUp(WhoPlayer), Nil),
   now_ms now_ms: Int,
 ) -> #(State, Answer) {
+  let character_id = asked.character_id
   let state = rows_read(state:, found:, now_ms:)
   let friend = friend_of(state:, character_id:)
   case dict.get(rows_by_id(found:), character_id), friend.card {
     Ok(player), _ -> {
-      let friend = Friend(..friend, told: Some(ToldOnline(level: player.level)))
+      let told = told_by(friend:, asked:, told: ToldOnline(level: player.level))
       #(
-        held_as(state:, character_id:, friend:),
+        held_as(state:, character_id:, friend: Friend(..friend, told:)),
         Answered(row: card_of(player:, now_ms:), online: True),
       )
     }
@@ -388,7 +419,11 @@ pub fn informed(
             Some(ToldOffline) | None -> card
           }
           let friend =
-            Friend(..friend, told: Some(ToldOffline), card: Some(row))
+            Friend(
+              ..friend,
+              told: told_by(friend:, asked:, told: ToldOffline),
+              card: Some(row),
+            )
           #(
             held_as(state:, character_id:, friend:),
             Answered(row:, online: False),
@@ -398,11 +433,12 @@ pub fn informed(
   }
 }
 
-/// The 0x599 of `row` was written with `online` from the registry's answer: for a friend, the row
-/// is held and the client is told this.
+/// The 0x599 of `row` that answers `asked` was written with `online` from the registry's answer:
+/// for a friend, the row is held, and the client is told this when its entry asked.
 pub fn presented(
   state state: State,
   held held: List(HeldFriendship),
+  asked asked: CharacterInfoRequest,
   row row: CharacterInfo,
   online online: Bool,
 ) -> State {
@@ -418,27 +454,31 @@ pub fn presented(
       held_as(
         state:,
         character_id:,
-        friend: Friend(..friend, told: Some(told), card: Some(row)),
+        friend: Friend(
+          ..friend,
+          told: told_by(friend:, asked:, told:),
+          card: Some(row),
+        ),
       )
     }
   }
 }
 
-/// The friendship id and character id of each friend the client's 0x3BF `friendship_ids` asks
-/// about: an id the player does not hold, or holds as a rival or an ignore, is left out.
+/// The friendship id and character id of each friend the client's 0x3BF names by its identity
+/// (`opcode.0x3bf`): a character of another realm, or one the player does not hold as a friend,
+/// is left out.
 pub fn asked_friends(
   held held: List(HeldFriendship),
-  friendship_ids friendship_ids: List(Int),
+  own_realm own_realm: Int,
+  identities identities: List(GroupIdentity),
 ) -> List(#(Int, Int)) {
-  list.filter_map(friendship_ids, fn(friendship_id) {
-    list.find_map(held, fn(entry) {
-      case
-        entry.friendship_id == friendship_id && friendship.is_friend(entry:)
-      {
-        True -> Ok(#(friendship_id, entry.other_character_id))
-        False -> Error(Nil)
-      }
+  list.filter_map(identities, fn(identity) {
+    use <- bool.guard(when: identity.realm_id != own_realm, return: Error(Nil))
+    list.find(held, fn(entry) {
+      entry.other_character_id == identity.character_id
+      && friendship.is_friend(entry:)
     })
+    |> result.map(fn(entry) { #(entry.friendship_id, entry.other_character_id) })
   })
 }
 

@@ -1,6 +1,7 @@
 //// The player's friend, ignore and rival entries about other characters: the client's add by name
 //// (0x03B4), add by identity (0x03B3, which the client sends for `/friend` with a target), set of a note
-//// (0x03C7) and removal by identity (0x03C1) or by name (0x03C2) are checked, then the store is
+//// by identity (0x03C7) or by name (0x03C8, `/friendNote`) and removal by identity (0x03C1) or by
+//// name (0x03C2) are checked, then the store is
 //// asked to find the name, to write the entry or to remove its row, and the answers become the
 //// held list and the frames of the friends window (0x03B5 an entry added, 0x03CB its type
 //// changed, 0x03C9 its note changed, 0x03C3 an entry removed, 0x03C4 a refusal). A pure rule: the
@@ -12,7 +13,7 @@
 //// 0x03BC ─▶ plan ─▶ Answers(message)                      the invite rule takes it
 //// 0x03B4 ─▶ plan ─▶ Settled(effects)                      a refusal or a log, no ask
 //// 0x03C2 ─▶      └▶ Find(then) ─ the store finds the name ─▶ found ─▶ Refused(effects)
-////                                                                └▶ Write(change) ─ the store writes ─▶ listed
+//// 0x03C8 ─▶                                                      └▶ Write(change) ─ the store writes ─▶ listed
 //// 0x03C1 ─▶      └▶ WriteAtOnce(change) ─ the held entry or the message's identity names the row
 //// 0x03B3 ─▶                              ─▶ the store writes ─▶ listed
 //// 0x03C7 ─▶

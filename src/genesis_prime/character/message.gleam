@@ -415,9 +415,9 @@ pub type Message {
   /// The client's request for a key set (0x0570), its save of one (0x056F) or its choice of the
   /// one it uses (0x0571), read: the character checks it and asks the store.
   KeysAsked(asked: keys.Asked)
-  /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
+  /// The shell read whether the character of `row`, which the client's 0x597 `asked` is about, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
-  Presence(row: store.CharacterInfo, realm: Int, online: Bool)
+  Presence(row: store.CharacterInfo, asked: CharacterInfoRequest, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
   /// The player is in the world: the rounds of its friends' status start.
