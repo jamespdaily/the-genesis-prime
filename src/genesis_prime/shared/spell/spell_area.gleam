@@ -772,6 +772,19 @@ fn shapes_of_any_go(area area: SpellArea) -> List(Placement) {
   })
 }
 
+/// `telegraph_links_by_spell` for a reader of one spell, which keeps that spell's rows
+/// rather than group every spell's.
+fn telegraph_links_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Dict(Int, List(spell4_telegraph.Spell4Telegraph)) {
+  let rows =
+    list.filter(spell4_telegraph.all(tables), fn(link) {
+      link.spell4_id == spell4_id
+    })
+  dict.from_list([#(spell4_id, rows)])
+}
+
 /// The Spell4Telegraph rows of each spell, in table order, grouped once.
 pub fn telegraph_links_by_spell(
   tables tables: table_store.Tables,
@@ -1861,7 +1874,7 @@ pub fn area_of_spell(
     Some(ByHealth(target_selection:, ..)) ->
       Error(SelectionNeedsHealth(spell4_id: id, target_selection:))
     Some(Ordered(row: area_row)) -> {
-      let links = telegraph_links_by_spell(tables:)
+      let links = telegraph_links_of(tables:, spell4_id: id)
       use shapes <- result.try(hit_shapes_of(
         tables:,
         links:,
@@ -1906,7 +1919,7 @@ pub fn hit_shapes_by_go(
     )),
   )
   let phased = spell_plan.compares_telegraph_phase(row:, base:)
-  let links = telegraph_links_by_spell(tables:)
+  let links = telegraph_links_of(tables:, spell4_id: id)
   let hit_rows = hit_rows_of(tables:, links:, id:)
   use Nil <- result.try(
     list.try_each(hit_rows, fn(row) {

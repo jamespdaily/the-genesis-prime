@@ -1,0 +1,133 @@
+"""The dungeon scan (dungeon_scan.py) over files the test builds, in the client's formats."""
+
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(REPOSITORY / ".claude" / "skills" / "decoding-the-client" / "scripts"))
+sys.path.insert(0, str(REPOSITORY / "scripts" / "setup"))
+sys.path.insert(0, str(REPOSITORY / "scripts" / "data"))
+
+import dungeon_scan  # noqa: E402
+import extract_tables  # noqa: E402
+
+UPRIGHT = (0.0, 0.0, 0.0, 1.0)
+
+
+def wide(text: str) -> bytes:
+    return (text + "\0").encode("utf-16-le")
+
+
+def area_file(rows: list[tuple[int, str, int, float, tuple[float, float, float]]]) -> bytes:
+    """An area file holding one 'PROp' record of (key, model, prop id, scale, place) rows with no parent."""
+    names = b""
+    packed = b""
+    for key, model, prop_id, scale, place in rows:
+        row = bytearray(104)
+        struct.pack_into("<II", row, 0, key, 0)
+        struct.pack_into("<I", row, 20, 4 + 104 * len(rows) + len(names))
+        struct.pack_into("<8f", row, 28, scale, *UPRIGHT, *place)
+        struct.pack_into("<II", row, 92, prop_id, 0)
+        names += wide(model)
+        packed += bytes(row)
+    body = struct.pack("<I", len(rows)) + packed + names
+    return b"aera" + struct.pack("<I", 0) + struct.pack("<II", 0x50524F70, len(body)) + body
+
+
+def layout_file(rows: list[tuple[int, str, float, tuple[float, float, float]]]) -> bytes:
+    """A layout of (row id, model, scale, place) rows."""
+    names = b""
+    packed = b""
+    for row_id, model, scale, place in rows:
+        row = bytearray(128)
+        struct.pack_into("<I", row, 0, row_id)
+        struct.pack_into("<Q", row, 16, len(names))
+        struct.pack_into("<f", row, 48, scale)
+        struct.pack_into("<3f", row, 64, *place)
+        struct.pack_into("<4f", row, 80, *UPRIGHT)
+        names += wide(model)
+        packed += bytes(row)
+    header = bytearray(48)
+    struct.pack_into("<I", header, 8, len(rows))
+    return bytes(header) + packed + names
+
+
+def square(half: float, height: float) -> tuple[list[tuple[float, float, float]], list[int]]:
+    """A level square of side 2 * half at the height, as two triangles."""
+    corners = [(-half, height, -half), (half, height, -half), (half, height, half), (-half, height, half)]
+    return corners, [0, 2, 1, 0, 3, 2]
+
+
+def model_file(shapes: list[tuple[list[tuple[float, float, float]], list[int]]]) -> bytes:
+    """A model file holding the collision shapes."""
+    rows = b""
+    data = b""
+    for vertices, indices in shapes:
+        row = bytearray(64)
+        vertex_at = len(data)
+        data += b"".join(struct.pack("<3f", *vertex) for vertex in vertices)
+        index_at = len(data)
+        data += struct.pack("<%dI" % len(indices), *indices)
+        struct.pack_into("<4Q", row, 16, len(vertices), vertex_at, len(indices), index_at)
+        rows += bytes(row)
+    header = bytearray(0x630)
+    header[:4] = b"LDOM"
+    struct.pack_into("<QQ", header, 0x490, len(shapes), 0)
+    return bytes(header) + rows + data
+
+
+def client_of(files: dict[str, bytes]) -> dungeon_scan.Client:
+    """A client that holds these files."""
+    entries = {path: extract_tables.IndexedFile(path, 0, 0, 0, b"") for path in files}
+
+    def read(wanted):
+        return [(path, files[path]) for path in wanted]
+
+    return dungeon_scan.Client(entries, read)
+
+
+def files() -> dict[str, bytes]:
+    """One world: a two-shape door placed by the map, a one-shape rock, and a layout, placed twice as large, that
+    holds a two-shape vine."""
+    return {
+        "map/test/test.4040.area": area_file(
+            [
+                (1, "art\\door.m3", 500, 1.0, (10.0, 0.0, 20.0)),
+                (2, "art\\rock.m3", 501, 1.0, (30.0, 0.0, 20.0)),
+                (3, "art\\room.dgn", 502, 2.0, (100.0, 5.0, 100.0)),
+            ]
+        ),
+        "art/room.0.dgn": layout_file([(7, "art\\vine.m3", 1.5, (3.0, 1.0, 4.0))]),
+        "art/door.m3": model_file([square(2.0, 1.0), square(2.0, 4.0)]),
+        "art/rock.m3": model_file([square(2.0, 2.0)]),
+        "art/vine.m3": model_file([square(1.0, 1.0), square(1.0, 3.0)]),
+    }
+
+
+class DungeonScan(unittest.TestCase):
+    def test_the_scan_lists_every_prop_whose_model_can_open(self):
+        text = dungeon_scan.listed(client_of(files()), {9: "Map\\Test"})
+        # The layout's prop is scaled 1.5 by its row and 2 by the prop that places the layout.
+        self.assertEqual(
+            text,
+            "world\tprop\tmodel\tx\ty\tz\n"
+            "9\t500\tdoor.m3\t10.00\t0.00\t20.00\n"
+            "9\t%d\tvine.m3\t106.00\t7.00\t108.00\n" % ((7 << 32) | 502),
+        )
+
+        unreadable = files()
+        unreadable["art/rock.m3"] = b"not a model"
+        with self.assertRaisesRegex(extract_tables.Corrupt, "art/rock.m3"):
+            dungeon_scan.listed(client_of(unreadable), {9: "Map\\Test"})
+
+        # The vine's shut shape is a square of side 2 at height 1: scaled by 3 it is 6 wide, at 7 + 3.
+        scene = dungeon_scan.Scene(client_of(files()), "Map\\Test")
+        self.assertEqual(scene.floors(108.5, 108.0), [(10.0, "art/vine.m3")])
+        self.assertEqual(scene.floors(109.5, 108.0), [])
+        self.assertEqual(scene.floors(10.0, 20.0), [(1.0, "art/door.m3")])
+
+
+if __name__ == "__main__":
+    unittest.main()

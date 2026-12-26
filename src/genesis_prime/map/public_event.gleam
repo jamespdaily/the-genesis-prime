@@ -25,9 +25,11 @@
 ////
 //// A **dungeon's run** is one that genesis_prime/data/world/dungeon_event has a record of.
 //// Everyone in the map takes part, wherever they stand, and the run goes on with nobody
-//// inside (guesses). Its progress is not counted kill by kill: it is worked out from the
-//// units the copy holds as dead (`Dead`), so a kill told twice adds nothing and a kill
-//// made before its step opens counts when the step opens (this project's own guess).
+//// inside (guesses). The goals of one step are all open at once, finish in any order, and
+//// the next step opens when all are done. A door stands open once every goal of the step
+//// that opens it has succeeded. Its progress is not counted kill by kill: it is worked out
+//// from the units the copy holds as dead (`Dead`), so a kill told twice adds nothing and a
+//// kill made before its step opens counts when the step opens (this project's own guess).
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
@@ -38,7 +40,7 @@ import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/dungeon_event.{type DungeonEvent, type Step}
+import genesis_prime/data/world/dungeon_event.{type DungeonEvent}
 import genesis_prime/data/world/public_event.{
   type Event, type Objective, type Record, type Start, type UnitRecord, Area,
   Brought, Clock, Exterminate, KillOwnUnits, KillTargetGroup, Objective,
@@ -165,9 +167,9 @@ type Tracked {
 /// How an event runs.
 type Rules {
   OpenWorld(record: Record, plans: List(Plan), found: Set(Int))
-  /// Its steps in order, its timer bonus and the time the bonus allows.
+  /// Its steps in order, each with its goals, its timer bonus and the time the bonus allows.
   DungeonRun(
-    goals: List(Goal),
+    steps: List(List(Goal)),
     timer: Objective,
     within_ms: Int,
     doors: List(dungeon_event.Door),
@@ -397,17 +399,20 @@ fn dungeon_rules(
       Error(Nil) -> panic as "the row a dungeon's event names is one of its rows"
     }
   }
-  let goals =
-    list.map(record.steps, fn(step) { goal(row(step.objective), step) })
+  let steps =
+    list.map(
+      record.steps,
+      list.map(_, fn(named) { goal(row(named.objective), named) }),
+    )
   let enough = fn(goal: Goal) {
     let counting = list.filter(stored, fn(kind) { goal.counts(kind.unit) })
     int.sum(list.map(counting, fn(kind) { kind.spawns }))
     >= goal.objective.needed
   }
-  case list.all(goals, enough) {
+  case list.all(list.flatten(steps), enough) {
     True ->
       Ok(DungeonRun(
-        goals:,
+        steps:,
         timer: Objective(..row(record.timer.objective), needed: 1),
         within_ms: record.timer.within_ms,
         doors: record.doors,
@@ -418,8 +423,8 @@ fn dungeon_rules(
 
 /// A step that names its creatures counts their deaths up to its row's count, and needs one
 /// where the row has none.
-fn goal(objective: Objective, step: Step) -> Goal {
-  case step {
+fn goal(objective: Objective, named: dungeon_event.Goal) -> Goal {
+  case named {
     dungeon_event.Named(creatures:, ..) ->
       Goal(
         objective: Objective(..objective, needed: int.max(objective.needed, 1)),
@@ -455,17 +460,18 @@ pub fn doors(state state: State) -> Dict(Creature2Id, DoorStand) {
   |> dict.from_list
 }
 
-/// How a door stands that the step `opened_by` opens, in a dungeon's run: open once the
-/// step has succeeded, which in a run that is done every step has.
-fn stand(run: Run, opened_by: Option(PublicEventObjectiveId)) -> DoorStand {
+/// How a door stands that the step of the goals `opened_by` opens, in a dungeon's run: open
+/// once each of them has succeeded, which in a run that is done every goal has, and from the
+/// start for a door with none.
+fn stand(run: Run, opened_by: List(PublicEventObjectiveId)) -> DoorStand {
   case opened_by, run {
-    None, _ | Some(_), Done -> DoorOpen
-    Some(id), Running(live) ->
-      case is_at(live, id, Succeeded) {
+    [], _ | _, Done -> DoorOpen
+    _, Running(live) ->
+      case list.all(opened_by, is_at(live, _, Succeeded)) {
         True -> DoorOpen
         False -> DoorClosed
       }
-    Some(_), Idle | Some(_), Resting(_) -> DoorClosed
+    _, Idle | _, Resting(_) -> DoorClosed
   }
 }
 
@@ -760,7 +766,7 @@ fn apply(
         Ok(live) -> drop(tracked, live, "a creature did not start", now_ms)
         Error(Nil) -> #(tracked, [])
       }
-    Dead(units:), DungeonRun(goals:, timer:, ..) ->
+    Dead(units:), DungeonRun(steps:, timer:, ..) ->
       case tracked.run {
         Running(live) ->
           advance(
@@ -768,7 +774,7 @@ fn apply(
             tracked,
             live,
             now_ms,
-            of_the_dead(goals:, timer:, dead: units, at_ms: now_ms),
+            of_the_dead(steps:, timer:, dead: units, at_ms: now_ms),
           )
         Idle | Resting(..) | Done -> #(tracked, [])
       }
@@ -785,21 +791,24 @@ fn apply(
   }
 }
 
-/// A dungeon's objective as the dead make it: a step opens when every step before it has
-/// its count, and counts the dead it takes; the timer bonus, still open, succeeds with the
-/// last step.
+/// A dungeon's objective as the dead make it: a step opens when every goal of every step
+/// before it has its count, and each of its goals counts the dead it takes; the timer bonus,
+/// still open, succeeds with the last step.
 fn of_the_dead(
-  goals goals: List(Goal),
+  steps steps: List(List(Goal)),
   timer timer: Objective,
   dead dead: List(target_group.Unit),
   at_ms at_ms: Int,
 ) -> fn(Progress) -> Progress {
   let #(met, unmet) =
-    list.split_while(goals, fn(goal) {
-      list.count(dead, goal.counts) >= goal.objective.needed
-    })
-  // The steps reached: each met one and the one after them.
-  let reached = list.append(met, list.take(unmet, 1))
+    list.split_while(
+      steps,
+      list.all(_, fn(goal) {
+        list.count(dead, goal.counts) >= goal.objective.needed
+      }),
+    )
+  // The goals reached: those of each met step and of the one after them.
+  let reached = list.flatten(list.append(met, list.take(unmet, 1)))
   fn(progress: Progress) {
     case progress.objective.id == timer.id {
       True ->
@@ -1269,10 +1278,11 @@ fn opening(tracked: Tracked, now_ms: Int) -> List(Progress) {
     OpenWorld(plans:, ..) ->
       list.map(plans, fn(plan) { as_it_opens(plan.objective, Inactive) })
       |> opened(plans, _, now_ms)
-    DungeonRun(goals:, timer:, ..) ->
-      list.map(goals, fn(goal) { as_it_opens(goal.objective, Inactive) })
+    DungeonRun(steps:, timer:, ..) ->
+      list.flatten(steps)
+      |> list.map(fn(goal) { as_it_opens(goal.objective, Inactive) })
       |> list.append([as_it_opens(timer, Active)])
-      |> list.map(of_the_dead(goals:, timer:, dead: [], at_ms: now_ms))
+      |> list.map(of_the_dead(steps:, timer:, dead: [], at_ms: now_ms))
   }
 }
 
@@ -1598,7 +1608,7 @@ pub fn gaps() -> List(gap.Entry) {
     list.append(
       [
         "an open-world event runs only with a record of its start and creatures, so every other event never starts",
-        "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only Kel Voreth's starts",
+        "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only those of the built dungeons start",
         "a sub-event of a parent event, a live event's event and an objective with a parent are not run",
         "what a timed win's end starts, such as a new wave, is not run",
         "the countdowns to the return of the boss of The Ascendant (objective 949) and of Aggregor the Dust Eater (objective 2656) are not run, since no boss's return is",

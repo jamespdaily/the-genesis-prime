@@ -1163,7 +1163,7 @@ pub fn a_run_over_a_table_with_no_stored_row_stops_and_says_why_the_giver_would_
 
 // ---------------------------------------------------------------- the real record
 
-pub fn the_join_stands_286_quests_of_123_giver_creatures_test() -> Nil {
+pub fn the_join_stands_288_quests_of_124_giver_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1409,7 +1409,7 @@ fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
   |> result.map(fn(square) { #(row.world_id, square) })
 }
 
-pub fn the_real_record_marks_174_quests_and_leaves_112_unmarked_test() -> Nil {
+pub fn the_real_record_marks_176_quests_and_leaves_112_unmarked_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())

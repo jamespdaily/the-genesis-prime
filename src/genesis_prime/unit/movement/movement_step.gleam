@@ -26,6 +26,8 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now, LogInfo}
@@ -37,6 +39,7 @@ import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/departures
 import genesis_prime/unit/movement/in_world_move
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/portal
@@ -315,15 +318,21 @@ fn body_moving(
         )
       let from = movement.place(state: entered.movement)
       let changed = changed_position(from:, to: place)
-      // A move that changed the position can walk into or out of a dungeon entrance.
-      let #(moved, walked) = case changed {
-        True ->
-          portal.walked(
-            entered: moved,
-            tables: unit_settings.tables,
-            from:,
-            to: place,
-          )
+      // A move that changed the position can walk into or out of a dungeon entrance, and can
+      // take the player below a dungeon's fall height.
+      let #(moved, left) = case changed {
+        True -> {
+          let #(moved, walked) =
+            portal.walked(
+              entered: moved,
+              tables: unit_settings.tables,
+              from:,
+              to: place,
+            )
+          let #(moved, fallen) =
+            fell(entered: moved, tables: unit_settings.tables, to: place)
+          #(moved, list.append(walked, fallen))
+        }
         False -> #(moved, [])
       }
       Taken(
@@ -373,7 +382,7 @@ fn body_moving(
           // objectives are settled against it.
           case changed {
             True ->
-              list.append(walked, [
+              list.append(left, [
                 moved_event(entered: moved, unit_settings:, now:),
               ])
             False -> []
@@ -382,6 +391,20 @@ fn body_moving(
       )
     }
     Error(refusal) -> refused(entered:, refusal:)
+  }
+}
+
+/// The departure a move below a dungeon's fall height starts, back to the dungeon's start
+/// inside the same copy, unless the player is already leaving: the client keeps reporting
+/// the fall until the move takes it.
+fn fell(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+  to to: Place,
+) -> #(unit_state.State, List(Out)) {
+  case entered.departing, dungeon.fall_landing(tables:, place: to) {
+    None, Ok(landing) -> departures.begin(entered:, to: landing)
+    None, Error(Nil) | Some(_), _ -> #(entered, [])
   }
 }
 

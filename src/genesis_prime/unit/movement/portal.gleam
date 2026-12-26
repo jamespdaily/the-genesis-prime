@@ -13,7 +13,9 @@
 //// ```
 ////
 //// - **Inside** is within the portal's hit radius on the ground, 4 m for Creature2 33528,
-////   and within `half_height` above or below its origin: this project's marked guess. The
+////   and within `half_height` above or below its origin: this project's marked guess. A
+////   dungeon whose record holds a circle asks within that circle on the ground instead,
+////   at the same heights (genesis_prime/data/world/dungeon). The
 ////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
 ////   23 m below it.
 //// - **A visit** is one stay inside. An answer for another visit, or for a dialog that Enter,
@@ -47,6 +49,7 @@ import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon.{type Dungeon}
+import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
@@ -80,13 +83,14 @@ const no_saved_instance = 2
 /// the 83 m the vortex model of Creature2 33528 is high.
 const half_height = 42.0
 
-/// A shown dungeon entrance.
+/// A shown dungeon entrance: the circle on the ground it asks in and the portal's place,
+/// whose height the circle is asked at.
 type Entrance {
   Entrance(
     unit_id: Int,
     creature_id: Creature2Id,
     place: Place,
-    radius: Float,
+    circle: public_event.Circle,
     dungeon: Dungeon,
   )
 }
@@ -99,18 +103,30 @@ fn entrance(
   case shown {
     shown.ShownObject(creature_id:, place:, hit_radius:, ..) ->
       dungeon.by_entrance(creature_id:)
-      |> result.map(fn(dungeon) {
-        Entrance(unit_id:, creature_id:, place:, radius: hit_radius, dungeon:)
+      |> result.map(fn(built) {
+        let circle =
+          option.unwrap(
+            built.entrance_circle,
+            public_event.Circle(
+              x: start_place.x(place),
+              z: start_place.z(place),
+              radius: hit_radius,
+            ),
+          )
+        Entrance(unit_id:, creature_id:, place:, circle:, dungeon: built)
       })
     shown.ShownCreature(..) | shown.ShownPlayer(..) -> Error(Nil)
   }
 }
 
 fn inside(entrance entrance: Entrance, place place: Place) -> Bool {
-  let dx = start_place.x(place) -. start_place.x(entrance.place)
   let dy = start_place.y(place) -. start_place.y(entrance.place)
-  let dz = start_place.z(place) -. start_place.z(entrance.place)
-  dx *. dx +. dz *. dz <=. entrance.radius *. entrance.radius
+  public_event.inside(
+    entrance.circle,
+    x: start_place.x(place),
+    z: start_place.z(place),
+    radii: 1.0,
+  )
   && float.absolute_value(dy) <=. half_height
 }
 

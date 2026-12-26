@@ -501,14 +501,14 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
   // and 2,576 are put on it, none on a prop or over a unit. The rows captured at a health of 0, which start at
   // full, are 215: 12 far above, 13 far below, 1 over a unit and 189 put on the ground; two of the other rows
   // stand over one of them. The other 42,577 rows count 5,418, 3,486, 185 and 33,031.
-  assert list.length(standings) == 45_958
-    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450, the Coldburrow Xenobreeder's, which migration 0072 writes, the 95 creatures of World 1336, which migration 0102 writes, Darkwitch Gurka of the same world, which migration 0115 writes, the 30 on a prop that start because a talk, use or choice step beyond the training world names their creature, the 3,166 harvest nodes the server serves, and the 215 rows captured at a health of 0"
-  assert count(spawn_ground.FarAbove) == 5622
-    as "creatures more than 2 above their ground, with 4 of World 1336: two of Creature2 32547 and one of 32618 on a structure (migration 0102), the 50991 at (256.51, -891.9, 289.23), 192 harvest nodes, and 12 rows captured at a health of 0"
-  assert count(spawn_ground.FarBelow) == 3893
-    as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads, 394 harvest nodes, and 13 rows captured at a health of 0"
-  assert count(spawn_ground.NoGroundHere) == 189
-    as "creatures with no ground under them, 4 of them harvest nodes"
+  assert list.length(standings) == 46_114
+    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450, the Coldburrow Xenobreeder's, which migration 0072 writes, the 95 creatures of World 1336, which migration 0102 writes, Darkwitch Gurka of the same world, which migration 0115 writes, the 30 on a prop that start because a talk, use or choice step beyond the training world names their creature, the 3,166 harvest nodes the server serves, the 156 creatures of Stormtalon's Lair and the Sanctuary of the Swordmaiden, which migration 0126 writes, and the 215 rows captured at a health of 0"
+  assert count(spawn_ground.FarAbove) == 5625
+    as "creatures more than 2 above their ground, with 4 of World 1336: two of Creature2 32547 and one of 32618 on a structure (migration 0102), the 50991 at (256.51, -891.9, 289.23), 192 harvest nodes, 3 on a prop's floor in the Sanctuary of the Swordmaiden, and 12 rows captured at a health of 0"
+  assert count(spawn_ground.FarBelow) == 3910
+    as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads, 394 harvest nodes, 17 of the Sanctuary of the Swordmaiden that stand on a floor under its ground, and 13 rows captured at a health of 0"
+  assert count(spawn_ground.NoGroundHere) == 220
+    as "creatures with no ground under them, 4 of them harvest nodes and the 31 of Stormtalon's Lair"
   assert list.count(real.started, fn(started) {
       started.row.world_object_id != 0
     })
@@ -524,6 +524,6 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
         _ -> False
       }
     })
-    == 35_796
+    == 35_901
     as "creatures within 2 of their ground that are put on it, 2,576 of them harvest nodes and 189 captured at a health of 0"
 }

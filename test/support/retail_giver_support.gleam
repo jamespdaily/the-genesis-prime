@@ -452,21 +452,21 @@ pub fn planted() -> String {
 /// The quests of each outcome: how many stand and how many are left out for each reason.
 pub const first_position_counts =
   retail_giver_spawn.Counts(
-    standing: 286,
+    standing: 288,
     no_zone_name: 362,
     no_page_on_the_map: 854,
     two_giver_creatures: 17,
     two_positions: 13,
     map_not_tied: 2,
-    no_ground_read: 4,
+    no_ground_read: 2,
   )
 
 /// The giver creatures of the standing quests.
-pub const first_position_creatures = 123
+pub const first_position_creatures = 124
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 126
+pub const first_position_stands = 127
 
 /// The stands of the real record by world, in world order: the seven worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
@@ -482,8 +482,8 @@ pub const first_position_stands_by_world = [
 
 /// The quests the client's join ties to a world no stand was in before, by world in world order:
 /// each stands once the world's ground is read, and is left out for the want of it until then. The
-/// four of Worlds 1271 and 3045 are left out: the client has ground files there, but no spawn row
-/// and no quest circle is in either world, so the extractor takes none (`terrain_extract.py`).
+/// two of World 3045 are left out: the client has ground files there, but no spawn row and no
+/// quest circle is in that world, so the extractor takes none (`terrain_extract.py`).
 pub const newly_tied_quests_by_world = [
   #(1271, 2),
   #(1336, 2),
@@ -497,6 +497,7 @@ pub const newly_tied_quests_by_world = [
 /// The stands in the worlds of `newly_tied_quests_by_world`, by world in world order: with those
 /// of `first_position_stands_by_world` they are every stand.
 pub const newly_tied_stands_by_world = [
+  #(1271, 1),
   #(1336, 2),
   #(1421, 2),
   #(1658, 12),
@@ -507,7 +508,7 @@ pub const newly_tied_stands_by_world = [
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 75
+pub const first_position_stands_in_read_squares = 76
 
 pub const first_position_stands_in_added_squares = 51
 
@@ -556,20 +557,19 @@ pub const first_position_vetting_creatures = 48
 
 pub const first_position_vetting_quests = 130
 
-/// Of the 286 standing quests, the ones whose stand is marked (a page that lists two or more
+/// Of the 288 standing quests, the ones whose stand is marked (a page that lists two or more
 /// locations) and the ones that are not (a page of one), the giver creatures of each (the
-/// creature 37872 stands at both kinds, so the two counts add to 124 for 123 creatures), and the
-/// least, the most and the median of the locations of the marked stands (the median of 73
-/// counts is the 37th, 4).
-pub const first_position_marked_quests = 174
+/// creature 37872 stands at both kinds, so the two counts add to 125 for 124 creatures), and the
+/// least, the most and the median of the locations of the marked stands (the median is 4).
+pub const first_position_marked_quests = 176
 
 pub const first_position_unmarked_quests = 112
 
-pub const first_position_marked_creatures = 73
+pub const first_position_marked_creatures = 74
 
 pub const first_position_unmarked_creatures = 51
 
-pub const first_position_marked_stands = 73
+pub const first_position_marked_stands = 74
 
 pub const first_position_unmarked_stands = 53
 

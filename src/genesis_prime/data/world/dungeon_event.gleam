@@ -3,29 +3,41 @@
 //// medals and which step opens each door. The map's event rule
 //// (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
-//// - **One record: Kel Voreth's, PublicEvent 161.** Whether its shape fits a second
-////   dungeon is not known.
-//// - **The order** 445 (the Blood Pit), 444 (Grond), 446 (Drokk), 449 (Trogun) is retail
-////   guides' and bezgelor's. No row gives it: none has a parent or a display order. The
-////   text of 445 says the Blood Pit is fought through first.
+//// ```
+//// DungeonEvent ─▶ steps: [goals open at once] ─▶ next step when all are done
+////             └─▶ doors: creature ─▶ the goals of the step that opens it
+//// ```
+////
+//// - **Records:** Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145) and the
+////   Sanctuary of the Swordmaiden's (166).
+//// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
+////   no objective has a parent or a display order. The goals' texts agree: 445 says the
+////   Blood Pit is fought through first, 313 "gain access to the summoning area".
+//// - **The Sanctuary's second step** is its three wings' bosses, in any order (bezgelor).
 //// - **445**'s row names TargetGroup 3972, a group of races (184 and 278) that holds the
 ////   three bosses too. The server counts bezgelor's four pit creatures instead (a guess,
 ////   bezgelor's), since the row's own text says "You must fight your way through the Blood
 ////   Pit before you can progress": counted by the group, the bosses' deaths would finish it.
-//// - **449** is a script objective with no count. Creature2 32531 and 32533 are described
-////   "e449 - Forgemaster Trogun - Normal / Veteran", so the death of either completes it.
-//// - **3202** reads "within 40 minutes". That the limit itself is too late is a guess;
-////   bezgelor still gives the bonus at exactly 40 minutes.
-//// - **A row with a count of -1** (1695) never completes, so it is in no list.
+//// - **449** and **314** are script objectives. Creature2 32531 and 32533 are described
+////   "e449 - Forgemaster Trogun - Normal / Veteran", so the death of either completes 449.
+////   The death of Stormtalon (17163) completes 314.
+//// - **3202, 3201 and 3204** read "within 40 minutes", "within 40 minutes" and the
+////   Sanctuary's 60. That the limit itself is too late is a guess; bezgelor still gives the
+////   bonus at exactly the limit.
+//// - **A row with a count of -1** (1695, 1692, 1700) never completes, so it is in no list.
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
 ////   finished: a guess of what a player should see.
-//// - **The doors** are stored units (migration 0107), each claiming a prop of the dungeon's
-////   area files. Which creature stands at which prop and which step opens it are
-////   bezgelor's. 34155, the ring of walls around Drokk and Trogun, stands open.
+//// - **The doors** are stored units (migrations 0107 and 0127), each claiming a prop of the
+////   dungeon's area files. Which creature stands at which prop and which step opens it are
+////   bezgelor's in Kel Voreth. Stormtalon's Lair's four stone walls take the client's names
+////   of their Creature2 rows ("e312 - Stone wall - Blade-Wind Door"). The Sanctuary's temple
+////   door, and what stands open in the Lair and the Sanctuary, are this project's guesses. A
+////   door that no step opens stands open.
 //// - **The medals' points** are bezgelor's guess. With none, the client shows each medal
 ////   as reached (DungeonMedals.lua, `nPoints >= nBronze`).
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId, Creature2Id,
   PublicEventId, PublicEventObjectiveId,
@@ -34,11 +46,10 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
 import gleam/result
 
-/// One step of the event.
-pub type Step {
+/// One goal of a step of the event.
+pub type Goal {
   /// Its row counts the kills of its TargetGroup.
   Counted(objective: PublicEventObjectiveId)
   /// The deaths of these creatures count for it: it needs as many as its row's count, and
@@ -61,53 +72,64 @@ pub type Medals {
 pub type Door {
   Door(
     creature: Creature2Id,
-    /// The step whose success opens it; `None` for one that stands open from the start.
-    opened_by: Option(PublicEventObjectiveId),
+    /// The goals of the step whose success opens it, every one of them; none for a door
+    /// that stands open from the start.
+    opened_by: List(PublicEventObjectiveId),
   )
 }
 
 /// One dungeon's event.
 pub type DungeonEvent {
   DungeonEvent(
+    /// The dungeon, as the gaps name it.
+    name: String,
     event_id: PublicEventId,
-    /// In order: each opens when every one before it has succeeded.
-    steps: List(Step),
+    /// In order: each step opens when every one before it has succeeded, and all of its
+    /// goals open at once.
+    steps: List(List(Goal)),
     timer: TimerBonus,
     medals: Medals,
     /// The rows that are not run.
     unrun: List(PublicEventObjectiveId),
     /// A door with no record here is never sent a stand state.
     doors: List(Door),
+    /// What this dungeon's event does not do, beside what every record lacks (`gaps`).
+    gaps: List(String),
   )
 }
 
 const kel_voreth =
   DungeonEvent(
+    name: "Kel Voreth",
     event_id: PublicEventId(161),
     steps: [
-      Named(
-        PublicEventObjectiveId(445),
-        creatures: [
-          Creature2Id(51_068),
-          Creature2Id(51_069),
-          Creature2Id(50_991),
-          Creature2Id(50_992),
-        ],
-      ),
-      Counted(PublicEventObjectiveId(444)),
-      Counted(PublicEventObjectiveId(446)),
-      Named(
-        PublicEventObjectiveId(449),
-        creatures: [Creature2Id(32_531), Creature2Id(32_533)],
-      ),
+      [
+        Named(
+          PublicEventObjectiveId(445),
+          creatures: [
+            Creature2Id(51_068),
+            Creature2Id(51_069),
+            Creature2Id(50_991),
+            Creature2Id(50_992),
+          ],
+        ),
+      ],
+      [Counted(PublicEventObjectiveId(444))],
+      [Counted(PublicEventObjectiveId(446))],
+      [
+        Named(
+          PublicEventObjectiveId(449),
+          creatures: [Creature2Id(32_531), Creature2Id(32_533)],
+        ),
+      ],
     ],
     timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
     medals: Medals(bronze: 4250, silver: 6750, gold: 8350),
     doors: [
-      Door(Creature2Id(32_778), opened_by: Some(PublicEventObjectiveId(445))),
-      Door(Creature2Id(32_779), opened_by: Some(PublicEventObjectiveId(444))),
-      Door(Creature2Id(54_221), opened_by: Some(PublicEventObjectiveId(446))),
-      Door(Creature2Id(34_155), opened_by: None),
+      Door(Creature2Id(32_778), opened_by: [PublicEventObjectiveId(445)]),
+      Door(Creature2Id(32_779), opened_by: [PublicEventObjectiveId(444)]),
+      Door(Creature2Id(54_221), opened_by: [PublicEventObjectiveId(446)]),
+      Door(Creature2Id(34_155), opened_by: []),
     ],
     unrun: [
       PublicEventObjectiveId(447),
@@ -129,11 +151,182 @@ const kel_voreth =
       PublicEventObjectiveId(5178),
       PublicEventObjectiveId(5344),
     ],
+    gaps: [
+      "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
+      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
+      "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
+      "that a closed door stops the player's own movement is not seen on a live client",
+      "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
+    ],
+  )
+
+/// Why the records' doors cannot be run.
+pub type DoorRefusal {
+  /// The creature has two rules: its units would stand by one of them and not the other.
+  TwoDoorRules(creature: Creature2Id)
+}
+
+/// Whether each door creature of the records has one rule.
+pub fn door_refusal(records: List(DungeonEvent)) -> Result(Nil, DoorRefusal) {
+  let creatures =
+    list.flat_map(records, fn(record) {
+      list.map(record.doors, fn(door) { door.creature })
+    })
+  let twice =
+    list.find(creatures, fn(creature) {
+      list.count(creatures, fn(other) { other == creature }) > 1
+    })
+  case twice {
+    Ok(creature) -> Error(TwoDoorRules(creature:))
+    Error(Nil) -> Ok(Nil)
+  }
+}
+
+/// The key under which the load notes the records' doors as checked; nothing reads it.
+const doors_key: table_store.DerivedKey(Nil) =
+  table_store.DerivedKey("DungeonDoorRules")
+
+/// Fails the load for records that give one creature two door rules.
+pub fn derivation() -> table_store.Derivation {
+  use _tables <- table_store.derivation(key: doors_key)
+  door_refusal(all())
+  |> result.map_error(fn(refusal) {
+    let TwoDoorRules(creature:) = refusal
+    "Creature2 " <> int.to_string(creature.value) <> " has two door rules"
+  })
+}
+
+const stormtalons_lair =
+  DungeonEvent(
+    name: "Stormtalon's Lair",
+    event_id: PublicEventId(145),
+    steps: [
+      [Counted(PublicEventObjectiveId(312))],
+      [Counted(PublicEventObjectiveId(313))],
+      [Named(PublicEventObjectiveId(314), creatures: [Creature2Id(17_163)])],
+    ],
+    timer: TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000),
+    medals: Medals(bronze: 1500, silver: 6000, gold: 7600),
+    doors: [
+      Door(Creature2Id(35_180), opened_by: [PublicEventObjectiveId(312)]),
+      Door(Creature2Id(40_735), opened_by: []),
+      Door(Creature2Id(36_078), opened_by: [PublicEventObjectiveId(313)]),
+      Door(Creature2Id(36_079), opened_by: []),
+    ],
+    unrun: [
+      PublicEventObjectiveId(464),
+      PublicEventObjectiveId(539),
+      PublicEventObjectiveId(540),
+      PublicEventObjectiveId(554),
+      PublicEventObjectiveId(555),
+      PublicEventObjectiveId(556),
+      PublicEventObjectiveId(557),
+      PublicEventObjectiveId(558),
+      PublicEventObjectiveId(559),
+      PublicEventObjectiveId(561),
+      PublicEventObjectiveId(562),
+      PublicEventObjectiveId(828),
+      PublicEventObjectiveId(842),
+      PublicEventObjectiveId(843),
+      PublicEventObjectiveId(844),
+      PublicEventObjectiveId(2380),
+      PublicEventObjectiveId(2381),
+      PublicEventObjectiveId(2382),
+      PublicEventObjectiveId(2487),
+      PublicEventObjectiveId(4867),
+      PublicEventObjectiveId(5177),
+      PublicEventObjectiveId(5343),
+    ],
+    gaps: [
+      "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
+      "4 of the 31 places of Stormtalon's Lair where retail players saw creatures have no floor that a walk reaches, so no creature stands there",
+      "which stone wall of Stormtalon's Lair stands at which place is read from the client's names of their rows, and no row says it",
+    ],
+  )
+
+const swordmaiden =
+  DungeonEvent(
+    name: "the Sanctuary of the Swordmaiden",
+    event_id: PublicEventId(166),
+    steps: [
+      [Counted(PublicEventObjectiveId(479))],
+      [
+        Counted(PublicEventObjectiveId(480)),
+        Counted(PublicEventObjectiveId(483)),
+        Counted(PublicEventObjectiveId(486)),
+      ],
+      [Counted(PublicEventObjectiveId(492))],
+    ],
+    timer: TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000),
+    medals: Medals(bronze: 9400, silver: 11_600, gold: 14_300),
+    doors: [
+      Door(
+        Creature2Id(29_894),
+        opened_by: [
+          PublicEventObjectiveId(480),
+          PublicEventObjectiveId(483),
+          PublicEventObjectiveId(486),
+        ],
+      ),
+      Door(Creature2Id(39_856), opened_by: []),
+      Door(Creature2Id(44_332), opened_by: []),
+    ],
+    unrun: [
+      PublicEventObjectiveId(481),
+      PublicEventObjectiveId(482),
+      PublicEventObjectiveId(493),
+      PublicEventObjectiveId(494),
+      PublicEventObjectiveId(495),
+      PublicEventObjectiveId(496),
+      PublicEventObjectiveId(497),
+      PublicEventObjectiveId(499),
+      PublicEventObjectiveId(500),
+      PublicEventObjectiveId(501),
+      PublicEventObjectiveId(502),
+      PublicEventObjectiveId(503),
+      PublicEventObjectiveId(504),
+      PublicEventObjectiveId(505),
+      PublicEventObjectiveId(613),
+      PublicEventObjectiveId(614),
+      PublicEventObjectiveId(615),
+      PublicEventObjectiveId(627),
+      PublicEventObjectiveId(628),
+      PublicEventObjectiveId(629),
+      PublicEventObjectiveId(630),
+      PublicEventObjectiveId(639),
+      PublicEventObjectiveId(641),
+      PublicEventObjectiveId(655),
+      PublicEventObjectiveId(661),
+      PublicEventObjectiveId(662),
+      PublicEventObjectiveId(1366),
+      PublicEventObjectiveId(1468),
+      PublicEventObjectiveId(1469),
+      PublicEventObjectiveId(1470),
+      PublicEventObjectiveId(1503),
+      PublicEventObjectiveId(1504),
+      PublicEventObjectiveId(1506),
+      PublicEventObjectiveId(2211),
+      PublicEventObjectiveId(2212),
+      PublicEventObjectiveId(2383),
+      PublicEventObjectiveId(2384),
+      PublicEventObjectiveId(2385),
+      PublicEventObjectiveId(2386),
+      PublicEventObjectiveId(2387),
+      PublicEventObjectiveId(5180),
+      PublicEventObjectiveId(5346),
+    ],
+    gaps: [
+      "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
+      "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
+      "23 of the 139 places of the Sanctuary where retail players saw creatures are on a hub platform or on no floor that a walk reaches, so no creature stands there",
+      "Elder Moldwood Ravager, Flame-Crazed Demon and Lifeweaver Guardian are not placed in the Sanctuary of the Swordmaiden",
+      "which creature the Sanctuary's vine doors, boss walls and temple door are, and that the vine doors and boss walls stand open from the start and in the boss fights, are this project's guesses",
+    ],
   )
 
 /// The events of the dungeons the server runs.
 pub fn all() -> List(DungeonEvent) {
-  [kel_voreth]
+  [kel_voreth, stormtalons_lair, swordmaiden]
 }
 
 /// The record of the event, `Error(Nil)` for an event that has none.
@@ -148,9 +341,20 @@ pub fn medals(event_id: PublicEventId) -> Medals {
   |> result.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
 }
 
-/// Each row a record names must be an objective of its event.
+/// Each row a record names must be an objective of its event, and each creature of a named
+/// goal or a door must be in the tables.
 pub fn requirements() -> List(table_store.Requirement) {
   [
+    table_store.Requirement(
+      from_table: "dungeon events",
+      column: "Creature2 id of a goal or a door",
+      to_table: "Creature2",
+      missing: fn(tables) {
+        list.flat_map(all(), creatures_named)
+        |> list.filter(fn(id) { result.is_error(creature2.get(tables:, id:)) })
+        |> list.map(fn(id) { id.value })
+      },
+    ),
     table_store.Requirement(
       from_table: "dungeon events",
       column: "PublicEventObjective id of the event",
@@ -170,31 +374,49 @@ pub fn requirements() -> List(table_store.Requirement) {
   ]
 }
 
+/// The goals of the record's steps, in the steps' order.
+pub fn goals(record: DungeonEvent) -> List(Goal) {
+  list.flatten(record.steps)
+}
+
+/// The creatures of the record's named goals and doors.
+fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
+  list.append(
+    list.flat_map(goals(record), fn(goal) {
+      case goal {
+        Named(creatures:, ..) -> creatures
+        Counted(..) -> []
+      }
+    }),
+    list.map(record.doors, fn(door) { door.creature }),
+  )
+}
+
 /// Every row the record names: its steps', its timer bonus's and those that are not run.
 fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
   list.flatten([
-    list.map(record.steps, fn(step) { step.objective }),
+    list.map(goals(record), fn(goal) { goal.objective }),
     [record.timer.objective],
     record.unrun,
   ])
 }
 
-/// What a dungeon's event does not do.
+/// What the dungeons' events do not do.
 pub fn gaps() -> List(gap.Entry) {
-  list.map(
+  list.flat_map(all(), fn(record) {
     [
-      int.to_string(list.length(kel_voreth.unrun))
-        <> " goals of Kel Voreth's event are not run, so its tracker shows none of them, which is a guess of what a player should see",
-      "the points of Kel Voreth's medals are another server's guess",
-      "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
-      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
-      "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
-      "that a closed door stops the player's own movement is not seen on a live client",
-      "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
+      int.to_string(list.length(record.unrun))
+        <> " goals of "
+        <> record.name
+        <> "'s event are not run, so its tracker shows none of them, which is a guess of what a player should see",
+      "the points of " <> record.name <> "'s medals are another server's guess",
       // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not
       // seen in the client.
-      "the medals button of the end window of Kel Voreth's event opens a list with no goals, because the goals it lists are among those not run",
-    ],
-    fn(missing) { gap.Entry(area: "Dungeons", missing:) },
-  )
+      "the medals button of the end window of "
+        <> record.name
+        <> "'s event opens a list with no goals, because the goals it lists are among those not run",
+      ..record.gaps
+    ]
+  })
+  |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }

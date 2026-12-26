@@ -221,6 +221,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
+      missing: "Stormtalon does not strike with Chomp (Spell4 39580), an auto-attack with a cast time, and Selene does not cast Shadow Whip (Spell4 42770), which no damage or state row whose phaseFlags name a go lets the load take",
+    ),
+    gap.Entry(
+      area: "Boss fights",
       missing: "Grond's two auto-attacks (Spell4 37281 and 37282) draw a cone of 18 m for 800 ms, and the server strikes his target alone as the cone appears: a player cannot step out of it, and another player in it is not hit",
     ),
     gap.Entry(

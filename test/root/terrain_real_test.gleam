@@ -86,8 +86,9 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
     ground
   }
   landing_area_of_world_426(ground_of(426), creatures)
-  assert no_layer_by_world(ground_of:, creatures:) == [#(3460, 17)]
-    as "the creatures in a chunk with no layer 0 are 17, all in World 3460 (the worlds with none are left out)"
+  assert no_layer_by_world(ground_of:, creatures:)
+    == [#(382, 31), #(3460, 17)]
+    as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382) and 17 in World 3460 (the worlds with none are left out)"
   list.each([22, 51], fn(world_id) {
     chunk_borders_agree(ground_of(world_id), samples: 100)
   })
@@ -413,7 +414,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3668, 295, 871, 104, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
+    == [3671, 296, 872, 105, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
 }
 
@@ -641,8 +642,10 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
 /// height to the ground read at its place, so each stands within 0.001 of the read (the three
 /// decimals it writes, and the float32 column). A row of World 1229, the Skyplot, stands on a
 /// plot's deck, a model the terrain does not hold (the ground there is 7.5 m under the plot), so
-/// its height is held to the plot's own entry. Any other such row stands within the 2 m the
-/// client lifts a unit by.
+/// its height is held to the plot's own entry. A row of World 1271 is a teleport pad of
+/// 0127_dungeon_doors.sql, which stands on a platform, a structure the terrain does not hold,
+/// so its height is held to the client's floor there (`scripts/data/dungeon_scan.py floors`).
+/// Any other such row stands within the 2 m the client lifts a unit by.
 pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -670,15 +673,20 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
         as "a row of five columns"
       let assert Ok(world_id) = int.parse(world_id) as "an integer"
       let assert Ok(creature_id) = int.parse(creature_id) as "an integer"
-      let assert Ok(x) = float.parse(x) as "a float"
-      let assert Ok(y) = float.parse(y) as "a float"
-      let assert Ok(z) = float.parse(z) as "a float"
+      let assert [Ok(x), Ok(y), Ok(z)] =
+        list.map([x, y, z], import_world_data.number)
+        as "three numbers, a whole one without a point"
       #(world_id, x, y, z, creature_id)
     })
   assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27
     as "the 27 Virtual Defense Daguns of World 3460 are server-choice rows"
-  let #(on_plots, on_ground) =
+  let #(on_plots, elsewhere) =
     list.partition(chosen, fn(row) { row.0 == residence_map.skyplot_world_id })
+  let #(on_platforms, on_ground) =
+    list.partition(elsewhere, fn(row) { row.0 == 1271 })
+  assert list.map(on_platforms, fn(row) { #(row.4, row.2) })
+    == [#(42_801, -727.43), #(42_803, -772.87), #(42_804, -757.96)]
+    as "the server-choice rows of the Sanctuary are its three pads, each on its platform's floor"
   assert list.all(on_plots, fn(row) {
     float.absolute_value(row.2 -. game_wire_support.skyplot_entry.1) <=. 2.0
   })

@@ -737,6 +737,8 @@ fn kinds_selected(
 
 /// The creature kinds the load selects from these stored rows, with the guesses it adds, in the
 /// one row set the load reads (`creature_attack_guess.attack_rows`); or why the kinds refuse.
+/// A creature whose boss kit holds an auto-attack strikes with the kit's
+/// (`creature_kind.select`), so its guess is left out of the ones returned.
 pub fn kinds_of_rows(
   tables tables: store.Tables,
   kind_rows kind_rows: List(creature_kind.Row),
@@ -784,7 +786,30 @@ pub fn kinds_of_rows(
       no_strike: creature_attack_guess.no_strike_ids(derived: guessed),
       tables:,
     ),
-    guessed,
+    without_kit_struck(derived: guessed, boss_rows:),
+  )
+}
+
+/// `derived` without the guesses and the punches of the creatures a boss kit gives an
+/// auto-attack.
+fn without_kit_struck(
+  derived derived: creature_attack_guess.Derived,
+  boss_rows boss_rows: List(boss_ability.Row),
+) -> creature_attack_guess.Derived {
+  let struck =
+    set.from_list(
+      list.map(boss_ability.auto_attack_rows(rows: boss_rows), fn(row) {
+        row.creature_id
+      }),
+    )
+  creature_attack_guess.Derived(
+    ..derived,
+    guesses: list.filter(derived.guesses, fn(guess) {
+      !set.contains(struck, guess.creature_id)
+    }),
+    punching: list.filter(derived.punching, fn(punch) {
+      !set.contains(struck, punch.creature_id)
+    }),
   )
 }
 
