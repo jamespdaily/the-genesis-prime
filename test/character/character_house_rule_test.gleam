@@ -20,7 +20,7 @@
 
 import character/world_entry_support as support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_ask.{type Outcome}
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
@@ -119,16 +119,8 @@ fn order(plug plug: Int, price price: Int) -> HousingPlugUpdate {
   decor_rule_support.plug_placement(realm:, residence_id:, plug:, price:)
 }
 
-fn removal() -> HousingPlugUpdate {
-  HousingPlugUpdate(..order(plug: 0, price: 0), plug_facing: 0, operation: 2)
-}
-
 fn money_frame(total: Int) -> Frame {
   currency.changed_frame(currency_type_id: credits, total:)
-}
-
-fn saved() -> Outcome {
-  character_ask.Answered(ForDecor(store.DecorSaved(added: [])))
 }
 
 /// The save the change of the house plot's plug asks of the store.
@@ -278,7 +270,11 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
     assert driver.all_frames(outs) == [] as "nothing is told before the answer"
 
     let #(after, told) =
-      decor_rule_support.answered(state: asking, rules:, outcome: saved())
+      decor_rule_support.answered(
+        state: asking,
+        rules:,
+        outcome: decor_rule_support.saved(),
+      )
     assert ids(told)
       == [
         0x0919,
@@ -407,21 +403,24 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
     ),
     #(
       "a removal with no house",
-      removal(),
+      decor_rule_support.removal(realm:, residence_id:),
       decor_rule_support.yard(),
       at_plot,
       35,
     ),
     #(
       "a removal that names a facing",
-      HousingPlugUpdate(..removal(), plug_facing: 4),
+      HousingPlugUpdate(
+        ..decor_rule_support.removal(realm:, residence_id:),
+        plug_facing: 4,
+      ),
       decor_rule_support.housed(295),
       at_plot,
       35,
     ),
     #(
       "a removal from inside",
-      removal(),
+      decor_rule_support.removal(realm:, residence_id:),
       decor_rule_support.housed(295),
       inside,
       35,
@@ -458,13 +457,60 @@ pub fn a_second_order_of_the_standing_design_charges_nothing_test() {
     owning(residence: decor_rule_support.yard(), credits_held: purse, decor: [])
   let #(asking, _) = sends(state:, rules:, order: order(plug: 295, price: 1))
   let #(stood, _) =
-    decor_rule_support.answered(state: asking, rules:, outcome: saved())
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: decor_rule_support.saved(),
+    )
   let #(after, outs) =
     sends(state: stood, rules:, order: order(plug: 295, price: 1))
   assert path_unlock_support.asked(outs:) == []
   assert driver.all_frames(outs) == [decor.result_frame(code: 35)]
   assert currency.held(currencies: after.currencies, currency_type_id: credits)
     == purse - 1
+}
+
+/// A character that ends with no save of its own is logged in at the last place saved. A change
+/// of the house is taken only outside it, so the place saved with the change is outside, and no
+/// login arrives where the replaced house's rooms were.
+pub fn a_saved_change_of_the_house_saves_the_players_place_test() {
+  use <- owned_test.run(60_000)
+  let housed = decor_rule_support.housed(295)
+  [
+    #(decor_rule_support.yard(), order(plug: 295, price: 1), "a build"),
+    #(housed, order(plug: 367, price: 2500), "a replace"),
+    #(housed, decor_rule_support.removal(realm:, residence_id:), "a removal"),
+  ]
+  |> list.each(fn(row) {
+    let #(residence, order, reason) = row
+    let #(state, rules) = owning(residence:, credits_held: purse, decor: [])
+    let #(asking, asked) = sends(state:, rules:, order:)
+    assert place_asks(asked) == 0 as reason
+    let #(_, refused) =
+      decor_rule_support.answered(
+        state: asking,
+        rules:,
+        outcome: character_ask.Answered(ForDecor(store.DecorNotSaved)),
+      )
+    assert place_asks(refused) == 0 as reason
+    let #(_, saved) =
+      decor_rule_support.answered(
+        state: asking,
+        rules:,
+        outcome: decor_rule_support.saved(),
+      )
+    assert place_asks(saved) == 1 as reason
+  })
+}
+
+/// How often the outs ask the unit for the place the next save stores.
+fn place_asks(outs: List(Out)) -> Int {
+  list.count(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.ReportNow(..)) -> True
+      _ -> False
+    }
+  })
 }
 
 /// A decor placed on the plot index at this height, linked to `parent`.
@@ -532,7 +578,11 @@ pub fn replacing_a_house_crates_the_decor_of_the_house_plot_test() {
       ),
     ]
   let #(after, told) =
-    decor_rule_support.answered(state: asking, rules:, outcome: saved())
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: decor_rule_support.saved(),
+    )
   assert ids(told)
     == [
       0x0919,
@@ -565,7 +615,12 @@ pub fn removing_the_house_puts_the_construction_yard_back_test() {
       credits_held: purse,
       decor: [lamp],
     )
-  let #(asking, outs) = sends(state:, rules:, order: removal())
+  let #(asking, outs) =
+    sends(
+      state:,
+      rules:,
+      order: decor_rule_support.removal(realm:, residence_id:),
+    )
   assert path_unlock_support.asked(outs:)
     == [
       save_of(
@@ -579,7 +634,11 @@ pub fn removing_the_house_puts_the_construction_yard_back_test() {
     ]
     as "no refund"
   let #(after, told) =
-    decor_rule_support.answered(state: asking, rules:, outcome: saved())
+    decor_rule_support.answered(
+      state: asking,
+      rules:,
+      outcome: decor_rule_support.saved(),
+    )
   assert ids(told)
     == [
       housing_decor.message_id,

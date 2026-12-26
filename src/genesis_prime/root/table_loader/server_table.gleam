@@ -144,6 +144,7 @@ import genesis_prime/data/table/tutorial
 import genesis_prime/data/table/unit_property2
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/world_socket
 import genesis_prime/data/table/world_zone
 import genesis_prime/data/table/xp_per_level
 import genesis_prime/root/table_loader/derivation
@@ -293,6 +294,8 @@ import genesis_prime/root/table_loader/requirement
 ///   its house plot's plug gives (genesis_prime/character/residence/skyplot_plots).
 /// - HousingResidenceInfo and HousingContributionInfo, with WorldLocation2: the parts and the
 ///   price of each house design (genesis_prime/character/residence/house_design).
+/// - WorldSocket, with World: where the house plot lies, which a house's two places are moved
+///   to (genesis_prime/character/residence/house_design).
 /// - HousingDecorInfo, ColorShift and HousingDecorLimitCategory: the decor the client's catalogue
 ///   lists, its price, the colours a decor may be given and how many of a kind may be placed
 ///   (genesis_prime/character/residence/decor).
@@ -444,6 +447,7 @@ pub fn entries() -> List(store.Entry) {
     unit_property2.entry(),
     world.entry(),
     world_location2.entry(),
+    world_socket.entry(),
     world_zone.entry(),
     xp_per_level.entry(),
   ]

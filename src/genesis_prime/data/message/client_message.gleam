@@ -161,6 +161,7 @@ import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport,
 }
 import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
+import genesis_prime/data/message/housing_door_use.{type HousingDoorUse}
 import genesis_prime/data/message/housing_edit_mode.{type HousingEditMode}
 import genesis_prime/data/message/housing_plug_update.{type HousingPlugUpdate}
 import genesis_prime/data/message/housing_vendor_list_request.{
@@ -423,6 +424,7 @@ pub type ClientMessage {
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
   HousingVendorListRequest(message: HousingVendorListRequest)
+  HousingDoorUse(message: HousingDoorUse)
   HousingPlugUpdate(message: HousingPlugUpdate)
   HousingDecorUpdate(message: HousingDecorUpdate)
   HousingDecorItemUse(message: HousingDecorItemUse)
@@ -869,6 +871,7 @@ pub fn decode(
         housing_vendor_list_request.decode,
         HousingVendorListRequest,
       )
+    0x052F -> decoded(body, message_id, housing_door_use.decode, HousingDoorUse)
     0x0510 ->
       decoded(body, message_id, housing_plug_update.decode, HousingPlugUpdate)
     0x050B ->
@@ -1185,6 +1188,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
     HousingVendorListRequest(message:) ->
       housing_vendor_list_request.encode(message)
+    HousingDoorUse(message:) -> housing_door_use.encode(message)
     HousingPlugUpdate(message:) -> housing_plug_update.encode(message)
     HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
     HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
@@ -1370,6 +1374,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
     HousingVendorListRequest(..) -> housing_vendor_list_request.message_id
+    HousingDoorUse(..) -> housing_door_use.message_id
     HousingPlugUpdate(..) -> housing_plug_update.message_id
     HousingDecorUpdate(..) -> housing_decor_update.message_id
     HousingDecorItemUse(..) -> housing_decor_item_use.message_id
@@ -1550,6 +1555,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RewardRotationRequest(..)
     | CharacterInfoRequest(..)
     | HousingVendorListRequest(..)
+    | HousingDoorUse(..)
     | HousingPlugUpdate(..)
     | HousingDecorUpdate(..)
     | HousingDecorItemUse(..)
@@ -1730,6 +1736,7 @@ pub fn name(message: ClientMessage) -> String {
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
     HousingVendorListRequest(..) -> "housing_vendor_list_request"
+    HousingDoorUse(..) -> "housing_door_use"
     HousingPlugUpdate(..) -> "housing_plug_update"
     HousingDecorUpdate(..) -> "housing_decor_update"
     HousingDecorItemUse(..) -> "housing_decor_item_use"
