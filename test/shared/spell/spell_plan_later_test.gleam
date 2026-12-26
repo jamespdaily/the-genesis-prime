@@ -724,6 +724,8 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
     as "Telekinetic Storm is planned: its spell 32828's damage row 62036 (tickTime 1000, flags 514) lasts until removed, and the spell is an aura of 7000 ms that ends it"
   assert !list.any(left_out, fn(one) { one.spell4_id == 41_543 })
     as "Mortar Strike is planned: its child 41457's ring, TelegraphDamage 2867, is built"
+  assert !list.any(left_out, fn(one) { one.spell4_id == 41_398 })
+    as "Field Probes is planned: its Proxy 92875 ticks its buff on the allies in its field"
   list.each(
     [
       #(
@@ -735,11 +737,6 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
         38_860,
         "has a hit telegraph placed on the cast's target and is cast at a place on the ground",
         "Tether Mine: the rows 1962 (flags 2) and 10894 (flags 1) are placed alike, so they are one centre when the caster is the primary target, but the spell is cast at a place on the ground and whom its press names is not settled",
-      ),
-      #(
-        41_398,
-        "has a Proxy effect 92875 that casts the Spell4 row 77068 every tickTime on the allies in its area",
-        "Field Probes: its Proxy 92875 (effectType 26, dataBits01 77068, Spell4 \"Medic - Field Probes - Buff - Tier 1\", mechanic 4 flags 11: beneficial) would cast a buff on the allies in its field, whom the server does not find",
       ),
     ],
     fn(row) {

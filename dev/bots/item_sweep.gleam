@@ -498,7 +498,7 @@ pub fn gaps() -> List(gap.Entry) {
       )
         <> " gave a child cast and "
         <> int.to_string(gave_none_total())
-        <> " gave none inside the reply window (item 74063 with Spell4 79959: its Proxy row 211116 aims at the area and has no tickTime, and the server starts such a Proxy only when the go struck a unit, which a go at no one does not; "
+        <> " gave none inside the reply window ("
         <> int.to_string(agree.gap_count(gap: agree.NoChildCastBehindUnreadGate))
         <> " items, 61514, 61735, 85543, 86550, 90286 and 91771, use Spell4 83602, 83566 or 87369, whose Proxy rows each sit behind a prerequisite of type 115, which the server reads for no character, so no child cast starts for any character; "
         <> int.to_string(agree.gap_count(gap: agree.NoChildCastBehindGate))
@@ -531,8 +531,7 @@ pub fn gaps() -> List(gap.Entry) {
 
 /// The "no target" answers that gave no child cast, of every counted class.
 fn gave_none_total() -> Int {
-  agree.gap_count(gap: agree.NoChildCast)
-  + agree.gap_count(gap: agree.NoChildCastBehindUnreadGate)
+  agree.gap_count(gap: agree.NoChildCastBehindUnreadGate)
   + agree.gap_count(gap: agree.NoChildCastBehindGate)
 }
 

@@ -18,6 +18,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
+import genesis_prime/link/link
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address
@@ -376,7 +377,17 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     ),
     #(departures.timer, Ok(input.DeparturesTimer), "the terminal's move"),
     #(
+      TimerId(900),
+      Ok(input.RegenerationTimer(timer: TimerId(900))),
+      "the first of the heals that wait",
+    ),
+    #(
       TimerId(999),
+      Ok(input.RegenerationTimer(timer: TimerId(999))),
+      "the last of the heals that wait, below the cast timers",
+    ),
+    #(
+      link.claim_timer,
       Error(Nil),
       "no family owns it: the link's claim timer is the connection's",
     ),
