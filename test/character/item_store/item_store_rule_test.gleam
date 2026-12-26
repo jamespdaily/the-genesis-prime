@@ -13,6 +13,7 @@
 //// - A refused purchase ends the window's wait (`Storefront.purchase_wait`).
 //// The offers are made up (test/support/store_catalog_support).
 
+import bots/bot_frames
 import genesis_prime/character/item_store/item_store.{Log, Send}
 import genesis_prime/character/item_store/store_catalog.{
   CostRow, GroupRow, OfferRow, Rows,
@@ -73,16 +74,11 @@ fn requested(catalog: store_catalog.Catalog) -> List(Frame) {
 fn offer_parts(
   frames: List(Frame),
 ) -> List(store_catalog_offers.StoreCatalogOffers) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == store_catalog_offers.message_id {
-      True -> {
-        let assert Ok(part) = store_catalog_offers.decode(frame.body)
-          as "a part reads back"
-        Ok(part)
-      }
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    frames,
+    store_catalog_offers.message_id,
+    store_catalog_offers.decode,
+  )
 }
 
 fn offers_sent(rows: store_catalog.Rows) -> List(StoreOffer) {

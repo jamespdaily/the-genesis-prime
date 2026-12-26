@@ -49,6 +49,7 @@ import pog
 import simplifile
 import tools/dev_database
 import tools/import_store_catalog/sql
+import tools/jabbithole_location
 import tools/table_folder
 
 /// The AccountCurrencyType ids the list prices in (`0x14044e0d0.prices`).
@@ -226,7 +227,7 @@ fn price_decoder() -> decode.Decoder(#(Int, Int, Option(Float))) {
   use off <- decode.optional_field(
     "discount",
     None,
-    decode.map(number_decoder(), Some),
+    decode.map(jabbithole_location.number(), Some),
   )
   decode.success(#(currency, price, off))
 }
@@ -247,14 +248,9 @@ fn cost(
   }
 }
 
-/// A number written with or without a fraction.
-fn number_decoder() -> decode.Decoder(Float) {
-  decode.one_of(decode.float, [decode.map(decode.int, int.to_float)])
-}
-
 /// A number with no fraction, however it is written.
 fn whole_decoder() -> decode.Decoder(Int) {
-  use number <- decode.then(number_decoder())
+  use number <- decode.then(jabbithole_location.number())
   let whole = float.truncate(number)
   case int.to_float(whole) == number {
     True -> decode.success(whole)

@@ -3613,7 +3613,7 @@ Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support
 Item2	84107	a power core of level 18 that asks level 15	crafted_item_test
 StoreDisplayInfo	159	a store tile with a display of its own	item_store
 AccountItem	28	a thing of a made-up store offer	item_store
-AccountItem	32	a thing of a made-up store offer	item_store
+AccountItem	726	a thing of a made-up store offer	item_store
 AccountItem	85	a thing of a made-up store offer	item_store
 AccountItem	2	a thing of a made-up store offer	item_store
 AccountItem	5	a thing of a made-up store offer	item_store

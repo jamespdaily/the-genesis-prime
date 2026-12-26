@@ -12,7 +12,7 @@ import gleam/option.{None, Some}
 /// sum of an account currency.
 pub const item_thing = 28
 
-pub const entitlement_thing = 32
+pub const entitlement_thing = 726
 
 pub const currency_thing = 85
 
