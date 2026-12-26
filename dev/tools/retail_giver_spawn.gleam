@@ -10,7 +10,7 @@
 ////   (QuestObjective types 2, 8 and 16), talk (3) and use (12) objective
 ////
 //// circled: the (world, creature) pairs the client's circles place, cut until every one still
-////   stands once the plan's rows are written (`with_standing_circles`)
+////   stands once the plan's rows are written (`plan_with_standing_circles`)
 ////
 //// giver ─▶ a giver has a stored row, of any unit type, in any world ─▶ out of scope, no outcome
 //// need  ─▶ a creature of it has such a row, or a client circle places one of its creatures,
@@ -129,7 +129,7 @@ pub type Stored {
 /// text of its creature, the needs of each quest, the stored rows the importer did not write, the
 /// plain pages with locations, the ground of each world a stand may be in and the tables' looks
 /// and factions, and `circled`, the (world, creature) pairs the client's circles place
-/// (`with_standing_circles` sets it).
+/// (`plan_with_standing_circles` sets it).
 pub type Inputs {
   Inputs(
     quests: List(Quest),
@@ -207,6 +207,16 @@ type Candidate {
 /// A candidate with its place in its world, at the ground's height.
 type Grounded {
   Grounded(candidate: Candidate, place: Place)
+}
+
+/// An entry's candidate, with that candidate at the ground's height or why it cannot stand
+/// there; or why its pages give none.
+type Judged =
+  Result(#(Candidate, Result(Grounded, Why)), Why)
+
+/// Each entry no stored row serves, as judged, in quest id order.
+type Entries {
+  Entries(givers: List(#(Quest, Judged)), needs: List(#(Need, Judged)))
 }
 
 /// The worlds the stands of these inputs may be in: the worlds of the tied maps that a zone of
@@ -293,40 +303,51 @@ fn judged_needs(inputs inputs: Inputs) -> List(Need) {
   |> list.filter(fn(need) { !is_among(creatures: stored, quest: need.quest) })
 }
 
-/// `inputs` with `circled` set to the circles that still place their unit once the rows of its
-/// plan are written. `placed` gives the (world, creature) pairs the circles place over the
-/// stored rows and the rows handed to it.
+/// The plan whose circles still stand once its rows are written, with `inputs` holding them as
+/// `circled`. `placed` gives the (world, creature) pairs the circles place over the stored
+/// rows and the rows handed to it.
 ///
 /// A written row can take another creature's circle unit (a quest has one receiver stand, and a
 /// stored row of any of its receivers takes it), so what stands before the rows exist does not
 /// settle who yields. The first set is what stands with a row of no creature in each world of
-/// `worlds`, which serves every world a stand may be in and takes no unit away. Then the rows
-/// of the set's plan are placed over, and the pairs of the set that no longer stand are taken
-/// out, until none is lost. The set only shrinks, so this ends. The plan writes no row for a
-/// pair it holds (a giver yields to it, and a need with its creature is served), so a lost
-/// pair is a creature with no unit in that world. A world whose every candidate yields gets no
-/// row, so its circles are lost and its candidates stand.
-pub fn with_standing_circles(
+/// `worlds`, which serves every world a stand may be in and takes no unit away. Then the
+/// set's plan is made, its rows are placed over, and the pairs of the set that no longer stand
+/// are taken out, until none is lost. The set only shrinks, so this ends. The plan writes no
+/// row for a pair it holds (a giver yields to it, and a need with its creature is served), so a
+/// lost pair is a creature with no unit in that world. A world whose every candidate yields
+/// gets no row, so its circles are lost and its candidates stand.
+pub fn plan_with_standing_circles(
   inputs inputs: Inputs,
   placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
-) -> Result(Inputs, failure) {
+) -> Result(#(Inputs, Plan), failure) {
   use circled <- result.try(placed(list.map(worlds(inputs:), inert_row)))
-  without_lost_circles(inputs: Inputs(..inputs, circled:), placed:)
+  without_lost_circles(
+    inputs: Inputs(..inputs, circled:),
+    entries: entries(inputs:),
+    placed:,
+  )
 }
 
-/// `inputs` with the pairs of `circled` that the rows of its plan take away left out, asked
-/// again until none is.
+/// The plan of the entries with the pairs of `circled` that its rows take away left out of
+/// `inputs`, planned again until none is.
 fn without_lost_circles(
   inputs inputs: Inputs,
+  entries entries: Entries,
   placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
-) -> Result(Inputs, failure) {
-  let rows = list.map(plan(inputs:).stands, fn(stand) { stand.row })
-  use standing <- result.try(placed(rows))
+) -> Result(#(Inputs, Plan), failure) {
+  let plan = decide(inputs:, entries:)
+  use standing <- result.try(
+    placed(list.map(plan.stands, fn(stand) { stand.row })),
+  )
   let held = set.intersection(inputs.circled, standing)
   case set.size(held) == set.size(inputs.circled) {
-    True -> Ok(inputs)
+    True -> Ok(#(inputs, plan))
     False ->
-      without_lost_circles(inputs: Inputs(..inputs, circled: held), placed:)
+      without_lost_circles(
+        inputs: Inputs(..inputs, circled: held),
+        entries:,
+        placed:,
+      )
   }
 }
 
@@ -356,8 +377,13 @@ fn inert_row(world_id: Int) -> Row {
   )
 }
 
-/// The plan for these inputs.
+/// The plan for these inputs, over the circles they hold.
 pub fn plan(inputs inputs: Inputs) -> Plan {
+  decide(inputs:, entries: entries(inputs:))
+}
+
+/// What the pages and the ground give the entries, which no circle changes.
+fn entries(inputs inputs: Inputs) -> Entries {
   let by_name = pages_by_name(pages: inputs.pages)
   let tied = tied_maps(map_worlds: inputs.map_worlds)
   // Each entry: the candidate its page gives, and that candidate at the ground's height.
@@ -371,9 +397,14 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
   let needs =
     judged_needs(inputs:)
     |> list.map(fn(need) { #(need, judge_entry(need.quest, Some(need.role))) })
+  Entries(givers:, needs:)
+}
+
+/// The plan of the entries: which yield to a circle of `circled`, and what stands.
+fn decide(inputs inputs: Inputs, entries entries: Entries) -> Plan {
   let circled_creatures = set.map(inputs.circled, pair.second)
   let givers =
-    list.map(givers, fn(held) {
+    list.map(entries.givers, fn(held) {
       let #(quest, judged) = held
       case judged {
         Ok(#(candidate, at_ground)) ->
@@ -397,7 +428,7 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
       }
     })
   let needs =
-    needs
+    entries.needs
     |> list.filter(fn(held) {
       !is_among(creatures: circled_creatures, quest: { held.0 }.quest)
     })

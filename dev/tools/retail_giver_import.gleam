@@ -390,16 +390,16 @@ fn grounds_of(
   }
 }
 
-/// The rule's inputs over a context, the stored rows, the placement over them and the pages:
-/// the ground is read of the worlds the rule says a stand may be in, and the rule asks the
-/// placement about the stored rows with the rows it hands over
-/// (`retail_giver_spawn.with_standing_circles`).
-pub fn inputs(
+/// The rule's plan over a context, the stored rows, the placement over them and the pages,
+/// with the inputs it was made from: the ground is read of the worlds the rule says a stand may
+/// be in, and the rule asks the placement about the stored rows with the rows it hands over
+/// (`retail_giver_spawn.plan_with_standing_circles`).
+pub fn planned(
   context context: Context,
   stored stored: List(spawn.Row),
   circles circles: Circles,
   pages pages: List(Page),
-) -> Result(Inputs, Failure) {
+) -> Result(#(Inputs, Plan), Failure) {
   let bare =
     Inputs(
       quests: context.quests,
@@ -415,7 +415,7 @@ pub fn inputs(
       circled: set.new(),
     )
   let grounds = context.grounds(retail_giver_spawn.worlds(inputs: bare))
-  retail_giver_spawn.with_standing_circles(
+  retail_giver_spawn.plan_with_standing_circles(
     inputs: Inputs(..bare, grounds:),
     placed: fn(rows) { circles(list.append(stored, rows)) },
   )
@@ -447,8 +447,7 @@ pub fn run(
   )
   use circles <- result.try(context.circles(db))
   use stored <- result.try(read_stored(db:))
-  use inputs <- result.try(inputs(context:, stored:, circles:, pages:))
-  let plan = retail_giver_spawn.plan(inputs:)
+  use #(inputs, plan) <- result.try(planned(context:, stored:, circles:, pages:))
   let namesakes = retail_giver_spawn.namesakes(inputs:, plan:)
   let read = bit_array.byte_size(bit_array.from_string(text))
   use now <- result.try(

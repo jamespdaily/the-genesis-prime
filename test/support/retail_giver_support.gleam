@@ -632,10 +632,10 @@ pub fn real() -> Real {
     let context = real_context()
     let assert Ok(circles) = context.circles(content_support.connect(database:))
       as "the content rows of the placement read"
-    let assert Ok(inputs) =
-      retail_giver_import.inputs(context:, stored:, circles:, pages:)
+    let assert Ok(#(inputs, plan)) =
+      retail_giver_import.planned(context:, stored:, circles:, pages:)
       as "the placement is made"
-    Real(inputs:, plan: retail_giver_spawn.plan(inputs:), stored:)
+    Real(inputs:, plan:, stored:)
   })
 }
 

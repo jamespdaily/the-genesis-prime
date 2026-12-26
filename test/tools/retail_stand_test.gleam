@@ -230,13 +230,13 @@ fn settled_plan(
   scene scene: Inputs,
   circles circles: List(Circle),
 ) -> retail_giver_spawn.Plan {
-  let assert Ok(inputs) =
-    retail_giver_spawn.with_standing_circles(
+  let assert Ok(#(_, plan)) =
+    retail_giver_spawn.plan_with_standing_circles(
       inputs: scene,
       placed: placement(scene:, circles:),
     )
     as "the model placement answers"
-  plan_of(inputs:)
+  plan
 }
 
 /// The scene's first quest, given by the giver (9611), and a second, given by "Second Man"
