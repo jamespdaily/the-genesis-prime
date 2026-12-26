@@ -86,7 +86,11 @@ fn history(
 }
 
 /// What a purchase that changed nothing leaves: `omni` OmniBits, no entry and no history row.
-fn unchanged(store store: Store, account account: AccountId, omni omni: Int) {
+fn unchanged(
+  store store: Store,
+  account account: AccountId,
+  omni omni: Int,
+) -> Nil {
   assert account_race_support.totals_of(store:, account:) == [#(omnibits, omni)]
   assert account_store_support.account_items_of(store:, account:) == []
   assert history(store:, account:) == []

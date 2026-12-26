@@ -237,17 +237,19 @@ fn judged(
       "it names another character than the player's",
     )),
   )
-  let things =
-    list.map(offer.items, fn(thing) {
-      // A listed offer's things have rows (`store_catalog.select`).
-      let assert Ok(row) =
-        account_item.get(
-          tables: buyer.tables,
-          id: AccountItemId(thing.account_item_id),
-        )
-        as "a listed offer's things have AccountItem rows"
-      #(row, thing.count)
-    })
+  use things <- result.try(
+    list.try_map(offer.items, fn(thing) {
+      account_item.get(
+        tables: buyer.tables,
+        id: AccountItemId(thing.account_item_id),
+      )
+      |> result.map(fn(row) { #(row, thing.count) })
+      |> result.replace_error(Refused(
+        store_error_code.GenericFail,
+        "one of its things has no AccountItem row",
+      ))
+    }),
+  )
   use <- bool.guard(
     when: !list.all(things, fn(thing) {
       let needed = { thing.0 }.entitlement_id_purchase
@@ -274,11 +276,20 @@ fn judged(
       "the account's inventory has no room for it",
     )),
   )
+  use price <- result.try(
+    // The catalog's prices are whole numbers up to 2^24 (`store_catalog`).
+    float32.of_column(number: shown.price)
+    |> result.map(float.round)
+    |> result.replace_error(Refused(
+      store_error_code.GenericFail,
+      "the listed price is not a finite number",
+    )),
+  )
   Ok(Purchase(
     offer_id: offer.offer_id,
     offer_name: offer.name,
     account_currency_type_id: asked.account_currency_type_id,
-    price: whole(shown.price),
+    price:,
     account_item_ids: list.flat_map(things, fn(thing) {
       list.repeat({ thing.0 }.id, thing.1)
     }),
@@ -286,17 +297,19 @@ fn judged(
 }
 
 fn takeable(row row: account_item.AccountItem, buyer buyer: Buyer) -> Bool {
-  let assert Ok(grant) = account_inventory.grant_of(tables: buyer.tables, row:)
-    as "a listed offer's things can be handed over"
-  account_inventory.allowed(
-    tables: buyer.tables,
-    row:,
-    grant:,
-    generic_unlocks: buyer.generic_unlocks,
-    counts: buyer.counts,
-    waiting: buyer.held,
-  )
-  |> result.is_ok
+  account_inventory.grant_of(tables: buyer.tables, row:)
+  |> result.map(fn(grant) {
+    account_inventory.allowed(
+      tables: buyer.tables,
+      row:,
+      grant:,
+      generic_unlocks: buyer.generic_unlocks,
+      counts: buyer.counts,
+      waiting: buyer.held,
+    )
+    |> result.is_ok
+  })
+  |> result.unwrap(False)
 }
 
 fn listed_offer(
@@ -306,14 +319,6 @@ fn listed_offer(
   list.find_map(list.flatten(catalog.parts), fn(tile) {
     list.find(tile.offers, fn(offer) { offer.offer_id == offer_id })
   })
-}
-
-/// The whole number a listed price's float holds: the catalog's prices are whole numbers up
-/// to 2^24 (`store_catalog`).
-fn whole(bits: Int) -> Int {
-  let assert Ok(value) = float32.of_column(number: bits)
-    as "a listed price is a finite float"
-  float.round(value)
 }
 
 fn refused(offer_id offer_id: Int, refusal refusal: Refused) -> List(Effect) {
