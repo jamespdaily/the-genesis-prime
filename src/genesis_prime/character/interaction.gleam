@@ -507,18 +507,19 @@ pub fn take(
             Error(declined) -> declined_with(declined:, logged:)
           }
         kind, _ if kind == bank_kind ->
-          banked(
-            unit_id: request.unit_id,
-            kind: bank.CharacterBank,
+          flagged_taken(
+            window: bank_window(
+              unit_id: request.unit_id,
+              kind: bank.CharacterBank,
+            ),
             player:,
             facts:,
             tables:,
             logged:,
           )
         kind, _ if kind == realm_bank_kind ->
-          banked(
-            unit_id: request.unit_id,
-            kind: bank.RealmBank,
+          flagged_taken(
+            window: bank_window(unit_id: request.unit_id, kind: bank.RealmBank),
             player:,
             facts:,
             tables:,
@@ -544,135 +545,100 @@ pub fn take(
         kind, _ if kind == mailbox_kind ->
           Taken(effects: [], window: Closes, logged:)
         kind, _ if kind == registrar_kind ->
-          case
-            registrar_checked(
-              unit_id: request.unit_id,
-              player:,
-              facts:,
-              tables:,
-            )
-          {
-            Ok(Nil) ->
-              Taken(
-                effects: [],
-                window: Opens(opened: Registrar(unit_id: request.unit_id)),
-                logged:,
-              )
-            Error(declined) -> declined_with(declined:, logged:)
-          }
+          flagged_taken(
+            window: registrar_window(unit_id: request.unit_id),
+            player:,
+            facts:,
+            tables:,
+            logged:,
+          )
         kind, _ if kind == commodity_kind ->
-          case
-            broker_checked(unit_id: request.unit_id, player:, facts:, tables:)
-          {
-            Ok(Nil) ->
-              Taken(
-                effects: [],
-                window: Opens(opened: Broker(unit_id: request.unit_id)),
-                logged:,
-              )
-            Error(declined) -> declined_with(declined:, logged:)
-          }
+          flagged_taken(
+            window: broker_window(unit_id: request.unit_id),
+            player:,
+            facts:,
+            tables:,
+            logged:,
+          )
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
   }
 }
 
-/// What a click on a banker opens: the window of its bank, held on the unit.
-fn banked(
-  unit_id unit_id: Int,
-  kind kind: bank.Kind,
+/// A window a unit opens for one bit of its Creature2 row's activationFlags: a bank, the guild
+/// registrar's and the commodity broker's.
+type FlaggedWindow {
+  FlaggedWindow(
+    unit_id: Int,
+    /// The click its check is named by.
+    click: Click,
+    /// The activationFlags bit the unit's row has.
+    flag: Int,
+    /// What a row without the bit is declined as.
+    refusal: fn(Creature2Id) -> Declined,
+    /// The window held on the unit.
+    opened: OpenWindow,
+  )
+}
+
+fn bank_window(unit_id unit_id: Int, kind kind: bank.Kind) -> FlaggedWindow {
+  let #(flag, opened) = case kind {
+    bank.CharacterBank -> #(bank_flag, Banker(unit_id:))
+    bank.RealmBank -> #(realm_bank_flag, RealmBanker(unit_id:))
+  }
+  FlaggedWindow(
+    unit_id:,
+    click: BankClick,
+    flag:,
+    refusal: NotABanker(unit_id:, creature_id: _, kind:),
+    opened:,
+  )
+}
+
+fn registrar_window(unit_id unit_id: Int) -> FlaggedWindow {
+  FlaggedWindow(
+    unit_id:,
+    click: RegistrarClick,
+    flag: registrar_flag,
+    refusal: NotARegistrar(unit_id:, creature_id: _),
+    opened: Registrar(unit_id:),
+  )
+}
+
+fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
+  FlaggedWindow(
+    unit_id:,
+    click: BrokerClick,
+    flag: commodity_flag,
+    refusal: NotABroker(unit_id:, creature_id: _),
+    opened: Broker(unit_id:),
+  )
+}
+
+/// What a click on the window's unit does: the window is held on it, or the click is declined.
+fn flagged_taken(
+  window window: FlaggedWindow,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
   logged logged: Set(String),
 ) -> Taken {
-  case banker_checked(unit_id:, kind:, player:, facts:, tables:) {
-    Ok(Nil) ->
-      Taken(
-        effects: [],
-        window: Opens(opened: case kind {
-          bank.CharacterBank -> Banker(unit_id:)
-          bank.RealmBank -> RealmBanker(unit_id:)
-        }),
-        logged:,
-      )
+  case flagged_checked(window:, player:, facts:, tables:) {
+    Ok(Nil) -> Taken(effects: [], window: Opens(opened: window.opened), logged:)
     Error(declined) -> declined_with(declined:, logged:)
   }
 }
 
-/// The unit whose bank the player may open: a shown creature or static object that is alive,
-/// not Hostile to the player, whose row holds the bank's flag, within reach.
-fn banker_checked(
-  unit_id unit_id: Int,
-  kind kind: bank.Kind,
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Result(Nil, Declined) {
-  flagged_checked(
-    click: BankClick,
-    flag: case kind {
-      bank.CharacterBank -> bank_flag
-      bank.RealmBank -> realm_bank_flag
-    },
-    refusal: NotABanker(unit_id:, creature_id: _, kind:),
-    unit_id:,
-    player:,
-    facts:,
-    tables:,
-  )
-}
-
-/// Whether the unit is a guild registrar the player may use now: shown, alive, not Hostile to
-/// the player, with the registrar's activation flag and within reach.
-fn registrar_checked(
-  unit_id unit_id: Int,
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Result(Nil, Declined) {
-  flagged_checked(
-    click: RegistrarClick,
-    flag: registrar_flag,
-    refusal: NotARegistrar(unit_id:, creature_id: _),
-    unit_id:,
-    player:,
-    facts:,
-    tables:,
-  )
-}
-
-/// Whether the unit is a commodity broker the player may use now: shown, alive, not Hostile to
-/// the player, with the exchange's activation flag and within reach.
-fn broker_checked(
-  unit_id unit_id: Int,
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Result(Nil, Declined) {
-  flagged_checked(
-    click: BrokerClick,
-    flag: commodity_flag,
-    refusal: NotABroker(unit_id:, creature_id: _),
-    unit_id:,
-    player:,
-    facts:,
-    tables:,
-  )
-}
-
-/// The click's check with reach, then that the unit's Creature2 row has the activationFlags
-/// bit `flag`; `refusal` names a row without it.
+/// Whether the player may use the window's unit now: the click's check with reach (shown,
+/// alive, not Hostile to the player), then that the unit's Creature2 row has the window's flag.
 fn flagged_checked(
-  click click: Click,
-  flag flag: Int,
-  refusal refusal: fn(Creature2Id) -> Declined,
-  unit_id unit_id: Int,
+  window window: FlaggedWindow,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Nil, Declined) {
+  let FlaggedWindow(unit_id:, click:, flag:, refusal:, ..) = window
   click_check(
     click:,
     unit_id:,
@@ -704,7 +670,12 @@ pub fn registrar_held(
   tables tables: table_store.Tables,
 ) -> Bool {
   window == Some(Registrar(unit_id:))
-  && result.is_ok(registrar_checked(unit_id:, player:, facts:, tables:))
+  && result.is_ok(flagged_checked(
+    window: registrar_window(unit_id:),
+    player:,
+    facts:,
+    tables:,
+  ))
 }
 
 /// Whether the broker's window is held and its unit still passes the click's check.
@@ -716,7 +687,12 @@ pub fn broker_held(
 ) -> Bool {
   case window {
     Some(Broker(unit_id:)) ->
-      result.is_ok(broker_checked(unit_id:, player:, facts:, tables:))
+      result.is_ok(flagged_checked(
+        window: broker_window(unit_id:),
+        player:,
+        facts:,
+        tables:,
+      ))
     None
     | Some(Vendor(..))
     | Some(Trainer(..))
@@ -1147,7 +1123,12 @@ pub fn bank_held(
     | None -> None
   }
   use #(unit_id, kind) <- option.then(held)
-  banker_checked(unit_id:, kind:, player:, facts:, tables:)
+  flagged_checked(
+    window: bank_window(unit_id:, kind:),
+    player:,
+    facts:,
+    tables:,
+  )
   |> result.replace(kind)
   |> option.from_result
 }
