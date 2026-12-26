@@ -1511,7 +1511,7 @@ fn placed_over_the_real_tables(
 
 /// The creature and the world of each id a placement gives, each id once.
 fn named_ids(placed placed: Placed) -> Dict(Int, #(Int, Int)) {
-  let rows = list.append(placed.rows, placed.click_rows)
+  let rows = objective_spawn.rows_of(placed)
   let named =
     dict.from_list(
       list.map(rows, fn(row: Row) {
@@ -1746,7 +1746,7 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
   assert list.map(placed_targets, fn(row: Row) { row.creature_id })
     |> list.sort(int.compare)
     == [21_517, 30_307, 53_344]
-    as "only those three placed rows are the target of a checklist"
+    as "of the kill and click rows placed, only those three are the target of a checklist"
   let index_of = fn(creature_id) {
     let assert Ok(row) =
       list.find(placed_targets, fn(row: Row) { row.creature_id == creature_id })
