@@ -420,8 +420,9 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_request.ClientWrapper(..)
     | client_request.CreateCharacter(..)
     | client_request.ChooseRealm(..)
-    | client_request.PremiumLockboxKeyRequest(..)
-    | client_request.TakeMeHomeRequest(..) -> Outside
+    | client_request.PremiumLockboxKeyRequest(..) -> Outside
+    client_request.HousingVisit(asked:) ->
+      ByCharacter(character.HousingVisit(asked:))
     client_request.ChatChannelJoinRequest(message:) ->
       ByCharacter(
         character.Channel(asked: channel_rule.Join(

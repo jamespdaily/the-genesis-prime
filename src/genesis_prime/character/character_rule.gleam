@@ -4787,6 +4787,15 @@ fn forwarded(
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.HousingVisit(..) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
   }
 }
 

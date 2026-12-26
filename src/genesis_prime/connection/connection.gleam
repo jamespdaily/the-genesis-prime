@@ -754,6 +754,7 @@ fn character_intent(
     | intent_character.Market(..)
     | intent_character.Decor(..)
     | intent_character.HousingPlug(..)
+    | intent_character.HousingVisit(..)
     | intent_character.Instance(..)
     | intent_character.GridCraft(..) ->
       connection_link_host.taken(

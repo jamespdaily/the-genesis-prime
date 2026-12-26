@@ -19,7 +19,6 @@ import genesis_prime/shared/player/map_answer
 import gleam/int
 import gleam/list
 import gleam/option
-import gleam/order
 import gleam/string
 import map/map_support
 import shared/creature/spawn_support
@@ -191,11 +190,6 @@ fn unseen(unit_id: Int) -> String {
 
 fn stood(unit_id: Int) -> String {
   "Prop " <> int.to_string(decor_id) <> " stood " <> int.to_string(unit_id)
-}
-
-fn by_text(first: #(Int, String), second: #(Int, String)) {
-  int.compare(first.0, second.0)
-  |> order.break_tie(string.compare(first.1, second.1))
 }
 
 pub fn a_prop_that_leaves_sight_comes_back_as_the_same_unit_test() {

@@ -46,6 +46,7 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
+import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
@@ -123,6 +124,9 @@ pub type Intent {
   Decor(asked: HousingDecorAsked)
   /// 0x0510, the change of a plot's plug, or 0x0525, the ask for its list.
   HousingPlug(asked: HousingPlugAsked)
+  /// A way to another player's home, or the way back to one's own (`opcode.0x531`,
+  /// `opcode.0x52e`).
+  HousingVisit(asked: HousingVisitAsked)
   Instance(asked: InstanceAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)

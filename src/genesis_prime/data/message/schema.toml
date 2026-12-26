@@ -5810,6 +5810,25 @@ fields = [
 ]
 
 [[message]]
+id = 0x0531
+name = "visit_home_request"
+direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+reads = ["life", "place"]
+evidence = "opcode.0x531"
+summary = "asks to visit a home: a 64-bit value every sender leaves 0, then four targets of which a sender fills one, a character identity, a character name, a community identity and a community name (opcode.0x531)"
+fields = [
+  { name = "unused", kind = "unsigned", bits = 64, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "character_realm", kind = "unsigned", bits = 16, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "community_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "community_id", kind = "unsigned", bits = 64, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "community_name", kind = "wide_text", evidence = "opcode.0x531", named_by = "opcode.0x531" },
+]
+
+[[message]]
 id = 0x0536
 name = "housing_result"
 direction = "server_to_client"
@@ -5826,6 +5845,9 @@ fields = [
 id = 0x052E
 name = "take_me_home_request"
 direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+reads = ["life", "place"]
 evidence = "opcode.0x52e"
 summary = "the client's take-me-home request, with an empty body: HousingLib.RequestTakeMeHome sends it, only when the player unit exists and has unit type 20, from the Teleport Home button of the Remodel panel; the client has no case for a reply and waits for none, the move is all the server's (opcode.0x52e)"
 fields = []

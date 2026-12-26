@@ -184,7 +184,8 @@ pub fn each_house_door_report_stands_a_door_linked_to_that_door_test() {
           rules:,
           report: loaded(house, decor_id, door),
         )
-      assert decor_rule_support.told(outs) == [stand(state:, house:, decor_id:, door:)]
+      assert decor_rule_support.told(outs)
+        == [stand(state:, house:, decor_id:, door:)]
         as reason
       assert driver.all_frames(outs) == [] as reason
       // The map's answer is told the client by nothing: it needs no 0x053A for a door.
