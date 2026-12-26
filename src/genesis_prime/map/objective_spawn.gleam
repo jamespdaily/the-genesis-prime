@@ -62,7 +62,8 @@
 ////   block follows the beyond stands'.
 //// - The circles of a place-counted checklist objective (`place_count`) are its
 ////   QuestDirection's places, not its indicator circles: the server counts only a unit
-////   standing in a place the player reached (record QuestObjective.21294.places).
+////   standing in a place the player reached (record QuestObjective.21294.places). It stands a
+////   unit at each place, past its count when it names more places than that.
 //// - Receiver stands, in every world that holds a stored spawn but the Skyplot
 ////   (`served_worlds`): the creature that receives a
 ////   quest (Creature2 `questIdReceive`) stands once at the centre of the quest's Quest2
@@ -1254,7 +1255,11 @@ fn checklist_plan(
     })
     |> partitioned
   Ok(#(
-    stands_in_world(creatures: started, markers:, count: objective.count),
+    stands_in_world(
+      creatures: started,
+      markers:,
+      count: checklist_units(tables:, objective:, markers:),
+    ),
     list.flatten([
       rowless,
       list.map(unstarted, not_started),
@@ -1273,6 +1278,20 @@ fn unlisted(tables tables: table_store.Tables, group group: Int) -> Why {
         False -> GroupNotCreatureList(group_id: group)
       }
     Error(Nil) -> NamesNoCreature(group_id: group)
+  }
+}
+
+/// How many units a checklist objective stands at its circles: its count, or one for each place
+/// of a place-counted one that names more places than it counts, since a place with no unit
+/// counts nothing however long the player stands there.
+fn checklist_units(
+  tables tables: table_store.Tables,
+  objective objective: QuestObjective,
+  markers markers: List(Marker),
+) -> Int {
+  case place_count.is_place_counted(tables:, objective:) {
+    True -> int.max(objective.count, list.length(markers))
+    False -> objective.count
   }
 }
 
@@ -2885,7 +2904,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 701 units of 157 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: five units for a count of five, one at the centre of each of the first five of seven places (WorldLocation2 52820 to 52824), so places 52825 and 52826 hold no unit and count nothing (a guess: which places stood a unit in retail is unknown)",
+      missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 703 units of 157 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: one unit at the centre of each of the seven places (WorldLocation2 52820 to 52826) for a count of five (a guess: which places stood a unit in retail is unknown)",
     ),
     gap.Entry(
       area: "Objective creature placement",

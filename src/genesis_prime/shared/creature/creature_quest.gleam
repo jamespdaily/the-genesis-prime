@@ -1,8 +1,10 @@
 //// The quests a creature gives and receives, read from its Creature2 columns
-//// questIdGiven00 to 24 and questIdReceive00 to 24.
+//// questIdGiven00 to 24 and questIdReceive00 to 24, and the creatures of each quest.
 
 import genesis_prime/data/table/creature2.{type Creature2}
+import gleam/dict.{type Dict}
 import gleam/list
+import gleam/option
 
 /// The quests the creature gives and receives, by quest id, in the order of its
 /// Creature2 columns questIdGiven00 to 24 and questIdReceive00 to 24; 0 is an empty
@@ -81,10 +83,35 @@ pub fn received_quest_ids(row: Creature2) -> List(Int) {
   ]
 }
 
+/// The distinct quests the creature gives: `given_quest_ids` without its empty columns and
+/// without a quest repeated in two columns.
+pub fn distinct_given_quest_ids(row: Creature2) -> List(Int) {
+  distinct(given_quest_ids(row))
+}
+
 /// The distinct quests the creature receives: `received_quest_ids` without its empty columns
 /// and without a quest repeated in two columns.
 pub fn distinct_received_quest_ids(row: Creature2) -> List(Int) {
-  received_quest_ids(row)
-  |> list.filter(fn(quest_id) { quest_id != 0 })
+  distinct(received_quest_ids(row))
+}
+
+fn distinct(quest_ids: List(Int)) -> List(Int) {
+  list.filter(quest_ids, fn(quest_id) { quest_id != 0 })
   |> list.unique
+}
+
+/// The creature ids that list each quest, by Quest2 id, each list in the order of `creatures`.
+/// `listed` reads a row's quests, and a creature is in a quest's list once for each time
+/// `listed` gives the quest.
+pub fn creatures_by_quest(
+  creatures creatures: List(Creature2),
+  listed listed: fn(Creature2) -> List(Int),
+) -> Dict(Int, List(Int)) {
+  list.fold(list.reverse(creatures), dict.new(), fn(index, creature) {
+    list.fold(listed(creature), index, fn(index, quest_id) {
+      dict.upsert(index, quest_id, fn(held) {
+        [creature.id, ..option.unwrap(held, [])]
+      })
+    })
+  })
 }

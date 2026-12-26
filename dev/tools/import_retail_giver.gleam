@@ -1,8 +1,10 @@
-//// Stands the quest givers the world database does not place at the retail record's position, as
+//// Stands the quest givers, receivers and targets the world database and the client's circles do
+//// not place at the retail record's position, as
 //// rows of the spawn table of source `retail_record` (`tools/retail_giver_spawn` is the rule,
 //// `tools/retail_giver_import` the writer).
 ////
-//// `gleam run -m tools/import_retail_giver -- [--list] [--dry-run] [--accept-smaller-read]`
+//// `gleam run -m tools/import_retail_giver -- [--list] [--dry-run] [--accept-smaller-read]
+//// [--missing-ground FILE]`
 ////
 //// It reads
 //// - `npcs.jsonl` in `$GENESIS_JABBITHOLE_DIR` (Jabbithole's local record, never
@@ -13,13 +15,18 @@
 ////   (`$GENESIS_TERRAIN_DIR`, else `GENESIS_HOME`/terrain, else `~/.genesis-prime/terrain`);
 //// - from the database the server uses (PGHOST, PGPORT, PGUSER, PGPASSWORD and
 ////   PGDATABASE): the spawn rows the import of the world database wrote (run
-////   `tools/import_world_data` first) and the rows it owns.
+////   `tools/import_world_data` first), the rows it owns and the content rows the load's
+////   placement takes (the objective, creature faction and creature kind tables).
 ////
 //// What it writes, retires and refuses is `tools/retail_giver_import`'s header. `--list` prints,
 //// with the namesake counts, a line for each creature written at a place with another creature
-//// of its name, and after the counts each quest with what became of it; `--dry-run` writes nothing;
-//// `--accept-smaller-read` lets a read under half of the active rows through. It never runs on a
-//// database it is not pointed at: point PGDATABASE at the database to change.
+//// of its name, and after the counts each quest's giver, receiver and targets with what became
+//// of them; `--dry-run` writes nothing;
+//// `--accept-smaller-read` lets a read under half of the active rows through.
+//// `--missing-ground FILE` writes to FILE the places that wait for ground, which
+//// `python3.13 -I scripts/data/terrain_extract.py --also FILE` takes; run the import again
+//// after. It never runs on a database it is not pointed at: point PGDATABASE at the database to
+//// change.
 
 import argv
 import envoy
@@ -27,10 +34,12 @@ import genesis_prime/data/client_folder
 import genesis_prime/data/table/loader/store
 import genesis_prime/root/table_loader/table
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import simplifile
 import tools/dev_database
 import tools/retail_giver_import.{DryRun, Write}
+import tools/retail_giver_spawn
 import tools/table_folder
 
 /// Why the command did not finish.
@@ -43,6 +52,10 @@ type Failure {
   TablesUnreadable(error: store.LoadError)
   /// The client's text or ground could not be read.
   ContextUnreadable(failure: retail_giver_import.ContextFailure)
+  /// `--missing-ground` names no file.
+  NoMissingGroundFile
+  /// The list of places with no ground could not be written; the rows were.
+  Unwritable(file: String, reason: String)
   /// The run did not finish.
   Run(failure: retail_giver_import.Failure)
   /// The database could not be reached.
@@ -57,6 +70,10 @@ fn run() -> Result(String, Failure) {
   let arguments = argv.load().arguments
   let list_all = list.contains(arguments, "--list")
   let dry_run = list.contains(arguments, "--dry-run")
+  use missing_ground <- result.try(
+    missing_ground_file(arguments:)
+    |> result.replace_error(NoMissingGroundFile),
+  )
   let mode = case dry_run {
     True -> DryRun
     False ->
@@ -84,7 +101,7 @@ fn run() -> Result(String, Failure) {
     )
     |> result.map_error(ContextUnreadable),
   )
-  use done <- result.map(
+  use done <- result.try(
     retail_giver_import.run(
       db:,
       text:,
@@ -95,7 +112,30 @@ fn run() -> Result(String, Failure) {
     )
     |> result.map_error(Run),
   )
+  use _written <- result.map(case missing_ground {
+    None -> Ok(Nil)
+    Some(file) ->
+      simplifile.write(
+        to: file,
+        contents: retail_giver_spawn.ground_list(plan: done.plan),
+      )
+      |> result.map_error(fn(error) {
+        Unwritable(file:, reason: simplifile.describe_error(error))
+      })
+  })
   retail_giver_import.report(done:, list_all:, dry_run:)
+}
+
+/// The file `--missing-ground` names, none when the flag is not given. Another flag is no file
+/// name.
+pub fn missing_ground_file(
+  arguments arguments: List(String),
+) -> Result(Option(String), Nil) {
+  case list.drop_while(arguments, fn(one) { one != "--missing-ground" }) {
+    [] -> Ok(None)
+    [_] | [_, "--" <> _, ..] -> Error(Nil)
+    [_, file, ..] -> Ok(Some(file))
+  }
 }
 
 fn describe(failure failure: Failure) -> String {
@@ -113,6 +153,12 @@ fn describe(failure failure: Failure) -> String {
     ContextUnreadable(failure:) ->
       failure.reason
       <> ": nothing was written; the ground files come from python3.13 -I scripts/data/terrain_extract.py"
+    NoMissingGroundFile -> "--missing-ground names the file to write"
+    Unwritable(file:, reason:) ->
+      "the list of places with no ground could not be written to "
+      <> file
+      <> ": "
+      <> reason
     Run(failure:) -> retail_giver_import.describe(failure:)
     Database(failure:) -> dev_database.describe(failure, "read the spawn rows")
   }

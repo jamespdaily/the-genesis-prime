@@ -1,25 +1,47 @@
-//// The rule of the quest giver import (`tools/retail_giver_import` runs it): which quest givers
-//// the world database does not stand, where Jabbithole's record puts them, and the spawn row
-//// each stands as. A retail record is a lead for what the world database lacks (the client's
-//// tables say who gives a quest, never where the creature stands); every value taken from a page
-//// is checked against the client's own tables.
+//// The rule of the quest giver import (`tools/retail_giver_import` runs it): which of the
+//// creatures a quest needs the world database does not stand, where Jabbithole's record puts
+//// them, and the spawn row each stands as. A retail record is a lead for what the world database
+//// lacks (the client's tables say who gives a quest, never where the creature stands); every
+//// value taken from a page is checked against the client's own tables.
 ////
 //// ```
-//// quests with a creature giver (Creature2 questIdGiven00 to 24)
-////   ─▶ any giver has a stored row, of any unit type, in any world ─▶ out of scope, no outcome
-////   ─▶ the quest's WorldZone has no name                          ─▶ NoZoneName
-////   ─▶ no plain page of a giver's name has its first location on
-////      a map named as the zone                                    ─▶ NoPageOnTheMap
-////   ─▶ the matching pages are of 2 or more giver creatures        ─▶ TwoGiverCreatures
-////   ─▶ the matching pages' first locations are 2 or more places   ─▶ TwoPositions
-////   ─▶ the map is not tied to exactly one world                   ─▶ MapNotTiedToOneWorld
-////   ─▶ the ground of the world has no height at the place         ─▶ NoGroundRead
-////   ─▶ otherwise                                                  ─▶ Stands
+//// entries: each quest with a creature giver (Creature2 questIdGiven00 to 24), and each
+////   `Need` of a quest: its receivers (questIdReceive00 to 24) and the creatures of each kill
+////   (QuestObjective types 2, 8 and 16), talk (3) and use (12) objective
+////
+//// circled: the (world, creature) pairs the client's circles place, cut until every one still
+////   stands once the plan's rows are written (`plan_with_standing_circles`)
+////
+//// giver ─▶ a giver has a stored row, of any unit type, in any world ─▶ out of scope, no outcome
+//// need  ─▶ a creature of it has such a row, or a client circle places one of its creatures,
+////          in any world                                           ─▶ the same
+//// entry ─▶ no zone of the quest's chain has a name                ─▶ NoZoneName
+////       ─▶ no zone of the chain, nearest first, has a plain page of a creature's name
+////          whose first location is on a map named as the zone     ─▶ NoPageOnTheMap
+////       ─▶ that zone's pages are of 2 or more creatures          ─▶ TwoGiverCreatures
+////       ─▶ their first locations are 2 or more places            ─▶ TwoPositions
+////       ─▶ the map is not tied to exactly one world              ─▶ MapNotTiedToOneWorld
+////       ─▶ a giver, and a client circle places the page's creature
+////          in the page's world                                   ─▶ AtItsCircle
+////       ─▶ the ground of the world has no height at the place    ─▶ NoGroundRead
+////       ─▶ otherwise                                             ─▶ Stands
 //// ```
 ////
-//// - **A name and a map join a giver to a page.** The giver's name text, trimmed and lower-cased,
+//// - **The chain is the quest's WorldZone, then the zones above it** (WorldZone.parentZoneId):
+////   a retail map is often named as a parent (zones 1412 and 1413 are under 936 "Farside").
+////   Matching a parent, and the nearest zone with a page deciding (refusals included), are the
+////   server's choices, marked as every retail row is.
+//// - **A client circle beats a retail page**, because a stored row of a creature in a world
+////   takes the place of the units the circles place there. What the circles place is the
+////   server's own placement (`objective_spawn.place`), asked over the stored rows and the
+////   plan's own, since a written row can take another creature's circle unit: a giver or need
+////   yields only to a circle that stands beside the written rows. A giver yields to a circle
+////   of its creature in its page's world only; a receiver or target is served by a circle of
+////   any of its creatures in any world.
+//// - **The ground that is missing is listed** (`ground_list`) for the extractor.
+//// - **A name and a map join a creature to a page.** The creature's name text, trimmed and lower-cased,
 ////   equals a plain page's name, and the page's place (`jabbithole_location.position`, the first
-////   location a page lists) is on the map named as the quest's zone. A page lists several
+////   location a page lists) is on the map named as a zone of the quest's chain. A page lists several
 ////   locations when the creature stands in several places; the stand holds how many the page
 ////   lists.
 //// - **A map is tied to a world by the client's join.** The client's MapZoneWorldJoin gives
@@ -32,16 +54,25 @@
 ////   quest out, never at height 0.
 //// - **The row is what `spawn.creature_row` gives the creature:** unit type, display, outfit and
 ////   faction come from the creature's Creature2 row, as any row the server stands.
-//// - **One stand serves every quest of its creature on that map.** Several quests of one giver
-////   at one place are one row.
+//// - **One stand serves every quest of its creature at that place.** Several quests of one
+////   creature at one place, given, received or targeted, are one row; respawn covers a kill
+////   count.
 
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/id.{QuestObjectiveId}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn.{type Looks, type Row}
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/quest_row
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -49,16 +80,43 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
-import tools/jabbithole_location.{type Location, type Page}
+import tools/jabbithole_location.{type Location, type Page, Location}
 import tools/map_zone_worlds
 
-/// A quest a creature gives: its Quest2 id, the WorldZone it is in (0 when it names none) with
-/// that zone's name (empty when the zone has no name text) and the creatures that give it.
+/// A quest and the creatures of one part in it: its Quest2 id, the WorldZone it is in (0 when
+/// it names none) with that zone's name (empty when the zone has no name text), the names of the
+/// zones above it, nearest first, and the creatures (its givers, or the ones a `Need` names).
 pub type Quest {
-  Quest(id: Int, zone_id: Int, zone_name: String, givers: List(Int))
+  Quest(
+    id: Int,
+    zone_id: Int,
+    zone_name: String,
+    parent_names: List(String),
+    creatures: List(Int),
+  )
+}
+
+/// Why a quest needs a creature that does not give it.
+pub type Role {
+  Receiver
+  Kill(objective_id: Int)
+  Talk(objective_id: Int)
+  Use(objective_id: Int)
+}
+
+/// A creature a quest needs besides its giver: the part, and the quest with the creatures that
+/// fill it.
+pub type Need {
+  Need(role: Role, quest: Quest)
+}
+
+/// What the rule did for a need nothing else serves.
+pub type NeedOutcome {
+  NeedOutcome(role: Role, outcome: Outcome)
 }
 
 /// A stored spawn row, as far as the rule reads it: the unit type of the row, its creature, its
@@ -68,11 +126,14 @@ pub type Stored {
 }
 
 /// What the rule reads: the quests with a creature giver, every Creature2 row with the name
-/// text of its creature, the stored rows the importer did not write, the plain pages with
-/// locations, the ground of each world a stand may be in and the tables' looks and factions.
+/// text of its creature, the needs of each quest, the stored rows the importer did not write, the
+/// plain pages with locations, the ground of each world a stand may be in and the tables' looks
+/// and factions, and `circled`, the (world, creature) pairs the client's circles place
+/// (`plan_with_standing_circles` sets it).
 pub type Inputs {
   Inputs(
     quests: List(Quest),
+    needs: List(Need),
     creatures: Dict(Int, Creature2),
     names: Dict(Int, String),
     stored: List(Stored),
@@ -81,33 +142,39 @@ pub type Inputs {
     grounds: Dict(Int, Ground),
     looks: Looks,
     factions: Factions,
+    circled: Set(#(Int, Int)),
   )
 }
 
-/// Why a quest's giver is left out.
+/// Why a quest's giver, or a need of it, is left out.
 pub type Why {
   NoZoneName
   NoPageOnTheMap
   TwoGiverCreatures
   TwoPositions
   MapNotTiedToOneWorld
-  NoGroundRead
+  NoGroundRead(world_id: Int, x: Float, z: Float)
 }
 
-/// What the rule did for a quest no stored row serves.
+/// What the rule did for an entry (a quest's giver, or a need of it) nothing else serves.
 pub type Outcome {
-  /// The quest's giver stands, as the `Stand` of the creature, world and place says.
+  /// The entry's creature stands, as the `Stand` of the creature, world and place says.
   Stands(quest_id: Int, creature_id: Int)
+  /// The giver's creature is one a client circle places in the world of its page (`world_id`),
+  /// so no retail row is written for it.
+  AtItsCircle(quest_id: Int, creature_id: Int, world_id: Int)
   LeftOut(quest_id: Int, why: Why)
 }
 
 /// A creature standing in a world at a place a page gives: the quests it serves there, the
 /// page and the location it was read from, the stand's mark (`location_mark` of the count of
 /// locations the page lists, derived once here) and the spawn row (its id 0: the table gives the
-/// id). The row's page address and capture are the page's.
+/// id). The row's page address and capture are the page's. `quests` are the ones the creature
+/// gives here; `needs` the quests it stands here for in another part.
 pub type Stand {
   Stand(
     quests: List(Int),
+    needs: List(#(Int, Role)),
     page: Page,
     location: Location,
     mark: Option(Int),
@@ -115,36 +182,62 @@ pub type Stand {
   )
 }
 
-/// The outcome of each quest in quest id order, and the stands, in creature, world and place
-/// order.
+/// The outcome of each quest's giver in quest id order, the outcome of each need nothing else
+/// serves, and the stands, in creature, world and place order.
 pub type Plan {
-  Plan(outcomes: List(Outcome), stands: List(Stand))
+  Plan(outcomes: List(Outcome), needs: List(NeedOutcome), stands: List(Stand))
 }
 
 /// How near, in the x-z plane, a creature of the giver's name must stand to a stand to be its
 /// namesake: 25 units.
 const near = 25.0
 
-/// A page that joins a giver: the giver creature with its Creature2 row, the page and the place
+/// A page that joins an entry: the creature with its Creature2 row, the page and the place
 /// it gives.
 type Hit {
   Hit(creature_id: Int, creature: Creature2, page: Page, location: Location)
 }
 
-/// A quest whose giver stands: the quest, the hit its giver joined, the world its map is tied to
-/// and the place there, at the ground's height.
+/// An entry whose page joins a map tied to one world: the quest, the part (none for its
+/// giver), the hit the creature joined and that world.
 type Candidate {
-  Candidate(quest: Quest, hit: Hit, world_id: Int, place: Place)
+  Candidate(quest: Quest, part: Option(Role), hit: Hit, world_id: Int)
 }
 
-/// The worlds the stands of these inputs may be in: the worlds of the tied maps that a quest no
-/// stored row serves names as its zone, the grounds the shell reads.
+/// A candidate with its place in its world, at the ground's height.
+type Grounded {
+  Grounded(candidate: Candidate, place: Place)
+}
+
+/// An entry's candidate, with that candidate at the ground's height or why it cannot stand
+/// there; or why its pages give none.
+type Judged =
+  Result(#(Candidate, Result(Grounded, Why)), Why)
+
+/// Each entry no stored row serves, as judged, in quest id order.
+type Entries {
+  Entries(givers: List(#(Quest, Judged)), needs: List(#(Need, Judged)))
+}
+
+/// The worlds the stands of these inputs may be in: the worlds of the tied maps that a zone of
+/// the chain of an entry no stored row serves names, the grounds the shell reads.
 pub fn worlds(inputs inputs: Inputs) -> List(Int) {
   let tied = tied_maps(map_worlds: inputs.map_worlds)
-  judged_quests(inputs:)
-  |> list.filter_map(fn(quest) { dict.get(tied, normal(quest.zone_name)) })
+  let needed =
+    list.map(judged_needs(inputs:), fn(need) { need.quest })
+    |> list.append(judged_quests(inputs:), _)
+  list.flat_map(needed, fn(quest) { zone_names_of(quest:) })
+  |> list.filter_map(dict.get(tied, _))
   |> list.unique
   |> list.sort(int.compare)
+}
+
+/// The names of the quest's zone and of the zones above it, nearest first, as the join compares
+/// them; a zone with no name is left out.
+fn zone_names_of(quest quest: Quest) -> List(String) {
+  [quest.zone_name, ..quest.parent_names]
+  |> list.map(normal)
+  |> list.filter(fn(name) { name != "" })
 }
 
 /// The worlds each map name (trimmed and lower-cased, never empty) joins: the names the MapZone
@@ -184,44 +277,202 @@ fn tied_maps(
   |> dict.from_list
 }
 
-/// The quests no stored row serves, in quest id order: the quests the rule judges.
-fn judged_quests(inputs inputs: Inputs) -> List(Quest) {
-  let served =
-    set.from_list(list.map(inputs.stored, fn(stored) { stored.creature_id }))
-  list.sort(inputs.quests, fn(one, other) { int.compare(one.id, other.id) })
-  |> list.filter(fn(quest) {
-    !list.any(quest.givers, fn(creature_id) {
-      set.contains(served, creature_id)
-    })
-  })
+/// Whether a creature of the quest is one of `creatures`: one a stored row stands, or one a
+/// client circle places.
+fn is_among(creatures creatures: Set(Int), quest quest: Quest) -> Bool {
+  list.any(quest.creatures, set.contains(creatures, _))
 }
 
-/// The plan for these inputs.
+fn stored_creature_ids(inputs inputs: Inputs) -> Set(Int) {
+  set.from_list(list.map(inputs.stored, fn(stored) { stored.creature_id }))
+}
+
+/// The quests whose giver no stored row serves, in quest id order.
+fn judged_quests(inputs inputs: Inputs) -> List(Quest) {
+  let stored = stored_creature_ids(inputs:)
+  list.sort(inputs.quests, fn(one, other) { int.compare(one.id, other.id) })
+  |> list.filter(fn(quest) { !is_among(creatures: stored, quest:) })
+}
+
+/// The needs no stored row serves, in quest id order, a quest's in the order given.
+fn judged_needs(inputs inputs: Inputs) -> List(Need) {
+  let stored = stored_creature_ids(inputs:)
+  list.sort(inputs.needs, fn(one, other) {
+    int.compare(one.quest.id, other.quest.id)
+  })
+  |> list.filter(fn(need) { !is_among(creatures: stored, quest: need.quest) })
+}
+
+/// The plan whose circles still stand once its rows are written, with `inputs` holding them as
+/// `circled`. `placed` gives the (world, creature) pairs the circles place over the stored
+/// rows and the rows handed to it.
+///
+/// A written row can take another creature's circle unit (a quest has one receiver stand, and a
+/// stored row of any of its receivers takes it), so what stands before the rows exist does not
+/// settle who yields. The first set is what stands with a row of no creature in each world of
+/// `worlds`, which serves every world a stand may be in and takes no unit away. Then the
+/// set's plan is made, its rows are placed over, and the pairs of the set that no longer stand
+/// are taken out, until none is lost. The set only shrinks, so this ends. The plan writes no
+/// row for a pair it holds (a giver yields to it, and a need with its creature is served), so a
+/// lost pair is a creature with no unit in that world. A world whose every candidate yields
+/// gets no row, so its circles are lost and its candidates stand.
+pub fn plan_with_standing_circles(
+  inputs inputs: Inputs,
+  placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
+) -> Result(#(Inputs, Plan), failure) {
+  use circled <- result.try(placed(list.map(worlds(inputs:), inert_row)))
+  without_lost_circles(
+    inputs: Inputs(..inputs, circled:),
+    entries: entries(inputs:),
+    placed:,
+  )
+}
+
+/// The plan of the entries with the pairs of `circled` that its rows take away left out of
+/// `inputs`, planned again until none is.
+fn without_lost_circles(
+  inputs inputs: Inputs,
+  entries entries: Entries,
+  placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
+) -> Result(#(Inputs, Plan), failure) {
+  let plan = decide(inputs:, entries:)
+  use standing <- result.try(
+    placed(list.map(plan.stands, fn(stand) { stand.row })),
+  )
+  let held = set.intersection(inputs.circled, standing)
+  case set.size(held) == set.size(inputs.circled) {
+    True -> Ok(#(inputs, plan))
+    False ->
+      without_lost_circles(
+        inputs: Inputs(..inputs, circled: held),
+        entries:,
+        placed:,
+      )
+  }
+}
+
+/// A spawn row of no creature (Creature2 holds no id 0), which stands nothing and serves no
+/// quest: it makes its world one the placement serves.
+fn inert_row(world_id: Int) -> Row {
+  spawn.Row(
+    id: SpawnId(0),
+    entity_type: 0,
+    creature_id: 0,
+    world_id:,
+    area_id: 0,
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+    rotation_x: 0.0,
+    rotation_y: 0.0,
+    rotation_z: 0.0,
+    display_info_id: 0,
+    outfit_info_id: 0,
+    faction_id: 0,
+    base_faction_id: 0,
+    world_object_id: 0,
+    world_socket_id: 0,
+    health: None,
+    level: None,
+  )
+}
+
+/// The plan for these inputs, over the circles they hold.
 pub fn plan(inputs inputs: Inputs) -> Plan {
+  decide(inputs:, entries: entries(inputs:))
+}
+
+/// What the pages and the ground give the entries, which no circle changes.
+fn entries(inputs inputs: Inputs) -> Entries {
   let by_name = pages_by_name(pages: inputs.pages)
   let tied = tied_maps(map_worlds: inputs.map_worlds)
-  let judged =
+  // Each entry: the candidate its page gives, and that candidate at the ground's height.
+  let judge_entry = fn(quest, part) {
+    use candidate <- result.map(join(inputs:, by_name:, tied:, quest:, part:))
+    #(candidate, grounded(inputs:, candidate:))
+  }
+  let givers =
     judged_quests(inputs:)
-    |> list.map(fn(quest) { #(quest, judge(inputs:, by_name:, tied:, quest:)) })
-  let outcomes =
-    list.map(judged, fn(held) {
-      case held.1 {
-        Ok(candidate) ->
-          Stands(quest_id: held.0.id, creature_id: candidate.hit.creature_id)
-        Error(why) -> LeftOut(quest_id: held.0.id, why:)
+    |> list.map(fn(quest) { #(quest, judge_entry(quest, None)) })
+  let needs =
+    judged_needs(inputs:)
+    |> list.map(fn(need) { #(need, judge_entry(need.quest, Some(need.role))) })
+  Entries(givers:, needs:)
+}
+
+/// The plan of the entries: which yield to a circle of `circled`, and what stands.
+fn decide(inputs inputs: Inputs, entries entries: Entries) -> Plan {
+  let circled_creatures = set.map(inputs.circled, pair.second)
+  let givers =
+    list.map(entries.givers, fn(held) {
+      let #(quest, judged) = held
+      case judged {
+        Ok(#(candidate, at_ground)) ->
+          case
+            set.contains(inputs.circled, #(
+              candidate.world_id,
+              candidate.hit.creature_id,
+            ))
+          {
+            True -> #(
+              AtItsCircle(
+                quest_id: quest.id,
+                creature_id: candidate.hit.creature_id,
+                world_id: candidate.world_id,
+              ),
+              Error(Nil),
+            )
+            False -> settled(quest:, judged: at_ground)
+          }
+        Error(why) -> settled(quest:, judged: Error(why))
       }
     })
+  let needs =
+    entries.needs
+    |> list.filter(fn(held) {
+      !is_among(creatures: circled_creatures, quest: { held.0 }.quest)
+    })
+    |> list.map(fn(held) {
+      let #(need, judged) = held
+      let at_ground = result.try(judged, fn(joined) { joined.1 })
+      let #(outcome, stand) = settled(quest: need.quest, judged: at_ground)
+      #(NeedOutcome(role: need.role, outcome:), stand)
+    })
   let stands =
-    list.filter_map(judged, fn(held) { held.1 })
+    list.append(
+      list.filter_map(givers, fn(held) { held.1 }),
+      list.filter_map(needs, fn(held) { held.1 }),
+    )
     |> list.sort(compare_places)
-    |> list.chunk(place_of)
+    |> list.chunk(fn(grounded) { place_of(grounded.candidate) })
     |> list.filter_map(fn(group) {
       case group {
         [first, ..] -> Ok(stand_of(inputs:, first:, group:))
         [] -> Error(Nil)
       }
     })
-  Plan(outcomes:, stands:)
+  Plan(
+    outcomes: list.map(givers, fn(held) { held.0 }),
+    needs: list.map(needs, fn(held) { held.0 }),
+    stands:,
+  )
+}
+
+/// The outcome of an entry no circle takes, with the candidate that stands when it does.
+fn settled(
+  quest quest: Quest,
+  judged judged: Result(Grounded, Why),
+) -> #(Outcome, Result(Grounded, Nil)) {
+  case judged {
+    Ok(grounded) -> #(
+      Stands(
+        quest_id: quest.id,
+        creature_id: grounded.candidate.hit.creature_id,
+      ),
+      Ok(grounded),
+    )
+    Error(why) -> #(LeftOut(quest_id: quest.id, why:), Error(Nil))
+  }
 }
 
 /// The plain pages by their name, trimmed and lower-cased, in the order of the file. A page with
@@ -257,19 +508,24 @@ fn is_near(x x: Float, z z: Float, of other: Stored) -> Bool {
   across *. across +. down *. down <=. near *. near
 }
 
-/// What the rule makes of one quest no stored row serves: the candidate, or the first reason
-/// that holds.
-fn judge(
+/// The candidate of one entry no stored row serves, or the first reason its pages give none.
+fn join(
   inputs inputs: Inputs,
   by_name by_name: Dict(String, List(Page)),
   tied tied: Dict(String, Int),
   quest quest: Quest,
+  part part: Option(Role),
 ) -> Result(Candidate, Why) {
-  let zone = normal(quest.zone_name)
-  use <- bool.guard(zone == "", Error(NoZoneName))
-  let hits = hits(inputs:, by_name:, quest:, zone:)
-  use first <- result.try(
-    list.first(hits) |> result.replace_error(NoPageOnTheMap),
+  let zones = zone_names_of(quest:)
+  use <- bool.guard(zones == [], Error(NoZoneName))
+  use #(zone, first, hits) <- result.try(
+    list.find_map(zones, fn(zone) {
+      case hits(inputs:, by_name:, quest:, zone:) {
+        [first, ..] as hits -> Ok(#(zone, first, hits))
+        [] -> Error(Nil)
+      }
+    })
+    |> result.replace_error(NoPageOnTheMap),
   )
   use <- bool.guard(
     one_of(list.map(hits, fn(hit) { hit.creature_id })) |> bool.negate,
@@ -280,29 +536,39 @@ fn judge(
       |> bool.negate,
     Error(TwoPositions),
   )
-  use world_id <- result.try(
+  use world_id <- result.map(
     dict.get(tied, zone) |> result.replace_error(MapNotTiedToOneWorld),
   )
+  Candidate(quest:, part:, hit: first, world_id:)
+}
+
+/// The candidate at the ground's height in its world, in the quest's zone, or why it cannot
+/// stand there.
+fn grounded(
+  inputs inputs: Inputs,
+  candidate candidate: Candidate,
+) -> Result(Grounded, Why) {
+  let Candidate(quest:, hit:, world_id:, ..) = candidate
+  let Location(x:, z:, ..) = hit.location
   use height <- result.try(
     dict.get(inputs.grounds, world_id)
     |> result.try(fn(ground) {
-      terrain.height_at(ground:, x: first.location.x, z: first.location.z)
-      |> result.replace_error(Nil)
+      terrain.height_at(ground:, x:, z:) |> result.replace_error(Nil)
     })
-    |> result.replace_error(NoGroundRead),
+    |> result.replace_error(NoGroundRead(world_id:, x:, z:)),
   )
   use place <- result.map(
     start_place.place(
       world_id:,
       world_zone_id: quest.zone_id,
-      x: first.location.x,
+      x:,
       y: height,
-      z: first.location.z,
+      z:,
       facing: start_place.unturned,
     )
     |> result.replace_error(MapNotTiedToOneWorld),
   )
-  Candidate(quest:, hit: first, world_id:, place:)
+  Grounded(candidate:, place:)
 }
 
 /// Whether the values are one value, however often it is listed.
@@ -310,15 +576,15 @@ fn one_of(values: List(a)) -> Bool {
   list.length(list.unique(values)) == 1
 }
 
-/// The pages of the quest's givers whose place is on the map the zone names, in the order of
-/// the givers and of the file.
+/// The pages of the quest's creatures whose place is on the map the zone names, in the order of
+/// the creatures and of the file.
 fn hits(
   inputs inputs: Inputs,
   by_name by_name: Dict(String, List(Page)),
   quest quest: Quest,
   zone zone: String,
 ) -> List(Hit) {
-  list.flat_map(quest.givers, fn(creature_id) {
+  list.flat_map(quest.creatures, fn(creature_id) {
     dict.get(inputs.creatures, creature_id)
     |> result.map(hits_of(inputs:, by_name:, creature: _, zone:))
     |> result.unwrap([])
@@ -353,8 +619,8 @@ fn place_of(candidate: Candidate) -> #(Int, Int, Float, Float) {
   )
 }
 
-fn compare_places(one: Candidate, other: Candidate) -> order.Order {
-  compare_keys(place_of(one), place_of(other))
+fn compare_places(one: Grounded, other: Grounded) -> order.Order {
+  compare_keys(place_of(one.candidate), place_of(other.candidate))
 }
 
 /// Creature, then world, then x, then z.
@@ -368,16 +634,30 @@ fn compare_keys(
   |> order.break_tie(float.compare(one.3, other.3))
 }
 
-/// The stand of the candidates that share a creature, world and place, in quest order, `first`
-/// being the group's first: the row of the creature at the place, in the zone of the first
-/// quest, at the ground's height, facing yaw 0.
+/// The stand of the candidates that share a creature, world and place, givers first and then
+/// the needs, each in quest order, `first` being the group's first: the row of the creature at
+/// the place, in the zone of the first quest, at the ground's height, facing yaw 0.
 fn stand_of(
   inputs inputs: Inputs,
-  first first: Candidate,
-  group group: List(Candidate),
+  first first: Grounded,
+  group group: List(Grounded),
 ) -> Stand {
+  let place = first.place
+  let group = list.map(group, fn(grounded) { grounded.candidate })
+  let first = first.candidate
   Stand(
-    quests: list.map(group, fn(candidate) { candidate.quest.id }),
+    quests: list.filter_map(group, fn(candidate) {
+      case candidate.part {
+        None -> Ok(candidate.quest.id)
+        Some(_) -> Error(Nil)
+      }
+    }),
+    needs: list.filter_map(group, fn(candidate) {
+      case candidate.part {
+        Some(role) -> Ok(#(candidate.quest.id, role))
+        None -> Error(Nil)
+      }
+    }),
     page: first.hit.page,
     location: first.hit.location,
     mark: location_mark(locations: list.length(first.hit.page.locations)),
@@ -386,10 +666,18 @@ fn stand_of(
       factions: inputs.factions,
       id: SpawnId(0),
       creature: first.hit.creature,
-      place: first.place,
+      place:,
       level: None,
     ),
   )
+}
+
+/// Every quest the stand serves, given or needed, each once, in id order.
+fn quests_served(stand stand: Stand) -> List(Int) {
+  list.map(stand.needs, fn(need) { need.0 })
+  |> list.append(stand.quests, _)
+  |> list.unique
+  |> list.sort(int.compare)
 }
 
 /// The mark of a stand whose page lists this many locations: the count when it is two or more,
@@ -416,51 +704,157 @@ pub fn by_mark(stands stands: List(Stand)) -> #(List(Stand), List(Stand)) {
   list.partition(stands, fn(stand) { stand.mark != None })
 }
 
+/// The Creature2 rows in id order.
+fn in_id_order(creatures creatures: Dict(Int, Creature2)) -> List(Creature2) {
+  dict.values(creatures)
+  |> list.sort(fn(one, other) { int.compare(one.id, other.id) })
+}
+
+/// The quest in its zone, with the zones above it: `chain_of` gives a zone and the zones above
+/// it, nearest first.
+fn quest_in(
+  id id: Int,
+  zone_id zone_id: Int,
+  zone_names zone_names: Dict(Int, String),
+  chain_of chain_of: fn(Int) -> List(Int),
+  creatures creatures: List(Int),
+) -> Quest {
+  let name_of = fn(zone_id) {
+    dict.get(zone_names, zone_id) |> result.unwrap("")
+  }
+  Quest(
+    id:,
+    zone_id:,
+    zone_name: name_of(zone_id),
+    parent_names: list.drop(chain_of(zone_id), 1) |> list.map(name_of),
+    creatures:,
+  )
+}
+
 /// The quests of the client's tables that a creature gives, with their zones' names: each
 /// Quest2 row some Creature2 row lists in `questIdGiven00` to 24. `zone_ids` holds each Quest2
 /// row's WorldZone id (0 when it names none) by quest id and `zone_names` the WorldZone name
-/// texts by zone id; the givers of a quest are in creature id order.
+/// texts by zone id; `chain_of` gives a zone and the zones above it, nearest first. The
+/// givers of a quest are in creature id order.
 pub fn quests_of(
   creatures creatures: Dict(Int, Creature2),
   zone_ids zone_ids: Dict(Int, Int),
   zone_names zone_names: Dict(Int, String),
+  chain_of chain_of: fn(Int) -> List(Int),
 ) -> List(Quest) {
   let givers =
-    dict.values(creatures)
-    |> list.sort(fn(one, other) { int.compare(one.id, other.id) })
-    |> list.fold(dict.new(), fn(givers, creature) {
-      list.fold(
-        creature_quest.given_quest_ids(creature),
-        givers,
-        fn(givers, quest_id) {
-          case quest_id {
-            0 -> givers
-            _ ->
-              dict.upsert(givers, quest_id, fn(held) {
-                list.append(option.unwrap(held, []), [creature.id])
-              })
-          }
-        },
-      )
-    })
+    creature_quest.creatures_by_quest(
+      creatures: in_id_order(creatures:),
+      listed: creature_quest.distinct_given_quest_ids,
+    )
   dict.to_list(zone_ids)
   |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
   |> list.filter_map(fn(entry) {
     let #(id, zone_id) = entry
     use givers <- result.map(dict.get(givers, id))
-    Quest(
-      id:,
-      zone_id:,
-      zone_name: dict.get(zone_names, zone_id) |> result.unwrap(""),
-      givers:,
-    )
+    quest_in(id:, zone_id:, zone_names:, chain_of:, creatures: givers)
   })
+}
+
+/// The needs of every Quest2 row of the tables, in quest id order: its receivers, when a
+/// creature receives it, then each kill, talk and use objective that names a creature.
+pub fn needs_of(
+  tables tables: store.Tables,
+  creatures creatures: Dict(Int, Creature2),
+  zone_names zone_names: Dict(Int, String),
+) -> List(Need) {
+  let receivers =
+    creature_quest.creatures_by_quest(
+      creatures: in_id_order(creatures:),
+      listed: creature_quest.distinct_received_quest_ids,
+    )
+  quest2.all(tables)
+  |> list.sort(fn(one, other) { int.compare(one.id, other.id) })
+  |> list.flat_map(fn(quest) {
+    let need = fn(role, creatures) {
+      Need(
+        role:,
+        quest: quest_in(
+          id: quest.id,
+          zone_id: quest.world_zone_id,
+          zone_names:,
+          chain_of: top_zone.chain(tables:, world_zone_id: _),
+          creatures:,
+        ),
+      )
+    }
+    let receiver = case dict.get(receivers, quest.id) {
+      Ok(creatures) -> [need(Receiver, creatures)]
+      Error(Nil) -> []
+    }
+    let targets =
+      quest_row.objective_ids(quest:)
+      |> list.filter_map(fn(objective_id) {
+        use objective <- result.try(quest_objective.get(
+          tables:,
+          id: QuestObjectiveId(objective_id),
+        ))
+        use #(role, creatures) <- result.map(target_of(tables:, objective:))
+        need(role, creatures)
+      })
+    list.append(receiver, targets)
+  })
+}
+
+/// The part and the creatures of a kill, talk or use objective that names any.
+fn target_of(
+  tables tables: store.Tables,
+  objective objective: QuestObjective,
+) -> Result(#(Role, List(Int)), Nil) {
+  let kind = objective_kind.of_row(objective)
+  let named = case
+    objective_kind.placed_target(kind),
+    objective_kind.talked_creature(kind),
+    objective_kind.used_creature(kind)
+  {
+    Ok(placed), _, _ ->
+      Ok(#(Kill(objective.id), target_group.placed_creatures(tables:, placed:)))
+    Error(Nil), Ok(creature), _ -> Ok(#(Talk(objective.id), [creature.value]))
+    Error(Nil), Error(Nil), Ok(creature) ->
+      Ok(#(Use(objective.id), [creature.value]))
+    Error(Nil), Error(Nil), Error(Nil) -> Error(Nil)
+  }
+  case named {
+    Ok(#(_, [])) -> Error(Nil)
+    other -> other
+  }
+}
+
+/// The places the plan has no ground for, one `world,x,z` line each, once, in world, x and z
+/// order: what `scripts/data/terrain_extract.py --also` reads.
+pub fn ground_list(plan plan: Plan) -> String {
+  list.map(plan.needs, fn(need) { need.outcome })
+  |> list.append(plan.outcomes, _)
+  |> list.filter_map(fn(outcome) {
+    case outcome {
+      LeftOut(why: NoGroundRead(world_id:, x:, z:), ..) ->
+        Ok(#(0, world_id, x, z))
+      LeftOut(..) | Stands(..) | AtItsCircle(..) -> Error(Nil)
+    }
+  })
+  |> list.unique
+  |> list.sort(compare_keys)
+  |> list.map(fn(place) {
+    int.to_string(place.1)
+    <> ","
+    <> float.to_string(place.2)
+    <> ","
+    <> float.to_string(place.3)
+    <> "\n"
+  })
+  |> string.concat
 }
 
 /// How many quests were left out for each reason, and how many stand.
 pub type Counts {
   Counts(
     standing: Int,
+    at_its_circle: Int,
     no_zone_name: Int,
     no_page_on_the_map: Int,
     two_giver_creatures: Int,
@@ -472,9 +866,11 @@ pub type Counts {
 
 /// The counts of these outcomes.
 pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
-  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
+  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
     case outcome {
       Stands(..) -> Counts(..counts, standing: counts.standing + 1)
+      AtItsCircle(..) ->
+        Counts(..counts, at_its_circle: counts.at_its_circle + 1)
       LeftOut(why: NoZoneName, ..) ->
         Counts(..counts, no_zone_name: counts.no_zone_name + 1)
       LeftOut(why: NoPageOnTheMap, ..) ->
@@ -485,7 +881,7 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
         Counts(..counts, two_positions: counts.two_positions + 1)
       LeftOut(why: MapNotTiedToOneWorld, ..) ->
         Counts(..counts, map_not_tied: counts.map_not_tied + 1)
-      LeftOut(why: NoGroundRead, ..) ->
+      LeftOut(why: NoGroundRead(..), ..) ->
         Counts(..counts, no_ground_read: counts.no_ground_read + 1)
     }
   })
@@ -598,7 +994,7 @@ fn crowd_of(stands: List(Stand)) -> Crowd {
     creatures: list.map(stands, fn(stand) { stand.row.creature_id })
       |> list.unique
       |> list.sort(int.compare),
-    quests: list.flat_map(stands, fn(stand) { stand.quests })
+    quests: list.flat_map(stands, quests_served)
       |> list.unique
       |> list.sort(int.compare),
   )
@@ -631,7 +1027,7 @@ fn stacked(inputs inputs: Inputs, places places: List(List(Stand))) -> Stacked {
         world_id: stand.row.world_id,
         x: stand.row.x,
         z: stand.row.z,
-        quests: stand.quests,
+        quests: quests_served(stand),
         mark: stand.mark,
       )
     })

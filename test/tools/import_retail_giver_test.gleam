@@ -41,6 +41,8 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/set
 import gleam/string
@@ -51,13 +53,14 @@ import support/content_support
 import support/retail_giver_support as support
 import support/world_content_support
 import tools/coverage/giver_class
+import tools/import_retail_giver
 import tools/jabbithole_location.{Location, Page}
 import tools/owned_test
 import tools/retail_giver_import.{Counts, DryRun, Write}
 import tools/retail_giver_spawn.{
-  type Inputs, type Why, Crowd, Inputs, LeftOut, MapNotTiedToOneWorld,
-  NoGroundRead, Plan, Quest, Stacked, Standing, Stands, Stored,
-  TwoGiverCreatures, TwoPositions,
+  type Inputs, type Why, AtItsCircle, Crowd, Inputs, LeftOut,
+  MapNotTiedToOneWorld, Need, NoGroundRead, Plan, Quest, Receiver, Stacked,
+  Standing, Stands, Stored, Talk, TwoGiverCreatures, TwoPositions, Use,
 }
 import unitest
 
@@ -67,10 +70,6 @@ fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
 
 fn stands_for_the_scene() -> List(retail_giver_spawn.Outcome) {
   [Stands(quest_id: support.quest_id, creature_id: support.giver)]
-}
-
-fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
-  Plan(outcomes: [LeftOut(quest_id: support.quest_id, why:)], stands: [])
 }
 
 // ---------------------------------------------------------------- the reader
@@ -222,7 +221,7 @@ pub fn a_map_is_tied_by_the_clients_join_only_when_it_joins_one_world_test() -> 
         assert stand.row.world_id == world_id as row.says
       }
       Error(why) -> {
-        assert plan == left_out(why:) as row.says
+        assert plan == support.left_out(why:) as row.says
       }
     }
   })
@@ -246,14 +245,16 @@ pub fn the_ground_is_asked_for_only_the_worlds_of_maps_a_judged_quest_names_test
         id: support.second_quest_id,
         zone_id: support.second_zone,
         zone_name: support.second_zone_name,
-        givers: [support.anchor],
+        parent_names: [],
+        creatures: [support.anchor],
       ),
       // judged, on a map of two worlds, where no stand can be tied
       Quest(
         id: support.third_quest_id,
         zone_id: 19,
         zone_name: "Stormtalon's Lair",
-        givers: [support.giver],
+        parent_names: [],
+        creatures: [support.giver],
       ),
     ])
   assert retail_giver_spawn.worlds(inputs:) == [support.world]
@@ -302,16 +303,16 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
   // joins to both, and the page does not say which stands
   let both =
     Inputs(..scene, quests: [
-      Quest(..support.quest(), givers: [support.giver, support.namesake]),
+      Quest(..support.quest(), creatures: [support.giver, support.namesake]),
     ])
-  assert plan_of(inputs: both) == left_out(why: TwoGiverCreatures)
+  assert plan_of(inputs: both) == support.left_out(why: TwoGiverCreatures)
     as "two giver creatures of the page's name leave the quest out"
   assert plan_of(inputs: scene).outcomes == stands_for_the_scene()
     as "the one giver of the name stands"
   // two givers of different names, of which one has a page on the quest's map, are one giver
   let other_name =
     Inputs(..scene, quests: [
-      Quest(..support.quest(), givers: [support.giver, support.second_anchor]),
+      Quest(..support.quest(), creatures: [support.giver, support.second_anchor]),
     ])
   assert plan_of(inputs: other_name).outcomes == stands_for_the_scene()
     as "a second giver with no page on the map does not leave the quest out"
@@ -321,7 +322,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
   let one_each =
     Inputs(..scene, quests: [
       support.quest(),
-      Quest(..support.quest(), id: support.second_quest_id, givers: [
+      Quest(..support.quest(), id: support.second_quest_id, creatures: [
         support.namesake,
       ]),
     ])
@@ -363,7 +364,7 @@ pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() 
     Inputs(
       ..one_each,
       quests: [
-        Quest(..support.quest(), id: support.third_quest_id, givers: [
+        Quest(..support.quest(), id: support.third_quest_id, creatures: [
           support.second_anchor,
         ]),
         ..one_each.quests
@@ -402,7 +403,7 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
   let apart =
     support.page(name: "HOLLOW WARDEN", map: "ALDERWOOD", x: 350.0, z: 420.0)
   let two_pages = Inputs(..scene, pages: [support.giver_page(), apart])
-  assert plan_of(inputs: two_pages) == left_out(why: TwoPositions)
+  assert plan_of(inputs: two_pages) == support.left_out(why: TwoPositions)
     as "two pages of the name at two places leave the quest out"
   // two pages of the name whose first locations are one place are one position
   let again =
@@ -443,7 +444,7 @@ pub fn a_giver_with_a_stored_row_of_any_type_is_not_written_test() -> Nil {
       ..scene.stored
     ]
     assert plan_of(inputs: Inputs(..scene, stored:))
-      == Plan(outcomes: [], stands: [])
+      == Plan(outcomes: [], needs: [], stands: [])
       as {
         "a stored row of unit type "
         <> string.inspect(entity_type)
@@ -470,10 +471,10 @@ pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_
         grounds: dict.from_list([#(support.world, elsewhere)]),
       ),
     )
-    == left_out(why: NoGroundRead)
+    == support.left_out(why: support.no_ground)
     as "a place with no chunk of ground leaves the quest out, not at height 0"
   assert plan_of(inputs: Inputs(..scene, grounds: dict.new()))
-    == left_out(why: NoGroundRead)
+    == support.left_out(why: support.no_ground)
     as "a world with no ground read leaves it out too"
   // the client's join ties the map to world 1658 (Northern Wastes), whose ground no one read:
   // the map is tied, and the quest is left out for the want of ground, not stood at height 0
@@ -482,7 +483,12 @@ pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_
       ..support.tied_to(scene:, maps: [#("alderwood", [1658])]),
       grounds: scene.grounds,
     )
-  assert plan_of(inputs: unread) == left_out(why: NoGroundRead)
+  assert plan_of(inputs: unread)
+    == support.left_out(why: NoGroundRead(
+      world_id: 1658,
+      x: support.page_x,
+      z: support.page_z,
+    ))
     as "a map the client ties to a world with no ground read leaves the quest out"
 }
 
@@ -682,6 +688,23 @@ pub fn the_import_report_counts_the_marked_and_the_unmarked_stands_of_a_done_run
     as "and gives no marked stand"
 }
 
+// ---------------------------------------------------------------- the command
+
+pub fn missing_ground_names_a_file_and_never_another_flag_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(the arguments, what `--missing-ground` names)
+  let rows = [
+    #(["--list"], Ok(None)),
+    #(["--missing-ground", "places.csv", "--list"], Ok(Some("places.csv"))),
+    #(["--missing-ground"], Error(Nil)),
+    #(["--missing-ground", "--list"], Error(Nil)),
+  ]
+  list.each(rows, fn(row) {
+    assert import_retail_giver.missing_ground_file(arguments: row.0) == row.1
+      as { string.join(row.0, " ") }
+  })
+}
+
 // ---------------------------------------------------------------- the writer
 
 pub fn a_written_row_states_source_retail_record_the_page_url_the_capture_and_the_guessed_facing_test() -> Nil {
@@ -808,6 +831,81 @@ pub fn a_creature_row_whose_unit_type_changed_is_replaced_on_a_rerun_test() -> N
     )
     == 1
     as "so the active row is the turret's"
+}
+
+pub fn an_import_run_twice_writes_the_same_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = support.inputs()
+  // a giver, and a receiver of another quest that nothing else stands, at one more page
+  let inputs =
+    Inputs(
+      ..scene,
+      needs: [
+        Need(
+          role: Receiver,
+          quest: Quest(
+            ..support.quest(),
+            id: support.second_quest_id,
+            creatures: [
+              support.second_anchor,
+            ],
+          ),
+        ),
+      ],
+      pages: [
+        support.page(
+          name: "Second Man",
+          map: support.zone_name,
+          x: support.page_x,
+          z: support.page_z,
+        ),
+        ..scene.pages
+      ],
+    )
+  let database = support.planted()
+  let assert Ok(first) =
+    run_on(database:, scene: inputs, mode: Write(accept_smaller: False))
+    as "the first run writes"
+  assert first.counts
+    == Counts(inserted: 2, changed: 0, retired: 0, unchanged: 0)
+    as "the giver's row and the receiver's"
+  let assert Ok(second) =
+    run_on(database:, scene: inputs, mode: Write(accept_smaller: False))
+    as "the second run writes"
+  assert second.counts
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 2)
+    as "nothing is inserted, changed or retired: the rows the import wrote are not stored rows to it"
+  assert second.plan == first.plan as "and the plan is the same"
+  assert retail_rows(database:) == 2 as "two rows in all"
+}
+
+pub fn real_givers_of_farside_and_whitevale_stand_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  // Farside's quests are in zones 1412 and 1413, whose parent the retail maps name; Whitevale's
+  // sub-zone quests are the same case; their ground is extracted for the listed places. Each
+  // giver stands after the import: at a row written from its page, or at a client circle.
+  let outcomes = support.real().plan.outcomes
+  let after = content_support.stored_spawns(database: support.real_written())
+  let units = list.append(after, placed_units(after))
+  list.each([6149, 6156, 6160, 3930, 3939], fn(quest_id) {
+    let assert Ok(creature_id) =
+      list.find_map(outcomes, fn(outcome) {
+        case outcome {
+          Stands(quest_id: found, creature_id:)
+            | AtItsCircle(quest_id: found, creature_id:, ..)
+            if found == quest_id
+          -> Ok(creature_id)
+          _ -> Error(Nil)
+        }
+      })
+      as { "the giver of quest " <> int.to_string(quest_id) <> " is placed" }
+    assert list.any(units, fn(unit) { unit.creature_id == creature_id })
+      as { "the giver of quest " <> int.to_string(quest_id) <> " stands" }
+  })
 }
 
 pub fn the_writer_refuses_a_page_file_whose_size_is_not_the_one_the_run_read_test() -> Nil {
@@ -1163,7 +1261,7 @@ pub fn a_run_over_a_table_with_no_stored_row_stops_and_says_why_the_giver_would_
 
 // ---------------------------------------------------------------- the real record
 
-pub fn the_join_stands_286_quests_of_123_giver_creatures_test() -> Nil {
+pub fn the_join_stands_the_counted_quests_of_the_counted_giver_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1177,7 +1275,7 @@ pub fn the_join_stands_286_quests_of_123_giver_creatures_test() -> Nil {
     list.filter_map(real.plan.outcomes, fn(outcome) {
       case outcome {
         Stands(creature_id:, ..) -> Ok(creature_id)
-        LeftOut(..) -> Error(Nil)
+        AtItsCircle(..) | LeftOut(..) -> Error(Nil)
       }
     })
     |> set.from_list
@@ -1230,25 +1328,17 @@ pub fn the_quests_the_join_ties_to_worlds_no_stand_was_in_are_counted_by_world_t
   use <- unitest.guard(world_content_support.present())
   use <- unitest.guard(support.jabbithole_present())
   let real = support.real()
-  let quests =
-    list.map(real.inputs.quests, fn(quest) { #(quest.id, quest) })
-    |> dict.from_list
-  // a quest stands or waits for its world's ground once its map is tied
+  // a giver quest stands at its stand's world, or waits for the ground of the world it names
   let worlds =
     list.filter_map(real.plan.outcomes, fn(outcome) {
-      use quest_id <- result.try(case outcome {
-        Stands(quest_id:, ..) | LeftOut(quest_id:, why: NoGroundRead) ->
-          Ok(quest_id)
-        LeftOut(..) -> Error(Nil)
-      })
-      use quest <- result.try(dict.get(quests, quest_id))
-      use joined <- result.try(dict.get(
-        real.inputs.map_worlds,
-        string.lowercase(string.trim(quest.zone_name)),
-      ))
-      case set.to_list(joined) {
-        [world_id] -> Ok(world_id)
-        _ -> Error(Nil)
+      case outcome {
+        Stands(quest_id:, ..) ->
+          list.find(real.plan.stands, fn(stand) {
+            list.contains(stand.quests, quest_id)
+          })
+          |> result.map(fn(stand) { stand.row.world_id })
+        LeftOut(why: NoGroundRead(world_id:, ..), ..) -> Ok(world_id)
+        AtItsCircle(..) | LeftOut(..) -> Error(Nil)
       }
     })
   let by_world =
@@ -1261,7 +1351,7 @@ pub fn the_quests_the_join_ties_to_worlds_no_stand_was_in_are_counted_by_world_t
     })
     |> list.sort(by: fn(one, other) { int.compare(one.0, other.0) })
   assert by_world == support.newly_tied_quests_by_world
-    as "the quests tied to a world no stand was in, by world: 138 of the 140 the namesake tie left out (Stormtalon's Lair joins two worlds)"
+    as "the giver quests of the worlds no stored namesake tied a map to, by world"
 }
 
 pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test() -> Nil {
@@ -1275,11 +1365,12 @@ pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test(
   list.each(
     [
       #(giver_class.standing_label(mark: None), counts.standing),
+      #(giver_class.at_its_circle_label, counts.at_its_circle),
       #(
         giver_class.reason_label(why: MapNotTiedToOneWorld),
         counts.map_not_tied,
       ),
-      #(giver_class.reason_label(why: NoGroundRead), counts.no_ground_read),
+      #(giver_class.reason_label(why: support.no_ground), counts.no_ground_read),
     ],
     fn(entry) {
       assert string.contains(
@@ -1291,7 +1382,57 @@ pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test(
   )
 }
 
-pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
+pub fn a_need_a_click_or_kill_circle_serves_gets_no_retail_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  let context = support.real_context()
+  let database = world_content_support.imported_database()
+  let assert Ok(circles) = context.circles(content_support.connect(database:))
+    as "the content rows of the placement read"
+  let assert Ok(circled) = circles(content_support.stored_spawns(database:))
+    as "the placement is made"
+  // #(what, Quest2 id, the part, a creature of the part that this kind of circle alone places).
+  // No part is served by a checklist, choice or collect circle alone over these tables.
+  let rows = [
+    #("a click circle (Creature2 22115)", 4828, Use(7778), 22_115),
+    #("a kill circle (Creature2 51440)", 6591, Talk(10_523), 51_440),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, quest_id, role, creature_id) = row
+    let assert Ok(need) =
+      list.find(context.needs, fn(need) {
+        need.quest.id == quest_id && need.role == role
+      })
+      as { what <> ": the tables give the need" }
+    assert list.contains(need.quest.creatures, creature_id)
+      as { what <> ": it names the creature" }
+    let quest =
+      Quest(
+        id: quest_id,
+        zone_id: support.zone,
+        zone_name: support.zone_name,
+        parent_names: [],
+        creatures: [creature_id],
+      )
+    let scene =
+      Inputs(
+        ..support.inputs(),
+        quests: [],
+        needs: [Need(role:, quest:)],
+        creatures: context.creatures,
+        names: dict.from_list([#(creature_id, "Hollow Warden")]),
+        looks: context.looks,
+      )
+    assert list.length(plan_of(inputs: scene).stands) == 1
+      as { what <> ": with no circle the page stands it" }
+    assert plan_of(inputs: Inputs(..scene, circled:)).needs == []
+      as { what <> ": the circle serves it, so it gets no row" }
+  })
+}
+
+pub fn the_namesake_list_counts_the_creatures_and_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1306,15 +1447,15 @@ pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_un
   assert list.length(namesakes.stored.quests)
     == support.first_position_namesake_quests
     as "and they give the counted quests"
-  // the two the issue names: creature 48079 stands beside 48069, and 37872 beside a creature of
-  // its name
+  // the two the issue names: creature 48079 stands beside 48069; 37872, whose page's place is
+  // beside a creature of its name, stands at its circle
   assert list.contains(namesakes.stored.creatures, 48_079)
     as "creature 48079, whose twin 48069 gives and receives no quest, is listed"
-  assert list.contains(namesakes.stored.creatures, 37_872)
-    as "creature 37872 is listed"
+  assert !list.contains(namesakes.stored.creatures, 37_872)
+    as "creature 37872, which a circle of World 1061 places, gets no row and is not listed"
 }
 
-pub fn the_stacks_count_18_places_of_one_name_and_4_places_of_other_names_and_the_vetting_list_holds_48_creatures_test() -> Nil {
+pub fn the_stacks_count_the_places_of_one_name_and_of_other_names_and_the_vetting_list_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1409,7 +1550,7 @@ fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
   |> result.map(fn(square) { #(row.world_id, square) })
 }
 
-pub fn the_real_record_marks_174_quests_and_leaves_112_unmarked_test() -> Nil {
+pub fn the_real_record_marks_the_counted_quests_and_leaves_the_rest_unmarked_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1424,7 +1565,7 @@ pub fn the_real_record_marks_174_quests_and_leaves_112_unmarked_test() -> Nil {
             creature_id,
             retail_giver_spawn.quest_mark(stands: real.plan.stands, quest_id:),
           ))
-        LeftOut(..) -> Error(Nil)
+        AtItsCircle(..) | LeftOut(..) -> Error(Nil)
       }
     })
   let #(marked, unmarked) =
@@ -1458,16 +1599,86 @@ pub fn the_real_record_marks_174_quests_and_leaves_112_unmarked_test() -> Nil {
   assert list.first(counts) == Ok(support.first_position_least_locations)
     && list.last(counts) == Ok(support.first_position_most_locations)
     as "a mark counts from the least to the most locations of a page"
-  let middle = list.length(counts) / 2
-  assert list.take(list.drop(counts, middle - 1), 2)
-    == [
-      support.first_position_median_locations,
-      support.first_position_median_locations,
-    ]
+  // the marked stands are an odd count, so one mark is in the middle
+  assert list.first(list.drop(counts, list.length(counts) / 2))
+    == Ok(support.first_position_median_locations)
     as "and the median of the marks is the counted one"
 }
 
-pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open_test() -> Nil {
+/// The units the load's placement stands beside these stored rows. No ground is read: it moves
+/// a unit's height, never its id.
+fn placed_units(stored: List(spawn.Row)) -> List(spawn.Row) {
+  objective_spawn.place(
+    tables: client_tables.with_content_tables(),
+    stored:,
+    factions: creature_faction.none(),
+    kinds: spawn_support.turret_kinds(),
+    kills: content_support.objective_ids(table: kill_objective.table),
+    clicks: content_support.objective_ids(table: click_objective.table),
+    grounds: dict.new(),
+  )
+  |> objective_spawn.rows_of
+}
+
+/// The world and creature of each of these spawn rows.
+fn creatures_in(rows: List(spawn.Row)) -> set.Set(#(Int, Int)) {
+  set.from_list(list.map(rows, fn(row) { #(row.world_id, row.creature_id) }))
+}
+
+/// The (world, creature) pairs that have a unit over these spawn rows: the rows' own and the
+/// ones the load's placement stands beside them.
+fn units_over(rows: List(spawn.Row)) -> set.Set(#(Int, Int)) {
+  creatures_in(list.append(rows, placed_units(rows)))
+}
+
+pub fn every_giver_at_its_circle_and_every_served_need_has_a_unit_after_the_import_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let units =
+    units_over(content_support.stored_spawns(database: support.real_written()))
+  // Quest2 6433 is given by Creature2 29951 and 6443 by 29953 (questIdGiven), both in World
+  // 1421. A sibling creature receives the same quests (44222, 44223) and gets a retail row.
+  list.each([#(6433, 29_951), #(6443, 29_953)], fn(quest) {
+    assert set.contains(units, #(1421, quest.1))
+      as { "the giver of quest " <> int.to_string(quest.0) <> " has a unit" }
+  })
+  let without_a_giver =
+    list.filter_map(real.plan.outcomes, fn(outcome) {
+      case outcome {
+        AtItsCircle(quest_id:, creature_id:, world_id:) ->
+          case set.contains(units, #(world_id, creature_id)) {
+            True -> Error(Nil)
+            False -> Ok(#(quest_id, creature_id))
+          }
+        Stands(..) | LeftOut(..) -> Error(Nil)
+      }
+    })
+  assert without_a_giver == []
+    as "each giver left to its circle has a unit in its page's world"
+  // a need the plan has no outcome for is one it calls served
+  let judged =
+    set.from_list(
+      list.map(real.plan.needs, fn(need) { #(need.outcome.quest_id, need.role) }),
+    )
+  let creatures = set.map(units, pair.second)
+  let without_a_creature =
+    list.filter_map(real.inputs.needs, fn(need) {
+      let served = !set.contains(judged, #(need.quest.id, need.role))
+      let has_unit = list.any(need.quest.creatures, set.contains(creatures, _))
+      case served && !has_unit {
+        True -> Ok(#(need.quest.id, need.role))
+        False -> Error(Nil)
+      }
+    })
+  assert without_a_creature == []
+    as "each need the import calls served has a creature with a unit"
+}
+
+pub fn the_written_rows_take_no_circle_creature_out_of_its_world_and_fill_the_worlds_they_open_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1478,29 +1689,27 @@ pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open
   let after = content_support.stored_spawns(database:)
   let #(givers, before) =
     list.partition(after, fn(row) { set.contains(written, row.id) })
-  // The units the placement stands, by id: the ground moves a unit's height, never its id.
-  let placed = fn(stored: List(spawn.Row)) {
-    objective_spawn.place(
-      tables: client_tables.with_content_tables(),
-      stored:,
-      factions: creature_faction.none(),
-      kinds: spawn_support.turret_kinds(),
-      kills: content_support.objective_ids(table: kill_objective.table),
-      clicks: content_support.objective_ids(table: click_objective.table),
-      grounds: dict.new(),
+  // What the circles would place in the worlds the rows open, with no row of the import's: a
+  // row of no creature in each serves the world and stands nothing.
+  let assert [any, ..] = before as "the world database stands rows"
+  let without =
+    creatures_in(
+      placed_units(list.append(
+        before,
+        list.map(support.first_position_opened_worlds, fn(world_id) {
+          spawn.Row(..any, id: SpawnId(0), creature_id: 0, world_id:)
+        }),
+      )),
     )
-    |> objective_spawn.rows_of
-    |> list.map(fn(row) { #(row.id, row.world_id) })
-    |> dict.from_list
-  }
-  let placed_before = placed(before)
-  let placed_after = placed(after)
-  // What leaves and what comes are counted apart: a written row takes the place of a stand it
-  // serves, and it opens a world no stored spawn was in to the units the placement stands only
-  // beside a stored one.
-  let served = dict.drop(placed_before, dict.keys(placed_after))
-  assert dict.size(served) == support.first_position_served_stands
-    as "the written rows serve the counted stands, which are no longer placed"
+  let taken =
+    set.difference(from: without, minus: units_over(after))
+    |> set.to_list
+    |> list.sort(fn(one, other) {
+      int.compare(one.0, other.0)
+      |> order.break_tie(int.compare(one.1, other.1))
+    })
+  assert taken == []
+    as "a creature a circle places in a world still has a unit there"
   // A cave pad opens no world: the placement leaves it out (`objective_spawn`).
   let worlds_of = fn(rows: List(spawn.Row)) {
     list.filter(rows, fn(row) { row.creature_id != spawn.cave_pad_creature })
@@ -1511,7 +1720,14 @@ pub fn the_written_rows_take_the_stands_they_serve_and_fill_the_worlds_they_open
     set.difference(from: worlds_of(givers), minus: worlds_of(before))
   assert opened_worlds == set.from_list(support.first_position_opened_worlds)
     as "the written rows are the first stored spawns of the counted worlds"
-  let opened = dict.drop(placed_after, dict.keys(placed_before))
+  // A written row opens a world no stored spawn was in to the units the placement stands only
+  // beside a stored one.
+  let by_id = fn(rows: List(spawn.Row)) {
+    placed_units(rows)
+    |> list.map(fn(row) { #(row.id, row.world_id) })
+    |> dict.from_list
+  }
+  let opened = dict.drop(by_id(after), dict.keys(by_id(before)))
   assert dict.size(opened) == support.first_position_opened_units
     as "the counted units are placed that were not before the import"
   assert set.is_subset(set.from_list(dict.values(opened)), of: opened_worlds)

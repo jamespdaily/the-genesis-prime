@@ -533,11 +533,9 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
   // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489).
   assert list.map(placed_counted, fn(row) { row.id }) == [9730, 10_099]
   list.each(placed_counted, fn(row) {
-    let places =
-      place_count.places(tables: real.tables, objective: row)
-      |> list.take(row.count)
+    let places = place_count.places(tables: real.tables, objective: row)
     assert list.map(places, fn(location) { location.id })
-      == [52_820, 52_821, 52_822, 52_823, 52_824]
+      == [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]
     let counted =
       list.map(places, fn(location) {
         place_objective.indexes_counted(
@@ -555,11 +553,11 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
       })
     assert list.all(counted, fn(indexes) { list.length(indexes) == 1 })
       as {
-        "each of the first five places of objective "
+        "each of the seven places of objective "
         <> int.to_string(row.id)
         <> " counts a unit"
       }
-    assert list.length(list.unique(counted)) == row.count
+    assert list.length(list.unique(counted)) == 7
       as "and each counts its own checklist index"
   })
 }
@@ -593,7 +591,7 @@ pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
       list.length(placed.checklist_rows),
       by_world,
     )
-    == #([5, 147, 5], 701, [
+    == #([5, 147, 5], 703, [
       #(22, 40),
       #(51, 119),
       #(426, 6),
@@ -601,7 +599,7 @@ pub fn the_checklist_placement_counts_are_pinned_test() -> Nil {
       #(990, 3),
       #(1061, 164),
       #(1064, 3),
-      #(1068, 85),
+      #(1068, 87),
       #(1387, 5),
       #(1421, 132),
       #(1629, 75),
@@ -663,8 +661,8 @@ pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
   assert a_gap_names(["6540", "320", "36177", "14176", "365", "41003"])
     as "a gap names the action bar sets 6540 and 14176 wait for"
   // QuestDirection 2489 names seven places for a count of five.
-  assert a_gap_names(["9730", "10099", "52825", "52826"])
-    as "a gap names the places of 9730 and 10099 that hold no unit"
+  assert a_gap_names(["9730", "10099", "each of the seven places"])
+    as "a gap names the unit 9730 and 10099 stand at each of their places"
 }
 
 pub fn the_coverage_lists_the_checklist_placement_numbers_test() -> Nil {
