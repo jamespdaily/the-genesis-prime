@@ -78,6 +78,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -319,7 +320,7 @@ pub fn plan(inputs inputs: Inputs) -> Plan {
       }
     })
   let circles = active_circles(inputs:, rows:)
-  let circled = creatures_of(circles:)
+  let circled = set.map(circles, pair.second)
   let givers =
     list.map(givers, fn(held) {
       let #(quest, judged) = held
@@ -397,7 +398,7 @@ fn active_circles(
   rows rows: List(Candidate),
 ) -> Set(#(Int, Int)) {
   let every = set.union(inputs.standing, inputs.openable)
-  let every_creature = creatures_of(circles: every)
+  let every_creature = set.map(every, pair.second)
   let served =
     list.filter(rows, fn(candidate) {
       case candidate.part {
@@ -418,11 +419,6 @@ fn is_circled_giver(
   candidate candidate: Candidate,
 ) -> Bool {
   set.contains(circles, #(candidate.world_id, candidate.hit.creature_id))
-}
-
-/// The creatures the circles place, in any world.
-fn creatures_of(circles circles: Set(#(Int, Int))) -> Set(Int) {
-  set.map(circles, fn(circle) { circle.1 })
 }
 
 /// The plain pages by their name, trimmed and lower-cased, in the order of the file. A page with
