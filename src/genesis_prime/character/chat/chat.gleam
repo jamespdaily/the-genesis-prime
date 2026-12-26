@@ -1219,8 +1219,8 @@ fn is_made_by_the_clients_text(format: ChatFormat) -> Bool {
   }
 }
 
-/// 0x1d3 for the line, with the result and the line's own channel and slot.
-fn chat_result_frame(
+/// 0x1d3 with the result on the channel, naming the slot of the line it is about, or 0 for none.
+pub fn chat_result_frame(
   channel_type channel_type: Int,
   channel_id channel_id: Int,
   chat_message_id chat_message_id: Int,

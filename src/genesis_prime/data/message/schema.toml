@@ -1889,7 +1889,7 @@ summary = "the server's refusal or report on a line the client sent, on the line
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 14, name = "not_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 20, name = "invalid_character_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
   { name = "chat_message_id", kind = "unsigned", bits = 16, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
 ]
 
@@ -1953,7 +1953,7 @@ summary = "a join request was refused: the channel's type and the name asked for
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb" },
   { name = "name", kind = "wide_text", evidence = "opcode.0x1bb", named_by = "opcode.0x1bb" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 14, name = "not_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 20, name = "invalid_character_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
 ]
 
 [[message]]
@@ -1965,6 +1965,68 @@ summary = "the client asks to leave a chat channel it holds"
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1be", named_by = "opcode.0x1be" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1be", named_by = "opcode.0x1be" },
+]
+
+[[message]]
+id = 0x01BD
+name = "chat_channel_kick_request"
+direction = "client_to_server"
+evidence = "opcode.0x1bd"
+summary = "the client asks to kick a member from a chat channel it holds"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1bd", named_by = "opcode.0x1bd" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1bd", named_by = "opcode.0x1bd" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1bd", named_by = "opcode.0x1bd" },
+]
+
+[[message]]
+id = 0x01CD
+name = "chat_channel_moderator_request"
+direction = "client_to_server"
+evidence = "opcode.0x1cd"
+summary = "the client asks to make a member of a chat channel it holds a moderator (1) or a plain member (0)"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+  { name = "moderator", kind = "unsigned", bits = 1, evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+]
+
+[[message]]
+id = 0x01CE
+name = "chat_channel_mute_request"
+direction = "client_to_server"
+evidence = "opcode.0x1ce"
+summary = "the client asks to mute (1) or unmute (0) a member of a chat channel it holds; the name is empty when /chmutechannel asks (0x1404072b0)"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+  { name = "muted", kind = "unsigned", bits = 1, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+]
+
+[[message]]
+id = 0x01CF
+name = "chat_channel_owner_request"
+direction = "client_to_server"
+evidence = "opcode.0x1cf"
+summary = "the client asks to pass the ownership of a chat channel it holds to a member"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1cf", named_by = "opcode.0x1cf" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1cf", named_by = "opcode.0x1cf" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1cf", named_by = "opcode.0x1cf" },
+]
+
+[[message]]
+id = 0x01D0
+name = "chat_channel_password_request"
+direction = "client_to_server"
+evidence = "opcode.0x1d0"
+summary = "the client asks to set the password of a chat channel it holds; an empty text asks for none"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d0", named_by = "opcode.0x1d0" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d0", named_by = "opcode.0x1d0" },
+  { name = "password", kind = "wide_text", evidence = "opcode.0x1d0", named_by = "opcode.0x1d0" },
 ]
 
 [[message]]

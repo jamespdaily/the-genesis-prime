@@ -529,7 +529,7 @@ const plot_middle_z = 1440.0
 const exact_margin = 0.01
 
 /// How far a report may be from the stored place on plot 0, where the client measures from the
-/// standing house's foundation prop (`plug.foundation_prop`): a marked guess.
+/// standing house's foundation prop (`plug.foundation_prop`): the margin is a marked guess.
 const house_margin = 5.0
 
 /// Whether the reported position is the stored one seen from its frame: stored (x, y, z) is

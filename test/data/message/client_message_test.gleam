@@ -36,6 +36,21 @@ import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
 import genesis_prime/data/message/chat_channel_join_request.{
   ChatChannelJoinRequest,
 }
+import genesis_prime/data/message/chat_channel_kick_request.{
+  ChatChannelKickRequest,
+}
+import genesis_prime/data/message/chat_channel_moderator_request.{
+  ChatChannelModeratorRequest,
+}
+import genesis_prime/data/message/chat_channel_mute_request.{
+  ChatChannelMuteRequest,
+}
+import genesis_prime/data/message/chat_channel_owner_request.{
+  ChatChannelOwnerRequest,
+}
+import genesis_prime/data/message/chat_channel_password_request.{
+  ChatChannelPasswordRequest,
+}
 import genesis_prime/data/message/chat_channel_leave_request.{
   ChatChannelLeaveRequest,
 }
@@ -1040,6 +1055,48 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.ChatChannelListRequest(message: ChatChannelListRequest(
         channel_type: 18,
         channel_id: 77,
+      )),
+    ),
+    #(
+      0x01BD,
+      client_message.ChatChannelKickRequest(message: ChatChannelKickRequest(
+        channel_type: 18,
+        channel_id: 77,
+        character_name: "Bex Vane",
+      )),
+    ),
+    #(
+      0x01CD,
+      client_message.ChatChannelModeratorRequest(message: ChatChannelModeratorRequest(
+        channel_type: 18,
+        channel_id: 77,
+        character_name: "Bex Vane",
+        moderator: 1,
+      )),
+    ),
+    #(
+      0x01CE,
+      client_message.ChatChannelMuteRequest(message: ChatChannelMuteRequest(
+        channel_type: 18,
+        channel_id: 77,
+        character_name: "Bex Vane",
+        muted: 1,
+      )),
+    ),
+    #(
+      0x01CF,
+      client_message.ChatChannelOwnerRequest(message: ChatChannelOwnerRequest(
+        channel_type: 18,
+        channel_id: 77,
+        character_name: "Bex Vane",
+      )),
+    ),
+    #(
+      0x01D0,
+      client_message.ChatChannelPasswordRequest(message: ChatChannelPasswordRequest(
+        channel_type: 18,
+        channel_id: 77,
+        password: "seven",
       )),
     ),
     #(

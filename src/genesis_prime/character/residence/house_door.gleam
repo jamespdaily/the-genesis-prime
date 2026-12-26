@@ -10,7 +10,7 @@
 ////   (genesis_prime/character/residence/decor_prop), and stands the unit that is pressed.
 //// - A door's id is no decor's: the residence id cut to 60 bits for the Outside column of
 ////   HousingResidenceInfo, and the same with the top bit set for the Inside column
-////   (`0x1405b2450`).
+////   (`opcode.0x4e6.door`, `0x1405b2450`).
 //// - 0x052F names the residence alone (`opcode.0x52f`), so the side is the player's height:
 ////   the lower of the two places is the inside one. That the server moves the player is
 ////   inferred, since the client gives the two places and no other way in.

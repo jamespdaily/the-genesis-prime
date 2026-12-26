@@ -41,6 +41,7 @@ import genesis_prime/platform/readiness
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/content
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
@@ -940,6 +941,7 @@ pub fn with_world_data_over(
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),
           bind_places: content_spawn.bind_places(key:),
+          cave_pads: content_cave_entrance.pads(key:),
         )
       }),
       world: server.World(..settings.world, spawns: key),
@@ -1006,17 +1008,20 @@ pub fn players_placed(
 }
 
 /// The unit id of the one static object the 0x262s among the frames create (the one station or
-/// chair of the planted spawn beside the player).
+/// chair of the planted spawn beside the player). The pads of the hidden caves (migration 0124)
+/// within sight are left out: they stand in every migrated database.
 pub fn only_object_unit(frames frames: List(Frame)) -> Int {
   let assert [unit_id] =
     list.filter_map(frames, fn(frame) {
-      case frame.message_id == 0x0262 {
-        False -> Error(Nil)
-        True ->
+      case frame.message_id == 0x0262, unit_create_static.decode(frame.body) {
+        True, Ok(object) if object.creature_id == spawn.cave_pad_creature ->
+          Error(Nil)
+        True, _ ->
           case game_client.created_unit(body: frame.body) {
             Ok(game_client.ObjectCreated(unit_id:, ..)) -> Ok(unit_id)
             _ -> Error(Nil)
           }
+        False, _ -> Error(Nil)
       }
     })
     as "opcode.0x262: the entry creates the one object unit for the player beside it"
@@ -1771,6 +1776,11 @@ pub fn read_after_the_map_and_the_creature_took_it(
   let #(second, have) =
     game_client.read_until_pong(game:, have:, number: pongs.1)
   #(list.append(first, second), have)
+}
+
+/// The frames of this message id, in the order they came.
+pub fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
+  list.filter(frames, fn(frame) { frame.message_id == id })
 }
 
 /// Every frame the connection wrote once the processes that read the driven clock

@@ -5,9 +5,13 @@
 
 import genesis_prime/character/chat/custom_channels.{type Effect}
 import genesis_prime/data/message/chat_channel_join_failed
+import genesis_prime/data/message/chat_channel_action
+import genesis_prime/data/message/chat_channel_action_taken
+import genesis_prime/data/message/chat_channel_flags
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_channel_left
 import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/chat_result
 import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type Addressed, type Command, type Delivery, type Message, type State, Enter,
@@ -344,4 +348,134 @@ pub fn join_body(name: String) -> BitArray {
 /// The body of the client's 0x1be and 0x1d2 for a custom channel.
 pub fn channel_body(channel_id: Int) -> BitArray {
   message_support.packed([#(14, 18), #(64, channel_id)])
+}
+
+/// One change asked by the character `character` of the service and the store's `answer` to it:
+/// the store request the service made and what it then sent.
+pub fn changed(
+  state state: State,
+  character character: Int,
+  request request: channel_rule.Request,
+  answer answer: store.ChatAnswer,
+) -> #(store.ChatRequest, List(#(step.Address, Addressed))) {
+  let taken =
+    told(
+      state:,
+      ms: 100,
+      entry: own(character),
+      command: channels_rule.Request(number: 1, request:, sent_ms: 100),
+    )
+  let done =
+    answered(
+      state: taken.state,
+      ms: 101,
+      ask: ask_id(taken),
+      outcome: chat(answer),
+    )
+  #(asked(taken), sends(done.effects))
+}
+
+/// The feature of the character after it took, in order, what was sent to it: the delivery to
+/// its entry and the line of the channel's group, which it is in while it holds the channel.
+pub fn took(
+  state state: custom_channels.State,
+  character character: Int,
+  sent sent: List(#(step.Address, Addressed)),
+) -> #(custom_channels.State, List(Effect)) {
+  list.fold(sent, #(state, []), fn(acc, one) {
+    let mine = case one.0 {
+      step.Connection(connection) -> connection == ConnectionId(character)
+      _ -> True
+    }
+    case mine {
+      False -> acc
+      True -> {
+        let #(state, effects) =
+          custom_channels.delivered(
+            state: acc.0,
+            player: player(character),
+            addressed: one.1,
+          )
+        #(state, list.append(acc.1, effects))
+      }
+    }
+  })
+}
+
+/// 0x1b5 for a custom channel, with the client's action number.
+pub fn action_frame(
+  channel_id: Int,
+  actor: String,
+  acted_on: String,
+  action: Int,
+) -> Frame {
+  let assert Ok(body) =
+    chat_channel_action_taken.encode(
+      chat_channel_action_taken.ChatChannelActionTaken(
+        channel_type: 18,
+        channel_id:,
+        actor_name: actor,
+        acted_on_name: acted_on,
+        action: chat_channel_action.from_value(action),
+      ),
+    )
+    as "the message encodes"
+  Frame(message_id: 0x01B5, body:)
+}
+
+/// 0x1b7 for a custom channel.
+pub fn flags_frame(channel_id: Int, flags: Int) -> Frame {
+  let assert Ok(body) =
+    chat_channel_flags.encode(chat_channel_flags.ChatChannelFlags(
+      channel_type: 18,
+      channel_id:,
+      flags:,
+    ))
+    as "the message encodes"
+  Frame(message_id: 0x01B7, body:)
+}
+
+/// 0x1d3 for a custom channel with the client's result number and no line.
+pub fn result_frame(channel_id: Int, result: Int) -> Frame {
+  let assert Ok(body) =
+    chat_result.encode(chat_result.ChatResult(
+      channel_type: 18,
+      channel_id:,
+      result: chat_channel_result.from_value(result),
+      chat_message_id: 0,
+    ))
+    as "the message encodes"
+  Frame(message_id: 0x01D3, body:)
+}
+
+/// The bits of the client's 0x1bd and 0x1cf for a custom channel, and of 0x1d0 with a password
+/// for the name: the type, the channel and a text.
+fn text_of_channel(channel_id: Int, text: String) -> List(#(Int, Int)) {
+  list.flatten([
+    [#(14, 18), #(64, channel_id)],
+    message_support.basic_text_bits(text),
+  ])
+}
+
+/// The body of the client's 0x1bd and 0x1cf, and of 0x1d0 with a password for the name.
+pub fn named_body(channel_id: Int, text: String) -> BitArray {
+  message_support.packed(text_of_channel(channel_id, text))
+}
+
+/// The body of the client's 0x1cd and 0x1ce: `named_body` and one bit, 1 to set and 0 to clear.
+pub fn switched_body(channel_id: Int, name: String, bit: Int) -> BitArray {
+  message_support.packed(
+    list.append(text_of_channel(channel_id, name), [#(1, bit)]),
+  )
+}
+
+/// Each of the five requests of a custom channel: its name, message id and body.
+pub fn change_bodies(channel_id: Int) -> List(#(String, Int, BitArray)) {
+  [
+    #("kick", 0x01BD, named_body(channel_id, "Abe Cd")),
+    #("moderator", 0x01CD, switched_body(channel_id, "Abe Cd", 1)),
+    #("mute", 0x01CE, switched_body(channel_id, "Abe Cd", 1)),
+    #("owner", 0x01CF, named_body(channel_id, "Abe Cd")),
+    #("password", 0x01D0, named_body(channel_id, "pw")),
+  ]
 }
