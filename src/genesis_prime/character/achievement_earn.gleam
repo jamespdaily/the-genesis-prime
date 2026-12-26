@@ -977,21 +977,29 @@ fn earned_round(
         place_of(achievement_id: b.achievement_id, bit: b.bit),
       )
     })
+  // Each row is met once for each subject that finds it.
+  let matched =
+    list.flat_map(subjects, fn(subject) { counted_by(tables:, subject:) })
+  // Most events match nothing, and the entries are read into no dictionary for them.
+  use <- bool.guard(
+    when: slots == [] && matched == [],
+    return: Earned(changes: [], unread: []),
+  )
+  let entries =
+    list.map(held, fn(entry) { #(entry.achievement_id, entry) })
+    |> dict.from_list
   let outcomes =
     list.chunk(slots, fn(slot) { slot.achievement_id })
     |> list.filter_map(fn(of_one) {
       use first <- result.map(list.first(of_one))
       tick_achievement(
         tables:,
-        entry: entry_of(held:, achievement_id: first.achievement_id),
+        entry: entry_of(entries:, achievement_id: first.achievement_id),
         slots: of_one,
         asker:,
         now_filetime:,
       )
     })
-  // Each row is met once for each subject that finds it.
-  let matched =
-    list.flat_map(subjects, fn(subject) { counted_by(tables:, subject:) })
   let met =
     list.fold(matched, dict.new(), fn(met, row) {
       dict.upsert(met, row.achievement_id, fn(times) {
@@ -999,7 +1007,14 @@ fn earned_round(
       })
     })
   let rows = list.unique(matched)
-  let lasting = case list.any(rows, fn(row) { row.need == LastingQuests }) {
+  // The count reads every completed quest, so it is made only while a row of it is open.
+  let lasting_open =
+    list.any(rows, fn(row) {
+      row.need == LastingQuests
+      && entry_of(entries:, achievement_id: row.achievement_id).completed_filetime
+      == 0
+    })
+  let lasting = case lasting_open {
     True -> lasting_quests_done(tables:, asker:)
     False -> 0
   }
@@ -1010,7 +1025,7 @@ fn earned_round(
         row:,
         met: result.unwrap(dict.get(met, row.achievement_id), 0),
         lasting:,
-        entry: entry_of(held:, achievement_id: row.achievement_id),
+        entry: entry_of(entries:, achievement_id: row.achievement_id),
         asker:,
         now_filetime:,
       )
@@ -1043,6 +1058,7 @@ pub fn applied(
   held held: List(store.HeldAchievement),
   changes changes: List(store.HeldAchievement),
 ) -> List(store.HeldAchievement) {
+  use <- bool.guard(when: list.is_empty(changes), return: held)
   let changed = list.map(changes, fn(entry) { entry.achievement_id })
   list.filter(held, fn(entry) { !list.contains(changed, entry.achievement_id) })
   |> list.append(changes)
@@ -1193,10 +1209,10 @@ type Ticked {
 
 /// The entry a character holds of an achievement, or an empty one.
 fn entry_of(
-  held held: List(store.HeldAchievement),
+  entries entries: Dict(Int, store.HeldAchievement),
   achievement_id achievement_id: Int,
 ) -> store.HeldAchievement {
-  list.find(held, fn(entry) { entry.achievement_id == achievement_id })
+  dict.get(entries, achievement_id)
   |> result.unwrap(store.HeldAchievement(
     achievement_id:,
     word_a: 0,
