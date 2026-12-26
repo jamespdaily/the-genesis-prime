@@ -85,9 +85,9 @@ pub type CharacterMessage {
   /// The character saved a bind point: the unit holds one from now on, so a press of the Recall
   /// Ability item casts (`UnitStart.bind_held` says it at the start).
   BindHeld(from: CharacterAddress)
-  /// A development command placed the player at `place` in its world: the unit's current cast
-  /// stops as the client's 0x83c stops it, then the unit is placed (the placement's frames and
-  /// tells).
+  /// A development command or a house door placed the player at `place` in its world: the
+  /// unit's current cast stops as the client's 0x83c stops it, then the unit is placed (the
+  /// placement's frames and tells).
   Place(from: CharacterAddress, place: Place)
   /// The map started the unit and the character built what the client is sent between the
   /// unit's first frames and its last: the unit takes `quests`, the quest copy the login

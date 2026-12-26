@@ -7,12 +7,18 @@
 ////   ─▶ the one HousingResidenceInfo row whose inside place is in that World: the house's parts
 ////   ─▶ the money its HousingContributionInfo rows ask
 ////   ─▶ the plug's foundation prop: the frame its decor is reported in
+////   ─▶ the two places of its doors, moved to the house plot, and the door's unit
 //// ```
 ////
 //// - The house plot takes the plug types 42 to 45; the client hides a plug with flag 2, and
 ////   stands none with no HousingBuild row (`opcode.0x508`, `0x1405a9a00`).
 //// - A house's inside and outside places are WorldLocation2 rows in its plug's World
-////   (`0x1405b2b50`), which ties each plug to its HousingResidenceInfo row.
+////   (`0x1405b2b50`), which ties each plug to its HousingResidenceInfo row. The client moves a
+////   row's place to the house plot by the plot's and the plug World's bounds, and so does the
+////   load. A column's name is not a side: in three designs the Outside column is the place down
+////   inside the house.
+//// - The unit of a door is the creature the door's HousingDecorInfo names as its active prop
+////   (`0x1405b2450`).
 //// - A price is a money cost (HousingContributionInfo of type 1); a house plug asks no other.
 //// - On the house plot the client measures a decor from the foundation prop of the standing
 ////   plug's own map (`plug.foundation_prop`). Only plug 531's was seen on a real client.
@@ -20,25 +26,34 @@
 
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_contribution_info
+import genesis_prime/data/table/housing_decor_info
 import genesis_prime/data/table/housing_plug_item.{type HousingPlugItem}
 import genesis_prime/data/table/housing_property_info
 import genesis_prime/data/table/housing_residence_info.{
   type HousingResidenceInfo,
 }
 import genesis_prime/data/table/id.{
-  HousingBuildId, HousingContributionInfoId, HousingPlugItemId,
-  HousingPropertyInfoId, WorldLocation2Id,
+  type Creature2Id, Creature2DisplayInfoId, Creature2Id, HousingBuildId,
+  HousingContributionInfoId, HousingDecorInfoId, HousingPlugItemId,
+  HousingPropertyInfoId, WorldId, WorldLocation2Id, WorldSocketId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/table/world_socket.{type WorldSocket}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{type HeldResidence}
+import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type Plug, Plug}
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// Which way a design's foundation prop is turned about y.
@@ -63,8 +78,19 @@ pub type Parts {
   )
 }
 
+/// The two doors of a house: the creature of their units, its hit radius, and the place of
+/// each column of the HousingResidenceInfo row, on the house plot.
+pub type Doors {
+  Doors(
+    creature_id: Creature2Id,
+    hit_radius: Float,
+    outside_column: Place,
+    inside_column: Place,
+  )
+}
+
 /// One plug that stands on the house plot: its World, the money each of its five contributions
-/// asks, its parts and its frame.
+/// asks, its parts, its frame and its doors, none for the Construction Yard.
 pub type Design {
   Design(
     plug_item_id: Int,
@@ -72,6 +98,7 @@ pub type Design {
     price_words: List(Int),
     parts: Parts,
     frame: PropFrame,
+    doors: Option(Doors),
   )
 }
 
@@ -96,6 +123,9 @@ pub type DesignError {
   NotOneResidence(plug_item_id: Int, found: Int)
   NoYard(plug_item_id: Int)
   NoProperty(property_id: Int)
+  NoPlotSocket(socket_id: Int)
+  NoDoorPlace(location_id: Int)
+  NoDoorUnit(decor_info_id: Int)
 }
 
 /// The words of a load failure.
@@ -117,6 +147,16 @@ fn describe(error: DesignError) -> String {
     NoYard(plug_item_id:) -> "no " <> plug(plug_item_id) <> " row, the yard"
     NoProperty(property_id:) ->
       "no HousingPropertyInfo row " <> int.to_string(property_id)
+    NoPlotSocket(socket_id:) ->
+      "no WorldSocket row " <> int.to_string(socket_id) <> ", the house plot's"
+    NoDoorPlace(location_id:) ->
+      "no WorldLocation2 row "
+      <> int.to_string(location_id)
+      <> " with a World, a door's place"
+    NoDoorUnit(decor_info_id:) ->
+      "HousingDecorInfo "
+      <> int.to_string(decor_info_id)
+      <> ", a house's door, names no creature with a display for its unit"
   }
 }
 
@@ -197,8 +237,102 @@ fn inside_world(
   == Ok(world_id)
 }
 
+/// A corner of a WorldSocket's or a World's bounds in the world (`0x1405b2b50`).
+fn corner(bounds: Int) -> Float {
+  { int.to_float(bounds) /. 2048.0 -. 0.5 } *. 65_536.0
+}
+
+/// The WorldLocation2 row's place as it lies on the house plot (`0x1405b2b50`): in the plot's
+/// world and area, facing as the row does.
+fn on_the_plot(
+  tables tables: table_store.Tables,
+  socket socket: WorldSocket,
+  location_id location_id: Int,
+) -> Result(Place, DesignError) {
+  let missing = NoDoorPlace(location_id:)
+  use row <- result.try(
+    world_location2.get(tables:, id: WorldLocation2Id(location_id))
+    |> result.replace_error(missing),
+  )
+  use plug_world <- result.try(
+    world.get(tables:, id: WorldId(row.world_id))
+    |> result.replace_error(missing),
+  )
+  use place <- result.map(
+    start_place.of_row(row:) |> result.replace_error(missing),
+  )
+  let height =
+    int.to_float(socket.average_height - plug_world.plug_average_height)
+    *. 0.125004
+  skyplot_property.skyplot(tables:).entry
+  |> start_place.moved(
+    x: row.position0
+      +. corner(socket.bounds0)
+      -. corner(plug_world.chunk_bounds00),
+    y: row.position1 +. height,
+    z: row.position2
+      +. corner(socket.bounds1)
+      -. corner(plug_world.chunk_bounds01),
+  )
+  |> start_place.turned(start_place.facing(place))
+}
+
+/// The doors of the house of a residence row, at the facing.
+fn doors_of(
+  tables tables: table_store.Tables,
+  looks looks: spawn.Looks,
+  residence residence: HousingResidenceInfo,
+  facing facing: Int,
+) -> Result(Doors, DesignError) {
+  let decor_info_id = residence.housing_decor_info_id_default_door
+  use #(creature_id, radius) <- result.try(
+    {
+      use decor <- result.try(housing_decor_info.get(
+        tables:,
+        id: HousingDecorInfoId(decor_info_id),
+      ))
+      let creature_id = Creature2Id(decor.creature2_id_active_prop)
+      use creature <- result.try(creature2.get(tables:, id: creature_id))
+      use display_id <- result.try(spawn.first_display(
+        looks:,
+        group: creature.creature2_display_group_id,
+      ))
+      use display <- result.map(creature2_display_info.get(
+        tables,
+        Creature2DisplayInfoId(display_id),
+      ))
+      #(creature_id, hit_radius.of_creature(display:))
+    }
+    |> result.replace_error(NoDoorUnit(decor_info_id:)),
+  )
+  let socket_id = skyplot_plots.house_socket(tables:)
+  use socket <- result.try(
+    world_socket.get(tables:, id: WorldSocketId(socket_id))
+    |> result.replace_error(NoPlotSocket(socket_id:)),
+  )
+  let place = fn(first, second, third, last) {
+    let location_id =
+      skyplot_plots.at_facing(facing:, first:, second:, third:, last:)
+    on_the_plot(tables:, socket:, location_id:)
+  }
+  use outside_column <- result.try(place(
+    residence.world_location2_id_outside00,
+    residence.world_location2_id_outside01,
+    residence.world_location2_id_outside02,
+    residence.world_location2_id_outside03,
+  ))
+  use inside_column <- result.map(place(
+    residence.world_location2_id_inside00,
+    residence.world_location2_id_inside01,
+    residence.world_location2_id_inside02,
+    residence.world_location2_id_inside03,
+  ))
+  Doors(creature_id:, hit_radius: radius, outside_column:, inside_column:)
+}
+
 fn house_of(
   tables tables: table_store.Tables,
+  looks looks: spawn.Looks,
   plug plug: HousingPlugItem,
   facing facing: Int,
 ) -> Result(Design, DesignError) {
@@ -226,7 +360,8 @@ fn house_of(
       fn(contribution_id) { price_word(tables:, contribution_id:) },
     ),
   )
-  use frame <- result.map(frame_of(plug_item_id: plug.id))
+  use frame <- result.try(frame_of(plug_item_id: plug.id))
+  use doors <- result.map(doors_of(tables:, looks:, residence:, facing:))
   Design(
     plug_item_id: plug.id,
     world_id:,
@@ -239,6 +374,7 @@ fn house_of(
       door_decor_info_id: residence.housing_decor_info_id_default_door,
     ),
     frame:,
+    doors: Some(doors),
   )
 }
 
@@ -259,6 +395,7 @@ fn yard_of(
     price_words: [0, 0, 0, 0, 0],
     parts: Parts(0, 0, 0, 0, 0),
     frame:,
+    doors: None,
   )
 }
 
@@ -269,11 +406,12 @@ fn designs_of(tables: table_store.Tables) -> Result(Designs, DesignError) {
     |> result.replace_error(NoProperty(property_id:)),
   )
   let facing = property.housing_facing_enum
+  let looks = spawn.looks(tables:)
   use listed <- result.try(
     housing_plug_item.all(tables)
     |> list.filter(offered(tables, _))
     |> list.sort(fn(one, other) { int.compare(one.id, other.id) })
-    |> list.try_map(fn(plug) { house_of(tables:, plug:, facing:) }),
+    |> list.try_map(fn(plug) { house_of(tables:, looks:, plug:, facing:) }),
   )
   use yard <- result.map(yard_of(tables:, facing:))
   Designs(listed:, yard:, facing:)

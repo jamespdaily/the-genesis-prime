@@ -31,6 +31,7 @@ import genesis_prime/data/message/housing_decor_prop_report.{
 }
 import genesis_prime/data/message/housing_decor_unit
 import genesis_prime/data/message/housing_decor_update
+import genesis_prime/data/message/housing_door_use.{HousingDoorUse}
 import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import genesis_prime/data/message/housing_plots
 import genesis_prime/data/message/housing_plug_update
@@ -39,9 +40,11 @@ import genesis_prime/data/message/housing_vendor_list
 import genesis_prime/data/message/housing_vendor_list_request.{
   HousingVendorListRequest,
 }
+import genesis_prime/data/message/relayed_movement.{Position}
 import genesis_prime/data/message/unit_create_plug
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_movement
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
@@ -56,6 +59,7 @@ import support/decor_entry_support
 import support/decor_rule_support
 import support/driven_time
 import support/game_wire_support.{await_settled, in_select, send_play}
+import support/house_door_support.{type Door}
 import support/login_support
 import support/path_unlock_support
 import tools/owned_test
@@ -630,6 +634,162 @@ pub fn a_home_owner_buys_a_house_and_sees_it_stand_test() -> Nil {
       sql: "select (select amount from character_currency where character_id = $1 and currency_type_id = 1)::int, 0",
     )
     as "1 and 2,500 copper paid"
+  game_client.close(game: next)
+  login_support.stop(started)
+}
+
+/// Sends the report of the door `decor_id` at `door`.
+fn reports_door(
+  game game: Game,
+  realm realm: Int,
+  residence_id residence_id: Int,
+  decor_id decor_id: Int,
+  door door: Door,
+) -> Nil {
+  let assert Ok(body) =
+    housing_decor_prop_report.encode(house_door_support.report(
+      realm:,
+      residence_id:,
+      decor_id:,
+      info: house_door_support.house_295().door_decor,
+      state: 0,
+      door:,
+    ))
+  game_client.send_world(
+    game:,
+    message_id: housing_decor_prop_report.message_id,
+    body:,
+  )
+}
+
+/// The door each unit of a house door among the frames claims: its world object and socket.
+fn doors_of(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  creates(frames:, decode: unit_create_static.decode)
+  |> list.filter(fn(unit) { unit.creature_id == 72_338 })
+  |> list.map(fn(unit) {
+    #(unit.tail.world_object_id, unit.tail.world_socket_id)
+  })
+}
+
+/// Where the 0x0638 among the frames puts the player.
+fn moves_to(frames frames: List(Frame)) -> List(#(Float, Float, Float)) {
+  bot_frames.decoded(frames, unit_movement.message_id, unit_movement.decode)
+  |> list.filter_map(fn(movement) {
+    case movement.commands {
+      [Position(position), ..] -> Ok(game_client.standing(position))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Presses a door of the residence and waits for the move.
+fn uses_door(
+  time time: driven_time.Time,
+  game game: Game,
+  have have: BitArray,
+  realm realm: Int,
+  residence_id residence_id: Int,
+  to door: Door,
+) -> BitArray {
+  let assert Ok(body) =
+    housing_door_use.encode(HousingDoorUse(
+      residence_realm: realm,
+      residence_id:,
+    ))
+  let #(frames, have) =
+    sent(
+      time:,
+      game:,
+      have:,
+      message_id: housing_door_use.message_id,
+      body:,
+      what: "the move through the door",
+      found: fn(frames) { moves_to(frames:) != [] },
+    )
+  let assert [place] = moves_to(frames:)
+  assert game_wire_support.is_near(left: place, right: #(door.x, door.y, door.z))
+    as "the player is at the other door's place"
+  have
+}
+
+// Whole server: a new message (0x052F) across the connection, the character, the map and the unit, and the relog of the place it leaves the player at
+pub fn a_home_owner_walks_into_the_house_and_out_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Owner(time:, started:, pool:, port:, game:, character:) =
+    owner_on_its_plot()
+  let house = house_door_support.house_295()
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into residence_plug (residence_id, plot_index, housing_plug_item_id) select residence_id, 0, $2 from residence where character_id = $1",
+    params: [character, house.plug],
+  )
+  // The player stands at the outside door.
+  let plot = world_entry_support.skyplot_place()
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: start_place.world_id(plot),
+    world_zone_id: start_place.world_zone_id(plot),
+    position: #(house.outside.x, house.outside.y, house.outside.z),
+  )
+  let #(entry, have) = enter(time:, game:, character:)
+  let #(realm, residence_id) = residence_of(frames: entry)
+  let plain = house_door_support.plain_id(residence_id:)
+  let top = house_door_support.top_bit_id(residence_id:)
+  reports_door(
+    game:,
+    realm:,
+    residence_id:,
+    decor_id: plain,
+    door: house.outside,
+  )
+  reports_door(game:, realm:, residence_id:, decor_id: top, door: house.inside)
+  let #(stood, have) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the two doors' units",
+      found: fn(frames) { list.length(doors_of(frames:)) == 2 },
+    )
+  assert list.contains(doors_of(frames: stood), #(plain, 1159))
+    && list.contains(doors_of(frames: stood), #(top, 1159))
+  assert !list.contains(ids(frames: stood), housing_decor_unit.message_id)
+    as "a door needs no 0x053A"
+
+  let use_door = fn(game, have, to) {
+    uses_door(time:, game:, have:, realm:, residence_id:, to:)
+  }
+  let have = use_door(game, have, house.inside)
+  let have = use_door(game, have, house.outside)
+  let _inside = use_door(game, have, house.inside)
+
+  game_client.close(game:)
+  login_support.await_no_game_connection(started)
+  let next =
+    in_select(
+      started:,
+      port:,
+      account: store.AccountId(path_unlock_support.account_of(pool:, character:)),
+    )
+  let #(_, have) = enter(time:, game: next, character:)
+  // Inside at the login, so the door leads out.
+  reports_door(
+    game: next,
+    realm:,
+    residence_id:,
+    decor_id: top,
+    door: house.inside,
+  )
+  let #(_, have) =
+    await_settled(
+      time:,
+      game: next,
+      have:,
+      what: "the inside door's unit",
+      found: fn(frames) { doors_of(frames:) != [] },
+    )
+  let _outside = use_door(next, have, house.outside)
   game_client.close(game: next)
   login_support.stop(started)
 }
