@@ -455,8 +455,8 @@ pub fn planted() -> String {
 // row are the sum of the counts, 1,538. A giver a client circle places in its page's world gets
 // no row (`at_its_circle`). A stand is a giver's, or a receiver's or target's
 // (`Need`). The counts follow the ground files: they are read with the squares the import lists
-// as missing taken (`terrain_extract.py --also`), and World 22 and World 1537 each hold one
-// listed place where the client's own file has no height.
+// as missing taken (`terrain_extract.py --also`), and World 1537 holds one listed place where
+// the client's own file has no height.
 
 /// The quests of each outcome: how many stand, how many are at a client circle and how many are
 /// left out for each reason.
