@@ -194,6 +194,7 @@ import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
@@ -402,6 +403,8 @@ pub type Deadline {
   OfChallenge
   /// The loot holder's corpses.
   OfLoot
+  /// The next moment the mail changes by itself.
+  OfMail
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -1671,6 +1674,8 @@ fn answered(
           trade_delivered(state:, rules:, now:, delivery:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
+        character_ask.MailUnlisted(text:) ->
+          mail_told(state:, effects: mail.unlisted(text:))
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -2369,6 +2374,8 @@ fn mail_listing_asked(
   asks_store(
     state:,
     request: mail.listing_request(
+      listing:,
+      state: state.mail,
       account_id: rules.account_id,
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
@@ -2461,6 +2468,8 @@ fn mail_parts(
       mail.Log(level:, text:) -> AsLine(level:, text:)
       mail.Send(frame:) -> AsFrame(frame:)
       mail.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
+      mail.Timer(move:) ->
+        AsCarried(carried: MovesDeadline(timer: OfMail, move:))
     }
   })
 }
@@ -3239,7 +3248,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3273,7 +3283,8 @@ fn ended_without_a_save(
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -7817,6 +7828,7 @@ fn learn_taken(
       known: state.schematics,
       tables: rules.tables,
       recipes: [tradeskill_schematic2_id],
+      places: places_of(state:),
     )
   case taught.told, taught.dropped {
     [message, ..], _ ->
@@ -10491,6 +10503,7 @@ fn recipes_taught(
       known: state.schematics,
       tables: rules.tables,
       recipes: teaches,
+      places: places_of(state:),
     )
   let logs = case taught.dropped {
     [] -> []
@@ -10969,6 +10982,7 @@ fn timer_fired(
   timer timer: character_message.Timer,
 ) -> #(State, List(Out)) {
   case timer {
+    character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
@@ -12074,6 +12088,14 @@ fn bag_saved(
   )
 }
 
+/// What the character's hidden circles are read from.
+fn places_of(state state: State) -> discovery.Places {
+  discovery.Places(
+    character_id: store.character_id_number(state.character_id),
+    stored: state.hidden_centres,
+  )
+}
+
 /// The craft the unit's cast raised at its last go: `craft.decide` judges it over what the
 /// character holds. One that makes nothing is logged and the client is told 0x853 pass 0 (it
 /// keeps a craft pending until that arrives); one it accepts asks the store for the materials,
@@ -12163,7 +12185,16 @@ fn craft_answered(
 ) -> #(State, List(Out)) {
   case answer {
     store.StacksMade(made:) ->
-      craft_saved(state:, rules:, now:, crafted:, facts:, made:)
+      craft_saved(
+        state:,
+        rules:,
+        now:,
+        crafted:,
+        facts:,
+        made:,
+        hint: craft_spell.NoHint,
+        before_result: [],
+      )
     store.ItemsNotSaved ->
       craft_refused(
         state:,
@@ -12205,6 +12236,8 @@ fn craft_saved(
   crafted crafted: craft.Crafted,
   facts facts: unit_facts.Facts,
   made made: List(HeldItem),
+  hint hint: craft_spell.Hint,
+  before_result before_result: List(Frame),
 ) -> #(State, List(Out)) {
   let held_before = state.items
   let placed = crafted.placed
@@ -12240,11 +12273,13 @@ fn craft_saved(
       ),
       character_frame.supply_satchel_frames(changes: crafted.satchel),
       experience_told,
+      before_result,
       [
         craft_spell.passed_frame(
           schematic_id: crafted.schematic_id,
           item2_id: placed.item2_id.value,
           experience: crafted.experience_after - crafted.entry.experience,
+          hint:,
         ),
       ],
     ])
@@ -12600,6 +12635,11 @@ fn grid_finished(
       currencies: state.currencies,
       logged: state.logged,
       now_unix_ms: step.unix_milliseconds(now:),
+      places: places_of(state:),
+      distances: discovery.HintDistances(
+        hot: rules.numbers.craft_hot_distance,
+        warm: rules.numbers.craft_warm_distance,
+      ),
     )
   {
     Error(why) ->
@@ -12609,10 +12649,10 @@ fn grid_finished(
           <> int.to_string(held.tradeskill_schematic2_id),
         why: grid_craft.refusal_text(why),
       )
-    Ok(crafted) ->
+    Ok(grid_craft.Finished(crafted:, found:, centres:, ..) as finished) ->
       grid_saves(
         state: State(..state, logged: crafted.logged),
-        save: grid_craft.SavingFinish(crafted:, craft: held, facts:),
+        save: grid_craft.SavingFinish(finished:, craft: held, facts:),
         request: store.FinishCraft(
           account_id: rules.account_id,
           character_id: state.character_id,
@@ -12624,6 +12664,8 @@ fn grid_finished(
           experience_after: crafted.experience_after,
           satchel_in: crafted.satchel,
           placed: [crafted.placed],
+          centres:,
+          found:,
         ),
       )
   }
@@ -12657,8 +12699,8 @@ fn grid_answered(
     -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
     store.AdditiveAdded, grid_craft.SavingAdditive(craft:, credits_after:, seq:)
     -> grid_added(state:, craft:, credits_after:, seq:)
-    store.CraftFinished(made:), grid_craft.SavingFinish(crafted:, facts:, ..) ->
-      craft_saved(state: ended, rules:, now:, crafted:, facts:, made:)
+    store.CraftFinished(made:), grid_craft.SavingFinish(finished:, facts:, ..)
+    -> grid_crafted(state: ended, rules:, now:, finished:, facts:, made:)
     store.CraftAbandoned, grid_craft.SavingAbandon(seq:, ..) ->
       intent_settled(
         state: ended,
@@ -12674,6 +12716,47 @@ fn grid_answered(
     | store.CraftAbandoned, _
     -> panic as "the store answers a grid craft save with that save's end"
   }
+}
+
+/// The saved finish: the circles stored with it are the character's, a hidden recipe it found
+/// is learned and told with its circle before the 0x853, which clears the client's craft, and
+/// then what any saved craft does.
+fn grid_crafted(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  finished finished: grid_craft.Finished,
+  facts facts: unit_facts.Facts,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let grid_craft.Finished(crafted:, hint:, found:, centres:) = finished
+  let state =
+    State(
+      ..state,
+      hidden_centres: dict.merge(
+        state.hidden_centres,
+        discovery.stored_centres(held: centres),
+      ),
+    )
+  let #(state, logs, learned) =
+    recipes_taught(
+      state:,
+      rules:,
+      teaches: option.values([found]),
+      because: "a grid craft's finish",
+    )
+  let #(state, outs) =
+    craft_saved(
+      state:,
+      rules:,
+      now:,
+      crafted:,
+      facts:,
+      made:,
+      hint:,
+      before_result: learned,
+    )
+  #(state, list.append(logs, outs))
 }
 
 fn grid_not_saved(

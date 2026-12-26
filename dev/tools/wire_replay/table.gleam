@@ -42,10 +42,16 @@
 ////   message or the end of a watch owns that kind, for the recorded line holds no value that
 ////   tells shells apart; a take by another fails (`Ambiguous`). The connection's shell for its
 ////   end is the first to take an input.
+//// - **A read right after a read.** Where the recording holds a read right after another of the
+////   same connection (`Prepared.reads_after_reads`), nothing the first one's work sent the
+////   connection had reached it when it took the second. So from the take of the first to the take
+////   of the second the table holds each `dispatched` of another shell of the player, which waits
+////   before it sends, and `await_quiet` answers at once, so the client sends the second read. The
+////   take of the second lets the held shells go on, the oldest first.
 //// - **A table that ends.** The client's calls watch the table's process: a
 ////   table that ends (its supervisor starts another that knows no connection)
 ////   answers no call, and the client's call says so (`TableEnded`) instead of
-////   exiting. The shells' calls, `take`, `next_read` and `handout`, exit with
+////   exiting. The shells' calls, `take`, `dispatched`, `next_read` and `handout`, exit with
 ////   the table's end, which ends their connection.
 
 import genesis_prime/platform/recording/wire_recording.{type Input}
@@ -63,6 +69,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
+import gleam/set.{type Set}
 
 /// One recorded input of a connection: the line it is on (the header is line 0), the `Now` it
 /// carried and, for a line a shell of the player other than the connection's own took, that
@@ -73,14 +80,16 @@ pub type Recorded {
 }
 
 /// A connection as the table is loaded with it: its file's name, its accept
-/// ordinal, its seed, its recorded inputs in order, and the line its closing
-/// line is on.
+/// ordinal, its seed, its recorded inputs in order, the lines of the reads that
+/// come right after another of its reads, no other line of the session between
+/// them, and the line its closing line is on.
 pub type Prepared {
   Prepared(
     name: String,
     ordinal: Int,
     seed: Seed,
     inputs: List(Recorded),
+    reads_after_reads: Set(Int),
     closing_line: Int,
   )
 }
@@ -181,7 +190,7 @@ pub opaque type Command {
     reply: Subject(Result(Now, Mismatch)),
   )
   Caused(connection: String, shell: Int, pid: Pid)
-  Dispatched(connection: String)
+  Dispatched(connection: String, shell: Int, reply: Subject(Nil))
   Finished(connection: String, shell: Int, pid: Pid)
   AwaitQuiet(connection: String, reply: Subject(Result(Nil, Mismatch)))
   NextRead(connection: String, reply: Subject(Option(Int)))
@@ -216,6 +225,7 @@ type Plan {
     name: String,
     ordinal: Int,
     seed: Seed,
+    reads_after_reads: Set(Int),
     closing_line: Int,
     last_input_at: Option(Now),
   )
@@ -244,7 +254,8 @@ type Counts {
 
 /// What the shells of one connection's player have in common: the second shells
 /// handed out (by their numbers), the messages sent between shells and not yet
-/// taken, the clients that wait for all of it to end, every process that has
+/// taken, the shells held before they send one (the newest first), the clients
+/// that wait for all of it to end, every process that has
 /// called the table for this connection, and which shell took the first
 /// delivered message and the first end of a watch (kinds whose recorded line
 /// holds no value).
@@ -253,6 +264,7 @@ type Work {
     shells: Dict(Int, Counts),
     next_shell: Int,
     in_flight: Int,
+    held: List(Subject(Nil)),
     quiet_waiting: List(Subject(Result(Nil, Mismatch))),
     pids: List(Pid),
     woken_by: Option(Int),
@@ -401,12 +413,18 @@ pub fn caused(
   process.send(table, Caused(connection:, shell:, pid: process.self()))
 }
 
-/// The calling shell is about to send a peer shell of its player a message.
+/// The calling shell (`shell`, 0 for the connection's own) is about to send a peer shell of its
+/// player a message. Another shell than the connection's waits here while the recording's next
+/// line is a read right after the read the connection took last.
 pub fn dispatched(
   table table: Subject(Command),
   connection connection: String,
+  shell shell: Int,
+  within_ms within_ms: Int,
 ) -> Nil {
-  process.send(table, Dispatched(connection:))
+  actor.call(table, waiting: within_ms, sending: fn(reply) {
+    Dispatched(connection:, shell:, reply:)
+  })
 }
 
 /// The calling shell's step has carried out its effects.
@@ -420,7 +438,8 @@ pub fn finished(
 
 /// Waits up to `within_ms` until no message between the connection's shells is
 /// in flight and every second shell handed out has finished each step it began.
-/// A connection with no second shell is quiet at once; one whose shell took an
+/// A connection with no second shell is quiet at once, and so is one whose next
+/// line is a read right after a read, which does not wait for that work; one whose shell took an
 /// input that matches no recorded one answers with that mismatch, since the
 /// wait would otherwise never end.
 pub fn await_quiet(
@@ -740,11 +759,22 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
         })
         |> answer_quiet_waiters
       })
-    Dispatched(connection:) ->
+    Dispatched(connection:, shell:, reply:) ->
       with_entry(state, connection, fn(entry) {
-        change_work(entry, fn(work) {
-          Work(..work, in_flight: work.in_flight + 1)
-        })
+        let entry =
+          change_work(entry, fn(work) {
+            Work(..work, in_flight: work.in_flight + 1)
+          })
+        case shell > 0 && read_comes_next(entry) {
+          True ->
+            change_work(entry, fn(work) {
+              Work(..work, held: [reply, ..work.held])
+            })
+          False -> {
+            process.send(reply, Nil)
+            entry
+          }
+        }
       })
     Finished(connection:, shell:, pid:) ->
       with_entry(state, connection, fn(entry) {
@@ -894,6 +924,7 @@ fn entry_of(prepared: Prepared) -> Entry {
       name: prepared.name,
       ordinal: prepared.ordinal,
       seed: prepared.seed,
+      reads_after_reads: prepared.reads_after_reads,
       closing_line: prepared.closing_line,
       last_input_at: option.from_result(
         list.last(list.map(prepared.inputs, fn(recorded) { recorded.at })),
@@ -907,6 +938,7 @@ fn entry_of(prepared: Prepared) -> Entry {
         shells: dict.new(),
         next_shell: 1,
         in_flight: 0,
+        held: [],
         quiet_waiting: [],
         pids: [],
         woken_by: None,
@@ -969,7 +1001,7 @@ fn await_quiet_by(
       entry
     }
     NotHanded(..) | HandedOutNotRunning(..) | Running(..) ->
-      case quiet(progress.work) {
+      case quiet(progress.work) || read_comes_next(entry) {
         True -> {
           process.send(reply, Ok(Nil))
           entry
@@ -1002,6 +1034,25 @@ fn answer_quiet_waiters(entry: Entry) -> Entry {
     }
     False -> entry
   }
+}
+
+/// Whether the next line is a read right after the read the connection took last, not yet taken
+/// whole. A failed connection takes no more lines.
+fn read_comes_next(entry: Entry) -> Bool {
+  let lines = plan_of(entry).reads_after_reads
+  case entry, progress_of(entry).pending {
+    Failed(..), _ | _, Untouched(inputs: []) -> False
+    _, Untouched(inputs: [next, ..]) | _, PartlyRead(first: next, ..) ->
+      set.contains(lines, next.line)
+  }
+}
+
+/// The entry with its held shells let go on, the oldest first, unless a read right after a read
+/// is still to be taken.
+fn release_held(entry: Entry) -> Entry {
+  use <- bool.guard(when: read_comes_next(entry), return: entry)
+  list.each(list.reverse(progress_of(entry).work.held), process.send(_, Nil))
+  change_work(entry, fn(work) { Work(..work, held: []) })
 }
 
 /// True when no message between the player's shells is in flight and every
@@ -1152,6 +1203,7 @@ fn fail_with(entry: Entry, mismatch: Mismatch) -> Entry {
           work: Work(..progress.work, quiet_waiting: []),
         ),
       )
+      |> release_held
     }
     NotHanded(..) | HandedOutNotRunning(..) | Failed(..) -> entry
   }
@@ -1189,6 +1241,7 @@ fn answer_take(
         Ok(#(progress, now)) -> {
           process.send(reply, Ok(now))
           Running(plan:, shell: first, progress: notify_taken(progress))
+          |> release_held
         }
         Error(mismatch) -> {
           process.send(reply, Error(mismatch))

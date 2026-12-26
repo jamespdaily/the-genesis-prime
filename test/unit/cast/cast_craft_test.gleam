@@ -8,8 +8,9 @@
 ////   pending (`opcode.0x853`); only that message clears it.
 //// - `opcode.0x852` lines on the client's own senders: a cast id of 0 is the circuit craft's
 ////   (the grid and circuit crafts carry no cast), which the server does not build and logs; a
-////   schematic with no TradeskillSchematic2 row, a count of 0, a count of 2 to 10 (the client's
-////   list of repeat counts is unread, so the server builds a count of 1 only) and a schematic
+////   schematic with no TradeskillSchematic2 row, a count of 0, a count above 10 (GameFormula
+////   1091's, the most the client asks for, `0x1405e47c0`; the character holds the recipe's own
+////   limit) and a schematic
 ////   that is not plain (flags bit 8 clear, or tradeskill 22) are bytes the client's own craft
 ////   button does not make for a plain recipe, so the press is refused with IllegalSpellCast (285).
 //// - Every craft that ends without its last go (a refused press, a cancel 0x801, an interrupt,
@@ -328,10 +329,9 @@ pub fn a_craft_press_the_client_would_not_send_is_refused_with_0x7fc_285_and_cas
     && results(effects: oversized) == []
     as "a schematic id beyond 15 bits is refused with 0x7fc 285 and no 0x853"
   refused("a count of 0", press_of(client_cast_id:, schematic: plain, count: 0))
-  refused("a count of 2", press_of(client_cast_id:, schematic: plain, count: 2))
   refused(
-    "a count of 10",
-    press_of(client_cast_id:, schematic: plain, count: 10),
+    "a count of 11",
+    press_of(client_cast_id:, schematic: plain, count: 11),
   )
   // TradeskillSchematic2 277 is of flags 0: not plain.
   refused(

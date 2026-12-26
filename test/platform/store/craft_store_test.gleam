@@ -309,7 +309,10 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
   assert two.satchel == [#(metal_material, 1)]
     as "the satchel holds what is left"
   assert two.tradeskills
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+    ]
     as "the experience rose"
   // One grown stack of one Item2 and one made stack of another.
   let assert ForItems(StacksMade(made:)) =
@@ -370,7 +373,10 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
   assert counted.satchel == [#(metal_material, 9)]
     as "the satchel's count is set"
   assert counted.tradeskills
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 30, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 30, active: True),
+    ]
     as "the experience rose again"
   // Two grown stacks of different Item2s, the second named as `second_item` with
   // `second_held` in it.
@@ -472,7 +478,10 @@ pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> 
     as "4 metal left the bag's 6, the cloth stack went and the output took its place"
   assert crafted.satchel == [] as "the satchel gave its 6 metal and its 2 cloth"
   assert crafted.tradeskills
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+    ]
     as "the experience rose by the tier row's 10"
   // The same request again is the stale one: its stacks are no longer as it holds them.
   assert ask(
@@ -595,7 +604,10 @@ pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> 
   assert grown.stacks == [#(made, output_item, 1, 10)]
     as "the last metal went and the output stack grew to 10"
   assert grown.tradeskills
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 20, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 20, active: True),
+    ]
     as "the experience rose to 20"
   account_store_support.stop(stored.store)
 }
@@ -672,7 +684,10 @@ pub fn a_logout_during_the_cast_writes_nothing_and_a_relog_after_crafted_shows_a
     as "the relog finds the materials taken and the output given"
   assert after.satchel == [] as "and the satchel's materials taken"
   assert after.tradeskills
-    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    == [
+      account_store_support.cooking,
+      HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+    ]
     as "and the experience raised"
   // A craft whose request was made under the epoch before that relog arrives after it: the
   // login is no longer current, so none of it is saved, and a relog finds the first craft only.

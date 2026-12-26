@@ -555,12 +555,8 @@ pub fn the_recipe_gap_lines_name_only_what_is_still_open_test() -> Nil {
     as "no line says the server's set lacks the recipes the client learns for itself"
   assert !named("the server holds none of them")
     as "no line says the server holds none of the client's own recipes"
-  assert named("replaces it with the stored pair")
-    as "the gap says the client's reader swaps the row's pair for the stored one"
-  assert named("where that pair goes after line 514 is not traced")
-    as "the gap keeps the open question of what the client does with the pair"
-  assert !named("no reader of the floats was traced")
-    as "no line says the reader of the floats was never traced"
+  assert !named("stored pair") && !named("no reader of the floats was traced")
+    as "the client's reader of the two floats is read (`opcode.0x85f.floats`), so no line holds them open"
   assert named("GiveSchematic")
     as "a GiveSchematic row of a spell no item casts stays open"
   assert named("the tier of a tradeskill whose TradeskillTier rows")
