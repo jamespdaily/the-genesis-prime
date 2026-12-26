@@ -421,13 +421,16 @@ pub type Answered {
 /// heals, whether the caster's critical roll made it a critical heal, and the amount: the
 /// formula's amount from the caster's stats, times the caster's critical severity when
 /// `critical`, before the outgoing and incoming multipliers and the split of the vitals
-/// (a marked guess shared with the caster's own heals, `hit.heal_rolled`).
+/// (a marked guess shared with the caster's own heals, `hit.heal_rolled`). `delay_ms` is
+/// the row's delay after its go, which the healed player's connection waits before it
+/// raises its vital.
 pub type HealTell {
   HealTell(
     effect_id: Spell4EffectsId,
     vital: effect_kind.Vital,
     amount: Int,
     critical: Bool,
+    delay_ms: Int,
   )
 }
 

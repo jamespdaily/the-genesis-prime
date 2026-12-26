@@ -1522,3 +1522,70 @@ pub fn a_tier_child_whose_area_is_ordered_by_lowest_health_reads_its_shield_heal
     == Ok(spell_plan.AimsAtCasterPrimaryTargetAndArea)
     as "the shield heal 133966 of the child 56136 is aimed at the caster, the primary target and the area"
 }
+
+/// The spells of the class ability trees: each planned ability and each of its tiers, with
+/// the children their Proxies start.
+fn class_tree_spells(
+  tables tables: table_store.Tables,
+) -> List(spell_plan.Spell) {
+  list.append(
+    dict.values(spell_plan.plans_with_later(tables:)),
+    dict.values(spell_plan.tier_plans(tables:)),
+  )
+  |> list.flat_map(with_children)
+}
+
+fn with_children(spell: spell_plan.Spell) -> List(spell_plan.Spell) {
+  [
+    spell,
+    ..list.flat_map(spell.effects, fn(planned) {
+      case planned.kind {
+        spell_plan.ProxyEffect(proxy:) -> with_children(proxy.spell)
+        _ -> []
+      }
+    })
+  ]
+}
+
+/// Whether the plan holds the row and, for a heal, aims it at the area.
+fn read_for_allies(spell spell: spell_plan.Spell, row row: Int) -> Bool {
+  list.any(spell.effects, fn(planned) {
+    planned.effect_id == Spell4EffectsId(row)
+    && case planned.kind {
+      spell_plan.HealEffect(heal:) -> spell_plan.reaches_area(aim: heal.aim)
+      _ -> True
+    }
+  })
+}
+
+/// Every row of a class ability that heals an ally, gives it a shield, or gives it a buff or
+/// a proc at a friendly area is read for allies: the types 10, 118, 29, 11 and 14 with the
+/// area bit of targetFlags (4). A row that is not stands in the list with its reason.
+pub fn every_class_ability_that_heals_or_buffs_allies_reaches_them_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let areas = spell_area.areas(tables:)
+  let rows_of = spell_plan.effects_by_spell(tables:)
+  let not_read =
+    class_tree_spells(tables:)
+    |> list.filter(fn(spell) {
+      spell_area.of_spell(areas:, spell4_id: spell.spell4_id)
+      |> result.map(fn(found) { found.finds_allies })
+      == Ok(True)
+    })
+    |> list.flat_map(fn(spell) {
+      dict.get(rows_of, spell.spell4_id.value)
+      |> result.unwrap([])
+      |> list.filter(fn(row) {
+        list.contains([10, 118, 29, 11, 14], row.effect_type)
+        && int.bitwise_and(row.target_flags, 4) != 0
+        && !read_for_allies(spell:, row: row.id)
+      })
+      |> list.map(fn(row) { row.id })
+    })
+    |> set.from_list
+    |> set.to_list
+    |> list.sort(int.compare)
+  assert not_read == []
+}

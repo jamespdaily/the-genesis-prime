@@ -51,13 +51,13 @@ import genesis_prime/unit/cast/state.{
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
   type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
   CasterSide, ChargeLevel, ChargeStep, CooldownModifierEnds,
-  CooldownModifierStarts, Deflected, FindProxyTickUnits, Finish, ForcedMoveStart,
-  Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer, Immune, Lingering,
-  Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd,
-  ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd,
-  Send, StartChild, StartHeld, Starts, State, StateEnd, StrikeWithBlow,
-  TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike, TickingOn,
-  UnitSide, WindowEnd,
+  CooldownModifierStarts, Deflected, FieldLook, FindProxyTickUnits, Finish,
+  ForcedMoveStart, Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer,
+  Immune, Lingering, Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt,
+  PlayerChangeEnd, ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld,
+  RestrictionEnd, Send, StartChild, StartHeld, Starts, State, StateEnd,
+  StrikeWithBlow, TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike,
+  TickingOn, UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
 import gleam/bool
@@ -309,6 +309,7 @@ fn tick_timers_cancelled(
         && matching(cast_state.tick_key(unit_id:, effect_id:))
       Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)
@@ -1309,6 +1310,7 @@ pub fn cancel_nodes_end(
       NodesEnd(cast_id: waiting) -> waiting == cast_id
       Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | StateEnd(..)
       | ModifierStart(..)
@@ -1467,6 +1469,7 @@ fn pending_heals(
       | ProcDue(..)
       | Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)
@@ -1503,6 +1506,7 @@ pub fn pending_heals_cancelled(
       | ProcDue(..)
       | Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)

@@ -107,33 +107,33 @@ import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
   type AimedPress, type Applied, type Caster, type Effect, type Fact,
-  type HeldProc, type Holder, type Interaction, type ItemAtPlace, type ItemPress,
-  type Lingering, type Listed, type Live, type Paid, type PressOrigin,
-  type PressRefusal, type PressTarget, type PressedFrom, type ProcHold,
-  type ProxyTickAsked, type Reached, type Refusal, type Resolution,
-  type Restricting, type Role, type Standing, type StandingKey, type State,
-  type Struck, type TargetVerdict, type TickAsked, type Used, type UsedUnit,
-  Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
-  AnswerSucceeded, AutoAttack, AwaitingAnswer, Base, Bound, Broadcast,
-  CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  ChargeStep, Child, ClientCast, Completed, CooldownEnds, CooldownKept,
-  CooldownModifierEnds, CooldownModifierStarts, Craft, Deflected, Described,
-  Escape, Finish, FinishTold, ForcedMoveStart, Frames, GateFails, Go, GoAsked,
-  GridFinish, Healing, Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding,
-  Immune, Item, ItemAtPlace, ItemPress, Lingering, Listed, Live, Log,
-  ModifierEnd, ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits,
-  NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature,
-  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
-  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton,
-  RapidTransport, Reached, Recall, Refuse, RepeatHeld, Resolution, ResourceMoved,
-  RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing, StandingKey,
-  StartChild, StartHeld, Started, StartedMoving, Starts, State, StateEnd,
-  StealthChanged, Strike, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
-  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer,
-  UnknownCancel, UnknownRecallAction, UnknownTransportNode,
-  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
-  UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  type FieldAsked, type HeldProc, type Holder, type Interaction,
+  type ItemAtPlace, type ItemPress, type Lingering, type Listed, type Live,
+  type Paid, type PressOrigin, type PressRefusal, type PressTarget,
+  type PressedFrom, type ProcHold, type ProxyTickAsked, type Reached,
+  type Refusal, type Resolution, type Restricting, type Role, type Standing,
+  type StandingKey, type State, type Struck, type TargetVerdict, type TickAsked,
+  type Used, type UsedUnit, Accept, Activated, Activating, Activation,
+  ActivationStart, Aimed, AimedPress, AnswerSucceeded, AutoAttack,
+  AwaitingAnswer, Base, Bound, Broadcast, CannotTell, CastClears,
+  CasterChangeEnds, CasterChangeStarts, ChargeLevel, ChargeStep, Child,
+  ClientCast, Completed, CooldownEnds, CooldownKept, CooldownModifierEnds,
+  CooldownModifierStarts, Craft, Deflected, Described, Escape, FieldLook, Finish,
+  FinishTold, ForcedMoveStart, Frames, GateFails, Go, GoAsked, GridFinish,
+  Healing, Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune,
+  Item, ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
+  ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
+  NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
+  Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
+  ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached,
+  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
+  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
+  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
+  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
+  UnknownRecallAction, UnknownTransportNode, UnreadItemPrerequisite,
+  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
+  UsedUnitDespawns, WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
@@ -4492,6 +4492,7 @@ fn fire(
         ChargeLevel(spell4_id:, level:) ->
           charge_level_reached(cast:, spell4_id:, level:)
         ChargeStep(base:) -> charge_step_ended(cast:, caster:, base:)
+        FieldLook(..) -> #(cast, [])
       }
     }
   }
@@ -6259,6 +6260,7 @@ fn close_threshold(
             | Finish(..)
             | StartChild(..)
             | NodesEnd(..)
+            | FieldLook(..)
             | StateEnd(..)
             | ModifierStart(..)
             | TargetModifierStart(..)
@@ -8478,6 +8480,27 @@ fn finish_or_linger(
       #(cast, list.flatten([ticks, expired, armed, closed]))
     }
   }
+}
+
+/// The units inside the area of the field `asked` names, in the area's order, and the
+/// places it holds.
+pub fn field_looked(
+  cast cast: State,
+  caster _caster: Caster,
+  asked _asked: FieldAsked,
+  inside _inside: List(Int),
+  places _places: Int,
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  #(cast, [])
+}
+
+/// The player `unit_id` died: each field ends its hold on it.
+pub fn ally_died(
+  cast cast: State,
+  unit_id _unit_id: Int,
+) -> #(State, List(Effect)) {
+  #(cast, [])
 }
 
 /// What a lasting cast does not hold.

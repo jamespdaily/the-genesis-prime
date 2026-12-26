@@ -207,7 +207,8 @@ import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties.{type Properties}
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{
-  type GoAsked, type ProxyTickAsked, type Struck, type TickAsked,
+  type FieldAsked, type GoAsked, type ProxyTickAsked, type Struck,
+  type TickAsked,
 } as cast_state
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/sight/player_address.{
@@ -760,6 +761,18 @@ pub fn select_proxy_tick(
         _, _ -> []
       }
   }
+}
+
+/// The units inside the area of a field's look, in the area row's order, and how many
+/// places the area row holds.
+pub fn select_field(
+  asked _asked: FieldAsked,
+  attacker _attacker: Attacker,
+  picture _picture: Picture,
+  areas _areas: Areas,
+  now_ms _now_ms: Int,
+) -> #(List(Int), Int) {
+  #([], 0)
 }
 
 /// The seed of a tick's random order: the cast and the tick mixed, not added, so one cast's
@@ -1380,6 +1393,7 @@ fn heal_tell(
     vital:,
     amount: rolled.amount,
     critical: rolled.critical,
+    delay_ms: 0,
   )
 }
 

@@ -1817,6 +1817,11 @@ pub fn of_spell(
   dict.get(areas, spell4_id.value)
 }
 
+/// Whether the area counts its caster among the allies it finds.
+pub fn counts_caster(area _area: SpellArea) -> Bool {
+  False
+}
+
 /// How a unit counts as inside the spell's area at go `phase`: the hit shapes of the rows
 /// that go names when the spell has any, capped by the area row's range, else the area row's
 /// range and arc. `None` when the spell has hit rows and none names the go, or has no such

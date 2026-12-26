@@ -4338,3 +4338,94 @@ pub fn each_party_only_spell_plans_with_its_party_area_test() -> Nil {
   })
     as "no gap still says a party-only area reaches nobody"
 }
+
+/// The area rule before the client's flag: the caster a candidate when an instant heal row
+/// is aimed at the area alone and no instant heal row names it.
+fn counted_by_the_heal_rows(spell spell: spell_plan.Spell) -> Bool {
+  let aims =
+    list.filter_map(spell.effects, fn(planned) {
+      case planned.kind {
+        spell_plan.HealEffect(heal: spell_plan.Heal(aim:, delay_ms: 0, ..)) ->
+          Ok(aim)
+        _ -> Error(Nil)
+      }
+    })
+  list.contains(aims, spell_plan.AimsAtArea)
+  && !list.any(aims, fn(aim) {
+    spell_plan.reaches_caster(aim:)
+    || aim == spell_plan.AimsAtPrimaryTargetAndArea
+  })
+}
+
+fn selects_at_some_go(spell spell: spell_area.SpellArea) -> Bool {
+  int.range(
+    from: 0,
+    to: spell_area.phase_count(spell:),
+    with: False,
+    run: fn(selects, phase) {
+      selects
+      || result.map(spell_area.phase(spell:, phase:, spent: None), fn(strike) {
+        strike.selects_area
+      })
+      == Ok(True)
+    },
+  )
+}
+
+/// Ids `first` to `first + count - 1`.
+fn run_of_ids(first first: Int, count count: Int) -> List(Int) {
+  int.range(from: count - 1, to: -1, with: [], run: fn(ids, offset) {
+    [first + offset, ..ids]
+  })
+}
+
+/// Over every area the server loads, the client's flag and the heal rows' rule are
+/// compared: each spell the flag counts differently gains the caster and stands here with
+/// its family, and none loses it.
+pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let differing =
+    spell_area.areas(tables: client_tables.shared())
+    |> dict.values
+    |> list.filter(fn(found) {
+      found.finds_allies
+      && selects_at_some_go(found)
+      && spell_area.counts_caster(found)
+      != counted_by_the_heal_rows(found.spell)
+    })
+  let gains =
+    list.filter(differing, spell_area.counts_caster)
+    |> list.map(fn(found) { found.spell4_id.value })
+    |> list.sort(int.compare)
+  let listed =
+    list.flatten([
+      // Mending Banner, tiers 1 to 9.
+      [33_345],
+      run_of_ids(first: 54_418, count: 8),
+      // Pyrokinetic Flame's heal, tiers 1 to 9.
+      [36_822],
+      run_of_ids(first: 61_127, count: 8),
+      // Voidspring's two fields, tiers 1 to 9.
+      [39_261, 39_265],
+      run_of_ids(first: 51_809, count: 8),
+      run_of_ids(first: 53_493, count: 8),
+      // Defense Grid's aura, tiers 1 to 9.
+      [54_475],
+      run_of_ids(first: 57_678, count: 8),
+      // Mind Over Body's fields, Phantasmal Armor's tier 9 child, Spell Surge's heal,
+      // Energy Auger's ally field.
+      [54_912, 71_011, 77_864, 57_340, 82_830],
+      // The gadgets Recursive Battery, Domain of Clout, Domain of Steelskin and Focus
+      // Battery.
+      [79_959, 79_979, 83_592, 87_280],
+      // The housing gigazaps proxy and the Arcterra pet treats: a buff at the area with
+      // the flag and no heal row.
+      [82_378, 83_903],
+    ])
+    |> list.sort(int.compare)
+  assert gains == listed
+  assert list.filter(differing, fn(found) { !spell_area.counts_caster(found) })
+    == []
+    as "no spell loses its caster"
+}

@@ -1918,6 +1918,7 @@ fn effect_carried(
       strike_begins(entered:, unit_settings:, now:, asked:)
     cast_state.TickStrike(asked:) ->
       tick_strike_begins(entered:, unit_settings:, now:, asked:)
+    cast_state.FindFieldUnits(..) -> #(entered, [])
     cast_state.FindProxyTickUnits(asked:) ->
       proxy_tick_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.Bound(bind_point_id:) -> #(entered, [

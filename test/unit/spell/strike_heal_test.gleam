@@ -1660,6 +1660,7 @@ fn told_row(
     vital:,
     amount:,
     critical:,
+    delay_ms: 0,
   )
 }
 
@@ -1829,6 +1830,7 @@ pub fn a_shield_heal_told_to_a_player_takes_no_critical_roll_test() -> Nil {
         vital: effect_kind.Shield,
         amount: 50,
         critical: False,
+        delay_ms: 0,
       ),
     ]
     as "a shield row is a plain 50 even when a word below the chance is in the seed"
@@ -1863,6 +1865,7 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
       vital: effect_kind.Shield,
       amount: 50,
       critical: False,
+      delay_ms: 0,
     )
   assert told_to_the_ally(selection: mixed, attacker:, words: [below_a_quarter])
     == [
@@ -2498,6 +2501,7 @@ fn tick_strike_of(
         vital: effect_kind.Health,
         amount:,
         critical:,
+        delay_ms: 0,
       ),
     ],
   )
@@ -3190,6 +3194,86 @@ pub fn a_party_only_area_picks_group_players_in_range_test() -> Nil {
         )
       assert #(reason, selection.area) == #(reason, expected)
       assert unit_ids_of(selection:) == expected as reason
+    },
+  )
+}
+
+/// Flag 0x20 of a spell's target mechanics (`Spell4TargetMechanics.flags.0x20`, client
+/// `0x140545760`): the client passes over the caster at an area missile unless it is set,
+/// so the caster is one of the area's units exactly when it is (the gadgets' texts, 681917
+/// for Domain of Clout's: "your Assault Rating").
+pub fn an_area_counts_its_caster_by_flag_0x20_of_its_mechanics_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let areas = spell_area.areas(tables: client_tables.shared())
+  list.each(
+    [
+      #("Defense Grid's aura", 54_475, 1),
+      #("Triage", 29_888, 1),
+      #("Energy Auger's ally field", 82_830, 1),
+      #("Domain of Clout", 79_979, 1),
+      #("Mending Banner", 33_345, 1),
+      #("Mending Banner tier 5", 54_421, 1),
+      #("Extricate", 42_241, 0),
+      #("Shield Surge's shield", 30_356, 0),
+      #("Mending Banner's child", 54_497, 0),
+      #("Spell Surge's heal, whose row names the caster too", 57_340, 1),
+    ],
+    fn(row) {
+      let #(why, spell4_id, counted) = row
+      let selection =
+        selected_around(
+          areas:,
+          spell4_id:,
+          primary_target: 7,
+          caster_missing: 500,
+          picture: [],
+        )
+      assert list.count(selection.area, fn(unit_id) { unit_id == 7 }) == counted
+        as why
+    },
+  )
+}
+
+/// The heals of the area that wait (Spell4Effects delayTime 10, 300 or 500 ms) are read
+/// for each ally the area selects, as the client's texts say of the party or the allies
+/// (199223, 361495, 312296).
+pub fn a_delayed_heal_at_the_area_is_read_for_each_ally_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let areas = spell_area.areas(tables: client_tables.shared())
+  let assert shown.ShownPlayer(state:) = hurt_at(x: 0.0, z: -1.0, missing: 1000)
+    as "`hurt_at` is a shown player"
+  let ally_of_the_party =
+    shown.ShownPlayer(state: player_state.PlayerState(..state, group_id: 1))
+  list.each(
+    [
+      #("Shield Surge, row 55294 after 10 ms", 30_356, 55_294),
+      #("Antidote, row 92937 after 300 ms", 41_420, 92_937),
+      #("Purify, row 85858 after 300 ms", 38_881, 85_858),
+      #("Barrier, row 94870 after 10 ms", 41_369, 94_870),
+      #("Triage's shield, row 174070 after 10 ms", 29_888, 174_070),
+      #("Extricate, row 95642 after 500 ms", 42_241, 95_642),
+      #("Emergency Reserves tier 5, row 117307 after 10 ms", 49_519, 117_307),
+    ],
+    fn(row) {
+      let #(why, spell4_id, effect_id) = row
+      let selection =
+        selected_in_group(
+          group_id: 1,
+          areas:,
+          spell4_id:,
+          primary_target: 7,
+          caster_missing: 0,
+          picture: [#(31, ally_of_the_party)],
+        )
+      assert list.map(selection.players, fn(address) { address.unit_id })
+        |> list.contains(31)
+        as { why <> ": the ally is selected" }
+      assert list.any(selection.heals, fn(heal) {
+        heal.effect_id == Spell4EffectsId(effect_id)
+      })
+        as { why <> ": the delayed row is told" }
     },
   )
 }

@@ -206,15 +206,16 @@ import genesis_prime/unit/cast/state.{
   CasterChangeEnding, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
   ChargeStep, Completed, CooldownEnding, CooldownModifierEnds,
   CooldownModifierStarts, CreatureControlsEnd, CreatureDespawns,
-  CreatureHoldsUnitStates, Deflected, FindProxyTickUnits, Finish, FinishTold,
-  ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange, HeldProc, Hit,
-  HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, Look,
-  ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
-  OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
-  ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
-  SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
-  StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
-  TargetModifierStart, Tick, TickStrike, UsedUnitDespawns, WindowEnd,
+  CreatureHoldsUnitStates, Deflected, FieldLook, FindFieldUnits,
+  FindProxyTickUnits, Finish, FinishTold, ForcedMoveStart, ForcedMoveStarts,
+  Gain, Go, Heal, HeldChange, HeldProc, Hit, HitCaster, HitCreature,
+  HitOtherPlayer, HitPlayer, Immune, Log, Look, ModifierEnd, ModifierStart,
+  NodesEnd, OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts,
+  Pay, PlayerChangeEnd, ProcDue, ProcHold, QuestAdvanceDue, QuestAdvanced,
+  RepeatHeld, RestrictionEnd, Send, SendLogged, ShortcutCast, StartChild,
+  StartHeld, StartTimer, State, StateEnd, StealthChanged, Strike,
+  TargetChangeEnds, TargetChangeStarts, TargetModifierStart, Tick, TickStrike,
+  UsedUnitDespawns, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -298,6 +299,7 @@ pub fn heals_landed(
       | Strike(..)
       | TickStrike(..)
       | FindProxyTickUnits(..)
+      | FindFieldUnits(..)
       | Pay(..)
       | Gain(..)
       | CasterChangeEnds(..)
@@ -347,6 +349,7 @@ pub fn resources_spent(
       | Strike(..)
       | TickStrike(..)
       | FindProxyTickUnits(..)
+      | FindFieldUnits(..)
       | Gain(..)
       | CasterChangeStarts(..)
       | CasterChangeEnds(..)
@@ -549,6 +552,7 @@ pub fn timer_fired(cast cast: State, timer timer: TimerId) -> Bool {
         Go(cast_id:, ..)
         | Finish(cast_id:)
         | NodesEnd(cast_id:)
+        | FieldLook(cast_id:)
         | Tick(cast_id:, ..) -> cast_fired(cast:, cast_id:, removed: False)
         ModifierStart(source:, ..) ->
           cast_fired(cast:, cast_id: source.cast_id, removed: False)
@@ -869,6 +873,7 @@ pub fn unit_removed(
         | Finish(..)
         | StartChild(..)
         | NodesEnd(..)
+        | FieldLook(..)
         | ModifierStart(..)
         | TargetModifierStart(..)
         | ForcedMoveStart(..)
@@ -927,6 +932,7 @@ pub fn proc_fires_dropped(
             Go(..)
             | Finish(..)
             | NodesEnd(..)
+            | FieldLook(..)
             | Tick(..)
             | ModifierStart(..)
             | ModifierEnd(..)
@@ -1079,6 +1085,7 @@ fn belongs_to_standing(
     Go(cast_id:, ..)
     | Finish(cast_id:)
     | NodesEnd(cast_id:)
+    | FieldLook(cast_id:)
     | Tick(cast_id:, ..) -> cast_id == id
     ModifierStart(source:, ..)
     | ModifierEnd(source:)
@@ -1162,6 +1169,7 @@ pub fn modifiers_pending(cast cast: State) -> List(Effect) {
         | Finish(..)
         | StartChild(..)
         | NodesEnd(..)
+        | FieldLook(..)
         | StateEnd(..)
         | QuestAdvanceDue(..)
         | StartHeld
@@ -1258,6 +1266,7 @@ pub fn effects_ended(
         | Finish(..)
         | StartChild(..)
         | NodesEnd(..)
+        | FieldLook(..)
         | StateEnd(..)
         | ModifierStart(..)
         | TargetModifierStart(..)

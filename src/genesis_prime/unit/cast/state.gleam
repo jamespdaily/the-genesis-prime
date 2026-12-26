@@ -246,6 +246,10 @@ pub type Effect {
   /// which starts the child on each. Nothing waits for a creature, so the answer is the
   /// effect's own result.
   FindProxyTickUnits(asked: ProxyTickAsked)
+  /// A field is looked at again: the connection selects the units inside its area as the
+  /// picture shows them now (genesis_prime/unit/spell/strike `select_field`) and answers in
+  /// the same input with `cast.field_looked`.
+  FindFieldUnits(asked: FieldAsked)
   /// A cast's costs are taken from the caster's class resource, at its first go, or
   /// at the accept of a spell that goes at once (genesis_prime/shared/spell/class_resource
   /// `pay`).
@@ -468,6 +472,18 @@ pub type TickAsk {
   )
 }
 
+/// A look of a field that waits for the units inside its area: which cast and spell, the
+/// phase of its go, its primary target and the pose it started at.
+pub type FieldAsked {
+  FieldAsked(
+    cast_id: Int,
+    spell4_id: Spell4Id,
+    phase: Int,
+    primary_target: Int,
+    started_at: area.Pose,
+  )
+}
+
 /// A tick of a periodic Proxy aimed at the area that waits for the units inside the area:
 /// which cast, which holder spell and row, the phase of the go that armed the row, the unit
 /// the row ticks on (the primary target whose node ends it), the pose the cast started at
@@ -678,6 +694,8 @@ pub type Due {
   /// The earliest node of the lingering cast `cast_id` ends: its units' 0x811, or
   /// the finish when no node is left.
   NodesEnd(cast_id: Int)
+  /// The lingering field `cast_id` is looked at again, or ends.
+  FieldLook(cast_id: Int)
   /// The crowd-control state `state` the cast `spell4_id` put on the unit `unit_id`
   /// ends on the creature: the caster's combat log gets its end entry.
   StateEnd(spell4_id: Spell4Id, unit_id: Int, state: CrowdControlState)
@@ -2187,6 +2205,7 @@ pub fn source_of(due due: Due) -> Option(unit_properties.Source) {
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
+    | FieldLook(..)
     | StateEnd(..)
     | ProcDue(..)
     | QuestAdvanceDue(..)
@@ -2215,6 +2234,7 @@ pub fn without_cancels(
       | Strike(..)
       | TickStrike(..)
       | FindProxyTickUnits(..)
+      | FindFieldUnits(..)
       | Pay(..)
       | Gain(..)
       | CasterChangeStarts(..)
@@ -2250,6 +2270,7 @@ pub fn survives_death(due due: Due) -> Bool {
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
+    | FieldLook(..)
     | StateEnd(..)
     | ModifierStart(..)
     | TargetModifierStart(..)
@@ -2288,6 +2309,7 @@ pub fn waits_for_caster_change(
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
+    | FieldLook(..)
     | StateEnd(..)
     | ProcDue(..)
     | QuestAdvanceDue(..)

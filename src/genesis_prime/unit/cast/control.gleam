@@ -65,12 +65,12 @@ import genesis_prime/unit/cast/state.{
   type Restricting, type State, type Struck, Applied, Broadcast,
   CasterChangeStarts, ChargeLevel, ChargeStep, CooldownModifierEnds,
   CooldownModifierStarts, CreatureControlsEnd, CreatureDespawns,
-  CreatureHoldsUnitStates, Deflected, Finish, ForcedMoveStart, ForcedMoveStarts,
-  Go, HeldChange, HeldOnCreature, HeldOnPlayer, HeldRestriction, Hit, Immune,
-  Look, ModifierEnd, ModifierStart, NodesEnd, OnCreature,
-  OtherPlayerChangeStarts, PlayerChangeEnd, ProcDue, QuestAdvanceDue, RepeatHeld,
-  Restricting, RestrictionEnd, Send, StartChild, StartHeld, State, StateEnd,
-  TargetChangeStarts, TargetModifierStart, Tick, WindowEnd,
+  CreatureHoldsUnitStates, Deflected, FieldLook, Finish, ForcedMoveStart,
+  ForcedMoveStarts, Go, HeldChange, HeldOnCreature, HeldOnPlayer,
+  HeldRestriction, Hit, Immune, Look, ModifierEnd, ModifierStart, NodesEnd,
+  OnCreature, OtherPlayerChangeStarts, PlayerChangeEnd, ProcDue, QuestAdvanceDue,
+  RepeatHeld, Restricting, RestrictionEnd, Send, StartChild, StartHeld, State,
+  StateEnd, TargetChangeStarts, TargetModifierStart, Tick, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/player_address.{type PlayerAddress}
@@ -1360,6 +1360,7 @@ fn held_timer_of(due due: Due) -> Result(HeldTimer, Nil) {
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
+    | FieldLook(..)
     | StateEnd(..)
     | ModifierStart(..)
     | ModifierEnd(..)

@@ -104,15 +104,15 @@ import genesis_prime/unit/cast/state.{
   AwaitingAnswer, Base, CancelTimer, CannotTell, ChargeLevel, ChargeStep, Child,
   ClientCast, CooldownModifierEnds, CooldownModifierStarts, CreatureSeen,
   DroppedControls, DroppedDespawns, DroppedLeftOut, DroppedSignals,
-  DroppedUnitStates, Finish, ForcedMoveStart, GateFails, Go, HeldKey, Hold,
-  HoldForCast, Holding, Log, ModifierEnd, ModifierStart, NoInteraction, NodesEnd,
-  NotBuilt, OnCaster, OnNamedCreature, OnPlayer, Passive, PlayerChangeEnd,
-  PressRefused, ProcDue, QuestAdvanceDue, Refuse, RepeatHeld, Resolution,
-  RestrictionEnd, Shortcut, Stage, StartChild, StartHeld, Starts, State,
-  StateEnd, TargetModifierStart, Tick, UnbuiltItemSpell, UnbuiltPlayerTarget,
-  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, Unheld, Unpaid,
-  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
-  UnreadShortcutPick, UnreadSpend, WindowEnd,
+  DroppedUnitStates, FieldLook, Finish, ForcedMoveStart, GateFails, Go, HeldKey,
+  Hold, HoldForCast, Holding, Log, ModifierEnd, ModifierStart, NoInteraction,
+  NodesEnd, NotBuilt, OnCaster, OnNamedCreature, OnPlayer, Passive,
+  PlayerChangeEnd, PressRefused, ProcDue, QuestAdvanceDue, Refuse, RepeatHeld,
+  Resolution, RestrictionEnd, Shortcut, Stage, StartChild, StartHeld, Starts,
+  State, StateEnd, TargetModifierStart, Tick, UnbuiltItemSpell,
+  UnbuiltPlayerTarget, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
+  Unheld, Unpaid, UnreadItemPrerequisite, UnreadLinkPrerequisite,
+  UnreadPrerequisite, UnreadShortcutPick, UnreadSpend, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/sight/player_state.{type PlayerState}
@@ -1358,6 +1358,7 @@ pub fn stop_pending(
       Go(cast_id: waiting, ..) | Finish(cast_id: waiting) -> waiting == cast_id
       StartChild(..)
       | NodesEnd(..)
+      | FieldLook(..)
       | StateEnd(..)
       | ModifierStart(..)
       | TargetModifierStart(..)
