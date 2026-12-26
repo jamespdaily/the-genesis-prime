@@ -414,6 +414,12 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       HousingDecor(housing_decor_asked.HousingDecorUpdate(message:))
     client_message.HousingDecorItemUse(message:) ->
       HousingDecor(housing_decor_asked.HousingDecorItemUse(message:))
+    client_message.HousingEditMode(message:) ->
+      HousingDecor(housing_decor_asked.HousingEditMode(message:))
+    client_message.HousingDecorCrateAll(message:) ->
+      HousingDecor(housing_decor_asked.HousingDecorCrateAll(message:))
+    client_message.HousingDecorPropReport(message:) ->
+      HousingDecor(housing_decor_asked.HousingDecorPropReport(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

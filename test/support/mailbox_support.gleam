@@ -92,7 +92,8 @@ pub fn waiting(pid: Pid) -> String
 @external(erlang, "mailbox_support_ffi", "linked")
 pub fn linked(pid: Pid) -> List(Pid)
 
-/// The processes the process holds a monitor on, one entry for each monitor.
+/// The processes the process holds a monitor on, one entry for each monitor. Empty when the
+/// process has ended.
 @external(erlang, "mailbox_support_ffi", "monitored")
 pub fn monitored(pid: Pid) -> List(Pid)
 
@@ -113,6 +114,19 @@ pub fn monitor_in_place(pid: Pid) -> Monitor {
     list.contains(monitored_by(pid), caller)
   })
   monitor
+}
+
+/// Kills the process and waits until the news of its end is in the mailbox of every process
+/// that monitored it. The kill is a signal the caller does not wait for, so without this a
+/// read that follows may settle before the process has ended. A monitor goes when its
+/// holder takes the end's signal, so one that is gone means the news has arrived.
+pub fn kill_known_to_watchers(pid: Pid) -> Nil {
+  let watchers = monitored_by(pid)
+  assert watchers != [] as "a process monitors the one to be killed"
+  process.kill(pid)
+  event_wait.until("the killed process's end reaches its watchers", fn() {
+    !list.any(watchers, fn(watcher) { list.contains(monitored(watcher), pid) })
+  })
 }
 
 /// The processes whose `Rows` call of a who table waits in the mailbox of `pid`, the table's.

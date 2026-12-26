@@ -2904,8 +2904,8 @@ pub type DeleteResidenceDecorRow {
   DeleteResidenceDecorRow(decor_id: Int)
 }
 
-/// Destroys crate decor of a residence, only while the residence is the character's and the login
-/// of the epoch is its current one. Answers the ids destroyed.
+/// Destroys decor of a residence, in the crate or placed, only while the residence is the
+/// character's and the login of the epoch is its current one. Answers the ids destroyed.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -2923,8 +2923,8 @@ pub fn delete_residence_decor(
     decode.success(DeleteResidenceDecorRow(decor_id:))
   }
 
-  "-- Destroys crate decor of a residence, only while the residence is the character's and the login
--- of the epoch is its current one. Answers the ids destroyed.
+  "-- Destroys decor of a residence, in the crate or placed, only while the residence is the
+-- character's and the login of the epoch is its current one. Answers the ids destroyed.
 delete from residence_decor d
 using residence r, character c
 where d.residence_id = r.residence_id
@@ -2933,7 +2933,6 @@ where d.residence_id = r.residence_id
   and c.account_id = $2
   and c.session_epoch = $3
   and r.residence_id = $4
-  and d.decor_type = 0
   and d.decor_id = any($5::bigint[])
 returning d.decor_id;
 "
@@ -3764,16 +3763,12 @@ returning tradeskill_schematic2_id;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type InsertResidenceDecorRow {
-  InsertResidenceDecorRow(
-    decor_id: Int,
-    housing_decor_info_id: Int,
-    color_shift_id: Int,
-  )
+  InsertResidenceDecorRow(decor_id: Int)
 }
 
-/// Adds decor to the crate of a residence, one row for each info id and colour in the order given,
-/// only while the residence is the character's and the login of the epoch is its current one.
-/// Answers the rows added; none when the fence does not hold.
+/// Adds decor to a residence, one row for each element of the arrays in the order given, only
+/// while the residence is the character's and the login of the epoch is its current one. A parent
+/// of 0 is none. Answers the ids of the rows added; none when the fence does not hold.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -3786,32 +3781,47 @@ pub fn insert_residence_decor(
   r_esidence_id: Int,
   arg_5: List(Int),
   arg_6: List(Int),
+  arg_7: List(Int),
+  arg_8: List(Int),
+  arg_9: List(Int),
+  arg_10: List(Float),
+  arg_11: List(Float),
+  arg_12: List(Float),
+  arg_13: List(Float),
+  arg_14: List(Float),
+  arg_15: List(Float),
+  arg_16: List(Float),
+  arg_17: List(Float),
+  arg_18: List(Int),
 ) -> Result(pog.Returned(InsertResidenceDecorRow), pog.QueryError) {
   let decoder = {
     use decor_id <- decode.field(0, decode.int)
-    use housing_decor_info_id <- decode.field(1, decode.int)
-    use color_shift_id <- decode.field(2, decode.int)
-    decode.success(InsertResidenceDecorRow(
-      decor_id:,
-      housing_decor_info_id:,
-      color_shift_id:,
-    ))
+    decode.success(InsertResidenceDecorRow(decor_id:))
   }
 
-  "-- Adds decor to the crate of a residence, one row for each info id and colour in the order given,
--- only while the residence is the character's and the login of the epoch is its current one.
--- Answers the rows added; none when the fence does not hold.
-insert into residence_decor (residence_id, housing_decor_info_id, color_shift_id)
-select r.residence_id, added.info_id, added.colour
+  "-- Adds decor to a residence, one row for each element of the arrays in the order given, only
+-- while the residence is the character's and the login of the epoch is its current one. A parent
+-- of 0 is none. Answers the ids of the rows added; none when the fence does not hold.
+insert into residence_decor (residence_id, housing_decor_info_id, color_shift_id, decor_type,
+  mannequin_word, plot_index, scale, position_x, position_y, position_z, rotation_x, rotation_y,
+  rotation_z, rotation_w, parent_decor_id)
+select r.residence_id, added.info_id, added.colour, added.decor_type, added.mannequin_word,
+  added.plot_index, added.scale, added.position_x, added.position_y, added.position_z,
+  added.rotation_x, added.rotation_y, added.rotation_z, added.rotation_w,
+  nullif(added.parent, 0)
 from residence r
 join character c on c.character_id = r.character_id
-cross join unnest($5::int[], $6::int[]) with ordinality as added(info_id, colour, place)
+cross join unnest($5::int[], $6::int[], $7::int[], $8::bigint[], $9::int[], $10::real[],
+  $11::real[], $12::real[], $13::real[], $14::real[], $15::real[], $16::real[], $17::real[],
+  $18::bigint[]) with ordinality as added(info_id, colour, decor_type, mannequin_word,
+  plot_index, scale, position_x, position_y, position_z, rotation_x, rotation_y, rotation_z,
+  rotation_w, parent, place)
 where c.character_id = $1
   and c.account_id = $2
   and c.session_epoch = $3
   and r.residence_id = $4
 order by added.place
-returning decor_id, housing_decor_info_id, color_shift_id;
+returning decor_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(c_haracter_id))
@@ -3820,6 +3830,18 @@ returning decor_id, housing_decor_info_id, color_shift_id;
   |> pog.parameter(pog.int(r_esidence_id))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_10))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_11))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_12))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_13))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_14))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_15))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_16))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_17))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5681,11 +5703,24 @@ pub type LoadCharacterDecorRow {
     decor_id: Int,
     housing_decor_info_id: Int,
     color_shift_id: Int,
+    decor_type: Int,
+    mannequin_word: Int,
+    plot_index: Int,
+    scale: Float,
+    position_x: Float,
+    position_y: Float,
+    position_z: Float,
+    rotation_x: Float,
+    rotation_y: Float,
+    rotation_z: Float,
+    rotation_w: Float,
+    parent_decor_id: Int,
   )
 }
 
-/// The decor of one character's residence as the load hands it to world entry: none when the
-/// character holds no residence or no decor.
+/// The decor of one character's residence as the load hands it to world entry, in the crate and
+/// placed: none when the character holds no residence or no decor. A decor with no parent gives
+/// 0, which is no decor's id.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -5698,16 +5733,43 @@ pub fn load_character_decor(
     use decor_id <- decode.field(0, decode.int)
     use housing_decor_info_id <- decode.field(1, decode.int)
     use color_shift_id <- decode.field(2, decode.int)
+    use decor_type <- decode.field(3, decode.int)
+    use mannequin_word <- decode.field(4, decode.int)
+    use plot_index <- decode.field(5, decode.int)
+    use scale <- decode.field(6, decode.float)
+    use position_x <- decode.field(7, decode.float)
+    use position_y <- decode.field(8, decode.float)
+    use position_z <- decode.field(9, decode.float)
+    use rotation_x <- decode.field(10, decode.float)
+    use rotation_y <- decode.field(11, decode.float)
+    use rotation_z <- decode.field(12, decode.float)
+    use rotation_w <- decode.field(13, decode.float)
+    use parent_decor_id <- decode.field(14, decode.int)
     decode.success(LoadCharacterDecorRow(
       decor_id:,
       housing_decor_info_id:,
       color_shift_id:,
+      decor_type:,
+      mannequin_word:,
+      plot_index:,
+      scale:,
+      position_x:,
+      position_y:,
+      position_z:,
+      rotation_x:,
+      rotation_y:,
+      rotation_z:,
+      rotation_w:,
+      parent_decor_id:,
     ))
   }
 
-  "-- The decor of one character's residence as the load hands it to world entry: none when the
--- character holds no residence or no decor.
-select d.decor_id, d.housing_decor_info_id, d.color_shift_id
+  "-- The decor of one character's residence as the load hands it to world entry, in the crate and
+-- placed: none when the character holds no residence or no decor. A decor with no parent gives
+-- 0, which is no decor's id.
+select d.decor_id, d.housing_decor_info_id, d.color_shift_id, d.decor_type, d.mannequin_word,
+  d.plot_index, d.scale, d.position_x, d.position_y, d.position_z, d.rotation_x, d.rotation_y,
+  d.rotation_z, d.rotation_w, coalesce(d.parent_decor_id, 0) as parent_decor_id
 from residence_decor d
 join residence r on r.residence_id = d.residence_id
 where r.character_id = $1
@@ -13485,6 +13547,96 @@ where guild_id = $1 and rank_index = $2;
   |> pog.parameter(pog.int(arg_2))
   |> pog.parameter(pog.text(arg_3))
   |> pog.parameter(pog.int(permissions))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `update_residence_decor` query
+/// defined in `./src/genesis_prime/platform/store/sql/update_residence_decor.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type UpdateResidenceDecorRow {
+  UpdateResidenceDecorRow(decor_id: Int)
+}
+
+/// Stores decor of a residence as given, one element of the arrays for each, only while the
+/// residence is the character's and the login of the epoch is its current one. A parent of 0 is
+/// none. Answers the ids stored, fewer than asked when a decor is not the residence's.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn update_residence_decor(
+  db: pog.Connection,
+  c_haracter_id: Int,
+  c_account_id: Int,
+  c_session_epoch: Int,
+  r_esidence_id: Int,
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: List(Int),
+  arg_8: List(Int),
+  arg_9: List(Int),
+  arg_10: List(Float),
+  arg_11: List(Float),
+  arg_12: List(Float),
+  arg_13: List(Float),
+  arg_14: List(Float),
+  arg_15: List(Float),
+  arg_16: List(Float),
+  arg_17: List(Float),
+  arg_18: List(Int),
+) -> Result(pog.Returned(UpdateResidenceDecorRow), pog.QueryError) {
+  let decoder = {
+    use decor_id <- decode.field(0, decode.int)
+    decode.success(UpdateResidenceDecorRow(decor_id:))
+  }
+
+  "-- Stores decor of a residence as given, one element of the arrays for each, only while the
+-- residence is the character's and the login of the epoch is its current one. A parent of 0 is
+-- none. Answers the ids stored, fewer than asked when a decor is not the residence's.
+update residence_decor d
+set color_shift_id = changed.colour, decor_type = changed.decor_type,
+  mannequin_word = changed.mannequin_word, plot_index = changed.plot_index, scale = changed.scale,
+  position_x = changed.position_x, position_y = changed.position_y,
+  position_z = changed.position_z, rotation_x = changed.rotation_x,
+  rotation_y = changed.rotation_y, rotation_z = changed.rotation_z,
+  rotation_w = changed.rotation_w, parent_decor_id = nullif(changed.parent, 0)
+from residence r, character c,
+  unnest($5::bigint[], $6::int[], $7::int[], $8::bigint[], $9::int[], $10::real[], $11::real[],
+  $12::real[], $13::real[], $14::real[], $15::real[], $16::real[], $17::real[], $18::bigint[])
+  as changed(decor_id, colour, decor_type, mannequin_word, plot_index, scale, position_x,
+  position_y, position_z, rotation_x, rotation_y, rotation_z, rotation_w, parent)
+where d.residence_id = r.residence_id
+  and r.character_id = c.character_id
+  and c.character_id = $1
+  and c.account_id = $2
+  and c.session_epoch = $3
+  and r.residence_id = $4
+  and d.decor_id = changed.decor_id
+returning d.decor_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(c_haracter_id))
+  |> pog.parameter(pog.int(c_account_id))
+  |> pog.parameter(pog.int(c_session_epoch))
+  |> pog.parameter(pog.int(r_esidence_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_10))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_11))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_12))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_13))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_14))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_15))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_16))
+  |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_17))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
