@@ -14,8 +14,8 @@
 ////   - the ids the server reads by the kind of the row (`untyped_references`),
 ////     each with the function that reads it.
 //// - **A small table goes in whole**, so a scan or a derivation sees it as the
-////   client holds it: every table whose text is under `whole_limit` bytes, and
-////   the tables of `whole_tables`.
+////   client holds it: every table whose text is under `whole_limit` bytes but
+////   those of `root_tables`, and the tables of `whole_tables`.
 //// - **The text:** the header is the file's own column names in file order;
 ////   rows are sorted by id and a line is a row; an integer is decimal; a boolean
 ////   is `true` or `false`; a 32-bit float is its bits in hex (`0x3dcccccd`), so
@@ -1150,14 +1150,20 @@ fn text_size(rows: List(List(Cell))) -> Int {
   })
 }
 
+/// Small tables that give only the rows the roots name: each row names a row of a large table,
+/// so the whole table would bring in every one of them with what it reaches, and tests that
+/// count the fixture's rows of those tables would count them.
+const root_tables = ["TradeskillAchievementReward"]
+
 /// Whether the client's table goes in whole: a table the load reads by what
-/// its columns hold never does.
+/// its columns hold never does, nor one of `root_tables`.
 fn goes_whole(
   table table: String,
   rows rows: List(List(Cell)),
   plan plan: Plan,
 ) -> Bool {
   plan.load == []
+  && !list.contains(root_tables, table)
   && { list.contains(whole_tables, table) || text_size(rows) < whole_limit }
 }
 

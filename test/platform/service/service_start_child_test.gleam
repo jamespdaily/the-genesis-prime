@@ -173,6 +173,43 @@ pub fn a_child_that_exits_while_it_starts_with_a_structured_reason_is_logged_wit
     as "the exit reason is Erlang's own term {boom, 7}, so the line says what ended the child and not only that it was a tuple"
 }
 
+/// OTP's `gen_server:call` ends a caller whose callee is killed with
+/// `{killed, {gen_server, call, Arguments}}`, whose arguments hold the child's argument, and the
+/// caller's crash report prints that reason.
+pub fn a_caller_whose_supervisor_is_killed_ends_without_the_argument_in_its_reason_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let secret = "hunter2"
+  let name = process.new_name("killed_supervisor")
+  // It takes no call: it holds the supervisor's name and waits for ever.
+  let ready = process.new_subject()
+  let supervisor =
+    process.spawn_unlinked(fn() {
+      let assert Ok(Nil) = process.register(process.self(), name)
+        as "the name is free"
+      process.send(ready, Nil)
+      process.sleep_forever()
+    })
+  ask_support.guard(supervisor)
+  let Nil =
+    open_wait.received(from: ready, what: "the supervisor's name to be held")
+  let caller =
+    process.spawn_unlinked(fn() {
+      let _never: Result(actor.Started(Nil), service.StartChildError) =
+        service.start_child(supervisor: name, argument: secret)
+      Nil
+    })
+  let watched = process.monitor(caller)
+  event_wait.until("the caller's call waits at the supervisor", fn() {
+    mailbox_support.call_waiting_from(pid: supervisor, caller:)
+  })
+  process.kill(supervisor)
+  let reason =
+    ask_support.ended(watched:, what: "the caller to end with the supervisor")
+    |> runtime.describe_exit
+  assert reason == "{killed,{gen_server,call,arguments_left_out}}"
+    as "the caller still ends by the supervisor's reason, and no request is in it"
+}
+
 pub fn a_supervisor_that_ends_while_the_call_waits_is_a_supervisor_that_is_not_running_test() -> Nil {
   use <- owned_test.run(30_000)
   let name = process.new_name("stopping_supervisor")

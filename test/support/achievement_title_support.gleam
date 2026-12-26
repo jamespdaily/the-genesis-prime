@@ -82,7 +82,10 @@ pub fn loaded(
       achievements:,
       titles:,
     )
-  #(played, world_entry_support.character_rules(character: played, tables:))
+  #(
+    world_entry_support.judged(state: played),
+    world_entry_support.character_rules(character: played, tables:),
+  )
 }
 
 /// A character that holds `titles` and kills `creatures` in one input, up to the store's answer to

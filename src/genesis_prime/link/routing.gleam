@@ -57,8 +57,13 @@ import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/chat_channel_join_request
+import genesis_prime/data/message/chat_channel_kick_request
 import genesis_prime/data/message/chat_channel_leave_request
 import genesis_prime/data/message/chat_channel_list_request
+import genesis_prime/data/message/chat_channel_moderator_request
+import genesis_prime/data/message/chat_channel_mute_request
+import genesis_prime/data/message/chat_channel_owner_request
+import genesis_prime/data/message/chat_channel_password_request
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
@@ -204,6 +209,9 @@ pub type Feature {
   /// A change of the player's decor, or the use of a decor item from the bags
   /// (genesis_prime/character/residence/decor).
   HousingDecor
+  /// A change of a plot's plug, or the ask for its list
+  /// (genesis_prime/character/residence/house).
+  HousingPlug
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
@@ -1364,6 +1372,46 @@ const table = [
     [AtWorld],
   ),
   Row(
+    chat_channel_kick_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_moderator_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_mute_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_owner_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_password_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
     group_invite.message_id,
     InsideWorldMessage,
     Group,
@@ -1494,6 +1542,7 @@ fn after_unit_row(route: client_route.Route) -> Row {
     client_route.Trade -> Trade
     client_route.Repair -> Repair
     client_route.HousingDecor -> HousingDecor
+    client_route.HousingPlug -> HousingPlug
     client_route.Instance -> Instance
     client_route.Market -> Market
   }

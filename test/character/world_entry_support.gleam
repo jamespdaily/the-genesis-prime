@@ -34,6 +34,7 @@ import genesis_prime/data/message/owned_titles
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
 import genesis_prime/data/message/taxi_nodes_unlocked
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
@@ -50,6 +51,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
@@ -79,6 +81,7 @@ import support/place_support
 import support/quest_plan_support
 import support/unit_support
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// The system time every entry of the tests is made at, as a FILETIME.
@@ -194,6 +197,12 @@ pub fn loaded(
     saved_experience: None,
     quests: [],
   )
+}
+
+/// The character once its play has judged what the saved state proves (`achievement_stands`):
+/// the state a test starts from when it reads what an event owes.
+pub fn judged(state state: character.State) -> character.State {
+  character.State(..state, stands: character.StandsJudged)
 }
 
 /// What the store's answer to a play of the character leads to on these tables,
@@ -1883,6 +1892,29 @@ pub fn joined_state_in_realm(
   address address: Int,
   realm_id realm_id: Int,
 ) -> world_entry.Joined {
+  joined_state_building(
+    state:,
+    tables:,
+    character:,
+    place:,
+    now:,
+    address:,
+    realm_id:,
+    buildings: [],
+  )
+}
+
+/// `joined_state_in_realm` where the map made these plug units for the join.
+pub fn joined_state_building(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+  character character: Character,
+  place place: Place,
+  now now: Now,
+  address address: Int,
+  realm_id realm_id: Int,
+  buildings buildings: List(UnitCreatePlug),
+) -> world_entry.Joined {
   let unit =
     unit_support.novice_unit(tables:, character:, place:, unit_id: 1, body: [])
   let assert Ok(joined) =
@@ -1894,6 +1926,7 @@ pub fn joined_state_in_realm(
         address: map_support.address(number: address),
         incarnation: 1,
         clock_origin_ms: 0,
+        buildings:,
       ),
       realm_id:,
       next_whisper: 1,
@@ -2258,6 +2291,7 @@ pub fn unit_settings() -> UnitSettings {
     tables: character_tables.shared(),
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
+    cave_pads: pad_support.none(),
     plot_arrival: skyplot_place(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
@@ -2357,4 +2391,32 @@ pub fn origin() -> world_entry.Origin {
     ordinal: 1,
     stamp: now(),
   )
+}
+
+/// The place and the plugs of the one join the effects ask the map for.
+fn joined(
+  effects: List(world_entry.Effect),
+) -> #(Place, List(static_object.Plug)) {
+  let assert [join] =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        world_entry.AskMap(message: map_message.Join(place:, plugs:, ..), ..) ->
+          Ok(#(place, plugs))
+        _ -> Error(Nil)
+      }
+    })
+    as "one join is asked"
+  join
+}
+
+/// The place of the one join the effects ask the map for.
+pub fn joined_place(effects: List(world_entry.Effect)) -> Place {
+  joined(effects).0
+}
+
+/// The plugs of the one join the effects ask the map for.
+pub fn joined_plugs(
+  effects: List(world_entry.Effect),
+) -> List(static_object.Plug) {
+  joined(effects).1
 }

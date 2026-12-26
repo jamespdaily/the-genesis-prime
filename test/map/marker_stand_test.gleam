@@ -582,7 +582,7 @@ pub fn a_group_that_lists_no_creature_gives_names_no_creature_test() -> Nil {
     as "no creature of the emptied group stands at its circle"
 }
 
-pub fn checklist_objectives_of_types_14_18_and_10_place_nothing_and_are_named_in_the_gaps_test() -> Nil {
+pub fn checklist_circles_get_no_talk_use_or_receiver_stand_and_the_gaps_name_what_places_no_unit_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
   let tables = character_tables.content_tables()
@@ -616,7 +616,7 @@ pub fn checklist_objectives_of_types_14_18_and_10_place_nothing_and_are_named_in
   assert list.any(objective_spawn.gaps(), fn(entry) {
     string.contains(entry.missing, "types 14, 18 and 10")
   })
-    as "the gaps name the checklist types that place nothing"
+    as "the gaps name the checklist types with no unit; their units are the placement's checklist rows, not stands"
 }
 
 /// Whether the creature stands in the world as a row of any kind (a click or collect row of

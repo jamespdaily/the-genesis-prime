@@ -4,6 +4,7 @@
 //// join and the world entry all name them, so they sit below each of the three.
 
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
   type ClassId, type PrerequisiteId, type RaceId,
 }
@@ -51,6 +52,10 @@ pub type Placement {
     unit: UnitCreatePlayer,
     loadout: Loadout,
     clock_origin_ms: Int,
+    /// The 0x262 of each plug of the plot the unit enters (`map_message.Joined.buildings`):
+    /// the unit holds their ids, so it writes the 0x355 of the `ObjectsUnseen` that names one
+    /// when another plug replaces it.
+    buildings: List(UnitCreatePlug),
   )
 }
 

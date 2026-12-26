@@ -344,6 +344,7 @@ pub fn join_unstarted_of(
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
         writer:,
+        plugs: [],
       ),
     )),
   )
@@ -725,6 +726,16 @@ pub fn said(message: map_message.Outgoing) -> String {
       )
     map_message.Noticed(notice: map_message.ObjectsUnseen(unit_ids:)) ->
       "Objects unseen " <> string.join(list.map(unit_ids, int.to_string), " ")
+    map_message.Noticed(notice: map_message.PlugsStood(buildings:)) ->
+      "Plugs stood "
+      <> string.join(
+        list.map(buildings, fn(building) {
+          int.to_string(building.unit_id)
+          <> " of world "
+          <> int.to_string(building.world_id)
+        }),
+        " ",
+      )
     map_message.Noticed(notice: map_message.UnseenBy(by:, ..)) ->
       "Unwatched by " <> int.to_string(unit_address.rank(address: by))
     map_message.Noticed(notice: map_message.ForCharacter(answer:)) ->
@@ -733,6 +744,11 @@ pub fn said(message: map_message.Outgoing) -> String {
           "Chair claimed " <> int.to_string(chair_unit_id)
         map_answer.ChairRefused(chair_unit_id:) ->
           "Chair refused " <> int.to_string(chair_unit_id)
+        map_answer.PropStood(decor_id:, unit_id:) ->
+          "Prop "
+          <> int.to_string(decor_id)
+          <> " stood "
+          <> int.to_string(unit_id)
       }
     map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
       "Door "

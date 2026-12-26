@@ -32,8 +32,8 @@
 ////   which the client reads as no data: Item2 37685 is a weapon whose ItemStat names the
 ////   shield group.
 //// - An item with an entry of kind 4 gets no roll (word 0), because the client's builder
-////   fails a word with data whose kind-4 choice is 0 (0x14040e6d0, 0x50). Nothing the
-////   server does fills a kind-4 entry, and it makes no loot.
+////   fails a word with data whose kind-4 choice is 0 (0x14040e6d0, 0x50). A craft
+////   fills it with the property chosen (`store.Crafted`), and no roll does.
 //// - A proxy item (Item2.flags 0x4000) gets no roll: the client takes its stats from the
 ////   Item2 row GameFormula 1214 names, which has no ItemStat (`0x1404445d0.proxy`).
 

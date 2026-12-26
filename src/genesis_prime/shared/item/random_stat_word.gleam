@@ -6,8 +6,10 @@
 ////
 //// ```
 //// bits 56..63   version (1)
-//// bits 40..55   unused, 0
-//// bits  0..39   five choices of 8 bits; choice i is entry i's 1-based row in its group
+//// bits 48..55   a crafted item's Assault and Support split (`circuit.property_word`), else 0
+//// bits 40..47   unused, 0
+//// bits  0..39   five choices of 8 bits; choice i is entry i's 1-based row in its group,
+////               or for a crafting socket the chosen property plus 1
 //// ```
 ////
 //// The client has data when the word has any bit set other than bit 56

@@ -287,3 +287,25 @@ pub fn item_record(item: store_data.HeldItem) -> ChatItemRecord {
     socketed_rune_item_ids: [],
   )
 }
+
+/// The lines of local chat the effects tell the speaker's map, in order.
+pub fn said_to_the_map(effects: List(chat.Effect)) -> List(chat_tell.Said) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      chat.TellSay(said:) -> Ok(said)
+      chat.Send(..)
+      | chat.Tell(..)
+      | chat.TellWatched(..)
+      | chat.UnknownZone(..)
+      | chat.Watch(..)
+      | chat.Unwatch(..)
+      | chat.JoinGroup(..)
+      | chat.LeaveGroup(..)
+      | chat.Unhandled(..)
+      | chat.SaysToParty(..)
+      | chat.SaysToGuild(..)
+      | chat.SaysToCustom(..)
+      | chat.RunCommand(..) -> Error(Nil)
+    }
+  })
+}

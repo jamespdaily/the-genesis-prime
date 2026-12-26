@@ -32,6 +32,7 @@ import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
 import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 import support/client_tables
 import support/fixture_tables
@@ -47,6 +48,7 @@ fn verdict(
     equip_requirement.check(
       tables: fixture_tables.shared(),
       item2_id: Item2Id(item2_id),
+      crafted: None,
       wearer:,
     )
     as "the item's rows are in the tables"
@@ -147,7 +149,12 @@ pub fn a_faction_other_than_the_items_is_refused_wrong_faction_test() -> Nil {
   )
   let check = fn(wearer) {
     let assert Ok(verdict) =
-      equip_requirement.check(tables:, item2_id: Item2Id(50_770), wearer:)
+      equip_requirement.check(
+        tables:,
+        item2_id: Item2Id(50_770),
+        crafted: None,
+        wearer:,
+      )
       as "the rows are in the tables"
     verdict
   }
@@ -176,6 +183,7 @@ pub fn one_shared_proficiency_bit_is_enough_for_an_items_mask_test() -> Nil {
     equip_requirement.check(
       tables:,
       item2_id: Item2Id(1229),
+      crafted: None,
       wearer: equip_requirement_support.engineer(),
     )
     as "the rows are in the tables"
@@ -224,6 +232,7 @@ pub fn an_equip_prerequisite_is_read_or_refused_and_logged_test() -> Nil {
     equip_requirement.check(
       tables:,
       item2_id: Item2Id(12_631),
+      crafted: None,
       wearer: equip_requirement_support.engineer(),
     )
     as "the rows are in the tables"
@@ -286,6 +295,7 @@ pub fn an_equip_prerequisite_is_read_or_refused_and_logged_test() -> Nil {
     assert equip_requirement.check(
         tables: stubbed,
         item2_id: Item2Id(item2_id),
+        crafted: None,
         wearer: equip_requirement_support.engineer(),
       )
       == Ok(Refused(code: 144))

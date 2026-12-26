@@ -1,13 +1,15 @@
 """The server's ground files: the height layer of every area file the server's units stand in (and its
-8 neighbours), read from the client's archive into a folder outside every git tree.
+8 neighbours) and of every area file a quest step's circle reaches, read from the client's archive into a
+folder outside every git tree.
 
     python3.13 -I scripts/data/terrain_extract.py
 
 Run with ~/.genesis-prime/env.sh read (WILDSTAR_CLIENT_EXE names the client, whose Patch folder holds
 ClientData.index and ClientData.archive; PGHOST, PGPORT and PGUSER name the Postgres that holds the spawn
-table) and with the client's game tables extracted (scripts/setup/extract_tables.py), for World.tbl.
-Reads: Patch/ClientData.index and .archive (a ClientData.index of any build but 16042 is refused), World.tbl
-in $GENESIS_TABLE_DIR, and the `spawn` table of the database named by $GENESIS_TERRAIN_DATABASE (default
+table) and with the client's game tables extracted (scripts/setup/extract_tables.py), for World.tbl,
+WorldLocation2.tbl, QuestObjective.tbl and Quest2.tbl.
+Reads: Patch/ClientData.index and .archive (a ClientData.index of any build but 16042 is refused), those four
+tables in $GENESIS_TABLE_DIR, and the `spawn` table of the database named by $GENESIS_TERRAIN_DATABASE (default
 genesis_play). Writes: the terrain folder, $GENESIS_TERRAIN_DIR, else $GENESIS_HOME/terrain, else
 ~/.genesis-prime/terrain; one folder inside this repository or any git working tree is refused, as the
 client's data never goes into one. The folder is replaced as a whole, so one that holds files and no
@@ -18,6 +20,12 @@ column 64 + floor(x / 512)) and each of its 8 neighbouring squares, the world's 
 `Map/<asset>/<last part of asset>.<rr><cc>.area` when the index lists it (asset is World.tbl's assetPath).
 A square with no file in the index is left out and counted in the report; so is a world whose asset holds no
 area file.
+Each circle a quest step puts a unit at (quest_circles: the markers of talk, use and choice objectives, types 3,
+12 and 23, of checklist objectives, types 10, 14 and 18, and each quest's receiver circle) adds the files of the
+squares its disc reaches (reach_squares: the box of its radius plus 32 around the centre, not the 8 neighbours),
+so that a creature standing there in a world with no spawn row reads the client's ground. A circle's centre
+square the index lists no area file for is counted in the report, and the client has no ground there either (a
+World row whose folder lacks the files loads with no terrain).
 
 Each file is checked against the SHA-1 its index holds before it is read (extract_tables.archive_contents).
 One `<asset's last part>/<rrcc>.heights` is written per area file (rr and cc in lower-case hex, as the client's
@@ -35,13 +43,16 @@ flags, the bytes of each flagged layer in bit order with layer 0 first, then tag
 exactly). A file holding a chunk the client's reader would refuse, at any layer or record, is refused here,
 naming it; the run fails and the folder is as it was.
 
-The report gives the file count, the bytes written and the time. state.json (build, and per file the area
-file's path and index SHA-1 and the SHA-1 of the file written) lets a second run with nothing changed print
-"current" and write nothing: it compares the wanted files with state.json and hashes each file in the folder.
+The report gives the file count, the bytes written and the time. state.json (build, and per file the area file's
+path and index SHA-1 and the SHA-1 of the file written, and the circle squares with no area file) lets a second
+run with nothing changed print "current" and write nothing: it compares the wanted files with state.json and
+hashes each file in the folder.
 """
 
 import hashlib
+import itertools
 import json
+import math
 import os
 import shutil
 import struct
@@ -49,6 +60,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPOSITORY / ".claude" / "skills" / "decoding-the-client" / "scripts"))
@@ -78,7 +90,14 @@ FILE_SIZE = MASK_SIZE + SLOTS * LAYER_SIZE
 DEFAULT_LAYER = struct.pack("<H", 0x1FFF) * (19 * 19)
 AREA_SIZE = 512
 AREA_ORIGIN = 64  # area_file.cell
-AREA_LIMIT = 0x80  # ParseAreaFileName 0x1402dca80: each digit pair at most 0x80
+# ParseAreaFileName 0x1402dca80 takes each digit pair up to 0x80 (0x1402dcb7a `< 0x81`), but the server's ground
+# holds rows and columns 0 to 0x7f (data/world/terrain: key row * 128 + column) and its folder reader refuses
+# a name past it, and the client's index lists no area file past 0x7f (15,051 under Map/), so the one bound is 0x7f.
+AREA_LIMIT = 0x7F
+CIRCLE_PAD = 32.0  # a marked guess, reach_squares
+CIRCLE_OBJECTIVE_TYPES = (3, 10, 12, 14, 18, 23)  # QuestObjective types whose markers a creature stands at, quest_circles
+INDICATORS = ["worldLocationsIdIndicator0%d" % number for number in range(4)]
+TABLES = ("World", "WorldLocation2", "QuestObjective", "Quest2")  # the client tables the extractor reads
 DEFAULT_DATABASE = "genesis_play"
 
 
@@ -200,43 +219,119 @@ def _walk_counted_entries(tag: int, body: bytes, slot: int, refuse) -> None:
         refuse("the chunk of slot %d's record of tag 0x%08X holds bytes after its last entry" % (slot, tag))
 
 
-def world_assets(table: bytes) -> dict[int, str]:
-    """World.tbl's assetPath by world id (game_table.file layout, World.tbl: ID, then assetPath); raises
-    Refused for a file that is not a game table or lacks either column. Own reader: client_files'
-    spell4_text_ids reads Spell4's integer columns only, and no shared reader of a string column exists."""
+def table_rows(table: bytes, name: str, columns: dict[str, int]) -> list[dict[str, int | float | str]]:
+    """The rows of a game table (game_table.file layout: the header, the column table, the records and the
+    text block), each as the values of the named columns: `columns` maps a column's name to its type, 3 an
+    unsigned integer, 4 a float, 130 a text (the offset in the record is into the text block, the text UTF-16
+    to its ending zero). Raises Refused, naming the table and the column, for a file that is not a game
+    table, a column of a type this reader does not know (a type of 3, 4, 11, 20 or 130 is known), or a named
+    column the table lacks or holds as another type. Own reader: client_files' spell4_text_ids reads Spell4's
+    integer columns only, and no shared reader of a string column exists."""
     if len(table) < client_files.HEADER_END or table[:4] != client_files.TABLE_MAGIC:
-        raise Refused("World.tbl does not start %r" % client_files.TABLE_MAGIC)
+        raise Refused("%s does not start %r" % (name, client_files.TABLE_MAGIC))
     record_size, column_count, column_table, record_count, block_size, block_at = struct.unpack_from("<QQQQQQ", table, 0x18)
     body = table[client_files.HEADER_END :]
     names_at = column_table + (24 * column_count + 15) // 16 * 16
     if names_at > len(body) or block_at + block_size > len(body) or record_count * record_size > block_size:
-        raise Refused("World.tbl's columns or records run past the end of the file")
+        raise Refused("%s's columns or records run past the end of the file" % name)
     where: dict[str, tuple[int, int]] = {}
     place = 0
     for number in range(column_count):
         name_length, _, name_at, type_number = struct.unpack_from("<IIQH", body, column_table + 24 * number)
         size = 8 if type_number in (20, 130) else 4
-        if type_number not in (3, 4, 11, 20, 130):
-            raise Refused("World.tbl column %d has type %d, which this reader does not know" % (number, type_number))
-        place = (place + size - 1) // size * size
         start = names_at + name_at
-        where[body[start : start + 2 * name_length - 2].decode("utf-16-le", errors="replace")] = (place, type_number)
+        column = body[start : start + 2 * name_length - 2].decode("utf-16-le", errors="replace")
+        if type_number not in (3, 4, 11, 20, 130):
+            raise Refused("%s column %d (%s) has type %d, which this reader does not know" % (name, number, column, type_number))
+        place = (place + size - 1) // size * size
+        where[column] = (place, type_number)
         place += size
-    if where.get("ID", (None, None))[1] != 3 or where.get("assetPath", (None, None))[1] != 130:
-        raise Refused("World.tbl lacks an ID (type 3) or an assetPath (type 130) column")
-    assets = {}
+    for column, type_number in columns.items():
+        if where.get(column, (None, None))[1] != type_number:
+            raise Refused("%s lacks a %s (type %d) column" % (name, column, type_number))
+    rows = []
     for record in range(record_count):
         base = block_at + record * record_size
-        (world_id,) = struct.unpack_from("<I", body, base + where["ID"][0])
-        (offset,) = struct.unpack_from("<Q", body, base + where["assetPath"][0])
-        start = block_at + offset
-        end = start
-        while body[end : end + 2] != b"\0\0" or (end - start) % 2:
-            end += 1
-            if end >= len(body):
-                raise Refused("World.tbl row %d's assetPath has no ending zero" % world_id)
-        assets[world_id] = body[start:end].decode("utf-16-le")
-    return assets
+        row: dict[str, int | float | str] = {}
+        for column, type_number in columns.items():
+            at = base + where[column][0]
+            if type_number == 4:
+                (row[column],) = struct.unpack_from("<f", body, at)
+            elif type_number == 130:
+                (offset,) = struct.unpack_from("<Q", body, at)
+                start = end = block_at + offset
+                while body[end : end + 2] != b"\0\0" or (end - start) % 2:
+                    end += 1
+                    if end >= len(body):
+                        raise Refused("%s row %d's %s has no ending zero" % (name, record, column))
+                row[column] = body[start:end].decode("utf-16-le")
+            else:
+                (row[column],) = struct.unpack_from("<I", body, at)
+        rows.append(row)
+    return rows
+
+
+def world_assets(table: bytes) -> dict[int, str]:
+    """World.tbl's assetPath by world id (World.tbl: ID, then assetPath); raises Refused as table_rows does."""
+    return {row["ID"]: row["assetPath"] for row in table_rows(table, "World.tbl", {"ID": 3, "assetPath": 130})}  # type: ignore[misc]
+
+
+class Circle(NamedTuple):
+    """A WorldLocation2 row a quest step puts a unit at: its id, world, centre (x is position0, z position2)
+    and radius."""
+
+    id: int
+    world_id: int
+    x: float
+    z: float
+    radius: float
+
+
+def quest_circles(objectives: bytes, quests: bytes, locations: bytes) -> tuple[list[Circle], list[int]]:
+    """The circles the server stands a quest step's creature at, by id, and the ids with no WorldLocation2 row.
+    Each is the marker (worldLocationsIdIndicator00 to 03, an id of 0 naming none) of a QuestObjective of type 3,
+    12 or 23 (talk, use, choice: objective_spawn.step_pairs reads the same), or of type 10, 14 or 18 (checklists:
+    objective_spawn.checklist_stands), or a Quest2's
+    WorldLocation2IdReceiver (objective_spawn.receiver_pairs; its alternate receiver circles are not read).
+    Takes the bytes of QuestObjective.tbl, Quest2.tbl and WorldLocation2.tbl; raises Refused as table_rows does."""
+    wanted: set[int] = set()
+    for row in table_rows(objectives, "QuestObjective.tbl", {"type": 3, **{column: 3 for column in INDICATORS}}):
+        if row["type"] in CIRCLE_OBJECTIVE_TYPES:
+            wanted.update(row[column] for column in INDICATORS)  # type: ignore[misc]
+    wanted.update(row["WorldLocation2IdReceiver"] for row in table_rows(quests, "Quest2.tbl", {"WorldLocation2IdReceiver": 3}))  # type: ignore[misc]
+    wanted.discard(0)
+    held = {
+        row["ID"]: Circle(row["ID"], row["worldId"], row["position0"], row["position2"], row["radius"])  # type: ignore[arg-type]
+        for row in table_rows(
+            locations, "WorldLocation2.tbl", {"ID": 3, "worldId": 3, "position0": 4, "position2": 4, "radius": 4}
+        )
+    }
+    return [held[id] for id in sorted(wanted) if id in held], [id for id in sorted(wanted) if id not in held]
+
+
+def cell(x: float, z: float) -> tuple[int, int]:
+    """The area row and column of a place (area_file.cell)."""
+    return AREA_ORIGIN + math.floor(z / AREA_SIZE), AREA_ORIGIN + math.floor(x / AREA_SIZE)
+
+
+def squares_in(world_id: int, first: tuple[int, int], last: tuple[int, int]) -> set[tuple[int, int, int]]:
+    """The (world id, area row, area column) of the squares of the box from `first` to `last` (row, column),
+    rows and columns 0 to AREA_LIMIT only."""
+    return {
+        (world_id, row, column)
+        for row in range(max(first[0], 0), min(last[0], AREA_LIMIT) + 1)
+        for column in range(max(first[1], 0), min(last[1], AREA_LIMIT) + 1)
+    }
+
+
+def reach_squares(circle: Circle) -> set[tuple[int, int, int]]:
+    """The (world id, area row, area column) of every square the circle's disc reaches, rows and columns 0 to
+    AREA_LIMIT only: the squares the box of its radius plus CIRCLE_PAD around its
+    centre covers. The pad is a marked guess: the creatures of a circle stand up to half its radius from the
+    centre (objective_spawn.ring_radius), and one 32-unit chunk covers the ring's widening for many units; a
+    stand outside it reads no ground and keeps the circle's own height."""
+    reach = circle.radius + CIRCLE_PAD
+    return squares_in(circle.world_id, cell(circle.x - reach, circle.z - reach), cell(circle.x + reach, circle.z + reach))
 
 
 def spawn_squares(database: str) -> set[tuple[int, int, int]]:
@@ -249,16 +344,29 @@ def spawn_squares(database: str) -> set[tuple[int, int, int]]:
 
 
 def wanted_files(
-    squares: set[tuple[int, int, int]], assets: dict[int, str], listed: dict[str, extract_tables.IndexedFile]
-) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int]]:
+    squares: set[tuple[int, int, int]],
+    circles: list[Circle],
+    assets: dict[int, str],
+    listed: dict[str, extract_tables.IndexedFile],
+) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int], list[tuple[int, int, int]]]:
     """The area files to read, keyed by their .heights path (`<name>/<rrcc>.heights`) with the area file's
-    index entry, and the report's counts: the spawn squares with no area file in the index, and the worlds
-    with no asset row or no area file at all."""
+    index entry: those of each spawn square and its 8 neighbours, and of the squares each circle's disc
+    reaches (reach_squares, not the 8 neighbours). Also the report's counts: the spawn squares and the circles'
+    centre squares with no area file in the index (each square once, in a world with an asset row), and the
+    worlds with no asset row or no area file at all. Also the (world id, area row, area column) of each circle
+    centre square with no area file in the index that is no spawn square, sorted: the same squares the count
+    holds, which state.json keeps so a test can tell a stand with no file from a square the extractor missed."""
     by_lower = {path.lower(): file for path, file in listed.items()}
+    near: set[tuple[int, int, int]] = set()
+    for world_id, row, column in squares:
+        near |= squares_in(world_id, (row - 1, column - 1), (row + 1, column + 1))
+    reached = near.union(*(reach_squares(circle) for circle in circles))
+    centres = {(circle.world_id, *cell(circle.x, circle.z)) for circle in circles}
     wanted: dict[str, extract_tables.IndexedFile] = {}
-    squares_without_file = 0
+    spawn_squares_without_file = 0
+    circles_without_file: list[tuple[int, int, int]] = []
     worlds_without_file = 0
-    for world_id in sorted({world for world, _, _ in squares}):
+    for world_id, in_world in itertools.groupby(sorted(reached | squares | centres), key=lambda square: square[0]):
         asset = assets.get(world_id)
         if asset is None:
             worlds_without_file += 1
@@ -266,23 +374,31 @@ def wanted_files(
         folder = asset.replace("\\", "/")
         name = folder.rsplit("/", 1)[-1]
         found = False
-        for _, row, column in sorted(square for square in squares if square[0] == world_id):
-            for near_row in range(max(row - 1, 0), min(row + 1, AREA_LIMIT) + 1):
-                for near_column in range(max(column - 1, 0), min(column + 1, AREA_LIMIT) + 1):
-                    area = by_lower.get("%s/%s.%02x%02x.area" % (folder.lower(), name.lower(), near_row, near_column))
-                    if area is not None:
-                        wanted["%s/%02x%02x.heights" % (name, near_row, near_column)] = area
-                        found = True
-                    elif (near_row, near_column) == (row, column):
-                        squares_without_file += 1
+        for square in in_world:
+            _, row, column = square
+            area = by_lower.get("%s/%s.%02x%02x.area" % (folder.lower(), name.lower(), row, column))
+            if area is not None and square in reached:
+                wanted["%s/%02x%02x.heights" % (name, row, column)] = area
+                found = True
+            elif area is None:
+                spawn_squares_without_file += square in squares
+                if square in centres and square not in squares:
+                    circles_without_file.append(square)
         worlds_without_file += not found
-    return wanted, {"spawn squares with no area file": squares_without_file, "worlds with no area file": worlds_without_file}
+    return wanted, {
+        "spawn squares with no area file": spawn_squares_without_file,
+        "circle squares with no area file": len(circles_without_file),
+        "worlds with no area file": worlds_without_file,
+    }, circles_without_file
 
 
-def _state(build: int, wanted: dict[str, extract_tables.IndexedFile], written: dict[str, str]) -> dict:
+def _state(
+    build: int, wanted: dict[str, extract_tables.IndexedFile], no_file: list[tuple[int, int, int]], written: dict[str, str]
+) -> dict:
     return {
         "format": FORMAT_VERSION,
         "build": build,
+        "circle_squares_with_no_area_file": [list(square) for square in no_file],
         "files": {key: {"area": wanted[key].path, "sha1": wanted[key].sha1.hex(), "content_sha1": written[key]} for key in sorted(wanted)},
     }
 
@@ -305,10 +421,15 @@ def load_state(folder: Path) -> dict | None:
     return saved
 
 
-def is_current(folder: Path, build: int, wanted: dict[str, extract_tables.IndexedFile]) -> bool:
-    """Whether state.json and the folder hold exactly the wanted files, from the index's SHA-1s, as written."""
+def is_current(
+    folder: Path, build: int, wanted: dict[str, extract_tables.IndexedFile], no_file: list[tuple[int, int, int]]
+) -> bool:
+    """Whether state.json and the folder hold exactly the wanted files, from the index's SHA-1s, as written, and
+    state.json names the same circle squares with no area file (one written before it did is not current)."""
     saved = load_state(folder)
     if saved is None or saved["build"] != build or saved["files"].keys() != wanted.keys():
+        return False
+    if saved.get("circle_squares_with_no_area_file") != [list(square) for square in no_file]:
         return False
     for key, file in wanted.items():
         entry = saved["files"][key]
@@ -321,7 +442,13 @@ def is_current(folder: Path, build: int, wanted: dict[str, extract_tables.Indexe
     return True
 
 
-def extract(patch: Path, folder: Path, wanted: dict[str, extract_tables.IndexedFile], build: int) -> int:
+def extract(
+    patch: Path,
+    folder: Path,
+    wanted: dict[str, extract_tables.IndexedFile],
+    no_file: list[tuple[int, int, int]],
+    build: int,
+) -> int:
     """Writes the wanted files into folder as a whole (extract_tables' staging and swap); returns the bytes
     written. Raises Corrupt naming the area file that fails, or Refused for a folder this tool did not make;
     the folder is as it was after any failure."""
@@ -341,7 +468,7 @@ def extract(patch: Path, folder: Path, wanted: dict[str, extract_tables.IndexedF
             target.write_bytes(heights)
             written[key] = hashlib.sha1(heights).hexdigest()
             total += len(heights)
-        (staging / STATE_FILE).write_text(json.dumps(_state(build, wanted, written), indent=0) + "\n")
+        (staging / STATE_FILE).write_text(json.dumps(_state(build, wanted, no_file, written), indent=0) + "\n")
         extract_tables.swap_whole(staging, folder)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -358,21 +485,26 @@ def main() -> int:
         patch = extract_tables.patch_folder(os.environ)
         index = (patch / extract_tables.INDEX_NAME).read_bytes()
         extract_tables.require_target_build(index)
-        table_path = extract_tables.table_folder(os.environ) / "World.tbl"
-        if not table_path.is_file():
-            raise Refused("no World.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % table_path.parent)
-        assets = world_assets(table_path.read_bytes())
+        tables = {}
+        for table in TABLES:
+            table_path = extract_tables.table_folder(os.environ) / (table + ".tbl")
+            if not table_path.is_file():
+                raise Refused("no %s.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % (table, table_path.parent))
+            tables[table] = table_path.read_bytes()
+        assets = world_assets(tables["World"])
+        circles, circles_without_row = quest_circles(tables["QuestObjective"], tables["Quest2"], tables["WorldLocation2"])
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
         squares = spawn_squares(os.environ.get("GENESIS_TERRAIN_DATABASE", DEFAULT_DATABASE))
-        wanted, counts = wanted_files(squares, assets, listed)
+        wanted, counts, no_file = wanted_files(squares, circles, assets, listed)
         if not wanted:
-            raise Refused("the spawn table names no area file the index lists")
+            raise Refused("the spawn table and the quest circles name no area file the index lists")
         build = extract_tables.TARGET_BUILD
+        counts["circle ids with no WorldLocation2 row"] = len(circles_without_row)
         left_out = ", ".join("%s: %d" % item for item in counts.items())
-        if is_current(folder, build, wanted):
+        if is_current(folder, build, wanted, no_file):
             print("current: %d files in %s (%s)" % (len(wanted), folder, left_out))
             return 0
-        written = extract(patch, folder, wanted, build)
+        written = extract(patch, folder, wanted, no_file, build)
     except (Refused, extract_tables.Corrupt) as refused:
         print("refused: %s" % refused)
         return 1

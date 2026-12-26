@@ -170,6 +170,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into loot_bag_content (bag_item2_id, item2_id, kills, drops, page_url, captured, source) values (1, 2, 10, 3, 'u', '20170902095552', 'retail_record')",
     ),
     Row(
+      "cave_entrance",
+      "insert into cave_entrance (public_event_id, surface_spawn_id, cave_spawn_id, arrival_world_location2_id, source) values (1, 1, 2, 3, 'server_choice')",
+    ),
+    Row(
       "public_event_run",
       "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source) values (1, 'zone', 1, 1, 'server_choice')",
     ),

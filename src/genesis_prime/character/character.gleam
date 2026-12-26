@@ -38,6 +38,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/trade/trade
@@ -199,6 +200,9 @@ pub type State {
     /// The residence's decor, placed or in the crate, as the store held it at login and as each saved
     /// change left it.
     decor: List(store.HeldDecor),
+    /// The decor whose props stand in this stay, and the house doors
+    /// (genesis_prime/character/residence/decor_prop).
+    props: decor_prop.Held,
     /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
     /// stay, which a map change keeps: it is asked once, so a refused settle is asked again only
     /// at the next login.
@@ -290,10 +294,15 @@ pub type State {
     achievements_owed: List(achievement_earn.Subject),
     /// The path mission progress of the character.
     path_book: path_mission.Book,
-    /// The titles the character's completed achievements name that it did not own when it was
-    /// loaded at a play, in ascending achievement id: the end of the first input takes them, one
-    /// ask at a time, and none is owed again in that login (`character_rule` `titles_reconciled`).
+    /// The titles the character's completed achievements name that it lacks, as a play finds
+    /// them or a turn-in's achievements name them, that no ask is out for yet: the end of an input
+    /// takes them, one ask at a time (`character_rule` `titles_reconciled`).
     titles_owed: List(Int),
+    /// The recipes the character's completed achievements reward that it has not learned yet.
+    recipes_owed: List(Int),
+    /// How far the judging of what the saved state proves to the achievements is
+    /// (`achievement_stands`).
+    stands: Stands,
     /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
@@ -396,21 +405,41 @@ pub type Waiting {
   WaitingRoll(realm: Int, range: roll.Range)
 }
 
+/// How far a play's judging of the saved state is, which a join from inside the world carries.
+pub type Stands {
+  /// The judging is owed: the end of the next input asks it. A play owes it, and so does a reward
+  /// recipe that a slot names. What it proves is complete from `played_filetime`, the moment the
+  /// character entered or the first such recipe was learned.
+  StandsOwed(played_filetime: Int)
+  /// Its save was asked and no answer has come. Should none come, the next event asks it again,
+  /// alone and from the same moment, before the event's own save, and a turn-in holds its rows in
+  /// its own save: a save replaces an incomplete row whole, so the event's alone could take away
+  /// what the store holds of the lost one.
+  StandsAsked(played_filetime: Int)
+  /// It is done for this play.
+  StandsJudged
+}
+
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, a home a housing quest owes, a title the load found missing, the creatures a kill owes
-/// achievement credit for, the kills and uses not yet counted for the path missions, or an item
-/// a kill owes. The connection fires the completion only when this holds, so the facts are built
-/// only then.
+/// owes, a home a housing quest owes, a title or a reward recipe the character lacks, the
+/// judging of the saved state a play owes, what it owes achievement credit for, the kills and
+/// uses not yet counted for the path missions, or an item a kill owes. The connection fires the
+/// completion only when this holds, so the facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
     state.titles_owed,
+    state.recipes_owed,
     state.achievements_owed,
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [] -> owes_home(state:)
-    _, _, _, _, _ -> True
+    [], [], [], [], [], [] ->
+      case state.stands {
+        StandsOwed(..) -> True
+        StandsAsked(..) | StandsJudged -> owes_home(state:)
+      }
+    _, _, _, _, _, _ -> True
   }
 }
 

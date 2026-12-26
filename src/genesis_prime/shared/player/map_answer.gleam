@@ -17,4 +17,6 @@ pub type Answer {
   /// The map refused the player's claim of the chair `chair_unit_id`: it has a holder, it is not
   /// shown to the player, it is released, or the player is not in the map.
   ChairRefused(chair_unit_id: Int)
+  /// The prop of the decor `decor_id` stands as the unit `unit_id`.
+  PropStood(decor_id: Int, unit_id: Int)
 }

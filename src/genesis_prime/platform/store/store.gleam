@@ -145,7 +145,7 @@ pub type Character {
   )
 }
 
-/// The four words an item carries beside its place, as the character_item table keeps them.
+/// What an item carries beside its place, as the character_item and crafted_item tables keep it.
 /// `random_stats` is the item's random-stat word as the client reads it
 /// (`opcode.0x111.shared_item_random_stats`): chosen when the item was made, sent as it is
 /// with the item, and 0 for an item with no roll. `charges` are the charges the item has
@@ -160,6 +160,8 @@ pub type Character {
 /// no buy made. `durability_lost` is the points of durability the item has lost, 0 for a whole
 /// item and for one that holds no durability (genesis_prime/shared/item/durability). A stack
 /// made, held, sold and bought back carries the same record at each step.
+/// `crafted` is what a crafted item keeps (`None` for any other); its `random_stats` is 0,
+/// since the word the client is sent is worked out from `crafted`.
 pub type ItemWords {
   ItemWords(
     random_stats: Int,
@@ -168,6 +170,7 @@ pub type ItemWords {
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
     durability_lost: Int,
+    crafted: Option(Crafted),
   )
 }
 
@@ -186,6 +189,22 @@ pub type Refund {
   Refund(until_unix_ms: Int, unit_price: Int, currency_type_id: Int)
 }
 
+/// What a crafted item keeps beside its other words. `property_ids` and `charges` hold one
+/// value for each of the five ItemStat entries: the UnitProperty2 id the player chose, 0 on an
+/// entry that is no crafting socket, and the clicks of the socket's charge. `charge_step` is
+/// what one click of charge was worth when the item was made, `split` the Assault and Support
+/// byte, and `crafter_character_id` the maker.
+pub type Crafted {
+  Crafted(
+    core_item2_id: Item2Id,
+    property_ids: List(Int),
+    charges: List(Int),
+    charge_step: Int,
+    split: Int,
+    crafter_character_id: Int,
+  )
+}
+
 /// The words of an item made with no roll, no charges, no flags and no time limit.
 pub const plain_words =
   ItemWords(
@@ -195,6 +214,7 @@ pub const plain_words =
     expires_at_unix_ms: None,
     refund: None,
     durability_lost: 0,
+    crafted: None,
   )
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -232,6 +252,7 @@ pub type UnsetItem {
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
     durability_lost: Int,
+    crafted: Option(Crafted),
   )
 }
 
@@ -251,6 +272,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       expires_at_unix_ms: unset.expires_at_unix_ms,
       refund: unset.refund,
       durability_lost: unset.durability_lost,
+      crafted: unset.crafted,
     ),
   )
 }
@@ -624,7 +646,40 @@ pub type FriendshipType {
 /// never 0 (the client treats 0 as owning no residence), and the HousingPropertyInfo id it stands
 /// on. A character holds at most one.
 pub type HeldResidence {
+  /// No plug is stored for the house plot: the Construction Yard stands on it.
   HeldResidence(residence_id: Int, housing_property_info_id: Int)
+  /// The house plot's stored plug (`residence_plug`), a HousingPlugItem id.
+  HousedResidence(
+    residence_id: Int,
+    housing_property_info_id: Int,
+    house_plug_item_id: Int,
+  )
+}
+
+/// The plug stored for the residence's house plot, none while the Construction Yard stands.
+pub fn house_plug(residence residence: HeldResidence) -> Option(Int) {
+  case residence {
+    HeldResidence(..) -> None
+    HousedResidence(house_plug_item_id:, ..) -> Some(house_plug_item_id)
+  }
+}
+
+/// The residence with this plug stored for its house plot.
+pub fn with_house_plug(
+  residence residence: HeldResidence,
+  plug plug: Option(Int),
+) -> HeldResidence {
+  let residence_id = residence.residence_id
+  let housing_property_info_id = residence.housing_property_info_id
+  case plug {
+    None -> HeldResidence(residence_id:, housing_property_info_id:)
+    Some(house_plug_item_id) ->
+      HousedResidence(
+        residence_id:,
+        housing_property_info_id:,
+        house_plug_item_id:,
+      )
+  }
 }
 
 /// The type of a decor that stands on a plot, the client's own numbers 4, 6 and 8
@@ -1258,9 +1313,10 @@ pub type MailRequest {
 
 /// What the custom chat channels ask the store. Each write is one transaction that decides all
 /// its checks in the database, so two asks at once never both pass a check the first one's
-/// write would fail: the character, the channel and the target are named by their ids, and no
-/// request names the login's epoch, since the channels service is the one writer. A join and a
-/// leave name the service's writer `epoch`, which each settle raises
+/// write would fail: the character and the channel are named by their ids and the member a
+/// change is about by its name, and no request names the login's epoch, since the channels
+/// service is the one writer. Every write
+/// names the service's writer `epoch`, which each settle raises
 /// (genesis_prime/platform/store/service_writer): one that names an older epoch changes nothing
 /// and is answered `ChatStale`. A refusal of a check is `ChatRefused` with the number the client
 /// names for it (`ChatRefusal`); a refusal of a constraint is `ChatConstraintRefused` with its
@@ -1297,42 +1353,48 @@ pub type ChatRequest {
   /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the
   /// type; the client's action 6, Kicked). Nothing bans it, so it may
   /// join again at once. A moderator may kick the owner, and the owner rule above then runs.
-  /// Answered with `ChatDone` or `ChatRefused`.
+  /// `target` is the member's name, whatever its case. Answered with `ChatKicked`,
+  /// `ChatRefused` or `ChatStale`.
   KickChatMember(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
   )
   /// The owner makes the target the owner and becomes a plain member (the client's action 1,
-  /// PassOwner; only the owner, bezgelor's lead). Answered with `ChatDone`
-  /// or `ChatRefused`.
+  /// PassOwner; only the owner, bezgelor's lead). Answered with `ChatPassed`, `ChatRefused`
+  /// or `ChatStale`.
   PassChatOwner(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
   )
   /// The owner makes the target a moderator (`moderator` True) or a plain member again (the
-  /// client's actions 2 and 3; only the owner, bezgelor's lead). Answered
-  /// with `ChatDone` or `ChatRefused`.
+  /// client's actions 2 and 3; only the owner, bezgelor's lead). Answered with
+  /// `ChatMemberChanged`, `ChatRefused` or `ChatStale`.
   SetChatModerator(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
     moderator: Bool,
   )
   /// The owner or a moderator mutes the target (`muted` True) or lets it speak again (the
-  /// client's actions 4 and 5; bezgelor's lead). Answered
-  /// with `ChatDone` or `ChatRefused`.
+  /// client's actions 4 and 5; bezgelor's lead). Answered with `ChatMemberChanged`,
+  /// `ChatRefused` or `ChatStale`.
   SetChatMute(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
     muted: Bool,
   )
   /// The owner gives the channel a password, or with an empty or no `password` removes it (the
-  /// client's actions 8 and 9; only the owner, bezgelor's lead). Answered with `ChatDone` or
-  /// `ChatRefused`.
+  /// client's actions 8 and 9; only the owner, bezgelor's lead). Answered with `ChatDone`,
+  /// `ChatRefused`, `ChatConstraintRefused` or `ChatStale`.
   SetChatPassword(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
     password: Option(String),
@@ -1501,9 +1563,9 @@ pub type ResidenceRequest {
   )
 }
 
-/// What the player's decor asks the store. Each request is one transaction on the character's row
-/// lock that changes rows only while the character's `session_epoch` is still `session_epoch`,
-/// and changes everything it names or nothing. Both are answered by `ForDecor`.
+/// What the player's decor and house ask the store. Each request is one transaction on the
+/// character's row lock that changes rows only while the character's `session_epoch` is still
+/// `session_epoch`, and changes everything it names or nothing. All are answered by `ForDecor`.
 pub type DecorRequest {
   /// Adds the decor `added` to the residence `residence_id`, stores each decor of `changed` as it
   /// is given, destroys the decor `removed` of it, and sets each currency of the character
@@ -1531,6 +1593,21 @@ pub type DecorRequest {
     item: HeldItem,
     stack_count: Option(Int),
     decor: NewDecor,
+  )
+  /// A change of the plug of plot `plot_index` of the residence `residence_id`, from `known`,
+  /// the plug the login holds, to `plug` (none for either is no stored row), with the decor it
+  /// crates (`changed`) and each currency it takes. It stores nothing when the stored plug is
+  /// not `known`.
+  SaveHousePlug(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    residence_id: Int,
+    plot_index: Int,
+    known: Option(Int),
+    plug: Option(Int),
+    changed: List(HeldDecor),
+    currencies: List(CurrencyChange),
   )
 }
 
@@ -1744,7 +1821,8 @@ pub type AchievementsRequest {
   /// `character_achievement` row, written whole): one statement, in the transaction that holds
   /// the character's row lock, that changes the rows, all or none, only while the character's
   /// `session_epoch` is still `session_epoch`, the one the login was told. An entry the row
-  /// already holds changes nothing, so a retry is safe. Answered by `ForAchievements`.
+  /// already holds changes nothing, so a retry is safe, and an entry that is not complete
+  /// changes no complete row. Answered by `ForAchievements`.
   SaveAchievements(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2618,8 +2696,16 @@ pub type SupportAnswer {
 pub type ChatAnswer {
   /// The character is in the channel, which the join made when the character is its owner.
   ChatJoined(membership: ChatMembership)
-  /// The leave, kick, pass, moderator, mute or password change is stored.
+  /// The password change is stored.
   ChatDone
+  /// The kick is stored. `target` is the member removed. `new_owner` is the member the
+  /// channel's ownership passed to when the target was the owner and a member remains.
+  ChatKicked(target: ChatMember, new_owner: Option(ChatMember))
+  /// The ownership has passed to `target`, as it stands now. The asker is a plain member,
+  /// muted or not as `asker_muted` says.
+  ChatPassed(target: ChatMember, asker_muted: Bool)
+  /// The moderator or mute change is stored; `target` is the member as it stands now.
+  ChatMemberChanged(target: ChatMember)
   /// The leave is stored. `new_owner` is the member the channel's ownership passed to when the
   /// leaver was the owner and a member remains, as the channel's members list shows it; none
   /// when the leaver was not the owner or the channel was deleted.
@@ -2748,8 +2834,9 @@ pub type AchievementsAnswer {
   /// The entries are stored: the character's `session_epoch` was the request's and at least one
   /// entry differed from its row.
   AchievementsSaved
-  /// The character's `session_epoch` was the request's and every entry already held its values,
-  /// by an earlier save whose answer was not seen.
+  /// The character's `session_epoch` was the request's and no row changed: each already held its
+  /// entry's values, or was complete where the entry was not, by an earlier save whose answer was
+  /// not seen.
   AchievementsAlreadyStored
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.

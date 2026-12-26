@@ -155,6 +155,7 @@ fn priced(
       item_price.repair_cost(
         tables:,
         item2_id: item.item2_id.value,
+        crafted: item.words.crafted,
         lost: item.words.durability_lost,
       )
       |> result.map(int.add(total, _))

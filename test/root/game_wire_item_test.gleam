@@ -22,6 +22,7 @@ import genesis_prime/root/server
 import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import pog
 import shared/creature/spawn_support
 import support/driven_time
@@ -481,6 +482,7 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
       && equip_requirement.check(
         tables:,
         item2_id: Item2Id(item2_id),
+        crafted: None,
         wearer: medic,
       )
       == Ok(Wearable)

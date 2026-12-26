@@ -18,7 +18,7 @@
 ////   (`0x1407a2950`) of the first Faction2Relationship level between the player's base faction and
 ////   the faction (genesis_prime/shared/unit/faction_level `start_standing`), 32000 for the base
 ////   faction itself, else 0. A gain adds to the held standing, else to that start. The saved
-///   rows of characters that already hold a standing are not re-based.
+////   rows of characters that already hold a standing are not re-based.
 //// - **The amounts** are the quest's type 2 rows (a Faction2 id in the object, the amount in the
 ////   object's amount: Dialog.lua 430-439) and each nonzero Quest2 `faction2IdRewardReputation00`
 ////   and `01`: with no Quest2Difficulty row for the quest, none; else `rewardReputationOverride`
@@ -89,6 +89,14 @@ pub fn from_held(held held: List(store.HeldReputation)) -> Standings {
       list.map(held, fn(row) { #(row.faction2_id, row.value) }),
     ),
   )
+}
+
+/// Every standing the character holds, in no order.
+pub fn rows(standings standings: Standings) -> List(store.HeldReputation) {
+  dict.to_list(standings.values)
+  |> list.map(fn(held) {
+    store.HeldReputation(faction2_id: held.0, value: held.1)
+  })
 }
 
 /// The standing the character holds with a faction, only when one was saved or gained: never

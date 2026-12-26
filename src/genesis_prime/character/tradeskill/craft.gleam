@@ -73,6 +73,9 @@ pub type Crafted {
     taken: List(store.SoldStack),
     satchel: List(store.MaterialChange),
     placed: store.Placed,
+    /// How many crafts this is: one count of an achievement for each, however many items each
+    /// makes, a guess of this server.
+    crafts: Int,
     logged: Set(String),
   )
 }
@@ -199,6 +202,7 @@ pub fn decide(
     taken: paid.taken,
     satchel:,
     placed:,
+    crafts: count,
     logged:,
   ))
 }

@@ -35,7 +35,6 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
 import genesis_prime/character/item/inventory
-import genesis_prime/character/loot_bag
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_action_failed
 import genesis_prime/data/message/item_added
@@ -49,6 +48,7 @@ import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store.{
   type HeldItem, ForItems, ItemMade, ItemsNotSaved, ItemsSaved, SaveRefused,
 }
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loot_bag_content.{Row}
 import gleam/int
 import gleam/list
@@ -401,10 +401,10 @@ pub fn salvage_request_below_the_level_gate_is_refused_test() -> Nil {
   // The client counts the required level as 1 when the Item2's flags hold bit 0 or the column is 0
   // (FillItemInfo 0x1404445d0), so the gate of an item with that bit never holds a player back.
   let assert Ok(row) = item2.get(tables: rules.tables, id: Item2Id(gated))
-  assert loot_bag.required_level(row:) == 5
-  assert loot_bag.required_level(row: Item2(..row, flags: 1)) == 1
+  assert item_property.required_level_of(row) == 5
+  assert item_property.required_level_of(Item2(..row, flags: 1)) == 1
     as "flags bit 0 sets the required level to 1"
-  assert loot_bag.required_level(row: Item2(..row, required_level: 0)) == 1
+  assert item_property.required_level_of(Item2(..row, required_level: 0)) == 1
   // An exception row without bit 1 has no gate: a bag of flags 1 opens at level 3.
   let open = bag(guid: 9102, item2: bag_a, index: 5, count: 1)
   let #(state, rules) = player(level: 3, items: [open])

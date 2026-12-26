@@ -569,6 +569,10 @@ pub const character_id_makers = [
     "a report about a player names the reported character by its number on the wire",
   ),
   #(
+    "dev/load/load_channels.gleam",
+    "a load run seeds its characters and reads their numbers back",
+  ),
+  #(
     "dev/load/load_walk.gleam",
     "a load run's character has a number it picked itself",
   ),
@@ -660,7 +664,9 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
-  #("character/chat/custom_channels", [0x01BA, 0x01BE, 0x01D2]),
+  #("character/chat/custom_channels", [
+    0x01BA, 0x01BD, 0x01BE, 0x01CD, 0x01CE, 0x01CF, 0x01D0, 0x01D2,
+  ]),
 ]
 
 /// `unit_fact_features` and the features whose messages name them in the message schema, each
@@ -674,6 +680,7 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
     #("character/trade/trade", messages_of(client_route.Trade)),
     #("character/instance", messages_of(client_route.Instance)),
     #("character/residence/decor", messages_of(client_route.HousingDecor)),
+    #("character/residence/house", messages_of(client_route.HousingPlug)),
     #("character/market/commodity", messages_of(client_route.Market)),
   ])
 }

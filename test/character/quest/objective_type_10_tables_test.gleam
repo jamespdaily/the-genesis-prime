@@ -244,7 +244,7 @@ pub fn the_gap_names_the_type_10_rows_whose_group_may_hold_fewer_units_than_thei
       }
   })
   assert list.any(rule.gaps(), fn(entry) {
-    string.contains(entry.missing, "a respawn of that unit sets a second bit")
+    string.contains(entry.missing, "the world database's spawns for them")
   })
-    as "a gap line asks of objective 16438 whether the spawn data is incomplete or a respawn sets a second bit"
+    as "a gap line asks whether the spawn data of the short objectives is incomplete"
 }

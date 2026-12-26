@@ -12,6 +12,7 @@ import genesis_prime/shared/item/durability
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import support/character_tables
 import tools/owned_test
 
@@ -51,7 +52,7 @@ pub fn armor_and_weapons_hold_their_power_level_plus_20_and_other_items_hold_no_
   ]
   |> list.each(fn(row) {
     let #(item2_id, most) = row
-    assert durability.most(tables:, item2_id:) == most
+    assert durability.most(tables:, item2_id:, crafted: None) == most
       as { "the most durability of Item2 " <> int.to_string(item2_id) }
   })
   // A proxy item (Item2.flags 0x4000) takes its power level from Item2 74201, the row
@@ -68,7 +69,7 @@ pub fn armor_and_weapons_hold_their_power_level_plus_20_and_other_items_hold_no_
       1 | 2 -> power_level + points_above_the_power_level
       _ -> 0
     }
-    assert durability.most(tables:, item2_id:) == expected
+    assert durability.most(tables:, item2_id:, crafted: None) == expected
       as { "the most durability of Item2 " <> int.to_string(item2_id) }
   })
 }

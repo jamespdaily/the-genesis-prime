@@ -14,9 +14,11 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_property
 import gleam/bool
 import gleam/int
+import gleam/option.{type Option}
 import gleam/result
 
 /// The GameFormula row whose dataint01 is what an item holds above its power level
@@ -27,8 +29,12 @@ pub const formula = 559
 /// The most durability of the Item2 `item2_id`: for armor and weapons its power level plus
 /// GameFormula 559's dataint01, and 0 for any other item and for an id with no row
 /// (`0x1403b5400`). A proxy item's power level is its proxy row's
-/// (`0x1404445d0.proxy`).
-pub fn most(tables tables: table_store.Tables, item2_id item2_id: Int) -> Int {
+/// (`0x1404445d0.proxy`), and a crafted item's its core's (`item_property.level_row`).
+pub fn most(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+  crafted crafted: Option(store.Crafted),
+) -> Int {
   case item2.get(tables:, id: Item2Id(item2_id)) {
     Error(Nil) -> 0
     Ok(item) -> {
@@ -39,6 +45,11 @@ pub fn most(tables tables: table_store.Tables, item2_id item2_id: Int) -> Int {
       // The client builds no proxy item whose source row it cannot read, so such an item
       // holds none (`0x1404445d0.proxy`).
       item_property.proxy_source(tables:, item:)
+      |> result.replace_error(Nil)
+      |> result.try(fn(source) {
+        item_property.level_row(tables:, item: source, crafted:)
+        |> result.replace_error(Nil)
+      })
       |> result.map(fn(source) {
         source.power_level + required(tables:).dataint01
       })
@@ -90,8 +101,9 @@ pub fn after_death(
 pub fn is_broken(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
+  crafted crafted: Option(store.Crafted),
   lost lost: Int,
 ) -> Bool {
   // An item that lost nothing is whole, so most items need no row read.
-  lost > 0 && lost >= most(tables:, item2_id:)
+  lost > 0 && lost >= most(tables:, item2_id:, crafted:)
 }

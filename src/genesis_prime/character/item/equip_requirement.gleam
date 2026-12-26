@@ -21,7 +21,8 @@
 ////   wearer's item proficiencies; no row or a mask of 0 needs none
 ////   (`0x1403ca2b0`).
 //// - **Level:** the wearer's level must reach the item's required level, which is
-////   1 for an item whose requiredLevel is 0 or whose flags hold bit 0.
+////   1 for an item whose requiredLevel is 0 or whose flags hold bit 0; a crafted
+////   item asks its power core's (`item_property.required_level`).
 ////
 //// The codes are the client's `GameLib.CodeEnumGenericError`.
 
@@ -29,11 +30,13 @@ import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/table/id.{type Item2Id, PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
 
 /// Item_WrongRace.
@@ -121,10 +124,15 @@ pub fn describe(error error: CheckError) -> String {
 pub fn check(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
+  crafted crafted: Option(store.Crafted),
   wearer wearer: Wearer,
 ) -> Result(Verdict, CheckError) {
   use required <- result.try(
     item_property.equip_requirements(tables:, item2_id: item2_id.value)
+    |> result.map_error(NoItemProperties),
+  )
+  use level <- result.try(
+    item_property.required_level(tables:, item2_id: item2_id.value, crafted:)
     |> result.map_error(NoItemProperties),
   )
   use <- first_failure(
@@ -162,10 +170,7 @@ pub fn check(
     fails: !proficient(required:, wearer:),
     code: failed_proficiency,
   )
-  use <- first_failure(
-    fails: wearer.level < required.required_level,
-    code: level_too_low,
-  )
+  use <- first_failure(fails: wearer.level < level, code: level_too_low)
   Ok(Wearable)
 }
 

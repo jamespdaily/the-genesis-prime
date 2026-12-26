@@ -111,6 +111,8 @@ pub type Written {
     quantity: Int,
     random_stats: Int,
   )
+  /// A 0x18e of a crafted item: it names its core and the multipliers of its stats.
+  CraftedAdded(core_item2_id: Int, multipliers: List(Int), random_stats: Int)
   Removed(item_guid: Int)
   Money(unit_id: Int, amount: Int)
   Gone(item_guid: Int, reason: Int)
@@ -501,23 +503,33 @@ fn written_of(frame: Frame) -> Written {
       Result(code: result.result, ended: result.ended)
     }),
     read(frame, trade_item_added.message_id, trade_item_added.decode, fn(added) {
-      // Five multipliers of the item's stats, which leave them as they are.
-      assert [
-          added.stat_multiplier_1,
-          added.stat_multiplier_2,
-          added.stat_multiplier_3,
-          added.stat_multiplier_4,
-          added.stat_multiplier_5,
-        ]
-        == list.repeat(float_one, 5)
-      Added(
-        entry_id: added.entry_id,
-        owner_unit_id: added.owner_unit_id,
-        item_id: added.item_id,
-        item_guid: added.item_guid,
-        quantity: added.quantity,
-        random_stats: added.random_stats,
-      )
+      let multipliers = [
+        added.stat_multiplier_1,
+        added.stat_multiplier_2,
+        added.stat_multiplier_3,
+        added.stat_multiplier_4,
+        added.stat_multiplier_5,
+      ]
+      case added.budget_item_id {
+        0 -> {
+          // Five multipliers of the item's stats, which leave them as they are.
+          assert multipliers == list.repeat(float_one, 5)
+          Added(
+            entry_id: added.entry_id,
+            owner_unit_id: added.owner_unit_id,
+            item_id: added.item_id,
+            item_guid: added.item_guid,
+            quantity: added.quantity,
+            random_stats: added.random_stats,
+          )
+        }
+        core_item2_id ->
+          CraftedAdded(
+            core_item2_id:,
+            multipliers:,
+            random_stats: added.random_stats,
+          )
+      }
     }),
     read(
       frame,

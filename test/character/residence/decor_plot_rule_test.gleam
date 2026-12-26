@@ -864,6 +864,26 @@ pub fn a_new_colour_on_an_owned_decor_is_charged_once_test() {
     message(poor(100_000), [entry_of(red), entry_of(coloured(other, 2))], [0, 0])
   assert two.refusals == [Refusal(cannot_afford, Some(other.decor_id))]
   assert changes(two) == [red]
+  // A link entry and a colour entry of one decor in one message, in each order: the link entry
+  // carries the colour the player is looking at and states none, so one colour is paid once.
+  let to_other = link_to(red, other.decor_id)
+  [[to_other, entry_of(red)], [entry_of(red), to_other]]
+  |> list.each(fn(entries) {
+    let judged = message(owner, entries, [0, 0])
+    assert judged.refusals == []
+    let assert Some(change) = judged.change as "a change to save"
+    assert change.currencies
+      == [
+        CurrencyChange(
+          currency_type_id: credits,
+          held: purse,
+          after: purse - 100_000,
+        ),
+      ]
+      as "charged once"
+    let assert [held] = change.changed as "one decor"
+    assert held.color_shift_id == 2
+  })
 }
 
 /// The client writes the colour the player is only looking at into every entry, and only

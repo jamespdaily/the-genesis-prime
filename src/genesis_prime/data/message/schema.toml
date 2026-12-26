@@ -1889,7 +1889,7 @@ summary = "the server's refusal or report on a line the client sent, on the line
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 14, name = "not_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 20, name = "invalid_character_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
   { name = "chat_message_id", kind = "unsigned", bits = 16, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
 ]
 
@@ -1953,7 +1953,7 @@ summary = "a join request was refused: the channel's type and the name asked for
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb" },
   { name = "name", kind = "wide_text", evidence = "opcode.0x1bb", named_by = "opcode.0x1bb" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1bb", named_by = "opcode.0x1bb", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 2, name = "bad_password", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 5, name = "muted", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 11, name = "not_guild_officer", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 12, name = "already_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 13, name = "bad_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 14, name = "not_member", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 18, name = "invalid_password_text", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 20, name = "invalid_character_name", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 23, name = "too_many_custom_channels", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
 ]
 
 [[message]]
@@ -1965,6 +1965,68 @@ summary = "the client asks to leave a chat channel it holds"
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1be", named_by = "opcode.0x1be" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1be", named_by = "opcode.0x1be" },
+]
+
+[[message]]
+id = 0x01BD
+name = "chat_channel_kick_request"
+direction = "client_to_server"
+evidence = "opcode.0x1bd"
+summary = "the client asks to kick a member from a chat channel it holds"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1bd", named_by = "opcode.0x1bd" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1bd", named_by = "opcode.0x1bd" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1bd", named_by = "opcode.0x1bd" },
+]
+
+[[message]]
+id = 0x01CD
+name = "chat_channel_moderator_request"
+direction = "client_to_server"
+evidence = "opcode.0x1cd"
+summary = "the client asks to make a member of a chat channel it holds a moderator (1) or a plain member (0)"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+  { name = "moderator", kind = "unsigned", bits = 1, evidence = "opcode.0x1cd", named_by = "opcode.0x1cd" },
+]
+
+[[message]]
+id = 0x01CE
+name = "chat_channel_mute_request"
+direction = "client_to_server"
+evidence = "opcode.0x1ce"
+summary = "the client asks to mute (1) or unmute (0) a member of a chat channel it holds; the name is empty when /chmutechannel asks (0x1404072b0)"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+  { name = "muted", kind = "unsigned", bits = 1, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
+]
+
+[[message]]
+id = 0x01CF
+name = "chat_channel_owner_request"
+direction = "client_to_server"
+evidence = "opcode.0x1cf"
+summary = "the client asks to pass the ownership of a chat channel it holds to a member"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1cf", named_by = "opcode.0x1cf" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1cf", named_by = "opcode.0x1cf" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x1cf", named_by = "opcode.0x1cf" },
+]
+
+[[message]]
+id = 0x01D0
+name = "chat_channel_password_request"
+direction = "client_to_server"
+evidence = "opcode.0x1d0"
+summary = "the client asks to set the password of a chat channel it holds; an empty text asks for none"
+fields = [
+  { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d0", named_by = "opcode.0x1d0" },
+  { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d0", named_by = "opcode.0x1d0" },
+  { name = "password", kind = "wide_text", evidence = "opcode.0x1d0", named_by = "opcode.0x1d0" },
 ]
 
 [[message]]
@@ -2509,7 +2571,7 @@ gaps = [
 ]
 fields = [
   { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
-  { name = "crafter_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_unnamed", safe_by = "opcode.0x111.shared_item_unnamed" },
+  { name = "crafter_character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_unnamed" },
   { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
   { name = "location", kind = "unsigned", bits = 9, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
   { name = "bag_index", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
@@ -2530,8 +2592,8 @@ fields = [
   { name = "refund_cost_1_kind", kind = "unsigned", bits = 3, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
   { name = "refund_cost_1_value_a", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
   { name = "refund_cost_1_value_b", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
-  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "stat_multipliers", kind = "array", count_bits = 3, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats", safe_by = "opcode.0x111.shared_item_unnamed" },
+  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats" },
+  { name = "stat_multipliers", kind = "array", count_bits = 3, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats" },
   { name = "socketed_rune_item_ids", kind = "array", count_bits = 4, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
   { name = "no_character_ids", kind = "constant", bits = 6, value = 0, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
   { name = "field_27", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", open = "What must the server send in the level-scaling input for an item whose Item2 flags bit 20 asks for a power level override? The client reads its low 16 bits as that override and its bits 16 to 23 as a quality override (0x140445320, 0x14040c610); 0 shows the row's own level and quality, scaled by the player's level." },
@@ -2960,6 +3022,21 @@ fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 5, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "0x140080d30" },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+]
+
+[[message]]
+id = 0x0262
+name = "unit_create_plug"
+direction = "server_to_client"
+evidence = "opcode.0x262.plug"
+summary = "creates a unit of type 15, a plot's plug: the plot's WorldSocket id, the plug's World id and a 6-bit value as type data, then the values of a player's create as a static object's with no stat and no id; the client loads the plug's world, and then the house's decor, only from this unit (opcode.0x262.plug)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "unit_type", kind = "constant", bits = 6, value = 15, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x262.plug", named_by = "opcode.0x262.plug" },
+  { name = "field_6", kind = "unsigned", bits = 6, evidence = "opcode.0x262.plug", open = "What does the client use the plug's 6-bit value for? Its reader was not traced; the server sends 63, the value bezgelor sends (opcode.0x262.plug)." },
   { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
 ]
 
@@ -4160,7 +4237,7 @@ id = 0x018E
 name = "trade_item_added"
 direction = "server_to_client"
 evidence = "opcode.0x18e"
-summary = "one item a side added to the open trade: the entry the client names to take it back, the unit of the side that offers it, the item as the other side is shown it, and five multipliers of its stats, each 1.0"
+summary = "one item a side added to the open trade: the entry the client names to take it back, the unit of the side that offers it, the item as the other side is shown it, and five multipliers of its stats, 1.0 each for an item no one crafted"
 fields = [
   { name = "entry_id", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
   { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
@@ -4460,7 +4537,7 @@ fields = [
 [[record]]
 name = "buyback_entry"
 evidence = "opcode.0xba"
-summary = "one buyback entry as messages 0xBA and 0xBC carry it: the buyback id, the Item2 id and the quantity, the item property inputs (fields 4 to 21, read as message 0x111's are; the server writes the random-stat word, field 4, as the item's, the five multipliers, fields 9 to 13, as the float 1.0 and the rest as 0), the rune slots, the budget item id and the eight socketed rune item ids among them, the two amounts and their currency types as the tab shows them, and a last 32-bit value"
+summary = "one buyback entry as messages 0xBA and 0xBC carry it: the buyback id, the Item2 id and the quantity, the item property inputs (fields 4 to 21, read as message 0x111's are; the server writes the random-stat word, field 4, the budget item id and the five multipliers, fields 9 to 13, as the item's (the id 0 and each multiplier the float 1.0 for an item no one crafted) and the rest as 0), the rune slots, the budget item id and the eight socketed rune item ids among them, the two amounts and their currency types as the tab shows them, and a last 32-bit value"
 fields = [
   { name = "buyback_id", kind = "unsigned", bits = 32, evidence = "opcode.0xba", named_by = "opcode.0xba" },
   { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0xba", named_by = "opcode.0xba" },
@@ -4469,7 +4546,7 @@ fields = [
   { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "opcode.0xba", named_by = "opcode.0xba.random_stats", safe_by = "opcode.0xba.price" },
   { name = "field_6", kind = "unsigned", bits = 64, evidence = "opcode.0xba", open = "What reads the 64-bit rune value's 4-bit part and three 10-bit parts in the current item format, and what does retail send for a new item? No reader of the unpacked parts was found; 0x14040c610 reads it only to convert the old format (opcode.0x111.shared_item_fields).", safe_by = "opcode.0xba.price" },
   { name = "field_7", kind = "unsigned", bits = 64, evidence = "opcode.0xba", open = "What does the 64-bit value after the rune value do? GetBuybackItems has no reader for it (opcode.0xba.random_stats).", safe_by = "opcode.0xba.price" },
-  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0xba", named_by = "opcode.0xba.random_stats", safe_by = "opcode.0xba.price" },
+  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0xba", named_by = "opcode.0xba.random_stats" },
   { name = "multiplier_1", kind = "float32", evidence = "opcode.0xba.random_stats", named_by = "opcode.0xba.random_stats" },
   { name = "multiplier_2", kind = "float32", evidence = "opcode.0xba.random_stats", named_by = "opcode.0xba.random_stats" },
   { name = "multiplier_3", kind = "float32", evidence = "opcode.0xba.random_stats", named_by = "opcode.0xba.random_stats" },
@@ -5500,7 +5577,7 @@ fields = [
 [[record]]
 name = "housing_residence"
 evidence = "opcode.0x4df"
-summary = "one residence of the 0x04DF list in the client's wire order: the realm, the residence id, the neighbourhood id, the owner character id, the community owner id, the type (5 is tested by CurrentResidence), the tile, the name, the HousingPropertyInfo id, eleven 32-bit values, 64 raw bytes and the remove flag (opcode.0x4df); the names of the neighbourhood id, the eleven values and the 64 bytes are bezgelor's and no client reader confirms them"
+summary = "one residence of the 0x04DF list in the client's wire order: the realm, the residence id, the neighbourhood id, the owner character id, the community owner id, the type (5 is tested by CurrentResidence), the tile, the name, the HousingPropertyInfo id, the five values that build the house (the HousingResidenceInfo id, the wallpaper and the entryway, roof and door decor, opcode.0x4df.house_parts), six more 32-bit values, 64 raw bytes and the remove flag (opcode.0x4df); the names of the neighbourhood id, the six values and the 64 bytes are bezgelor's and no client reader confirms them"
 fields = [
   { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
   { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
@@ -5511,11 +5588,11 @@ fields = [
   { name = "tile", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
   { name = "name", kind = "wide_text", evidence = "opcode.0x4df", named_by = "opcode.0x4df" },
   { name = "property_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", named_by = "0x1405b0f50" },
-  { name = "field_10", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x3c for? Its name (bezgelor: residence info) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_11", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x40 for? Its name (bezgelor: wallpaper) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_12", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x44 for? Its name (bezgelor: entryway) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_13", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x48 for? Its name (bezgelor: roof) is not confirmed by a client reader (opcode.0x4df)." },
-  { name = "field_14", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x4c for? Its name (bezgelor: door) is not confirmed by a client reader (opcode.0x4df)." },
+  { name = "residence_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "wallpaper_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "entryway_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "roof_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
+  { name = "door_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4df.house_parts", named_by = "opcode.0x4df.house_parts" },
   { name = "field_15", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x50 for? Its name (bezgelor: sky) is not confirmed by a client reader (opcode.0x4df)." },
   { name = "field_16", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x54 for? Its name (bezgelor: music) is not confirmed by a client reader (opcode.0x4df)." },
   { name = "field_17", kind = "unsigned", bits = 32, evidence = "opcode.0x4df", open = "What does the client use the 32-bit value at record offset 0x58 for? Its name (bezgelor: ground) is not confirmed by a client reader (opcode.0x4df)." },
@@ -5550,6 +5627,80 @@ fields = [
   { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x16c", named_by = "opcode.0x16c.value" },
 ]
 
+[[message]]
+id = 0x0508
+name = "housing_vendor_list"
+direction = "server_to_client"
+evidence = "opcode.0x508"
+summary = "a vendor list of a residence: a 32-bit count, the entries, then the 2-bit list kind; the client keeps only kind 0, the plug list (opcode.0x508)"
+fields = [
+  { name = "entries", kind = "array", count_bits = 32, element = "housing_vendor_entry", evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "kind", kind = "unsigned", bits = 2, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+]
+
+[[record]]
+name = "housing_vendor_entry"
+evidence = "opcode.0x508"
+summary = "one entry of a vendor list, 64, 32, 32 and 32 bits; of a plug list the client reads only the second value, the HousingPlugItem id (opcode.0x508)"
+fields = [
+  { name = "unread_1", kind = "unsigned", bits = 64, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "unread_3", kind = "unsigned", bits = 32, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+  { name = "unread_4", kind = "unsigned", bits = 32, evidence = "opcode.0x508", named_by = "opcode.0x508" },
+]
+
+[[message]]
+id = 0x0525
+name = "housing_vendor_list_request"
+direction = "client_to_server"
+feature = "housing_plug"
+process = "character_after_unit"
+evidence = "opcode.0x525"
+summary = "asks for a vendor list of a residence; kind 0 is the plug list the Landscape window asks for (opcode.0x525)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x525", named_by = "opcode.0x525" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x525", named_by = "opcode.0x525" },
+  { name = "kind", kind = "unsigned", bits = 2, evidence = "opcode.0x525", named_by = "opcode.0x525" },
+]
+
+[[message]]
+id = 0x052F
+name = "housing_door_use"
+direction = "client_to_server"
+feature = "housing_plug"
+process = "character_after_unit"
+reads = ["life", "place"]
+evidence = "opcode.0x52f"
+summary = "the player used a house door: the residence the door belongs to, which does not say which of its two doors was used (opcode.0x52f)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x52f", named_by = "opcode.0x52f" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x52f", named_by = "opcode.0x52f" },
+]
+
+[[message]]
+id = 0x0510
+name = "housing_plug_update"
+direction = "client_to_server"
+feature = "housing_plug"
+process = "character_after_unit"
+reads = ["place"]
+evidence = "opcode.0x510"
+summary = "a change of a plot's plug: the residence, the plot's HousingPlotInfo id, the plug, the facing, 32 bits the client leaves 0, the operation (1 places or replaces, 2 removes, 4 pays into a plug) and five contributions of 20 bytes, whose first four are each cost row's price (opcode.0x510)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "plot_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "unused", kind = "unsigned", bits = 32, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "operation", kind = "unsigned", bits = 3, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_0", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_1", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_2", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_3", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+  { name = "contribution_4", kind = "raw_bytes", count = 20, evidence = "opcode.0x510", named_by = "opcode.0x510" },
+]
+
 [[record]]
 name = "housing_plot"
 evidence = "opcode.0x4e1"
@@ -5557,7 +5708,7 @@ summary = "one plot of the 0x04E1 list in the client's wire order: the index, th
 fields = [
   { name = "index", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
   { name = "plug_item_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
-  { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", open = "What does the client do with a plot's plug facing? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+  { name = "plug_facing", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "HousingPropertyInfo.housingFacingEnum" },
   { name = "plot_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
   { name = "field_5", kind = "raw_bytes", count = 20, evidence = "opcode.0x4e1", open = "What does the client do with the first block of 20 raw bytes (bezgelor: five 32-bit contributions)? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
   { name = "field_6", kind = "raw_bytes", count = 20, evidence = "opcode.0x4e1", open = "What does the client do with the second block of 20 raw bytes (bezgelor: five 32-bit decay values)? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
@@ -5638,6 +5789,19 @@ fields = [
 ]
 
 [[message]]
+id = 0x053A
+name = "housing_decor_unit"
+direction = "server_to_client"
+evidence = "opcode.0x53a"
+summary = "the unit that stands for a decor's active prop: the residence, the decor id and the unit id (opcode.0x53a)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x53a", named_by = "opcode.0x53a" },
+]
+
+[[message]]
 id = 0x053C
 name = "housing_edit_mode"
 direction = "client_to_server"
@@ -5672,7 +5836,6 @@ name = "housing_decor_prop_report"
 direction = "client_to_server"
 feature = "housing_decor"
 process = "character_after_unit"
-reads = ["picture", "life", "place"]
 evidence = "opcode.0x4e6"
 summary = "where a decor's active prop or a house door stands, which the client reports by itself: the residence, the decor id, the HousingDecorInfo id, the state (0 loaded, 1 unloaded, 2 removed), the position and the rotation (opcode.0x4e6)"
 fields = [

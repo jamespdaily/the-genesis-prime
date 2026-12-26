@@ -486,6 +486,7 @@ pub fn finish(
       taken: [],
       satchel:,
       placed:,
+      crafts: held.craft_count,
       logged:,
     )
   let #(found, hint) = case found {

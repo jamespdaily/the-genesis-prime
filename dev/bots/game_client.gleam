@@ -2069,7 +2069,8 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
     )),
   )
   case unit_type {
-    static_object.Door
+    static_object.Creature
+    | static_object.Door
     | static_object.Mailbox
     | static_object.InstancePortal
     | static_object.BindPoint -> Error(Nil)

@@ -51,11 +51,13 @@ import genesis_prime/data/table/item2_category
 import genesis_prime/data/table/item2_family
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_property
 import gleam/bool
 import gleam/float
 import gleam/int
+import gleam/option.{type Option}
 import gleam/result
 
 /// The GameFormula row of the price curve (ItemPriceLevelCurve 0x14041d200).
@@ -118,7 +120,7 @@ pub fn base(
     names_currency(number: second.currency_type_id)
   {
     False, False ->
-      computed_buy(tables:, item:)
+      computed_buy(tables:, item:, level: item.power_level)
       |> result.map(Price(currency_type_id: currency.credits_type, amount: _))
     True, True -> Error(TwoBuyCurrencies(item2_id:))
     in_first, _ -> {
@@ -138,19 +140,25 @@ pub fn base(
 /// lost `lost` points of durability, in credits: 0 for an item that lost nothing or holds no
 /// durability, else GameFormula 559's datafloat03 times the share lost times the computed buy
 /// price, rounded, in 32-bit steps (`0x1403b54a0`). The computed price is read whatever
-/// currency the row names, and no vendor multiplier applies.
+/// currency the row names, at the level of the core of a crafted item, and no vendor
+/// multiplier applies.
 pub fn repair_cost(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
+  crafted crafted: Option(store.Crafted),
   lost lost: Int,
 ) -> Result(Int, PriceError) {
-  let most = durability.most(tables:, item2_id:)
+  let most = durability.most(tables:, item2_id:, crafted:)
   use <- bool.guard(lost <= 0 || most == 0, Ok(0))
   use item <- result.try(
     item2.get(tables:, id: Item2Id(item2_id))
     |> result.replace_error(MissingRow(table: "Item2", id: item2_id)),
   )
-  use value <- result.map(computed_buy(tables:, item:))
+  use source <- result.try(
+    item_property.level_row(tables:, item:, crafted:)
+    |> result.map_error(MissingRow(table: "Item2", id: _)),
+  )
+  use value <- result.map(computed_buy(tables:, item:, level: source.power_level))
   let share =
     float32.product(
       left: durability.required(tables:).datafloat03,
@@ -175,7 +183,7 @@ pub fn additive(
   item item: item2.Item2,
 ) -> Result(Int, PriceError) {
   use _ <- result.try(credit_row(item:))
-  computed_buy(tables:, item:)
+  computed_buy(tables:, item:, level: item.power_level)
 }
 
 /// A row whose buy columns name a currency has no computed price of its own.
@@ -194,6 +202,7 @@ fn credit_row(item item: item2.Item2) -> Result(Nil, PriceError) {
 fn computed_buy(
   tables tables: table_store.Tables,
   item item: item2.Item2,
+  level level: Int,
 ) -> Result(Int, PriceError) {
   use category <- result.try(
     item2_category.get(tables:, id: Item2CategoryId(item.item2_category_id))
@@ -225,11 +234,8 @@ fn computed_buy(
     )),
   )
   use curve <- result.try(
-    item_property.curve(row: curve_row, level: item.power_level)
-    |> result.replace_error(NoCurveValue(
-      formula: price_curve_formula,
-      level: item.power_level,
-    )),
+    item_property.curve(row: curve_row, level:)
+    |> result.replace_error(NoCurveValue(formula: price_curve_formula, level:)),
   )
   let multiplier =
     float32.product(
@@ -273,8 +279,9 @@ fn quality(
 pub fn sell_price(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
+  crafted crafted: Option(store.Crafted),
 ) -> Result(Price, PriceError) {
-  use #(first, second) <- result.try(sell_amounts(tables:, item2_id:))
+  use #(first, second) <- result.try(sell_amounts(tables:, item2_id:, crafted:))
   case first.amount > 0 && second.amount > 0 {
     True -> Error(TwoSellCurrencies(item2_id:))
     False -> Ok(first)
@@ -284,9 +291,11 @@ pub fn sell_price(
 /// The item's two sell amounts as the client fills them (`0x14040d160`): when neither of the
 /// row's SellToVendor currency types is set, the computed buy price times GameFormula 1026's
 /// fraction, at least 1, in credits, and nothing second; else the row's two SellToVendor slots.
+/// A crafted item's computed price reads its power core's level (`item_property.level_row`).
 pub fn sell_amounts(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
+  crafted crafted: Option(store.Crafted),
 ) -> Result(#(Price, Price), PriceError) {
   let Item2Id(raw_id) = item2_id
   use item <- result.try(
@@ -309,7 +318,15 @@ pub fn sell_amounts(
   {
     True -> Ok(#(first, second))
     False -> {
-      use computed <- result.map(computed_sell(tables:, item:))
+      use source <- result.try(
+        item_property.level_row(tables:, item:, crafted:)
+        |> result.map_error(MissingRow(table: "Item2", id: _)),
+      )
+      use computed <- result.map(computed_sell(
+        tables:,
+        item:,
+        level: source.power_level,
+      ))
       #(computed, Price(currency_type_id: 0, amount: 0))
     }
   }
@@ -320,8 +337,9 @@ pub fn sell_amounts(
 fn computed_sell(
   tables tables: table_store.Tables,
   item item: item2.Item2,
+  level level: Int,
 ) -> Result(Price, PriceError) {
-  use buy <- result.try(computed_buy(tables:, item:))
+  use buy <- result.try(computed_buy(tables:, item:, level:))
   use fraction_row <- result.try(
     game_formula.get(tables:, id: GameFormulaId(sell_fraction_formula))
     |> result.replace_error(MissingRow(

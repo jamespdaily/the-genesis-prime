@@ -791,6 +791,12 @@ pub type BuyFromVendorRow {
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
     durability_lost: Option(Int),
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -820,7 +826,8 @@ pub type BuyFromVendorRow {
 /// `character_item_pkey`, and the statement changes nothing.
 ///
 /// The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
-/// runs out, refund and lost durability it was made with; one row with
+/// runs out, refund and lost durability it was made with, and the crafted_item row of its id, all
+/// NULL for an item no one crafted, which a buy back of a crafted item finds there; one row with
 /// no stack when none is made. A place that holds an item breaks the table's
 /// `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 /// the currency and the raised stacks included. Whether a stack may hold its new count is the
@@ -873,6 +880,18 @@ pub fn buy_from_vendor(
     use refund_unit_price <- decode.field(10, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(11, decode.optional(decode.int))
     use durability_lost <- decode.field(12, decode.optional(decode.int))
+    use core_item2_id <- decode.field(13, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      14,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      15,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(16, decode.optional(decode.int))
+    use split <- decode.field(17, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(18, decode.optional(decode.int))
     decode.success(BuyFromVendorRow(
       amount:,
       item_guid:,
@@ -887,6 +906,12 @@ pub fn buy_from_vendor(
       refund_unit_price:,
       refund_currency_type_id:,
       durability_lost:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -916,7 +941,8 @@ pub fn buy_from_vendor(
 -- `character_item_pkey`, and the statement changes nothing.
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
--- runs out, refund and lost durability it was made with; one row with
+-- runs out, refund and lost durability it was made with, and the crafted_item row of its id, all
+-- NULL for an item no one crafted, which a buy back of a crafted item finds there; one row with
 -- no stack when none is made. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 -- the currency and the raised stacks included. Whether a stack may hold its new count is the
@@ -1014,9 +1040,16 @@ select
   made.refund_until_unix_ms,
   made.refund_unit_price,
   made.refund_currency_type_id,
-  made.durability_lost
+  made.durability_lost,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from spent
 left join made on true
+left join crafted_item as crafted on crafted.item_guid = made.item_guid
 order by made.item_guid;
 "
   |> pog.query
@@ -1056,25 +1089,36 @@ order by made.item_guid;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type ChangeChatChannelRow {
-  ChangeChatChannelRow(result: Int)
+  ChangeChatChannelRow(
+    result: Int,
+    target_id: Int,
+    target_name: String,
+    target_is_owner: Bool,
+    target_is_moderator: Bool,
+    target_is_muted: Bool,
+    asker_is_muted: Bool,
+  )
 }
 
-/// The character `$1` makes the change `$4` to the channel `$2`. `$4` is the number of the client's
+/// The character `$1` makes the change `$4` to the channel `$2`. `$3` is the folded name
+/// (`name_fold.fold`) of the member an action 1 to 6 changes. `$4` is the number of the client's
 /// ChatChannelAction (client-facts.toml, "lua.ChatSystemLib.ChatChannelAction"):
 /// 1 PassOwner       the asker's owner flag is cleared: the first half of passing ownership,
 /// which promote_chat_owner.sql finishes in the same transaction (the channel
 /// has at most one owner, by a unique index that is not deferred, so the two
 /// changes are two statements, this one first);
-/// 2 AddModerator    the member `$3` becomes a moderator;
-/// 3 RemoveModerator the member `$3` stops being one;
-/// 4 Muted           the member `$3` may not send lines;
-/// 5 Unmuted         the member `$3` may send lines again;
-/// 6 Kicked          the member `$3`'s row is deleted, and the table's trigger passes ownership
+/// 2 AddModerator    the named member becomes a moderator;
+/// 3 RemoveModerator the named member stops being one;
+/// 4 Muted           the named member may not send lines;
+/// 5 Unmuted         the named member may send lines again;
+/// 6 Kicked          the named member's row is deleted, and the table's trigger passes ownership
 /// on if the member owned the channel and deletes the channel if it has no
 /// member left;
 /// 8 AddPassword     the channel's password becomes `$5`, or none if `$5` is empty;
 /// 9 RemovePassword  the channel has no password.
-/// `$3` is the member changed by 1 to 6 and is not read by 8 and 9, and `$5` is read only by 8.
+/// `$3` is not read by 8 and 9, and `$5` is read only by 8. The member is found among the
+/// channel's own rows, so a name that is no member's and a name nobody has are one answer; the
+/// unique index of the folded name (migration 0005) gives at most one.
 /// The checks are in this order, and the first that fails gives the result and changes nothing:
 /// 1   the channel does not exist;
 /// 14  the asker is not in the channel;
@@ -1086,7 +1130,9 @@ pub type ChangeChatChannelRow {
 /// 14  1 to 6: the member is not in the channel.
 /// The result is 0 when the change was made; the numbers are those of the client's results. A
 /// password the table refuses raises its constraint, which rolls the transaction back and leaves
-/// the old password.
+/// the old password. The row also gives the named member as the change leaves it (a kicked one as
+/// it was, and after PassOwner the owner that promote_chat_owner.sql makes it), and whether the
+/// asker is muted. These are read only with result 0; without a member they are 0, '' and false.
 ///
 /// The statement runs after lock_chat_channel.sql in one transaction.
 ///
@@ -1097,31 +1143,48 @@ pub fn change_chat_channel(
   db: pog.Connection,
   character_id: Int,
   channel_id: Int,
-  character_id_1: Int,
+  arg_3: String,
   arg_4: Int,
   arg_5: String,
 ) -> Result(pog.Returned(ChangeChatChannelRow), pog.QueryError) {
   let decoder = {
     use result <- decode.field(0, decode.int)
-    decode.success(ChangeChatChannelRow(result:))
+    use target_id <- decode.field(1, decode.int)
+    use target_name <- decode.field(2, decode.string)
+    use target_is_owner <- decode.field(3, decode.bool)
+    use target_is_moderator <- decode.field(4, decode.bool)
+    use target_is_muted <- decode.field(5, decode.bool)
+    use asker_is_muted <- decode.field(6, decode.bool)
+    decode.success(ChangeChatChannelRow(
+      result:,
+      target_id:,
+      target_name:,
+      target_is_owner:,
+      target_is_moderator:,
+      target_is_muted:,
+      asker_is_muted:,
+    ))
   }
 
-  "-- The character `$1` makes the change `$4` to the channel `$2`. `$4` is the number of the client's
+  "-- The character `$1` makes the change `$4` to the channel `$2`. `$3` is the folded name
+-- (`name_fold.fold`) of the member an action 1 to 6 changes. `$4` is the number of the client's
 -- ChatChannelAction (client-facts.toml, \"lua.ChatSystemLib.ChatChannelAction\"):
 --   1 PassOwner       the asker's owner flag is cleared: the first half of passing ownership,
 --                     which promote_chat_owner.sql finishes in the same transaction (the channel
 --                     has at most one owner, by a unique index that is not deferred, so the two
 --                     changes are two statements, this one first);
---   2 AddModerator    the member `$3` becomes a moderator;
---   3 RemoveModerator the member `$3` stops being one;
---   4 Muted           the member `$3` may not send lines;
---   5 Unmuted         the member `$3` may send lines again;
---   6 Kicked          the member `$3`'s row is deleted, and the table's trigger passes ownership
+--   2 AddModerator    the named member becomes a moderator;
+--   3 RemoveModerator the named member stops being one;
+--   4 Muted           the named member may not send lines;
+--   5 Unmuted         the named member may send lines again;
+--   6 Kicked          the named member's row is deleted, and the table's trigger passes ownership
 --                     on if the member owned the channel and deletes the channel if it has no
 --                     member left;
 --   8 AddPassword     the channel's password becomes `$5`, or none if `$5` is empty;
 --   9 RemovePassword  the channel has no password.
--- `$3` is the member changed by 1 to 6 and is not read by 8 and 9, and `$5` is read only by 8.
+-- `$3` is not read by 8 and 9, and `$5` is read only by 8. The member is found among the
+-- channel's own rows, so a name that is no member's and a name nobody has are one answer; the
+-- unique index of the folded name (migration 0005) gives at most one.
 -- The checks are in this order, and the first that fails gives the result and changes nothing:
 --   1   the channel does not exist;
 --   14  the asker is not in the channel;
@@ -1133,13 +1196,27 @@ pub fn change_chat_channel(
 --   14  1 to 6: the member is not in the channel.
 -- The result is 0 when the change was made; the numbers are those of the client's results. A
 -- password the table refuses raises its constraint, which rolls the transaction back and leaves
--- the old password.
+-- the old password. The row also gives the named member as the change leaves it (a kicked one as
+-- it was, and after PassOwner the owner that promote_chat_owner.sql makes it), and whether the
+-- asker is muted. These are read only with result 0; without a member they are 0, '' and false.
 --
 -- The statement runs after lock_chat_channel.sql in one transaction.
 with asker as (
-  select is_owner, is_moderator
+  select is_owner, is_moderator, is_muted
   from character_chat_member
   where channel_id = $2 and character_id = $1
+),
+target as (
+  select
+    member.character_id,
+    character.name,
+    member.is_owner,
+    member.is_moderator,
+    member.is_muted
+  from character
+  join character_chat_member as member
+    on member.character_id = character.character_id and member.channel_id = $2
+  where lower(character.name collate \"und-x-icu\") = $3
 ),
 decided as (
   select case
@@ -1147,10 +1224,9 @@ decided as (
     when not exists (select 1 from asker) then 14
     when $4 in (1, 2, 3, 8, 9) and not (select is_owner from asker) then 3
     when $4 in (4, 5, 6) and not (select is_owner or is_moderator from asker) then 3
-    when $4 in (1, 2, 3, 4, 5, 6) and $1 = $3 then 20
-    when $4 in (1, 2, 3, 4, 5, 6) and not exists (
-      select 1 from character_chat_member where channel_id = $2 and character_id = $3
-    ) then 14
+    when $4 in (1, 2, 3, 4, 5, 6)
+      and exists (select 1 from target where character_id = $1) then 20
+    when $4 in (1, 2, 3, 4, 5, 6) and not exists (select 1 from target) then 14
     else 0
   end as result
 ),
@@ -1164,20 +1240,20 @@ demoted as (
 moderated as (
   update character_chat_member
   set is_moderator = ($4 = 2)
-  where channel_id = $2 and character_id = $3
+  where channel_id = $2 and character_id = (select character_id from target)
     and $4 in (2, 3) and (select result from decided) = 0
   returning 1
 ),
 muted as (
   update character_chat_member
   set is_muted = ($4 = 4)
-  where channel_id = $2 and character_id = $3
+  where channel_id = $2 and character_id = (select character_id from target)
     and $4 in (4, 5) and (select result from decided) = 0
   returning 1
 ),
 kicked as (
   delete from character_chat_member
-  where channel_id = $2 and character_id = $3
+  where channel_id = $2 and character_id = (select character_id from target)
     and $4 = 6 and (select result from decided) = 0
   returning 1
 ),
@@ -1188,12 +1264,26 @@ passworded as (
     and $4 in (8, 9) and (select result from decided) = 0
   returning 1
 )
-select (select result from decided)::int as result;
+select
+  (select result from decided)::int as result,
+  coalesce((select character_id from target), 0)::bigint as target_id,
+  coalesce((select name from target), '')::text as target_name,
+  coalesce((select is_owner or $4 = 1 from target), false)::bool as target_is_owner,
+  coalesce(
+    (select case when $4 in (1, 3) then false when $4 = 2 then true else is_moderator end
+     from target),
+    false
+  )::bool as target_is_moderator,
+  coalesce(
+    (select case when $4 = 4 then true when $4 = 5 then false else is_muted end from target),
+    false
+  )::bool as target_is_muted,
+  coalesce((select is_muted from asker), false)::bool as asker_is_muted;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.int(channel_id))
-  |> pog.parameter(pog.int(character_id_1))
+  |> pog.parameter(pog.text(arg_3))
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.text(arg_5))
   |> pog.returning(decoder)
@@ -1949,6 +2039,12 @@ pub type CraftItemRow {
     charges: Option(Int),
     item_flags: Option(Int),
     expires_at_unix_ms: Option(Int),
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -1962,8 +2058,11 @@ pub type CraftItemRow {
 /// `$14` to `$17` (an item's guid, its Item2, the count it is held with, the count it holds
 /// after) is raised, and a stack is inserted for each position of the lists `$18` to `$25` (an
 /// Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
-/// byte and the Unix milliseconds it runs out, -1 for never). The experience of the character's
-/// row for the tradeskill `$4` is set to `$6`.
+/// byte and the Unix milliseconds it runs out, -1 for never). A crafted_item row is inserted for
+/// the stack made at each place of the lists `$26` to `$33` (a location, a bag index, the power
+/// core's Item2, five properties and five charges for each place one after the other in `$29` and
+/// `$30`, what one click of charge was worth, the split and the maker). The experience of the
+/// character's row for the tradeskill `$4` is set to `$6`.
 ///
 /// It changes only while the character is still held by the login that asks, that is while its
 /// `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
@@ -1978,8 +2077,8 @@ pub type CraftItemRow {
 /// maxStackCount, which the rule checks.
 ///
 /// The rows it returns are one for each stack made, each with its Item2, its word, charges,
-/// flags byte and the moment it runs out, in the order of the lists; one row with no stack when
-/// none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
+/// flags byte, the moment it runs out and its crafted_item row, all NULL for a stack with none,
+/// in the order of the lists; one row with no stack when none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
 /// waits for a login that is raising the epoch and then reads the epoch that login stored.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -2012,6 +2111,14 @@ pub fn craft_item(
   arg_23: List(Int),
   arg_24: List(Int),
   arg_25: List(Int),
+  arg_26: List(Int),
+  arg_27: List(Int),
+  arg_28: List(Int),
+  arg_29: List(Int),
+  arg_30: List(Int),
+  arg_31: List(Int),
+  arg_32: List(Int),
+  arg_33: List(Int),
 ) -> Result(pog.Returned(CraftItemRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -2024,6 +2131,18 @@ pub fn craft_item(
     use charges <- decode.field(7, decode.optional(decode.int))
     use item_flags <- decode.field(8, decode.optional(decode.int))
     use expires_at_unix_ms <- decode.field(9, decode.optional(decode.int))
+    use core_item2_id <- decode.field(10, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      11,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      12,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(13, decode.optional(decode.int))
+    use split <- decode.field(14, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(15, decode.optional(decode.int))
     decode.success(CraftItemRow(
       character_id:,
       item_guid:,
@@ -2035,6 +2154,12 @@ pub fn craft_item(
       charges:,
       item_flags:,
       expires_at_unix_ms:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -2048,8 +2173,11 @@ pub fn craft_item(
 -- `$14` to `$17` (an item's guid, its Item2, the count it is held with, the count it holds
 -- after) is raised, and a stack is inserted for each position of the lists `$18` to `$25` (an
 -- Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
--- byte and the Unix milliseconds it runs out, -1 for never). The experience of the character's
--- row for the tradeskill `$4` is set to `$6`.
+-- byte and the Unix milliseconds it runs out, -1 for never). A crafted_item row is inserted for
+-- the stack made at each place of the lists `$26` to `$33` (a location, a bag index, the power
+-- core's Item2, five properties and five charges for each place one after the other in `$29` and
+-- `$30`, what one click of charge was worth, the split and the maker). The experience of the
+-- character's row for the tradeskill `$4` is set to `$6`.
 --
 -- It changes only while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
@@ -2064,8 +2192,8 @@ pub fn craft_item(
 -- maxStackCount, which the rule checks.
 --
 -- The rows it returns are one for each stack made, each with its Item2, its word, charges,
--- flags byte and the moment it runs out, in the order of the lists; one row with no stack when
--- none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
+-- flags byte, the moment it runs out and its crafted_item row, all NULL for a stack with none,
+-- in the order of the lists; one row with no stack when none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
 -- waits for a login that is raising the epoch and then reads the epoch that login stored.
 with taken as (
   select take.item_guid, take.location, take.held_count, take.taken_count
@@ -2178,6 +2306,21 @@ made as (
   where exists (select 1 from allowed)
   order by new_stack.position
   returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
+),
+kept as (
+  insert into crafted_item (item_guid, core_item2_id, property_ids, charges, charge_step, split, crafter_character_id)
+  select
+    made.item_guid,
+    craft.core_item2_id,
+    ($29::int[])[craft.position::int * 5 - 4 : craft.position::int * 5],
+    ($30::int[])[craft.position::int * 5 - 4 : craft.position::int * 5]::smallint[],
+    craft.charge_step::smallint,
+    craft.split::smallint,
+    craft.crafter_character_id
+  from unnest($26::int[], $27::int[], $28::int[], $31::int[], $32::int[], $33::bigint[])
+    with ordinality as craft (location, bag_index, core_item2_id, charge_step, split, crafter_character_id, position)
+  join made on made.location = craft.location and made.bag_index = craft.bag_index
+  returning item_guid, core_item2_id, property_ids, charges, charge_step, split, crafter_character_id
 )
 select
   allowed.character_id,
@@ -2189,9 +2332,16 @@ select
   made.random_stats,
   made.charges,
   made.item_flags,
-  made.expires_at_unix_ms
+  made.expires_at_unix_ms,
+  kept.core_item2_id,
+  kept.property_ids,
+  kept.charges as socket_charges,
+  kept.charge_step,
+  kept.split,
+  kept.crafter_character_id
 from allowed
 left join made on true
+left join kept on kept.item_guid = made.item_guid
 order by made.item_guid;
 "
   |> pog.query
@@ -2220,6 +2370,14 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_23))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_24))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_25))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_26))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_27))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_28))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_29))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_30))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_31))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_32))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_33))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -2949,6 +3107,63 @@ returning d.decor_id;
   |> pog.parameter(pog.int(c_session_epoch))
   |> pog.parameter(pog.int(r_esidence_id))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `delete_residence_plug` query
+/// defined in `./src/genesis_prime/platform/store/sql/delete_residence_plug.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeleteResidencePlugRow {
+  DeleteResidencePlugRow(residence_id: Int)
+}
+
+/// Takes the stored plug of plot $5 of the residence $4 away, only while the residence is the
+/// character $1's of the account $2, the login of the epoch $3 is its current one and the plot
+/// holds the plug $6, the one that login knows. Answers the residence id when it wrote.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_residence_plug(
+  db: pog.Connection,
+  c_haracter_id: Int,
+  c_account_id: Int,
+  c_session_epoch: Int,
+  r_esidence_id: Int,
+  p_lot_index: Int,
+  p_housing_plug_item_id: Int,
+) -> Result(pog.Returned(DeleteResidencePlugRow), pog.QueryError) {
+  let decoder = {
+    use residence_id <- decode.field(0, decode.int)
+    decode.success(DeleteResidencePlugRow(residence_id:))
+  }
+
+  "-- Takes the stored plug of plot $5 of the residence $4 away, only while the residence is the
+-- character $1's of the account $2, the login of the epoch $3 is its current one and the plot
+-- holds the plug $6, the one that login knows. Answers the residence id when it wrote.
+delete from residence_plug p
+using residence r, character c
+where p.residence_id = r.residence_id
+  and r.character_id = c.character_id
+  and c.character_id = $1
+  and c.account_id = $2
+  and c.session_epoch = $3
+  and r.residence_id = $4
+  and p.plot_index = $5
+  and p.housing_plug_item_id = $6
+returning p.residence_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(c_haracter_id))
+  |> pog.parameter(pog.int(c_account_id))
+  |> pog.parameter(pog.int(c_session_epoch))
+  |> pog.parameter(pog.int(r_esidence_id))
+  |> pog.parameter(pog.int(p_lot_index))
+  |> pog.parameter(pog.int(p_housing_plug_item_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -4544,12 +4759,19 @@ pub type ListDueMailItemsRow {
     charges: Int,
     item_flags: Int,
     durability_lost: Int,
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
 /// The items of the mail list_due_mail.sql lists for the character `$1` and the list `$2`, by the
 /// mail's id and then by position. It changes nothing and takes no lock. A mail that came since that list has
-/// items here that no listed mail holds; the caller leaves them out.
+/// items here that no listed mail holds; the caller leaves them out. The columns after the item's
+/// own are its crafted_item row, all NULL for an item no one crafted.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -4568,6 +4790,18 @@ pub fn list_due_mail_items(
     use charges <- decode.field(5, decode.int)
     use item_flags <- decode.field(6, decode.int)
     use durability_lost <- decode.field(7, decode.int)
+    use core_item2_id <- decode.field(8, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      9,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      10,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(11, decode.optional(decode.int))
+    use split <- decode.field(12, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(13, decode.optional(decode.int))
     decode.success(ListDueMailItemsRow(
       mail_id:,
       item_guid:,
@@ -4577,12 +4811,19 @@ pub fn list_due_mail_items(
       charges:,
       item_flags:,
       durability_lost:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
   "-- The items of the mail list_due_mail.sql lists for the character `$1` and the list `$2`, by the
 -- mail's id and then by position. It changes nothing and takes no lock. A mail that came since that list has
--- items here that no listed mail holds; the caller leaves them out.
+-- items here that no listed mail holds; the caller leaves them out. The columns after the item's
+-- own are its crafted_item row, all NULL for an item no one crafted.
 select
   item.mail_id,
   item.item_guid,
@@ -4591,9 +4832,16 @@ select
   item.random_stats,
   item.charges,
   item.item_flags,
-  item.durability_lost::int as durability_lost
+  item.durability_lost::int as durability_lost,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from mail_item as item
 join character_mail as mail on mail.mail_id = item.mail_id
+left join crafted_item as crafted on crafted.item_guid = item.item_guid
 where mail.recipient_id = $1
   and mail.deliver_at <= now()
   and (mail.expires_at is null or mail.expires_at > now())
@@ -5866,6 +6114,12 @@ pub type LoadCharacterItemsRow {
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
     durability_lost: Int,
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -5877,13 +6131,14 @@ pub type LoadCharacterItemsRow {
 /// (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 /// `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
 /// `durability_lost` is the points of durability the item has lost.
+/// The columns after them are the item's crafted_item row, all NULL for an item no one crafted.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub fn load_character_items(
   db: pog.Connection,
-  character_id: Int,
+  item_character_id: Int,
 ) -> Result(pog.Returned(LoadCharacterItemsRow), pog.QueryError) {
   let decoder = {
     use item_guid <- decode.field(0, decode.int)
@@ -5899,6 +6154,18 @@ pub fn load_character_items(
     use refund_unit_price <- decode.field(10, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(11, decode.optional(decode.int))
     use durability_lost <- decode.field(12, decode.int)
+    use core_item2_id <- decode.field(13, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      14,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      15,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(16, decode.optional(decode.int))
+    use split <- decode.field(17, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(18, decode.optional(decode.int))
     decode.success(LoadCharacterItemsRow(
       item_guid:,
       item2_id:,
@@ -5913,6 +6180,12 @@ pub fn load_character_items(
       refund_unit_price:,
       refund_currency_type_id:,
       durability_lost:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -5924,26 +6197,34 @@ pub fn load_character_items(
 -- (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 -- `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
 -- `durability_lost` is the points of durability the item has lost.
+-- The columns after them are the item's crafted_item row, all NULL for an item no one crafted.
 select
-  item_guid,
-  item2_id,
-  location::int as location,
-  bag_index,
-  stack_count,
-  random_stats,
-  charges,
-  item_flags::int as item_flags,
-  expires_at_unix_ms,
-  refund_until_unix_ms,
-  refund_unit_price,
-  refund_currency_type_id,
-  durability_lost::int as durability_lost
-from character_item
-where character_id = $1
-order by location, bag_index;
+  item.item_guid,
+  item.item2_id,
+  item.location::int as location,
+  item.bag_index,
+  item.stack_count,
+  item.random_stats,
+  item.charges,
+  item.item_flags::int as item_flags,
+  item.expires_at_unix_ms,
+  item.refund_until_unix_ms,
+  item.refund_unit_price,
+  item.refund_currency_type_id,
+  item.durability_lost::int as durability_lost,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
+from character_item as item
+left join crafted_item as crafted on crafted.item_guid = item.item_guid
+where item.character_id = $1
+order by item.location, item.bag_index;
 "
   |> pog.query
-  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(item_character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -6092,11 +6373,16 @@ order by faction2_id;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LoadCharacterResidenceRow {
-  LoadCharacterResidenceRow(residence_id: Int, housing_property_info_id: Int)
+  LoadCharacterResidenceRow(
+    residence_id: Int,
+    housing_property_info_id: Int,
+    house_plug_item_id: Int,
+  )
 }
 
 /// The residence of one character as the load hands it to world entry: no row when the character
-/// holds none, the one row otherwise (a character holds at most one residence).
+/// holds none, the one row otherwise (a character holds at most one residence). The house plot's
+/// stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -6108,17 +6394,26 @@ pub fn load_character_residence(
   let decoder = {
     use residence_id <- decode.field(0, decode.int)
     use housing_property_info_id <- decode.field(1, decode.int)
+    use house_plug_item_id <- decode.field(2, decode.int)
     decode.success(LoadCharacterResidenceRow(
       residence_id:,
       housing_property_info_id:,
+      house_plug_item_id:,
     ))
   }
 
   "-- The residence of one character as the load hands it to world entry: no row when the character
--- holds none, the one row otherwise (a character holds at most one residence).
-select residence_id, housing_property_info_id
+-- holds none, the one row otherwise (a character holds at most one residence). The house plot's
+-- stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row.
+select
+  residence.residence_id,
+  residence.housing_property_info_id,
+  coalesce(residence_plug.housing_plug_item_id, 0)::int as house_plug_item_id
 from residence
-where character_id = $1;
+left join residence_plug
+  on residence_plug.residence_id = residence.residence_id
+  and residence_plug.plot_index = 0
+where residence.character_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
@@ -10081,15 +10376,18 @@ pub type SaveCharacterAchievementsRow {
 /// `$6` and completion times `$7` (four lists of one length, entry i being the i-th of each). It
 /// changes only while the character is still held by the login that asks, that is while its
 /// `session_epoch` ($3) is still the one that login was told (load_character.sql). An entry
-/// replaces the row of its achievement whole, and a row that already holds its two words and its
-/// completion time is left as it is, so a retry stores nothing the second time. A refusing check
+/// replaces the row of its achievement whole, with two exceptions that leave the row as it is: a
+/// row that already holds its two words and its completion time, so a retry stores nothing the
+/// second time, and a complete row (a completion time over 0) under an entry that is not
+/// complete, so an entry worked out without the row (the answer of its save was lost) takes no
+/// achievement away. A refusing check
 /// of the table (character_achievement_id_is_positive, character_achievement_word_a_in_range,
 /// character_achievement_word_b_in_range, character_achievement_completed_filetime_is_not_negative)
 /// raises, which rolls the whole transaction back: every entry of a save is stored or none is.
 /// The account's id is in the statement, as for a load.
 /// The row it returns says how many characters the statement found (`held`, 0 or 1) and how
 /// many rows it stored (`stored`, 0 up to the number of entries): held 0 is a character another
-/// login holds, held 1 and stored 0 entries the rows already hold.
+/// login holds, held 1 and stored 0 entries that change no row.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 /// a login that is raising the epoch and then reads the epoch that login stored.
@@ -10118,15 +10416,18 @@ pub fn save_character_achievements(
 -- `$6` and completion times `$7` (four lists of one length, entry i being the i-th of each). It
 -- changes only while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql). An entry
--- replaces the row of its achievement whole, and a row that already holds its two words and its
--- completion time is left as it is, so a retry stores nothing the second time. A refusing check
+-- replaces the row of its achievement whole, with two exceptions that leave the row as it is: a
+-- row that already holds its two words and its completion time, so a retry stores nothing the
+-- second time, and a complete row (a completion time over 0) under an entry that is not
+-- complete, so an entry worked out without the row (the answer of its save was lost) takes no
+-- achievement away. A refusing check
 -- of the table (character_achievement_id_is_positive, character_achievement_word_a_in_range,
 -- character_achievement_word_b_in_range, character_achievement_completed_filetime_is_not_negative)
 -- raises, which rolls the whole transaction back: every entry of a save is stored or none is.
 -- The account's id is in the statement, as for a load.
 -- The row it returns says how many characters the statement found (`held`, 0 or 1) and how
 -- many rows it stored (`stored`, 0 up to the number of entries): held 0 is a character another
--- login holds, held 1 and stored 0 entries the rows already hold.
+-- login holds, held 1 and stored 0 entries that change no row.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
@@ -10149,7 +10450,8 @@ written as (
     set word_a = excluded.word_a,
         word_b = excluded.word_b,
         completed_filetime = excluded.completed_filetime
-    where (held.word_a, held.word_b, held.completed_filetime)
+    where (held.completed_filetime = 0 or excluded.completed_filetime <> 0)
+      and (held.word_a, held.word_b, held.completed_filetime)
       is distinct from (excluded.word_a, excluded.word_b, excluded.completed_filetime)
   returning 1
 )
@@ -11382,6 +11684,78 @@ returning report_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_residence_plug` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_residence_plug.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveResidencePlugRow {
+  SaveResidencePlugRow(residence_id: Int)
+}
+
+/// Stores the plug $7 for plot $5 of the residence $4, only while the residence is the character
+/// $1's of the account $2, the login of the epoch $3 is its current one and the plot holds the
+/// plug $6, the one that login knows (0 is no row). Answers the residence id when it wrote.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_residence_plug(
+  db: pog.Connection,
+  c_haracter_id: Int,
+  c_account_id: Int,
+  c_session_epoch: Int,
+  r_esidence_id: Int,
+  p_lot_index: Int,
+  p_housing_plug_item_id: Int,
+  arg_7: Int,
+) -> Result(pog.Returned(SaveResidencePlugRow), pog.QueryError) {
+  let decoder = {
+    use residence_id <- decode.field(0, decode.int)
+    decode.success(SaveResidencePlugRow(residence_id:))
+  }
+
+  "-- Stores the plug $7 for plot $5 of the residence $4, only while the residence is the character
+-- $1's of the account $2, the login of the epoch $3 is its current one and the plot holds the
+-- plug $6, the one that login knows (0 is no row). Answers the residence id when it wrote.
+with owned as (
+  select r.residence_id
+  from residence r
+  join character c on c.character_id = r.character_id
+  where c.character_id = $1
+    and c.account_id = $2
+    and c.session_epoch = $3
+    and r.residence_id = $4
+)
+insert into residence_plug (residence_id, plot_index, housing_plug_item_id)
+select owned.residence_id, $5::int, $7::int
+from owned
+where $6::int = 0
+  or exists (
+    select 1
+    from residence_plug p
+    where p.residence_id = owned.residence_id
+      and p.plot_index = $5
+      and p.housing_plug_item_id = $6
+  )
+on conflict (residence_id, plot_index) do update
+  set housing_plug_item_id = excluded.housing_plug_item_id
+  where residence_plug.housing_plug_item_id = $6
+returning residence_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(c_haracter_id))
+  |> pog.parameter(pog.int(c_account_id))
+  |> pog.parameter(pog.int(c_session_epoch))
+  |> pog.parameter(pog.int(r_esidence_id))
+  |> pog.parameter(pog.int(p_lot_index))
+  |> pog.parameter(pog.int(p_housing_plug_item_id))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_shown_title` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_shown_title.sql`.
 ///
@@ -11558,6 +11932,12 @@ pub type SellToVendorRow {
     refund_unit_price: Int,
     refund_currency_type_id: Int,
     durability_lost: Int,
+    core_item2_id: Option(Int),
+    property_ids: Option(List(Int)),
+    socket_charges: Option(List(Int)),
+    charge_step: Option(Int),
+    split: Option(Int),
+    crafter_character_id: Option(Int),
   )
 }
 
@@ -11577,6 +11957,8 @@ pub type SellToVendorRow {
 /// each with the amount after the sale and the stack's random-stat word, charges, flags byte, moment it runs
 /// out, lost durability and refund as the database held them (-1 for an item that does not run out, which the union's
 /// column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
+/// The columns after them are the stack's crafted_item row, all NULL for an item no one crafted;
+/// the row itself stays, for the buy back that names the item's id again.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 /// a login that is raising the epoch and then reads the epoch that login stored.
@@ -11608,6 +11990,18 @@ pub fn sell_to_vendor(
     use refund_unit_price <- decode.field(7, decode.int)
     use refund_currency_type_id <- decode.field(8, decode.int)
     use durability_lost <- decode.field(9, decode.int)
+    use core_item2_id <- decode.field(10, decode.optional(decode.int))
+    use property_ids <- decode.field(
+      11,
+      decode.optional(decode.list(decode.int)),
+    )
+    use socket_charges <- decode.field(
+      12,
+      decode.optional(decode.list(decode.int)),
+    )
+    use charge_step <- decode.field(13, decode.optional(decode.int))
+    use split <- decode.field(14, decode.optional(decode.int))
+    use crafter_character_id <- decode.field(15, decode.optional(decode.int))
     decode.success(SellToVendorRow(
       amount:,
       item_guid:,
@@ -11619,6 +12013,12 @@ pub fn sell_to_vendor(
       refund_unit_price:,
       refund_currency_type_id:,
       durability_lost:,
+      core_item2_id:,
+      property_ids:,
+      socket_charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
     ))
   }
 
@@ -11638,6 +12038,8 @@ pub fn sell_to_vendor(
 -- each with the amount after the sale and the stack's random-stat word, charges, flags byte, moment it runs
 -- out, lost durability and refund as the database held them (-1 for an item that does not run out, which the union's
 -- column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
+-- The columns after them are the stack's crafted_item row, all NULL for an item no one crafted;
+-- the row itself stays, for the buy back that names the item's id again.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
@@ -11707,13 +12109,20 @@ select
   coalesce(gone.refund_until_unix_ms, -1) as refund_until_unix_ms,
   coalesce(gone.refund_unit_price, -1) as refund_unit_price,
   coalesce(gone.refund_currency_type_id, -1) as refund_currency_type_id,
-  gone.durability_lost::int as durability_lost
+  gone.durability_lost::int as durability_lost,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from paid
 join (
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost from removed
   union all
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost from lowered
 ) as gone on true
+left join crafted_item as crafted on crafted.item_guid = gone.item_guid
 order by gone.item_guid;
 "
   |> pog.query
@@ -12272,6 +12681,7 @@ pub type SettleCharacterRow {
     added: Int,
     residence_id: Int,
     housing_property_info_id: Int,
+    house_plug_item_id: Int,
   )
 }
 
@@ -12288,7 +12698,8 @@ pub type SettleCharacterRow {
 ///
 /// The row it returns says how many characters the statement matched (`held`, 0 or 1: 0 is a
 /// character another login holds or none of the account's), how many residences it made (`added`,
-/// 0 or 1) and the residence the character holds: its id and its property, both 0 when `held` is 0.
+/// 0 or 1) and the residence the character holds: its id, its property and its house plot's
+/// stored plug (0 for none), all 0 when `held` is 0.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -12305,11 +12716,13 @@ pub fn settle_character(
     use added <- decode.field(1, decode.int)
     use residence_id <- decode.field(2, decode.int)
     use housing_property_info_id <- decode.field(3, decode.int)
+    use house_plug_item_id <- decode.field(4, decode.int)
     decode.success(SettleCharacterRow(
       held:,
       added:,
       residence_id:,
       housing_property_info_id:,
+      house_plug_item_id:,
     ))
   }
 
@@ -12326,7 +12739,8 @@ pub fn settle_character(
 --
 -- The row it returns says how many characters the statement matched (`held`, 0 or 1: 0 is a
 -- character another login holds or none of the account's), how many residences it made (`added`,
--- 0 or 1) and the residence the character holds: its id and its property, both 0 when `held` is 0.
+-- 0 or 1) and the residence the character holds: its id, its property and its house plot's
+-- stored plug (0 for none), all 0 when `held` is 0.
 with allowed as (
   select character_id
   from character
@@ -12355,7 +12769,18 @@ select
     (select housing_property_info_id from added),
     (select housing_property_info_id from residence where character_id = $1 and exists (select 1 from allowed)),
     0
-  )::int as housing_property_info_id;
+  )::int as housing_property_info_id,
+  coalesce(
+    (
+      select residence_plug.housing_plug_item_id
+      from residence
+      join residence_plug
+        on residence_plug.residence_id = residence.residence_id
+        and residence_plug.plot_index = 0
+      where residence.character_id = $1 and exists (select 1 from allowed)
+    ),
+    0
+  )::int as house_plug_item_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))

@@ -111,7 +111,7 @@ pub fn random_group_of(kind: Kind) -> Result(ItemRandomStatGroupId, Nil) {
   }
 }
 
-/// Whether the entry is a crafting socket, which the item's random-stat word cannot fill.
+/// Whether the entry is a crafting socket, which a craft fills and no roll does.
 pub fn is_crafting_socket(kind: Kind) -> Bool {
   case kind {
     CraftingSocket -> True

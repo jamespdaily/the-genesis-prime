@@ -2,24 +2,44 @@
 //// on its own plot with money and no decor, the decor it may hold, and the entries of 0x050B it
 //// sends (`opcode.0x50b`, `opcode.0x4de.decor_entry`).
 
+import character/world_entry_support
 import genesis_prime/character/account_currency
+import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask.{type Outcome}
+import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/wearer
+import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/decor.{
   type At, type Judged, At, Judged, Refusal,
 }
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
+import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
+import genesis_prime/data/message/housing_decor_prop_report.{
+  type HousingDecorPropReport,
+}
+import genesis_prime/data/message/housing_plug_update.{
+  type HousingPlugUpdate, HousingPlugUpdate,
+}
 import genesis_prime/data/table/id.{ClassId, HousingDecorInfoId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/store/store.{
-  type HeldDecor, type PlacedType, type Placement, DecorPosition, DecorRotation,
-  HeldAccountCurrency, HeldAchievement, HeldCurrency, HeldDecor, HeldResidence,
-  Placement,
+  type HeldDecor, type HeldResidence, type PlacedType, type Placement,
+  DecorPosition, DecorRotation, HeldAccountCurrency, HeldAchievement,
+  HeldCurrency, HeldDecor, HeldResidence, HousedResidence, Placement,
 }
+import genesis_prime/shared/player/map_answer
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import shared/spell/ability_book_support
+import support/character_rule_driver_support as driver
 import support/decor_entry_support
+import support/facts_support
 import support/quest_support
 
 pub const realm = 3
@@ -36,6 +56,20 @@ pub const service_token = 9
 
 pub const purse = 1_000_000
 
+/// The player's residence with the Construction Yard on its house plot.
+pub fn yard() -> HeldResidence {
+  HeldResidence(residence_id:, housing_property_info_id: 35)
+}
+
+/// The player's residence with the house of this plug.
+pub fn housed(plug: Int) -> HeldResidence {
+  HousedResidence(
+    residence_id:,
+    housing_property_info_id: 35,
+    house_plug_item_id: plug,
+  )
+}
+
 /// A character at the faction, holding the achievements, on its own plot, holding no decor,
 /// with a purse of 1,000,000 of each currency and 5 service tokens, under the limit of 1,000.
 pub fn at_with(
@@ -44,7 +78,7 @@ pub fn at_with(
   achievements achievements: List(Int),
 ) -> At {
   At(
-    residence: Some(HeldResidence(residence_id:, housing_property_info_id: 35)),
+    residence: Some(yard()),
     realm_id: realm,
     on_plot: True,
     decor: [],
@@ -149,4 +183,125 @@ pub fn judged(
 /// again as it is stored.
 pub fn refused(code code: Int, decor_id decor_id: Option(Int)) -> Judged {
   Judged(change: None, refusals: [Refusal(code:, decor_id:)])
+}
+
+/// The player's intent about its decor, read by the unit at `place`.
+pub fn asks(
+  state state: State,
+  rules rules: Rules,
+  asked asked: HousingDecorAsked,
+  place place: Place,
+) -> #(State, List(Out)) {
+  intends(state:, rules:, intent: intent_character.Decor(asked:), place:)
+}
+
+/// Any intent of the player's, read by the unit at `place`.
+pub fn intends(
+  state state: State,
+  rules rules: Rules,
+  intent intent: intent_character.Intent,
+  place place: Place,
+) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    character_message.Forwarded(
+      seq: 1,
+      intent:,
+      facts: unit_facts.Facts(..facts_support.none(), place:),
+    ),
+  ])
+}
+
+/// The client's 0x04E6, read by the unit of a player on its plot.
+pub fn reports(
+  state state: State,
+  rules rules: Rules,
+  report report: HousingDecorPropReport,
+) -> #(State, List(Out)) {
+  asks(
+    state:,
+    rules:,
+    asked: housing_decor_asked.HousingDecorPropReport(report),
+    place: world_entry_support.skyplot_place(),
+  )
+}
+
+/// The messages the outs tell the map, in order.
+pub fn told(outs: List(Out)) -> List(map_message.CharacterTold) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(unit_message.TellMap(told:, ..)) -> Ok(told)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The store's answer to a saved change of decor or plugs.
+pub fn saved() -> Outcome {
+  character_ask.Answered(store.ForDecor(store.DecorSaved(added: [])))
+}
+
+/// A removal of the house plot's plug as the client sends it: operation 2, with no plug, facing
+/// or cost (`opcode.0x510`).
+pub fn removal(
+  realm realm: Int,
+  residence_id residence_id: Int,
+) -> HousingPlugUpdate {
+  HousingPlugUpdate(
+    ..plug_placement(realm:, residence_id:, plug: 0, price: 0),
+    plug_facing: 0,
+    operation: 2,
+  )
+}
+
+/// The map's answer that the prop of `decor_id` stands as the unit `unit_id`.
+pub fn prop_stood(
+  state state: State,
+  decor_id decor_id: Int,
+  unit_id unit_id: Int,
+) -> character_message.Message {
+  character_message.Event(
+    from: state.unit,
+    facts: facts_support.none(),
+    event: character_message.MapAnswered(answer: map_answer.PropStood(
+      decor_id:,
+      unit_id:,
+    )),
+  )
+}
+
+/// The store's answer, and the unit's applying of every copy it brings.
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  outcome outcome: Outcome,
+) -> #(State, List(Out)) {
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [character_message.Answered(outcome)])
+  let #(state, applied) = driver.applied_each(state:, rules:, outs:)
+  #(state, list.append(outs, applied))
+}
+
+/// A placement of `plug` on the house plot (HousingPlotInfo 165) as the client sends it for a
+/// plug of one money cost of `price` copper (`opcode.0x510`).
+pub fn plug_placement(
+  realm realm: Int,
+  residence_id residence_id: Int,
+  plug plug: Int,
+  price price: Int,
+) -> HousingPlugUpdate {
+  let none = <<0:size(160)>>
+  HousingPlugUpdate(
+    residence_realm: realm,
+    residence_id:,
+    plot_info_id: 165,
+    plug_item_id: plug,
+    plug_facing: 4,
+    unused: 0,
+    operation: 1,
+    contribution_0: <<price:size(32)-little, 0:size(128)>>,
+    contribution_1: none,
+    contribution_2: none,
+    contribution_3: none,
+    contribution_4: none,
+  )
 }

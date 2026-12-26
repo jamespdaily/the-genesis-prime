@@ -111,9 +111,9 @@ import genesis_prime/platform/step/step.{
   TimerId, Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/platform/store/store.{
-  AccountId, Character, CharacterLoaded, ForMove, ForSelect, ForWorld,
-  HeldCurrency, Listed, Move, NameStands, NotTheAccounts, PlaceSaved, SavePlace,
-  Unavailable,
+  AccountId, AchievementsSaved, Character, CharacterLoaded, ForAchievements,
+  ForMove, ForSelect, ForTitles, ForWorld, HeldCurrency, Listed, Move,
+  NameStands, NotTheAccounts, PlaceSaved, SavePlace, TitleSaved, Unavailable,
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_tell
@@ -173,6 +173,7 @@ import support/unit_driver
 import support/world_support
 import unit/cast/cast_support
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 import unit/spell/strike_support
 
@@ -204,6 +205,7 @@ pub fn settings() -> game_connection.Settings {
     visibility: dict.new(),
     tutorial_chain: tutorial_support.none(),
     projector_landings: projector_support.landings(),
+    cave_pads: pad_support.none(),
     reused_unit_objectives: set.new(),
     loaded_spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     bind_places: dict.new(),
@@ -1093,6 +1095,7 @@ pub fn map_of_world_with_four_players(
               ordinal: 1,
               stamp: step.Now(monotonic_ms: 0, filetime: 0),
               writer: None,
+              plugs: [],
             ),
           )),
         ),
@@ -1516,13 +1519,16 @@ pub fn in_world_at(address address: UnitAddress) -> game_connection.State {
     taken:,
     outcome: step.Answer(
       FromGame(
-        FromMap(map_message.Joined(
-          unit:,
-          loadout:,
-          address:,
-          incarnation:,
-          clock_origin_ms:,
-        )),
+        FromMap(
+          map_message.Joined(
+            unit:,
+            loadout:,
+            address:,
+            incarnation:,
+            clock_origin_ms:,
+            buildings: [],
+          ),
+        ),
       ),
     ),
   ).0
@@ -3396,13 +3402,16 @@ pub fn showing_beasts(units units: List(Int)) -> game_connection.State {
       taken:,
       outcome: step.Answer(
         FromGame(
-          FromMap(map_message.Joined(
-            unit: entered,
-            loadout:,
-            address:,
-            incarnation:,
-            clock_origin_ms: 600,
-          )),
+          FromMap(
+            map_message.Joined(
+              unit: entered,
+              loadout:,
+              address:,
+              incarnation:,
+              clock_origin_ms: 600,
+              buildings: [],
+            ),
+          ),
         ),
       ),
     )
@@ -4266,6 +4275,7 @@ pub fn with_the_tables_loadout(
     address:,
     incarnation:,
     clock_origin_ms:,
+    buildings: [],
   )
 }
 
@@ -4948,12 +4958,26 @@ pub fn spellslinger_holding_a_salve_on_the_ally() -> #(
   List(ConnectionStep(Request)),
 ) {
   let tables = client_tables.shared()
-  let #(state, _) =
+  let #(state, entered) =
     entered_at_level(
       settings: Settings(..settings(), tables:),
       class_id: 7,
       level: 10,
       saved_health: None,
+    )
+  // The play judges its level rows at the end of the map's answer: their save is answered, and
+  // then the save of the title one of them names.
+  let #(state, saved) =
+    answer(
+      state:,
+      taken: entered,
+      outcome: step.Answer(FromStore(ForAchievements(AchievementsSaved))),
+    )
+  let #(state, _) =
+    answer(
+      state:,
+      taken: saved,
+      outcome: step.Answer(FromStore(ForTitles(TitleSaved))),
     )
   let bag_index = bag_index_of(tables:, class_id: 7, level: 10, ability: 23_468)
   let #(state, _) =

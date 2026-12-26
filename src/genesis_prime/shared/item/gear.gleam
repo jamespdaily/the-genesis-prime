@@ -94,6 +94,7 @@ pub fn of_items(
       !durability.is_broken(
         tables:,
         item2_id: item.item2_id.value,
+        crafted: item.words.crafted,
         lost: item.words.durability_lost,
       )
     })
@@ -105,6 +106,7 @@ pub fn of_items(
           tables:,
           item2_id: item.item2_id.value,
           random_stats: item.words.random_stats,
+          crafted: item.words.crafted,
           level:,
         ),
       )

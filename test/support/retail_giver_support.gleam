@@ -13,6 +13,7 @@ import envoy
 import genesis_prime/data/client_folder
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn
@@ -443,27 +444,29 @@ pub fn planted() -> String {
 // What the join counts over the real record while a page's place is its first listed location
 // (`jabbithole_location.position`): the one place these numbers live, so a change of that choice
 // is a change here and in `position`. The quests with a creature giver and no giver with a stored
-// row are the sum of the counts, 1,538. Two of the standing quests (9735 and 9736) are in
-// World 1336, whose ground the load reads for the rows of migration 0102.
+// row are the sum of the counts, 1,538. The counts follow the ground files: 132 of the
+// standing quests stand because the files hold the squares of the quests' circles in Worlds 1421,
+// 1658, 2979 and 2997, and two (9735 and 9736) because they hold World 1336, for the rows of
+// migration 0102.
 
 /// The quests of each outcome: how many stand and how many are left out for each reason.
 pub const first_position_counts =
   retail_giver_spawn.Counts(
-    standing: 154,
+    standing: 286,
     no_zone_name: 362,
     no_page_on_the_map: 854,
     two_giver_creatures: 17,
     two_positions: 13,
     map_not_tied: 2,
-    no_ground_read: 136,
+    no_ground_read: 4,
   )
 
 /// The giver creatures of the standing quests.
-pub const first_position_creatures = 84
+pub const first_position_creatures = 123
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 87
+pub const first_position_stands = 126
 
 /// The stands of the real record by world, in world order: the seven worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
@@ -478,7 +481,9 @@ pub const first_position_stands_by_world = [
 ]
 
 /// The quests the client's join ties to a world no stand was in before, by world in world order:
-/// each stands once the world's ground is read, and is left out for the want of it until then.
+/// each stands once the world's ground is read, and is left out for the want of it until then. The
+/// four of Worlds 1271 and 3045 are left out: the client has ground files there, but no spawn row
+/// and no quest circle is in either world, so the extractor takes none (`terrain_extract.py`).
 pub const newly_tied_quests_by_world = [
   #(1271, 2),
   #(1336, 2),
@@ -489,17 +494,39 @@ pub const newly_tied_quests_by_world = [
   #(3045, 2),
 ]
 
+/// The stands in the worlds of `newly_tied_quests_by_world`, by world in world order: with those
+/// of `first_position_stands_by_world` they are every stand.
+pub const newly_tied_stands_by_world = [
+  #(1336, 2),
+  #(1421, 2),
+  #(1658, 12),
+  #(2979, 7),
+  #(2997, 18),
+]
+
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
 pub const first_position_stands_in_read_squares = 75
 
-pub const first_position_stands_in_added_squares = 12
+pub const first_position_stands_in_added_squares = 51
 
-/// The receiver stands (placed units, `spawn_id.is_placed`) the load places before the import
-/// and no longer after it, counted over the pinned spawn file: a written row serves the quests
-/// of a receiver stand, so the load stands the row and not the stand.
-pub const first_position_served_receiver_stands = 38
+/// The stands (`objective_spawn.place`) placed before the import and not after it, counted
+/// over the pinned spawn file: a written row serves each, so the row stands in its place. 38
+/// are receivers' stands in the worlds of `first_position_stands_by_world`. 4 in World 1421
+/// and 1 in World 2997 are the talk and use stands of type 3 and 12 objectives (14320, 14182,
+/// 14181, 14512 and 13537): those worlds hold no stored spawn before the import, so no
+/// receiver stands there before it.
+pub const first_position_served_stands = 43
+
+/// The worlds no stored spawn is in before the import and a written row is in after it. The
+/// placement stands kill, click, collect and receiver units only in a world that holds a stored
+/// spawn (`objective_spawn.served_worlds`), so it now fills these.
+pub const first_position_opened_worlds = [1421, 1658, 2979, 2997]
+
+/// The units placed after the import and not before it, all in the opened worlds: 430 for kill
+/// objectives, 69 for click and collect objectives and 89 receivers.
+pub const first_position_opened_units = 588
 
 /// The giver creatures that stand within 25 units of a stored row of a creature of their name,
 /// and the quests they give.
@@ -509,11 +536,11 @@ pub const first_position_namesake_quests = 23
 
 /// The places where this run writes two or more creatures of one name at one place, those
 /// creatures and the quests they give there.
-pub const first_position_same_name_places = 13
+pub const first_position_same_name_places = 18
 
-pub const first_position_same_name_creatures = 24
+pub const first_position_same_name_creatures = 34
 
-pub const first_position_same_name_quests = 51
+pub const first_position_same_name_quests = 111
 
 /// The places where this run writes two or more creatures of different names at one place, those
 /// creatures and the quests they give there.
@@ -525,26 +552,26 @@ pub const first_position_other_name_quests = 8
 
 /// The creatures and quests of the vetting list: the stored namesakes and the same-name stacks,
 /// each counted once.
-pub const first_position_vetting_creatures = 38
+pub const first_position_vetting_creatures = 48
 
-pub const first_position_vetting_quests = 70
+pub const first_position_vetting_quests = 130
 
-/// Of the 154 standing quests, the ones whose stand is marked (a page that lists two or more
+/// Of the 286 standing quests, the ones whose stand is marked (a page that lists two or more
 /// locations) and the ones that are not (a page of one), the giver creatures of each (the
-/// creature 37872 stands at both kinds, so the two counts add to 85 for 84 creatures), and the
-/// least, the most and the median of the locations of the marked stands (the median of 58
-/// counts is the 29th and 30th, both 4).
-pub const first_position_marked_quests = 103
+/// creature 37872 stands at both kinds, so the two counts add to 124 for 123 creatures), and the
+/// least, the most and the median of the locations of the marked stands (the median of 73
+/// counts is the 37th, 4).
+pub const first_position_marked_quests = 174
 
-pub const first_position_unmarked_quests = 51
+pub const first_position_unmarked_quests = 112
 
-pub const first_position_marked_creatures = 58
+pub const first_position_marked_creatures = 73
 
-pub const first_position_unmarked_creatures = 27
+pub const first_position_unmarked_creatures = 51
 
-pub const first_position_marked_stands = 58
+pub const first_position_marked_stands = 73
 
-pub const first_position_unmarked_stands = 29
+pub const first_position_unmarked_stands = 53
 
 pub const first_position_least_locations = 2
 
@@ -553,9 +580,9 @@ pub const first_position_most_locations = 82
 pub const first_position_median_locations = 4
 
 /// What the rule made of the real record over the client's tables and the world database's
-/// stored rows.
+/// stored rows (`stored`).
 pub type Real {
-  Real(inputs: Inputs, plan: retail_giver_spawn.Plan)
+  Real(inputs: Inputs, plan: retail_giver_spawn.Plan, stored: List(spawn.Row))
 }
 
 /// The path of Jabbithole's local `npcs.jsonl`, in `GENESIS_JABBITHOLE_DIR`.
@@ -594,18 +621,23 @@ pub fn real_context() -> retail_giver_import.Context {
 }
 
 /// The rule over the real record, the client's tables and the world database's stored rows,
-/// worked once for the run.
+/// worked once for the run. The rows are read back from an import alone: a whole content load
+/// would give the same rows and take the first test that asks past its deadline.
 pub fn real() -> Real {
   database_support.once("retail_giver_real", fn() {
     let assert Ok(pages) = jabbithole_location.read(text: jabbithole_text())
       as "npcs.jsonl is read"
+    let stored =
+      content_support.stored_spawns(
+        database: world_content_support.imported_database(),
+      )
     let inputs =
       retail_giver_import.inputs(
         context: real_context(),
-        stored: stored_of(rows: world_content_support.stored_rows()),
+        stored: stored_of(rows: stored),
         pages:,
       )
-    Real(inputs:, plan: retail_giver_spawn.plan(inputs:))
+    Real(inputs:, plan: retail_giver_spawn.plan(inputs:), stored:)
   })
 }
 
@@ -626,10 +658,24 @@ pub fn write_the_real_record(database database: String) -> Nil {
   Nil
 }
 
-/// A database of the test's own where the world database's spawn rows are imported and the giver
-/// import has written the real record's rows over them.
+/// The ids of the spawn rows the giver import wrote in this database.
+pub fn written_ids(database database: String) -> Set(SpawnId) {
+  content_support.psql(
+    database:,
+    sql: "select id from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null",
+  )
+  |> string.split("\n")
+  |> list.filter_map(int.parse)
+  |> list.map(SpawnId)
+  |> set.from_list
+}
+
+/// A database where the world database's spawn rows are imported and the giver import has
+/// written the real record's rows over them, made once for the run: its readers change nothing.
 pub fn real_written() -> String {
-  let database = world_content_support.imported_database()
-  write_the_real_record(database:)
-  database
+  database_support.once("retail_giver_real_written", fn() {
+    let database = world_content_support.imported_database()
+    write_the_real_record(database:)
+    database
+  })
 }

@@ -684,17 +684,9 @@ fn misplaced(
 }
 
 /// The events with a brought creature that the sweep cannot place on its ground, each as
-/// `#(event, reason)`. Event 520's creatures stand in a cave, under the terrain's height;
-/// the worlds of 588 and 864 to 868 have no ground file.
-const off_their_ground = [
-  #(520, "more than 6 off the ground"),
-  #(588, "there is no ground file"),
-  #(864, "there is no ground file"),
-  #(865, "there is no ground file"),
-  #(866, "there is no ground file"),
-  #(867, "there is no ground file"),
-  #(868, "there is no ground file"),
-]
+/// `#(event, reason)`. Event 520's creatures stand in a cave, under the terrain's height.
+/// A world whose ground file is not published is listed as "there is no ground file".
+const off_their_ground = [#(520, "more than 6 off the ground")]
 
 pub fn every_brought_creature_stands_on_its_ground_test() -> Nil {
   use <- owned_test.run(60_000)

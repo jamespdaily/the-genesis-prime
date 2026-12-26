@@ -364,7 +364,13 @@ fn build_set(
   )
   use read <- result.try(
     list.try_map(items, fn(item) {
-      item_property.of_item(tables:, item2_id: item, random_stats: 0, level:)
+      item_property.of_item(
+        tables:,
+        item2_id: item,
+        random_stats: 0,
+        crafted: None,
+        level:,
+      )
       |> result.map(fn(properties) { #(item, properties) })
     })
     |> result.map_error(ItemFailed),

@@ -20,6 +20,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/sent_words
 import gleam/dict
 import gleam/int
@@ -30,6 +31,7 @@ import gleam/string
 import support/character_tables
 import support/client_tables
 import support/fixture_tables
+import support/rune_slot_support
 import tools/owned_test
 import unitest
 
@@ -46,16 +48,8 @@ fn unrolled(
     tables:,
     item2_id: Item2Id(item2_id),
     item_guid: guid,
-    random_stats: 0,
+    words: store.plain_words,
   )
-}
-
-/// The types of the eight slots of a rune slot word (`opcode.0x111.rune_words`), 0 for none.
-fn types(rune_slots: Int) -> List(Int) {
-  [0, 1, 2, 3, 4, 5, 6, 7]
-  |> list.map(fn(slot) {
-    int.bitwise_and(int.bitwise_shift_right(rune_slots, 7 + 3 * slot), 7)
-  })
 }
 
 /// Whether the word has no bit outside the eight slots' types.
@@ -66,7 +60,7 @@ fn only_types(rune_slots: Int) -> Bool {
 
 /// Whether the first `count` slots are typed and no slot past them is.
 fn typed_up_to(rune_slots rune_slots: Int, count count: Int) -> Bool {
-  let #(counted, past) = list.split(types(rune_slots), count)
+  let #(counted, past) = list.split(rune_slot_support.types(rune_slots), count)
   only_types(rune_slots)
   && list.all(counted, fn(kind) { kind != 0 })
   && list.all(past, fn(kind) { kind == 0 })
@@ -74,7 +68,8 @@ fn typed_up_to(rune_slots rune_slots: Int, count count: Int) -> Bool {
 
 fn first_type(item2_id item2_id: Int, guid guid: Int) -> Int {
   let words = unrolled(tables: character_tables.shared(), item2_id:, guid:)
-  let assert [first, ..] = types(words.rune_slots) as "a word has eight slots"
+  let assert [first, ..] = rune_slot_support.types(words.rune_slots)
+    as "a word has eight slots"
   first
 }
 
@@ -102,7 +97,7 @@ pub fn an_item_has_as_many_typed_slots_as_the_client_counts_test() -> Nil {
 pub fn a_slot_the_items_row_types_keeps_that_type_and_the_rest_are_elements_test() -> Nil {
   use <- owned_test.run(10_000)
   let slots = fn(item2_id) {
-    types(
+    rune_slot_support.types(
       unrolled(tables: character_tables.shared(), item2_id:, guid: 7).rune_slots,
     )
   }
@@ -136,7 +131,7 @@ pub fn the_open_slots_of_an_item_hold_every_pair_of_elements_test() -> Nil {
     int.range(from: 1, to: 1001, with: [], run: fn(items, guid) {
       let words =
         unrolled(tables: character_tables.shared(), item2_id: 69_754, guid:)
-      [types(words.rune_slots), ..items]
+      [rune_slot_support.types(words.rune_slots), ..items]
     })
   list.each(list.combination_pairs([1, 2, 3, 4]), fn(slots) {
     let #(first, second) = slots
@@ -167,7 +162,9 @@ pub fn the_same_item_has_the_same_elements_every_time_and_other_items_differ_tes
     as "two items of one row differ by their ids"
   let second_types = fn(item2_id) {
     list.map(guids(), fn(guid) {
-      let assert [_, second, ..] = types(words(item2_id, guid)) as "eight slots"
+      let assert [_, second, ..] =
+        rune_slot_support.types(words(item2_id, guid))
+        as "eight slots"
       second
     })
   }
@@ -179,7 +176,7 @@ pub fn only_armor_and_weapons_are_given_version_1_and_rune_slots_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
   assert unrolled(tables:, item2_id: 14_838, guid: 7)
-    == sent_words.SentWords(random_stats: 0, rune_slots: 0)
+    == sent_words.SentWords(..sent_words.none, random_stats: 0, rune_slots: 0)
     as "Item2 14838 is family 16: its word stays 0 and it has no slot"
   assert unrolled(tables:, item2_id: 1139, guid: 7).random_stats == no_choice
     as "0x14040bd50: armor with no word is sent as version 1 with no choice"
@@ -188,7 +185,7 @@ pub fn only_armor_and_weapons_are_given_version_1_and_rune_slots_test() -> Nil {
       tables:,
       item2_id: Item2Id(1139),
       item_guid: 7,
-      random_stats: rolled,
+      words: store.ItemWords(..store.plain_words, random_stats: rolled),
     ).random_stats
     == rolled
     as "a word the item was made with is sent as it is"

@@ -130,6 +130,7 @@ pub fn unset(
     expires_at_unix_ms: None,
     refund: None,
     durability_lost: 0,
+    crafted: None,
   )
 }
 

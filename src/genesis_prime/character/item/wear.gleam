@@ -42,7 +42,11 @@ pub fn taken(
 ) -> List(DurabilityChange) {
   list.filter_map(items, fn(item) {
     let held = item.words.durability_lost
-    let most = durability.most(tables:, item2_id: item.item2_id.value)
+    let most = durability.most(
+      tables:,
+      item2_id: item.item2_id.value,
+      crafted: item.words.crafted,
+    )
     case item.location == bank_place.worn_location && held < most {
       True ->
         Ok(DurabilityChange(
@@ -70,7 +74,11 @@ pub fn to_save(
   list.filter_map(items, fn(item) {
     use <- bool.guard(
       when: !carried(item:)
-        || durability.most(tables:, item2_id: item.item2_id.value) == 0,
+        || durability.most(
+      tables:,
+      item2_id: item.item2_id.value,
+      crafted: item.words.crafted,
+    ) == 0,
       return: Error(Nil),
     )
     Ok(DurabilityChange(
@@ -110,7 +118,11 @@ pub fn durability_frames(
       item_frame.durability_changed_frame(
         guid: item.item_guid,
         fraction: durability.fraction(
-          most: durability.most(tables:, item2_id: item.item2_id.value),
+          most: durability.most(
+      tables:,
+      item2_id: item.item2_id.value,
+      crafted: item.words.crafted,
+    ),
           lost: change.lost,
         ),
       )
