@@ -41,6 +41,7 @@ import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/instance_reset_request.{InstanceResetRequest}
 import genesis_prime/data/message/instance_settings_chosen.{
   InstanceSettingsChosen,
 }
@@ -449,6 +450,12 @@ fn rows() -> List(Row) {
       )),
       expected: unit.PortalDialogClosed,
       why: "0x00D2 is the close of that dialog",
+    ),
+    row(
+      message_id: 0x0153,
+      encoded: instance_reset_request.encode(InstanceResetRequest(unit_id: 9)),
+      expected: unit.PortalReset(choice: InstanceResetRequest(unit_id: 9)),
+      why: "0x0153 is the Reset button of that dialog (opcode.0x153)",
     ),
   ]
 }

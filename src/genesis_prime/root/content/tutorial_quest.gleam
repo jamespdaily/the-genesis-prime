@@ -5,7 +5,7 @@
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ tutorial.select(rows, tables) ─▶ put(key, chain)
-//// the game listener's start ─▶ chain(key) ─▶ each connection's settings: no copy, no query
+//// each game connection's start ─▶ chain(key) ─▶ its settings: no copy, no query
 //// ```
 ////
 //// - **The query** is `sql/load_tutorial_quests.sql`, run by the load's own pool

@@ -256,13 +256,13 @@ pub fn the_real_type_7_rows_are_indexed_and_a_listed_achievement_that_cannot_com
     && string.contains(line, "lists 6 guild achievements")
   })
     as "one gap line states the 41 rows of 5 metas, and names the one listed meta that can never complete with its 6 guild achievements"
-  assert list.any(printed, fn(line) {
+  assert !list.any(printed, fn(line) {
     string.contains(
       line,
       "type 7 progress of the achievements a character completed before the earn rule",
     )
   })
-    as "a gap line states that a meta does not read an achievement completed before the earn rule"
+    as "no gap line says a meta does not read an achievement completed earlier: a play judges it"
   assert list.any(printed, fn(line) {
     string.contains(
       line,
@@ -563,7 +563,9 @@ fn holding_the_used_item(
       ),
       items: [held],
     )
-  let state = character.State(..played, items: [held], schematics: set.new())
+  let state =
+    character.State(..played, items: [held], schematics: set.new())
+    |> world_entry_support.judged
   let rules =
     character_rule.Rules(
       ..world_entry_support.character_rules(character: played, tables:),
@@ -820,7 +822,7 @@ pub fn every_real_type_9_and_80_checklist_row_is_ticked_by_an_event_or_in_the_ga
     [
       "type 9 progress of the 1 row that names no Item2 row",
       "type 80 progress of the 4 rows of objectId 0",
-      "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes",
+      "type 80 progress of an item given away, sold or deleted",
       "type 9 and type 80 slots that the client's item cache leaves out",
       "for the 358 checklist rows that name an Item2 row (183 of type 9, 175 of type 80)",
     ],

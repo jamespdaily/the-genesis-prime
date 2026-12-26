@@ -1732,7 +1732,8 @@ pub type AchievementsRequest {
   /// `character_achievement` row, written whole): one statement, in the transaction that holds
   /// the character's row lock, that changes the rows, all or none, only while the character's
   /// `session_epoch` is still `session_epoch`, the one the login was told. An entry the row
-  /// already holds changes nothing, so a retry is safe. Answered by `ForAchievements`.
+  /// already holds changes nothing, so a retry is safe, and an entry that is not complete
+  /// changes no complete row. Answered by `ForAchievements`.
   SaveAchievements(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1989,6 +1990,8 @@ pub type MoveRequest {
     place: Place,
     /// The place the player left for a plot, written beside `place` and never alone.
     return_place: Option(Place),
+    /// The instance of the dungeon copy `place` lies in, `None` for any other place.
+    copy: Option(Int),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -2258,6 +2261,7 @@ pub type ItemsRequest {
     saved_at_unix_ms: Int,
     place: Place,
     return_place: Option(Place),
+    copy: Option(Int),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -2709,8 +2713,9 @@ pub type AchievementsAnswer {
   /// The entries are stored: the character's `session_epoch` was the request's and at least one
   /// entry differed from its row.
   AchievementsSaved
-  /// The character's `session_epoch` was the request's and every entry already held its values,
-  /// by an earlier save whose answer was not seen.
+  /// The character's `session_epoch` was the request's and no row changed: each already held its
+  /// entry's values, or was complete where the entry was not, by an earlier save whose answer was
+  /// not seen.
   AchievementsAlreadyStored
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
@@ -2895,6 +2900,8 @@ pub type WorldAnswer {
     path_changed_at: Option(Int),
     saved_at_unix_ms: Int,
     return_place: Option(Place),
+    /// The instance of the dungeon copy the saved place lies in, `None` when it lies in none.
+    copy: Option(Int),
   )
   /// The account has no character with the id.
   NotTheAccounts

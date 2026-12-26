@@ -134,7 +134,10 @@ fn map_asked(effects effects: List(world_entry.Effect)) -> MapId {
     list.filter_map(effects, fn(effect) {
       case effect {
         AskMap(map:, ..) -> Ok(map)
-        AskStore(..) | world_entry.Send(..) | Warn(..) -> Error(Nil)
+        AskStore(..)
+        | world_entry.AskCopy(..)
+        | world_entry.Send(..)
+        | Warn(..) -> Error(Nil)
       }
     })
     as "an entry asks one map to take the player"

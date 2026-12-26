@@ -77,14 +77,14 @@ pub fn sources(
 ) -> quest_plan.Sources {
   quest_plan.Sources(
     tables:,
-    landings: settings.game.settings.projector_landings,
+    landings: settings.game.settings().projector_landings,
     kinds: content_creature_kind.kinds(settings.world.spawns),
     veteran_landing:,
     zone_family: None,
     scripts: quest_plan.Scripts(
-      arrivals: settings.game.settings.arrival_objectives,
-      held: settings.game.settings.held_objectives,
-      rows: settings.game.settings.script_rows,
+      arrivals: settings.game.settings().arrival_objectives,
+      held: settings.game.settings().held_objectives,
+      rows: settings.game.settings().script_rows,
     ),
   )
 }

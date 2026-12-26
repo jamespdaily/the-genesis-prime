@@ -123,11 +123,7 @@ pub fn of(
 /// world.
 pub fn present(groups groups: Groups, number number: Int) -> Pid {
   let pid = connect(groups:, connection: number)
-  tell(
-    groups:,
-    connection: number,
-    command: groups_rule.Present(rule.card(number)),
-  )
+  tell(groups:, connection: number, command: rule.here(rule.card(number)))
   pid
 }
 

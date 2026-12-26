@@ -3477,6 +3477,13 @@ Achievement	5743	prerequisite 36569 wants it	decor_rule_test
 Achievement	5744	prerequisite 36568 wants it	decor_rule_test
 TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
 TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test
+Achievement	1471	craft 3 of Item2 14838 (type 35); reward row 162 names it	achievement_event_test, game_wire_craft_test
+Achievement	1844	use Creature2 30056 (type 15)	achievement_event_test
+Achievement	1132	use the Secret Stash Creature2 23111 (type 82)	achievement_event_test
+Creature2	30056	the creature Achievement 1844 counts a use of	achievement_event_test
+Creature2	23111	the creature Achievement 1132 counts a use of	achievement_event_test
+TradeskillAchievementReward	162	Achievement 1471 rewards recipe 2954	achievement_reward_test, game_wire_craft_test
+TradeskillSchematic2	2954	a tradeskill 16 recipe of tier 1 with flags 8, which the client does not learn itself	achievement_reward_test, game_wire_craft_test
 Creature2	12740	a creature of event 262	content_load_test (the content load checks every event record)
 Creature2	12742	a creature of event 262	content_load_test (the content load checks every event record)
 Creature2	12743	a creature of event 262	content_load_test (the content load checks every event record)

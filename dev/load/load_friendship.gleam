@@ -246,16 +246,15 @@ fn with_slots(settings: Settings) -> Settings {
   let game = settings.game
   server.Settings(
     ..settings,
-    game: server.Served(
-      ..game,
-      settings: connection_state.Settings(
-        ..game.settings,
+    game: server.Served(..game, settings: fn() {
+      connection_state.Settings(
+        ..game.settings(),
         game: game_settings.GameSettings(
-          ..game.settings.game,
+          ..game.settings().game,
           character_slots: characters_per_account,
         ),
-      ),
-    ),
+      )
+    }),
   )
 }
 
