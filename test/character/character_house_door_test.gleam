@@ -226,7 +226,12 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
   let home = decor_rule_support.housed(house.plug)
   // Each row: the residence, the report and the start of the line it logs.
   [
-    #(home, other_home, "a residence that is not the player's", "another home"),
+    #(
+      home,
+      other_home,
+      "a residence that is not the home stood on",
+      "another home",
+    ),
     #(yard, good, "a door of a house, where none stands", "no house"),
     #(
       home,

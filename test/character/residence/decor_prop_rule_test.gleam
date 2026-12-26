@@ -348,7 +348,7 @@ fn refused(why why: Option(String)) -> List(#(step.LogLevel, String)) {
   |> list.map(fn(why) { #(step.LogInfo, "a prop's report is refused: " <> why) })
 }
 
-const another_residence = "a residence that is not the player's"
+const another_residence = "a residence that is not the home stood on"
 
 const unknown_state = "a state above 2"
 

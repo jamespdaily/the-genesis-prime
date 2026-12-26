@@ -312,7 +312,7 @@ pub fn a_login_on_a_visited_plot_returns_there_or_falls_back_test() {
     plot: saved,
     door: house_296.outside,
   )
-    as "saved inside: the inside door of the house that stands now"
+    as "saved inside: the inside door of the standing house"
   list.each(
     [
       #("the home is gone", Some(store.NoOwner)),

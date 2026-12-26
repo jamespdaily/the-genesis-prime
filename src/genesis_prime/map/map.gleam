@@ -595,7 +595,8 @@
 ////
 //// ```
 //// unit a1                          map                                          shell
-////   StandProp(a1, prop)        ─▶ Told ─▶ a1 not in the map, or the id is gone: nothing changes
+////   StandProp(a1, prop)        ─▶ Told ─▶ a1 not in the map, the id is gone, or a door of
+////                                         another house than the standing one: nothing changes
 ////                                         the same placement stands: PropStood to a1 alone
 ////                                         else the id's earlier prop goes as by RemoveProp;
 ////                                         the object, next run-only id, unit id u
@@ -604,8 +605,10 @@
 ////   RemoveProp(a1, decor)      ─▶ Told ─▶ ObjectsUnseen(u) ─▶ to each player shown it; u is given up;
 ////                                         a claim of u as a chair ends with no news
 ////                                         a prop the map does not hold: nothing
-////   PlotChanged(a1, change)    ─▶ Told ─▶ the units of the ids gone go in one ObjectsUnseen and
-////                                         the ids are held until placed again;
+////   PlotChanged(a1, change)    ─▶ Told ─▶ the units of the ids gone, and of each door of
+////                                         another house than the standing one, go in one
+////                                         ObjectsUnseen; the ids are held until placed again, and
+////                                         the standing house until the last player leaves;
 ////                                         ForCharacter(PlotChanged) ─▶ to every other player
 //// ```
 ////
@@ -863,7 +866,7 @@ import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
   type Notice, type Outgoing, type Payload, type Prop, type SpawnLookState,
   type StandsFor, type Told, Approached, Broadcast, CasterGone, ChairInUse,
-  ClaimChair, CreatureNotStarted, CreatureRefused, DoorStands, Expired,
+  ClaimChair, CreatureNotStarted, CreatureRefused, DoorOf, DoorStands, Expired,
   ForCharacter, FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged,
   Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned,
   Noticed, ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerLook,
@@ -871,7 +874,7 @@ import genesis_prime/map/message.{
   ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot,
   SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
   SpawnRetiring, SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit,
-  StealthChanged, Summon, Summoned, TellCreature, TellLanding, Tells,
+  StealthChanged, StoredAt, Summon, Summoned, TellCreature, TellLanding, Tells,
   ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
   VisibilityChanged, Withdrew, WorldLink,
 } as map_message
@@ -911,7 +914,7 @@ import genesis_prime/shared/creature/static_object.{
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout.{type Loadout}
-import genesis_prime/shared/player/map_answer.{type PlotChange}
+import genesis_prime/shared/player/map_answer.{type HouseChange, type PlotChange}
 import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/faction_level
@@ -1001,6 +1004,9 @@ pub opaque type State {
     /// The decor ids the owner took away (`PlotChanged`), which a report does not bring back
     /// until one is placed again or the last player leaves.
     gone_props: Set(Int),
+    /// The house the owner's last saved plug left on the house plot (`PlotChanged`), whose
+    /// doors alone may stand; `SameHouse` while none was told or since the last player left.
+    house: HouseChange,
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
@@ -1288,6 +1294,7 @@ pub fn new(settings: Settings) -> State {
     props: dict.new(),
     prop_spawns: dict.new(),
     gone_props: set.new(),
+    house: map_answer.SameHouse,
     summoning: dict.new(),
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
@@ -4046,8 +4053,9 @@ fn plugs_stood(
 /// decor's model when the character names one, each player who sees it is sent `ObjectsSeen`
 /// and every player is told the unit id (`PropStood`). A report of what already stands keeps the
 /// unit and tells the teller alone. A report of another placement, or of another house's door,
-/// puts a new unit in the old one's place. A report of an id the owner took away, or of a unit
-/// that is not in the map, changes nothing: the latter's `Leave` or end outran it.
+/// puts a new unit in the old one's place. A report of an id the owner took away, of a door of
+/// another house than the one the owner last saved, or of a unit that is not in the map, changes
+/// nothing: the last one's `Leave` or end outran it.
 fn prop_stood(
   state state: State,
   unit unit: UnitAddress,
@@ -4056,7 +4064,8 @@ fn prop_stood(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   use <- bool.guard(
     when: !dict.has_key(state.players, unit)
-      || set.contains(state.gone_props, prop.decor_id),
+      || set.contains(state.gone_props, prop.decor_id)
+      || of_another_house(house: state.house, stands_for: prop.stands_for),
     return: #(state, Effects([])),
   )
   let standing = prop_of(state:, decor_id: prop.decor_id)
@@ -4172,8 +4181,9 @@ fn prop_removed(
   #(state, Effects(effects))
 }
 
-/// The owner's saved change of the plot: the units of the decor that is gone go in one pass and
-/// their ids are held, a decor placed again is let back, and every other player is told. One
+/// The owner's saved change of the plot: the units of the decor that is gone, and of the doors
+/// of another house than the standing one, go in one pass. The ids gone are held, a decor
+/// placed again is let back, the standing house is held, and every other player is told. One
 /// from a unit that is not in the map changes nothing.
 fn plot_changed(
   state state: State,
@@ -4185,11 +4195,27 @@ fn plot_changed(
     state,
     Effects([]),
   ))
+  let house = case change.house {
+    map_answer.SameHouse -> state.house
+    map_answer.HouseNow(..) -> change.house
+  }
+  // Only a saved plug can leave a door of another house, so no other change walks the props.
+  let doors = case change.house {
+    map_answer.SameHouse -> []
+    map_answer.HouseNow(..) ->
+      dict.to_list(state.props)
+      |> list.filter(fn(prop) {
+        of_another_house(house:, stands_for: { prop.1 }.stands_for)
+      })
+  }
   let #(state, removed) =
     props_removed(
       state:,
       now_ms:,
-      gone: list.flat_map(change.gone, prop_of(state:, decor_id: _)),
+      gone: list.append(
+        list.flat_map(change.gone, prop_of(state:, decor_id: _)),
+        doors,
+      ),
     )
   let gone_props =
     list.fold(change.gone, state.gone_props, set.insert)
@@ -4200,7 +4226,22 @@ fn plot_changed(
     |> list.map(fn(entry) {
       notify(to: entry, notice: ForCharacter(map_answer.PlotChanged(change:)))
     })
-  #(State(..state, gone_props:), Effects(list.append(removed, told)))
+  #(State(..state, gone_props:, house:), Effects(list.append(removed, told)))
+}
+
+/// Whether a prop is a door of another house than the one the owner last saved.
+fn of_another_house(
+  house house: HouseChange,
+  stands_for stands_for: StandsFor,
+) -> Bool {
+  case house, stands_for {
+    map_answer.HouseNow(plug_item_id: standing), DoorOf(plug_item_id:) ->
+      standing != Some(plug_item_id)
+    map_answer.HouseNow(..), StoredAt(..)
+    | map_answer.SameHouse, DoorOf(..)
+    | map_answer.SameHouse, StoredAt(..)
+    -> False
+  }
 }
 
 /// The standing prop of the decor `decor_id`, or none.
@@ -5770,6 +5811,7 @@ fn without(
           ..state,
           copy: dungeon_copy.emptied(copy: state.copy, now_ms:),
           gone_props: set.new(),
+          house: map_answer.SameHouse,
         ),
         effects,
       )

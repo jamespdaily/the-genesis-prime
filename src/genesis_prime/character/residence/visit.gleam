@@ -111,6 +111,7 @@ pub fn gaps() -> List(gap.Entry) {
       "a visit of a community's home: it is refused with HousingResult 23, a marked guess",
       "the HousingResult a refused visit answers where the client's texts name no cause (15 for a visit asked off a plot; 23 for a dead player, a target no record names, one of another realm, none or several targets and a store that gave no answer): marked guesses",
       "a house the owner changes around a visitor who is inside it: the visitor is put at the plot's arrival place, a marked guess",
+      "a login on a visited plot saved inside a house: the visitor enters at the inside door of the standing house, since nothing stored says which house the place was saved in, a marked guess",
       "the achievements for having many visitors at once: no visitor is counted",
     ],
     fn(missing) { gap.Entry(area: "Housing visit", missing:) },
@@ -395,7 +396,8 @@ fn first_read(
 }
 
 /// A later read sends what differs from what was shown. Only a change of the house asks for
-/// every row, and sends the house again; a read of some rows keeps the house shown.
+/// every row; the house is sent again, and counts as replaced, only when the residence read is
+/// another than the one shown. A read of some rows keeps the house shown.
 fn later_read(
   tables tables: table_store.Tables,
   realm_id realm_id: Int,
@@ -426,15 +428,16 @@ fn later_read(
   let asked = set.from_list(asked)
   let untouched =
     list.filter(held, fn(held) { !set.contains(asked, held.decor_id) })
-  let #(home, house_told, plug, replaced) = case rows {
-    store.EveryRow -> #(
-      now,
-      house_frames(tables, realm_id, now),
-      other_building(tables, shown.residence, now.residence),
-      True,
-    )
-    store.OnlyRows(..) -> #(shown, [], None, False)
+  let home = case rows {
+    store.EveryRow -> now
+    store.OnlyRows(..) -> shown
   }
+  let replaced = home.residence != shown.residence
+  let house_told = case replaced {
+    True -> house_frames(tables, realm_id, home)
+    False -> []
+  }
+  let plug = other_building(tables, shown.residence, home.residence)
   let decor_frames =
     decor.changed_frames(
       realm_id:,

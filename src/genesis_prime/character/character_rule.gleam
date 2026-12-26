@@ -5090,6 +5090,8 @@ fn home_read(
   let logged = unanswered_logged(answer:)
   case read {
     visit.Kept(visit: visiting) -> #(State(..state, visiting:), logged)
+    // The player goes to its own home: a visitor always holds one, since a visit starts on a
+    // plot and only a home's holder comes onto one.
     visit.Unshown(code:, name:) -> {
       let refused =
         ToLink(
@@ -5105,12 +5107,20 @@ fn home_read(
       #(state, list.flatten([logged, [refused], moved]))
     }
     visit.Showing(visit: visiting, frames:, plug:, replaced:) -> {
+      // A decor the read took away leaves the props held as standing, so a report of it placed
+      // again stands it. A visitor takes no unit down, so the map is told of none.
+      let held =
+        decor_prop.saved(
+          held: state.props,
+          unit: state.unit,
+          decor_after: visit.shown_decor(visit: visiting, own: state.decor),
+        ).0
       // A house that is gone takes its doors with it, and a player inside is put out onto the
       // plot, a marked guess.
       let #(props, put_out) = case replaced {
-        False -> #(state.props, [])
+        False -> #(held, [])
         True -> #(
-          decor_prop.house_changed(held: state.props, unit: state.unit).0,
+          decor_prop.house_changed(held:, unit: state.unit).0,
           case decor.inside_at(tables: rules.tables, place: facts.place) {
             True -> [
               ToUnit(unit_message.Place(
@@ -5156,7 +5166,7 @@ fn own_on_screen(state state: State) -> Option(store.HeldResidence) {
 }
 
 /// What a saved change of the own plot tells who visits it: the decor that now stands other
-/// than before, the decor that stands no more, and whether the house is another.
+/// than before, the decor that stands no more, and, for a saved plug, the house left standing.
 fn plot_changed(
   unit unit: unit_address.UnitAddress,
   save save: decor.Save,
@@ -5171,7 +5181,7 @@ fn plot_changed(
   let placed = ids(list.append(list.filter(added, stands), placed))
   let gone = ids(list.append(crated, change.removed))
   let house = case save {
-    decor.SavingPlug(..) -> map_answer.HouseNow(plug_item_id: None)
+    decor.SavingPlug(plug:, ..) -> map_answer.HouseNow(plug_item_id: plug)
     decor.SavingChange(..) | decor.SavingItem(..) -> map_answer.SameHouse
   }
   case placed, gone, house {

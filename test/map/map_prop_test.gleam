@@ -610,7 +610,7 @@ pub fn a_replaced_house_takes_its_doors_down_and_none_of_it_stands_again_test() 
   let #(after, _) =
     changed(state: after, at_ms: 9100, connection: 1, placed: [5], gone: [])
   let #(after, late) = door(after, 9200, 2, inside, old)
-  assert prop_sends(late) == [] as "the map still holds the house now"
+  assert prop_sends(late) == [] as "the map still holds the standing house"
   let #(after, fresh) = door(after, 9300, 2, outside, new)
   let unit_id = stood_as(fresh)
   assert sent_to(fresh, 1) == [seen(unit_id), stood_for(outside, unit_id)]

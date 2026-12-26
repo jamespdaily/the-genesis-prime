@@ -307,8 +307,9 @@ pub type CharacterTold {
   /// (`0x1403dc9f0.socket`).
   StandPlugs(unit: UnitAddress, plugs: List(static_object.Plug))
   /// The player of the unit `unit` saved a change of its home while on it: the map takes the
-  /// units of the decor that is gone, holds those ids until one is placed again, and passes the
-  /// change to every other player as `map_answer.PlotChanged`.
+  /// units of the decor that is gone and of the doors of another house than the standing one,
+  /// holds those ids until one is placed again, and passes the change to every other player as
+  /// `map_answer.PlotChanged`.
   PlotChanged(unit: UnitAddress, change: PlotChange)
 }
 

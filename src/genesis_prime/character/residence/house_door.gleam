@@ -30,7 +30,7 @@ import genesis_prime/shared/spell/spell_plan.{Limits}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// How far from a door's unit a press is taken, edge to edge in three dimensions: the client's
@@ -140,22 +140,45 @@ fn sides(
   place place: Place,
 ) -> #(Int, Place) {
   let #(outside_id, inside_id) = ids(residence_id:)
-  let outside_column_is_lower =
-    start_place.y(doors.outside_column) <. start_place.y(doors.inside_column)
   // The player is at the Outside column's door when its side of the line is that column's.
-  case decor.inside_at(tables:, place:) == outside_column_is_lower {
+  case decor.inside_at(tables:, place:) == outside_column_is_inside(doors:) {
     True -> #(outside_id, doors.inside_column)
     False -> #(inside_id, doors.outside_column)
   }
 }
 
-/// Where a login of a visitor saved at `saved` on another player's home enters.
+/// Whether the Outside column's door is the one inside the house: of the two places, the lower
+/// is the inside one.
+fn outside_column_is_inside(doors doors: Doors) -> Bool {
+  start_place.y(doors.outside_column) <. start_place.y(doors.inside_column)
+}
+
+/// The place of the door inside the house.
+fn inside_door(doors doors: Doors) -> Place {
+  case outside_column_is_inside(doors:) {
+    True -> doors.outside_column
+    False -> doors.inside_column
+  }
+}
+
+/// Where a login of a visitor saved at `saved` on another player's home enters:
+/// `entry_place`'s answer, but a place inside a house that has doors is the inside door of the
+/// standing house. Nothing stored says which house the place was saved in, and the owner may
+/// have replaced it while the visitor was away: a marked guess.
 pub fn visitor_entry_place(
   tables tables: table_store.Tables,
   residence residence: HeldResidence,
   saved saved: Place,
 ) -> Place {
-  entry_place(tables:, residence: Some(residence), saved:)
+  let place = entry_place(tables:, residence: Some(residence), saved:)
+  case house_design.standing(tables:, residence:).doors {
+    Some(doors) ->
+      case decor.inside_at(tables:, place:) {
+        True -> inside_door(doors:)
+        False -> place
+      }
+    None -> place
+  }
 }
 
 /// Where a login of a player saved at `saved` enters: the saved place, or the plot's arrival
