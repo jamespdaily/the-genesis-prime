@@ -5436,8 +5436,22 @@ pub fn a_killed_creature_tells_its_map_once_and_a_despawned_one_does_not_test() 
   assert slain(taken) == [] as "a blow that leaves it standing kills nothing"
   let #(killed, taken) = strike(standing, 6000, 60, 2)
   assert slain(taken) == [#(7, 3)] as "its unit and life, once"
-  let assert [creature.Slain(..), ..] = creature_news_support.to_the_map(taken)
-    as "before anything else the kill sends"
+  let assert [creature.Slain(shared: True, ..), ..] =
+    creature_news_support.to_the_map(taken)
+    as "before anything else the kill sends, saying a share follows"
+  // A strike that names no player's unit leaves no hit, so no share follows its kill.
+  let assert creature.Strike(tell:) = strike_of(damage: 60, cast_id: 4)
+    as "a strike"
+  let unnamed =
+    creature.Strike(
+      tell: Strike(..tell, from: step.Connection(ConnectionId(2))),
+    )
+  let #(_, taken) =
+    feed_raw(state: standing, at_ms: 6000, event: OwnEvent(Told(unnamed)))
+  let assert [creature.Slain(shared: False, ..), ..] =
+    creature_news_support.to_the_map(taken)
+    as "nobody hit it, so no share follows"
+  assert creature_news_support.kills_shared(taken) == []
   let #(_, taken) = strike(killed, 6100, 60, 3)
   assert slain(taken) == [] as "a strike on the corpse"
   let #(_, taken) =

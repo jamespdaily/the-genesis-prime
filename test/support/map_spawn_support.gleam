@@ -4,6 +4,7 @@
 //// inputs' times, so no test waits.
 
 import genesis_prime/data/table/id.{type PrerequisiteId, Spell4Id}
+import genesis_prime/data/world/public_event.{type Record}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -35,8 +36,10 @@ import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
+import support/fixture_tables
 import support/join_support
 import support/place_support
+import support/planted_table
 
 /// The time the map starts at on the monotonic clock.
 pub const started_at_ms = 5000
@@ -1231,7 +1234,30 @@ pub fn with_a_spawn_in_each_state() -> SpawnStates {
   )
 }
 
-/// A creature's tell that a player's blow killed it, at time `at_ms`.
+/// Runs the body on a started map of World 3460 that runs the event of this record and
+/// stores these spawns.
+pub fn on_event(
+  record record: Record,
+  stored stored: List(Spawn),
+  body body: fn(State) -> a,
+) -> a {
+  use tables <- fixture_tables.changes(edits: [
+    #("PublicEvent", record.event_id.value, [
+      #("worldId", planted_table.Integer(3460)),
+    ]),
+  ])
+  let state =
+    map_support.on_tables(
+      tables:,
+      spawns: stored,
+      kinds: default_kinds(),
+      events: [record],
+    )
+  let #(state, _) = feed(state:, at_ms: started_at_ms, event: OwnEvent(Started))
+  body(state)
+}
+
+/// A creature's tell that it was killed with no player's hit, at time `at_ms`.
 pub fn slain(
   state state: State,
   at_ms at_ms: Int,
@@ -1242,7 +1268,13 @@ pub fn slain(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Tells(map_message.Slain(unit_id:, life:, by: None))),
+      Told(
+        message: map_message.Tells(map_message.Slain(
+          unit_id:,
+          life:,
+          shared: False,
+        )),
+      ),
     ),
   )
 }

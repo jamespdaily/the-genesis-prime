@@ -95,7 +95,12 @@ fn moved(number: Int, east: Float) -> Input {
 }
 
 fn kill(number: Int) -> Input {
-  Killed(by: [map_support.address(number)], unit: news_of.zombie(), key: None)
+  Killed(
+    by: [map_support.address(number)],
+    owed: [map_support.address(number)],
+    unit: news_of.zombie(),
+    key: None,
+  )
 }
 
 /// `count` kills by the player, all at `at_ms`.
@@ -253,6 +258,7 @@ pub fn a_kill_outside_the_group_or_by_an_outsider_counts_nothing_test() -> Nil {
         1000,
         Killed(
           by: [map_support.address(1)],
+          owed: [map_support.address(1)],
           unit: news_of.bystander(),
           key: None,
         ),
@@ -274,31 +280,34 @@ pub fn the_last_kill_ends_the_event_once_test() -> Nil {
       ..kills(1, 24, 1000)
     ])
   let #(state, news) = news_of.run(state, [#(5000, kill(2))])
-  let ended = [
-    ObjectiveChanged(kill_news(Succeeded, 25, 5000)),
-    EventEnded(End(
-      event_id: PublicEventId(401),
-      won: True,
-      elapsed_ms: 5000,
-      objectives: [
-        #(PublicEventObjectiveId(1665), Succeeded),
-        #(PublicEventObjectiveId(1666), Active),
-      ],
-      // Nobody struck: event 401 has no reward type, so no medal either.
-      standing: Some(
-        Standing(
-          reward: Reward(Unranked, NoMedal),
-          own_points: 0,
-          participants: [
-            Participant(who: news_of.who(1), team_id: 1, points: 0),
-            Participant(who: news_of.who(2), team_id: 1, points: 0),
-          ],
+  let ended = fn(own_points) {
+    [
+      ObjectiveChanged(kill_news(Succeeded, 25, 5000)),
+      EventEnded(End(
+        event_id: PublicEventId(401),
+        won: True,
+        elapsed_ms: 5000,
+        objectives: [
+          #(PublicEventObjectiveId(1665), Succeeded),
+          #(PublicEventObjectiveId(1666), Active),
+        ],
+        // Each kill is owed to its killer, 10 points a kill. Event 401 has no reward type
+        // here, so no medal.
+        standing: Some(
+          Standing(
+            reward: Reward(Unranked, NoMedal),
+            own_points:,
+            participants: [
+              Participant(who: news_of.who(1), team_id: 1, points: 240),
+              Participant(who: news_of.who(2), team_id: 1, points: 10),
+            ],
+          ),
         ),
-      ),
-    )),
-  ]
-  assert told(news, 1) == ended
-  assert told(news, 2) == ended
+      )),
+    ]
+  }
+  assert told(news, 1) == ended(240)
+  assert told(news, 2) == ended(10)
   // No later input ends it again.
   let #(state, news) = news_of.run(state, [#(5000, kill(1))])
   assert news == []

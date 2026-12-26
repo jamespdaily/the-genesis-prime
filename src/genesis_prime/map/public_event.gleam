@@ -16,11 +16,11 @@
 //// counts the units of the record that are slain, or, where the record holds none, the
 //// creatures of its group a participant kills (event 401). A unit the event **brought** counts
 //// once whoever struck it, since it does not come back; a **stored** unit counts only when a
-//// participant struck, and stays in the world after the run. A unit is named by its `Key`, so
+//// participant shares in its kill, and stays in the world after the run. A unit is named by its `Key`, so
 //// word of a creature of an earlier run changes nothing.
 ////
-//// An open-world run's end also says how each participant **stands**: the points its killing
-//// blows made, which leave with it, and the medal they earn by the event's reward type
+//// An open-world run's end also says how each participant **stands**: the points the kills
+//// owed to it made, which leave with it, and the medal they earn by the event's reward type
 //// (genesis_prime/data/world/event_medal). A dungeon's end holds none. Whoever takes part as
 //// an event is won is paid for it, however little it did (a guess).
 ////
@@ -110,12 +110,16 @@ pub type Input {
   Moved(player: UnitAddress, place: Place)
   /// A player left the map.
   Removed(player: UnitAddress, why: Removal)
-  /// The players `by` share in the kill of `unit`; `key` names it when it is an event's unit.
-  Killed(by: List(UnitAddress), unit: target_group.Unit, key: Option(Key))
-  /// The player `by` struck the blow that killed a creature, `unit` as the world stores it
-  /// and `key` when it is an event's. Told before what the death does to a run.
-  Struck(by: UnitAddress, unit: Option(target_group.Unit), key: Option(Key))
-  /// An event's unit was killed, by whomever.
+  /// The kill of `unit`, a creature a player hit; `key` names it when it is an event's unit.
+  /// The players `by` share in it, having hit it or being owed it in full, and `owed` are
+  /// those owed it in full (genesis_prime/shared/combat/kill_share).
+  Killed(
+    by: List(UnitAddress),
+    owed: List(UnitAddress),
+    unit: target_group.Unit,
+    key: Option(Key),
+  )
+  /// An event's unit was killed and no player had a part in it.
   UnitSlain(key: Key)
   /// An event's creature ended without being killed.
   UnitLost(key: Key)
@@ -245,7 +249,7 @@ type Live {
     objectives: List(Progress),
     /// The units asked for, by their number.
     units: Dict(Int, UnitState),
-    /// The points of each participant that has struck a killing blow.
+    /// The points of each participant that a kill has been owed to.
     points: Dict(UnitAddress, Int),
     /// Since when nobody has taken part.
     empty_since: Option(Int),
@@ -507,7 +511,6 @@ pub fn step(
     | Loaded(..)
     | Moved(..)
     | Killed(..)
-    | Struck(..)
     | UnitSlain(..)
     | UnitLost(..)
     | UnitNotStarted(..)
@@ -553,7 +556,6 @@ fn noted(state: State, input: Input) -> State {
     | Moved(..)
     | Removed(..)
     | Killed(..)
-    | Struck(..)
     | UnitSlain(..)
     | UnitLost(..)
     | UnitNotStarted(..)
@@ -772,13 +774,9 @@ fn apply(
     }
     Moved(player:, place:), OpenWorld(record:, ..) ->
       move(state, tracked, record, player, place, now_ms)
-    Killed(by:, unit:, key:), OpenWorld(plans:, ..) ->
-      kill(state, tracked, plans, by, unit, key, now_ms)
+    Killed(by:, owed:, unit:, key:), OpenWorld(plans:, ..) ->
+      kill(state, tracked, plans, by, owed, unit, key, now_ms)
     UnitSlain(key:), OpenWorld(..) -> slain(state, tracked, key, now_ms)
-    Struck(by:, unit:, key:), OpenWorld(plans:, ..) -> #(
-      scored(tracked, plans, by, unit, key),
-      [],
-    )
     UnitLost(key:), OpenWorld(record:, ..) -> lost(tracked, record, key, now_ms)
     UnitNotStarted(key:), OpenWorld(..) ->
       case run_of(tracked, key) {
@@ -804,7 +802,6 @@ fn apply(
     | UnitSlain(..), DungeonRun(..)
     | UnitLost(..), DungeonRun(..)
     | UnitNotStarted(..), DungeonRun(..)
-    | Struck(..), DungeonRun(..)
     | Dead(..), OpenWorld(..)
     | Reset, OpenWorld(..)
     -> #(tracked, [])
@@ -967,35 +964,53 @@ fn move_all(
   })
 }
 
-/// A participant's kill counts for each goal that counts the world's creatures of its group,
-/// and, for a stored unit of the run, for the goals that count the unit.
+/// A kill in an open-world run, taken in one step, so the kill that ends a run is in the end
+/// it makes. It scores on a unit the run holds, or on a creature an open goal counts in the
+/// world, and then each participant in `owed` earns a kill's points (that everyone the kill
+/// is owed to earns them is a guess). The run's unit is slain: a brought one whoever struck
+/// it, since it does not come back, a stored one only when a participant is in `by`. A goal
+/// of the world's creatures counts it when a participant is in `by`. A unit the run already
+/// holds as slain changes nothing.
 fn kill(
   state: State,
   tracked: Tracked,
   plans: List(Plan),
   by: List(UnitAddress),
+  owed: List(UnitAddress),
   unit: target_group.Unit,
   key: Option(Key),
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
-  case list.find_map(by, run_with(tracked, _)) {
-    Ok(live) -> {
-      let live = case key {
-        Some(key) ->
-          case held_unit(tracked, key) {
-            Ok(#(_, held)) if held.borrowed -> mark_slain(live, key.unit, held)
-            Ok(_) | Error(Nil) -> live
-          }
-        None -> live
+  let held = case key {
+    Some(key) ->
+      held_unit(tracked, key)
+      |> result.map(fn(found) { #(key.unit, found.1) })
+    None -> Error(Nil)
+  }
+  case tracked.run, held {
+    Idle, _ | Resting(..), _ | Done, _ -> #(tracked, [])
+    Running(..), Ok(#(_, UnitState(slain: True, ..))) -> #(tracked, [])
+    Running(live), _ -> {
+      let taken = list.any(by, list.contains(live.participants, _))
+      let scores =
+        result.is_ok(held)
+        || list.any(live.objectives, counts_in_the_world(plans, _, unit))
+      let live = case scores {
+        True -> scored(live, owed)
+        False -> live
+      }
+      let live = case held {
+        Ok(#(number, held)) if !held.borrowed || taken ->
+          mark_slain(live, number, held)
+        Ok(_) | Error(Nil) -> live
       }
       advance(state, tracked, live, now_ms, fn(progress) {
-        case counts_in_the_world(plans, progress, unit) {
+        case taken && counts_in_the_world(plans, progress, unit) {
           True -> at_count(progress, progress.count + 1)
           False -> progress
         }
       })
     }
-    Error(Nil) -> #(tracked, [])
   }
 }
 
@@ -1012,50 +1027,26 @@ fn counts_in_the_world(
   }
 }
 
-/// A participant's killing blow makes its points: on a unit the run holds and that is not
-/// yet slain, or on a creature an open goal counts in the world. No other member of its
-/// party has a part in the blow.
-fn scored(
-  tracked: Tracked,
-  plans: List(Plan),
-  by: UnitAddress,
-  unit: Option(target_group.Unit),
-  key: Option(Key),
-) -> Tracked {
-  case run_with(tracked, by) {
-    Ok(live) -> {
-      let held = case key {
-        Some(key) -> held_unit(tracked, key)
-        None -> Error(Nil)
-      }
-      let scores = case held, unit {
-        Ok(#(_, held)), _ -> !held.slain
-        Error(Nil), Some(unit) ->
-          list.any(live.objectives, counts_in_the_world(plans, _, unit))
-        Error(Nil), None -> False
-      }
-      case scores {
-        True -> {
-          let points =
-            dict.insert(
-              live.points,
-              by,
-              points_of(live, by) + event_medal.points_a_kill,
-            )
-          Tracked(..tracked, run: Running(Live(..live, points:)))
-        }
-        False -> tracked
-      }
-    }
-    Error(Nil) -> tracked
-  }
+/// The run with one kill's points more for each of `owed` that takes part.
+fn scored(live: Live, owed: List(UnitAddress)) -> Live {
+  let points =
+    list.filter(owed, list.contains(live.participants, _))
+    |> list.fold(live.points, fn(points, player) {
+      dict.insert(
+        points,
+        player,
+        points_of(live, player) + event_medal.points_a_kill,
+      )
+    })
+  Live(..live, points:)
 }
 
 fn points_of(live: Live, player: UnitAddress) -> Int {
   dict.get(live.points, player) |> result.unwrap(0)
 }
 
-/// A brought unit counts once, whoever struck: it does not come back.
+/// A kill no player had a part in: a brought unit counts all the same, once, since it does
+/// not come back.
 fn slain(
   state: State,
   tracked: Tracked,
@@ -1742,7 +1733,9 @@ pub fn gaps() -> List(gap.Entry) {
         "the countdowns to the return of the boss of The Ascendant (objective 949) and of Aggregor the Dust Eater (objective 2656) are not run, since no boss's return is",
         "a player cannot walk into the caves of events 262 to 268, 532, 534, 535, 537 to 540, 542, 546 to 549, 551, 553 and 569: the world database holds no spawn of the entrance creature (Creature2 37865)",
         "there are no votes, medal points or live scoreboard, and the end lists no team and no stat but each player's contribution, so the results window shows 0 for damage and healing",
-        "only the striker of the killing blow earns a kill's points, whoever else hit the creature or shares the kill",
+        "a kill gives the same points to every player it is owed to, whatever damage or healing each did",
+        "an event's join tells the client reward type 0, whatever the event's type; none of the client's own windows reads it during an event (`opcode.0x112`)",
+        "a participant's path in the results is the one it entered the map with, also after a path change; the results window shows no path",
         "a player whose unit another was never sent shows as Loading... in that player's results window",
         "a win pays no item, and a pay whose character stops or whose save fails is lost",
         "a bar goal's ratio is the number of units left over the total, not a unit's own health",

@@ -172,8 +172,10 @@
 //// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run, or until a dungeon's
 ////                                 copy is fresh (after a respawn's removal too: the viewers saw it
 ////                                 removed and see no new unit)
-//// Slain(u, w) of the creature that runs
-////                              ─▶ the event that uses the unit is told it was slain. In a
+//// Slain(u, w, shared) of the creature that runs
+////                              ─▶ not shared (no player hit it): the event that uses the unit is
+////                                 told it was slain; shared: the events take the kill from the
+////                                 `KillShared` that follows. In a
 ////                                 dungeon's copy (genesis_prime/map/dungeon_copy) no start above
 ////                                 happens for the spawn until the copy has stood empty for its
 ////                                 reset time; the events are told the copy's dead
@@ -1424,8 +1426,8 @@ fn told_by(
     Relay(unit_id:, life:, to:, payload:) ->
       relayed(state:, unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
-    map_message.Slain(unit_id:, life:, by:) ->
-      killed(state:, unit_id:, life:, by:, now_ms:)
+    map_message.Slain(unit_id:, life:, shared:) ->
+      killed(state:, unit_id:, life:, shared:, now_ms:)
     map_message.KillShared(life:, credit:, hits:, fights:) ->
       kill_shared(state:, life:, credit:, hits:, fights:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
@@ -2009,8 +2011,8 @@ fn relayed(
 
 /// A creature's death with the players that hit it: each player the kill is owed to
 /// (genesis_prime/shared/combat/kill_share) is sent its credit, then the map's events take
-/// the kill once, by every hitter still in the map and every player paid in full. Dropped for
-/// a creature the map no longer runs.
+/// the kill once, by every hitter still in the map and every player paid in full, and owed to
+/// those paid in full. Dropped for a creature the map no longer runs.
 fn kill_shared(
   state state: State,
   life life: Int,
@@ -2079,6 +2081,7 @@ fn kill_shared(
       state:,
       input: public_event.Killed(
         by: list.unique(list.append(strikers, paid)),
+        owed: paid,
         unit: target_unit(
           settings: state.settings,
           creature_id: credit.creature_id,
@@ -2886,13 +2889,13 @@ fn expired(
 
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
 /// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
-/// step. The events score the blow of the player `by` before the death moves a run, so the
-/// kill that ends one counts. A `Slain` of another life changes nothing.
+/// step. With no `KillShared` to follow (not `shared`), the event that uses the unit is told
+/// it was slain. A `Slain` of another life changes nothing.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
-  by by: Option(UnitAddress),
+  shared shared: Bool,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case running(state:, unit_id:, life:) {
@@ -2900,52 +2903,15 @@ fn killed(
       let state =
         State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
       let #(state, told) = dead_told(state:, now_ms:)
-      let #(state, scored) = struck_told(state:, spawn:, by:, now_ms:)
-      let #(state, slain) = case dict.get(state.event_keys, spawn) {
-        Ok(key) ->
+      let #(state, slain) = case shared, dict.get(state.event_keys, spawn) {
+        False, Ok(key) ->
           events_step(state:, input: public_event.UnitSlain(key:), now_ms:)
-        Error(Nil) -> #(state, [])
+        False, Error(Nil) | True, _ -> #(state, [])
       }
       let state = stored_noted(state:, spawn:, down: True)
-      #(state, Effects(list.flatten([told, scored, slain])))
+      #(state, Effects(list.append(told, slain)))
     }
     Error(Nil) -> #(state, Effects([]))
-  }
-}
-
-/// Tell the map's events whose blow killed the creature of the spawn, when a player's did
-/// and some event can run.
-fn struck_told(
-  state state: State,
-  spawn spawn: SpawnId,
-  by by: Option(UnitAddress),
-  now_ms now_ms: Int,
-) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  use <- bool.guard(
-    when: public_event.is_empty(state.events),
-    return: #(state, []),
-  )
-  case by {
-    None -> #(state, [])
-    Some(by) -> {
-      let unit =
-        dict.get(state.run_spawns, spawn)
-        |> result.lazy_or(fn() { dict.get(state.settings.spawns.by_id, spawn) })
-        |> result.map(fn(spawn) {
-          target_unit(
-            settings: state.settings,
-            creature_id: spawn.creature_id,
-            faction_id: Faction2Id(spawn.faction_id),
-          )
-        })
-        |> option.from_result
-      let key = dict.get(state.event_keys, spawn) |> option.from_result
-      events_step(
-        state:,
-        input: public_event.Struck(by:, unit:, key:),
-        now_ms:,
-      )
-    }
   }
 }
 

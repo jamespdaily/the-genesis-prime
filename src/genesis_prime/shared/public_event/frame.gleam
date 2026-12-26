@@ -10,11 +10,11 @@ import genesis_prime/data/message/public_event_objective.{PublicEventObjective}
 import genesis_prime/data/message/public_event_objective_outcome.{
   PublicEventObjectiveOutcome,
 }
-import genesis_prime/data/message/public_event_participant_stats.{
-  type PublicEventParticipantStats, PublicEventParticipantStats,
-}
 import genesis_prime/data/message/public_event_objective_update.{
   type PublicEventObjectiveUpdate, PublicEventObjectiveUpdate,
+}
+import genesis_prime/data/message/public_event_participant_stats.{
+  type PublicEventParticipantStats, PublicEventParticipantStats,
 }
 import genesis_prime/data/message/public_event_stats.{
   type PublicEventStats, PublicEventStats,

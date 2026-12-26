@@ -46,8 +46,8 @@ pub type Showing {
 /// How long an event with no time limit is measured against (a guess).
 const unlimited_ms = 600_000
 
-/// The points one kill makes, whoever's unit it was (a guess): a player with this many has
-/// struck at least once.
+/// The points one kill makes for each player it is owed to, whoever's unit it was (a guess):
+/// a player with this many has been owed at least one kill.
 pub const points_a_kill = 10
 
 /// The shares of the limit, in hundredths, within which a speed event earns each medal

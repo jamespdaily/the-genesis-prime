@@ -71,10 +71,11 @@ fn arena() -> Record {
   )
 }
 
-/// Player `by`'s killing blow on the unit `key` names, a creature of no objective's group.
+/// Player `by`'s kill of the unit `key` names, a creature of no objective's group.
 fn struck(by: Int, key: Key) -> Input {
   Killed(
     by: [map_support.address(by)],
+    owed: [map_support.address(by)],
     unit: news_of.bystander(),
     key: Some(key),
   )
@@ -378,14 +379,14 @@ pub fn a_slain_unit_counts_once_test() -> Nil {
   use <- owned_test.run(10_000)
   // A brought unit counts whoever struck it.
   let #(state, _) = step(cave_map(), 0, arrived())
-  let state = after(state, [#(100, struck(1, key(262, 1, 1)))])
-  let #(state, counted) = step(state, 100, UnitSlain(key(262, 1, 1)))
+  let #(state, counted) = step(state, 100, struck(1, key(262, 1, 1)))
   assert changes(counted, 1) == [#(1020, Active, 5, 0)] as "by a participant"
   let #(state, again) = step(state, 200, UnitSlain(key(262, 1, 1)))
   assert again == [] as "the same unit again"
-  let state = after(state, [#(300, struck(3, key(262, 1, 1)))])
-  let #(_, outside) = step(state, 300, UnitSlain(key(262, 1, 2)))
+  let #(state, outside) = step(state, 300, struck(3, key(262, 1, 2)))
   assert changes(outside, 1) == [#(1020, Active, 4, 0)] as "by someone outside"
+  let #(_, nobody) = step(state, 400, UnitSlain(key(262, 1, 3)))
+  assert changes(nobody, 1) == [#(1020, Active, 3, 0)] as "by no player"
   // A borrowed unit counts only when a participant struck.
   let borrowed = map_storing(record_of.event(238), ascendant(Stored))
   let #(state, _) = step(borrowed, 0, arrived())

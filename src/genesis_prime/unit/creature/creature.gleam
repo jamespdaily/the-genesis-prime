@@ -64,7 +64,7 @@
 ////                                    then the hit rule on its health (genesis_prime/unit/creature/creature_life)
 ////                                    alive: Relay(c0, Struck(Landed | Deflected))   Broadcast(Shield(s'), Health(h', dead))
 ////                                    landed: the fight takes StruckBy (genesis_prime/unit/creature/creature_fight)
-////                                    killed: Send(map, Slain(unit, life, by)) first; Broadcast(Died);
+////                                    killed: Send(map, Slain(unit, life, shared)) first; Broadcast(Died);
 ////                                            StartServiceTimer(corpse, respawn_ms); the fight takes Killed
 ////                                            the striker joins the hits and Send(map, KillShared(life, credit, hits, fights)),
 ////                                            once, after the answer (genesis_prime/map/map picks who is owed)
@@ -633,9 +633,10 @@ pub type Outgoing {
   /// until its corpse timer and stops now; the map starts the creature's next life
   /// under the same unit id when it ends (`map_message.Expired`).
   Expired(unit_id: Int, life: Int)
-  /// To the creature's map: a blow killed the creature of `unit_id` and `life`, `by` the
-  /// player whose blow it was (`map_message.Slain`).
-  Slain(unit_id: Int, life: Int, by: Option(UnitAddress))
+  /// To the creature's map: a blow killed the creature of `unit_id` and `life`; `shared`
+  /// says that a `KillShared` of the same kill follows, since a player hit the creature
+  /// (`map_message.Slain`).
+  Slain(unit_id: Int, life: Int, shared: Bool)
   /// To the creature's map: the creature of life `life` was killed, with who hit it, in the
   /// order of each one's first blow, whether it fights, and the credit each player is told
   /// (`map_message.KillShared`).
@@ -1875,26 +1876,6 @@ fn hit_by(
   }
   // The corpse lies where the creature stood as the blow reached it.
   let credit = credit_for(state:, reaction:, now_ms:)
-  // The map is told of the death first, so it holds it before anything else the kill does.
-  let slain = case reaction.corpse_for_ms {
-    Some(..) -> {
-      let creature = state.settings.creature
-      [
-        to_the_map(
-          state:,
-          message: Slain(
-            unit_id: creature.unit_id,
-            life: creature.life,
-            by: case tell.striker, tell.from {
-              PlayerStriker(..), step.Unit(by) -> Some(by)
-              PlayerStriker(..), _ | CreatureStriker(..), _ -> None
-            },
-          ),
-        ),
-      ]
-    }
-    None -> []
-  }
   let state =
     State(
       ..state,
@@ -1933,6 +1914,23 @@ fn hit_by(
     -> #(state, [])
   }
   let shared = kill_shared(state:, credit:)
+  // The map is told of the death first, so it holds it before anything else the kill does.
+  let slain = case reaction.corpse_for_ms {
+    Some(..) -> {
+      let creature = state.settings.creature
+      [
+        to_the_map(
+          state:,
+          message: Slain(
+            unit_id: creature.unit_id,
+            life: creature.life,
+            shared: !list.is_empty(shared),
+          ),
+        ),
+      ]
+    }
+    None -> []
+  }
   let input = case landed, tell.striker, tell.from, reaction.corpse_for_ms {
     _, _, _, Some(..) -> Some(creature_fight.Killed)
     Some(descriptions),
@@ -3032,7 +3030,8 @@ pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
     Relay(unit_id:, life:, to:, payload:) ->
       map_message.Relay(unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> map_message.Expired(unit_id:, life:)
-    Slain(unit_id:, life:, by:) -> map_message.Slain(unit_id:, life:, by:)
+    Slain(unit_id:, life:, shared:) ->
+      map_message.Slain(unit_id:, life:, shared:)
     KillShared(life:, credit:, hits:, fights:) ->
       map_message.KillShared(life:, credit:, hits:, fights:)
   }

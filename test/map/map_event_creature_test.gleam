@@ -11,48 +11,21 @@ import genesis_prime/data/world/public_event.{
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, LogError, OwnEvent, ServiceTimerFired, Started, TimerId,
-  Told,
+  type QuietServiceStep, LogError, OwnEvent, ServiceTimerFired, TimerId, Told,
 }
-import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+
 import genesis_prime/shared/public_event/news.{Ended, Joined, Left, Marked}
 import gleam/list
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/event_record_support as records
-import support/fixture_tables
 import support/map_spawn_support as spawns
-import support/planted_table
 import support/public_event_support as news_of
 import tools/owned_test
 
 /// The unit id of the Virtual Battle Beast, which a map may start.
 const beast = 73_464
-
-/// Runs the body on a started map of World 3460 that runs the event of this record and
-/// stores these spawns.
-fn on_event(
-  record record: Record,
-  stored stored: List(Spawn),
-  body body: fn(State) -> a,
-) -> a {
-  use tables <- fixture_tables.changes(edits: [
-    #("PublicEvent", record.event_id.value, [
-      #("worldId", planted_table.Integer(3460)),
-    ]),
-  ])
-  let state =
-    map_support.on_tables(
-      tables:,
-      spawns: stored,
-      kinds: spawns.default_kinds(),
-      events: [record],
-    )
-  let #(state, _) =
-    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started))
-  body(state)
-}
 
 /// Event 262 starting by `start`, with two beasts brought 5 and 10 metres east.
 fn cave(start: Start) -> Record {
@@ -135,7 +108,7 @@ fn unit_of(state: State, spawn: Int) -> Int {
 pub fn the_map_marks_a_unit_after_it_is_created_test() -> Nil {
   use <- owned_test.run(60_000)
   let bystander = spawn_support.battle_beast(number: 1, x: 20.0)
-  use state <- on_event(record: cave(near()), stored: [bystander])
+  use state <- spawns.on_event(record: cave(near()), stored: [bystander])
   // Coming into sight: the units are not marked before their picture, and are with it.
   let #(state, started) =
     spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
@@ -193,7 +166,7 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
   // In a player's sight: both start for the player, and go once they are killed and the
   // event is won.
   {
-    use state <- on_event(record: cave(near()), stored: [])
+    use state <- spawns.on_event(record: cave(near()), stored: [])
     let #(state, taken) =
       spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
     let starts = spawns.starts(taken)
@@ -215,7 +188,7 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
   }
   // With no player seeing the place: they start for nobody, and go when the event fails.
   let wide = Area(Circle(x: 0.0, z: 0.0, radius: 100_000.0))
-  use state <- on_event(record: cave(wide), stored: [])
+  use state <- spawns.on_event(record: cave(wide), stored: [])
   let #(state, taken) =
     spawns.arrive(state:, at_ms: 6000, connection: 1, x: 5000.0)
   let starts = spawns.starts(taken)
@@ -238,7 +211,7 @@ pub fn the_map_starts_and_removes_an_events_creatures_test() -> Nil {
 
 pub fn a_removed_event_creature_stays_gone_test() -> Nil {
   use <- owned_test.run(60_000)
-  use state <- on_event(record: cave(near()), stored: [])
+  use state <- spawns.on_event(record: cave(near()), stored: [])
   let #(state, taken) =
     spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   let starts = spawns.starts(taken)
@@ -263,7 +236,7 @@ pub fn a_removed_event_creature_stays_gone_test() -> Nil {
 pub fn a_borrowed_creature_is_not_retired_during_its_event_test() -> Nil {
   use <- owned_test.run(60_000)
   let stored = spawn_support.battle_beast(number: 1, x: 5.0)
-  use state <- on_event(record: ascendant(), stored: [stored])
+  use state <- spawns.on_event(record: ascendant(), stored: [stored])
   let #(state, taken) =
     spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   assert spawns.starts(taken) == []
@@ -306,7 +279,7 @@ pub fn a_borrowed_creature_is_not_retired_during_its_event_test() -> Nil {
 
 pub fn a_creature_that_fails_to_start_is_no_summon_test() -> Nil {
   use <- owned_test.run(60_000)
-  use state <- on_event(record: cave(near()), stored: [])
+  use state <- spawns.on_event(record: cave(near()), stored: [])
   let #(state, taken) =
     spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   let assert [first, _] = spawns.starts(taken) as "two creatures were started"
@@ -346,7 +319,7 @@ pub fn a_slain_stored_creature_that_stands_again_is_not_marked_test() -> Nil {
     spawn_support.battle_beast(number: 1, x: 5.0),
     spawn_support.battle_beast(number: 2, x: 10.0),
   ]
-  use state <- on_event(record: stored_cave(), stored:)
+  use state <- spawns.on_event(record: stored_cave(), stored:)
   let #(state, joined) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
   let assert [first, _] = spawns.starts(joined) as "both stored beasts start"
   let #(state, _) = spawns.ready(state:, at_ms: 6000, connection: 1)
@@ -390,7 +363,7 @@ pub fn a_run_with_a_refused_first_creature_keeps_none_and_no_join_test() -> Nil 
         records.brought(1020, creature: beast, from: 2, count: 2),
       ),
     )
-  use state <- on_event(record:, stored: [])
+  use state <- spawns.on_event(record:, stored: [])
   let #(state, taken) =
     spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
   assert list.length(spawns.starts(taken)) == list.length(retired(taken))
@@ -408,7 +381,7 @@ pub fn a_run_with_a_refused_first_creature_keeps_none_and_no_join_test() -> Nil 
 pub fn a_stored_creature_that_fails_to_start_is_down_for_its_event_test() -> Nil {
   use <- owned_test.run(60_000)
   let stored = spawn_support.battle_beast(number: 1, x: 5.0)
-  use state <- on_event(record: ascendant(), stored: [stored])
+  use state <- spawns.on_event(record: ascendant(), stored: [stored])
   let #(state, joined) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
   let assert [first] = spawns.starts(joined) as "the stored beast starts"
   let #(state, _) = spawns.ready(state:, at_ms: 6000, connection: 1)
