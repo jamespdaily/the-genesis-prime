@@ -688,7 +688,11 @@ pub fn a_login_finds_a_copy_in_use_only_in_the_run_it_was_saved_in_test() -> Nil
   let inside = entered(map: copy)
   list.each(
     [
-      #("saved before the copy's map started", 4999, unused),
+      #(
+        "saved before the copy's map started: a lost map, or a later group with the same number after a server restart",
+        4999,
+        unused,
+      ),
       #("saved as the copy's map started", 5000, unused),
       #("saved after the copy was made new, with a player inside", 5001, used),
     ],

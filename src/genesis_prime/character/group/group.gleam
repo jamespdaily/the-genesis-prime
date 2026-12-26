@@ -341,6 +341,8 @@ pub fn entered(
     Up(..) | Down(..) -> {
       let #(stands, countdown) = case stands.removal {
         Some(removal) if removal.copy != map -> countdown_ended(group: stands)
+        // A fresh 30 seconds on each arrival is the server's guess: the client closed the
+        // window at the world change and counts 30 seconds from each 0x689.
         Some(removal) -> {
           let #(stands, begun) = countdown_began(group: stands, map:)
           #(stands, [Shell(CancelsRemoval(number: removal.number)), ..begun])
