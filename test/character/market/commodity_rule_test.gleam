@@ -363,7 +363,7 @@ pub fn only_plain_stacks_are_sold_bags_before_satchel_test() -> Nil {
         words,
       ),
       #(
-        "a power core",
+        "a crafted stack",
         stack_item,
         store.ItemWords(
           ..words,

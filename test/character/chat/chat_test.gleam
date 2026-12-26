@@ -160,7 +160,6 @@ fn runs_a_command(effects: List(chat.Effect)) -> Bool {
   })
 }
 
-/// The tells between characters of the effects, in order.
 fn nothing_told(effects: List(chat.Effect)) -> Bool {
   chat_support.tells_of(effects) == []
   && chat_support.said_to_the_map(effects) == []

@@ -24,6 +24,9 @@
 ////   `SetItemPowerLevelAndBudgetScale` (`0x14040d060`) sets from Item2.powerLevel. The client
 ////   replaces it only for an Item2 with flags bit 20 and a level the held item carries, which the
 ////   server does not keep, so an item with such a level is held to its Item2.powerLevel here (a gap).
+////   A crafted item's is its power core's (`0x14040d5d0`). Its own row's gives the same answer: each
+////   type with a crafting socket has a Salvage row of level 5, and no item with a socket and no
+////   core is below level 8.
 //// - Bit 0 (1) of the exception row is what the client takes as a right-click salvage
 ////   (`CanAutoSalvageItem`, `0x1403ad020`), so a bag opens by its request. An item that only a
 ////   Salvage row allows is sent by the confirm button, from level 8 up.
