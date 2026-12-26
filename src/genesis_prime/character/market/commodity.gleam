@@ -540,10 +540,17 @@ pub fn answered(
       }
     store.NoSuchOrder(orders:, next_expiry_in_ms:) ->
       case asking {
-        Cancelling ->
+        Cancelling -> {
+          // The order may be gone by a trade the client was not told of, which left a letter.
+          let mail = case traded_unseen(state:, expired: [], orders:) {
+            [] -> []
+            _ -> [ListMail]
+          }
           left(showing(state:, orders:), held, next_expiry_in_ms, [
             Send(own_list(orders:)),
+            ..mail
           ])
+        }
         Posting(..) | ReadingPrices(..) | SettlingAsked | SettlingDue ->
           Error(Nil)
       }

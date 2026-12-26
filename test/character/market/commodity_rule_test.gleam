@@ -1358,6 +1358,33 @@ pub fn a_trade_the_push_missed_has_the_mail_listed_test() -> Nil {
   )
 }
 
+pub fn a_cancel_of_an_order_traded_unseen_has_the_mail_listed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = shown_ten()
+  list.each(
+    [
+      #("the order was taken whole", [], True),
+      #("every order stands as shown", [selling(10)], False),
+    ],
+    fn(row) {
+      let #(what, orders, mail) = row
+      let left =
+        answered_in(
+          state:,
+          asking: commodity.Cancelling,
+          held: nothing_held(),
+          answer: store.NoSuchOrder(orders:, next_expiry_in_ms: None),
+        )
+      assert list.map(market_support.sent_frames(left.effects), fn(sent) {
+          sent.message_id
+        })
+        == [own_commodity_orders.message_id]
+        as what
+      assert list.contains(left.effects, commodity.ListMail) == mail as what
+    },
+  )
+}
+
 pub fn a_join_from_inside_the_world_settles_and_sends_the_whole_order_list_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(player, _) = driver.a_medic_at(level: 3)

@@ -12,7 +12,8 @@
 //// - The window's rule: a bid is at least the minimum and above the current bid, with no
 ////   increment, and at most the buyout.
 //// - `opcode.0x7ea`: a click on an auctioneer carries kind 76.
-//// - `opcode.0x3ed`: the client asks its own auctions on entering the world.
+//// - `opcode.0x3ed`: the client asks its own auctions after a play from character select, and in
+////   the recorded sittings not after a change of world.
 //// - `MarketplaceListings.lua` lines 654, 680 and 699: the client removes a row on 0x0560 of a
 ////   bought auction and on 0x0562, and adds what 0x055F names, so a push told late or lower
 ////   must not be sent.
@@ -615,7 +616,8 @@ pub fn an_ended_auction_is_settled_at_world_entry_and_by_the_timer_test() -> Nil
   use <- owned_test.run(60_000)
   let #(player, rules) = driver.a_medic_at(level: 3)
   let number = store.character_id_number(player.character.character_id)
-  // Entering the world, the client asks its own auctions: what ran out is settled first.
+  // After a play from character select the client asks its own auctions: what ran out is
+  // settled first.
   let #(state, outs) =
     step(player.character, rules, from_client(1, own_auctions_asked()))
   let assert [
