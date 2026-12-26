@@ -27673,6 +27673,62 @@ proof = "scripts/client_oracle.py check 0x854 on these bytes (2026-12-23, run tw
 grade = "sure"
 gap = ""
 
+["GameFormula.1123"]
+statement = "Row 1123's first whole number is 30000: the milliseconds a player has before it is moved out of an instance it no longer belongs in."
+proof = "`gleam run -m tools/table_rows -- GameFormula 1123`: dataint0 30000, every other value 0. Its reader: 0x1403c85e7 mov ecx, 0x463 and 0x1403c85fc mov ebx, dword ptr [rax + 0x4] in 0x1403c85c0."
+grade = "sure"
+
+["0x1407445c0"]
+name = "LuaGroupLibCanGotoGroupInstance"
+statement = "The Lua function GroupLib.CanGotoGroupInstance: the answer of CanGotoGroupInstance (0x140601fb0) as true or false. The group frame asks it on each update to show or hide its 'Sync to Group' button."
+proof = "Instructions: 0x1407445d0 add rcx, 0x6c10; 0x1407445d7 call 0x140601fb0; 0x1407445e2 test eax, eax; 0x1407445f1 setne dl; 0x1407445f4 mov dword ptr [r8], edx. Name pair at 0x140b75050 (name 0x140b49668 'CanGotoGroupInstance'). UI/GroupFrame/GroupDisplay.lua line 1024."
+grade = "sure"
+
+["lua.GroupLib.ActionResult.late"]
+statement = "The values of GroupLib.ActionResult above 25: MentoringLowestLevel 26, AlreadyInGroupInstance 27, MentoringNoAction 29, OrderInvalidMember 30, OrderFailedLeader 31 and OrderFailedInUse 33. The client registers no name for 28 and 32. Message 0x443 with 27 shows text 544310, 'You are already in your group's instance.'"
+proof = "Instructions in 0x140744d60, each a name in r8 and its number in r9d before a call of 0x1400eff50: 0x1407467d5 (0x140b49b68) with 0x1407467dc mov r9d, 0x1a; 0x1407467ea (0x140b49b50) with 0x1d; 0x1407467ff (0x140b49b38) with 0x1e; 0x140746814 (0x140b49b20) with 0x1f; 0x140746829 lea r8, [0x140b49b08] ('AlreadyInGroupInstance') with 0x140746830 mov r9d, 0x1b; 0x14074683e (0x140b49af0) with 0x21. UI/GroupFrame/GroupDisplay.lua line 99 shows the text of the name AlreadyInGroupInstance; `gleam run -m tools/table_rows -- LocalizedEnum enumName=AlreadyInGroupInstance` gives text 544310."
+grade = "sure"
+
+["lua.GroupLib.Difficulty"]
+statement = "GroupLib.Difficulty: Normal 0, Veteran 1, Count 2. The instance dialog reads Count as the existing difficulty as 'there is no existing instance'."
+proof = "Instructions in 0x140744d60: 0x140746890 lea r8, [0x1409f9754] ('Normal') with 0x140746897 xor r9d, r9d; 0x1407468a2 lea r8, [0x140b49ad8] ('Veteran') with 0x1407468a9 mov r9d, 0x1; 0x1407468b7 lea r8, [0x140b49acc] ('Count') with 0x1407468be mov r9d, 0x2. UI/InstanceSettings/InstanceSettings.lua OnShowDialog tests nExistingDifficulty == GroupLib.Difficulty.Count."
+grade = "sure"
+
+["lua.InstanceSettings.OnShowRestricted"]
+statement = "The restricted form of the instance dialog, which message 0x158 opens, shows text 587276, 'You don't meet the requirements to enter.', and a close button. No stock window shows text 478019, 'Waiting for the group leader to select the Instance Settings'."
+proof = "UI/InstanceSettings/InstanceSettings.xml: the form InstanceSettingsRestrictedForm has the one text InstanceSettings_Restricted. `gleam run -m tools/table_rows -- LocalizedEnum localizedTextId=587276` gives InstanceSettings_Restricted, and `localizedTextId=478019` gives InstanceSettings_WaitingForSettings. A search of every .lua and .xml file of UI for WaitingForSettings finds nothing. The message raises the form's event: 0x1403ef85e lea rdx, [0x140affcf0] ('ShowInstanceRestrictedDialog')."
+grade = "sure"
+
+["lua.InstanceSettings.OnShowDialog"]
+statement = "With an existing difficulty other than 2 the instance dialog shows the existing instance's settings and offers Reset and Enter; with 2 it offers the settings of a new instance."
+proof = "UI/InstanceSettings/InstanceSettings.lua OnShowDialog: `if tData.nExistingDifficulty == GroupLib.Difficulty.Count then self:OnNoExistingInstance()`, else it hides NewInstanceSettings and shows ExistingInstanceSettings. OnReset turns ResetInstanceButton and EnterButton off and calls GameLib.ResetSingleInstance(). The value is the message's word at 0xc: 0x140425e60 mov r11d, dword ptr [r14 + 0xc] with the name at 0x140b00760."
+grade = "sure"
+
+["lua.GroupDisplayOptions.OnResetInstances"]
+statement = "The group menu's reset item sends the slash command /resetinstances. The menu turns the item on only for the leader of a group that is not an instance group; the slash command itself has no such check."
+proof = "UI/GroupFrame/GroupDisplayOptions.lua line 167 `FindChild(\"ResetInstances\"):Enable(bIsLeader and not bIsInstance)` and line 274 `Apollo.ParseInput(\"/resetinstances\")`. The command's sender 0x14063cfe0: 0x14063cff2 mov edx, 0x7b4, with no check before it."
+grade = "sure"
+
+["LocalizedText.587537"]
+statement = "Text 587537: 'You are no longer a member of this instance's group. You must rejoin the group or you will be teleported in:'. The removal window shows it for reason 0, over the seconds left. So a player who rejoins its group in time stays."
+proof = "client_files.py text 587537. `gleam run -m tools/table_rows -- LocalizedEnum localizedTextId=587537` gives InstanceSettings_PendingRemoval, which UI/InstanceSettings/InstanceSettings.lua OnPendingWorldRemovalWarning shows for GameLib.WorldRemovalReason.GroupMembership. The event is raised with the reason: 0x1403c8669 lea rdx, [0x140afeee0] ('PendingWorldRemovalWarning')."
+grade = "sure"
+
+["LocalizedText.591294"]
+statement = "Text 591294: 'Your group is in a different instance. Click to sync to the correct instance.', the tooltip of the group frame's 'Sync to Group' button (label 591290). So a player may stand in another copy of a dungeon than its group, and moves only by its own click."
+proof = "client_files.py text 591294 591290. `gleam run -m tools/table_rows -- LocalizedEnum localizedTextId=591294` gives Group_SyncToGroupTooltip, and `localizedTextId=591290` gives Group_SyncToGroup. UI/GroupFrame/GroupDisplay.lua line 1443 OnGroupWrongInstance calls GroupLib.GotoGroupInstance(), whose sender has 0x140744644 mov edx, 0x411."
+grade = "sure"
+
+["LocalizedText.580569"]
+statement = "Text 580569: 'You can only reset empty instances.', the tooltip in the instance dialog."
+proof = "client_files.py text 580569. `gleam run -m tools/table_rows -- LocalizedEnum localizedTextId=580569` gives InstanceSettings_ResetTooltip, which UI/InstanceSettings/InstanceSettings.xml names once. The Reset button sends 0x1407017e0 mov edx, 0x153."
+grade = "sure"
+
+["0x1400eff50"]
+name = "LuaPushNamedNumber"
+statement = "Adds a named whole number to the Lua table being built: the name in the third argument, the number in the fourth. The registration of GroupLib's enums calls it once for each value."
+proof = "Instructions: 0x1400eff5a mov edi, r9d; 0x1400eff63 test r8, r8; 0x1400eff80 inc r8 (the name's length); 0x1400eff8d call 0x140058710 (push the name); 0x1400eff96 movd xmm0, edi; 0x1400effa9 cvtdq2pd xmm0, xmm0; 0x1400effad movsd qword ptr [rax], xmm0 (push the number)."
+grade = "sure"
 ["0x1405f5860"]
 name = "UnitCountsForPublicEvent"
 statement = "Whether a unit counts for a public event goal of the player; it drives the unit's activation states and its reward marks. It walks the player's events. An event is skipped unless it is active and the player's level is at least PublicEvent.minPlayerLevel. A goal is skipped unless it is active and belongs to the joined team. By objective type: 0 and 14 take a unit of the target group in objectId, or any unit when objectId is 0; 1 and 15 take a unit marked to the event; 8, 16 and 20 take a unit marked to the goal; 3 takes a unit of the target group; 4 and 18 take a unit of the group that has a checklist index whose bit is not yet set; 7 takes the creature in objectId while the player holds the depot's item; 17 takes a unit of the group, or any unit when objectId is 0. The marks are those of messages 0x8bb and 0x8bc. So a unit of a goal of type 1, 8, 15, 16 or 20 shows as a target only after the server marks it."

@@ -753,6 +753,7 @@ fn character_intent(
     | intent_character.Trade(..)
     | intent_character.Market(..)
     | intent_character.Decor(..)
+    | intent_character.Instance(..)
     | intent_character.GridCraft(..) ->
       connection_link_host.taken(
         session:,
@@ -1112,7 +1113,8 @@ fn timer_due(
   }
 }
 
-/// A timer that is no deadline's: a held friend or guild invite's, else one of the rest.
+/// A timer that is no deadline's: a held friend or guild invite's or a removal countdown's,
+/// else one of the rest.
 fn invite_due(
   session session: Session,
   now now: Now,
@@ -1137,7 +1139,18 @@ fn invite_due(
               invite:,
             )),
           )
-        Error(Nil) -> other_timer_fired(session:, now:, timer:)
+        Error(Nil) ->
+          case connection_state.removal_timer_of(timer:) {
+            Ok(number) ->
+              connection_character.taken(
+                session:,
+                now:,
+                message: character_message.Timer(character_message.RemovalTimer(
+                  number:,
+                )),
+              )
+            Error(Nil) -> other_timer_fired(session:, now:, timer:)
+          }
       }
   }
 }

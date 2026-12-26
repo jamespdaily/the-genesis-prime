@@ -202,8 +202,10 @@ pub fn entry_of(
 fn requested(effect: world_entry.Effect) -> Result(WorldRequest, Nil) {
   case effect {
     world_entry.AskStore(request:) -> Ok(request)
-    world_entry.Send(..) | world_entry.AskMap(..) | world_entry.Warn(..) ->
-      Error(Nil)
+    world_entry.Send(..)
+    | world_entry.AskMap(..)
+    | world_entry.AskCopy(..)
+    | world_entry.Warn(..) -> Error(Nil)
   }
 }
 

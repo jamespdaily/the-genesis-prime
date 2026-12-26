@@ -5224,6 +5224,7 @@ fn the_input_fields(
     action_sets:,
     daily_login:,
     return_place: _,
+    copy: _,
   ) = one
   [
     #("place", place != other.place),
