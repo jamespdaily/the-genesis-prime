@@ -470,6 +470,49 @@ pub fn a_second_order_of_the_standing_design_charges_nothing_test() {
     == purse - 1
 }
 
+/// A character that ends with no save of its own is logged in at the last place saved. A change
+/// of the house is taken only outside it, so the place saved with the change is outside, and no
+/// login arrives where the replaced house's rooms were.
+pub fn a_saved_change_of_the_house_saves_the_players_place_test() {
+  use <- owned_test.run(60_000)
+  let housed = decor_rule_support.housed(295)
+  [
+    #(decor_rule_support.yard(), order(plug: 295, price: 1), "a build"),
+    #(housed, order(plug: 367, price: 2500), "a replace"),
+    #(housed, decor_rule_support.removal(realm:, residence_id:), "a removal"),
+  ]
+  |> list.each(fn(row) {
+    let #(residence, order, reason) = row
+    let #(state, rules) = owning(residence:, credits_held: purse, decor: [])
+    let #(asking, asked) = sends(state:, rules:, order:)
+    assert place_asks(asked) == 0 as reason
+    let #(_, refused) =
+      decor_rule_support.answered(
+        state: asking,
+        rules:,
+        outcome: character_ask.Answered(ForDecor(store.DecorNotSaved)),
+      )
+    assert place_asks(refused) == 0 as reason
+    let #(_, saved) =
+      decor_rule_support.answered(
+        state: asking,
+        rules:,
+        outcome: decor_rule_support.saved(),
+      )
+    assert place_asks(saved) == 1 as reason
+  })
+}
+
+/// How often the outs ask the unit for the place the next save stores.
+fn place_asks(outs: List(Out)) -> Int {
+  list.count(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.ReportNow(..)) -> True
+      _ -> False
+    }
+  })
+}
+
 /// A decor placed on the plot index at this height, linked to `parent`.
 fn placed(
   decor_id decor_id: Int,

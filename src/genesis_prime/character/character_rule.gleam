@@ -5259,15 +5259,23 @@ fn decor_answered(
             },
           ),
         )
+      // The last place saved may be inside the house that is gone. The player changes the house
+      // from outside it, so the place is saved now and not at the next turn of the save timer.
+      let #(state, place_saved) = case save {
+        decor.SavingPlug(..) ->
+          pull(state:, rules:, now:, then: after_save.Playing)
+        decor.SavingChange(..) | decor.SavingItem(..) -> #(state, [])
+      }
       #(
         state,
-        list.append(
+        list.flatten([
           list.map(list.flatten([taken, doors_gone, house_told]), tells_map(
             state:,
             told: _,
           )),
           outs,
-        ),
+          place_saved,
+        ]),
       )
     }
   }
