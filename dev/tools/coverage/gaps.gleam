@@ -39,6 +39,7 @@ import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -99,6 +100,7 @@ import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_route
@@ -184,6 +186,7 @@ pub fn registry() -> List(Entry) {
     group.gaps(),
     guild.gaps(),
     mail.gaps(),
+    commodity.gaps(),
     report.gaps(),
     keys.gaps(),
     routing.gaps(),
@@ -218,6 +221,7 @@ pub fn registry() -> List(Entry) {
     creature_fight.gaps(),
     creature_attack_guess.gaps(),
     creature_special.gaps(),
+    boss_ability.gaps(),
     creature_drop.gaps(),
     creature_route.gaps(),
     spawn_ground.gaps(),

@@ -74,7 +74,26 @@ pub type Row {
 /// What a kind holds of one special: the Spell4 and its cooldown. The spawn works the
 /// spell out into a `creature_life.Special` (genesis_prime/shared/creature/spawn).
 pub type Ref {
-  Ref(spell4_id: Int, cooldown_ms: Int)
+  Ref(
+    spell4_id: Int,
+    cooldown_ms: Int,
+    first_ms: Int,
+    health_above: Int,
+    health_at_most: Int,
+    reading: creature_attack.Reading,
+  )
+}
+
+/// The ref of an ordinary creature's special: ready when the fight starts, at any health.
+pub fn ordinary(spell4_id spell4_id: Int, cooldown_ms cooldown_ms: Int) -> Ref {
+  Ref(
+    spell4_id:,
+    cooldown_ms:,
+    first_ms: 0,
+    health_above: 0,
+    health_at_most: 100,
+    reading: creature_attack.Ordinary,
+  )
 }
 
 /// The first rule the row breaks, as the refusal's sentence, or `Error(Nil)` for a row the
@@ -85,6 +104,7 @@ pub fn refusal_of(
   row row: Row,
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
+  reading reading: creature_attack.Reading,
 ) -> Result(String, Nil) {
   let spell = int.to_string(row.spell4_id)
   let creature = int.to_string(row.creature_id)
@@ -146,6 +166,7 @@ pub fn refusal_of(
           tables:,
           sources:,
           spell4_id: row.spell4_id,
+          reading:,
         )
       {
         Error(unevaluated) ->
@@ -200,7 +221,7 @@ pub fn refs_of(
     int.compare(first.order_index, second.order_index)
   })
   |> list.map(fn(row) {
-    Ref(spell4_id: row.spell4_id, cooldown_ms: row.cooldown_ms)
+    ordinary(spell4_id: row.spell4_id, cooldown_ms: row.cooldown_ms)
   })
 }
 

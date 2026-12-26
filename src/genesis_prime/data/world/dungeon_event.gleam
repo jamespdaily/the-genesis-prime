@@ -187,7 +187,7 @@ pub fn gaps() -> List(gap.Entry) {
         <> " goals of Kel Voreth's event are not run, so its tracker shows none of them, which is a guess of what a player should see",
       "the points of Kel Voreth's medals are another server's guess",
       "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
-      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since no boss fight shuts them",
+      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
       "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
       "that a closed door stops the player's own movement is not seen on a live client",
       "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",

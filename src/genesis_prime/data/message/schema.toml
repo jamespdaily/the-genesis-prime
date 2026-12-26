@@ -4011,6 +4011,8 @@ fields = []
 id = 0x03EC
 name = "own_commodity_orders_request"
 direction = "client_to_server"
+feature = "market"
+process = "character_after_unit"
 evidence = "opcode.0x3ec"
 summary = "the client asks for the player's own commodity orders, with an empty body"
 fields = []
@@ -4022,6 +4024,124 @@ direction = "client_to_server"
 evidence = "opcode.0x269"
 summary = "the client asks for the CREDD exchange price, with an empty body"
 fields = []
+
+[[record]]
+name = "commodity_order"
+evidence = "0x140099bb0"
+summary = "one commodity order: the id (0 for one that is not posted), the item, the count left, the price per unit and the same price again, the buy and at-once flags, and the list and expiration times as absolute FILETIMEs"
+fields = [
+  { name = "order_id", kind = "unsigned", bits = 64, evidence = "0x140099bb0", named_by = "0x140099bb0.fields" },
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "0x140099bb0", named_by = "0x140099bb0.fields" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x140099bb0", named_by = "0x140099bb0.fields" },
+  { name = "price_per_unit", kind = "unsigned", bits = 64, evidence = "0x140099bb0", named_by = "0x140099bb0.fields" },
+  { name = "price_per_unit_again", kind = "unsigned", bits = 64, evidence = "0x140099bb0", named_by = "0x1406a0fe0" },
+  { name = "is_buy", kind = "unsigned", bits = 1, evidence = "0x140099bb0", named_by = "0x140099bb0.fields" },
+  { name = "force_immediate", kind = "unsigned", bits = 1, evidence = "0x140099bb0", named_by = "0x140099bb0.fields" },
+  { name = "list_time", kind = "unsigned", bits = 64, evidence = "0x140099bb0", named_by = "0x140184980" },
+  { name = "expiration_time", kind = "unsigned", bits = 64, evidence = "0x140099bb0", named_by = "0x140184980" },
+]
+
+[[message]]
+id = 0x0093
+name = "commodity_order_cancel"
+direction = "client_to_server"
+feature = "market"
+process = "character_after_unit"
+evidence = "opcode.0x93"
+summary = "the client cancels one of its posted commodity orders"
+fields = [
+  { name = "order_id", kind = "unsigned", bits = 64, evidence = "opcode.0x93", named_by = "opcode.0x93" },
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x93", named_by = "opcode.0x93" },
+  { name = "is_buy", kind = "unsigned", bits = 1, evidence = "opcode.0x93", named_by = "0x140099bb0.fields" },
+]
+
+[[message]]
+id = 0x03E6
+name = "commodity_info_request"
+direction = "client_to_server"
+feature = "market"
+process = "character_after_unit"
+evidence = "opcode.0x3e6"
+summary = "the client asks for the prices of one commodity"
+fields = [
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x3e6", named_by = "opcode.0x3e6" },
+]
+
+[[message]]
+id = 0x06DA
+name = "commodity_order_post"
+direction = "client_to_server"
+feature = "market"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x6da"
+summary = "the client posts a commodity buy or sell order, or buys or sells at once"
+fields = [
+  { name = "order", kind = "record", record = "commodity_order", evidence = "0x140099940", named_by = "opcode.0x6da" },
+]
+
+[[message]]
+id = 0x024A
+name = "commodity_order_filled"
+direction = "server_to_client"
+evidence = "opcode.0x24a"
+summary = "one of the player commodity orders was partly filled: the order with the count left, and how many were bought or sold"
+fields = [
+  { name = "order", kind = "record", record = "commodity_order", evidence = "opcode.0x24a", named_by = "opcode.0x24a" },
+  { name = "filled_count", kind = "unsigned", bits = 32, evidence = "opcode.0x24a", named_by = "LuaDocData.CommodityEvents" },
+]
+
+[[message]]
+id = 0x024B
+name = "commodity_order_removed"
+direction = "server_to_client"
+evidence = "opcode.0x24b"
+summary = "one of the player commodity orders left the market, with why"
+fields = [
+  { name = "order", kind = "record", record = "commodity_order", evidence = "opcode.0x24b", named_by = "opcode.0x24b" },
+  { name = "event_type", kind = "unsigned", bits = 32, evidence = "opcode.0x24b", named_by = "MarketplaceLib.AuctionEventType", values_type = "AuctionEventType", values = [ { value = 0, name = "posted", evidence = "MarketplaceLib.AuctionEventType" }, { value = 1, name = "bid", evidence = "MarketplaceLib.AuctionEventType" }, { value = 2, name = "filled", evidence = "MarketplaceLib.AuctionEventType" }, { value = 3, name = "expired", evidence = "MarketplaceLib.AuctionEventType" }, { value = 4, name = "cancelled", evidence = "MarketplaceLib.AuctionEventType" } ] },
+]
+
+[[message]]
+id = 0x024C
+name = "commodity_info"
+direction = "server_to_client"
+evidence = "opcode.0x24c"
+summary = "one commodity's counts and average prices of the best 1, 10 and 50 units of each side, and its orders"
+fields = [
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x24c", named_by = "opcode.0x24c" },
+  { name = "buy_order_count", kind = "unsigned", bits = 32, evidence = "opcode.0x24c", named_by = "opcode.0x24c" },
+  { name = "buy_price_top_1", kind = "unsigned", bits = 64, evidence = "opcode.0x24c", named_by = "lua.MarketplaceCommodity.UpdateDisplayedAverage" },
+  { name = "buy_price_top_10", kind = "unsigned", bits = 64, evidence = "opcode.0x24c", named_by = "lua.MarketplaceCommodity.UpdateDisplayedAverage" },
+  { name = "buy_price_top_50", kind = "unsigned", bits = 64, evidence = "opcode.0x24c", named_by = "lua.MarketplaceCommodity.UpdateDisplayedAverage" },
+  { name = "sell_order_count", kind = "unsigned", bits = 32, evidence = "opcode.0x24c", named_by = "opcode.0x24c" },
+  { name = "sell_price_top_1", kind = "unsigned", bits = 64, evidence = "opcode.0x24c", named_by = "lua.MarketplaceCommodity.UpdateDisplayedAverage" },
+  { name = "sell_price_top_10", kind = "unsigned", bits = 64, evidence = "opcode.0x24c", named_by = "lua.MarketplaceCommodity.UpdateDisplayedAverage" },
+  { name = "sell_price_top_50", kind = "unsigned", bits = 64, evidence = "opcode.0x24c", named_by = "lua.MarketplaceCommodity.UpdateDisplayedAverage" },
+  { name = "orders", kind = "array", count_bits = 32, element = "commodity_order", evidence = "opcode.0x24c", named_by = "opcode.0x24c" },
+]
+
+[[message]]
+id = 0x064C
+name = "own_commodity_orders"
+direction = "server_to_client"
+evidence = "opcode.0x64c"
+summary = "the player own commodity orders, which replace the list the client holds"
+fields = [
+  { name = "orders", kind = "array", count_bits = 32, element = "commodity_order", evidence = "0x14009acf0", named_by = "opcode.0x64c" },
+]
+
+[[message]]
+id = 0x06DB
+name = "commodity_order_result"
+direction = "server_to_client"
+evidence = "opcode.0x6db"
+summary = "the result of a posted commodity order, the order and the cost to post it"
+fields = [
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x6db", named_by = "MarketplaceLib.AuctionPostResult", values_type = "AuctionPostResult", values = [ { value = 0, name = "post_ok", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 5, name = "db_failure", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 6, name = "item_bad_id", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 19, name = "not_enough_to_fill_quantity", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 20, name = "not_enough_cash", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 89, name = "not_ready", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 90, name = "cannot_fill_order", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 94, name = "too_many_orders", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 95, name = "order_too_big", evidence = "MarketplaceLib.AuctionPostResult" } ] },
+  { name = "order", kind = "record", record = "commodity_order", evidence = "opcode.0x6db", named_by = "opcode.0x6db" },
+  { name = "cost", kind = "unsigned", bits = 64, evidence = "opcode.0x6db", named_by = "LuaDocData.CommodityEvents" },
+]
 
 [[message]]
 id = 0x018D
@@ -5515,6 +5635,59 @@ evidence = "opcode.0x4e7"
 summary = "the player used a decor item from the bags, to turn it into decor in the crate: the item's GUID (opcode.0x4e7)"
 fields = [
   { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x4e7", named_by = "opcode.0x4e7" },
+]
+
+[[message]]
+id = 0x053C
+name = "housing_edit_mode"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x53c"
+summary = "the player turned house edit mode on or off: the residence, then one bit for on; the client waits for no answer (opcode.0x53c)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+  { name = "enabled", kind = "unsigned", bits = 1, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+]
+
+[[message]]
+id = 0x04EC
+name = "housing_decor_crate_all"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x4ec"
+summary = "put all placed decor of the residence in the crate (opcode.0x4ec)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
+]
+
+[[message]]
+id = 0x04E6
+name = "housing_decor_prop_report"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x4e6"
+summary = "where a decor's active prop or a house door stands, which the client reports by itself: the residence, the decor id, the HousingDecorInfo id, the state (0 loaded, 1 unloaded, 2 removed), the position and the rotation (opcode.0x4e6)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "housing_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "state", kind = "unsigned", bits = 3, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_x", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_y", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_z", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_x", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_y", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_z", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_w", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
 ]
 
 [[message]]

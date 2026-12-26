@@ -167,6 +167,7 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
@@ -241,6 +242,7 @@ import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
@@ -414,6 +416,8 @@ pub type Deadline {
   OfLoot
   /// The next moment the mail changes by itself.
   OfMail
+  /// The next moment one of the player's commodity orders runs out.
+  OfMarket
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -1135,6 +1139,11 @@ fn taken(
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
+    character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
+      let #(market, effects) =
+        commodity.told(state: state.market, order:, filled:)
+      market_told(state: State(..state, market:), seq: None, effects:)
+    }
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
@@ -1740,6 +1749,8 @@ fn answered(
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
           mail_told(state:, effects: mail.unlisted(text:))
+        character_ask.MarketUnanswered(asking:, intent:, text:) ->
+          market_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -1987,6 +1998,8 @@ fn read_store(
       mail_opened(state:, seq:, answer:)
     character_ask.ReadMailDeleted(mail_ids:, seq:, answer:) ->
       mail_deleted(state:, mail_ids:, seq:, answer:)
+    character_ask.ReadMarket(asking:, intent:, answer:) ->
+      market_answered(state:, rules:, now:, asking:, intent:, answer:)
     character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
       swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
     character_ask.ReadReportSaved(answer:) ->
@@ -2529,6 +2542,224 @@ fn mail_settled(
   #(state, list.append(outs, chats))
 }
 
+// ---- the commodity exchange ----
+
+/// What the commodity rule reads of the player now: the broker's window is held only for a
+/// request that came with the unit's facts.
+fn market_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: Option(unit_facts.Facts),
+) -> commodity.Player {
+  commodity.Player(
+    character_id: state.character_id,
+    account_id: rules.account_id,
+    session_epoch: state.saves.session_epoch,
+    credits: currency.credits(currencies: state.currencies),
+    items: state.items,
+    materials: state.materials,
+    offered: trade.offered(trade: state.trade, items: state.items),
+    allowed: allowances_of(state:, rules:),
+    order_limit: reward_property.commodity_order_limit(
+      tables: rules.tables,
+      system: reward_property.hybrid_system,
+      tier: reward_property.signature_tier,
+    ),
+    broker: case facts {
+      None -> False
+      Some(facts) ->
+        interaction.broker_held(
+          window: state.window,
+          player: standing_of(state:, place: facts.place),
+          facts:,
+          tables: rules.tables,
+        )
+    },
+  )
+}
+
+/// The client's commodity request: a refusal is answered at once, any other asks the store, and
+/// the intent stays unsettled until the answer.
+fn market_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: MarketAsked,
+) -> #(State, List(Out)) {
+  let player = market_player(state:, rules:, facts: Some(facts))
+  case commodity.asked(asked:, player:, tables: rules.tables) {
+    commodity.Settled(effects:) -> market_told(state:, seq: Some(seq), effects:)
+    commodity.Ask(request:, asking:) ->
+      asks_store(
+        state:,
+        request: store.Market(request:),
+        kind: character_ask.Marketing(asking:, intent: Some(#(seq, facts))),
+      )
+  }
+}
+
+/// The expiry timer: the orders are settled (`commodity.due`).
+fn market_due(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  let #(market, request, asking) =
+    commodity.due(
+      state: state.market,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+    )
+  asks_store(
+    state: State(..state, market:),
+    request: store.Market(request:),
+    kind: character_ask.Marketing(asking:, intent: None),
+  )
+}
+
+/// The store's answer to a commodity ask (`commodity.answered`): what it leaves of the items,
+/// the satchel and the credits is taken as any item change is, and the letters made for the
+/// player have its mail listed again.
+fn market_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  asking asking: commodity.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  answer answer: store.MarketAnswer,
+) -> #(State, List(Out)) {
+  let held =
+    commodity.Held(
+      items: state.items,
+      materials: state.materials,
+      credits: currency.credits(currencies: state.currencies),
+    )
+  case
+    commodity.answered(
+      asking:,
+      character_id: state.character_id,
+      state: state.market,
+      held:,
+      tables: rules.tables,
+      now_ms: now.monotonic_ms,
+      answer:,
+    )
+  {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "a commodity ask was answered with none it asks for",
+      ),
+    ])
+    Ok(left) -> {
+      let state =
+        State(..state, market: left.state, materials: left.held.materials)
+      let seq = option.map(intent, fn(intent) { intent.0 })
+      let #(state, outs) = case intent {
+        Some(#(_, facts)) if left.held != held -> {
+          let #(logs, frames, carried) = market_parts(effects: left.effects)
+          let held_before = state.items
+          let #(state, outs) =
+            items_left(
+              state:,
+              rules:,
+              now:,
+              facts:,
+              seq:,
+              left: ItemsLeft(
+                logs:,
+                frames:,
+                items: left.held.items,
+                currencies: currency.with_amount(
+                  currencies: state.currencies,
+                  currency_type_id: currency.credits_type,
+                  total: left.held.credits,
+                ),
+                buyback: state.buyback,
+                spend_answered: None,
+                timer: fn(after) {
+                  items_timer(before: held_before, after:, now:)
+                },
+              ),
+            )
+          #(state, list.append(outs, carried))
+        }
+        _ -> market_told(state:, seq:, effects: left.effects)
+      }
+      let #(state, listed) = case
+        list.contains(left.effects, commodity.ListMail)
+      {
+        True -> mail_waiting(state:, rules:)
+        False -> #(state, [])
+      }
+      #(state, list.append(outs, listed))
+    }
+  }
+}
+
+/// A read or a settlement that got no answer: the intent is settled with nothing.
+fn market_unanswered(
+  state state: State,
+  now now: Now,
+  asking asking: commodity.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(market, effects) =
+    commodity.unanswered(
+      asking:,
+      state: state.market,
+      text:,
+      now_ms: now.monotonic_ms,
+    )
+  market_told(
+    state: State(..state, market:),
+    seq: option.map(intent, fn(intent) { intent.0 }),
+    effects:,
+  )
+}
+
+/// The commodity rule's effects carried out, settling the client's intent `seq` when they
+/// answer one.
+fn market_told(
+  state state: State,
+  seq seq: Option(Int),
+  effects effects: List(commodity.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, carried) = market_parts(effects:)
+  let #(state, outs) = case seq {
+    Some(seq) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    None -> {
+      let #(state, written) = writing(state:, frames:)
+      #(state, list.append(logs, written))
+    }
+  }
+  #(state, list.append(outs, carried))
+}
+
+/// The log lines, the frames and what the connection carries out of the commodity rule's
+/// effects, each in order.
+fn market_parts(
+  effects effects: List(commodity.Effect),
+) -> #(List(Out), List(Frame), List(Out)) {
+  sorted(effects:, by: fn(effect) {
+    case effect {
+      commodity.Log(level:, text:) -> AsLine(level:, text:)
+      commodity.Send(frame:) -> AsFrame(frame:)
+      commodity.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
+      commodity.Timer(move:) ->
+        AsCarried(carried: MovesDeadline(timer: OfMarket, move:))
+      commodity.ListMail -> AsNothing
+    }
+  })
+}
+
 /// The log lines, the frames and the chat effects of the mail rule's effects, each in order.
 fn mail_parts(
   effects effects: List(mail.Effect),
@@ -3035,6 +3266,7 @@ fn read_map(
     | character_ask.OpeningMail(..)
     | character_ask.TakingMail(..)
     | character_ask.DeletingMail(..)
+    | character_ask.Marketing(..)
     | character_ask.SavingReport
     | character_ask.FindingReportedPlayer(..)
     | character_ask.SavingPlayerReport(..)
@@ -3322,7 +3554,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.MarketUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3357,7 +3590,8 @@ fn ended_without_a_save(
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.MarketUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -4079,6 +4313,7 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     | chat_tell.GuildLine(..)
     | chat_tell.Heard(..)
     | chat_tell.MailWaiting
+    | chat_tell.OrderFilled(..)
     | chat_tell.NotHeard(..) -> []
   }
 }
@@ -4237,6 +4472,8 @@ fn forwarded(
       )
     intent_character.Trade(asked:) ->
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.Market(asked:) ->
+      market_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
@@ -4244,8 +4481,8 @@ fn forwarded(
   }
 }
 
-/// A change of decor (0x050B) or the use of a decor item (0x04E7), judged against the character
-/// as it is now (`decor`). What is accepted is saved before the client is told.
+/// What the client asks of housing decor, judged against the character as it is now (`decor`).
+/// What is accepted is saved before the client is told.
 fn decor_asked(
   state state: State,
   rules rules: Rules,
@@ -4253,7 +4490,9 @@ fn decor_asked(
   facts facts: unit_facts.Facts,
   asked asked: HousingDecorAsked,
 ) -> #(State, List(Out)) {
-  let at = decor_at(state:, rules:, place: facts.place)
+  // Built only where it is judged: the client reports each prop and door it loads (0x04E6),
+  // which judges nothing.
+  let at = fn() { decor_at(state:, rules:, place: facts.place) }
   let told = fn(frames) {
     intent_settled(state:, seq:, before: [], frames:, told: quiet, copied: [])
   }
@@ -4264,12 +4503,32 @@ fn decor_asked(
       kind: character_ask.Decorating(save:),
     )
   }
+  let save_change = fn(
+    change: decor.Change,
+    refusals,
+    residence: store.HeldResidence,
+  ) {
+    saved(
+      store.SaveDecor(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+        residence_id: residence.residence_id,
+        added: change.added,
+        changed: change.changed,
+        removed: list.map(change.removed, fn(held) { held.decor_id }),
+        currencies: change.currencies,
+        account_currencies: change.account_currencies,
+      ),
+      decor.SavingChange(change:, refusals:, facts:, seq:),
+    )
+  }
   case asked {
     housing_decor_asked.HousingDecorUpdate(message:) -> {
       let judged =
         decor.judge(
           tables: rules.tables,
-          at:,
+          at: at(),
           operation: message.operation,
           entries: message.entries,
           pay_with_tokens: message.pay_with_tokens,
@@ -4277,27 +4536,59 @@ fn decor_asked(
       case judged.change, state.residence {
         // A change is accepted only with a residence.
         Some(change), Some(residence) ->
-          saved(
-            store.SaveDecor(
-              account_id: rules.account_id,
-              character_id: state.character_id,
-              session_epoch: state.saves.session_epoch,
-              residence_id: residence.residence_id,
-              added: change.added,
-              removed: list.map(change.removed, fn(held) { held.decor_id }),
-              currencies: change.currencies,
-              account_currencies: change.account_currencies,
-            ),
-            decor.SavingChange(change:, refusals: judged.refusals, facts:, seq:),
-          )
+          save_change(change, judged.refusals, residence)
         _, _ ->
           told(decor.refusal_frames(
             realm_id: rules.realm_id,
             residence: state.residence,
+            decor: state.decor,
             refusals: judged.refusals,
           ))
       }
     }
+    housing_decor_asked.HousingDecorCrateAll(message:) ->
+      case
+        decor.crate_all(
+          at: at(),
+          residence_realm: message.residence_realm,
+          residence_id: message.residence_id,
+        ),
+        state.residence
+      {
+        Ok(Some(change)), Some(residence) -> save_change(change, [], residence)
+        Ok(_), _ -> told([])
+        Error(code), _ -> told([decor.result_frame(code:)])
+      }
+    // The client changes its own mode and waits for no answer (`opcode.0x53c`).
+    housing_decor_asked.HousingEditMode(message:) -> {
+      let logs = case
+        decor.own_residence(
+          held: state.residence,
+          realm_id: rules.realm_id,
+          residence_realm: message.residence_realm,
+          residence_id: message.residence_id,
+        )
+      {
+        Ok(_) -> []
+        Error(code) -> [
+          Log(
+            level: LogDebug,
+            text: "edit mode of a residence the player does not hold, result "
+              <> int.to_string(code),
+          ),
+        ]
+      }
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    }
+    // The client reports by itself where a prop or a door stands (`opcode.0x4e6`).
+    housing_decor_asked.HousingDecorPropReport(..) -> told([])
     housing_decor_asked.HousingDecorItemUse(message:) ->
       case
         state.residence,
@@ -4311,7 +4602,7 @@ fn decor_asked(
             guids: [item.item_guid],
             refused: fn(guid) { told([busy_frame(guid)]) },
           )
-          case decor.crate_item(tables: rules.tables, at:, item:) {
+          case decor.crate_item(tables: rules.tables, at: at(), item:) {
             Error(code) -> told([decor.result_frame(code:)])
             Ok(#(spend, new)) ->
               saved(
@@ -4342,6 +4633,12 @@ fn decor_at(
   rules rules: Rules,
   place place: start_place.Place,
 ) -> decor.At {
+  let reward_decor =
+    reward_property.owned_decor_reward(
+      tables: rules.tables,
+      system: reward_property.hybrid_system,
+      tier: reward_property.signature_tier,
+    )
   decor.At(
     residence: state.residence,
     realm_id: rules.realm_id,
@@ -4349,14 +4646,8 @@ fn decor_at(
     decor: state.decor,
     currencies: state.currencies,
     account_currencies: state.account_currencies,
-    owned_limit: decor.owned_limit(
-      tables: rules.tables,
-      reward_decor: reward_property.owned_decor_reward(
-        tables: rules.tables,
-        system: reward_property.hybrid_system,
-        tier: reward_property.signature_tier,
-      ),
-    ),
+    owned_limit: decor.owned_limit(tables: rules.tables, reward_decor:),
+    placed_limits: decor.placed_limits(tables: rules.tables, reward_decor:),
     wearer: wearer_of(state:, rules:, place:),
     quests: quest_log.view(log: state.quests),
   )
@@ -4374,23 +4665,25 @@ fn decor_answered(
   answer answer: store.DecorAnswer,
 ) -> #(State, List(Out)) {
   let #(facts, seq) = #(save.facts, save.seq)
-  let refused = case save {
-    decor.SavingChange(refusals:, ..) ->
-      decor.refusal_frames(
-        realm_id: rules.realm_id,
-        residence: state.residence,
-        refusals:,
-      )
-    decor.SavingItem(..) -> []
-  }
   let unsaved = fn(why) {
+    let resent = case save {
+      decor.SavingChange(change:, refusals:, ..) ->
+        decor.unsaved_frames(
+          realm_id: rules.realm_id,
+          residence: state.residence,
+          decor: state.decor,
+          change:,
+          refusals:,
+        )
+      decor.SavingItem(..) -> []
+    }
     intent_settled(
       state:,
       seq:,
       before: [
         Log(level: LogWarning, text: "a change of decor was not saved: " <> why),
       ],
-      frames: [decor.result_frame(code: decor.failed), ..refused],
+      frames: [decor.result_frame(code: decor.failed), ..resent],
       told: quiet,
       copied: [],
     )
@@ -4401,57 +4694,56 @@ fn decor_answered(
       unsaved("the database refused it by " <> constraint)
     store.DecorSaved(added:) -> {
       let held_before = state.items
-      let #(removed, items, currencies, account_currencies, frames) = case
-        save
-      {
-        decor.SavingChange(change:, ..) -> #(
-          change.removed,
+      let #(change, refusals, items, item_frames) = case save {
+        decor.SavingChange(change:, refusals:, ..) -> #(
+          change,
+          refusals,
           state.items,
-          list.fold(change.currencies, state.currencies, fn(held, total) {
-            currency.with_amount(
-              currencies: held,
-              currency_type_id: total.currency_type_id,
-              total: total.after,
-            )
-          }),
-          list.fold(
-            change.account_currencies,
-            state.account_currencies,
-            fn(held, total) {
-              account_currency.saved_total(
-                account_currencies: held,
-                account_currency_type_id: total.currency_type_id,
-                amount: total.after,
-              )
-            },
-          ),
-          list.append(
-            list.map(change.currencies, fn(total) {
-              currency.changed_frame(
-                currency_type_id: total.currency_type_id,
-                total: total.after,
-              )
-            }),
-            list.map(change.account_currencies, fn(total) {
-              account_currency.total_frame(
-                account_currency_type_id: total.currency_type_id,
-                total: total.after,
-              )
-            }),
-          ),
+          [],
         )
         decor.SavingItem(item:, spend:, ..) -> {
           let #(items, item_frame) =
             item_charge.spent(items: state.items, item:, spend:)
-          #(
-            [],
-            items,
-            state.currencies,
-            state.account_currencies,
-            option.values([item_frame]),
-          )
+          #(decor.no_change, [], items, option.values([item_frame]))
         }
       }
+      let decor_after = decor.applied(held: state.decor, change:, added:)
+      let currencies =
+        list.fold(change.currencies, state.currencies, fn(held, total) {
+          currency.with_amount(
+            currencies: held,
+            currency_type_id: total.currency_type_id,
+            total: total.after,
+          )
+        })
+      let account_currencies =
+        list.fold(
+          change.account_currencies,
+          state.account_currencies,
+          fn(held, total) {
+            account_currency.saved_total(
+              account_currencies: held,
+              account_currency_type_id: total.currency_type_id,
+              amount: total.after,
+            )
+          },
+        )
+      let frames =
+        list.flatten([
+          list.map(change.currencies, fn(total) {
+            currency.changed_frame(
+              currency_type_id: total.currency_type_id,
+              total: total.after,
+            )
+          }),
+          list.map(change.account_currencies, fn(total) {
+            account_currency.total_frame(
+              account_currency_type_id: total.currency_type_id,
+              total: total.after,
+            )
+          }),
+          item_frames,
+        ])
       let decor_frames = case
         residence_map.on_a_plot(place: facts.place),
         state.residence
@@ -4460,20 +4752,20 @@ fn decor_answered(
           decor.changed_frames(
             realm_id: rules.realm_id,
             residence:,
-            added:,
-            removed:,
+            held: list.append(added, change.changed),
+            removed: change.removed,
           )
         _, _ -> []
       }
-      let state =
-        State(
-          ..state,
-          account_currencies:,
-          decor: list.append(
-            list.filter(state.decor, fn(held) { !list.contains(removed, held) }),
-            added,
-          ),
+      // A refused entry is answered with what the save left.
+      let refused =
+        decor.refusal_frames(
+          realm_id: rules.realm_id,
+          residence: state.residence,
+          decor: decor_after,
+          refusals:,
         )
+      let state = State(..state, account_currencies:, decor: decor_after)
       items_left(
         state:,
         rules:,
@@ -11522,6 +11814,7 @@ fn timer_fired(
 ) -> #(State, List(Out)) {
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
+    character_message.MarketTimer -> market_due(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])

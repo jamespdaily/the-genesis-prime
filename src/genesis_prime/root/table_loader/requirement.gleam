@@ -7,6 +7,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/guild/founding
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
@@ -120,6 +121,7 @@ pub fn all() -> List(store.Requirement) {
     path_mission.requirements(),
     path_window.requirements(),
     mail.requirements(),
+    commodity.requirements(),
     challenge.requirements(),
     flight_purchase.requirements(),
     founding.requirements(),

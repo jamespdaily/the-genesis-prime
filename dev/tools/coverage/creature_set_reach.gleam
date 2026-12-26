@@ -222,7 +222,8 @@ fn plural(numbers_of: List(Int), word: String) -> String {
   }
 }
 
-fn numbers(of: List(Int)) -> String {
+/// The numbers as a list in a sentence of the measure.
+pub fn numbers(of: List(Int)) -> String {
   string.join(list.map(of, int.to_string), ", ")
 }
 

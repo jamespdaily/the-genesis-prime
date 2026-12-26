@@ -12,6 +12,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 1139	4	425	0	3	0	0	1	3	19	1887	0	0	0	0	25	25	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf800000	10434	506972		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
 1154	0	0	0	2	0	0	2	8	51	119	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	1	0	0	0	0	0x3f800000	10449	0		Icon_ItemWeaponSword_sword2H_0002	0
 1156	6	51	0	4	0	0	15	7	299	0	105	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	10451	31222			0
+1175	0	0	0	2	0	0	25	94	180	0	0	0	0	0	1	0	0	0	0	10	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	10725	0		Icon_ItemMisc_tool_0003	0
 1229	0	0	0	2	0	0	1	2	8	3239	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	10970	0		Icon_ItemArmorChest_shirt_0001	0
 1367	0	0	0	2	0	0	1	2	9	3240	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	12185	12688		Icon_ItemArmorLegs_pants_0001	0
 1375	3	4	0	3	0	0	1	2	13	3846	77	0	0	0	3	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	12193	12698		Icon_ItemArmorHands_UI_Item_Focal_Glove_001	0
@@ -104,6 +105,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 6937	0	0	0	2	0	0	24	82	169	0	0	0	0	0	5	0	0	0	0	1	0	0	3769	0	0	0	0	0	0	0	48	9	1	0	0	0	0	0	0	0	0	0	0x00000000	118441	118442		Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
 6938	0	0	0	2	3942	0	24	85	172	0	0	0	0	0	1	0	0	0	0	1	0	0	0	3769	0	0	0	0	0	0	18	9	1	0	0	0	0	0	0	0	0	0	0x00000000	118445	118446		Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
 6954	0	0	0	2	0	0	24	82	169	0	0	0	0	0	3	0	0	0	0	1	0	0	3783	0	0	0	0	0	0	0	50	9	1	0	0	0	0	0	0	0	0	0	0x00000000	119463	124889		Icon_ItemMisc_UI_Item_Skull	0
+6964	0	0	0	2	0	0	27	110	325	0	0	0	0	0	10	0	0	0	0	50	0	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	120300	120301		Icon_ItemMisc_meat_0004	0
 6998	0	0	0	2	0	0	24	83	170	0	0	0	0	0	1	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	122208	122209		ClientSprites:Icon_ItemMisc_UI_Item_Crystal2	0
 7006	3	6	0	3	0	0	1	2	8	3848	77	0	0	0	3	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	122677	122686		Icon_ItemArmorChest_shirt_0001	0
 7028	3	6	0	3	0	0	1	3	15	3708	77	0	0	0	3	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	123296	123297		Icon_ItemArmorChest_shirt_0003	0
@@ -143,6 +145,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 9965	3	415	0	3	0	0	1	2	9	50	0	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	267759	267992		Icon_ItemArmorLegs_pants_0002	0
 10444	3	36	0	4	0	0	15	7	298	0	100	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	267779	507089			0
 11538	0	0	0	3	6630	0	16	47	74	0	0	0	0	0	10	0	0	0	0	99	1	0	0	0	0	0	0	0	0	0	0	8	5	5	0	25	0	1	0	1	0	0	0x00000000	142949	0		Icon_ItemMisc_meat_0001	0
+11539	0	0	0	3	6633	0	16	48	328	0	0	0	0	0	10	0	0	0	0	99	1	0	0	0	0	0	0	0	0	0	0	8	5	5	0	25	0	1	0	1	0	0	0x00000000	142950	0		Icon_ItemMisc_UI_Item_Medpack	0
 11625	3	7	0	3	0	0	1	1	6	84	77	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	143036	0		Icon_ItemArmorHands_UI_Item_Arcane_Glove_001	0
 11626	3	7	0	3	0	0	1	2	12	4139	77	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	143037	0		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
 11629	3	7	0	3	0	0	1	3	15	3856	77	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	143040	0		Icon_ItemArmorChest_shirt_0003	0
@@ -1573,6 +1576,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 50377	0	0	0	3	0	0	25	138	449	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	1	1	4	0	500	0	0	0	0	0	0	0x00000000	637679	0		IconSprites:Icon_ItemMisc_Bag_10Slot	0
 50396	0	0	0	4	0	0	25	138	449	0	0	0	0	0	1	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	1	1	1	4	0	500	0	0	0	0	0	0	0x00000000	637947	0		IconSprites:Icon_ItemMisc_Crate_of_Cogs	0
 50409	0	0	0	4	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	2	0	6000	0	0	0	0	0	0	0x00000000	638085	638086		IconSprites:Icon_ItemMisc_Box_02	0
+50536	0	0	0	3	8789	0	25	95	466	0	0	0	0	0	1	10	0	0	0	1	5	0	0	0	0	0	0	0	0	0	256	0	1	0	0	0	0	0	0	0	0	0	0x00000000	639209	639210		IconSprites:Icon_ItemWeapon_Launcher_03	0
 50719	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	1	0	0	0	0	0x00000000	641072	0		IconSprites:Icon_ItemMisc_Bag_10Slot	0
 50720	0	0	0	5	0	0	25	138	449	0	0	0	0	0	50	0	0	0	0	30	0	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	1	0	0	0	0	0x00000000	641086	0		IconSprites:Icon_ItemMisc_Box_01	0
 50770	3	414	0	3	0	0	1	3	15	3842	77	0	0	0	3	3	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf800000	641837	0		Icon_ItemArmorChest_shirt_0002	0

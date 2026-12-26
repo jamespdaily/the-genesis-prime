@@ -14,14 +14,30 @@
 //// - A target conditions row refuses a target only through the states its ccStateMask names:
 ////   `CheckSpellCCConditions` (`0x1403b2c40`) tests a state where the mask has its bit and
 ////   returns 0 otherwise (`table_rows -- Spell4CCConditions`).
+//// - Prerequisite type 143 compares the world difficulty (`0x14049ef70`); the server tells 0,
+////   Normal. Rows 10742, 14409 and 23170 hold (type 143, equal, 0) and 14893 (type 143, equal,
+////   1), Veteran (`table_rows -- Prerequisite`). Spell4Effects 30526 is type 179, the difficulty.
+//// - `table_rows -- Spell4Effects spellId=`: 40118 holds damage rows 88849 (target gate 14409)
+////   and 186649 (14893), a state row 123328 with a duration of 0 and a SpellForceRemove row
+////   141255; 39342 holds damage rows 91222 (10742) and 186678 (14893), a RavelSignal row
+////   158738 and a FacilityModification row 158739; 39201 holds 85380 (14409) and 186684 (14893),
+////   39183 holds 85309 (14409) and 186682 (14893); 51965 holds 122743 (caster gate 23170) and
+////   181683 (14893); 51563 holds a state row 121550 (state 8 for 3000 ms) behind target gate
+////   14893.
 
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/creature/creature_attack.{
-  FormulaNotRead, MultiplierNotFinite, NoTargetConditionsRow,
-  TargetStatesNotRead,
+  BossKit, FormulaNotRead, MultiplierNotFinite, NoStrikePhase,
+  NoTargetConditionsRow, Ordinary, OtherEffectType, StateBehindPrerequisite,
+  StateRowRefused, StateWithoutDuration, TargetStatesNotRead,
 }
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
 import gleam/dict
 import gleam/int
@@ -235,7 +251,14 @@ pub fn every_spell_whose_target_row_masks_no_state_passes_the_target_check_test(
     as "the client's Spell4 table has spells whose target row masks states"
   // No refusal of any spell names a target row that masks nothing or one the table lacks.
   list.each(spells, fn(row) {
-    case creature_attack.special_checked(tables:, sources:, spell4_id: row.id) {
+    case
+      creature_attack.special_checked(
+        reading: creature_attack.Ordinary,
+        tables:,
+        sources:,
+        spell4_id: row.id,
+      )
+    {
       Error(TargetStatesNotRead(conditions_id:, ..)) -> {
         assert conditions_id == row.spell4_cc_conditions_id_target
           as "the refusal names the row the Spell4 names"
@@ -268,7 +291,12 @@ pub fn every_spell_whose_target_row_masks_no_state_passes_the_target_check_test(
   assert reaching_the_check != []
     as "some spell with a masked target row is one the attack rule evaluates"
   list.each(reaching_the_check, fn(row) {
-    assert creature_attack.special_checked(tables:, sources:, spell4_id: row.id)
+    assert creature_attack.special_checked(
+        reading: creature_attack.Ordinary,
+        tables:,
+        sources:,
+        spell4_id: row.id,
+      )
       == Error(TargetStatesNotRead(
         spell4_id: row.id,
         conditions_id: row.spell4_cc_conditions_id_target,
@@ -387,4 +415,208 @@ pub fn a_spell_with_no_applying_damage_effect_or_an_unreadable_one_is_not_worth_
   assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 12)
     == Error(FormulaNotRead(spell4_effects_id: 185_030, parameter_kind: 8))
     as "the load still refuses the unreadable row"
+}
+
+/// The damage rows a creature of difficulty 12, a dungeon boss's, strikes with.
+fn boss_damage_rows(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> List(Int) {
+  let assert Ok(rows) =
+    creature_attack.formulas(tables:, spell4_id:, difficulty: 12)
+    as "the spell's damage rows are read"
+  list.map(rows, fn(row) { { row.0 }.id })
+}
+
+pub fn a_normal_creatures_strike_carries_the_normal_damage_rows_and_no_veteran_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  list.each(
+    [
+      #(40_118, [88_849], "a target gate"),
+      #(39_201, [85_380], "a target gate"),
+      #(39_183, [85_309], "a target gate"),
+      #(51_965, [122_743], "a caster gate"),
+    ],
+    fn(row) {
+      let #(spell4_id, rows, column) = row
+      assert boss_damage_rows(tables:, spell4_id:) == rows
+        as {
+          "Spell4 "
+          <> int.to_string(spell4_id)
+          <> " keeps its Normal row alone, by "
+          <> column
+        }
+    },
+  )
+  // A target gate of another type is not read on a damage row: the row strikes.
+  use changed <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 88_849,
+    with: [#("prerequisiteIdTargetApply", Integer(30_526))],
+  )
+  assert boss_damage_rows(tables: changed, spell4_id: 40_118) == [88_849]
+    as "a target gate of another type leaves the row as it was"
+  // A gate that needs a Veteran world and more fails in a Normal one whatever the rest says.
+  list.each(
+    [
+      #(29_502, [], "a Veteran condition beside another drops the row"),
+      #(26_483, [], "and so does one in a nested row"),
+      #(29_501, [88_849], "a Normal condition beside another keeps it"),
+      #(26_482, [88_849], "and so does one in a nested row"),
+    ],
+    fn(row) {
+      let #(gate, rows, reason) = row
+      use changed <- fixture_tables.changed(
+        table: "Spell4Effects",
+        id: 88_849,
+        with: [#("prerequisiteIdTargetApply", Integer(gate))],
+      )
+      assert boss_damage_rows(tables: changed, spell4_id: 40_118) == rows
+        as reason
+    },
+  )
+}
+
+pub fn a_special_whose_damage_rows_are_all_of_a_veteran_world_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: the Normal damage row of Spell4 39342 behind the Veteran gate of its other one,
+  // as the one damage row of Spell4 72508 is.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 91_222,
+    with: [#("prerequisiteIdTargetApply", Integer(14_893))],
+  )
+  assert creature_attack.special_checked(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id: 39_342,
+      reading: BossKit,
+    )
+    == Error(NoStrikePhase(spell4_id: 39_342))
+    as "a cast that would strike for nothing is no special"
+}
+
+pub fn a_state_row_behind_a_world_difficulty_gate_is_dropped_or_carried_by_the_gate_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let carried =
+    Ok([
+      creature_combat.GoState(
+        effect_id: 121_550,
+        keeps_full_length: False,
+        row: crowd_control.Row(
+          state: crowd_control_state.from_value(8),
+          delay_ms: 0,
+          lasts: lasts.of_row(until_removed: False, duration_ms: 3000),
+          armor_removed: 0,
+        ),
+      ),
+    ])
+  list.each(
+    [
+      #(14_893, 0, Ok([]), "a Veteran target gate drops the row"),
+      #(0, 14_893, Ok([]), "a Veteran caster gate drops the row"),
+      #(26_483, 0, Ok([]), "a Veteran condition in a nested row drops it"),
+      #(14_409, 0, carried, "a Normal target gate carries it"),
+      #(0, 23_170, carried, "a Normal caster gate carries it"),
+      #(
+        30_526,
+        0,
+        Error(StateRowRefused(
+          spell4_effects_id: 121_550,
+          why: StateBehindPrerequisite(prerequisite_id: 30_526),
+        )),
+        "a gate of another type refuses the spell",
+      ),
+      #(
+        14_409,
+        30_526,
+        Error(StateRowRefused(
+          spell4_effects_id: 121_550,
+          why: StateBehindPrerequisite(prerequisite_id: 30_526),
+        )),
+        "and so does one beside a Normal gate",
+      ),
+    ],
+    fn(row) {
+      let #(target, caster, expected, reason) = row
+      use tables <- fixture_tables.changed(
+        table: "Spell4Effects",
+        id: 121_550,
+        with: [
+          #("prerequisiteIdTargetApply", Integer(target)),
+          #("prerequisiteIdCasterApply", Integer(caster)),
+        ],
+      )
+      assert creature_attack.states_named(
+          tables:,
+          spell4_id: 51_563,
+          go: 0,
+          reading: Ordinary,
+        )
+        == expected
+        as reason
+    },
+  )
+}
+
+/// The kit spells that hold rows a boss's cast leaves out: the spell, those rows, the damage
+/// rows that stay, and the row an ordinary creature's special is refused for, with its effect
+/// type.
+const left_out_rows = [
+  #(40_118, [123_328, 141_255], [88_849], 141_255, 80),
+  #(39_342, [158_738, 158_739], [91_222], 158_738, 81),
+]
+
+pub fn a_boss_reading_leaves_out_exactly_the_listed_rows_of_each_kit_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  list.each(left_out_rows, fn(row) {
+    let #(spell4_id, left, damage, _, _) = row
+    let reason = "Spell4 " <> int.to_string(spell4_id)
+    assert creature_attack.left_out(sources:, spell4_id:, reading: BossKit)
+      == left
+      as reason
+    assert creature_attack.special_checked(
+        tables:,
+        sources:,
+        spell4_id:,
+        reading: BossKit,
+      )
+      == Ok(Nil)
+      as reason
+    assert boss_damage_rows(tables:, spell4_id:) == damage as reason
+  })
+}
+
+pub fn an_ordinary_creatures_special_still_refuses_the_rows_a_boss_leaves_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  list.each(left_out_rows, fn(row) {
+    let #(spell4_id, _, _, refused, effect_type) = row
+    let reason = "Spell4 " <> int.to_string(spell4_id)
+    let checked = fn(reading) {
+      creature_attack.special_checked(tables:, sources:, spell4_id:, reading:)
+    }
+    assert checked(BossKit) == Ok(Nil) as { reason <> " is a boss's cast" }
+    assert checked(Ordinary)
+      == Error(OtherEffectType(spell4_effects_id: refused, effect_type:))
+      as reason
+    assert creature_attack.left_out(sources:, spell4_id:, reading: Ordinary)
+      == []
+      as reason
+  })
+  assert creature_attack.states_named(
+      tables:,
+      spell4_id: 40_118,
+      go: 1,
+      reading: Ordinary,
+    )
+    == Error(StateRowRefused(
+      spell4_effects_id: 123_328,
+      why: StateWithoutDuration,
+    ))
+    as "the state with no duration is refused too"
 }

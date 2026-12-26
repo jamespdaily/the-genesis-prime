@@ -687,6 +687,30 @@ pub fn is_always_soulbound(
   || int.bitwise_and(joined_flags, bindable_flag) == 0
 }
 
+/// The joined flag of an item the commodity exchange takes (`0x1406197b0`).
+const commodity_flag = 0x8000
+
+/// Whether the commodity exchange takes the item (`0x1406197b0`): joined type, category and
+/// family flags with 0x8000 and 0x80, bindFlags bit 3 (bind on pickup) clear, Item2.flags bits 6
+/// and 7 clear and no expiry time. A proxy row is read as the row that binds on pickup
+/// (`0x1404445d0.proxy`), so it is none, and an item with no row is none.
+pub fn is_commodity(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Bool {
+  rows(tables:, item2_id:)
+  |> result.map(fn(found) {
+    let Rows(item:, joined_flags:, ..) = found
+    !is_proxy(item)
+    && int.bitwise_and(joined_flags, commodity_flag) != 0
+    && int.bitwise_and(joined_flags, bindable_flag) != 0
+    && int.bitwise_and(item.bind_flags, bind_on_pickup_flag) == 0
+    && int.bitwise_and(item.flags, never_bindable_flags) == 0
+    && item.expiration_time_minutes == 0
+  })
+  |> result.unwrap(False)
+}
+
 /// What the client's equip check reads of an item (CheckEquipRequirements
 /// 0x1403b4710): masks of the races and classes that may wear it, the faction
 /// it needs, the prerequisites its own row and its ItemSpecial give, the mask

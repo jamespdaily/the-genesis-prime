@@ -66,6 +66,13 @@ import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
 import genesis_prime/data/message/close_notice.{type CloseNotice}
 import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
+import genesis_prime/data/message/commodity_info_request.{
+  type CommodityInfoRequest,
+}
+import genesis_prime/data/message/commodity_order_cancel.{
+  type CommodityOrderCancel,
+}
+import genesis_prime/data/message/commodity_order_post.{type CommodityOrderPost}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -128,10 +135,17 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/housing_decor_crate_all.{
+  type HousingDecorCrateAll,
+}
 import genesis_prime/data/message/housing_decor_item_use.{
   type HousingDecorItemUse,
 }
+import genesis_prime/data/message/housing_decor_prop_report.{
+  type HousingDecorPropReport,
+}
 import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
+import genesis_prime/data/message/housing_edit_mode.{type HousingEditMode}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -334,6 +348,9 @@ pub type ClientMessage {
   OwnAuctionsRequest(message: OwnAuctionsRequest)
   OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
+  CommodityOrderCancel(message: CommodityOrderCancel)
+  CommodityInfoRequest(message: CommodityInfoRequest)
+  CommodityOrderPost(message: CommodityOrderPost)
   TradeItemAdd(message: TradeItemAdd)
   TradeCommit(message: TradeCommit)
   TradeItemRemove(message: TradeItemRemove)
@@ -372,6 +389,9 @@ pub type ClientMessage {
   CharacterInfoRequest(message: CharacterInfoRequest)
   HousingDecorUpdate(message: HousingDecorUpdate)
   HousingDecorItemUse(message: HousingDecorItemUse)
+  HousingEditMode(message: HousingEditMode)
+  HousingDecorCrateAll(message: HousingDecorCrateAll)
+  HousingDecorPropReport(message: HousingDecorPropReport)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -616,6 +636,22 @@ pub fn decode(
         credd_exchange_request.decode,
         CreddExchangeRequest,
       )
+    0x0093 ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_cancel.decode,
+        CommodityOrderCancel,
+      )
+    0x03E6 ->
+      decoded(
+        body,
+        message_id,
+        commodity_info_request.decode,
+        CommodityInfoRequest,
+      )
+    0x06DA ->
+      decoded(body, message_id, commodity_order_post.decode, CommodityOrderPost)
     0x018D -> decoded(body, message_id, trade_item_add.decode, TradeItemAdd)
     0x0190 -> decoded(body, message_id, trade_commit.decode, TradeCommit)
     0x0194 ->
@@ -758,6 +794,22 @@ pub fn decode(
         message_id,
         housing_decor_item_use.decode,
         HousingDecorItemUse,
+      )
+    0x053C ->
+      decoded(body, message_id, housing_edit_mode.decode, HousingEditMode)
+    0x04EC ->
+      decoded(
+        body,
+        message_id,
+        housing_decor_crate_all.decode,
+        HousingDecorCrateAll,
+      )
+    0x04E6 ->
+      decoded(
+        body,
+        message_id,
+        housing_decor_prop_report.decode,
+        HousingDecorPropReport,
       )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
@@ -963,6 +1015,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     OwnCommodityOrdersRequest(message:) ->
       own_commodity_orders_request.encode(message)
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
+    CommodityOrderCancel(message:) -> commodity_order_cancel.encode(message)
+    CommodityInfoRequest(message:) -> commodity_info_request.encode(message)
+    CommodityOrderPost(message:) -> commodity_order_post.encode(message)
     TradeItemAdd(message:) -> trade_item_add.encode(message)
     TradeCommit(message:) -> trade_commit.encode(message)
     TradeItemRemove(message:) -> trade_item_remove.encode(message)
@@ -1006,6 +1061,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
     HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
     HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
+    HousingEditMode(message:) -> housing_edit_mode.encode(message)
+    HousingDecorCrateAll(message:) -> housing_decor_crate_all.encode(message)
+    HousingDecorPropReport(message:) ->
+      housing_decor_prop_report.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1134,6 +1193,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     OwnAuctionsRequest(..) -> own_auctions_request.message_id
     OwnCommodityOrdersRequest(..) -> own_commodity_orders_request.message_id
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
+    CommodityOrderCancel(..) -> commodity_order_cancel.message_id
+    CommodityInfoRequest(..) -> commodity_info_request.message_id
+    CommodityOrderPost(..) -> commodity_order_post.message_id
     TradeItemAdd(..) -> trade_item_add.message_id
     TradeCommit(..) -> trade_commit.message_id
     TradeItemRemove(..) -> trade_item_remove.message_id
@@ -1172,6 +1234,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     CharacterInfoRequest(..) -> character_info_request.message_id
     HousingDecorUpdate(..) -> housing_decor_update.message_id
     HousingDecorItemUse(..) -> housing_decor_item_use.message_id
+    HousingEditMode(..) -> housing_edit_mode.message_id
+    HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
+    HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1297,6 +1362,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | OwnAuctionsRequest(..)
     | OwnCommodityOrdersRequest(..)
     | CreddExchangeRequest(..)
+    | CommodityOrderCancel(..)
+    | CommodityInfoRequest(..)
+    | CommodityOrderPost(..)
     | TradeItemAdd(..)
     | TradeCommit(..)
     | TradeItemRemove(..)
@@ -1335,6 +1403,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | CharacterInfoRequest(..)
     | HousingDecorUpdate(..)
     | HousingDecorItemUse(..)
+    | HousingEditMode(..)
+    | HousingDecorCrateAll(..)
+    | HousingDecorPropReport(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1460,6 +1531,9 @@ pub fn name(message: ClientMessage) -> String {
     OwnAuctionsRequest(..) -> "own_auctions_request"
     OwnCommodityOrdersRequest(..) -> "own_commodity_orders_request"
     CreddExchangeRequest(..) -> "credd_exchange_request"
+    CommodityOrderCancel(..) -> "commodity_order_cancel"
+    CommodityInfoRequest(..) -> "commodity_info_request"
+    CommodityOrderPost(..) -> "commodity_order_post"
     TradeItemAdd(..) -> "trade_item_add"
     TradeCommit(..) -> "trade_commit"
     TradeItemRemove(..) -> "trade_item_remove"
@@ -1498,6 +1572,9 @@ pub fn name(message: ClientMessage) -> String {
     CharacterInfoRequest(..) -> "character_info_request"
     HousingDecorUpdate(..) -> "housing_decor_update"
     HousingDecorItemUse(..) -> "housing_decor_item_use"
+    HousingEditMode(..) -> "housing_edit_mode"
+    HousingDecorCrateAll(..) -> "housing_decor_crate_all"
+    HousingDecorPropReport(..) -> "housing_decor_prop_report"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"

@@ -46,6 +46,7 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
@@ -117,6 +118,8 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// 0x014C, the repair at the open vendor.
   Repair(asked: RepairAsked)
+  /// One of the commodity exchange's messages.
+  Market(asked: MarketAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
   Decor(asked: HousingDecorAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.

@@ -127,7 +127,6 @@ import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
-import genesis_prime/data/message/own_commodity_orders_request
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
@@ -354,6 +353,9 @@ pub type Feature {
   Trade
   /// The repair at the open vendor (genesis_prime/character/vendor/vendor_repair).
   Repair
+  /// The commodity exchange's messages, which the message schema names
+  /// (genesis_prime/character/market/commodity).
+  Market
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1269,14 +1271,6 @@ const table = [
     [AtWorld],
   ),
   Row(
-    own_commodity_orders_request.message_id,
-    InsideWorldMessage,
-    Dropped,
-    Link,
-    [],
-    [AtWorld],
-  ),
-  Row(
     credd_exchange_request.message_id,
     InsideWorldMessage,
     Dropped,
@@ -1488,6 +1482,7 @@ fn after_unit_row(route: client_route.Route) -> Row {
     client_route.Trade -> Trade
     client_route.Repair -> Repair
     client_route.HousingDecor -> HousingDecor
+    client_route.Market -> Market
   }
   Row(
     message_id: route.message_id,

@@ -337,6 +337,6 @@ pub fn the_days_left_and_the_no_expiry_flag_are_told_test() -> Nil {
   let asking = entry(store.StoredMail(..plain, cod_credits: 500))
   assert asking.cash_on_delivery_amount == 500
   let payment =
-    entry(store.StoredMail(..plain, payment: True, subject: "", body: ""))
+    entry(store.StoredMail(..plain, kind: store.Payment, subject: "", body: ""))
   assert #(payment.subject_text_id, payment.body_text_id) == #(175_766, 175_768)
 }
