@@ -35,6 +35,15 @@ import genesis_prime/data/message/character_info_request.{
 import genesis_prime/data/message/character_select_start.{
   type CharacterSelectStart,
 }
+import genesis_prime/data/message/chat_channel_join_request.{
+  type ChatChannelJoinRequest,
+}
+import genesis_prime/data/message/chat_channel_leave_request.{
+  type ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  type ChatChannelListRequest,
+}
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
@@ -116,6 +125,7 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -226,6 +236,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 /// A message of the client, given to its feature.
 pub type ClientRequest {
   Trade(asked: TradeAsked)
+  HousingDecor(asked: HousingDecorAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -267,6 +278,9 @@ pub type ClientRequest {
   FellBelowFloor(message: FellBelowFloor)
   SendChatLine(message: SendChatLine)
   SendWhisper(message: SendWhisper)
+  ChatChannelJoinRequest(message: ChatChannelJoinRequest)
+  ChatChannelLeaveRequest(message: ChatChannelLeaveRequest)
+  ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
   CastAbilityAtPoint(message: CastAbilityAtPoint)
@@ -390,6 +404,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.HousingDecorUpdate(message:) ->
+      HousingDecor(housing_decor_asked.HousingDecorUpdate(message:))
+    client_message.HousingDecorItemUse(message:) ->
+      HousingDecor(housing_decor_asked.HousingDecorItemUse(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)
@@ -434,6 +452,12 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.FellBelowFloor(message:) -> FellBelowFloor(message:)
     client_message.SendChatLine(message:) -> SendChatLine(message:)
     client_message.SendWhisper(message:) -> SendWhisper(message:)
+    client_message.ChatChannelJoinRequest(message:) ->
+      ChatChannelJoinRequest(message:)
+    client_message.ChatChannelLeaveRequest(message:) ->
+      ChatChannelLeaveRequest(message:)
+    client_message.ChatChannelListRequest(message:) ->
+      ChatChannelListRequest(message:)
     client_message.WhoRequest(message:) -> WhoRequest(message:)
     client_message.CastAbility(message:) -> CastAbility(message:)
     client_message.CastAbilityAtPoint(message:) -> CastAbilityAtPoint(message:)

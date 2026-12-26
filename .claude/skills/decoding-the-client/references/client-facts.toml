@@ -5536,10 +5536,10 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile and the handler's first instructions; not run. The name is the given WorldZone row's own localizedTextIdName (0x140403697 mov edx, dword ptr [rax+0x4], then 0x14040369a call 0x14034bdd0): the handler walks no parentZoneId, and a row with no text or an id with no row gives an empty name."
 
 ["opcode.0x1bc"]
-statement = "Message 0x1bc (444), world server to client: join a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits), a name (wide text) and three 32-bit values. When the client holds no channel of that type and id, it makes one only when the type's ChatChannel row has flag 0x80 (Zone, ZonePvP, Trade, Custom, Nexus and the language copies); the name is used only for type 18 (Custom), and the second 32-bit value becomes that new Custom channel's flag word: the same word 0x1b7 later replaces, with 1 owner, 2 moderator, and 4 and 8 each stopping the player sending (opcode.0x1b7). It is no slot or order: the join handler stores no number for a Custom channel, and the channel's command text (ChatChannel:GetCommand) comes from its ChatChannel row. A row with flag 0x400 takes the name of the zone 0x1da last gave. It raises ChatJoin, also for a channel it already holds; for a held channel the flag word is not changed. Zone chat needs this message: the client never makes a Zone channel itself."
-proof = "Registered in 0x14006c290 (saved C line 304, hash 73a2c399c3faf4ef): id 0x1bc, record 0x28, reader 0x140086ee0 (saved C hash 8eb22adb6de47956: ReadBits32 0xe into +0, ReadUint64 into +8, ReadWideText into +0x10, ReadBits32 0x20 into +0x18, +0x1c and +0x20). Handler 0x1404039f0 (saved C hash 2580df99bb1ce2aa, case 0x1403efd86): 0x1401f20e0 the row, (row +0x34 & 0x80) == 0 returns; 0x140401690 makes the channel; type 0x12: '*local_res8 = param_2[7]' (the record's +0x1c, the second 32-bit value, into the new channel's first word) and the name into the channel's +0x18 text; flag 0x400 takes the zone name from chat +0xc8; 'ChatJoin'. The channel's first word is the one 0x1404037d0 (0x1b7) overwrites and IsOwner 0x140691d10 ('*puVar3 & 1'), IsModerator 0x140691d90 and CanSendOnChatChannel 0x140401cb0 ('(*param_1 & 0xc) == 0' for type 0x12) read. ChatChannel:GetCommand 0x1406919c0 reads the channel's +0x80 text, which 0x140401690 fills from the ChatChannel row's own command texts, not from 0x1bc. ChatChannel rows read with gleam run -m tools/table_rows -- ChatChannel. Client build 16042."
+statement = "Message 0x1bc (444), world server to client: join a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits), a name (wide text) and three 32-bit values: the first has no reader found, the second is a new Custom channel's flag word, the third is the command number the client is asked to give the channel. When the client holds no channel of that type and id, it makes one only when the type's ChatChannel row has flag 0x80 (Zone, ZonePvP, Trade, Custom, Nexus and the language copies); the name is used only for type 18 (Custom). The flag word is the one 0x1b7 later replaces: 1 owner, 2 moderator, and 4 and 8 each stopping the player sending (opcode.0x1b7). The command number becomes the slash command the player speaks with, /1 for 1 on a Custom channel: a number other than 0 is tried first, and when it is 0 or its command is taken the client gives a Custom channel the first free number from 1 to 99 (0x140407990). A row with flag 0x400 takes the name of the zone 0x1da last gave. It raises ChatJoin, also for a channel it already holds; for a held channel the flag word is not changed. Zone chat needs this message: the client never makes a Zone channel itself."
+proof = "Registered in 0x14006c290 (saved C line 304, hash 73a2c399c3faf4ef): id 0x1bc, record 0x28, reader 0x140086ee0 (saved C hash 8eb22adb6de47956: ReadBits32 0xe into +0, ReadUint64 into +8, ReadWideText into +0x10, ReadBits32 0x20 into +0x18, +0x1c and +0x20). Handler 0x1404039f0 (saved C hash 2580df99bb1ce2aa, case 0x1403efd86): 0x1401f20e0 the row, (row +0x34 & 0x80) == 0 returns; 0x140401690 makes the channel; type 0x12: '*local_res8 = param_2[7]' (the record's +0x1c into the new channel's first word) and the name into the channel's +0x18 text; flag 0x400 takes the zone name from chat +0xc8; 'ChatJoin'. The third value, from the instructions, because the decompile hides the call's arguments: 0x140403bf9 mov r9d, [rsi+0x20]; 0x140403bfd mov r8, [rsi+0x10]; 0x140403c01 mov rdx, r14; 0x140403c04 call 0x140407990, with rsi the message's record. The channel's first word is the one 0x1404037d0 (0x1b7) overwrites and IsOwner 0x140691d10 ('*puVar3 & 1'), IsModerator 0x140691d90 and CanSendOnChatChannel 0x140401cb0 ('(*param_1 & 0xc) == 0' for type 0x12) read. Oracle: client_oracle.py check 0x1bc 124013000000000000800214801c401a401b40190000000040000000c000000000 (type 18, id 77, 'Prime', 0, 1, 3) is 'ACCEPTED whole', bits_read 262 of 264. ChatChannel rows read with gleam run -m tools/table_rows -- ChatChannel. Client build 16042."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the oracle was not run on 0x1bc. The first and third 32-bit values are not read by the handler; no other reader of them was searched for, as the record is freed after the handler."
+gap = "The handler's effects are read, not run: the oracle runs only the reader. A live entry with a join of number 3 settles the command: the client should then speak in the channel with /3."
 
 ["opcode.0x1bf"]
 statement = "Message 0x1bf (447), world server to client: leave a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits) and a reason (2 bits: 1 kicked, 2 banned). Only a channel the client holds whose row has flag 0x80 is left: the client raises ChatLeave(channel, reason == 1, reason == 2) and removes and frees it; a reason of 0 or 3 is a plain leave. It reads no other state, so whether the player had called Leave makes no difference. ChatLog prints the left, kicked or banned line on the Command channel and moves each window's input from that channel to Say; it closes no window."
@@ -5548,10 +5548,10 @@ grade = "fairly sure"
 gap = "The handler is read from the instructions; ChatLog's effects are read from the Lua, not run. Text 449807 'Left player channel $1n' is taken as ChatLog_LeftChannel by its words only."
 
 ["opcode.0x1ba"]
-statement = "Message 0x1ba (442), client to world server: join a chat channel. Body in wire order: channel type (14 bits), a name (wide text), a password (wide text) and a 32-bit value; it carries no channel id. ChatSystemLib.JoinChannel sends type 18 (Custom) with the name, the password (the second argument, or an empty text when none is given) and the third argument as the 32-bit value (0 when none is given); called with a number it sends that number as the type and no name. The /join command sends type 18 with the typed name, the next typed word as the password (or an empty text) and 0; when the typed name matches a ChatChannel row's own name it sends that row's type instead; with no word it sends nothing and raises ChatResult 1 (DoesntExist) on the Command channel. No sender checks the name or the password: any length, an empty name and any characters go out. So 'no password' and an empty password are the same bytes, and results 13 BadName and 18 InvalidPasswordText reach the player only from the server (0x1bb)."
-proof = "Registered in 0x14006c290 (saved C line 288, hash 73a2c399c3faf4ef): id 0x1ba, record 0x20, sizer 0x140086660, writer 0x1400866f0 (saved C hash 8eb22adb6de47956: WriteBits 0xe of +0, two wide texts, WriteUintBits 0x20). Senders: Lua JoinChannel 0x140730c30 (method entry: string 0x140b46cf8, pointer at file 0xb73730), 0x140730cc2 lea rdx, [0x1409f90fc]; /join 0x140406040, 0x140406283 lea [0x1409e854c], 0x14040629e call 0x140404390 then 0x1404062aa lea [0x1409e857c], 0x1404061aa cmp rax, 1 (word count), 0x140406304..0x140406337 ChatResult with channel (1, 0) and 1. Bytes (client_pe read, .rdata): 0x1409f90fc 00 00 00 00 'CharacterEldan...'; 0x1409e854c 00 00 00 00 'EquipItem...'; 0x1409e857c 00 00 00 00 'Experience...'. Neither sender calls CheckTextRule (saved C 0x140730c30.c hash 8eb22adb6de47956, 0x140406040.c hash 2580df99bb1ce2aa). ChatJoinResult is raised only in HandleWorldMessage 0x1403ec6a0 case 0x1403efd95 (0x1bb). Client build 16042."
+statement = "Message 0x1ba (442), client to world server: join a chat channel. Body in wire order: channel type (14 bits), a name (wide text), a password (wide text) and a 32-bit value, the command number the player asks for (0 for none); it carries no channel id. ChatSystemLib.JoinChannel sends type 18 (Custom) with the name, the password (the second argument, or an empty text when none is given) and the third argument as the number (0 when none is given); called with a number it sends that number as the type and no name. The /chjoin command sends type 18 with the typed name, the next typed word as the password (or an empty text) and 0; when the typed word is the command of a channel the client holds, or a ChatChannel row's own name or command, it sends that type instead; with no word it sends nothing and raises ChatResult 1 (DoesntExist) on the Command channel. No sender checks the name or the password: any length, an empty name and any characters go out. So 'no password' and an empty password are the same bytes, and results 13 BadName and 18 InvalidPasswordText reach the player only from the server (0x1bb). /join is not this command: it belongs to groups."
+proof = "Registered in 0x14006c290 (saved C line 288, hash 73a2c399c3faf4ef): id 0x1ba, record 0x20, sizer 0x140086660, writer 0x1400866f0 (saved C hash 8eb22adb6de47956: WriteBits 0xe of +0, two wide texts, WriteUintBits 0x20). Senders: Lua JoinChannel 0x140730c30 (method entry: string 0x140b46cf8, pointer at file 0xb73730; saved C hash b94a1e3e5c2b3902: 'uVar2 = LuaCheckInteger(param_1,3)' else 0, into the last word); the slash command 0x140406040, registered under text 215879 'chjoin' (0x1404050c0), 0x140406283 lea [0x1409e854c], 0x14040629e call 0x140404390 then 0x1404062aa lea [0x1409e857c], 0x1404061aa cmp rax, 1 (word count), 0x140406304..0x140406337 ChatResult with channel (1, 0) and 1. LuaDocData/data.xml, ChatSystemLib JoinChannel: nOrder, 'The channel number assigned to the new channel. This will assign it to the next available channel number by default.' Neither sender calls CheckTextRule. ChatJoinResult is raised only in HandleWorldMessage 0x1403ec6a0 case 0x1403efd95 (0x1bb). Client build 16042."
 grade = "fairly sure"
-gap = "Whether /join's tokenizer 0x14018f570 yields an empty word for '' or keeps spaces inside quotes is not read. The 32-bit value comes back nowhere: 0x1bc's handler does not read the first or third value, and the second is the flag word."
+gap = "Whether the slash command's tokenizer 0x14018f570 yields an empty word for '' or keeps spaces inside quotes is not read."
 
 ["opcode.0x1bb"]
 statement = "Message 0x1bb (443), world server to client: a join request failed. Body in wire order: channel type (14 bits), the channel's name (wide text) and a ChatChannelResult (5 bits); no channel id. The client raises ChatJoinResult with the name and the result for every 0x1bb, with no channel lookup. ChatLog prints it on the Command channel with its own text only for 2 BadPassword, 3 NoPermissions, 12 AlreadyMember, 13 BadName, 18 InvalidPasswordText and 23 TooManyCustomChannels; any other result, 0 included, prints the undefined-message line with the number. A successful join is 0x1bc, never a 0x1bb."
@@ -5560,13 +5560,13 @@ grade = "fairly sure"
 gap = "The handler is read from Ghidra's decompile; ChatLog's table is read from the Lua."
 
 ["opcode.0x1be"]
-statement = "Message 0x1be (446), client to world server: leave a chat channel. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:Leave sends it for any channel the client holds, without asking CanLeave; the leave slash command sends it for the held channel its first word names, and with no word or an unheld name raises ChatResult 1 (DoesntExist) on the Command channel and sends nothing."
-proof = "Registered in 0x14006c290 (saved C line 289, hash 73a2c399c3faf4ef): id 0x1be, record 0x10, sizer 0x140085160, writer 0x1400867f0 (NOP; JMP 0x140085170 WriteCharacterIdentity: 14 bits then 64 bits). Leave 0x140692bc0 (method entry: string 0x140b33a54, pointer at file 0xc5b430; saved C 8eb22adb6de47956): lookup 0x140401220 by type and id, send. Slash 0x140406390 (saved C 2580df99bb1ce2aa): 0x140404300 by name; 0x140406561..0x140406594 ChatResult with channel (1, 0) and 1. ChatChannel:CanLeave 0x140692b40 answers the row's flag 0x80. Client build 16042."
+statement = "Message 0x1be (446), client to world server: leave a chat channel. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:Leave sends it for any channel the client holds, without asking CanLeave; the /chleave command sends it for the held channel whose command its first word is ('/chleave 1' for the channel spoken in with /1, not the channel's name), and with no word or a word that is no held channel's command raises ChatResult 1 (DoesntExist) on the Command channel and sends nothing."
+proof = "Registered in 0x14006c290 (saved C line 289, hash 73a2c399c3faf4ef): id 0x1be, record 0x10, sizer 0x140085160, writer 0x1400867f0 (NOP; JMP 0x140085170 WriteCharacterIdentity: 14 bits then 64 bits). Leave 0x140692bc0 (method entry: string 0x140b33a54, pointer at file 0xc5b430; saved C 8eb22adb6de47956): lookup 0x140401220 by type and id, send. Slash 0x140406390 (saved C 2580df99bb1ce2aa), registered under text 215884 'chleave' (0x1404050c0): 0x140404300 by command; 0x140406561..0x140406594 ChatResult with channel (1, 0) and 1. ChatChannel:CanLeave 0x140692b40 answers the row's flag 0x80. Client build 16042."
 grade = "sure"
 
 ["opcode.0x1d2"]
-statement = "Message 0x1d2 (466), client to world server: ask for a chat channel's member list. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:RequestMembers sends it for any channel the client holds; a slash command sends it for the held channel its first word names, and with no word or an unheld name raises ChatResult 1 (DoesntExist) on the Command channel and sends nothing. The answer is 0x1c0."
-proof = "Registered in 0x14006c290 (saved C line 290, hash 73a2c399c3faf4ef): id 0x1d2, record 0x10, the same sizer 0x140085160 and writer 0x1400867f0 as 0x1be. RequestMembers 0x1406928b0 (method table entry 0x140c5cff0; saved C 8eb22adb6de47956): 0x140401220 by type and id, send. Slash 0x1404065f0 (saved C 2580df99bb1ce2aa): 0x140404300 by name; 0x1404067c1..0x1404067f4 ChatResult with channel (1, 0) and 1. Client build 16042."
+statement = "Message 0x1d2 (466), client to world server: ask for a chat channel's member list. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:RequestMembers sends it for any channel the client holds; the /chlist command sends it for the held channel whose command its first word is ('/chlist 1'), and with no word or a word that is no held channel's command raises ChatResult 1 (DoesntExist) on the Command channel and sends nothing. The answer is 0x1c0."
+proof = "Registered in 0x14006c290 (saved C line 290, hash 73a2c399c3faf4ef): id 0x1d2, record 0x10, the same sizer 0x140085160 and writer 0x1400867f0 as 0x1be. RequestMembers 0x1406928b0 (method table entry 0x140c5cff0; saved C 8eb22adb6de47956): 0x140401220 by type and id, send. Slash 0x1404065f0 (saved C 2580df99bb1ce2aa), registered under text 215885 'chlist' (0x1404050c0): 0x140404300 by command; 0x1404067c1..0x1404067f4 ChatResult with channel (1, 0) and 1. Client build 16042."
 grade = "sure"
 
 ["opcode.0x1bd"]
@@ -17420,10 +17420,10 @@ grade = "fairly sure"
 gap = "Read from the decompile and listing, not run. That telegraph 0x70 is the facing rests on record 0x140549e10 ('a position and a facing'), not on a read of its reader. The telegraph entry's 32-bit second value and 8-bit value are not read."
 
 ["opcode.0x1bc.unread_values"]
-statement = "Message 0x1bc's first and third 32-bit values (after the name) are never read: the join handler reads the channel type and id, and for Custom (type 18) only the name and the second value (the slot); nothing else is given the message. Any value, 0 among them, is safe."
-proof = "Reader 0x140086ee0: ReadBits32 0xe at 0, ReadUint64 at 8, ReadWideText at 0x10, ReadBits32 0x20 at 0x18, 0x1c, 0x20. Handler 0x1404039f0 (HandleWorldMessage case 0x1403efd86, saved C 2580df99bb1ce2aa): its only reads of the record are param_2[0] (type), param_2+2 (id, 64 bits), param_2+4 (name, type 18 only) and param_2[7] (0x1c, type 18 only); it then calls 0x140407990, 0x1400b4de0, 0x140407e40 with the channel and raises ChatJoin with the channel (piVar10), never the record. param_2[6] (0x18) and param_2[8] (0x20) appear nowhere."
+statement = "Of message 0x1bc's three 32-bit values, only the first (after the name) has no reader found: the join handler reads the type, the id, the name, the second value (a new Custom channel's flag word) and the third (the wanted command number, 0 for the client's own choice). So any first value, 0 among them, is safe, and a third value other than 0 changes the command of a Custom channel."
+proof = "Reader 0x140086ee0: ReadBits32 0xe at 0, ReadUint64 at 8, ReadWideText at 0x10, ReadBits32 0x20 at 0x18, 0x1c, 0x20. Handler 0x1404039f0 (HandleWorldMessage case 0x1403efd86), from the instructions: the record in rsi is read at +0, +8, +0x10, +0x1c and +0x20 (0x140403bf9 mov r9d, [rsi+0x20], the fourth argument of 0x140403c04 call 0x140407990) and nowhere at +0x18. The saved C (hash 2580df99bb1ce2aa) shows that call without its last two arguments, which is why the third value once looked unread."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile of the handler; the three callees take the channel, not the record, by their argument lists in the decompile."
+gap = "A reader of +0x18 outside the handler was not searched for; the record is freed after the handler."
 
 ["opcode.0x1c8.unread_word"]
 statement = "Message 0x1c8's 16-bit value after bCrossFaction is never read, and its nPremiumTier reaches only the Lua ChatMessage table, which no stock addon reads (ChatLog reads bAutoResponse, bGM, bSelf, strSender, strRealmName, nPresenceState, arMessageSegments, unitSource, bShowChatBubble, bCrossFaction and nReportId). Any value, 0 among them, is safe for both; the same holds for 0x1c2's nPremiumTier."
@@ -27349,6 +27349,106 @@ gap = "Read from the decompile, not run."
 
 # Housing: decor and props (2026-12-22)
 
+["0x140735880"]
+statement = "HousingLib.GetDecorCatalogList's body: the decor the Vendor window lists. On a warplot it lists the HousingDecorInfo rows of hookTypeId 53. Anywhere else it lists the rows of hookTypeId 12, 54 and 22, in that order. The list comes from the client's own table, so the server sends no catalogue. See 0x140734230 for which rows of a hook type are left out."
+proof = "Saved C 0x140735880.c (8eb22adb6de47956). 0x1407358f7 mov edx, 0xc; 0x1407358fc call 0x140734230; 0x140735906 mov edx, 0x36; 0x14073590e call 0x140734230; 0x140735918 mov edx, 0x16; the other branch 0x140735922 mov edx, 0x35; both end at 0x140735927 call 0x140734230."
+grade = "sure"
+name = "GetDecorCatalogList"
+
+["0x1406ad5f0"]
+statement = "Adds one HousingDecorInfo row to a list for Lua. When the row's prerequisiteIdUnlock is not 0 and the player does not meet that prerequisite, it adds nothing. So a locked decor is not in the vendor's list."
+proof = "Saved C 0x1406ad5f0.c (6ba38d868f75acff). 0x1406ad5fb mov r8d, dword ptr [rdx + 0x24] (prerequisiteIdUnlock, the tenth column); 0x1406ad605 test r8d, r8d; 0x1406ad608 je 0x1406ad63d; 0x1406ad62d call qword ptr [r10 + 0x18] (the prerequisite check for the player); 0x1406ad631 test eax, eax; 0x1406ad633 jne 0x1406ad63d; else it returns at 0x1406ad63c."
+grade = "sure"
+name = "AddDecorInfoRowIfUnlocked"
+
+["0x1406aa5a0"]
+statement = "The most decor a residence can own, placed and in the crate together (GetMaxOwnedDecor). On the player's own plot: GameFormula 1035's dataint0 (1,000) plus 2 for each point of reward property 31."
+proof = "Saved C 0x1406aa5a0.c (73a2c399c3faf4ef). 0x1406aa61b mov ecx, 0x40b; 0x1406aa66a lea edx, [r8 + 0x1f] (the reward property); 0x1406aa673 lea r11d, [r11 + 2*rax]. table_rows GameFormula 1035: dataint0 1000, dataint01 100, dataint02 5000."
+grade = "sure"
+name = "GetMaxOwnedDecor"
+
+["0x1404ca3f0"]
+statement = "Whether a decor may be linked to a parent. No parent is always allowed. A decor may not be its own parent, and a link that would close a ring of parents is refused."
+proof = "Saved C 0x1404ca3f0.c (8eb22adb6de47956). 0x1404ca409 test r9, r9; 0x1404ca40e lea eax, [r9 + 0x1] (no parent: 1); 0x1404ca423 cmp r9, qword ptr [r8 + 0x58]; 0x1404ca429 xor eax, eax (its own id: 0); then it walks the parents two at a time through 0x1404c9e20."
+grade = "sure"
+name = "DecorLinkAllowed"
+
+["0x140734230"]
+statement = "Adds the HousingDecorInfo rows of one hookTypeId to the vendor's list. A row is left out when bit 0 (value 1) of its flags is set: such decor is never sold in the window. A row with bit 3 (value 8) set is left out when the residence is a community (type 5), and listed on a player's own plot. A row is also left out when its unlock prerequisite is not met (0x1406ad5f0). So the server may sell exactly the rows that pass these tests, whatever id a purchase names."
+proof = "Saved C 0x140734230.c (b94a1e3e5c2b3902). 0x14073455c cmp dword ptr [r13 + 0x8], r14d (hookTypeId against the argument); 0x1407344be test al, 0x1; 0x1407344c6 test al, 0x8; 0x1407344d3 cmp dword ptr [rdi + 0x30], 0x5 (the residence type); 0x1407345ee call 0x1406ad5f0."
+grade = "fairly sure"
+gap = "The meaning of the other flag bits (2 and 4) was not read; they do not decide the list. The order of the tests was read from the saved C, not run."
+name = "AddDecorCatalogRowsOfHookType"
+
+["0x1404b8680"]
+statement = "The price of giving a decor a colour (HousingLib.GetDecorColorPrice, and the confirm button). Paid in money: GameFormula 2369's dataint0, 100,000 credits. Paid with tokens: its dataint01, 1 service token (account currency type 9). The price is the same for every ColorShift row. It is added to the decor's own price on a purchase, and paid alone when an owned decor gets a new colour. Taking a colour off costs nothing."
+proof = "Saved C 0x1404b8680.c (73a2c399c3faf4ef). Tokens: 0x1404b86de mov ecx, 0x941; 0x1404b86e9 call 0x140200220 (the GameFormula row); 0x1404b86f3 mov eax, dword ptr [rax + 0x8]; 0x1404b86f6 mov dword ptr [rbx + 0x14], 0x9. Money: 0x1404b8759 mov ecx, 0x941; 0x1404b876e mov ecx, dword ptr [rax + 0x4]. table_rows GameFormula 2369: dataint0 100000, dataint01 1. HousingDecorate.lua 2027-2065 shows the colour price beside the decor's price and shows none for colour 0; 2721-2766 labels both buttons of an owned decor with this price. Text 766684: 'Removing a color-shift is free, but you will have to repurchase this color if you want to reapply it in the future.' Text 766368: 'Color-Shift Cost'."
+grade = "fairly sure"
+gap = "That the server adds the colour price to the decor's price is read from the window, which shows both, not from a recording of a paid purchase."
+name = "DecorColorPrice"
+
+["0x1406a9e20"]
+statement = "The most decor that can stand inside the house now (GetCurrentMaxPlacedDecorInterior): GameFormula 1178's dataint0 (500) plus the player's value of reward property 31. Decor inside and decor outside have a limit each, so a plot can hold 1,000 placed decor. HousingPlotType.maxPlacedDecor is not the number the window shows. GetMaxPlacedDecorInterior (0x1406aa0c0) is another number: the limit with every licence bought."
+proof = "Saved C 0x1406a9e20.c (73a2c399c3faf4ef). 0x1406a9e6c mov ecx, 0x49a; 0x1406a9ebb lea edx, [r8 + 0x1f]; 0x1406a9ebf call 0x1403abfe0 (the property's value). The name is the string of its pair at 0x140c5da10, that of 0x1406aa0c0 the string of the pair at 0x140c5da30. table_rows GameFormula 1178: dataint0 500."
+grade = "fairly sure"
+gap = "The client only shows this limit; it does not test it before it sends a placement, so what the retail server did at the limit is not read here."
+name = "GetCurrentMaxPlacedDecorInterior"
+
+["0x1406a9f10"]
+statement = "The most decor that can stand outside the house now (GetCurrentMaxPlacedDecorExterior): on the player's own plot GameFormula 1097's dataint0 (500) plus the player's value of reward property 31, on a community plot its dataint01 (4,000), on a warplot GameFormula 1035's row instead."
+proof = "Saved C 0x1406a9f10.c (73a2c399c3faf4ef). 0x1406a9f52 cmp dword ptr [rax + 0x14], 0x7; 0x1406a9f76 mov ecx, 0x40b; 0x1406a9fba cmp dword ptr [rdx + 0x30], 0x5; 0x1406a9fde mov ecx, 0x449; 0x1406aa034 mov ecx, 0x449; 0x1406aa083 lea edx, [r8 + 0x1f]; 0x1406aa087 call 0x1403abfe0. The name is the string of its pair at 0x140c5da20. table_rows GameFormula 1097: dataint0 500, dataint01 4000."
+grade = "fairly sure"
+gap = "As 0x1406a9e20."
+name = "GetCurrentMaxPlacedDecorExterior"
+
+["0x1404c7dd0"]
+statement = "Counts the placed decor of one HousingDecorLimitCategory. Category 2 (lights) is counted apart for inside and outside the house. Every other category is counted over the whole plot, inside and outside together. The limit is HousingDecorLimitCategory.decorLimit: 5 mannequins (row 1), 40 lights (row 2), 1 special (row 3), 50 of row 4. The Decorate window shows the first three only."
+proof = "Saved C 0x1404c7dd0.c (8eb22adb6de47956). 0x1404c7de2 cmp edx, 0x2; 0x1404c7de5 jne 0x1404c7efe (one count kept per category, raised as a decor is placed, 0x1404c72b0.c line 187, and lowered as it leaves, 0x1404c78e0.c line 27). Limit: 0x1406aa903 call 0x1402041e0 (the row). table_rows HousingDecorLimitCategory 1 to 4: 5, 40, 1, 50. HousingDecorate.lua 957-966."
+grade = "fairly sure"
+gap = "Row 4 has no name in the client. Of its 3,486 HousingDecorInfo rows 3,430 have an active prop, and the names read are of people ('Exile Guard (Male, Style 1)', text 705493), so it is taken as the limit on people. The client tests no category limit before it sends a placement."
+name = "CountPlacedDecorOfCategory"
+
+["0x1404c63d0"]
+statement = "The place a decor entry carries: the decor's position and rotation measured from the plot, never from another decor. A decor linked to a parent also carries its own place from the plot, so the server can keep the numbers as sent and moves no child when a parent moves: the client sends an entry for each. The point it is measured from is 0x1404c27a0."
+proof = "Saved C 0x1404c63d0.c (8eb22adb6de47956): 0x1404c63fb call 0x1404c27a0 (the plot's frame); 0x1404c6415 call 0x1401afc20 (its inverse); 0x1404c642b call qword ptr [r9 + 0x90] (the decor's place in the world); 0x1404c646a call 0x1401afb10 (the product). The filler of 0x50b takes it: 0x1404b89a0, 0x1404b8a9c call qword ptr [rax + 0xa8], slot 0xa8 of the table at 0x140b68950 (bytes at 0x140b689f8: 0x1404c63d0). Children are sent one by one: 0x1406afb18 call 0x1406b0f90."
+grade = "fairly sure"
+gap = "Read from the code, not from a recorded 0x50b of a linked decor."
+name = "DecorPlaceFromPlot"
+
+["0x1404c27a0"]
+statement = "The point a decor's place is measured from. For a decor whose plot index is 0 it is the house on the house plot, where it stands and as it is turned. For any other plot index, 0x7fffffff (no plot) too, it is the middle of the house plot's square at height -715, turned by the property's facing (0x1405b0600). On the Skyplot property (HousingPropertyInfo 35) that middle is x 1472, z 1440."
+proof = "Saved C 0x1404c27a0.c (8eb22adb6de47956): 0x1404c2823 cmp dword ptr [r10 + 0x7c], 0x0 (the plot index of the entry, 0x1404bcb00.c and 0x1404c0060.c); index 0 -> 0x1404c282a mov rcx, qword ptr [r8 + 0x118] and 0x1404c2839 call qword ptr [rax + 0x38]; else 0x1405b0600. 0x1405b0600.c (49fd5a78aaad3411): the WorldSocket bounds divided by 2048, less 0.5, times 65536, halved sum; height the 4 bytes at 0x140b7a3d0, -715.0. table_rows WorldSocket 1159: bounds 1069, 1068, 1071, 1070, so x (1440 + 1504) / 2 = 1472, z (1408 + 1472) / 2 = 1440."
+grade = "fairly sure"
+gap = "Which way the property's facing turns the frame, and where the house of plot index 0 stands in the world, were not read; both are needed only to place a unit where a decor stands. A recorded 0x4e6 beside the 0x50b of the same decor would settle them."
+name = "DecorPlotFrame"
+
+["0x1404c19c0"]
+statement = "Puts a decor in the world and files it as inside or outside the house. It is outside when its height, measured as its entry carries it, is at or above GameFormula 1099's datafloat0 (-60), or when it is a warplot decor (type 7) at any height. Otherwise it is inside. The two placed limits and the light limit use this split."
+proof = "Saved C 0x1404c19c0.c (73a2c399c3faf4ef). 0x1404c1bca mov ecx, 0x44b (the GameFormula row); 0x1404c1bfe call qword ptr [rax + 0xb0] (the place from the plot, 0x1404c6490); 0x1404c1c09 comiss xmm0, xmm6; 0x1404c1c16 cmp dword ptr [rbx + 0x80], 0x6 (the client's kind 6, decor type 7: warplot decor). table_rows GameFormula 1099: datafloat0 -60.0, datafloat01 -300.0."
+grade = "fairly sure"
+gap = "Decor on hooks (type 2) and house parts take another path and are not filed here."
+name = "PlaceDecorInWorld"
+
+["0x1404c2a60"]
+statement = "Whether a decor may stand where the player holds it, tested on the client before it sends the place. Outside, its height from the plot must be above -60 (GameFormula 1099 datafloat0) and at most 100 (GameFormula 976 datafloat0). Inside, it must be below -60. The ground under it must be the property's own zone (HousingPropertyInfo.worldZoneId) where the ground has a zone. It must not overlap a box 20 high and 10 wide at one place of the property. A place that fails sends nothing and raises GenericError 0x67."
+proof = "Saved C 0x1404c2a60.c (73a2c399c3faf4ef). 0x1404c2ea3 mov ecx, 0x3d0; 0x1404c2ed6 mov ecx, 0x44b; 0x1404c2f0a comiss xmm6, dword ptr [rax + 0x34]; 0x1404c2f10 comiss xmm6, dword ptr [r12 + 0x34]; 0x1404c2f5a comiss xmm0, xmm6; 0x1404c2f5f comiss xmm0, xmm7; 0x1404c2faa mov eax, dword ptr [rax + 0x1c] (worldZoneId); 0x1404c2fad cmp dword ptr [rbp + 0x1c], eax. The box: 0x1404c2bce mov ecx, 0x305 and 0x1404c2c18 mov ecx, 0x304, GameFormula 773 and 772, datafloat0 20.0 and 10.0. table_rows GameFormula 976: datafloat0 100.0. The error: 0x1404b945a call 0x1403cc530 with 0x67."
+grade = "fairly sure"
+gap = "Which place the box stands on was not proven (the row it reads is reached from the property and looks like its entry place), and the second overlap test 0x1404c3730 was not read."
+name = "DecorMayStandHere"
+
+["opcode.0x50b.colour"]
+statement = "When 0x50b operation 1 carries a colour. Decor:Place refuses to send a changed colour other than 0, so a new colour goes out only from the paid confirm button, with the token bit the player chose. A change to colour 0 goes out with a plain Place and costs nothing. So the server charges an operation 1 entry exactly when its colour is not 0 and is not the stored one, and the entry may move the decor at the same time."
+proof = "Decor:Place 0x1406af9f0: 0x1406afa50 mov eax, dword ptr [rax + 0x2a0]; 0x1406afa5a cmp eax, dword ptr [rbx + 0x2a4]; 0x1406afa69 mov edx, 0x67; 0x1406afa6e call 0x1403cc530. The confirm sends every selected decor with the bit: saved C 0x1404b8110.c (73a2c399c3faf4ef) calls 0x1404b92a0 with its third argument, and 0x1404b958d lea rcx, [r14 + 0x2f8] and 0x1404b959c call 0x140003460 queue it. HousingDecorate.lua 2697-2706 (remove: SetColor(0), Place) and 2744, 2766 (DecorColorShift with false or true)."
+grade = "fairly sure"
+gap = "Read from the code, not from a recorded purchase of a colour."
+
+["0x1405aaeb0"]
+statement = "What the client does with a selected decor when a housing result refuses a decor change: it drops the selection, clears the preview and refreshes the residence. It does not ask the server for the decor's old place."
+proof = "Saved C 0x1405aaeb0.c (73a2c399c3faf4ef): it walks the selection, calls 0x1404c94c0 for each preview, releases the selection and calls 0x1405afe10 for the current residence; it holds no send."
+grade = "fairly sure"
+gap = "Whether a refused move leaves the decor drawn at the new place until the next 0x4de was not read; the server sends the stored entry after a refusal, which is right in both cases."
+name = "DropDecorSelection"
+
 ["opcode.0x4de.decor_entry"]
 statement = "One decor entry, 700 bits, the same in 0x4de (server) and 0x50b (client). In order: residence realm (14 bits), residence id (u64), decor id (u64), decor type (u32), mannequin word (u32), hook index (u32), second hook choice (u32), plot index (u32), scale (float), position x y z (floats), rotation quaternion x y z w (floats), HousingDecorInfo id (u32), unit id of the decor's active prop (u32), parent decor id (u64), colour shift id (14 bits). Decor types: 0 in the crate, 2 on a hook, 4 free placed (HousingDecorInfo hookTypeId 12), 6 the second free-placed kind (hookTypeId 22), 7 upright only (hookTypeId 53, keeps yaw and scale 1), 8 mannequin (hookTypeId 54, scale 1). The client also reads type 3, but no sender of it was found. An entry of any other type is skipped, so the player never sees that decor. The mannequin word holds the slot in its low 16 bits (0xffff for none) and the pose in its high 16; for other decor the client hands back what it was given. The plot index is the plot whose square holds the position, 0x7fffffff for none. The prop's unit id is read only when the info row's creature2IdActiveProp is not 0."
 proof = "Reader saved C 0x14009d350.c (8eb22adb6de47956) and writer 0x14009d0a0.c (73a2c399c3faf4ef) take the same fields in the same widths. Names: the filler 0x1404b89a0.c (8eb22adb6de47956), the builder 0x1404bcb00.c (49fd5a78aaad3411) and the attach 0x1405b2450.c (8eb22adb6de47956). Plot index: 0x1404c69f0 calls 0x1405b0840 (tests the position against each HousingPlotInfo's square, 0x7fffffff when none) and 0x1404c6a69 mov [rdi+0x7c], eax stores it in the field 0x1404c011a fills from the builder. Types by hookTypeId: 0x1406b0f90.c (73a2c399c3faf4ef), the ladder 0xc -> 4, 0x16 -> 6, 0x35 -> 7, 0x36 -> 8, else 2."
@@ -27556,3 +27656,44 @@ statement = "The words before a public event goal in the tracker. A goal of type
 proof = "UI/PubliceventTracker/PublicEventTracker.lua, function at line 736: line 755 (required count 0 and the two types), the TimedWin branch and the branch for a required count above 1 below it. Extracted copy in client-files."
 grade = "fairly sure"
 gap = "Read from the add-on's source; not seen on screen."
+["0x140407990"]
+statement = "Gives a joined chat channel its slash command. A wanted number other than 0 is tried first; when its command is free the channel takes it. When it is 0 or taken, a Custom channel (type 18) and a channel of type 17 take the first number from 1 to 99 whose command is free, and a channel of any other type first tries its own command with no number. The number is only in the command's text: the client keeps no number field for the channel and sends none back."
+proof = "Saved C, hash 8eb22adb6de47956: 'if ((param_4 != 0) && (iVar4 = FUN_140407600(0,param_2,param_4), iVar4 != 0)) return;', then 'uVar7 = **(int **)(param_2 + 8) - 0x11; if (1 < uVar7)' takes the path with no number, else the loop of 0x140407600 over 1 to 99. Called from the join handler 0x1404039f0 at 0x140403c04 with the message's third 32-bit value in r9d (0x140403bf9). ChatChannel row 18: localizedTextIdCommand 207765, text '$1c' (client_files.py text 207765), and universalCommand00 '$1c', so number 3 is the command /3."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. For type 17 a table at 0x140c7b310 of names with kept numbers is also tried; what fills it is not read, and it does not touch type 18."
+name = "AssignChatChannelCommand"
+
+["0x140407600"]
+statement = "Builds a chat channel's command texts for one number (the row's localized command, its abbreviation, its two alternates and its two universal commands, with the number put in the place of $1c) and stores them in the channel when none of them is taken by a registered slash command or an add-on's; it answers whether it stored them."
+proof = "Saved C, hash 8eb22adb6de47956: GetLocalizedText and 0x140407b90 for the row's +0x24, +0x28, +0x2c and +0x30 and the texts at +0x10 and +0x18; each is looked up by 0x1400ec6c0 (the registered commands) and 0x1400ec7d0 (add-on commands named 'SlashCmd_%s'); a hit returns 0, else the texts go into the channel at +0x78, +0x98, +0xb8, +0xd8, +0x38 and +0x58 and it returns 1."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+name = "TryChatChannelCommand"
+
+["0x1404050c0"]
+statement = "Registers the chat system's slash commands under their localized names. The three of custom channels are chjoin (0x1ba), chleave (0x1be) and chlist (0x1d2)."
+proof = "Saved C, hash 449db29719070ab6: three calls of 0x1400ec4b0 with the handlers 0x140406040, 0x140406390 and 0x1404065f0 (lines 193, 195 and 197), each after a localized text read: ids 0x34b47, 0x34b4c and 0x34b4d; client_files.py text gives 215879 'chjoin', 215884 'chleave', 215885 'chlist'."
+grade = "fairly sure"
+gap = "Read from the saved C; the commands were not typed in a live client."
+name = "RegisterChatSlashCommands"
+
+["0x140404300"]
+statement = "Finds the chat channel the client holds whose slash command is the given word, or none. The word is a command such as '1', not the channel's name."
+proof = "Saved C, hash 8eb22adb6de47956: a hash lookup in the chat object's map at +0x18 to +0x30 with the word, whose keys are the command texts 0x140407e40 adds for a joined channel and 0x140408580 removes for a left one."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+name = "FindChatChannelByCommand"
+
+["0x140404390"]
+statement = "The channel type a typed word means in /chjoin: the type of the held channel whose command the word is, else the id of the ChatChannel row whose name or command the word is, else 18 (Custom). So '/chjoin' with a new name joins a custom channel, and with 'trade' asks for type 11."
+proof = "Saved C, hash 8eb22adb6de47956: 'lVar8 = FUN_140404300(DAT_140c658a0); if (lVar8 != 0) return **(undefined4 **)(lVar8 + 8);', then a loop over the ChatChannel rows that compares the word with the row's enum name, its universal commands and its localized command texts, and 'return 0x12' at the end or when the table is not loaded."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. The case rule of the comparison is not read."
+name = "ChatChannelTypeOfWord"
+
+["0x140402cf0"]
+statement = "Frees the client's chat object, and with it every channel the client holds. It runs as the game object is torn down, which a camp to character select does and a map change does not, and when making the chat object fails. So the client keeps its custom channels, their flag words and their commands over a map change, and holds none at the next world entry from character select."
+proof = "Its two callers (client_trace.py): the game teardown 0x1403e3350, at 0x1403e38e5, 'FUN_140402cf0(DAT_140c658a0); FUN_14018b900(lVar9,0); DAT_140c658a0 = 0;', and the object's maker 0x14040ad50, at 0x14040adb6, only when CreateLocalChatChannels fails. 0x14040ad50 is called at 0x1403e6adb and from 0x140538fd0. opcode.0x7ca.lifetime gives the game object's life: one play from character select to character select."
+grade = "fairly sure"
+gap = "The callers were searched in the saved C only. A live map change with a custom channel held, then a line typed with /1, settles it."
+name = "FreeChatObject"

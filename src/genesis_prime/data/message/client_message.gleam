@@ -39,6 +39,15 @@ import genesis_prime/data/message/character_info_request.{
 import genesis_prime/data/message/character_select_start.{
   type CharacterSelectStart,
 }
+import genesis_prime/data/message/chat_channel_join_request.{
+  type ChatChannelJoinRequest,
+}
+import genesis_prime/data/message/chat_channel_leave_request.{
+  type ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  type ChatChannelListRequest,
+}
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
@@ -119,6 +128,10 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/housing_decor_item_use.{
+  type HousingDecorItemUse,
+}
+import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -277,6 +290,9 @@ pub type ClientMessage {
   FellBelowFloor(message: FellBelowFloor)
   SendChatLine(message: SendChatLine)
   SendWhisper(message: SendWhisper)
+  ChatChannelJoinRequest(message: ChatChannelJoinRequest)
+  ChatChannelLeaveRequest(message: ChatChannelLeaveRequest)
+  ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
   CastAbilityAtPoint(message: CastAbilityAtPoint)
@@ -352,6 +368,8 @@ pub type ClientMessage {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  HousingDecorUpdate(message: HousingDecorUpdate)
+  HousingDecorItemUse(message: HousingDecorItemUse)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -472,6 +490,27 @@ pub fn decode(
     0x00FC -> decoded(body, message_id, fell_below_floor.decode, FellBelowFloor)
     0x01C3 -> decoded(body, message_id, send_chat_line.decode, SendChatLine)
     0x01D4 -> decoded(body, message_id, send_whisper.decode, SendWhisper)
+    0x01BA ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_join_request.decode,
+        ChatChannelJoinRequest,
+      )
+    0x01BE ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_leave_request.decode,
+        ChatChannelLeaveRequest,
+      )
+    0x01D2 ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_list_request.decode,
+        ChatChannelListRequest,
+      )
     0x0959 -> decoded(body, message_id, who_request.decode, WhoRequest)
     0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
     0x009B ->
@@ -708,6 +747,15 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x050B ->
+      decoded(body, message_id, housing_decor_update.decode, HousingDecorUpdate)
+    0x04E7 ->
+      decoded(
+        body,
+        message_id,
+        housing_decor_item_use.decode,
+        HousingDecorItemUse,
+      )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -863,6 +911,12 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FellBelowFloor(message:) -> fell_below_floor.encode(message)
     SendChatLine(message:) -> send_chat_line.encode(message)
     SendWhisper(message:) -> send_whisper.encode(message)
+    ChatChannelJoinRequest(message:) ->
+      chat_channel_join_request.encode(message)
+    ChatChannelLeaveRequest(message:) ->
+      chat_channel_leave_request.encode(message)
+    ChatChannelListRequest(message:) ->
+      chat_channel_list_request.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
     CastAbility(message:) -> cast_ability.encode(message)
     CastAbilityAtPoint(message:) -> cast_ability_at_point.encode(message)
@@ -946,6 +1000,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
+    HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1031,6 +1087,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     FellBelowFloor(..) -> fell_below_floor.message_id
     SendChatLine(..) -> send_chat_line.message_id
     SendWhisper(..) -> send_whisper.message_id
+    ChatChannelJoinRequest(..) -> chat_channel_join_request.message_id
+    ChatChannelLeaveRequest(..) -> chat_channel_leave_request.message_id
+    ChatChannelListRequest(..) -> chat_channel_list_request.message_id
     WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
     CastAbilityAtPoint(..) -> cast_ability_at_point.message_id
@@ -1106,6 +1165,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    HousingDecorUpdate(..) -> housing_decor_update.message_id
+    HousingDecorItemUse(..) -> housing_decor_item_use.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1188,6 +1249,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FellBelowFloor(..)
     | SendChatLine(..)
     | SendWhisper(..)
+    | ChatChannelJoinRequest(..)
+    | ChatChannelLeaveRequest(..)
+    | ChatChannelListRequest(..)
     | WhoRequest(..)
     | CastAbility(..)
     | CastAbilityAtPoint(..)
@@ -1263,6 +1327,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
     | CharacterInfoRequest(..)
+    | HousingDecorUpdate(..)
+    | HousingDecorItemUse(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1345,6 +1411,9 @@ pub fn name(message: ClientMessage) -> String {
     FellBelowFloor(..) -> "fell_below_floor"
     SendChatLine(..) -> "send_chat_line"
     SendWhisper(..) -> "send_whisper"
+    ChatChannelJoinRequest(..) -> "chat_channel_join_request"
+    ChatChannelLeaveRequest(..) -> "chat_channel_leave_request"
+    ChatChannelListRequest(..) -> "chat_channel_list_request"
     WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"
     CastAbilityAtPoint(..) -> "cast_ability_at_point"
@@ -1420,6 +1489,8 @@ pub fn name(message: ClientMessage) -> String {
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    HousingDecorUpdate(..) -> "housing_decor_update"
+    HousingDecorItemUse(..) -> "housing_decor_item_use"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"

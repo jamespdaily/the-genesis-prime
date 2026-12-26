@@ -21,7 +21,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/chat/chat_channel.{
   type ChannelType, type Outcome, Gap, Grouped, Guilded, Joined, Local,
-  RealmScope, ServerOnly, Whispered, ZoneScope,
+  Membership, RealmScope, ServerOnly, Whispered, ZoneScope,
 }
 import genesis_prime/shared/chat/chat_tell.{Line, RealmLine, Speaker, ZoneLine}
 import gleam/int
@@ -130,8 +130,8 @@ pub fn chat_channel_joined_message_vector_test() -> Nil {
           channel_id: 1,
           name: "",
           unread_4: 0,
-          custom_channel_slot: 0,
-          unread_6: 0,
+          flags: 0,
+          command_number: 0,
         )
         as "opcode.0x1bc: the row's id as the type, id 1 (the server's choice, the client holds one channel for each row), an empty name (a row with no custom name) and the three values the client does not read set to 0"
     },
@@ -151,7 +151,9 @@ pub fn chat_channel_rows_with_server_join_bit_test() -> Nil {
     as "ChatChannel.flags: the rows with 0x80, which the client joins only on the server's 0x1bc"
   assert list.map(chat_channel.joined(), chat_channel.id) == [9, 10, 11, 33]
     as "the rows the server joins, in row order: Zone, ZonePvP, Trade, Nexus"
-  list.each([18, 43, 44, 45, 46], fn(row_id) {
+  assert chat_channel.outcome(18) == Ok(Membership)
+    as "Custom: the server joins it for a player who asks, not at world entry"
+  list.each([43, 44, 45, 46], fn(row_id) {
     let assert Ok(Gap(reason:)) = chat_channel.outcome(row_id)
       as "a row with 0x80 the server does not join is a listed gap"
     assert reason != ""
@@ -247,6 +249,7 @@ fn type_of(outcome: Outcome) -> String {
     Joined(..) -> "joined"
     Grouped -> "grouped"
     Guilded -> "guilded"
+    Membership -> "membership"
     ServerOnly -> "server only"
     Gap(..) -> "gap"
   }
@@ -291,6 +294,11 @@ pub fn chat_channel_every_row_has_an_outcome_test() -> Nil {
         assert chat_channel.may_send(row.flags)
           && chat_channel.made_by_the_client(row.flags)
           as { stated <> ": the client makes it and may send on it" }
+      }
+      Membership -> {
+        assert chat_channel.may_send(row.flags)
+          && chat_channel.joined_by_the_server(row.flags)
+          as { stated <> ": the server joins it and the client may send on it" }
       }
       ServerOnly -> {
         assert !chat_channel.may_send(row.flags)

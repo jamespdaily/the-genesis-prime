@@ -51,6 +51,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
+import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
@@ -89,11 +90,11 @@ import genesis_prime/link/routing
 import genesis_prime/map/dungeon_copy
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/public_event
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/health/look as look_record
 import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
 import genesis_prime/platform/socket/shell as socket_shell
-import genesis_prime/shared/chat/channel_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/cooldown
@@ -156,6 +157,7 @@ pub fn registry() -> List(Entry) {
     rotation_essence_reward.gaps(),
     reward_rotation.gaps(),
     currency.gaps(),
+    decor.gaps(),
     flight_purchase.gaps(),
     rapid_transport.gaps(),
     seat.gaps(),

@@ -1,0 +1,36 @@
+ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	costCurrencyTypeId	creature2IdActiveProp	prerequisiteIdUnlock	spell4IdInteriorBuff	housingDecorLimitCategoryId	altPreviewAsset	altEditAsset	minScale	maxScale
+27	6	12	79807	0	23	5000	1	0	0	0	0			0x3e4ccccd	0x41000000
+29	7	12	79819	1	25	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+50	4	12	93556	0	50	1500	2	65813	0	38096	0			0x3e4ccccd	0x41000000
+86	13	12	93603	0	86	5000	1	59488	0	38099	2			0x3e4ccccd	0x41000000
+109	12	22	96154	0	109	1000	1	0	0	0	0			0x3e4ccccd	0x41000000
+334	46	12	196923	0	360	1250	2	0	0	38106	0			0x3e4ccccd	0x41000000
+449	46	22	242765	1	477	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+450	46	22	242766	1	478	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+451	46	22	242767	1	479	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+588	17	12	363595	0	614	80000	1	0	18	0	0			0x3e4ccccd	0x41000000
+685	55	53	413704	0	611	6	1	22912	0	0	0			0x3e4ccccd	0x41000000
+705	14	12	430112	1	696	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+706	14	12	430114	1	697	100	1	0	0	0	0			0x3e4ccccd	0x41000000
+726	50	54	433627	0	2152	2000	2	47305	0	38109	1	Art\\Prop\\Housing\\Decor\\Mannequin\\PRP_MannequinPreview_000_Human_M.m3		0x3e4ccccd	0x41000000
+822	30	22	447730	1	814	0	1	0	0	0	0			0x3e4ccccd	0x41000000
+1338	14	12	546732	3	1298	0	1	0	0	38109	0			0x3e4ccccd	0x41000000
+1727	46	12	585470	0	1639	10000	1	0	31743	0	0			0x3e4ccccd	0x41000000
+1729	46	12	585485	0	1628	20000	1	0	31743	0	0			0x3e4ccccd	0x41000000
+1894	46	12	640599	12	2152	25000	2	68976	36568	0	0	Art\\Icon\\Trash\\Skull\\Icon_Trash_Skull_000.m3		0x3f000000	0x40000000
+1897	46	12	640638	12	2152	0	2	68987	36569	0	0	Art\\Icon\\Trash\\Skull\\Icon_Trash_Skull_000.m3		0x3f000000	0x40000000
+2290	64	12	705553	4	2152	10000	1	71739	39060	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+2291	64	12	705558	4	2152	10000	1	71747	39061	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+2292	64	12	705561	4	2152	10000	1	71748	39062	0	4	Art\\Prop\\Icons\\Faction_Icons\\Dominion\\PRP_Icon_Faction_dominion_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+2293	64	12	705562	4	2152	10000	1	71749	39063	0	4	Art\\Prop\\Icons\\Faction_Icons\\Dominion\\PRP_Icon_Faction_dominion_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+2297	63	12	708750	1	2293	0	1	0	0	0	4		Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3e4ccccd	0x41000000
+2311	63	12	718271	1	2303	0	1	0	0	0	4		Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3e4ccccd	0x41000000
+2464	41	12	735311	0	590	10	9	72513	38855	0	0			0x3e4ccccd	0x41000000
+2660	52	12	743559	0	2536	10000	1	73164	40423	0	0			0x3e4ccccd	0x41000000
+2892	8	12	744454	0	2810	10000	1	0	40473	0	0			0x3e4ccccd	0x41000000
+2908	16	12	744545	0	2811	10000	1	0	40480	0	0			0x3e4ccccd	0x41000000
+3099	64	12	749419	4	2152	10000	1	73598	41783	0	4	Art\\Prop\\Icons\\Faction_Icons\\Dominion\\PRP_Icon_Faction_dominion_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+3100	64	12	749420	4	2152	10000	1	73599	41784	0	4	Art\\Prop\\Icons\\Faction_Icons\\Dominion\\PRP_Icon_Faction_dominion_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+3101	64	12	749421	4	2152	10000	1	73600	41785	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+3102	64	12	749423	4	2152	10000	1	73601	41786	0	4	Art\\Prop\\Icons\\Faction_Icons\\Exile\\PRP_Icon_Faction_exile_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a
+3103	64	12	749424	4	2152	10000	1	73602	41787	0	4	Art\\Prop\\Icons\\Faction_Icons\\Dominion\\PRP_Icon_Faction_dominion_000.m3	Art\\FX\\Housing\\Decor_FXPlacer\\Decor_FXPlacer_000.m3	0x3f666666	0x3f99999a

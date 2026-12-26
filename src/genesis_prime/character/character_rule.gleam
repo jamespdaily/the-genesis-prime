@@ -137,6 +137,7 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/daily_login
 import genesis_prime/character/experience.{
@@ -179,6 +180,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -234,7 +236,7 @@ import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
-import genesis_prime/data/message/housing_result.{HousingResult}
+import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
@@ -263,13 +265,14 @@ import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/random
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/hit_radius
@@ -355,6 +358,8 @@ pub type Rules {
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.
     realm_name: String,
+    /// The realm's id, which the client's residence records and decor name.
+    realm_id: Int,
     /// The connection a whisper's replies are told to.
     connection: ConnectionId,
     /// Whether a `!` line is a development command.
@@ -487,6 +492,9 @@ pub type Out {
   /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
   /// carries out.
   Guilded(effect: guild.ShellEffect)
+  /// A watch, unwatch, tell, group change or retry timer of the custom channels feature that
+  /// the host carries out.
+  Channelled(effect: custom_channels.ShellEffect)
   /// What the trade feature has the connection carry out.
   Traded(effect: trade.ShellEffect)
   /// A tell, table read or resend timer of the who list that the host carries out.
@@ -751,6 +759,9 @@ fn sent_by(
     | character_message.GroupAsked(..)
     | character_message.GroupTold(..)
     | character_message.GroupDelivered(..)
+    | character_message.ChannelsEntered
+    | character_message.ChannelAsked(..)
+    | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
     | character_message.GuildDelivered(..)
@@ -1078,6 +1089,17 @@ fn taken(
           let effects = chat.guild_answered(chat:, line:, verdict:)
           chat_decided(state:, chat:, effects:)
         }
+        // And the custom channels held.
+        [chat.SaysToCustom(line:)] -> {
+          let #(channels, verdict) =
+            custom_channels.may_say(
+              state: state.channels,
+              channel_id: line.line.channel_id,
+              now_ms: now.monotonic_ms,
+            )
+          let effects = chat.custom_answered(chat:, line:, verdict:)
+          chat_decided(state: State(..state, channels:), chat:, effects:)
+        }
         _ -> chat_decided(state:, chat:, effects:)
       }
     }
@@ -1087,6 +1109,19 @@ fn taken(
         when: !guild.hears(
           state: state.guild,
           channel_type: line.channel_type,
+          channel_id: line.channel_id,
+        ),
+        return: #(state, []),
+      )
+      let #(chat, effects) = chat.told(chat: state.chat, tell:)
+      chat_decided(state:, chat:, effects:)
+    }
+    // A custom channel's line is shown only while the channel is held.
+    character_message.Told(tell: chat_tell.RealmLine(line:, ..) as tell) -> {
+      use <- bool.guard(
+        when: line.channel_type == chat_channel.Custom
+          && !custom_channels.hears(
+          state: state.channels,
           channel_id: line.channel_id,
         ),
         return: #(state, []),
@@ -1132,6 +1167,38 @@ fn taken(
       group_decided(
         state:,
         decided: group.delivered(group: state.group, addressed:),
+      )
+    character_message.ChannelsEntered ->
+      channels_decided(
+        state:,
+        decided: custom_channels.entered(
+          state: state.channels,
+          player: channel_player(state:, rules:),
+        ),
+      )
+    character_message.ChannelAsked(request:) ->
+      case state.leaving {
+        Some(_) ->
+          dropped(state:, what: "a channel request of a leaving player")
+        None ->
+          channels_decided(
+            state:,
+            decided: custom_channels.asked(
+              state: state.channels,
+              player: channel_player(state:, rules:),
+              request:,
+              now_ms: now.monotonic_ms,
+            ),
+          )
+      }
+    character_message.ChannelDelivered(addressed:) ->
+      channels_decided(
+        state:,
+        decided: custom_channels.delivered(
+          state: state.channels,
+          player: channel_player(state:, rules:),
+          addressed:,
+        ),
       )
     character_message.GuildEntered(own_realm:) ->
       guild_decided(
@@ -1494,15 +1561,8 @@ fn leave_plot_taken(
 /// whose empty name makes the client print "You are not a homeowner." The handler reads neither
 /// the realm nor the 64-bit id (`opcode.0x536`), so both are 0.
 fn not_a_homeowner_told(state state: State) -> #(State, List(Out)) {
-  let body =
-    bit_stream.must(
-      HousingResult(realm: 0, field_2: 0, name: "", result: 5),
-      housing_result.encode,
-    )
   let #(state, written) =
-    writing(state:, frames: [
-      Frame(message_id: housing_result.message_id, body:),
-    ])
+    writing(state:, frames: [decor.result_frame(code: decor.no_home)])
   #(state, [
     Log(level: LogInfo, text: "a hologram use told a player with no home"),
     ..written
@@ -1943,6 +2003,8 @@ fn read_store(
       key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
+    character_ask.ReadDecor(save:, answer:) ->
+      decor_answered(state:, rules:, now:, save:, answer:)
     character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
       settle_answered(state:, answer:)
     character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
@@ -2971,6 +3033,7 @@ fn read_map(
     | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
+    | character_ask.Decorating(..)
     | character_ask.Readying
     | character_ask.Swapping(..)
     | character_ask.Loading ->
@@ -3307,6 +3370,15 @@ pub fn watch_ended(
   )
   |> result.map(guild_decided(state:, decided: _))
   |> result.lazy_or(fn() {
+    custom_channels.watch_ended(
+      state: state.channels,
+      player: channel_player(state:, rules:),
+      watch:,
+      end:,
+    )
+    |> result.map(channels_decided(state:, decided: _))
+  })
+  |> result.lazy_or(fn() {
     trade.watch_ended(trade: state.trade, watch:)
     |> result.map(trade_decided(state:, decided: _))
   })
@@ -3433,6 +3505,36 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     level: state.loaded.level,
     path: state.loaded.path,
   )
+}
+
+/// What the custom channels feature reads of this character.
+fn channel_player(
+  state state: State,
+  rules rules: Rules,
+) -> custom_channels.Player {
+  custom_channels.Player(
+    connection: rules.connection,
+    character_id: state.character_id,
+    name: state.loaded.name,
+  )
+}
+
+/// The custom channels feature's new state and what it decided, as outs in the order made.
+fn channels_decided(
+  state state: State,
+  decided decided: #(custom_channels.State, List(custom_channels.Effect)),
+) -> #(State, List(Out)) {
+  let #(channels, effects) = decided
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        custom_channels.Log(level:, text:) -> AsLine(level:, text:)
+        custom_channels.Send(frame:) -> AsFrame(frame:)
+        custom_channels.Shell(effect:) -> AsCarried(Channelled(effect:))
+      }
+    })
+  let #(state, written) = writing(state: State(..state, channels:), frames:)
+  #(state, list.flatten([logs, written, carried]))
 }
 
 /// The unit is copied the guild its nameplate shows.
@@ -3926,7 +4028,8 @@ fn chat_decided_now(
         | chat.LeaveGroup(..)
         | chat.Unhandled(..)
         | chat.SaysToParty(..)
-        | chat.SaysToGuild(..) -> #(barrier, [Chatted(effect:), ..outs])
+        | chat.SaysToGuild(..)
+        | chat.SaysToCustom(..) -> #(barrier, [Chatted(effect:), ..outs])
       }
     })
   let state = State(..state, barrier:)
@@ -4069,6 +4172,8 @@ fn forwarded(
       panic as "the group request is the character's own and is not forwarded by the unit"
     intent_character.GuildOperation(..) ->
       panic as "the guild request is the character's own and is not forwarded by the unit"
+    intent_character.Channel(..) ->
+      panic as "the channel request is the character's own and is not forwarded by the unit"
     intent_character.GuildRegister(register:) ->
       guild_registered(state:, rules:, seq:, facts:, register:)
     intent_character.GuildInviteResponse(..) ->
@@ -4122,6 +4227,260 @@ fn forwarded(
       )
     intent_character.Trade(asked:) ->
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.Decor(asked:) ->
+      decor_asked(state:, rules:, seq:, facts:, asked:)
+  }
+}
+
+/// A change of decor (0x050B) or the use of a decor item (0x04E7), judged against the character
+/// as it is now (`decor`). What is accepted is saved before the client is told.
+fn decor_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: HousingDecorAsked,
+) -> #(State, List(Out)) {
+  let at = decor_at(state:, rules:, place: facts.place)
+  let told = fn(frames) {
+    intent_settled(state:, seq:, before: [], frames:, told: quiet, copied: [])
+  }
+  let saved = fn(request, save) {
+    asks_store(
+      state:,
+      request: store.Decor(request),
+      kind: character_ask.Decorating(save:),
+    )
+  }
+  case asked {
+    housing_decor_asked.HousingDecorUpdate(message:) -> {
+      let judged =
+        decor.judge(
+          tables: rules.tables,
+          at:,
+          operation: message.operation,
+          entries: message.entries,
+          pay_with_tokens: message.pay_with_tokens,
+        )
+      case judged.change, state.residence {
+        // A change is accepted only with a residence.
+        Some(change), Some(residence) ->
+          saved(
+            store.SaveDecor(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              residence_id: residence.residence_id,
+              added: change.added,
+              removed: list.map(change.removed, fn(held) { held.decor_id }),
+              currencies: change.currencies,
+              account_currencies: change.account_currencies,
+            ),
+            decor.SavingChange(change:, refusals: judged.refusals, facts:, seq:),
+          )
+        _, _ ->
+          told(decor.refusal_frames(
+            realm_id: rules.realm_id,
+            residence: state.residence,
+            refusals: judged.refusals,
+          ))
+      }
+    }
+    housing_decor_asked.HousingDecorItemUse(message:) ->
+      case
+        state.residence,
+        item_lookup.held_with_guid(items: state.items, guid: message.item_guid)
+      {
+        None, _ -> told([decor.result_frame(code: decor.no_home)])
+        Some(_), None -> told([decor.result_frame(code: decor.not_sold)])
+        Some(residence), Some(item) -> {
+          use <- unless_offered(
+            state:,
+            guids: [item.item_guid],
+            refused: fn(guid) { told([busy_frame(guid)]) },
+          )
+          case decor.crate_item(tables: rules.tables, at:, item:) {
+            Error(code) -> told([decor.result_frame(code:)])
+            Ok(#(spend, new)) ->
+              saved(
+                store.CrateDecorItem(
+                  account_id: rules.account_id,
+                  character_id: state.character_id,
+                  session_epoch: state.saves.session_epoch,
+                  residence_id: residence.residence_id,
+                  item:,
+                  stack_count: case spend {
+                    item_charge.StackLowered(stack_count:) -> Some(stack_count)
+                    item_charge.Gone
+                    | item_charge.ChargeLowered(..)
+                    | item_charge.NothingToSpend -> None
+                  },
+                  decor: new,
+                ),
+                decor.SavingItem(item:, spend:, facts:, seq:),
+              )
+          }
+        }
+      }
+  }
+}
+
+fn decor_at(
+  state state: State,
+  rules rules: Rules,
+  place place: start_place.Place,
+) -> decor.At {
+  decor.At(
+    residence: state.residence,
+    realm_id: rules.realm_id,
+    on_plot: residence_map.on_a_plot(place:),
+    decor: state.decor,
+    currencies: state.currencies,
+    account_currencies: state.account_currencies,
+    owned_limit: decor.owned_limit(
+      tables: rules.tables,
+      reward_decor: reward_property.owned_decor_reward(
+        tables: rules.tables,
+        system: reward_property.hybrid_system,
+        tier: reward_property.signature_tier,
+      ),
+    ),
+    wearer: wearer_of(state:, rules:, place:),
+    quests: quest_log.view(log: state.quests),
+  )
+}
+
+/// The store's answer to a change of decor or the use of a decor item. A save stored is the
+/// character's from here: the client hears of the money or the item, then of its decor when it
+/// is on its plot, then of the entries of the message that were refused. A save the store did
+/// not make changes nothing and answers HousingResult 1.
+fn decor_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  save save: decor.Save,
+  answer answer: store.DecorAnswer,
+) -> #(State, List(Out)) {
+  let #(facts, seq) = #(save.facts, save.seq)
+  let refused = case save {
+    decor.SavingChange(refusals:, ..) ->
+      decor.refusal_frames(
+        realm_id: rules.realm_id,
+        residence: state.residence,
+        refusals:,
+      )
+    decor.SavingItem(..) -> []
+  }
+  let unsaved = fn(why) {
+    intent_settled(
+      state:,
+      seq:,
+      before: [
+        Log(level: LogWarning, text: "a change of decor was not saved: " <> why),
+      ],
+      frames: [decor.result_frame(code: decor.failed), ..refused],
+      told: quiet,
+      copied: [],
+    )
+  }
+  case answer {
+    store.DecorNotSaved -> unsaved("the store holds something else")
+    store.DecorRefused(constraint:) ->
+      unsaved("the database refused it by " <> constraint)
+    store.DecorSaved(added:) -> {
+      let held_before = state.items
+      let #(removed, items, currencies, account_currencies, frames) = case
+        save
+      {
+        decor.SavingChange(change:, ..) -> #(
+          change.removed,
+          state.items,
+          list.fold(change.currencies, state.currencies, fn(held, total) {
+            currency.with_amount(
+              currencies: held,
+              currency_type_id: total.currency_type_id,
+              total: total.after,
+            )
+          }),
+          list.fold(
+            change.account_currencies,
+            state.account_currencies,
+            fn(held, total) {
+              account_currency.saved_total(
+                account_currencies: held,
+                account_currency_type_id: total.currency_type_id,
+                amount: total.after,
+              )
+            },
+          ),
+          list.append(
+            list.map(change.currencies, fn(total) {
+              currency.changed_frame(
+                currency_type_id: total.currency_type_id,
+                total: total.after,
+              )
+            }),
+            list.map(change.account_currencies, fn(total) {
+              account_currency.total_frame(
+                account_currency_type_id: total.currency_type_id,
+                total: total.after,
+              )
+            }),
+          ),
+        )
+        decor.SavingItem(item:, spend:, ..) -> {
+          let #(items, item_frame) =
+            item_charge.spent(items: state.items, item:, spend:)
+          #(
+            [],
+            items,
+            state.currencies,
+            state.account_currencies,
+            option.values([item_frame]),
+          )
+        }
+      }
+      let decor_frames = case
+        residence_map.on_a_plot(place: facts.place),
+        state.residence
+      {
+        True, Some(residence) ->
+          decor.changed_frames(
+            realm_id: rules.realm_id,
+            residence:,
+            added:,
+            removed:,
+          )
+        _, _ -> []
+      }
+      let state =
+        State(
+          ..state,
+          account_currencies:,
+          decor: list.append(
+            list.filter(state.decor, fn(held) { !list.contains(removed, held) }),
+            added,
+          ),
+        )
+      items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: Some(seq),
+        left: ItemsLeft(
+          logs: [],
+          frames: list.flatten([frames, decor_frames, refused]),
+          items:,
+          currencies:,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(held) {
+            items_timer(before: held_before, after: held, now:)
+          },
+        ),
+      )
+    }
   }
 }
 
@@ -4942,19 +5301,27 @@ fn event_taken(
           [],
         )
       }
-    character_message.TerrainReady(world_zone_id:) ->
-      zone_reported(
-        state:,
-        rules:,
-        now:,
-        world_zone_id:,
-        place: facts.place,
-        chat_step: chat.terrain_ready(
-          chat: state.chat,
+    character_message.TerrainReady(world_zone_id:) -> {
+      let #(state, zoned) =
+        zone_reported(
+          state:,
+          rules:,
+          now:,
           world_zone_id:,
-          top_zones: top_zone.top_zones(rules.tables),
-        ),
-      )
+          place: facts.place,
+          chat_step: chat.terrain_ready(
+            chat: state.chat,
+            world_zone_id:,
+            top_zones: top_zone.top_zones(rules.tables),
+          ),
+        )
+      let #(state, channelled) =
+        channels_decided(
+          state:,
+          decided: custom_channels.terrain_ready(state: state.channels),
+        )
+      #(state, list.append(zoned, channelled))
+    }
   }
 }
 
@@ -6065,6 +6432,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Invited(..)
     | Grouped(..)
     | Guilded(..)
+    | Channelled(..)
     | Traded(..)
     | Listed(..)
     | RunCommand(..)
@@ -11059,6 +11427,14 @@ fn timer_fired(
           card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
         ),
       )
+    character_message.ChannelRetryTimer ->
+      channels_decided(
+        state:,
+        decided: custom_channels.retry_due(
+          state: state.channels,
+          player: channel_player(state:, rules:),
+        ),
+      )
     character_message.GuildRetryTimer ->
       guild_decided(
         state:,
@@ -11188,7 +11564,18 @@ fn pull(
                 character_id: state.character_id,
               ),
             )
-          #(state, list.flatten([behind, invited, ungrouped, unguilded]))
+          let #(state, unchannelled) =
+            channels_decided(
+              state:,
+              decided: custom_channels.left(
+                state: state.channels,
+                player: channel_player(state:, rules:),
+              ),
+            )
+          #(
+            state,
+            list.flatten([behind, invited, ungrouped, unguilded, unchannelled]),
+          )
         }
         // A logout ends the connection, and the drops in the holder end with it.
         after_save.Leaving(..) -> #(

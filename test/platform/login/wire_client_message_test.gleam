@@ -319,9 +319,11 @@ pub fn the_game_connection_holds_the_hello_reply_then_select_start_then_the_play
   let assert [0x058F, 0x07E0, 0x038C, ..] = ids
     as "0x058F first, then 0x07E0 and a 0x038C"
   assert list.contains(ids, 0x07DD) as "the Veteran character is played"
-  let assert [first, ..] = messages as "the game connection holds messages"
-  assert first.carried == Wrapped
-    as "0x058F, the first message, is in a 0x0244 wrapper"
+  let assert [first, ..] = support.after_first_pings(messages)
+    as "the game connection holds messages"
+  assert #(first.carried, client_message.message_id(first.message))
+    == #(Wrapped, 0x058F)
+    as "only bare pings may come before 0x058F, which is in a 0x0244 wrapper"
 }
 
 pub fn the_clients_pings_count_up_and_start_again_at_20_test() -> Nil {
@@ -465,9 +467,11 @@ pub fn a_wrapper_ciphered_under_another_key_does_not_read_as_the_message_test() 
 pub fn the_frames_after_0x058f_are_read_under_the_session_key_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let assert #([hello, ..], _) =
-    support.committed_frames(game_connection.rule_name)
-    as "the game connection holds 0x058F first"
+  let assert [hello, ..] =
+    support.after_first_pings(
+      support.committed_frames(game_connection.rule_name).0,
+    )
+    as "the game connection holds 0x058F first, but for pings"
   let assert client_message.GameHelloReply(message: reply) = hello.message
     as "the first message is 0x058F"
   let assert Ok(session) = game_link.rekeyed(session_key: reply.session_key)

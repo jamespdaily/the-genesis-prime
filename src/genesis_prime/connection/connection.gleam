@@ -79,9 +79,10 @@ import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
-  type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuildPeer, SentByGuilds,
-  SentBySessions, SentByTrades, SentByWho, SentToCharacter, SentToLink,
+  type Answer, type GameAsk, type Message, type Request, SentByChannels,
+  SentByChat, SentByFriend, SentByGroupPeer, SentByGroups, SentByGuildPeer,
+  SentByGuilds, SentBySessions, SentByTrades, SentByWho, SentToCharacter,
+  SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -169,6 +170,7 @@ pub fn step(
               invite_numbers: friend_invite.first_numbers(),
               next_group_watch: group.new().next_watch,
               next_guild_invite: guild_invite.first_number(),
+              last_channel_entry: 0,
               carried: unit_carried.Carried(
                 move_seq: 0,
                 report_seq: 0,
@@ -235,6 +237,15 @@ fn connected(
     OwnEvent(Woken(message: SentByGroups(addressed:))) ->
       settled(
         handled: connection_character.group_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByChannels(addressed:))) ->
+      settled(
+        handled: connection_character.channels_delivered(
           session:,
           now:,
           addressed:,
@@ -726,6 +737,7 @@ fn character_intent(
     | intent_character.GuildRegister(..)
     | intent_character.Mail(..)
     | intent_character.Trade(..)
+    | intent_character.Decor(..)
     | intent_character.GridCraft(..) ->
       connection_link_host.taken(
         session:,
@@ -843,6 +855,12 @@ fn character_intent(
           request:,
           own_realm: session.settings.realm_id,
         ),
+      )
+    intent_character.Channel(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.ChannelAsked(request: asked),
       )
     intent_character.GuildInviteResponse(response:) ->
       connection_character.taken(
@@ -1049,6 +1067,12 @@ fn timer_due(
         session:,
         now:,
         message: character_message.Timer(character_message.GuildRetryTimer),
+      )
+    _ if timer == connection_state.channel_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.ChannelRetryTimer),
       )
     _ if timer == connection_state.who_resend_timer ->
       connection_character.taken(

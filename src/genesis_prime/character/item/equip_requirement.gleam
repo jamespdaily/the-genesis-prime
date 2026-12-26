@@ -74,6 +74,19 @@ pub type Wearer {
   )
 }
 
+/// The wearer as the prerequisites read it: a player's unit is made with the character's faction
+/// as both its current and its base.
+pub fn subject_of(wearer wearer: Wearer) -> prerequisite.Subject {
+  prerequisite.of_wearer(
+    factions: prerequisite.Factions(
+      current: wearer.faction_id,
+      base: wearer.faction_id,
+    ),
+    player: wearer.player,
+    checker: wearer.checker,
+  )
+}
+
 /// What the checks give.
 pub type Verdict {
   /// Every check passes.
@@ -135,15 +148,7 @@ pub fn check(
       |> result.map_error(PrerequisiteNotLoaded(id: prerequisite_id, error: _))
     }),
   )
-  let subject =
-    prerequisite.of_wearer(
-      factions: prerequisite.Factions(
-        current: wearer.faction_id,
-        base: wearer.faction_id,
-      ),
-      player: wearer.player,
-      checker: wearer.checker,
-    )
+  let subject = subject_of(wearer:)
   let verdicts =
     list.map(prerequisites, fn(prerequisite) {
       prerequisite.check(prerequisite:, subject:)
