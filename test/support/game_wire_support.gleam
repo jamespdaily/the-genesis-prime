@@ -898,6 +898,24 @@ pub fn with_world_data_over(
   terrain terrain: content_terrain.Reader,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> fn(server.Settings) -> server.Settings {
+  with_world_data_added(
+    folder:,
+    content:,
+    terrain:,
+    add: fn(_) { Nil },
+    adjusted:,
+  )
+}
+
+/// As `with_world_data_over`, with `add` run on the database after the spawn rows are imported
+/// and before the content load reads them.
+pub fn with_world_data_added(
+  folder folder: String,
+  content content: table_store.Tables,
+  terrain terrain: content_terrain.Reader,
+  add add: fn(pog.Connection) -> Nil,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
     let pool =
       pog.Config(
@@ -905,12 +923,10 @@ pub fn with_world_data_over(
         pool_name: process.new_name("content_pool"),
         pool_size: 1,
       )
-    let assert Ok(_) =
-      import_world_data.import_spawns(
-        db: content_support.connect_with(config: pool),
-        folder:,
-      )
+    let db = content_support.connect_with(config: pool)
+    let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
       as "the planted world-database file imports"
+    add(db)
     let key = owned_key.new_fixture_key()
     let assert Ok(Nil) =
       language_file_support.with_no_texts(fn(file) {

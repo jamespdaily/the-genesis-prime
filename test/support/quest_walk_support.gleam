@@ -97,29 +97,30 @@ fn with_splines(tables tables: table_store.Tables) -> table_store.Tables {
   table_store.merge(tables:, more: splines)
 }
 
-/// As `start_whole`, with `add` run on the database after the world database's spawn rows are
-/// imported and before the content load reads them.
-pub fn start_whole_with(
-  folder folder: String,
-  add _add: fn(pog.Connection) -> Nil,
-) -> World {
-  start_whole(folder:)
-}
-
 /// The server over a whole world database in `folder` (the spawn files of Jim's world
 /// database): the content load reads every table of the client and the real ground, as the
 /// whole-data tests' content does (`world_content_support`), and the rest is `start`'s.
 pub fn start_whole(folder folder: String) -> World {
+  start_whole_with(folder:, add: fn(_) { Nil })
+}
+
+/// As `start_whole`, with `add` run on the database after the world database's spawn rows are
+/// imported and before the content load reads them.
+pub fn start_whole_with(
+  folder folder: String,
+  add add: fn(pog.Connection) -> Nil,
+) -> World {
   let time = driven_time.new()
   let tables = client_tables.shared()
   let content = client_tables.every_table()
   let started =
     login_support.start_with(
       time:,
-      change: game_wire_support.with_world_data_over(
+      change: game_wire_support.with_world_data_added(
         folder:,
         content:,
         terrain: content_terrain.folder_reader(terrain_support.real_folder()),
+        add:,
         adjusted: game_wire_support.game_adjusted(
           tables:,
           tutorial: True,

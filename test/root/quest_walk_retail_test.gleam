@@ -18,7 +18,6 @@ import unitest
 pub fn the_walker_completes_a_quest_given_by_a_retail_stand_test() -> Nil {
   use <- owned_test.run(585_000)
   use <- unitest.tag("quest_walk")
-  use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(terrain_support.real_folder_present())
   use <- unitest.guard(world_content_support.present())
