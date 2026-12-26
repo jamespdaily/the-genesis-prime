@@ -822,6 +822,14 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
+      missing: "The record of a member's place and instance (0x0467) is sent to that member only: what the other members should be sent is open.",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "After the groups service crashes, a player in a group's dungeon copy stays in it and is not counted out, a guess: the next join of a group or the next login asks who may stay.",
+    ),
+    gap.Entry(
+      area: "Groups",
       missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule. In a group of both factions a party-only spell pressed at a member of the other faction is accepted, and a party-only area never selects that member, since an area picks Friendly players only.",
     ),
   ]

@@ -132,6 +132,10 @@ pub fn gaps() -> List(gap.Entry) {
       "a dungeon's ten minutes can end between a login's question about its copy and its join, and the player then stands in the copy made new",
       "a quest object used in a dungeon's copy stays used in a copy made new",
       "an empty dungeon copy's map runs on until the server restarts, and what it takes of memory is not measured",
+      "a dungeon has no lockout, so the list of saved instances (0x071a) is empty",
+      "a group's instance difficulty (0x412) is not taken: only Normal is offered, and no stock add-on sends it",
+      "a dead player's Sync to Group is refused, a guess, and the player is told nothing",
+      "the line that answers the reset of all instances is the server's own text, a guess",
     ],
     fn(missing) { gap.Entry(area: "Dungeons", missing:) },
   )
