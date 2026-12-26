@@ -21,6 +21,7 @@ import genesis_prime/data/message/friendship_invite.{type FriendshipInvite}
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_invite_result.{type GroupInviteResult}
 import genesis_prime/data/message/group_invited.{type GroupInvited}
+import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/group_result
 import genesis_prime/data/message/guild_data.{type GuildData}
 import genesis_prime/data/message/guild_invite.{type GuildInvite}
@@ -50,15 +51,17 @@ pub type Heard {
   MailboxShown(unit_id: Int, place: #(Float, Float, Float))
   UnitMoved(unit_id: Int, server_time: Int, commands: List(RelayedMovement))
   UnitRemoved(unit_id: Int)
-  /// 0x00AD: the bot entered a world, whose units are new.
-  WorldChanged
+  /// 0x00AD: the bot entered a world, whose units are new, at this place.
+  WorldChanged(world_id: Int, place: #(Float, Float, Float))
+  /// 0x0636: the server gave the bot control of its unit, with the value the answer carries.
+  ControlGranted(echo_value: Int)
   PartyInvited(invited: GroupInvited)
   PartyInviteAnswered(answer: GroupInviteResult)
   PartyJoined(group_id: Int)
-  PartyLeft
+  PartyLeft(reason: GroupRemoveReason)
   PartyRefused(result: GroupActionResult)
   GuildInvited(invite: GuildInvite)
-  GuildHeld(guild_id: Int)
+  GuildHeld(guild: GuildData)
   /// The guilds the bot is in at its entry, circles and teams among them.
   GuildsListed(guilds: List(GuildData))
   GuildGone(guild_id: Int)
@@ -71,19 +74,23 @@ pub type Heard {
   LineRefused(chat_message_id: Int, result: ChatChannelResult)
   /// A line of the System channel, which answers a development command.
   SystemLine(text: String)
-  ChannelJoined(channel_id: Int, name: String)
+  /// 0x01BC: a custom channel joined, with the member's flag word.
+  ChannelJoined(channel_id: Int, name: String, flags: Int)
   ChannelJoinRefused(name: String, result: ChatChannelResult)
   ChannelLeft(channel_id: Int)
   /// 0x0111: an item the bot holds, and where (location 1 is the bag).
   ItemHeld(item_guid: Int, item_id: Int, location: Int)
   ItemGone(item_guid: Int)
-  CreditsChanged
+  /// 0x025E at the entry and 0x0919: the bot holds `total` of the currency of this 0x0919 kind.
+  CreditsChanged(kind: Int, total: Int)
   MailsListed(mails: List(MailEntry))
   MailGone(mail_id: Int)
   MailAnswered(answer: MailResult)
   MailItemAnswered(answer: MailItemResult)
   CampStarted
   AtCharacterSelect
+  /// The server closed the connection.
+  ConnectionEnded
   /// The time passed, with nothing heard.
   Tick
 }
@@ -119,6 +126,10 @@ pub type Action {
   FinishCamp
   /// The named character's movement, replayed.
   Move(commands: List(MovementCommand))
+  /// The answer to the 0x0636 (0x0635).
+  EchoControl(echo_value: Int)
+  /// The terrain of the zone is loaded (0x00F2).
+  ReportTerrain(world_zone_id: Int)
 }
 
 pub type Effect {
@@ -133,10 +144,13 @@ pub type Effect {
 const follow_delay_ms = 2000
 
 /// How long a command waits for the server's answer, and how long an offer waits for the
-/// person to accept the bot's invite: this tool's own choices.
-const answer_within_ms = 10_000
+/// person to accept the bot's invite.
+pub type Waits {
+  Waits(answer_ms: Int, accept_ms: Int)
+}
 
-const accept_within_ms = 60_000
+/// The waits the tool runs with: its own choices.
+pub const default_waits = Waits(answer_ms: 10_000, accept_ms: 60_000)
 
 /// The bot's trade: the side it is on, which names the results that are its own commit, and
 /// whether the person has accepted.
@@ -193,6 +207,9 @@ pub opaque type State {
     near_unit: Option(Int),
     near_character: Option(Int),
     place: #(Float, Float, Float),
+    /// The WorldZone the bot last reported its terrain for.
+    zone: Int,
+    waits: Waits,
     following: Following,
     party: Option(Int),
     guild: Option(Int),
@@ -207,11 +224,14 @@ pub opaque type State {
   )
 }
 
-/// The bot `own` that serves `near` and stands at `place`, which has heard nothing.
+/// The bot `own` that serves `near` and stands at `place` in the WorldZone `zone`, which has
+/// heard nothing.
 pub fn new(
   own own: String,
   near near: String,
   place place: #(Float, Float, Float),
+  zone zone: Int,
+  waits waits: Waits,
 ) -> State {
   State(
     own:,
@@ -220,6 +240,8 @@ pub fn new(
     near_unit: None,
     near_character: None,
     place:,
+    zone:,
+    waits:,
     following: follow.new(near:, delay_ms: follow_delay_ms),
     party: None,
     guild: None,
@@ -275,7 +297,7 @@ fn take(
       ),
       [],
     )
-    WorldChanged -> #(
+    WorldChanged(..) -> #(
       State(
         ..state,
         near_unit: None,
@@ -322,8 +344,8 @@ fn take(
         }),
     )
     PartyJoined(group_id:) -> #(State(..state, party: Some(group_id)), [])
-    PartyLeft -> #(State(..state, party: None), [])
-    GuildHeld(guild_id:) -> #(State(..state, guild: Some(guild_id)), [])
+    PartyLeft(..) -> #(State(..state, party: None), [])
+    GuildHeld(guild:) -> #(State(..state, guild: Some(guild.guild_id)), [])
     GuildsListed(guilds:) -> #(listed(state:, guilds:), [])
     GuildGone(guild_id:) -> #(
       State(..state, guild: unless(state.guild, guild_id)),
@@ -371,7 +393,9 @@ fn take(
     | LineRefused(..)
     | SystemLine(..)
     | ChannelJoinRefused(..)
-    | CreditsChanged
+    | CreditsChanged(..)
+    | ControlGranted(..)
+    | ConnectionEnded
     | MailAnswered(..)
     | MailItemAnswered(..)
     | CampStarted
@@ -627,14 +651,18 @@ fn waiting_for(
   now_ms now_ms: Int,
 ) -> State {
   let waiting =
-    Waiting(command:, await:, deadline_ms: deadline(await:, now_ms:))
+    Waiting(
+      command:,
+      await:,
+      deadline_ms: deadline(waits: state.waits, await:, now_ms:),
+    )
   State(..state, waiting: list.append(state.waiting, [waiting]))
 }
 
-fn deadline(await await: Await, now_ms now_ms: Int) -> Int {
+fn deadline(waits waits: Waits, await await: Await, now_ms now_ms: Int) -> Int {
   case await {
-    TradeOpened(..) -> now_ms + accept_within_ms
-    _ -> now_ms + answer_within_ms
+    TradeOpened(..) -> now_ms + waits.accept_ms
+    _ -> now_ms + waits.answer_ms
   }
 }
 
@@ -915,7 +943,7 @@ fn answer_waiting(
           // A new thing waited for gets its own wait.
           let deadline_ms = case await == waiting.await {
             True -> waiting.deadline_ms
-            False -> deadline(await:, now_ms:)
+            False -> deadline(waits: state.waits, await:, now_ms:)
           }
           let next = Waiting(..waiting, await:, deadline_ms:)
           #(
@@ -962,7 +990,7 @@ fn answer(
           )
         False, _ -> Error(Nil)
       }
-    LeaveAnswer, PartyLeft -> Ok(passed)
+    LeaveAnswer, PartyLeft(..) -> Ok(passed)
     LeaveAnswer, PartyRefused(result: group_action_result.LeaveSuccess) ->
       Error(Nil)
     LeaveAnswer, PartyRefused(result:) ->
@@ -1026,7 +1054,7 @@ fn answer(
         True -> Ok(passed)
         False -> trade_refused(state, result)
       }
-    Sent, CreditsChanged -> Ok(passed)
+    Sent, CreditsChanged(..) -> Ok(passed)
     Sent, MailAnswered(answer:) if answer.action == mail_rule.send_action ->
       Ok(Done(numbered("mail_result", answer.result)))
     Paid(mail_id), MailAnswered(answer:) if answer.mail_id == mail_id ->

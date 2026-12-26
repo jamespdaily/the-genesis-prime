@@ -10,6 +10,7 @@ import bots/group_bot
 import bots/guild_bot
 import bots/mail_bot
 import bots/partner_bot
+import bots/partner_bot/rule
 import bots/sitting_bot
 import bots/trade_bot
 import genesis_prime/data/message/chat_channel_members
@@ -30,6 +31,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import pog
+import root/ask_support
 import support/character_support
 import support/character_tables
 import support/driven_time.{type Time}
@@ -132,6 +134,10 @@ fn with_partner(
         ports: login_support.ports(started),
         seat:,
         near: person,
+        waits: rule.Waits(
+          answer_ms: ask_support.beyond_the_test_ms,
+          accept_ms: ask_support.beyond_the_test_ms,
+        ),
         report: process.send(lines, _),
       )
     })

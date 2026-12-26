@@ -580,7 +580,7 @@ fn spell_point(position: SpellPosition) -> #(Float, Float, Float) {
 }
 
 /// A float32 the server wrote, in a position or a property.
-fn finite(bits: Int) -> Float {
+pub fn finite(bits: Int) -> Float {
   let assert Ok(value) = float32.bits(bits) |> result.try(float32.value)
     as "the server writes a finite float32"
   value

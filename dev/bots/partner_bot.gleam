@@ -60,6 +60,7 @@ import bots/sitting_bot
 import bots/sitting_bot/ability
 import bots/sitting_bot/seat_rule
 import bots/trade_bot
+import genesis_prime/character/item/currency
 import genesis_prime/data/message/camp_countdown
 import genesis_prime/data/message/camp_finished.{CampFinished}
 import genesis_prime/data/message/camp_request.{CampRequest}
@@ -69,6 +70,7 @@ import genesis_prime/data/message/chat_channel_left
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
+import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/friendship_invites_received
@@ -89,6 +91,8 @@ import genesis_prime/data/message/mail_inbox
 import genesis_prime/data/message/mail_item_result
 import genesis_prime/data/message/mail_result
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/player_character_state
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_money_changed
@@ -214,7 +218,13 @@ fn run() -> Result(String, Failure) {
     )
     |> result.map_error(NotWritten),
   )
-  play(ports: options.ports, seat:, near: options.near, report: io.println)
+  play(
+    ports: options.ports,
+    seat:,
+    near: options.near,
+    waits: rule.default_waits,
+    report: io.println,
+  )
   "partner bot left"
 }
 
@@ -254,6 +264,7 @@ pub fn play(
   ports ports: Ports,
   seat seat: sitting_bot.Seat,
   near near: String,
+  waits waits: rule.Waits,
   report report: fn(String) -> Nil,
 ) -> Nil {
   let #(game, auth, burst, have) = sitting_bot.enter_seat(ports:, seat:)
@@ -262,11 +273,13 @@ pub fn play(
     Run(
       game:,
       have:,
-      state: rule.new(own: name, near:, place: #(
-        seat.place.x,
-        seat.place.y,
-        seat.place.z,
-      )),
+      state: rule.new(
+        own: name,
+        near:,
+        place: #(seat.place.x, seat.place.y, seat.place.z),
+        zone: seat.place.world_zone_id,
+        waits:,
+      ),
       started_ms: runtime.now().monotonic_ms,
       stopped: False,
       report:,
@@ -377,6 +390,14 @@ fn send(
       )
     rule.Move(commands:) ->
       sitting_bot.send_replay(game:, commands:, clock_ms: now_ms)
+    rule.EchoControl(echo_value:) ->
+      game_client.echo_control(game:, echo_value:)
+    rule.ReportTerrain(world_zone_id:) ->
+      game_client.send_encoded(
+        game:,
+        message_id: terrain_loaded.message_id,
+        encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id:)),
+      )
   }
 }
 
@@ -395,7 +416,18 @@ fn heard_in(frame: Frame) -> List(Heard) {
       })
     id if id == unit_destroyed.message_id ->
       read(unit_destroyed.decode, fn(m) { rule.UnitRemoved(m.unit_id) })
-    id if id == enter_world.message_id -> [rule.WorldChanged]
+    id if id == enter_world.message_id ->
+      read(enter_world.decode, fn(m) {
+        rule.WorldChanged(m.world_id, #(
+          game_client.finite(m.position_x),
+          game_client.finite(m.position_y),
+          game_client.finite(m.position_z),
+        ))
+      })
+    id if id == client_control_granted.message_id ->
+      read(client_control_granted.decode, fn(m) {
+        rule.ControlGranted(m.echo_value)
+      })
     id if id == group_invited.message_id ->
       read(group_invited.decode, rule.PartyInvited)
     id if id == group_invite_result.message_id ->
@@ -403,13 +435,13 @@ fn heard_in(frame: Frame) -> List(Heard) {
     id if id == group_join.message_id ->
       read(group_join.decode, fn(m) { rule.PartyJoined(m.group.group_id) })
     id if id == group_left.message_id ->
-      read(group_left.decode, fn(_) { rule.PartyLeft })
+      read(group_left.decode, fn(m) { rule.PartyLeft(m.reason) })
     id if id == group_operation_result.message_id ->
       read(group_operation_result.decode, fn(m) { rule.PartyRefused(m.result) })
     id if id == guild_invite.message_id ->
       read(guild_invite.decode, rule.GuildInvited)
     id if id == guild_joined.message_id ->
-      read(guild_joined.decode, fn(m) { rule.GuildHeld(m.guild.guild_id) })
+      read(guild_joined.decode, fn(m) { rule.GuildHeld(m.guild) })
     id if id == guild_list.message_id ->
       read(guild_list.decode, fn(m) { rule.GuildsListed(m.guilds) })
     id if id == guild_removed.message_id ->
@@ -442,7 +474,7 @@ fn heard_in(frame: Frame) -> List(Heard) {
       })
     id if id == chat_channel_joined.message_id ->
       list.map(channel_bot.joined_in(frames: [frame]), fn(joined) {
-        rule.ChannelJoined(joined.channel_id, joined.name)
+        rule.ChannelJoined(joined.channel_id, joined.name, joined.flags)
       })
     id if id == chat_channel_join_failed.message_id ->
       read(chat_channel_join_failed.decode, fn(m) {
@@ -457,7 +489,16 @@ fn heard_in(frame: Frame) -> List(Heard) {
       })
     id if id == item_removed.message_id ->
       read(item_removed.decode, fn(m) { rule.ItemGone(m.item_guid) })
-    id if id == currency_changed.message_id -> [rule.CreditsChanged]
+    id if id == currency_changed.message_id ->
+      read(currency_changed.decode, fn(m) {
+        rule.CreditsChanged(m.kind, m.total)
+      })
+    id if id == player_character_state.message_id ->
+      read(player_character_state.decode, fn(m) {
+        let assert <<credits:unsigned-little-size(64), _:bytes>> = m.currencies
+          as "0x025E holds its amounts of 64 bits, credits first (opcode.0x25e)"
+        rule.CreditsChanged(currency.credits_type - 1, credits)
+      })
     id if id == mail_inbox.message_id ->
       read(mail_inbox.decode, fn(m) { rule.MailsListed(m.mails) })
     id if id == mail_deleted.message_id ->
