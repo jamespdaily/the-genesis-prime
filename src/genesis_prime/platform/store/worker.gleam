@@ -120,6 +120,7 @@ import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/item_rows
+import genesis_prime/platform/store/item_store_requests
 import genesis_prime/platform/store/market_requests
 import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
@@ -4297,6 +4298,9 @@ fn account_items(
         keeps_entry:,
         grant:,
       )
+    store.BuyOffer(..) -> item_store_requests.buy(pool:, request:)
+    store.ListPurchases(..) ->
+      item_store_requests.purchases(pool:, request:)
   }
 }
 

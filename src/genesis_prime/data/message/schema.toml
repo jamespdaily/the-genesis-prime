@@ -7590,6 +7590,50 @@ fields = [
   { name = "error", kind = "unsigned", bits = 5, evidence = "opcode.0x98c", named_by = "opcode.0x98c", values_type = "StoreErrorCode", values = [ { value = 0, name = "catalog_unavailable", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 1, name = "store_disabled", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 2, name = "invalid_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 3, name = "invalid_price", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 4, name = "generic_fail", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 5, name = "purchase_pending", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 6, name = "payment_general", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 7, name = "payment_card_expired", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 8, name = "payment_card_declined", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 9, name = "payment_billing_address", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 10, name = "payment_insufficient_funds", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 11, name = "payment_method_not_found", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 12, name = "payment_no_saved_method", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 13, name = "payment_min_amount", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 14, name = "payment_provider", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 15, name = "payment_fraud", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 16, name = "purchase_velocity_limit", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 17, name = "missing_item_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 18, name = "ineligible_gift_recipient", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 19, name = "cannot_use_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 20, name = "missing_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 21, name = "cannot_gift_offer", evidence = "StorefrontLib.CodeEnumStoreError" } ] },
 ]
 
+[[message]]
+id = 0x082E
+name = "store_history_request"
+direction = "client_to_server"
+feature = "item_store"
+process = "character_after_unit"
+evidence = "opcode.0x82e"
+summary = "the client asks for the account's purchase history, each time the store's History opens"
+fields = []
+
+[[message]]
+id = 0x0989
+name = "store_catalog_outdated"
+direction = "server_to_client"
+evidence = "opcode.0x989"
+summary = "the store's catalog is out of date, with an empty body: an open store window asks for it again"
+fields = []
+
+[[message]]
+id = 0x098E
+name = "store_purchase_history"
+direction = "server_to_client"
+evidence = "opcode.0x98e"
+summary = "the account's purchase history: the client replaces the whole history it holds, and keeps the rows in the order sent"
+fields = [
+  { name = "purchases", kind = "array", count_bits = 32, element = "store_purchase_row", evidence = "opcode.0x98e", named_by = "opcode.0x98e" },
+]
+
+[[record]]
+name = "store_purchase_row"
+evidence = "0x1400a14c0"
+summary = "one purchase of the history: its id, when it was made, what was paid, the offer's name and whether it was refunded"
+fields = [
+  { name = "purchase_id", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "purchased_at", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "account_currency_type_id", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "real_currency", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "price", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "offer_name", kind = "wide_text", evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "refunded", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "refunded_at", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "quantity", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+]
+
 [[record]]
 name = "store_category"
 evidence = "0x1400a1170"

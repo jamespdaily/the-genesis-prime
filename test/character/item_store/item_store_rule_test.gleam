@@ -14,11 +14,25 @@
 ////   answers a client that asks too often. The limit, 5 at once and then 1 a second, is the
 ////   server's own.
 //// - A refused purchase ends the window's wait (`Storefront.purchase_wait`).
+//// - The numbers of a refusal are `StorefrontLib.CodeEnumStoreError`: 2 InvalidOffer, 3
+////   InvalidPrice, 4 GenericFail, 19 CannotUseOffer, 20 MissingEntitlement. 0x989 marks the
+////   client's catalog old, so it asks for the new one (`opcode.0x989`).
+//// - An offer is bought when each `entitlementIdPurchase` in it is held (`0x140450160`) and
+////   one thing in it can still be taken (`Storefront.already_owned`, `0x1404e34b0`). The most
+////   entries, 1,000, and the history's 100 rows are the server's own.
+//// - The window waits for the result and a currency change (`Storefront.purchase_wait`); a new
+////   entry is 0x975 and a currency's total 0x966, which also tells an unchanged total, as
+////   0x967 does nothing when the client holds it already (`opcode.0x966`, `opcode.0x975`).
+//// - AccountItem 28 is claimable more than once, 180 gives an item, 591 an unlock item of set
+////   112, 726 one of entitlement 48 (maxCount 3) and 2485 five of currency 14.
 //// The offers are made up (test/support/store_catalog_support).
 
 import bots/bot_frames
 import character/world_entry_support
-import genesis_prime/character/character_rule
+import genesis_prime/character/account_currency
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item_store/item_store.{Log, Send}
 import genesis_prime/character/item_store/store_catalog.{
@@ -30,9 +44,11 @@ import genesis_prime/data/message/item_store_asked
 import genesis_prime/data/message/store_catalog_begin
 import genesis_prime/data/message/store_catalog_end
 import genesis_prime/data/message/store_catalog_offers
+import genesis_prime/data/message/store_catalog_outdated
 import genesis_prime/data/message/store_catalog_request.{StoreCatalogRequest}
 import genesis_prime/data/message/store_error
 import genesis_prime/data/message/store_error_code
+import genesis_prime/data/message/store_history_request.{StoreHistoryRequest}
 import genesis_prime/data/message/store_offer.{type StoreOffer}
 import genesis_prime/data/message/store_offer_item.{StoreOfferItem}
 import genesis_prime/data/message/store_offer_price.{StoreOfferPrice}
@@ -40,10 +56,16 @@ import genesis_prime/data/message/store_purchase.{StorePurchase}
 import genesis_prime/data/message/store_purchase_for_character.{
   StorePurchaseForCharacter,
 }
+import genesis_prime/data/message/store_purchase_history
 import genesis_prime/data/message/store_purchase_result.{StorePurchaseResult}
+import genesis_prime/data/message/store_purchase_row.{StorePurchaseRow}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/step/step.{LogError, LogWarning, Now}
+import genesis_prime/platform/store/store.{
+  HeldAccountCurrency, HeldAccountItem, HeldPurchase,
+}
 import gleam/bit_array
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -51,6 +73,9 @@ import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/fixture_tables
+import support/friendship_support
+import support/planted_table.{Integer}
 import support/store_catalog_support as support
 import tools/owned_test
 
@@ -284,5 +309,566 @@ pub fn a_purchase_is_refused_until_buying_is_built_test() -> Nil {
     assert frame.message_id == store_purchase_result.message_id
     assert store_purchase_result.decode(frame.body)
       == Ok(StorePurchaseResult(0, store_error_code.GenericFail))
+  })
+}
+
+/// AccountItem rows: one claimable more than once, a game item, an unlock item of set 112, one
+/// of entitlement 48, and five of currency 14.
+const multi_thing = 28
+
+const item_thing = 180
+
+const unlock_thing = 591
+
+const slot_thing = 726
+
+const coin_thing = 2485
+
+const omnibits = 6
+
+const protobucks = 11
+
+/// A player in the world with `held` entries and these totals, over a catalog of `offers` in
+/// the made-up tile.
+fn shopper(
+  offers offers: List(store_catalog.OfferRow),
+  held held: List(store.HeldAccountItem),
+  totals totals: List(store.HeldAccountCurrency),
+) -> #(State, Rules) {
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let state =
+    State(
+      ..player.character,
+      account_items: held,
+      account_currencies: account_currency.from_held(held: totals),
+    )
+  let catalog = catalog_of(Rows(..support.rows(), offers:))
+  #(state, Rules(..rules, store_catalog: catalog))
+}
+
+/// The made-up offer 10 of these things, each with its count, at 2 OmniBits or 30 Protobucks.
+fn offer_of(things: List(#(Int, Int))) -> store_catalog.OfferRow {
+  OfferRow(
+    ..support.offer(id: 10, group: 1),
+    account_item_ids: list.map(things, fn(thing) { thing.0 }),
+    counts: list.map(things, fn(thing) { thing.1 }),
+  )
+}
+
+/// The client's purchase of offer 10 for 2 OmniBits, by the player itself.
+fn purchase(state: State, rules: Rules) -> store_purchase.StorePurchase {
+  StorePurchase(
+    offer_id: 10,
+    account_currency_type_id: omnibits,
+    price: float32.to_bits(2.0),
+    language_number: 1,
+    category_id: 27,
+    realm_id: rules.realm_id,
+    character_id: store.character_id_number(state.character_id),
+    quantity: 1,
+  )
+}
+
+fn bought(
+  state: State,
+  rules: Rules,
+  message: store_purchase.StorePurchase,
+) -> #(State, List(Out)) {
+  asked_of(state, rules, item_store_asked.StorePurchase(message))
+}
+
+fn asked_of(
+  state: State,
+  rules: Rules,
+  asked: item_store_asked.ItemStoreAsked,
+) -> #(State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.after(ms: 1000),
+    message: character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.ItemStore(asked:),
+      facts: facts_support.none(),
+    ),
+  )
+}
+
+fn answered(
+  state: State,
+  rules: Rules,
+  outcome: character_ask.Outcome,
+) -> #(State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.after(ms: 1000),
+    message: character_message.Answered(outcome:),
+  )
+}
+
+fn store_answered(
+  state: State,
+  rules: Rules,
+  answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  answered(
+    state,
+    rules,
+    character_ask.Answered(answer: store.ForAccountItems(answer:)),
+  )
+}
+
+fn asked_store(outs: List(Out)) -> store.AccountItemsRequest {
+  let assert [character_rule.Ask(request: store.AccountItems(request:), ..)] =
+    friendship_support.asks_of(outs:)
+    as "the store is asked once"
+  request
+}
+
+/// The AccountItem ids a purchase that passed asks the store to add.
+fn asked_things(outs: List(Out)) -> List(Int) {
+  let assert store.BuyOffer(account_item_ids:, ..) = asked_store(outs)
+    as "the purchase asks the store"
+  account_item_ids
+}
+
+/// The frames of a refused purchase: 0x98C, no, with the number, and 0x989 after it when the
+/// client's catalog is old. A refusal asks nothing and logs one line.
+fn refused(
+  outs: List(Out),
+  error: store_error_code.StoreErrorCode,
+  outdated outdated: Bool,
+  name name: String,
+) -> Nil {
+  assert friendship_support.asks_of(outs:) == [] as name
+  assert list.length(driver.warnings(outs:)) == 1 as name
+  let assert [result, ..rest] = driver.settled_frames(outs:) as name
+  assert result.message_id == store_purchase_result.message_id as name
+  assert store_purchase_result.decode(result.body)
+    == Ok(StorePurchaseResult(0, error))
+    as name
+  assert list.map(rest, fn(frame) { frame.message_id })
+    == case outdated {
+      True -> [store_catalog_outdated.message_id]
+      False -> []
+    }
+    as name
+}
+
+fn entries(count: Int, account_item_id: Int) -> List(store.HeldAccountItem) {
+  int.range(from: 0, to: count, with: [], run: fn(all, number) {
+    [HeldAccountItem(entry_id: number + 1, account_item_id:), ..all]
+  })
+}
+
+pub fn a_purchase_is_judged_in_order_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let plain = offer_of([#(item_thing, 1)])
+  let #(state, rules) = shopper(offers: [plain], held: [], totals: [])
+  let good = purchase(state, rules)
+  let premium =
+    StorePurchase(
+      ..good,
+      account_currency_type_id: protobucks,
+      price: float32.to_bits(30.0),
+    )
+
+  // What passes asks the store for one purchase, and nothing is told before the answer.
+  let #(_, outs) = bought(state, rules, good)
+  assert asked_store(outs)
+    == store.BuyOffer(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      offer_id: 10,
+      offer_name: "Made-up offer",
+      account_currency_type_id: omnibits,
+      price: 2,
+      account_item_ids: [item_thing],
+    )
+  assert driver.all_frames(outs:) == []
+  let #(_, outs) = bought(state, rules, premium)
+  let assert store.BuyOffer(account_currency_type_id: 11, price: 30, ..) =
+    asked_store(outs)
+
+  // Each check the rule makes, and the first that fails names the number.
+  let offer_gone = StorePurchase(..good, offer_id: 99, quantity: 2)
+  let no_price = StorePurchase(..good, account_currency_type_id: 7)
+  let old_price =
+    StorePurchase(..good, price: float32.to_bits(1.0), quantity: 2)
+  let two = StorePurchase(..good, quantity: 2)
+  let other_realm = StorePurchase(..good, realm_id: good.realm_id + 1)
+  let other_character =
+    StorePurchase(..good, character_id: good.character_id + 1)
+  [
+    #("not listed", offer_gone, store_error_code.InvalidOffer, True),
+    #("no price", no_price, store_error_code.InvalidPrice, True),
+    #("another price", old_price, store_error_code.InvalidPrice, True),
+    #("two of it", two, store_error_code.GenericFail, False),
+    #("another realm", other_realm, store_error_code.GenericFail, False),
+    #("another one", other_character, store_error_code.GenericFail, False),
+  ]
+  |> list.each(fn(row) {
+    let #(name, message, error, outdated) = row
+    let #(_, outs) = bought(state, rules, message)
+    refused(outs, error, outdated:, name:)
+  })
+
+  // A discounted offer is bought at its discounted price, and not at its list price.
+  let discounted =
+    OfferRow(..plain, omnibits: CostRow(Some(900), Some(1200), Some(25.0)))
+  let #(state, rules) = shopper(offers: [discounted], held: [], totals: [])
+  let at = fn(price) {
+    bought(state, rules, StorePurchase(..good, price: float32.to_bits(price))).1
+  }
+  let assert store.BuyOffer(price: 900, ..) = asked_store(at(900.0))
+  refused(
+    at(1200.0),
+    store_error_code.InvalidPrice,
+    outdated: True,
+    name: "list",
+  )
+
+  // The inventory holds at most 1,000 entries after the purchase.
+  let room = fn(count) {
+    let #(state, rules) =
+      shopper(offers: [plain], held: entries(count, multi_thing), totals: [])
+    bought(state, rules, good).1
+  }
+  assert asked_things(room(999)) == [item_thing]
+  refused(
+    room(1000),
+    store_error_code.GenericFail,
+    outdated: False,
+    name: "full",
+  )
+
+  // An entitlement the offer's thing asks for must be held, and is judged before what can
+  // still be taken.
+  use planted <- fixture_tables.changed(
+    table: "AccountItem",
+    id: multi_thing,
+    with: [#("entitlementIdPurchase", Integer(48))],
+  )
+  let #(state, rules) =
+    shopper(
+      offers: [offer_of([#(multi_thing, 1)])],
+      held: [HeldAccountItem(1, multi_thing)],
+      totals: [],
+    )
+  let rules = Rules(..rules, tables: planted)
+  let #(_, outs) = bought(state, rules, good)
+  refused(
+    outs,
+    store_error_code.MissingEntitlement,
+    outdated: False,
+    name: "no entitlement",
+  )
+  let owner = State(..state, account_entitlements: dict.from_list([#(48, 1)]))
+  let #(_, outs) = bought(owner, rules, good)
+  refused(
+    outs,
+    store_error_code.CannotUseOffer,
+    outdated: False,
+    name: "nothing left",
+  )
+  let #(_, outs) = bought(State(..owner, account_items: []), rules, good)
+  assert asked_things(outs) == [multi_thing]
+}
+
+pub fn an_offer_with_nothing_left_to_take_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The things of the offer, the entries held, the stored count of entitlement 48, the unlocks
+  // held, and whether it is sold.
+  let slot = [#(slot_thing, 1)]
+  let unlock = [#(unlock_thing, 1)]
+  let multi = [#(multi_thing, 1)]
+  let waiting = fn(ids) {
+    list.index_map(ids, fn(id, at) { HeldAccountItem(at + 1, id) })
+  }
+  [
+    #("one below its most", slot, [], 2, [], True),
+    #("at its most", slot, [], 3, [], False),
+    #("one below with one waiting", slot, [slot_thing], 1, [], True),
+    #("at its most with waiting", slot, [slot_thing, slot_thing], 1, [], False),
+    #("unlock not held", unlock, [], 0, [], True),
+    #("unlock held", unlock, [], 0, [112], False),
+    #("unlock waiting", unlock, [unlock_thing], 0, [], False),
+    #("claimed more than once", multi, [], 0, [], True),
+    #("claimed more than once, held", multi, [multi_thing], 0, [], False),
+    #("the same thing twice", [#(unlock_thing, 2)], [], 0, [], True),
+    #(
+      "one usable and one held",
+      [#(item_thing, 1), #(multi_thing, 1)],
+      [multi_thing],
+      0,
+      [],
+      True,
+    ),
+    #(
+      "held things only",
+      [#(multi_thing, 1), #(unlock_thing, 1)],
+      [multi_thing],
+      0,
+      [112],
+      False,
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, things, held, stored, unlocks, sold) = row
+    let #(state, rules) =
+      shopper(offers: [offer_of(things)], held: waiting(held), totals: [])
+    let state =
+      State(
+        ..state,
+        account_entitlements: dict.from_list([#(48, stored)]),
+        generic_unlocks: unlocks,
+      )
+    let #(_, outs) = bought(state, rules, purchase(state, rules))
+    case sold {
+      True -> {
+        let each =
+          list.flat_map(things, fn(thing) { list.repeat(thing.0, thing.1) })
+        assert asked_things(outs) == each as name
+      }
+      False ->
+        refused(outs, store_error_code.CannotUseOffer, outdated: False, name:)
+    }
+  })
+
+  // What the server gives every account counts toward the most.
+  let #(state, rules) = shopper(offers: [offer_of(slot)], held: [], totals: [])
+  let given = Rules(..rules, given_entitlements: dict.from_list([#(48, 3)]))
+  let #(_, outs) = bought(state, given, purchase(state, given))
+  refused(outs, store_error_code.CannotUseOffer, outdated: False, name: "given")
+
+  // Fortune Coins (currency 5) while the account holds entitlement 49.
+  use planted <- fixture_tables.changed(
+    table: "AccountItem",
+    id: coin_thing,
+    with: [#("accountCurrencyEnum", Integer(5))],
+  )
+  let #(state, rules) =
+    shopper(offers: [offer_of([#(coin_thing, 1)])], held: [], totals: [])
+  let rules = Rules(..rules, tables: planted)
+  let #(_, outs) = bought(state, rules, purchase(state, rules))
+  assert asked_things(outs) == [coin_thing]
+  let stopped = State(..state, account_entitlements: dict.from_list([#(49, 1)]))
+  let #(_, outs) = bought(stopped, rules, purchase(stopped, rules))
+  refused(outs, store_error_code.CannotUseOffer, outdated: False, name: "coins")
+}
+
+fn totals_in(frames: List(Frame)) -> List(List(#(Int, Int))) {
+  list.map(world_entry_support.account_currency_lists(frames:), fn(message) {
+    list.map(message.entries, fn(total) {
+      #(total.account_currency_type_id, total.total)
+    })
+  })
+}
+
+fn result_of(
+  frames: List(Frame),
+) -> List(store_purchase_result.StorePurchaseResult) {
+  bot_frames.decoded(
+    frames,
+    store_purchase_result.message_id,
+    store_purchase_result.decode,
+  )
+}
+
+pub fn a_bought_offer_is_told_items_then_balance_then_result_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let added = 0x0975
+  let totals = 0x0966
+  let result = store_purchase_result.message_id
+  // The offer's things, the totals the store answers after the purchase, and what is told.
+  [
+    #("one thing", [#(item_thing, 1)], [], [added, totals, result], [
+      [#(6, 8)],
+    ]),
+    #(
+      "ten of one thing",
+      [#(item_thing, 10)],
+      [],
+      list.append(list.repeat(added, 10), [totals, result]),
+      [[#(6, 8)]],
+    ),
+    #(
+      "a currency in the offer",
+      [#(item_thing, 1), #(coin_thing, 1)],
+      [HeldAccountCurrency(14, 3)],
+      [added, added, totals, totals, result],
+      [[#(14, 3)], [#(6, 8)]],
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, things, also, ids, told) = row
+    let held = [HeldAccountItem(7, multi_thing)]
+    let #(state, rules) =
+      shopper(offers: [offer_of(things)], held:, totals: [
+        HeldAccountCurrency(6, 10),
+      ])
+    let #(asking, outs) = bought(state, rules, purchase(state, rules))
+    let new =
+      list.index_map(asked_things(outs), fn(id, at) {
+        HeldAccountItem(entry_id: 41 + at, account_item_id: id)
+      })
+    let #(after, outs) =
+      store_answered(
+        asking,
+        rules,
+        store.OfferBought(entries: new, account_currencies: [
+          HeldAccountCurrency(6, 8),
+          ..also
+        ]),
+      )
+    let frames = driver.settled_frames(outs:)
+    assert list.map(frames, fn(frame) { frame.message_id }) == ids as name
+    assert list.map(
+        world_entry_support.account_item_additions(frames:),
+        fn(message) { #(message.entry.entry_id, message.entry.account_item_id) },
+      )
+      == list.map(new, fn(one) { #(one.entry_id, one.account_item_id) })
+      as name
+    assert totals_in(frames) == told as name
+    assert result_of(frames)
+      == [StorePurchaseResult(1, store_error_code.CatalogUnavailable)]
+      as name
+    assert after.account_items == list.append(held, new) as name
+    assert account_currency.held(
+        account_currencies: after.account_currencies,
+        account_currency_type_id: 6,
+      )
+      == 8
+      as name
+  })
+}
+
+pub fn a_purchase_too_dear_corrects_the_shown_balance_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) =
+    shopper(offers: [offer_of([#(item_thing, 1)])], held: [], totals: [
+      HeldAccountCurrency(6, 10),
+    ])
+  let #(asking, _) = bought(state, rules, purchase(state, rules))
+  let #(after, outs) =
+    store_answered(
+      asking,
+      rules,
+      store.OfferTooDear(account_currencies: [HeldAccountCurrency(6, 1)]),
+    )
+  let frames = driver.settled_frames(outs:)
+  assert list.map(frames, fn(frame) { frame.message_id })
+    == [0x0966, store_purchase_result.message_id]
+  assert totals_in(frames) == [[#(6, 1)]]
+  assert result_of(frames)
+    == [StorePurchaseResult(0, store_error_code.GenericFail)]
+  assert after.account_items == []
+  assert account_currency.held(
+      account_currencies: after.account_currencies,
+      account_currency_type_id: 6,
+    )
+    == 1
+}
+
+pub fn a_purchase_not_held_or_not_answered_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) =
+    shopper(offers: [offer_of([#(item_thing, 1)])], held: [], totals: [])
+  let #(buying, outs) = bought(state, rules, purchase(state, rules))
+  assert friendship_support.asks_of(outs:) != []
+  let #(reading, outs) =
+    asked_of(
+      state,
+      rules,
+      item_store_asked.StoreHistoryRequest(StoreHistoryRequest),
+    )
+  assert asked_store(outs) == store.ListPurchases(account_id: rules.account_id)
+  let store_says = fn(answer) {
+    character_ask.Answered(answer: store.ForAccountItems(answer:))
+  }
+  [
+    #(
+      "a later login",
+      buying,
+      store_says(store.AccountItemNotSaved),
+      LogWarning,
+    ),
+    #(
+      "a broken constraint",
+      buying,
+      store_says(store.AccountItemSaveRefused("account_item_is_positive")),
+      LogError,
+    ),
+    #("no answer to a purchase", buying, character_ask.NoAnswerInTime, LogError),
+    #(
+      "no answer to a history read",
+      reading,
+      character_ask.NoAnswerInTime,
+      LogError,
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, asking, outcome, level) = row
+    let #(_, outs) = answered(asking, rules, outcome)
+    assert list.filter_map(outs, fn(out) {
+        case out {
+          character_rule.Ends(level:, ..) -> Ok(level)
+          _ -> Error(Nil)
+        }
+      })
+      == [level]
+      as name
+    assert driver.all_frames(outs:) == [] as name
+  })
+}
+
+pub fn the_purchase_history_is_told_newest_first_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) =
+    shopper(offers: [offer_of([#(item_thing, 1)])], held: [], totals: [])
+  let #(reading, _) =
+    asked_of(
+      state,
+      rules,
+      item_store_asked.StoreHistoryRequest(StoreHistoryRequest),
+    )
+  let row = fn(id, name, price, time) {
+    StorePurchaseRow(
+      purchase_id: id,
+      purchased_at: time,
+      account_currency_type_id: 6,
+      real_currency: 0,
+      price: float32.to_bits(price),
+      offer_name: name,
+      refunded: 0,
+      refunded_at: 0,
+      quantity: 1,
+    )
+  }
+  [
+    #(
+      "two rows",
+      [
+        HeldPurchase(5, "Made-up offer", 6, 115, 200),
+        HeldPurchase(2, "Another made-up one", 6, 1, 100),
+      ],
+      [
+        row(5, "Made-up offer", 115.0, 200),
+        row(2, "Another made-up one", 1.0, 100),
+      ],
+    ),
+    #("none", [], []),
+  ]
+  |> list.each(fn(case_) {
+    let #(name, held, told) = case_
+    let #(_, outs) =
+      store_answered(reading, rules, store.PurchasesListed(purchases: held))
+    let assert [history] = driver.settled_frames(outs:) as name
+    assert history.message_id == store_purchase_history.message_id as name
+    assert store_purchase_history.decode(history.body)
+      == Ok(store_purchase_history.StorePurchaseHistory(told))
+      as name
   })
 }

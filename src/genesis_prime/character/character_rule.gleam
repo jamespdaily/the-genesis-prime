@@ -10398,7 +10398,10 @@ fn account_item_take_answered(
         ..counts
       ])
     }
-    store.AccountItemAdded(..) ->
+    store.AccountItemAdded(..)
+    | store.OfferBought(..)
+    | store.OfferTooDear(..)
+    | store.PurchasesListed(..) ->
       panic as "a take of an account item is answered with what it took"
   }
 }
@@ -10425,7 +10428,10 @@ fn account_item_given(
     store.AccountItemTaken(..)
     | store.AccountItemGone(..)
     | store.AccountItemOverCap(..)
-    | store.AccountItemNotSaved ->
+    | store.AccountItemNotSaved
+    | store.OfferBought(..)
+    | store.OfferTooDear(..)
+    | store.PurchasesListed(..) ->
       panic as "a new account item is answered with its entry"
   }
 }

@@ -88,6 +88,7 @@ pub fn asked(
           Send(unavailable()),
         ])
       }
+    item_store_asked.StoreHistoryRequest(..) -> #(requests, [])
     item_store_asked.StorePurchase(..)
     | item_store_asked.StorePurchaseForCharacter(..) -> #(requests, [
       Log(level: LogWarning, text: purchase_refusal.text),
