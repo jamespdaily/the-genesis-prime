@@ -40,22 +40,22 @@ pub fn encode(
   message: HousingDecorPropReport,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("residence_realm", message.residence_realm, 1)
-  |> bit_stream.write_unsigned("residence_id", message.residence_id, 1)
-  |> bit_stream.write_unsigned("decor_id", message.decor_id, 1)
+  |> bit_stream.write_unsigned("residence_realm", message.residence_realm, 14)
+  |> bit_stream.write_unsigned("residence_id", message.residence_id, 64)
+  |> bit_stream.write_unsigned("decor_id", message.decor_id, 64)
   |> bit_stream.write_unsigned(
     "housing_decor_info_id",
     message.housing_decor_info_id,
-    1,
+    32,
   )
-  |> bit_stream.write_unsigned("state", message.state, 1)
-  |> bit_stream.write_unsigned("position_x", message.position_x, 1)
-  |> bit_stream.write_unsigned("position_y", message.position_y, 1)
-  |> bit_stream.write_unsigned("position_z", message.position_z, 1)
-  |> bit_stream.write_unsigned("rotation_x", message.rotation_x, 1)
-  |> bit_stream.write_unsigned("rotation_y", message.rotation_y, 1)
-  |> bit_stream.write_unsigned("rotation_z", message.rotation_z, 1)
-  |> bit_stream.write_unsigned("rotation_w", message.rotation_w, 1)
+  |> bit_stream.write_unsigned("state", message.state, 3)
+  |> bit_stream.write_float32_bits("position_x", message.position_x)
+  |> bit_stream.write_float32_bits("position_y", message.position_y)
+  |> bit_stream.write_float32_bits("position_z", message.position_z)
+  |> bit_stream.write_float32_bits("rotation_x", message.rotation_x)
+  |> bit_stream.write_float32_bits("rotation_y", message.rotation_y)
+  |> bit_stream.write_float32_bits("rotation_z", message.rotation_z)
+  |> bit_stream.write_float32_bits("rotation_w", message.rotation_w)
   |> bit_stream.finish
 }
 
@@ -64,22 +64,22 @@ pub fn decode(body: BitArray) -> Result(HousingDecorPropReport, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(residence_realm, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    14,
   ))
-  use #(residence_id, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(decor_id, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(residence_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use #(decor_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(housing_decor_info_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    32,
   ))
-  use #(state, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(position_x, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(position_y, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(position_z, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(rotation_x, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(rotation_y, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(rotation_z, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(rotation_w, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(state, reader) <- result.try(bit_stream.read_unsigned(reader, 3))
+  use #(position_x, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(position_y, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(position_z, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(rotation_x, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(rotation_y, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(rotation_z, reader) <- result.try(bit_stream.read_float32_bits(reader))
+  use #(rotation_w, reader) <- result.try(bit_stream.read_float32_bits(reader))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(HousingDecorPropReport(
     residence_realm:,

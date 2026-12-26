@@ -24,8 +24,8 @@ pub type HousingEditMode {
 /// written.
 pub fn encode(message: HousingEditMode) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("residence_realm", message.residence_realm, 1)
-  |> bit_stream.write_unsigned("residence_id", message.residence_id, 1)
+  |> bit_stream.write_unsigned("residence_realm", message.residence_realm, 14)
+  |> bit_stream.write_unsigned("residence_id", message.residence_id, 64)
   |> bit_stream.write_unsigned("enabled", message.enabled, 1)
   |> bit_stream.finish
 }
@@ -35,9 +35,9 @@ pub fn decode(body: BitArray) -> Result(HousingEditMode, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(residence_realm, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    1,
+    14,
   ))
-  use #(residence_id, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(residence_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(enabled, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(HousingEditMode(residence_realm:, residence_id:, enabled:))

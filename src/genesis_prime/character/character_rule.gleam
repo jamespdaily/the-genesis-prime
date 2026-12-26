@@ -4252,6 +4252,26 @@ fn decor_asked(
       kind: character_ask.Decorating(save:),
     )
   }
+  let save_change = fn(
+    change: decor.Change,
+    refusals,
+    residence: store.HeldResidence,
+  ) {
+    saved(
+      store.SaveDecor(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+        residence_id: residence.residence_id,
+        added: change.added,
+        changed: change.changed,
+        removed: list.map(change.removed, fn(held) { held.decor_id }),
+        currencies: change.currencies,
+        account_currencies: change.account_currencies,
+      ),
+      decor.SavingChange(change:, refusals:, facts:, seq:),
+    )
+  }
   case asked {
     housing_decor_asked.HousingDecorUpdate(message:) -> {
       let judged =
@@ -4265,20 +4285,7 @@ fn decor_asked(
       case judged.change, state.residence {
         // A change is accepted only with a residence.
         Some(change), Some(residence) ->
-          saved(
-            store.SaveDecor(
-              account_id: rules.account_id,
-              character_id: state.character_id,
-              session_epoch: state.saves.session_epoch,
-              residence_id: residence.residence_id,
-              added: change.added,
-              changed: change.changed,
-              removed: list.map(change.removed, fn(held) { held.decor_id }),
-              currencies: change.currencies,
-              account_currencies: change.account_currencies,
-            ),
-            decor.SavingChange(change:, refusals: judged.refusals, facts:, seq:),
-          )
+          save_change(change, judged.refusals, residence)
         _, _ ->
           told(decor.refusal_frames(
             realm_id: rules.realm_id,
@@ -4288,9 +4295,47 @@ fn decor_asked(
           ))
       }
     }
-    housing_decor_asked.HousingDecorCrateAll(..)
-    | housing_decor_asked.HousingEditMode(..)
-    | housing_decor_asked.HousingDecorPropReport(..) -> #(state, [])
+    housing_decor_asked.HousingDecorCrateAll(message:) ->
+      case
+        decor.crate_all(
+          at:,
+          residence_realm: message.residence_realm,
+          residence_id: message.residence_id,
+        ),
+        state.residence
+      {
+        Ok(Some(change)), Some(residence) -> save_change(change, [], residence)
+        Ok(_), _ -> told([])
+        Error(code), _ -> told([decor.result_frame(code:)])
+      }
+    // The client changes its own mode and waits for no answer (`opcode.0x53c`).
+    housing_decor_asked.HousingEditMode(message:) -> {
+      let logs = case
+        decor.own_residence(
+          at:,
+          residence_realm: message.residence_realm,
+          residence_id: message.residence_id,
+        )
+      {
+        Ok(_) -> []
+        Error(_) -> [
+          Log(
+            level: LogDebug,
+            text: "edit mode of a residence the player does not hold",
+          ),
+        ]
+      }
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    }
+    // The client reports by itself where a prop or a door stands (`opcode.0x4e6`).
+    housing_decor_asked.HousingDecorPropReport(..) -> told([])
     housing_decor_asked.HousingDecorItemUse(message:) ->
       case
         state.residence,
@@ -4335,6 +4380,12 @@ fn decor_at(
   rules rules: Rules,
   place place: start_place.Place,
 ) -> decor.At {
+  let reward_decor =
+    reward_property.owned_decor_reward(
+      tables: rules.tables,
+      system: reward_property.hybrid_system,
+      tier: reward_property.signature_tier,
+    )
   decor.At(
     residence: state.residence,
     realm_id: rules.realm_id,
@@ -4342,15 +4393,8 @@ fn decor_at(
     decor: state.decor,
     currencies: state.currencies,
     account_currencies: state.account_currencies,
-    owned_limit: decor.owned_limit(
-      tables: rules.tables,
-      reward_decor: reward_property.owned_decor_reward(
-        tables: rules.tables,
-        system: reward_property.hybrid_system,
-        tier: reward_property.signature_tier,
-      ),
-    ),
-    placed_limits: decor.placed_limits(tables: rules.tables, reward_decor: 0),
+    owned_limit: decor.owned_limit(tables: rules.tables, reward_decor:),
+    placed_limits: decor.placed_limits(tables: rules.tables, reward_decor:),
     wearer: wearer_of(state:, rules:, place:),
     quests: quest_log.view(log: state.quests),
   )
@@ -4368,24 +4412,25 @@ fn decor_answered(
   answer answer: store.DecorAnswer,
 ) -> #(State, List(Out)) {
   let #(facts, seq) = #(save.facts, save.seq)
-  let refused = case save {
-    decor.SavingChange(refusals:, ..) ->
-      decor.refusal_frames(
-        realm_id: rules.realm_id,
-        residence: state.residence,
-        decor: state.decor,
-        refusals:,
-      )
-    decor.SavingItem(..) -> []
-  }
   let unsaved = fn(why) {
+    let resent = case save {
+      decor.SavingChange(change:, refusals:, ..) ->
+        decor.unsaved_frames(
+          realm_id: rules.realm_id,
+          residence: state.residence,
+          decor: state.decor,
+          change:,
+          refusals:,
+        )
+      decor.SavingItem(..) -> []
+    }
     intent_settled(
       state:,
       seq:,
       before: [
         Log(level: LogWarning, text: "a change of decor was not saved: " <> why),
       ],
-      frames: [decor.result_frame(code: decor.failed), ..refused],
+      frames: [decor.result_frame(code: decor.failed), ..resent],
       told: quiet,
       copied: [],
     )
@@ -4396,11 +4441,21 @@ fn decor_answered(
       unsaved("the database refused it by " <> constraint)
     store.DecorSaved(added:) -> {
       let held_before = state.items
-      let #(removed, items, currencies, account_currencies, frames) = case
-        save
-      {
-        decor.SavingChange(change:, ..) -> #(
+      let #(
+        decor_after,
+        sent,
+        removed,
+        refusals,
+        items,
+        currencies,
+        account_currencies,
+        frames,
+      ) = case save {
+        decor.SavingChange(change:, refusals:, ..) -> #(
+          decor.applied(held: state.decor, change:, added:),
+          list.append(added, change.changed),
           change.removed,
+          refusals,
           state.items,
           list.fold(change.currencies, state.currencies, fn(held, total) {
             currency.with_amount(
@@ -4439,6 +4494,9 @@ fn decor_answered(
           let #(items, item_frame) =
             item_charge.spent(items: state.items, item:, spend:)
           #(
+            list.append(state.decor, added),
+            added,
+            [],
             [],
             items,
             state.currencies,
@@ -4455,20 +4513,20 @@ fn decor_answered(
           decor.changed_frames(
             realm_id: rules.realm_id,
             residence:,
-            held: added,
+            held: sent,
             removed:,
           )
         _, _ -> []
       }
-      let state =
-        State(
-          ..state,
-          account_currencies:,
-          decor: list.append(
-            list.filter(state.decor, fn(held) { !list.contains(removed, held) }),
-            added,
-          ),
+      // A refused entry is answered with what the save left.
+      let refused =
+        decor.refusal_frames(
+          realm_id: rules.realm_id,
+          residence: state.residence,
+          decor: decor_after,
+          refusals:,
         )
+      let state = State(..state, account_currencies:, decor: decor_after)
       items_left(
         state:,
         rules:,

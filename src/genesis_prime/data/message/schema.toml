@@ -5483,8 +5483,8 @@ reads = ["picture", "life", "place"]
 evidence = "opcode.0x53c"
 summary = "the player turned house edit mode on or off: the residence, then one bit for on; the client waits for no answer (opcode.0x53c)"
 fields = [
-  { name = "residence_realm", kind = "unsigned", bits = 1, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
-  { name = "residence_id", kind = "unsigned", bits = 1, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
   { name = "enabled", kind = "unsigned", bits = 1, evidence = "opcode.0x53c", named_by = "opcode.0x53c" },
 ]
 
@@ -5498,8 +5498,8 @@ reads = ["picture", "life", "place"]
 evidence = "opcode.0x4ec"
 summary = "put all placed decor of the residence in the crate (opcode.0x4ec)"
 fields = [
-  { name = "residence_realm", kind = "unsigned", bits = 1, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
-  { name = "residence_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4ec", named_by = "opcode.0x4ec" },
 ]
 
 [[message]]
@@ -5512,18 +5512,18 @@ reads = ["picture", "life", "place"]
 evidence = "opcode.0x4e6"
 summary = "where a decor's active prop or a house door stands, which the client reports by itself: the residence, the decor id, the HousingDecorInfo id, the state (0 loaded, 1 unloaded, 2 removed), the position and the rotation (opcode.0x4e6)"
 fields = [
-  { name = "residence_realm", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "residence_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "decor_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "housing_decor_info_id", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "state", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "position_x", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "position_y", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "position_z", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "rotation_x", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "rotation_y", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "rotation_z", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
-  { name = "rotation_w", kind = "unsigned", bits = 1, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "housing_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "state", kind = "unsigned", bits = 3, evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_x", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_y", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "position_z", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_x", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_y", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_z", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
+  { name = "rotation_w", kind = "float32", evidence = "opcode.0x4e6", named_by = "opcode.0x4e6" },
 ]
 
 [[message]]

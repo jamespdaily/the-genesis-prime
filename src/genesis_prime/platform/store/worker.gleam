@@ -2746,7 +2746,7 @@ fn bind(pool: Pool, request: BindRequest) -> Result(BindAnswer, Nil) {
 ///
 /// ```text
 /// SaveDecor      ─▶ set_currency / set_account_currency, each ─▶ insert_residence_decor
-///                   ─▶ delete_residence_decor
+///                   ─▶ update_residence_decor ─▶ delete_residence_decor
 /// CrateDecorItem ─▶ delete_character_item or spend_character_item ─▶ insert_residence_decor
 /// a statement that changes fewer rows than asked ─▶ all of it back (`DecorNotSaved`)
 /// ```
@@ -2768,6 +2768,7 @@ fn decor(
     store.SaveDecor(
       residence_id:,
       added:,
+      changed: restated,
       removed:,
       currencies:,
       account_currencies:,
@@ -2800,6 +2801,16 @@ fn decor(
         session_epoch:,
         residence_id:,
         decor: added,
+      ))
+      // The changed rows go before the destroyed ones, so no link to a destroyed decor is left
+      // for the database to clear.
+      use _ <- result.try(updated_decor(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        residence_id:,
+        decor: restated,
       ))
       let saved = store.DecorSaved(added: made)
       use <- bool.guard(removed == [], Ok(saved))
@@ -2888,9 +2899,48 @@ fn set_currencies(
   })
 }
 
-/// The new crate decor of a residence in the order given (insert_residence_decor.sql);
-/// `Unchanged` when the residence is not the character's or a later login holds it. No decor
-/// runs no statement.
+/// The columns a decor's place is stored in; a decor in the crate takes the values migration
+/// 0113 asks of one.
+type DecorColumns {
+  DecorColumns(
+    decor_type: Int,
+    mannequin_word: Int,
+    plot_index: Int,
+    scale: Float,
+    position: store.DecorPosition,
+    rotation: store.DecorRotation,
+    parent: Int,
+  )
+}
+
+fn decor_columns(placed: Option(store.Placement)) -> DecorColumns {
+  case placed {
+    None ->
+      DecorColumns(
+        decor_type: 0,
+        mannequin_word: 0,
+        plot_index: 0x7fffffff,
+        scale: 0.0,
+        position: store.DecorPosition(x: 0.0, y: 0.0, z: 0.0),
+        rotation: store.DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
+        parent: 0,
+      )
+    Some(placement) ->
+      DecorColumns(
+        decor_type: store.placed_type_number(placement.placed_type),
+        mannequin_word: placement.mannequin_word,
+        plot_index: placement.plot_index,
+        scale: placement.scale,
+        position: placement.position,
+        rotation: placement.rotation,
+        parent: option.unwrap(placement.parent_decor_id, 0),
+      )
+  }
+}
+
+/// The new decor of a residence, in the order given (insert_residence_decor.sql); `Unchanged`
+/// when the residence is not the character's or a later login holds it. No decor runs no
+/// statement.
 fn added_decor(
   connection connection: pog.Connection,
   account_id account_id: Int,
@@ -2900,6 +2950,7 @@ fn added_decor(
   decor decor: List(store.NewDecor),
 ) -> Result(List(store.HeldDecor), RolledBack) {
   use <- bool.guard(decor == [], Ok([]))
+  let columns = list.map(decor, fn(new) { decor_columns(new.placed) })
   use returned <- result.try(
     sql.insert_residence_decor(
       connection,
@@ -2912,30 +2963,121 @@ fn added_decor(
         number
       }),
       list.map(decor, fn(new) { new.color_shift_id }),
+      list.map(columns, fn(column) { column.decor_type }),
+      list.map(columns, fn(column) { column.mannequin_word }),
+      list.map(columns, fn(column) { column.plot_index }),
+      list.map(columns, fn(column) { column.scale }),
+      list.map(columns, fn(column) { column.position.x }),
+      list.map(columns, fn(column) { column.position.y }),
+      list.map(columns, fn(column) { column.position.z }),
+      list.map(columns, fn(column) { column.rotation.x }),
+      list.map(columns, fn(column) { column.rotation.y }),
+      list.map(columns, fn(column) { column.rotation.z }),
+      list.map(columns, fn(column) { column.rotation.w }),
+      list.map(columns, fn(column) { column.parent }),
     )
     |> result.map_error(Failed),
   )
   use <- bool.guard(
-    list.length(returned.rows) != list.length(decor),
-    Error(Unchanged),
+    when: list.length(returned.rows) != list.length(decor),
+    return: Error(Unchanged),
   )
+  // The ids are made in the order the rows are inserted, the order given.
+  let ids =
+    list.map(returned.rows, fn(row) { row.decor_id })
+    |> list.sort(int.compare)
   Ok(
-    list.map(returned.rows, fn(row) {
-      held_decor(row.decor_id, row.housing_decor_info_id, row.color_shift_id)
+    list.map2(ids, decor, fn(decor_id, new) {
+      store.HeldDecor(
+        decor_id:,
+        housing_decor_info_id: new.housing_decor_info_id,
+        color_shift_id: new.color_shift_id,
+        placed: new.placed,
+      )
     }),
   )
 }
 
-fn held_decor(
-  decor_id: Int,
-  housing_decor_info_id: Int,
-  color_shift_id: Int,
-) -> store.HeldDecor {
+/// The held decor stored as given (update_residence_decor.sql); `Unchanged` when one is not the
+/// residence's or a later login holds the character. No decor runs no statement.
+fn updated_decor(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: Int,
+  residence_id residence_id: Int,
+  decor decor: List(store.HeldDecor),
+) -> Result(Nil, RolledBack) {
+  use <- bool.guard(decor == [], Ok(Nil))
+  let columns = list.map(decor, fn(held) { decor_columns(held.placed) })
+  use returned <- result.try(
+    sql.update_residence_decor(
+      connection,
+      character_id,
+      account_id,
+      session_epoch,
+      residence_id,
+      list.map(decor, fn(held) { held.decor_id }),
+      list.map(decor, fn(held) { held.color_shift_id }),
+      list.map(columns, fn(column) { column.decor_type }),
+      list.map(columns, fn(column) { column.mannequin_word }),
+      list.map(columns, fn(column) { column.plot_index }),
+      list.map(columns, fn(column) { column.scale }),
+      list.map(columns, fn(column) { column.position.x }),
+      list.map(columns, fn(column) { column.position.y }),
+      list.map(columns, fn(column) { column.position.z }),
+      list.map(columns, fn(column) { column.rotation.x }),
+      list.map(columns, fn(column) { column.rotation.y }),
+      list.map(columns, fn(column) { column.rotation.z }),
+      list.map(columns, fn(column) { column.rotation.w }),
+      list.map(columns, fn(column) { column.parent }),
+    )
+    |> result.map_error(Failed),
+  )
+  use <- bool.guard(
+    when: list.length(returned.rows) != list.length(decor),
+    return: Error(Unchanged),
+  )
+  Ok(Nil)
+}
+
+/// A decor as its row holds it. Migration 0113 lets a row's type be 0, 4, 6 or 8.
+fn held_decor(row: sql.LoadCharacterDecorRow) -> store.HeldDecor {
+  let placed = case row.decor_type {
+    0 -> None
+    number -> {
+      let assert Ok(placed_type) = store.placed_type(number:)
+        as "the table's check lets no other decor type in"
+      Some(
+        store.Placement(
+          placed_type:,
+          mannequin_word: row.mannequin_word,
+          plot_index: row.plot_index,
+          scale: row.scale,
+          position: store.DecorPosition(
+            x: row.position_x,
+            y: row.position_y,
+            z: row.position_z,
+          ),
+          rotation: store.DecorRotation(
+            x: row.rotation_x,
+            y: row.rotation_y,
+            z: row.rotation_z,
+            w: row.rotation_w,
+          ),
+          parent_decor_id: case row.parent_decor_id {
+            0 -> None
+            parent -> Some(parent)
+          },
+        ),
+      )
+    }
+  }
   store.HeldDecor(
-    decor_id:,
-    housing_decor_info_id: HousingDecorInfoId(housing_decor_info_id),
-    color_shift_id:,
-    placed: None,
+    decor_id: row.decor_id,
+    housing_decor_info_id: HousingDecorInfoId(row.housing_decor_info_id),
+    color_shift_id: row.color_shift_id,
+    placed:,
   )
 }
 
@@ -6085,13 +6227,7 @@ fn load_character(
           _ ->
             panic as "a character's residence is unique, so a read returns at most one"
         },
-        decor: list.map(decor_rows, fn(row) {
-          held_decor(
-            row.decor_id,
-            row.housing_decor_info_id,
-            row.color_shift_id,
-          )
-        }),
+        decor: list.map(decor_rows, held_decor),
         rest_experience: row.rest_experience,
         path_experience: store.PathExperience(
           soldier: row.soldier_experience,

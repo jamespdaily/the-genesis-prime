@@ -1343,9 +1343,9 @@ pub type ResidenceRequest {
 /// and changes everything it names or nothing. Both are answered by `ForDecor`.
 pub type DecorRequest {
   /// Adds the decor `added` to the residence `residence_id`, stores each decor of `changed` as it
-  /// is given and destroys the decor `removed` of it, and sets each currency of the character (`currencies`) and each
-  /// account currency (`account_currencies`, whose `currency_type_id` is the AccountCurrencyType
-  /// id) from the total held to the total after.
+  /// is given, destroys the decor `removed` of it, and sets each currency of the character
+  /// (`currencies`) and each account currency (`account_currencies`, whose `currency_type_id` is
+  /// the AccountCurrencyType id) from the total held to the total after.
   SaveDecor(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2693,8 +2693,8 @@ pub type WorldAnswer {
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
   /// (`account_entitlements`, in id order) and the residence it holds (`residence`; `None` for
-  /// a character that holds none) and the decor in that residence's crate (`decor`, in decor id
-  /// order)
+  /// a character that holds none) and that residence's decor, placed and in the crate (`decor`,
+  /// in decor id order)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
   /// 0 on every path for a character with none saved) and the paths it has unlocked
