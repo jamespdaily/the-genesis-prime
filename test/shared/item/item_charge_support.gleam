@@ -554,7 +554,6 @@ pub fn applied(
     | store.OpenBag(..)
     | store.CraftItem(..)
     | store.ResetAmps(..)
-    | store.WearItems(..)
     | store.RepairItems(..)
     | store.SwapTrade(..) -> panic as "only a spend or a delete is applied"
   }

@@ -971,6 +971,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
+      wear: [],
     )
   assert first
     == SavePlace(
@@ -1011,6 +1012,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
+      wear: [],
     )
   assert second
     == SavePlace(
@@ -1048,6 +1050,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
+      wear: [],
     )
   let assert SavePlace(save_sequence: 3, ..) = third
     as "a save asked and never answered still took its number, so an answer that comes late is never taken for a newer save"

@@ -256,7 +256,8 @@ pub fn a_stalker_killed_in_combat_gets_63366_twice_and_its_stealth_press_after_t
       state:,
       event: connection_support.a_killing_strike(),
     )
-  let frames = connection_support.written(taken: death)
+  let frames =
+    connection_support.without_the_wear(connection_support.written(taken: death))
   assert list.filter(connection_support.started_spells(frames:), fn(spell4_id) {
       spell4_id == 63_366
     })

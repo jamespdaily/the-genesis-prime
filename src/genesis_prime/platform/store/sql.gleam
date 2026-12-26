@@ -9476,13 +9476,14 @@ pub type RepairCharacterItemsRow {
 
 /// A repair at a vendor, all or none, in one statement: the amount the character `$1` of the
 /// account `$2` holds of the currency type `$4` is lowered by `$6`, and each item of the lists
-/// `$7` to `$9` at the same position (its guid, the points it had lost, the points it has lost
-/// after) is given its new loss. It changes only while the character is still held by the login
+/// `$7` and `$8` at the same position (its guid, the points it has lost after) is given its new
+/// loss, whatever loss the row holds: a death's wear reaches the row with a later place save,
+/// so the row may be behind the character. It changes only while the character is still held by the login
 /// that asks, that is while its `session_epoch` ($3) is still the one that login was told
 /// (load_character.sql), only while the character holds exactly `$5` of that currency (the
 /// total the login holds, a missing row being 0) and at least `$6`, and only when every item
-/// named is the character's, worn (location 0) or in its bags (location 1), with the loss
-/// named; otherwise it changes nothing and returns no row. It returns the amount left.
+/// named is the character's, worn (location 0) or in its bags (location 1); otherwise it
+/// changes nothing and returns no row. It returns the amount left.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 /// a login that is raising the epoch and then reads the epoch that login stored.
@@ -9500,7 +9501,6 @@ pub fn repair_character_items(
   arg_6: Int,
   arg_7: List(Int),
   arg_8: List(Int),
-  arg_9: List(Int),
 ) -> Result(pog.Returned(RepairCharacterItemsRow), pog.QueryError) {
   let decoder = {
     use amount <- decode.field(0, decode.int)
@@ -9509,20 +9509,21 @@ pub fn repair_character_items(
 
   "-- A repair at a vendor, all or none, in one statement: the amount the character `$1` of the
 -- account `$2` holds of the currency type `$4` is lowered by `$6`, and each item of the lists
--- `$7` to `$9` at the same position (its guid, the points it had lost, the points it has lost
--- after) is given its new loss. It changes only while the character is still held by the login
+-- `$7` and `$8` at the same position (its guid, the points it has lost after) is given its new
+-- loss, whatever loss the row holds: a death's wear reaches the row with a later place save,
+-- so the row may be behind the character. It changes only while the character is still held by the login
 -- that asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql), only while the character holds exactly `$5` of that currency (the
 -- total the login holds, a missing row being 0) and at least `$6`, and only when every item
--- named is the character's, worn (location 0) or in its bags (location 1), with the loss
--- named; otherwise it changes nothing and returns no row. It returns the amount left.
+-- named is the character's, worn (location 0) or in its bags (location 1); otherwise it
+-- changes nothing and returns no row. It returns the amount left.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
 with repaired as (
-  select change.item_guid, change.held_lost, change.lost
-  from unnest($7::bigint[], $8::int[], $9::int[])
-    as change (item_guid, held_lost, lost)
+  select change.item_guid, change.lost
+  from unnest($7::bigint[], $8::int[])
+    as change (item_guid, lost)
 ),
 allowed as (
   select character.character_id
@@ -9544,7 +9545,6 @@ allowed as (
       join character_item as held on held.item_guid = repaired.item_guid
       where held.character_id = $1
         and held.location in (0, 1)
-        and held.durability_lost = repaired.held_lost
     ) = (select count(*) from repaired)
 ),
 spent as (
@@ -9576,7 +9576,6 @@ from spent;
   |> pog.parameter(pog.int(arg_6))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -10855,6 +10854,12 @@ pub type SavePlaceRow {
 /// it names is written, both only through the row the fence above matched. A row has no
 /// value but its key, so one already held is not written.
 ///
+/// The wear is $37, a JSON array with one object for each item worn or in the bags that holds
+/// durability, whose keys are `item_guid` and `durability_lost`. A row of `character_item` whose
+/// loss differs is written, only through the row the fence above matched, so a save the fence
+/// refuses writes no item either; a row that does not differ is not written or locked, and no
+/// item at another location than 0 (worn) and 1 (the bags) is touched.
+///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
@@ -10896,6 +10901,7 @@ pub fn save_place(
   arg_34: Float,
   arg_35: Float,
   arg_36: Float,
+  arg_37: Json,
 ) -> Result(pog.Returned(SavePlaceRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -10984,6 +10990,12 @@ pub fn save_place(
 -- are: an AMP row the list leaves out is deleted (an empty array deletes every one) and one
 -- it names is written, both only through the row the fence above matched. A row has no
 -- value but its key, so one already held is not written.
+--
+-- The wear is $37, a JSON array with one object for each item worn or in the bags that holds
+-- durability, whose keys are `item_guid` and `durability_lost`. A row of `character_item` whose
+-- loss differs is written, only through the row the fence above matched, so a save the fence
+-- refuses writes no item either; a row that does not differ is not written or locked, and no
+-- item at another location than 0 (worn) and 1 (the bags) is touched.
 with saved as (
   update character
   set
@@ -11226,6 +11238,23 @@ put_amps as (
   from saved
   cross join incoming_amps
   on conflict (character_id, action_set, eldan_augmentation_id) do nothing
+),
+incoming_wear as (
+  select *
+  from jsonb_to_recordset($37::jsonb) as wear_row(
+    item_guid bigint,
+    durability_lost smallint
+  )
+),
+put_wear as (
+  update character_item as held
+  set durability_lost = incoming_wear.durability_lost
+  from saved
+  cross join incoming_wear
+  where held.character_id = saved.character_id
+    and held.item_guid = incoming_wear.item_guid
+    and held.location in (0, 1)
+    and held.durability_lost is distinct from incoming_wear.durability_lost
 )
 select character_id from saved;
 "
@@ -11266,6 +11295,7 @@ select character_id from saved;
   |> pog.parameter(pog.float(arg_34))
   |> pog.parameter(pog.float(arg_35))
   |> pog.parameter(pog.float(arg_36))
+  |> pog.parameter(pog.text(json.to_string(arg_37)))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -13775,93 +13805,6 @@ returning d.decor_id;
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_16))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
-/// A row you get from running the `wear_character_items` query
-/// defined in `./src/genesis_prime/platform/store/sql/wear_character_items.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type WearCharacterItemsRow {
-  WearCharacterItemsRow(item_guid: Int)
-}
-
-/// The durability a death takes, all or none, in one statement: each item of the lists `$4` to
-/// `$6` at the same position (its guid, the points it had lost, the points it has lost after)
-/// is given its new loss. It changes only while the character `$1` of the account `$2` is still
-/// held by the login that asks, that is while its `session_epoch` ($3) is still the one that
-/// login was told (load_character.sql), and only when every item named is the character's, worn
-/// (location 0), with the loss named; otherwise it changes nothing and returns no row. It
-/// returns the guid of each item changed.
-///
-/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
-/// a login that is raising the epoch and then reads the epoch that login stored.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn wear_character_items(
-  db: pog.Connection,
-  character_id: Int,
-  character_account_id: Int,
-  character_session_epoch: Int,
-  arg_4: List(Int),
-  arg_5: List(Int),
-  arg_6: List(Int),
-) -> Result(pog.Returned(WearCharacterItemsRow), pog.QueryError) {
-  let decoder = {
-    use item_guid <- decode.field(0, decode.int)
-    decode.success(WearCharacterItemsRow(item_guid:))
-  }
-
-  "-- The durability a death takes, all or none, in one statement: each item of the lists `$4` to
--- `$6` at the same position (its guid, the points it had lost, the points it has lost after)
--- is given its new loss. It changes only while the character `$1` of the account `$2` is still
--- held by the login that asks, that is while its `session_epoch` ($3) is still the one that
--- login was told (load_character.sql), and only when every item named is the character's, worn
--- (location 0), with the loss named; otherwise it changes nothing and returns no row. It
--- returns the guid of each item changed.
---
--- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
--- a login that is raising the epoch and then reads the epoch that login stored.
-with worn as (
-  select change.item_guid, change.held_lost, change.lost
-  from unnest($4::bigint[], $5::int[], $6::int[])
-    as change (item_guid, held_lost, lost)
-),
-allowed as (
-  select character.character_id
-  from character
-  where character.character_id = $1
-    and character.account_id = $2
-    and character.session_epoch = $3
-    and (
-      select count(*)
-      from worn
-      join character_item as held on held.item_guid = worn.item_guid
-      where held.character_id = $1
-        and held.location = 0
-        and held.durability_lost = worn.held_lost
-    ) = (select count(*) from worn)
-)
-update character_item as held
-set durability_lost = worn.lost
-from worn
-where held.item_guid = worn.item_guid
-  and held.character_id = $1
-  and exists (select 1 from allowed)
-returning held.item_guid;
-"
-  |> pog.query
-  |> pog.parameter(pog.int(character_id))
-  |> pog.parameter(pog.int(character_account_id))
-  |> pog.parameter(pog.int(character_session_epoch))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
-  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

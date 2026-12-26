@@ -67,9 +67,7 @@ pub fn repairing_one_item_takes_its_price_and_refuses_one_credit_short_test() ->
   let #(state, asked) =
     durability_support.repair(state:, guid: 1, guild: 0, limit: 0)
   assert repair_asked(taken: asked)
-    == Some(
-      #(1, 34, 34, [DurabilityChange(item_guid: 1, held_lost: 12, lost: 0)]),
-    )
+    == Some(#(1, 34, 34, [DurabilityChange(item_guid: 1, lost: 0)]))
     as "the client's limit of 0 for one item is not read: the money equals the cost"
   let #(_, saved) =
     durability_support.answered(state:, taken: asked, answer: store.ItemsSaved)
@@ -139,9 +137,9 @@ pub fn repairing_all_takes_the_sum_for_equipped_and_bag_items_and_leaves_the_ban
   assert repair_asked(taken: asked)
     == Some(
       #(1, 200, 170, [
-        DurabilityChange(item_guid: 1, held_lost: 12, lost: 0),
-        DurabilityChange(item_guid: 2, held_lost: 25, lost: 0),
-        DurabilityChange(item_guid: 3, held_lost: 1, lost: 0),
+        DurabilityChange(item_guid: 1, lost: 0),
+        DurabilityChange(item_guid: 2, lost: 0),
+        DurabilityChange(item_guid: 3, lost: 0),
       ]),
     )
     as "34 + 131 + 5: the bank's item and the whole one are left"
@@ -241,9 +239,7 @@ pub fn a_repair_request_reads_three_64_bit_values_and_a_short_body_ends_the_conn
     )
   let #(_, asked) = durability_support.repair(state:, guid:, guild: 0, limit: 0)
   assert repair_asked(taken: asked)
-    == Some(
-      #(1, 1000, 34, [DurabilityChange(item_guid: guid, held_lost: 12, lost: 0)]),
-    )
+    == Some(#(1, 1000, 34, [DurabilityChange(item_guid: guid, lost: 0)]))
   let #(_, guild) =
     durability_support.repair(state:, guid:, guild: 0x1_0000_0000, limit: 0)
   refused(taken: guild, code: 20, why: "a guild id of 2 to the 32 is not 0")
@@ -281,8 +277,12 @@ pub fn a_sold_damaged_item_is_bought_back_still_damaged_test() -> Nil {
     durability_support.answered(
       state:,
       taken: sale,
+      // The row the sale returns is behind: no place save has written the last of the wear.
       answer: store.Sold(amount: 115, words: [
-        store.SoldWord(item_guid: 1, words: held.words),
+        store.SoldWord(
+          item_guid: 1,
+          words: store.ItemWords(..held.words, durability_lost: 9),
+        ),
       ]),
     )
   let #(state, back) =
@@ -290,7 +290,8 @@ pub fn a_sold_damaged_item_is_bought_back_still_damaged_test() -> Nil {
   let assert Some(store.BuyFromVendor(make: [made], ..)) =
     durability_support.items_asked(taken: back)
     as "the buy back asks the store to make the stack"
-  assert made.words.durability_lost == 12 as "as it was sold"
+  assert made.words.durability_lost == 12
+    as "as it was sold, with the loss the character held, not the row's"
   let #(_, bought) =
     durability_support.answered(
       state:,
@@ -323,12 +324,16 @@ pub fn a_player_dies_and_repairs_all_at_a_vendor_in_the_clients_frame_order_test
     ),
   ]
   let state = durability_support.at_the_vendor(items:, credits: 5000)
-  let #(state, death) = connection_support.killed_asking(state)
-  let #(state, worn) =
-    durability_support.answered(state:, taken: death, answer: store.ItemsSaved)
-  // The death's own combat line comes after: the shell takes it once the store has answered.
-  assert list.map(written(taken: worn), fn(frame) { frame.message_id })
-    == [0x01A7, 0x01A7, 0x0247, 0x0247]
+  let #(state, death) = connection_support.killed(state)
+  let death_line =
+    durability_support.death_frame(unit_id: connection_support.own_unit_id)
+  // Where the death's own combat line stands among the character's frames is the order of
+  // two processes, which the unit driver does not keep, so it is not asserted.
+  let #(lines, worn) =
+    list.partition(written(taken: death), fn(frame) { frame == death_line })
+  assert lines == [death_line]
+  assert list.map(worn, fn(frame) { frame.message_id })
+    == [0x01A7, 0x01A7, 0x0247]
   let #(state, _) =
     connection_support.read(state:, bytes: connection_support.wake_here())
   let #(state, _) =
@@ -342,8 +347,8 @@ pub fn a_player_dies_and_repairs_all_at_a_vendor_in_the_clients_frame_order_test
   assert repair_asked(taken: asked)
     == Some(
       #(1, 5000, 1503, [
-        DurabilityChange(item_guid: 1, held_lost: 1, lost: 0),
-        DurabilityChange(item_guid: 2, held_lost: 4, lost: 0),
+        DurabilityChange(item_guid: 1, lost: 0),
+        DurabilityChange(item_guid: 2, lost: 0),
       ]),
     )
   let #(_, repaired) =

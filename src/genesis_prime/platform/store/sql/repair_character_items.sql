@@ -1,19 +1,20 @@
 -- A repair at a vendor, all or none, in one statement: the amount the character `$1` of the
 -- account `$2` holds of the currency type `$4` is lowered by `$6`, and each item of the lists
--- `$7` to `$9` at the same position (its guid, the points it had lost, the points it has lost
--- after) is given its new loss. It changes only while the character is still held by the login
+-- `$7` and `$8` at the same position (its guid, the points it has lost after) is given its new
+-- loss, whatever loss the row holds: a death's wear reaches the row with a later place save,
+-- so the row may be behind the character. It changes only while the character is still held by the login
 -- that asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql), only while the character holds exactly `$5` of that currency (the
 -- total the login holds, a missing row being 0) and at least `$6`, and only when every item
--- named is the character's, worn (location 0) or in its bags (location 1), with the loss
--- named; otherwise it changes nothing and returns no row. It returns the amount left.
+-- named is the character's, worn (location 0) or in its bags (location 1); otherwise it
+-- changes nothing and returns no row. It returns the amount left.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
 with repaired as (
-  select change.item_guid, change.held_lost, change.lost
-  from unnest($7::bigint[], $8::int[], $9::int[])
-    as change (item_guid, held_lost, lost)
+  select change.item_guid, change.lost
+  from unnest($7::bigint[], $8::int[])
+    as change (item_guid, lost)
 ),
 allowed as (
   select character.character_id
@@ -35,7 +36,6 @@ allowed as (
       join character_item as held on held.item_guid = repaired.item_guid
       where held.character_id = $1
         and held.location in (0, 1)
-        and held.durability_lost = repaired.held_lost
     ) = (select count(*) from repaired)
 ),
 spent as (

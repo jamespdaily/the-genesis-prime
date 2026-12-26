@@ -21,6 +21,8 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/combat_log.{CombatLog}
+import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/create_character.{CreateCharacter}
 import genesis_prime/data/message/damage_type
@@ -153,7 +155,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
-import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import shared/player/zone_welcome_support
@@ -284,53 +285,12 @@ pub fn step(
   )
 }
 
-/// A death that asks the store to keep its wear is answered at once as not saved, and the line
-/// that says so is dropped: the gear stays as held and nothing of the wear is written, so a
-/// test of anything else reads the death in one step. A test of wear takes the ask itself
-/// (`feed_asking`).
 pub fn feed_at(
   state state: game_connection.State,
   filetime filetime: Int,
   event event: Event(ConnectionEvent(Message, Answer)),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, taken) = step(state:, input: support.input_at(filetime:, event:))
-  case support.asked(taken) {
-    Some(step.Ask(
-      ask:,
-      request: AskStore(store.Items(request: store.WearItems(..))),
-      ..,
-    )) -> {
-      let outcome = step.Answer(FromStore(store.ForItems(store.ItemsNotSaved)))
-      let #(state, unsaved) =
-        feed_asking(state:, event: step.OwnEvent(step.Answered(ask:, outcome:)))
-      #(state, joined(taken, without_wear_lines(unsaved)))
-    }
-    _ -> #(state, taken)
-  }
-}
-
-/// `feed` for a test of wear: a death's ask of the store is left to the test.
-pub fn feed_asking(
-  state state: game_connection.State,
-  event event: Event(ConnectionEvent(Message, Answer)),
-) -> #(game_connection.State, ConnectionStep(Request)) {
   step(state:, input: support.input_at(filetime:, event:))
-}
-
-fn without_wear_lines(
-  taken: ConnectionStep(Request),
-) -> ConnectionStep(Request) {
-  let kept =
-    list.filter(support.effects_of(taken), fn(effect) {
-      case effect {
-        step.Log(line:) -> !string.contains(line.text, "durability")
-        _ -> True
-      }
-    })
-  case taken {
-    step.Effects(..) -> step.Effects(kept)
-    step.EffectsThenAsk(ask:, ..) -> step.EffectsThenAsk(effects: kept, ask:)
-  }
 }
 
 pub fn read(
@@ -1867,27 +1827,47 @@ pub fn save_asked_keeping(
   place place: Place,
   health health: Option(Int),
 ) -> Request {
+  save_asked_wearing(sequence:, place:, health:, lost: 0)
+}
+
+/// The save of a player that died once in the world and has not come back: health 0, and
+/// the death's point of durability on each item of its novice gear.
+pub fn save_asked_after_a_death(
+  sequence sequence: Int,
+  place place: Place,
+) -> Request {
+  save_asked_wearing(sequence:, place:, health: Some(0), lost: 1)
+}
+
+/// The save of the tests' player with its novice gear (`world_entry_support.novice_items`):
+/// each item that holds durability is held by the save at the points lost given.
+fn save_asked_wearing(
+  sequence sequence: Int,
+  place place: Place,
+  health health: Option(Int),
+  lost lost: Int,
+) -> Request {
   AskStore(
-    Move(
-      SavePlace(
-        account_id: AccountId(7),
-        character_id: store.character_id(42),
-        session_epoch: character_support.epoch(1),
-        save_sequence: sequence,
-        saved_at_unix_ms: world_entry_support.saved_at_entry(),
-        place:,
-        health:,
-        experience: 0,
-        rest_experience: 0,
-        path_experience: character_support.no_path_experience,
-        level: 1,
-        quests: [],
-        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-        daily_login: world_entry_support.daily_login_at_entry,
-        return_place: None,
-        wear: [],
-      ),
-    ),
+    Move(SavePlace(
+      account_id: AccountId(7),
+      character_id: store.character_id(42),
+      session_epoch: character_support.epoch(1),
+      save_sequence: sequence,
+      saved_at_unix_ms: world_entry_support.saved_at_entry(),
+      place:,
+      health:,
+      experience: 0,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      level: 1,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      daily_login: world_entry_support.daily_login_at_entry,
+      return_place: None,
+      wear: list.map([1, 2, 3, 4, 5, 7], fn(item_guid) {
+        store.DurabilityChange(item_guid:, lost:)
+      }),
+    )),
   )
 }
 
@@ -4062,15 +4042,21 @@ pub fn killed(
   feed(state: threatened(state), event: a_killing_strike())
 }
 
-/// `killed` for a test of wear: the death's ask of the store is left to the test.
-pub fn killed_asking(
-  state: game_connection.State,
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  feed_asking(state: threatened(state), event: a_killing_strike())
-}
-
 fn threatened(state: game_connection.State) -> game_connection.State {
   feed(state:, event: foe(strike_tell.Threatened(unit_id: 7, life: 3))).0
+}
+
+/// The frames that are not of a death's wear (0x1a7, and 0x247 of type 29), in their order.
+/// Where the wear stands among a death's frames is the order of two processes, which the unit
+/// driver does not keep, so a test of what else a death writes leaves them out.
+pub fn without_the_wear(frames frames: List(Frame)) -> List(Frame) {
+  list.filter(frames, fn(frame) {
+    case frame.message_id, combat_log.decode(frame.body) {
+      0x01A7, _ -> False
+      0x0247, Ok(CombatLog(entry: combat_log_entry.DurabilityLoss(_))) -> False
+      _, _ -> True
+    }
+  })
 }
 
 /// The tests' player in the world, seen by connection 2, struck dead.

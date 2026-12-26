@@ -836,12 +836,17 @@ pub fn answered_within(
           let assert Ok(word) =
             list.find(words, fn(word) { word.item_guid == stack.item_guid })
             as "the store answers a sale with the word, charges and flags byte of each stack it sold"
+          // The row's loss is behind the character's by any wear no place save has written.
+          let lost =
+            list.find(items, fn(item) { item.item_guid == stack.item_guid })
+            |> result.map(fn(item) { item.words.durability_lost })
+            |> result.unwrap(word.words.durability_lost)
           BuybackEntry(
             buyback_id: buyback.next_id + position,
             item2_id: stack.item2_id,
             item_guid: stack.item_guid,
             quantity: stack.sold_count,
-            words: word.words,
+            words: store.ItemWords(..word.words, durability_lost: lost),
             currency_type_id: sale.currency_type_id,
             amount: stack.paid,
           )

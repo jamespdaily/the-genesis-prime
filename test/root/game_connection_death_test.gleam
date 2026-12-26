@@ -88,7 +88,10 @@ pub fn a_player_struck_to_0_dies_with_0x88c_0x89a_off_and_0x247_type_22_then_see
   use <- owned_test.run(10_000)
   let #(_, taken) = game_connection_support.dead_in_world()
   let frames =
-    game_connection_support.heard(taken, game_connection_support.keyed())
+    game_connection_support.without_the_wear(game_connection_support.heard(
+      taken,
+      game_connection_support.keyed(),
+    ))
   assert cast_support.ids(frames:)
     == [0x0938, 0x092F, 0x088C, 0x089A, 0x0247, 0x0262, 0x01B3, 0x0636]
     as "the shield and the health at 0, then 0x88c, 0x89a, 0x247, the ghost's 0x262, 0x1b3 and 0x636, in that order"
@@ -448,10 +451,9 @@ pub fn while_dead_every_0x637_is_dropped_and_after_coming_back_a_move_moves_the_
     as "a body the client's reader would refuse ends the connection, as for the living"
   assert support.says(line:, words: "does not decode")
     && game_connection_support.ask_request(malformed)
-    == game_connection_support.save_asked_keeping(
+    == game_connection_support.save_asked_after_a_death(
       sequence: 1,
       place: game_connection_support.entry_place(),
-      health: Some(0),
     )
     as "a dead player's save keeps 0 (death.enter_dead); the body's place is saved before the end: where it fell"
   let #(state, _) =
@@ -490,10 +492,9 @@ pub fn a_ghosts_0x637_the_clients_code_never_sends_ends_the_connection_after_sav
     let assert [_] = support.logs_of(step: taken, level: LogError)
       as { what <> ": one error line says what the client sent" }
     assert game_connection_support.ask_request(taken)
-      == game_connection_support.save_asked_keeping(
+      == game_connection_support.save_asked_after_a_death(
         sequence: 1,
         place: game_connection_support.entry_place(),
-        health: Some(0),
       )
       && support.writes(taken) == []
       as {
@@ -559,10 +560,9 @@ pub fn a_0x15a_the_rule_refuses_writes_nothing_and_logs_a_warning_and_one_the_cl
       as "a body the client's reader would refuse ends the connection"
     assert support.says(line:, words: "does not decode")
       && game_connection_support.ask_request(malformed)
-      == game_connection_support.save_asked_keeping(
+      == game_connection_support.save_asked_after_a_death(
         sequence: 1,
         place: game_connection_support.entry_place(),
-        health: Some(0),
       )
       as "a dead player's save keeps 0 (death.enter_dead); after the save of the place, as any end in the world"
   })
@@ -988,10 +988,9 @@ pub fn the_map_ending_while_the_player_is_dead_saves_where_the_body_lies_and_end
   let #(state, taken) =
     game_connection_support.feed(state, WatchEnded(WatchId(2), step.Crashed))
   assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked_keeping(
+    == game_connection_support.save_asked_after_a_death(
       sequence: 1,
       place: game_connection_support.entry_place(),
-      health: Some(0),
     )
     as "a dead player's save keeps 0 (death.enter_dead); the body's place: where it fell"
   assert support.writes(taken) == [] && !support.stops(taken)
@@ -1304,10 +1303,9 @@ pub fn a_save_while_dead_carries_the_place_the_body_lies_at_not_the_ghosts_nor_t
       ]),
     )
   let at_the_body =
-    game_connection_support.save_asked_keeping(
+    game_connection_support.save_asked_after_a_death(
       sequence: 1,
       place: body_place(),
-      health: Some(0),
     )
   assert game_connection_support.ask_request(camp_finished(dead)) == at_the_body
     as "the camp's save: where the body fell, health 0; the ghost's run to 500, 300, 500 moved nothing, and the entry place is not saved"

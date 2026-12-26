@@ -300,7 +300,7 @@ pub type Status {
 /// Status   NotPlaying | InWorld(holder, character, unit) | Waiting(holder, on)
 /// Waiting  Asked(character, unit) the character holds the player and has an ask out:
 ///                                 `character.asking` is its kind (TurningIn, SavingPlace,
-///                                 MovingItem, MovingSatchel, Buying, Selling, Repairing, Wearing, Granting, Spending, Summoning,
+///                                 MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, Spending, Summoning,
 ///                                 LeavingMap), and `character_ask.end_saves` says whether an end
 ///                                 of the connection saves the place meanwhile
 ///          Looking(character, unit, row, realm)
@@ -1035,6 +1035,7 @@ fn carried_save(
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
+        | character_rule.RestartsSaveTimer(..)
         | character_rule.StartsSaveRetry(..)
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)

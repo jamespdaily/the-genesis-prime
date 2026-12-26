@@ -1,8 +1,17 @@
 //// What a death takes from the gear a player wears: a share of each worn armor's and
 //// weapon's most durability (`durability.after_death`). The client holds no share, so it is
 //// the server's guess, the game number `gear_death_loss_percent`. Only a death wears gear.
+////
+//// ```
+//// Died ─▶ taken ─▶ death: the items at their new loss, 0x1A7 per item, the 0x247 of the loss
+//// a place save ─▶ to_save: the loss of every item worn or in the bags ─▶ save_place.sql
+//// ```
+////
+//// A death asks the store nothing: the character holds the wear at once and the next place
+//// save writes it.
 
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/combat_log.{CombatLog}
 import genesis_prime/data/message/combat_log_durability_loss.{
@@ -14,12 +23,12 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{LogInfo}
 import genesis_prime/platform/store/store.{
-  type DurabilityChange, type HeldItem, type ItemsAnswer, DurabilityChange,
-  HeldItem, ItemWords,
+  type DurabilityChange, type HeldItem, DurabilityChange, HeldItem, ItemWords,
 }
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_frame
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/result
@@ -38,11 +47,36 @@ pub fn taken(
       True ->
         Ok(DurabilityChange(
           item_guid: item.item_guid,
-          held_lost: held,
           lost: durability.after_death(most:, lost: held, percent:),
         ))
       False -> Error(Nil)
     }
+  })
+}
+
+/// Whether the item is worn or in the bags: where a place save writes its loss and a repair of
+/// all restores it (`0x1406f8e80`).
+pub fn carried(item item: HeldItem) -> Bool {
+  item.location == bank_place.worn_location
+  || item.location == bank_place.inventory_location
+}
+
+/// The points lost of each item of `items` worn or in the bags that holds durability, as a
+/// place save writes them.
+pub fn to_save(
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+) -> List(DurabilityChange) {
+  list.filter_map(items, fn(item) {
+    use <- bool.guard(
+      when: !carried(item:)
+        || durability.most(tables:, item2_id: item.item2_id.value) == 0,
+      return: Error(Nil),
+    )
+    Ok(DurabilityChange(
+      item_guid: item.item_guid,
+      lost: item.words.durability_lost,
+    ))
   })
 }
 
@@ -84,60 +118,32 @@ pub fn durability_frames(
   })
 }
 
-/// What the store's answer to the wear `worn` leaves: the items and the effects, in order.
-/// `amount` is the fraction of its most durability each item lost and `unit_id` the player's.
-pub fn answered(
+/// What a death that makes the changes `worn` leaves: the items at their new loss and the
+/// effects, in order. `amount` is the fraction of its most durability each item lost and
+/// `unit_id` the player's.
+pub fn death(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   worn worn: List(DurabilityChange),
   amount amount: Float,
   unit_id unit_id: Int,
-  answer answer: ItemsAnswer,
 ) -> #(List(HeldItem), List(Effect)) {
-  case answer {
-    store.ItemsSaved -> {
-      let left = applied(items:, changes: worn)
-      #(
-        left,
-        list.flatten([
-          [
-            Log(
-              level: LogInfo,
-              text: "a death took durability from "
-                <> int.to_string(list.length(worn))
-                <> " worn items",
-            ),
-          ],
-          list.map(durability_frames(tables:, items: left, changes: worn), Send),
-          [Send(loss_frame(unit_id:, amount:))],
-        ]),
-      )
-    }
-    store.ItemsNotSaved -> #(items, [
-      vendor_trade.not_saved_log(what: not_saved(changes: worn)),
-    ])
-    store.SaveRefused(constraint:) -> #(items, [
-      vendor_trade.save_refused_log(what: not_saved(changes: worn), constraint:),
-    ])
-    store.ItemMade(..)
-    | store.StacksMade(..)
-    | store.Bought(..)
-    | store.Sold(..)
-    | store.TurnedIn(..)
-    | store.CurrencySet(..)
-    | store.DailyLoginClaimed(..)
-    | store.RewardTrackClaimed(..)
-    | store.RewardTrackAlreadyClaimed(..)
-    | store.DailyLoginAlreadyClaimed(..) ->
-      panic as "the store answers a wear with ItemsSaved, ItemsNotSaved or SaveRefused"
-  }
-}
-
-/// What a log line calls the wear of a death the store did not save.
-pub fn not_saved(changes changes: List(DurabilityChange)) -> String {
-  "the loss of durability of "
-  <> int.to_string(list.length(changes))
-  <> " worn items was not saved"
+  let left = applied(items:, changes: worn)
+  #(
+    left,
+    list.flatten([
+      [
+        Log(
+          level: LogInfo,
+          text: "a death took durability from "
+            <> int.to_string(list.length(worn))
+            <> " worn items",
+        ),
+      ],
+      list.map(durability_frames(tables:, items: left, changes: worn), Send),
+      [Send(loss_frame(unit_id:, amount:))],
+    ]),
+  )
 }
 
 /// The combat log line of a death's loss (`opcode.0x247.durability_loss`): the player's
@@ -154,4 +160,14 @@ pub fn loss_frame(unit_id unit_id: Int, amount amount: Float) -> Frame {
       combat_log.encode,
     )
   Frame(message_id: combat_log.message_id, body:)
+}
+
+/// Where an item's stored loss is behind the character's.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Gear durability",
+      missing: "A sale, a mail, a trade or a move to a bank copies the loss the item's row holds, which is behind the character's by the wear that no place save has written (about a second after a death, longer while the store is failing); the buyback list alone keeps the character's loss.",
+    ),
+  ]
 }

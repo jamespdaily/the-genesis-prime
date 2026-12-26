@@ -13,9 +13,11 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/place_save
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
@@ -25,6 +27,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
+import support/facts_support
 import support/quest_support
 import tools/owned_test
 
@@ -372,4 +375,95 @@ pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_
     assert asked_request(outs: fired) == request
       as { name <> ": the retry asks the end's request again" }
   })
+}
+
+// ---- a repair and a death's wear beside the place save ----
+
+/// The character once the store answered the repair it was asked: one item, from a loss to
+/// none.
+fn repair_answered(
+  state state: State,
+  rules rules: Rules,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let repair =
+    vendor_repair.Repair(held: 100, cost: 1, repaired: [
+      store.DurabilityChange(item_guid: 1, lost: 0),
+    ])
+  let asking =
+    character.State(
+      ..state,
+      asking: Some(character_ask.Repairing(
+        repair:,
+        facts: facts_support.none(),
+        seq: 1,
+      )),
+    )
+  driver.steps_at(state: asking, rules:, ms: 2000, messages: [
+    character_message.Answered(
+      outcome: character_ask.Answered(answer: store.ForItems(answer:)),
+    ),
+  ])
+}
+
+fn brings_the_save_forward(outs outs: List(Out)) -> Bool {
+  list.contains(
+    outs,
+    character_rule.RestartsSaveTimer(after_ms: place_save.wear_save_ms),
+  )
+}
+
+pub fn a_saved_repair_drops_the_periodic_save_waiting_to_be_asked_again_and_keeps_an_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let #(waiting, _, _) = periodic_wait(player:, rules:, at: 1000)
+  let #(repaired, outs) =
+    repair_answered(state: waiting, rules:, answer: store.ItemsSaved)
+  assert repaired.retry == None
+    && cancels_the_wait(outs:)
+    && brings_the_save_forward(outs:)
+    as "asked again, the waiting save would write the losses from before the repair back: it is dropped and a new save brought forward"
+  let #(refused, outs) =
+    repair_answered(state: waiting, rules:, answer: store.ItemsNotSaved)
+  assert refused.retry == waiting.retry && !cancels_the_wait(outs:)
+    as "a repair that was not saved changed no row: the wait goes on"
+  let #(ending, rules, _) = end_wait(player:, rules:)
+  let #(kept, outs) =
+    repair_answered(state: ending, rules:, answer: store.ItemsSaved)
+  assert kept.retry == ending.retry && !cancels_the_wait(outs:)
+    as "an end's save is kept, for its notice waits for it"
+}
+
+/// Whether the player's death, met in `state`, wore its gear and brought the save forward.
+fn died_wearing(
+  state state: State,
+  player player: driver.Player,
+  rules rules: Rules,
+) -> #(Bool, Bool) {
+  let #(died, outs) =
+    driver.steps_at(state:, rules:, ms: 1000, messages: [
+      character_message.Event(
+        from: player.unit.address,
+        facts: facts_support.none(),
+        event: character_message.Died,
+      ),
+    ])
+  #(died.items != state.items, brings_the_save_forward(outs:))
+}
+
+pub fn a_death_brings_the_save_forward_only_while_the_stay_holds_its_timers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let playing = player.character
+  assert died_wearing(state: playing, player:, rules:) == #(True, True)
+  let paused = character.State(..playing, paused: True)
+  assert died_wearing(state: paused, player:, rules:) == #(True, False)
+    as "a paused character has given up the stay's timers: its wear waits for the next save"
+  let camping =
+    character.State(
+      ..playing,
+      pulling: Some(character.Pulling(request: 1, then: after_save.Camped)),
+    )
+  assert died_wearing(state: camping, player:, rules:) == #(True, False)
+    as "so has a camp whose report is out"
 }

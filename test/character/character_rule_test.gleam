@@ -5387,6 +5387,20 @@ pub fn a_place_save_differing_in_any_one_field_is_asked_test() -> Nil {
         )
       },
     ),
+    Change(
+      ..a_change(field: "wear", why: "a death wore the gear"),
+      after: fn(state) {
+        State(
+          ..state,
+          items: list.map(state.items, fn(item) {
+            store.HeldItem(
+              ..item,
+              words: store.ItemWords(..item.words, durability_lost: 1),
+            )
+          }),
+        )
+      },
+    ),
   ]
   let #(entered, rules) = driver.a_player_with(quests: [])
   let first_ms = 10_000

@@ -38,7 +38,6 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type DurabilityChange, type HeldItem,
   type ItemsAnswer, type SessionEpoch, DurabilityChange,
 }
-import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/bool
@@ -137,10 +136,7 @@ fn priced(
   let damaged =
     list.filter(items, fn(item) {
       item.words.durability_lost > 0
-      && {
-        item.location == bank_place.worn_location
-        || item.location == bank_place.inventory_location
-      }
+      && wear.carried(item:)
       && { repair.item_guid == 0 || item.item_guid == repair.item_guid }
     })
   use <- bool.lazy_guard(damaged == [], fn() {
@@ -175,11 +171,7 @@ fn priced(
           held:,
           cost:,
           repaired: list.map(damaged, fn(item) {
-            DurabilityChange(
-              item_guid: item.item_guid,
-              held_lost: item.words.durability_lost,
-              lost: 0,
-            )
+            DurabilityChange(item_guid: item.item_guid, lost: 0)
           }),
         ),
         logged:,

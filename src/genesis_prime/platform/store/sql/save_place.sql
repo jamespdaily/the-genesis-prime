@@ -80,6 +80,12 @@
 -- are: an AMP row the list leaves out is deleted (an empty array deletes every one) and one
 -- it names is written, both only through the row the fence above matched. A row has no
 -- value but its key, so one already held is not written.
+--
+-- The wear is $37, a JSON array with one object for each item worn or in the bags that holds
+-- durability, whose keys are `item_guid` and `durability_lost`. A row of `character_item` whose
+-- loss differs is written, only through the row the fence above matched, so a save the fence
+-- refuses writes no item either; a row that does not differ is not written or locked, and no
+-- item at another location than 0 (worn) and 1 (the bags) is touched.
 with saved as (
   update character
   set
@@ -322,5 +328,22 @@ put_amps as (
   from saved
   cross join incoming_amps
   on conflict (character_id, action_set, eldan_augmentation_id) do nothing
+),
+incoming_wear as (
+  select *
+  from jsonb_to_recordset($37::jsonb) as wear_row(
+    item_guid bigint,
+    durability_lost smallint
+  )
+),
+put_wear as (
+  update character_item as held
+  set durability_lost = incoming_wear.durability_lost
+  from saved
+  cross join incoming_wear
+  where held.character_id = saved.character_id
+    and held.item_guid = incoming_wear.item_guid
+    and held.location in (0, 1)
+    and held.durability_lost is distinct from incoming_wear.durability_lost
 )
 select character_id from saved;

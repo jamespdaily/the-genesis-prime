@@ -37,6 +37,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/item/wear
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
@@ -193,6 +194,7 @@ pub fn registry() -> List(Entry) {
     hello_reply.gaps(),
     dropped.gaps(),
     vendor_sale.gaps(),
+    wear.gaps(),
     world_entry.gaps(),
     plot_exit.gaps(),
     casting.gaps(),

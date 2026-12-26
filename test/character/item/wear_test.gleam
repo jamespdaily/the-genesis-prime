@@ -66,8 +66,8 @@ pub fn a_death_wears_each_equipped_armor_and_weapon_and_nothing_else_test() -> N
   ]
   assert wear.taken(tables:, items:, percent: 5)
     == [
-      DurabilityChange(item_guid: 1, held_lost: 0, lost: 1),
-      DurabilityChange(item_guid: 2, held_lost: 68, lost: 70),
+      DurabilityChange(item_guid: 1, lost: 1),
+      DurabilityChange(item_guid: 2, lost: 70),
     ]
     as "5 percent of each worn item's most, and no more than the most"
   assert durability.fraction(most: 70, lost: 70) == 0.0

@@ -20,8 +20,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Wearing, Granting, TakingCash, PayingFare, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadWearing, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -223,7 +223,6 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
-import genesis_prime/character/item/wear
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
@@ -247,9 +246,8 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type DurabilityChange, type HeldItem, type MoveAnswer, ActionSetRefused,
-  ExperienceRefused, HealthRefused, NothingSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused,
+  type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
+  HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
 }
 import genesis_prime/platform/trades/trades_rule.{type InviteRef}
 import genesis_prime/shared/item/item_charge
@@ -324,9 +322,6 @@ pub type Kind {
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
   /// A repair the store is asked to save, for the client's intent `seq`.
   Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
-  /// The durability a death takes from the worn items, which the store is asked to save:
-  /// each item's change and the fraction of its most durability the death takes.
-  Wearing(worn: List(DurabilityChange), amount: Float, facts: unit_facts.Facts)
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
   /// The take of the held cash of loot id `loot_id`: the store is asked to set the currency
@@ -616,13 +611,6 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
-  /// The answer of the items to the wear of a death.
-  ReadWearing(
-    worn: List(DurabilityChange),
-    amount: Float,
-    facts: unit_facts.Facts,
-    answer: store.ItemsAnswer,
-  )
   /// The answer of the items to a currency set.
   ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
   /// The answer of the items to the take of cash.
@@ -875,7 +863,6 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
-    | Wearing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -946,7 +933,6 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
-    | Wearing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1013,7 +999,6 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
-    | Wearing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1247,8 +1232,6 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
     Repairing(repair:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
-    Wearing(worn:, amount:, facts:) ->
-      ExpectsItems(fn(answer) { ReadWearing(worn:, amount:, facts:, answer:) })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
@@ -1446,7 +1429,6 @@ fn what(kind kind: Kind) -> String {
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
-    Wearing(worn:, ..) -> wear.not_saved(changes: worn)
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
@@ -1603,7 +1585,6 @@ fn not_asked(kind kind: Kind) -> Next {
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Repairing(..) -> asked_for(kind:, asked: "a repair")
-    Wearing(..) -> asked_for(kind:, asked: "the wear of a death")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
     PayingFare(for: Flight(..), ..) ->

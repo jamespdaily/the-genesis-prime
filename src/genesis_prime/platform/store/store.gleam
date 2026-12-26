@@ -171,10 +171,10 @@ pub type ItemWords {
   )
 }
 
-/// The wear or repair of one held item: the points it had lost when the change was worked out,
-/// and the points it has lost after it.
+/// The points of durability one held item has lost after a death's wear or a repair, or as a
+/// place save holds it.
 pub type DurabilityChange {
-  DurabilityChange(item_guid: Int, held_lost: Int, lost: Int)
+  DurabilityChange(item_guid: Int, lost: Int)
 }
 
 /// The refund of a stack bought from a vendor: the moment its window ends, in Unix milliseconds
@@ -2107,17 +2107,10 @@ pub type ItemsRequest {
     grow: List(StackGrowth),
     make: List(NewStack),
   )
-  /// Takes durability off worn items, all or none: only while each item of `worn` is at
-  /// location 0 and has lost `held_lost` points. Answered by `ItemsSaved`.
-  WearItems(
-    account_id: AccountId,
-    character_id: CharacterId,
-    session_epoch: SessionEpoch,
-    worn: List(DurabilityChange),
-  )
   /// Repairs items for `cost` of the currency `currency_type_id`, all or none: one statement
   /// that takes the cost while the purse holds `held` and sets each item of `repaired`, worn or
-  /// in the bags, to its `lost`. Answered by `ItemsSaved`.
+  /// in the bags, to its `lost`, whatever loss its row holds, since the row may still wait for
+  /// a place save. Answered by `ItemsSaved`.
   RepairItems(
     account_id: AccountId,
     character_id: CharacterId,

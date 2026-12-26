@@ -25,7 +25,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Wearing | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -65,6 +65,9 @@
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
 ////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
+////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request; the save timer
+////        is brought forward, and the place save holds the wear (genesis_prime/character/item/wear)
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
 ////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
@@ -471,6 +474,9 @@ pub type Out {
   CancelsStayTimers
   /// Start the timer that saves the player's place.
   StartsSaveTimer
+  /// The running save timer is cancelled and started again to fire in `after_ms`
+  /// milliseconds; its firing starts the ordinary period.
+  RestartsSaveTimer(after_ms: Int)
   /// Start the timer that fires in `after_ms` milliseconds, when the place save that got no
   /// answer is asked again (`SaveRetry`). Always after a `CancelsSaveRetry`, since a timer id
   /// that is already running ends the connection.
@@ -1351,19 +1357,15 @@ fn taken(
             warning: Some("the unit stopped with no last message"),
           )
       }
-    character_message.Pause ->
-      case state.retry, state.asking {
+    character_message.Pause -> {
+      let paused = State(..state, paused: True)
+      case state.asking {
         // A periodic save waiting to be asked again is dropped with the stay: its claim begins
-        // a new one. An end's is kept, for its notice waits for it.
-        Some(_), None ->
-          case end_save_held(state:) {
-            True -> #(State(..state, paused: True), [])
-            False -> #(State(..state, paused: True, retry: None), [
-              CancelsSaveRetry,
-            ])
-          }
-        Some(_), Some(_) | None, _ -> #(State(..state, paused: True), [])
+        // a new one.
+        None -> periodic_retry_dropped(state: paused)
+        Some(_) -> #(paused, [])
       }
+    }
     character_message.Resume ->
       who_decided(
         state: State(..state, paused: False),
@@ -1613,16 +1615,9 @@ fn left_behind(
     trade_decided(state:, decided: trade.left(trade: state.trade))
   // A periodic save's wait ends with the stay (its timer is not a stay timer, for an end's wait
   // must outlast a pause and a lost map); an end's wait goes on.
-  let #(retry, cancelled_wait) = case state.retry, end_save_held(state:) {
-    Some(_), False -> #(None, [CancelsSaveRetry])
-    Some(_), True | None, _ -> #(state.retry, [])
-  }
+  let #(state, cancelled_wait) = periodic_retry_dropped(state:)
   #(
-    State(
-      ..state,
-      retry:,
-      loot_holder: loot_holder.cleared(holder: state.loot_holder),
-    ),
+    State(..state, loot_holder: loot_holder.cleared(holder: state.loot_holder)),
     list.flatten([
       chat_outs,
       trade_outs,
@@ -1851,8 +1846,6 @@ fn read_store(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
       repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
-    character_ask.ReadWearing(worn:, amount:, facts:, answer:) ->
-      wear_answered(state:, rules:, now:, worn:, amount:, facts:, answer:)
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -3230,7 +3223,6 @@ fn read_map(
     | character_ask.Buying(..)
     | character_ask.Selling(..)
     | character_ask.Repairing(..)
-    | character_ask.Wearing(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
     | character_ask.PayingFare(..)
@@ -3529,6 +3521,15 @@ fn end_save_held(state state: State) -> Bool {
   case state.retry {
     Some(character.Retry(then: after_save.Leaving(..), ..)) -> True
     Some(_) | None -> False
+  }
+}
+
+/// A periodic save waiting to be asked again is dropped with its timer; an end's is kept, for
+/// its notice waits for it.
+fn periodic_retry_dropped(state state: State) -> #(State, List(Out)) {
+  case state.retry, end_save_held(state:) {
+    Some(_), False -> #(State(..state, retry: None), [CancelsSaveRetry])
+    Some(_), True | None, _ -> #(state, [])
   }
 }
 
@@ -5596,7 +5597,7 @@ fn event_taken(
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
       }
-      let #(state, worn) = worn_by_death(state:, rules:, facts:)
+      let #(state, worn) = worn_by_death(state:, rules:, now:, facts:)
       #(state, list.append(stands, worn))
     }
     character_message.MapAnswered(answer:) ->
@@ -6729,6 +6730,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Joins(..)
     | CancelsStayTimers
     | StartsSaveTimer
+    | RestartsSaveTimer(..)
     | StartsSaveRetry(..)
     | CancelsSaveRetry
     | StartsQuestResetTimer(..)
@@ -8527,7 +8529,12 @@ fn repair_taken(
     }
     Ok(vendor_repair.Asks(repair:, logged:)) ->
       asks_store(
-        state: State(..state, logged:),
+        // The repair writes losses a place save holds, so no later save repeats the last one.
+        state: State(
+          ..state,
+          logged:,
+          saves: character.forget_acknowledged(saves: state.saves),
+        ),
         request: vendor_repair.request(
           repair:,
           account_id: rules.account_id,
@@ -8540,31 +8547,67 @@ fn repair_taken(
   }
 }
 
-/// The player died: each worn item that holds durability loses a share of it, which the
-/// store is asked to save; nothing worn with durability left asks nothing.
+/// The player died: each worn item that holds durability loses a share of it at once, the
+/// client is told and the unit is given the items and, when one broke, its gear
+/// (`items_left`); the save timer is brought forward so that the place save writes the wear.
+/// The store is asked nothing, so a death never waits for it. Nothing worn with durability
+/// left does nothing.
 fn worn_by_death(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let percent = rules.numbers.gear_death_loss_percent
   case wear.taken(tables: rules.tables, items: state.items, percent:) {
     [] -> #(state, [])
-    worn ->
-      asks_store(
-        state:,
-        request: store.Items(store.WearItems(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          worn:,
-        )),
-        kind: character_ask.Wearing(
+    worn -> {
+      let held_before = state.items
+      let #(items, effects) =
+        wear.death(
+          tables: rules.tables,
+          items: held_before,
           worn:,
           amount: int.to_float(percent) /. 100.0,
+          unit_id: facts.own_unit_id,
+        )
+      let #(logs, frames) = trade_effects(effects:)
+      let #(state, told) =
+        items_left(
+          state:,
+          rules:,
+          now:,
           facts:,
-        ),
-      )
+          seq: None,
+          left: ItemsLeft(
+            logs:,
+            frames:,
+            items:,
+            currencies: state.currencies,
+            buyback: state.buyback,
+            spend_answered: None,
+            timer: fn(held) {
+              items_timer(before: held_before, after: held, now:)
+            },
+          ),
+        )
+      #(state, list.append(told, save_brought_forward(state:)))
+    }
+  }
+}
+
+/// The save timer brought forward, so that what the character holds is stored soon. A paused
+/// character and a camp's pull have given up the stay's timers, and a timer started then would
+/// fire outside the world or be started twice, either of which ends the connection: they wait
+/// for the save that follows.
+fn save_brought_forward(state state: State) -> List(Out) {
+  let camping = case state.pulling {
+    Some(character.Pulling(then: after_save.Camped, ..)) -> True
+    Some(_) | None -> False
+  }
+  case state.paused || camping {
+    True -> []
+    False -> [RestartsSaveTimer(after_ms: place_save.wear_save_ms)]
   }
 }
 
@@ -11580,6 +11623,21 @@ fn repair_answered(
   seq seq: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
+  let #(state, superseded) = case answer {
+    store.ItemsSaved -> waiting_save_superseded(state:)
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemMade(..)
+    | store.StacksMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.CurrencySet(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) -> #(state, [])
+  }
   let held_before = state.items
   let #(items, currencies, effects) =
     vendor_repair.answered(
@@ -11590,62 +11648,36 @@ fn repair_answered(
       answer:,
     )
   let #(logs, frames) = trade_effects(effects:)
-  items_left(
-    state:,
-    rules:,
-    now:,
-    facts:,
-    seq: Some(seq),
-    left: ItemsLeft(
-      logs:,
-      frames:,
-      items:,
-      currencies:,
-      buyback: state.buyback,
-      spend_answered: None,
-      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
-    ),
-  )
+  let #(state, told) =
+    items_left(
+      state:,
+      rules:,
+      now:,
+      facts:,
+      seq: Some(seq),
+      left: ItemsLeft(
+        logs:,
+        frames:,
+        items:,
+        currencies:,
+        buyback: state.buyback,
+        spend_answered: None,
+        timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+      ),
+    )
+  #(state, list.append(superseded, told))
 }
 
-/// The store answered the wear of a death: the items as they are now, the 0x1A7 of each and
-/// the combat log's line of the loss; or one log line and nothing changed.
-fn wear_answered(
-  state state: State,
-  rules rules: Rules,
-  now now: Now,
-  worn worn: List(store.DurabilityChange),
-  amount amount: Float,
-  facts facts: unit_facts.Facts,
-  answer answer: store.ItemsAnswer,
-) -> #(State, List(Out)) {
-  let held_before = state.items
-  let #(items, effects) =
-    wear.answered(
-      tables: rules.tables,
-      items: state.items,
-      worn:,
-      amount:,
-      unit_id: facts.own_unit_id,
-      answer:,
+/// A periodic save waiting to be asked again holds the losses from before a repair, and asked
+/// again it would write them back, so it is dropped and a new save brought forward.
+fn waiting_save_superseded(state state: State) -> #(State, List(Out)) {
+  case periodic_retry_dropped(state:) {
+    #(state, []) -> #(state, [])
+    #(state, cancelled) -> #(
+      state,
+      list.append(cancelled, save_brought_forward(state:)),
     )
-  let #(logs, frames) = trade_effects(effects:)
-  items_left(
-    state:,
-    rules:,
-    now:,
-    facts:,
-    seq: None,
-    left: ItemsLeft(
-      logs:,
-      frames:,
-      items:,
-      currencies: state.currencies,
-      buyback: state.buyback,
-      spend_answered: None,
-      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
-    ),
-  )
+  }
 }
 
 /// The store answered the currency total a development command set, a character's or an
@@ -12613,6 +12645,7 @@ fn report_save(
     quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
     action_sets: limited_action_set.rows(saved: state.action_sets),
     daily_login: state.daily_login,
+    wear: wear.to_save(tables: rules.tables, items: state.items),
   )
 }
 

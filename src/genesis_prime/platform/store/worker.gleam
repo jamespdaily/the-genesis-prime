@@ -3157,8 +3157,6 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
-    store.WearItems(account_id:, character_id:, session_epoch:, worn:) ->
-      wear_items(pool:, account_id:, character_id:, session_epoch:, worn:)
     store.RepairItems(
       account_id:,
       character_id:,
@@ -4890,31 +4888,6 @@ fn merge_items(
   })
 }
 
-/// The wear of a death: wear_character_items.sql, answered with `ItemsSaved` when it gave
-/// every item of `worn` its new loss.
-fn wear_items(
-  pool pool: Pool,
-  account_id account_id: store.AccountId,
-  character_id character_id: store.CharacterId,
-  session_epoch session_epoch: store.SessionEpoch,
-  worn worn: List(store.DurabilityChange),
-) -> Result(ItemsAnswer, Nil) {
-  let AccountId(account_id) = account_id
-  let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.wear_character_items(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      list.map(worn, fn(change) { change.item_guid }),
-      list.map(worn, fn(change) { change.held_lost }),
-      list.map(worn, fn(change) { change.lost }),
-    )
-  })
-  |> items_answer(saved: fn(_) { ItemsSaved })
-}
-
 /// A repair: repair_character_items.sql, answered with `ItemsSaved` when it took the cost
 /// and gave every item of `repaired` its new loss.
 fn repair_items(
@@ -4939,7 +4912,6 @@ fn repair_items(
       held,
       cost,
       list.map(repaired, fn(change) { change.item_guid }),
-      list.map(repaired, fn(change) { change.held_lost }),
       list.map(repaired, fn(change) { change.lost }),
     )
   })
@@ -5684,7 +5656,7 @@ fn save_place(
     quests:,
     action_sets:,
     daily_login:,
-    wear: _,
+    wear:,
   ) = request
   let character_id = store.character_id_number(character_id)
   let facing = start_place.facing(place)
@@ -5752,6 +5724,12 @@ fn save_place(
     kept_facing.yaw,
     kept_facing.pitch,
     kept_facing.roll,
+    rows_json(rows: wear, fields: fn(worn) {
+      [
+        #("item_guid", json.int(worn.item_guid)),
+        #("durability_lost", json.int(worn.lost)),
+      ]
+    }),
   ))
   // The day the sitting counted goes with the place save, inside its transaction and
   // only when the character's row matched, so a fenced save writes nothing.

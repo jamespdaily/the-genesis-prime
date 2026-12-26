@@ -114,13 +114,9 @@ fn asked(cast cast: Cast, request request: store.ItemsRequest) {
   answer
 }
 
-/// A change of an item from the points it had lost to `lost`.
+/// The item at `lost` points lost.
 fn change(item item: HeldItem, lost lost: Int) -> store.DurabilityChange {
-  DurabilityChange(
-    item_guid: item.item_guid,
-    held_lost: item.words.durability_lost,
-    lost:,
-  )
+  DurabilityChange(item_guid: item.item_guid, lost:)
 }
 
 /// The database's version of the item's row, which a write of the row changes even when it
@@ -218,10 +214,6 @@ pub fn a_repair_save_takes_the_money_and_restores_the_items_or_does_neither_test
     #("the purse holds another amount", 400, 100, both),
     #("the cost is above the purse", 500, 501, both),
     #("an item of the bank", 500, 100, [change(item: banked, lost: 0), ..both]),
-    #("an item that lost more since", 500, 100, [
-      DurabilityChange(item_guid: worn.item_guid, held_lost: 3, lost: 0),
-      change(item: bagged, lost: 0),
-    ]),
   ]
   |> list.each(fn(row) {
     let #(why, held, cost, repaired) = row
@@ -231,6 +223,12 @@ pub fn a_repair_save_takes_the_money_and_restores_the_items_or_does_neither_test
     assert lost(cast:, item: worn) == 4 && lost(cast:, item: bagged) == 2
       as { why <> ": no item restored" }
   })
+  // The row is behind the character: a death's wear no place save has written yet.
+  run(
+    cast:,
+    sql: "update character_item set durability_lost = 1 where item_guid = $1",
+    values: [worn.item_guid],
+  )
   assert repair(500, 100, both) == ItemsSaved
   assert db.credits_of(store: cast.store, character_id: cast.mine) == 400
   assert lost(cast:, item: worn) == 0

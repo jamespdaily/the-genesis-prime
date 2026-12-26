@@ -475,8 +475,9 @@ pub fn acknowledge_asked(saves saves: Saves) -> Saves {
   Saves(..saves, asked: None, acknowledged: saves.asked)
 }
 
-/// The saves once the store was asked a write of the place that is not a place save: what
-/// it holds is no longer what the last acknowledged place save wrote.
+/// The saves once the store was asked a write of what a place save holds that is not a place
+/// save (the place itself, or an item's loss at a repair): what it holds is no longer what the
+/// last acknowledged place save wrote.
 pub fn forget_acknowledged(saves saves: Saves) -> Saves {
   Saves(..saves, acknowledged: None)
 }
@@ -510,7 +511,8 @@ pub fn repeats_acknowledged(
 /// ability tiers and the AMPs it holds (`limited_action_set.rows`); the whole lists
 /// replace the stored rows, so a slot, tier or AMP the lists leave out is deleted; the
 /// account's `daily_login` row counts the login days it holds, and the save raises them
-/// and never lowers them.
+/// and never lowers them; `wear` is the loss of durability of the items worn or in the bags
+/// (`wear.to_save`).
 pub fn save(
   saves saves: Saves,
   account_id account_id: AccountId,
@@ -525,6 +527,7 @@ pub fn save(
   quests quests: List(QuestRow),
   action_sets action_sets: ActionSets,
   daily_login daily_login: store.HeldDailyLogin,
+  wear wear: List(store.DurabilityChange),
 ) -> #(Saves, MoveRequest) {
   let #(saves, save_sequence) = next_save(saves:)
   #(
@@ -545,7 +548,7 @@ pub fn save(
       quests:,
       action_sets:,
       daily_login:,
-      wear: [],
+      wear:,
     ),
   )
 }

@@ -15,7 +15,7 @@ import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step.{
   type ConnectionStep, CancelTimer, LogInfo, OwnEffect, StartTimer,
 }
-import genesis_prime/platform/store/store.{DurabilityChange}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{type Request} as _
 import gleam/int
@@ -61,15 +61,7 @@ fn died(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, _) =
     durability_support.entered(items:, credits: 0, saved_health: None)
-  connection_support.killed_asking(state)
-}
-
-/// The changes the death's step asks the store for.
-fn worn_asked(taken taken: ConnectionStep(Request)) {
-  case durability_support.items_asked(taken:) {
-    Some(store.WearItems(worn:, ..)) -> Some(worn)
-    _ -> None
-  }
+  connection_support.killed(state)
 }
 
 /// The log lines of the step that name durability.
@@ -110,13 +102,18 @@ pub fn a_death_tells_the_client_each_worn_item_and_logs_the_loss_once_test() -> 
 pub fn a_death_with_every_item_broken_saves_and_sends_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(_, one_point_left) = died(items: gear(armor_lost: 24, weapon_lost: 70))
-  assert worn_asked(taken: one_point_left)
-    == Some([DurabilityChange(item_guid: 1, held_lost: 24, lost: 25)])
+  assert durability_support.written_of(taken: one_point_left, ids: [0x01A7])
+    == [durability_support.durability_frame(guid: 1, fraction: 0.0)]
     as "only the item with a point left is worn"
   let #(_, all_broken) = died(items: gear(armor_lost: 25, weapon_lost: 70))
   assert durability_support.items_asked(taken: all_broken) == None
     as "nothing to save"
   assert durability_support.written_of(taken: all_broken, ids: [0x01A7]) == []
+  assert !list.contains(
+    support.timers_started(all_broken),
+    connection_state.save_timer,
+  )
+    as "no save is brought forward"
 }
 
 /// The server saves a health of 0 for a player who left dead, and world entry builds the dead
@@ -217,7 +214,7 @@ pub fn a_death_during_a_store_request_wears_the_gear_once_after_the_answer_test(
           )
         },
         fn(state) {
-          connection_support.feed_asking(
+          connection_support.feed(
             state:,
             event: connection_support.a_killing_strike(),
           )

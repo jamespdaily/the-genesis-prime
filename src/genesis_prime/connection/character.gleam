@@ -15,7 +15,7 @@
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
 ////   Online(row, realm)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
 ////                          name is in the registry's group (`AskPresence`) ─▶ `Presence`, which ends the step
-////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, MovingSatchel, Buying, Selling, Repairing, Wearing, Granting, Spending)
+////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
 ////   CancelsStayTimers   ─▶ the character's five timers cancelled
 ////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
@@ -34,9 +34,9 @@
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  Ask, CancelsSaveRetry, Draw, Ends, Log, MovesDeadline, SaveDone,
-  StartsQuestResetTimer, StartsSaveRetry, StartsSaveTimer, StopsWaiting, ToLink,
-  ToUnit, WaitsForTheStop,
+  Ask, CancelsSaveRetry, Draw, Ends, Log, MovesDeadline, RestartsSaveTimer,
+  SaveDone, StartsQuestResetTimer, StartsSaveRetry, StartsSaveTimer,
+  StopsWaiting, ToLink, ToUnit, WaitsForTheStop,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
@@ -961,6 +961,17 @@ fn carried_out(
             timer: connection_state.save_timer,
             after_ms: place_save.save_period_ms,
           )),
+        ]),
+      )
+    [RestartsSaveTimer(after_ms:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(CancelTimer(timer: connection_state.save_timer)),
+          OwnEffect(StartTimer(timer: connection_state.save_timer, after_ms:)),
         ]),
       )
     [StartsSaveRetry(after_ms:), ..rest] ->
