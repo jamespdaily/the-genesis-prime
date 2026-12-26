@@ -368,8 +368,8 @@ pub fn a_currency_whose_total_does_not_change_sends_no_frames_test() -> Nil {
       left_out: [],
     )
     as "Prestige held at its cap of 12,000 gives no change, and the Renown beside it does"
-  // Quest 9855 for a character holding 12,000 Prestige: the turn-in asks for no change and
-  // sends no 0x919 or 0xDD (the credits did not change either).
+  // Quest 9855 for a character holding 12,000 Prestige: the turn-in asks for no change of it,
+  // and the only 0x919 and 0xDD are those of the quest's credits.
   use tables <- support.with_changes(changes: [support.receiving(9855)])
   let scene =
     support.Scene(..support.scene(quest_id: 9855), other_currencies: [
@@ -379,8 +379,12 @@ pub fn a_currency_whose_total_does_not_change_sends_no_frames_test() -> Nil {
   assert turn_in.currencies == []
     as "the turn-in holds no change for the capped Prestige"
   let #(frames, _) = after_saving(scene:, tables:)
-  assert list.map(frames, fn(frame) { frame.message_id }) == [0x035C]
-    as "opcode.0x919: nothing changes at the cap, so no 0x919 and no 0xDD: only the 0x35C"
+  let assert [total, gain, state] = frames
+    as "opcode.0x919: nothing changes at the cap, so one total and one gain, the credits', then the 0x35C"
+  let assert Ok(changed) = currency_changed.decode(total.body)
+  assert #(total.message_id, changed.kind) == #(0x0919, 0)
+    as "opcode.0x919: kind 0 is credits, so no total of Prestige is sent"
+  assert #(gain.message_id, state.message_id) == #(0x00DD, 0x035C)
 }
 
 /// What is wrong with a type 3 row of a currency but credits, taken from a character holding

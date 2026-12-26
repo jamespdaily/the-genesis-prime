@@ -5,7 +5,6 @@ import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character_state
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/guild/founding
-import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_gain
@@ -52,7 +51,6 @@ import gleam/list
 ///   ItemSpecial row of each Item2 that names one (genesis_prime/shared/item/item_property).
 /// - A Race row for each playable race, whose hitRadius a quest giver's reach counts
 ///   (genesis_prime/shared/combat/hit_radius).
-/// - GameFormula rows 1115 and 1116, the credit and Renown caps (genesis_prime/character/item/currency).
 /// - GameFormula row 1026, the fraction of the buy price an item sells for
 ///   (genesis_prime/character/vendor/vendor_sale).
 /// - GameFormula row 530, the exponent of a quest's credits, and row 1193, the points of a
@@ -107,7 +105,6 @@ pub fn all() -> List(store.Requirement) {
     item_property.requirements(),
     hit_radius.requirements(),
     class_attack.requirements(),
-    currency.requirements(),
     decor.requirements(),
     vendor_sale.requirements(),
     quest_turn_in.requirements(),
