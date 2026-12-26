@@ -12,6 +12,7 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection
@@ -197,6 +198,7 @@ pub fn settings() -> game_connection.Settings {
     vendors: vendor.none(),
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    store_catalog: store_catalog.none(),
     harvest: harvest_yield.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
@@ -997,6 +999,7 @@ pub fn joining_holding_rested(
           account_items: [],
           account_entitlements: [],
           friendships:,
+          friend_cards: [],
           residence:,
           decor:,
           rest_experience:,
@@ -1682,6 +1685,7 @@ pub fn entered_stocking_with_quests(
             account_items: [],
             account_entitlements: [],
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -2330,6 +2334,7 @@ pub fn mapped_logging(
     | AskGame(exchange.TellWhoIndex(..))
     | AskGame(exchange.ReadWho(..))
     | connection_exchange.AskGame(exchange.AskPresence(..))
+    | connection_exchange.AskGame(exchange.AskFriends(..))
     | connection_exchange.AskGame(exchange.AskTrades(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
@@ -3113,6 +3118,7 @@ pub fn entered_with_dev_commands(
             account_items: [],
             account_entitlements: [],
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -4135,6 +4141,30 @@ pub fn holocrypt_chosen() -> #(game_connection.State, ConnectionStep(Request)) {
 pub fn holocrypt_joining() -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = holocrypt_chosen()
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
+}
+
+/// The Holocrypt chosen by the dead player `dead`, its leave answered `Left` and its join
+/// refused for want of a loadout: the client goes to character select.
+pub fn holocrypt_refused(
+  dead dead: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) = read(state: dead, bytes: holocrypt())
+  let #(state, taken) =
+    answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(
+      FromGame(
+        FromMap(
+          map_message.NotJoined(reason: map_message.NoLoadout(
+            class_id: 1,
+            faction_id: 166,
+          )),
+        ),
+      ),
+    ),
+  )
 }
 
 /// The Holocrypt's join answered by a map that gave the player's first unit

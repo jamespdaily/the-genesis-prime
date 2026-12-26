@@ -17,6 +17,9 @@
 
 import character/quest/tutorial_support
 import data/world/terrain_support
+import genesis_prime/character/item_store/store_catalog.{
+  CategoryRow, CostRow, GroupRow, OfferRow, Rows,
+}
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
@@ -47,6 +50,7 @@ import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -1420,7 +1424,17 @@ pub fn the_load_holds_every_row_the_giver_import_wrote_test() -> Nil {
     written,
     of: content_spawn.loaded_spawns(key: after.key).ids,
   )
-    as "the load holds every written row, started or not"
+    as "the load holds every written row"
+  let without_a_unit =
+    content_support.stored_spawns(database: after.database)
+    |> list.filter(fn(row) { set.contains(written, row.id) })
+    |> list.filter(fn(row) {
+      let world = content_spawn.world(key: after.key, world_id: row.world_id)
+      !dict.has_key(world.by_id, row.id) && !dict.has_key(world.objects, row.id)
+    })
+    |> list.map(fn(row) { #(row.world_id, row.creature_id) })
+  assert without_a_unit == []
+    as "the load starts every written row or sends it as a static object: #(world, creature)"
 }
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {
@@ -1442,8 +1456,8 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
     as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 473 (9 of them with a captured health of 0, which stand at full), the Xenobreeder of migration 0072, the 6 receivers placed at their circles, and the 4 stands of Creature2 11070, the use step of QuestObjective 4470, at the circles of the talk, use and choice steps, and 6 checklist units"
   assert dict.size(world.objects) == 212
     as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, the 2 receivers placed at their circles as static types, and the 3 talk, use and choice stands placed as static types"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 81_837
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world, the 96 more are the stored rows of World 1336 (migration 0102), and the 2 more are placed in that world now that it holds stored rows: Creature2 59545 for the kill objective 18148 and Creature2 47082, which receives Quest2 9446, the one more is the plot's exit pad (migration 0103), which brings no placed creature with it, and the 11 more are the doors of World 1336 (migration 0107), the 701 more are the checklist units, the one more is Darkwitch Gurka in World 1336 (migration 0115), the 192 more are the creatures, doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (156 of migration 0126 and 36 of 0127), the 44 more are the pads of the hidden caves (migration 0124), and the 2 more are placed in the two dungeons' worlds now that they hold stored rows: Doctor Varen (Creature2 16812), who receives a quest, at the start of the Lair, and Silverblade's click row (Creature2 56800) in the Sanctuary"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 81_839
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world, the 96 more are the stored rows of World 1336 (migration 0102), and the 2 more are placed in that world now that it holds stored rows: Creature2 59545 for the kill objective 18148 and Creature2 47082, which receives Quest2 9446, the one more is the plot's exit pad (migration 0103), which brings no placed creature with it, and the 11 more are the doors of World 1336 (migration 0107), the 703 more are the checklist units, the one more is Darkwitch Gurka in World 1336 (migration 0115), the 192 more are the creatures, doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (156 of migration 0126 and 36 of 0127), the 44 more are the pads of the hidden caves (migration 0124), and the 2 more are placed in the two dungeons' worlds now that they hold stored rows: Doctor Varen (Creature2 16812), who receives a quest, at the start of the Lair, and Silverblade's click row (Creature2 56800) in the Sanctuary"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 902
     as "the objectives whose unit counts again: 872 of the unit objectives (types 5, 32, 12 and 23, and the cast types 11, 35 and 36, among them QuestObjective 12639 and 14497 of type 35 and 15042 of type 36), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
@@ -2324,4 +2338,126 @@ pub fn the_attack_load_reads_a_by_name_row_and_the_look_share_reader_does_not_te
   assert loaded == Ok(Nil) as "a database with a by-name row loads"
   assert spells_of_load(key:, creature: 11_710) == [2605]
     as "the creature the by-name row names strikes with it, as with a stored row"
+}
+
+pub fn the_store_tables_refuse_a_broken_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: "insert into store_category values (27, 26, 1, true, 'n', 'd', 'server_choice'); insert into store_group values (1, 'n', 'd', 0, 0, '{27}', '{1}', 'server_choice')",
+  )
+  let category =
+    "insert into store_category values (28, 26, 1, true, 'n', 'd', "
+  let group = "insert into store_group values (2, 'n', 'd', 0, 0, "
+  let offer = "insert into store_offer values (1, 1, 'n', 'd', 0, "
+  let priced = offer <> "1, 1, null, null, null, null, "
+  [
+    #(
+      "an offer with no price",
+      offer
+        <> "null, null, null, null, null, null, '{28}', '{1}', 'server_choice')",
+      "store_offer_has_a_price",
+    ),
+    #(
+      "more places than categories",
+      group <> "'{27}', '{1,2}', 'server_choice')",
+      "store_group_place_per_category",
+    ),
+    #(
+      "a tile in no category",
+      group <> "'{}', '{}', 'server_choice')",
+      "store_group_place_per_category",
+    ),
+    #(
+      "an offer with no thing",
+      priced <> "'{}', '{}', 'server_choice')",
+      "store_offer_count_per_item",
+    ),
+    #(
+      "more counts than things",
+      priced <> "'{28}', '{1,1}', 'server_choice')",
+      "store_offer_count_per_item",
+    ),
+    #(
+      "a category of no known source",
+      category <> "'nobody')",
+      "store_category_source_is_a_content_source",
+    ),
+    #(
+      "a tile of no known source",
+      group <> "'{27}', '{1}', 'nobody')",
+      "store_group_source_is_a_content_source",
+    ),
+    #(
+      "an offer of no known source",
+      priced <> "'{28}', '{1}', 'nobody')",
+      "store_offer_source_is_a_content_source",
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, sql, constraint) = row
+    assert string.contains(
+      content_support.refused(database:, statement: sql),
+      constraint,
+    )
+      as { name <> ": the refusal names the constraint " <> constraint }
+  })
+}
+
+pub fn the_store_catalog_loads_as_it_was_written_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+  assert content_store_catalog.catalog(key:) == store_catalog.none()
+    as "a database no list was imported into gives a store with nothing"
+  content_support.change(
+    database:,
+    sql: "insert into store_category values (28, 27, 5, false, 'Under', 'Second', 'server_choice'), (27, 26, 3, true, 'Top', 'First', 'server_choice');
+      insert into store_group values (1, 'Tile', 'Words', 8, 159, '{27,28}', '{4,6}', 'server_choice');
+      insert into store_offer values (11, 1, 'Second offer', 'Two', 1, null, null, null, 900, 1200, 25.0, '{726,85}', '{2,3}', 'server_choice'), (10, 1, 'First offer', 'One', 4, 5, 8, 12.5, null, null, null, '{28}', '{1}', 'server_choice')",
+  )
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil)
+  let written =
+    Rows(
+      categories: [
+        CategoryRow(27, 26, 3, True, "Top", "First"),
+        CategoryRow(28, 27, 5, False, "Under", "Second"),
+      ],
+      groups: [GroupRow(1, "Tile", "Words", 8, 159, [27, 28], [4, 6])],
+      offers: [
+        OfferRow(
+          10,
+          1,
+          "First offer",
+          "One",
+          4,
+          CostRow(Some(5), Some(8), Some(12.5)),
+          CostRow(None, None, None),
+          [28],
+          [1],
+        ),
+        OfferRow(
+          11,
+          1,
+          "Second offer",
+          "Two",
+          1,
+          CostRow(None, None, None),
+          CostRow(Some(900), Some(1200), Some(25.0)),
+          [726, 85],
+          [2, 3],
+        ),
+      ],
+    )
+  let assert Ok(expected) =
+    store_catalog.select(
+      rows: written,
+      tables: character_tables.content_tables(),
+    )
+    as "the written rows pass the check"
+  assert expected.listed == 2
+  assert content_store_catalog.catalog(key:) == expected
 }

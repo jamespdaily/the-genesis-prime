@@ -162,6 +162,9 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
     client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
+    client_request.FriendWindow(asked:) ->
+      ByCharacter(character.FriendWindow(asked:))
+    client_request.ItemStore(asked:) -> ByCharacter(character.ItemStore(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
     client_request.HousingPlug(asked:) ->
       ByCharacter(character.HousingPlug(asked:))

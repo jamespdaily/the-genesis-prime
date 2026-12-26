@@ -93,7 +93,9 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.WhoAsked(..)
     | message.WhoFound(..)
     | message.EntranceAsked(..)
-    | message.ResetAsked(..) -> Error(Nil)
+    | message.ResetAsked(..)
+    | message.FriendsEntered
+    | message.FriendsRead(..) -> Error(Nil)
   }
 }
 
@@ -184,6 +186,8 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.WhoAsked(..)
     | message.WhoFound(..)
     | message.EntranceAsked(..)
-    | message.ResetAsked(..) -> Error(Nil)
+    | message.ResetAsked(..)
+    | message.FriendsEntered
+    | message.FriendsRead(..) -> Error(Nil)
   }
 }

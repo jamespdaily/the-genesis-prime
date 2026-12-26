@@ -3353,6 +3353,7 @@ fn info(
               class_id: ClassId(row.class_id),
               path: row.path,
               level: row.level,
+              last_saved_ms: row.last_saved_ms,
             ))
           _ -> panic as "a primary key names at most one row"
         }
@@ -6383,6 +6384,17 @@ fn load_character(
             other_character_id: row.other_character_id,
             friendship_type: row.friendship_type,
             note: row.note,
+          )
+        }),
+        friend_cards: list.map(friendship_rows, fn(row) {
+          store.CharacterInfo(
+            character_id: store.character_id(number: row.other_character_id),
+            name: row.name,
+            faction_id: row.faction_id,
+            class_id: ClassId(row.class_id),
+            path: row.path,
+            level: row.level,
+            last_saved_ms: row.last_saved_ms,
           )
         }),
         residence: case residence_rows {

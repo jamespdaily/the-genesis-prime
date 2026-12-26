@@ -3522,9 +3522,10 @@ pub fn the_rows_a_node_lists_on_a_player_a_press_names_are_the_changes_the_ledge
         <> ": the ledger's view of the cast is the caster's node on the ally, bar the Fluff and heal rows"
       }
   })
-  // Of the heal rows a spell that tells a change lists on the ally, one is no change and
+  // Of the heal rows a spell that tells a change lists on the ally, two are no change and
   // outside the ledger: the HealShields row 145873 of Spell4 60416 (tier 9 of Protection
-  // Probes), which the gap in `landing.gaps` names.
+  // Probes) and the ticking heal row 200305 of Spell4 77076 (Field Probes tier 9's buff),
+  // which the gap in `landing.gaps` names.
   let heals_listed =
     list.flat_map(gone_only(widened), fn(entry) {
       let #(spell, gone) = entry
@@ -3540,8 +3541,8 @@ pub fn the_rows_a_node_lists_on_a_player_a_press_names_are_the_changes_the_ledge
       }
     })
     |> list.unique
-  assert heals_listed == [145_873]
-    as "the one heal row a spell that tells a change lists on the ally is Spell4 60416's HealShields row 145873"
+  assert list.sort(heals_listed, int.compare) == [145_873, 200_305]
+    as "the heal rows a spell that tells a change lists on the ally are Spell4 60416's HealShields row 145873 and Spell4 77076's ticking row 200305"
 }
 
 // ---- a Proxy aimed at the area of a spell that finds allies ----
