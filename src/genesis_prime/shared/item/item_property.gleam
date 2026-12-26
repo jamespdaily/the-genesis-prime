@@ -69,9 +69,16 @@
 ////   with no data gives the entry nothing. A word with data whose choice is 0 or
 ////   past the group is `RandomStatsRefused`: the client fails the whole build
 ////   and keeps the item without its instance properties. Two entries that take
-////   one property add on a non-shield and give one share on a shield. A kind-4
-////   entry (a property crafting picks) gives nothing, and no client row mixes
-////   it with a kind-2 entry.
+////   one property add on a non-shield and give one share on a shield.
+//// - **A crafting socket** (kind 4) takes the property the word's byte names,
+////   less 1, which must be one a socket may take (IsRandomItemProperty
+////   0x14040f120); a word with no data gives it nothing. No client row mixes
+////   sockets with kind-2 entries.
+//// - **A crafted item** (`store.Crafted`) is read with the word of its chosen
+////   properties, at its power core's power level (ApplyItemPropertyFlags
+////   0x14040d5d0), each kind-1 entry's points times the multiplier of its
+////   socket's charge, and its ratings split by its split byte in place of the
+////   item's lean (0x14040df10). Its look stays its own row's.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/float32
@@ -95,8 +102,10 @@ import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/unit_property2
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/random_stat_word
+import genesis_prime/shared/tradeskill/circuit
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
 import gleam/bool
@@ -171,7 +180,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the property a crafting entry (an ItemStat of kind 4) picks: the entry gives nothing",
+      missing: "the removal of what a destroyed crafted item kept: the row of its core and properties stays, and no item takes its guid again",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "the runes set in an item's sockets: the server stores none",
     ),
     gap.Entry(
       area: "Item properties",
@@ -180,7 +193,8 @@ pub fn gaps() -> List(gap.Entry) {
   ])
 }
 
-/// Why the client refuses a budget entry (0x95 from 0x14040db30).
+/// Why the client refuses a budget entry (0x95 from 0x14040db30) or the property
+/// of a crafting socket (0x14040e6d0).
 pub type Refusal {
   /// A shield property (41, 175, 176, 178) on an item that is no shield.
   ShieldPropertyOnNonShield
@@ -189,6 +203,9 @@ pub type Refusal {
   /// A property whose UnitProperty2.equippedSlotFlags share no bit with the
   /// item's slot flags.
   OffTheItemsSlot
+  /// A crafting socket's property that no socket may take (`is_socket_property`),
+  /// which a socket with no property is.
+  NotASocketProperty
 }
 
 /// Why an item's properties cannot be given.
@@ -199,7 +216,8 @@ pub type ItemPropertyError {
   /// not follow (see the module's last point).
   Unread(item2_id: Int, gap: Gap)
   /// An item whose budget has an entry the client refuses (AddItemBudgetProperties
-  /// 0x14040ca70 fails with 0x95): the server gives this error in place of the
+  /// 0x14040ca70 fails with 0x95, a crafting socket's property 0x14040e6d0 with
+  /// 0x50): the server gives this error in place of the
   /// item's properties.
   Refused(item2_id: Int, property_id: Int, why: Refusal)
   /// A GameFormula row's curve has no value at the power level: a negative
@@ -232,6 +250,7 @@ pub fn describe(error error: ItemPropertyError) -> String {
         ShieldPropertyOnNonShield -> "it is a shield property on a non-shield"
         NotAnItemProperty -> "the property's flags lack 4"
         OffTheItemsSlot -> "the property is for another slot than the item's"
+        NotASocketProperty -> "a crafting socket may not take it"
       }
     NoCurveValue(formula:, level:) ->
       "the curve of GameFormula "
@@ -423,6 +442,10 @@ type Builder {
     slot_row_flags: Option(Int),
     equipped_slot_flags: Int,
     is_shield: Bool,
+    /// The five multipliers of a crafted item's entries; none for any other item.
+    multipliers: List(Float),
+    /// A crafted item's split byte; `None` for any other item.
+    split: Option(Int),
   )
 }
 
@@ -566,9 +589,24 @@ pub fn is_deprecated(
 fn builder(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
+  crafted crafted: Option(store.Crafted),
   level level: Int,
 ) -> Result(Builder, ItemPropertyError) {
   use builder <- result.try(slot_builder(tables:, item2_id:))
+  use builder <- result.try(case crafted {
+    None -> Ok(builder)
+    Some(made) ->
+      level_row(tables:, item: builder.item, crafted:)
+      |> result.map_error(NoRow(table: "Item2", id: _))
+      |> result.map(fn(source) {
+        Builder(
+          ..builder,
+          curve_level: source.power_level,
+          multipliers: circuit.multipliers(tables:, crafted: made),
+          split: Some(made.split),
+        )
+      })
+  })
   let item = builder.item
   use <- bool.guard(
     int.bitwise_and(item.flags, pvp_flag) != 0,
@@ -600,6 +638,8 @@ fn slot_builder(
     equipped_slot_flags: slotting.equipped_slot_flags,
     is_shield: slotting.slotted
       && int.bitwise_and(slotting.equipped_slot_flags, shield_slot_flags) != 0,
+    multipliers: [],
+    split: None,
   )
 }
 
@@ -688,6 +728,46 @@ pub fn is_always_soulbound(
   || int.bitwise_and(joined_flags, bindable_flag) == 0
 }
 
+/// The row an item's power and required levels come from: its own, `item`, or
+/// for a crafted item its power core's (ApplyItemPropertyFlags 0x14040d5d0). The
+/// error is the Item2 id of a core with no row.
+pub fn level_row(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+  crafted crafted: Option(store.Crafted),
+) -> Result(item2.Item2, Int) {
+  case crafted {
+    None -> Ok(item)
+    Some(made) ->
+      item2.get(tables:, id: made.core_item2_id)
+      |> result.replace_error(made.core_item2_id.value)
+  }
+}
+
+/// The level the item asks of its wearer, that of its `level_row`. Only a
+/// missing Item2 row, the item's or the core's, is an error.
+pub fn required_level(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+  crafted crafted: Option(store.Crafted),
+) -> Result(Int, ItemPropertyError) {
+  use item <- result.try(item_row(tables:, item2_id:))
+  level_row(tables:, item:, crafted:)
+  |> result.map(required_level_of)
+  |> result.map_error(NoRow(table: "Item2", id: _))
+}
+
+/// The level a row asks of its wearer: Item2.requiredLevel, or 1 when it is 0 or
+/// the row's flags hold bit 0 (FillItemInfo 0x1404445d0).
+pub fn required_level_of(item: item2.Item2) -> Int {
+  case
+    item.required_level == 0 || int.bitwise_and(item.flags, no_level_flag) != 0
+  {
+    True -> 1
+    False -> item.required_level
+  }
+}
+
 /// The joined flag of an item the commodity exchange takes (`0x1406197b0`).
 const commodity_flag = 0x8000
 
@@ -714,8 +794,8 @@ pub fn is_commodity(
 
 /// What the client's equip check reads of an item (CheckEquipRequirements
 /// 0x1403b4710): masks of the races and classes that may wear it, the faction
-/// it needs, the prerequisites its own row and its ItemSpecial give, the mask
-/// of its proficiency and the level it needs.
+/// it needs, the prerequisites its own row and its ItemSpecial give and the mask
+/// of its proficiency.
 pub type EquipRequirements {
   EquipRequirements(
     /// Item2.raceRequired: bit race - 1 for each race; 0 for any.
@@ -730,8 +810,6 @@ pub type EquipRequirements {
     prerequisite_ids: List(Int),
     /// ItemProficiency.bitMask of the item's category; 0 for none.
     proficiency_mask: Int,
-    /// Item2.requiredLevel, or 1 when it is 0 or the item's flags hold bit 0.
-    required_level: Int,
   )
 }
 
@@ -783,13 +861,6 @@ pub fn equip_requirements(
       fn(id) { id != 0 },
     ),
     proficiency_mask:,
-    required_level: case
-      item.required_level == 0
-      || int.bitwise_and(item.flags, no_level_flag) != 0
-    {
-      True -> 1
-      False -> item.required_level
-    },
   )
 }
 
@@ -1142,9 +1213,16 @@ pub fn of_item(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
   random_stats random_stats: Int,
+  crafted crafted: Option(store.Crafted),
   level level: Int,
 ) -> Result(ItemProperties, ItemPropertyError) {
-  use builder <- result.try(builder(tables:, item2_id:, level:))
+  use builder <- result.try(builder(tables:, item2_id:, crafted:, level:))
+  // A crafted item stores no rolled word: its word is that of its choices.
+  let random_stats = case crafted {
+    Some(made) ->
+      circuit.property_word(property_ids: made.property_ids, split: made.split)
+    None -> random_stats
+  }
   use given <- result.try(budget(tables:, builder:, random_stats:))
   use properties <- result.map(case innate(builder:), builder.is_shield {
     False, _ -> Ok(none())
@@ -1197,6 +1275,12 @@ const armor_property = 42
 
 /// UnitProperty2.flags bit 2: the property is one an item may give (0x14040db30).
 const item_property_flag = 4
+
+/// UnitProperty2.flags bit 9: a crafting socket may take the property (0x14040f120).
+const socket_property_flag = 0x200
+
+/// The seven crafting groups of UnitProperty2.itemCraftingGroupFlagBitMask (0x14040f120).
+const crafting_groups = 0x7f
 
 const resource_slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
@@ -1280,6 +1364,10 @@ fn budget(
         scale:,
         given:,
         entry:,
+        multiplier: builder.multipliers
+          |> list.drop(index)
+          |> list.first
+          |> result.unwrap(1.0),
         choice: random_choice(random_stats:, entry: index),
       )
     },
@@ -1318,14 +1406,37 @@ fn give_entry(
   scale scale: Float,
   given given: Given,
   entry entry: #(item_stat_kind.Kind, Float),
+  multiplier multiplier: Float,
   choice choice: Choice,
 ) -> Result(Given, ItemPropertyError) {
   let #(kind, share) = entry
   case kind {
     // None.
     item_stat_kind.NoStat -> Ok(given)
-    // A random property crafting picks: nothing is given.
-    item_stat_kind.CraftingSocket -> Ok(given)
+    // A crafting socket: the word's byte is the chosen property plus 1.
+    item_stat_kind.CraftingSocket ->
+      case choice {
+        NoData -> Ok(given)
+        Chosen(row:, ..) ->
+          case is_socket_property(tables:, property_id: row - 1) {
+            True ->
+              give_property(
+                tables:,
+                builder:,
+                scale:,
+                given:,
+                property_id: row - 1,
+                share:,
+                multiplier:,
+              )
+            False ->
+              Error(Refused(
+                item2_id: builder.item.id,
+                property_id: row - 1,
+                why: NotASocketProperty,
+              ))
+          }
+      }
     // A random stat group: the word's choice picks the row.
     item_stat_kind.RandomGroup(item_random_stat_group_id: group_id) ->
       case choice {
@@ -1333,7 +1444,15 @@ fn give_entry(
         Chosen(entry: index, row:, word:) ->
           case list.drop(random_group(tables:, group_id:), row - 1) {
             [picked, ..] if row >= 1 ->
-              give_picked(tables:, builder:, scale:, given:, share:, picked:)
+              give_picked(
+                tables:,
+                builder:,
+                scale:,
+                given:,
+                share:,
+                multiplier:,
+                picked:,
+              )
             _ ->
               Error(RandomStatsRefused(
                 item2_id: builder.item.id,
@@ -1351,6 +1470,7 @@ fn give_entry(
         given:,
         property_id: unit_property2_id.value,
         share:,
+        multiplier:,
       )
     item_stat_kind.Unread(kind_number:) ->
       Error(Unread(item2_id: builder.item.id, gap: StatKind(kind: kind_number)))
@@ -1363,6 +1483,7 @@ fn give_picked(
   scale scale: Float,
   given given: Given,
   share share: Float,
+  multiplier multiplier: Float,
   picked picked: item_random_stat.ItemRandomStat,
 ) -> Result(Given, ItemPropertyError) {
   let kind = item_stat_kind.of_random_row(picked)
@@ -1375,6 +1496,7 @@ fn give_picked(
         given:,
         property_id: unit_property2_id.value,
         share:,
+        multiplier:,
       )
     Error(Nil) ->
       Error(Unread(
@@ -1391,8 +1513,9 @@ fn give_property(
   given given: Given,
   property_id property_id: Int,
   share share: Float,
+  multiplier multiplier: Float,
 ) -> Result(Given, ItemPropertyError) {
-  entry_gives(tables:, builder:, scale:, property_id:, share:)
+  entry_gives(tables:, builder:, scale:, property_id:, share:, multiplier:)
   |> result.map(fn(gives) { add_entry(given:, property_id:, gives:) })
 }
 
@@ -1434,10 +1557,36 @@ pub fn takes_property(
   property_id property_id: Int,
 ) -> Result(Bool, ItemPropertyError) {
   use builder <- result.try(slot_builder(tables:, item2_id:))
-  case entry_gives(tables:, builder:, scale: 1.0, property_id:, share: 1.0) {
+  case
+    entry_gives(
+      tables:,
+      builder:,
+      scale: 1.0,
+      property_id:,
+      share: 1.0,
+      multiplier: 1.0,
+    )
+  {
     Ok(_) -> Ok(True)
     Error(Refused(..)) -> Ok(False)
     Error(error) -> Error(error)
+  }
+}
+
+/// Whether a crafting socket may take the property (IsRandomItemProperty
+/// 0x14040f120): an item property, one of those a craft offers, of a crafting
+/// group.
+fn is_socket_property(
+  tables tables: table_store.Tables,
+  property_id property_id: Int,
+) -> Bool {
+  case unit_property2.get(tables:, id: UnitProperty2Id(property_id)) {
+    Ok(row) ->
+      int.bitwise_and(row.flags, item_property_flag) != 0
+      && int.bitwise_and(row.flags, socket_property_flag) != 0
+      && int.bitwise_and(row.item_crafting_group_flag_bit_mask, crafting_groups)
+      != 0
+    Error(Nil) -> False
   }
 }
 
@@ -1505,6 +1654,7 @@ fn entry_gives(
   scale scale: Float,
   property_id property_id: Int,
   share share: Float,
+  multiplier multiplier: Float,
 ) -> Result(EntryGives, ItemPropertyError) {
   let item2_id = builder.item.id
   let refused = fn(why) { Error(Refused(item2_id:, property_id:, why:)) }
@@ -1531,7 +1681,9 @@ fn entry_gives(
     Error(Unread(item2_id:, gap: ResourceMaximum)),
   )
   let points = float32.product(share, scale)
-  case float32.product(float32.product(points, 1.0), row.value_per_point) {
+  case
+    float32.product(float32.product(points, multiplier), row.value_per_point)
+  {
     0.0 -> Ok(Nothing)
     value -> Ok(Value(value))
   }
@@ -1757,6 +1909,10 @@ fn ratings(
   )
   use curve <- result.try(curve(row: curve_row, level: builder.curve_level))
   use factor_row <- result.try(formula(tables:, id: rating_factor_formula))
+  let support = case builder.split {
+    Some(split) -> split_lean(support:, split:)
+    None -> support
+  }
   let value =
     builder.slot_modifier
     *. curve
@@ -1765,6 +1921,17 @@ fn ratings(
     }
   let support_share = { support +. 1.0 } /. 2.0
   Ok(#({ 1.0 -. support_share } *. value, support_share *. value))
+}
+
+/// A crafted item's lean toward Support: as far as its row's supportPowerPercentage
+/// is from 0, toward the side its split byte says, from all the way to Assault at 0
+/// to all the way to Support at 255 (0x14040df10).
+fn split_lean(support support: Float, split split: Int) -> Float {
+  let share = float32.product(int.to_float(split), float32.quotient(1.0, 255.0))
+  float32.product(
+    float.absolute_value(support),
+    float32.difference(float32.product(share, 2.0), 1.0),
+  )
 }
 
 /// The Armor of an armor item (0x14040e340): the armor curve at the power level

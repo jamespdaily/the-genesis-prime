@@ -27,6 +27,7 @@ import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
@@ -206,8 +207,7 @@ pub fn held_ability(
     location: ability_location,
     bag_index:,
     stack_count: 1,
-    random_stats: 0,
-    rune_slots: 0,
+    sent: sent_words.none,
     charges: 0,
     item_flags: 0,
     time_left_ms: 0,

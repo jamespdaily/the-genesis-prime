@@ -15,9 +15,9 @@
 ////
 //// - **The broker's window is needed to post only**: the client sends a cancel, the prices and
 ////   the own orders from windows that need no broker.
-//// - **Only plain stacks are sold** (a server choice): not soulbound, full charges, no random
-////   stats and no time limit, so an order keeps no item words. The bags give first, in slot
-////   order, then the supply satchel.
+//// - **Only plain stacks are sold** (a server choice): not soulbound, not crafted, full
+////   charges, no random stats and no time limit, so an order keeps no item words. The bags give
+////   first, in slot order, then the supply satchel.
 //// - **A trade is sent only when it lowers what the client's own list shows**: each is told by
 ////   the process that made it, so one may come after a later trade, a cancel or a list, and
 ////   the client's `MarketplaceListings.lua` `OnCommodityAuctionUpdated` adds an order it does
@@ -407,6 +407,7 @@ fn goods(
       && !set.contains(player.offered, item.item_guid)
       && may(item.words.item_flags)
       && item.words.random_stats == 0
+      && item.words.crafted == None
       && item.words.charges == charges
       && item.words.expires_at_unix_ms == None
     })
