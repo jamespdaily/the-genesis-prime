@@ -1827,9 +1827,17 @@ pub const short_group_objectives: List(Int) = [16_257, 16_300]
 /// The gap of those objectives, in the words of the coverage measure's type 10 reason and of
 /// `gaps`.
 pub fn short_group_gap() -> String {
-  "an objective whose TargetGroup holds fewer units in the world than its count never reaches its count, since each unit sets one bit: the type 10 objectives "
-  <> string.join(list.map(short_group_objectives, int.to_string), with: ", ")
-  <> ", over the world database's stored spawns and the units the server places; open: whether the world database's spawns for them are incomplete"
+  short_gap(which: "the type 10 objectives", ids: short_group_objectives)
+  <> "; open: whether the world database's spawns for them are incomplete"
+}
+
+/// The gap of the objectives of these ids that hold fewer units than their count.
+fn short_gap(which which: String, ids ids: List(Int)) -> String {
+  "an objective whose TargetGroup holds fewer units in the world than its count never reaches its count, since each unit sets one bit: "
+  <> which
+  <> " "
+  <> string.join(list.map(ids, int.to_string), with: ", ")
+  <> ", over the world database's stored spawns and the units the server places"
 }
 
 /// The type 14 and 18 objectives whose TargetGroup holds fewer spawns in the world (the world
@@ -1921,16 +1929,6 @@ pub const short_checklist_objectives: List(Int) = [
   21_351,
 ]
 
-/// The gap of those objectives, in the words of `gaps`.
-fn short_checklist_gap() -> String {
-  "a checklist objective of type 14 or 18 whose TargetGroup holds fewer units in the world than its count never reaches it, since each unit sets one bit: "
-  <> string.join(
-    list.map(short_checklist_objectives, int.to_string),
-    with: ", ",
-  )
-  <> ", over the world database's stored spawns and the units the server places"
-}
-
 /// What the objectives count differently from the client, or by a guess.
 pub fn gaps() -> List(gap.Entry) {
   [
@@ -1951,7 +1949,13 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "what raises a type 10 objective whose data names a TargetGroup: the client names no world event for it, so a use or a kill of a unit of the group sets the unit's bit, one bit for each spawn, as the server's guess; a kill of a unit the player's picture does not show has no bit and counts nothing",
     ),
     gap.Entry(area: "Quest objectives", missing: short_group_gap()),
-    gap.Entry(area: "Quest objectives", missing: short_checklist_gap()),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: short_gap(
+        which: "the type 14 and 18 objectives",
+        ids: short_checklist_objectives,
+      ),
+    ),
     gap.Entry(
       area: "Quest objectives",
       missing: "what raises the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress",
