@@ -1,0 +1,49 @@
+//// What the tests of a character's side of its group share: a connection's feature in the
+//// world, the service's deliveries to the player 1, the service's crash and the frames written.
+
+import genesis_prime/character/group/group.{type Effect, type State, Send, Shell}
+import genesis_prime/platform/groups/groups_rule.{Addressed}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{ConnectionId}
+import gleam/list
+import support/groups_rule_support as groups
+
+/// The feature of the player `number` on the connection of that number, in the world.
+pub fn up(number number: Int) -> State {
+  let #(state, _) =
+    group.entered(
+      group: group.new(),
+      connection: ConnectionId(number),
+      card: groups.card(number),
+    )
+  state
+}
+
+/// The frames the effects write, in order.
+pub fn frames(effects: List(Effect)) -> List(Frame) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Send(frame:) -> Ok(frame)
+      group.Log(..) | Shell(..) | group.Chats(..) | group.CopiesToUnit(..) ->
+        Error(Nil)
+    }
+  })
+}
+
+/// The service's delivery to the player 1, with what it writes.
+pub fn delivered(
+  state: State,
+  delivery: groups_rule.Delivery,
+) -> #(State, List(Effect)) {
+  let to = groups.id(1)
+  group.delivered(group: state, addressed: Addressed(to:, delivery:))
+}
+
+/// The feature after the crash of the service it watches, and what the crash writes.
+pub fn crashed(state: State) -> #(State, List(Effect)) {
+  let assert group.Up(watch:, ..) = state.service as "the service is watched"
+  let assert Ok(crash) =
+    group.watch_ended(group: state, watch:, end: step.Crashed)
+    as "the watch is the group feature's"
+  crash
+}

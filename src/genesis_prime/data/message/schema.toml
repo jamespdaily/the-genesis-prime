@@ -4983,6 +4983,76 @@ fields = [
   { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140098280", named_by = "opcode.0x936" },
 ]
 
+[[record]]
+name = "group_identity"
+evidence = "0x1400852f0"
+summary = "one character as a list of a group message names it: a realm id and a character id"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "0x1400852f0" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "0x1400852f0" },
+]
+
+[[record]]
+name = "group_position"
+evidence = "opcode.0x469"
+summary = "where one group member stands: three 32-bit floats"
+fields = [
+  { name = "x", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "y", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "z", kind = "float32", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+]
+
+[[message]]
+id = 0x0466
+name = "group_member_stats"
+direction = "server_to_client"
+evidence = "opcode.0x466"
+summary = "one group member's changing values, which the client shows for a member it has no unit for: it writes them into the member it holds, so a character that is not in the group it names crashes the client (0x140607490)"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x466", named_by = "opcode.0x466" },
+  { name = "level", kind = "unsigned", bits = 7, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "effective_level", kind = "unsigned", bits = 7, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "group_finder_mask", kind = "unsigned", bits = 17, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "unnamed_value", kind = "unsigned", bits = 16, evidence = "opcode.0x466", open = "What is the half float after the group finder mask? The client keeps it with the member and no reader of the kept value was found (opcode.0x466)." },
+  { name = "stat_1", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_2", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_3", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_4", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "stat_5", kind = "record", record = "group_stat", evidence = "opcode.0x466", open = "What are the five stat entries? The client keeps them with the member and no reader of the kept values was found (opcode.0x466)." },
+  { name = "health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_health", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_shield", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "interrupt_armor", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_interrupt_armor", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "absorption", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_absorption", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "mana", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_mana", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "healing_absorb", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "max_healing_absorb", kind = "unsigned", bits = 16, evidence = "opcode.0x466", named_by = "0x140607490" },
+  { name = "phases_in", kind = "unsigned", bits = 32, evidence = "opcode.0x466", named_by = "0x140744860" },
+  { name = "phases_seen", kind = "unsigned", bits = 32, evidence = "opcode.0x466", named_by = "0x140744860" },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "opcode.0x466", named_by = "0x140607490" },
+]
+
+[[message]]
+id = 0x0469
+name = "group_member_positions"
+direction = "server_to_client"
+evidence = "opcode.0x469"
+summary = "where group members of one world stand, for the map and minimap: the identities, then each member's position, flags and WorldZone id in their order"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "world_id", kind = "unsigned", bits = 15, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "members", kind = "array", count_bits = 32, element = "group_identity", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "positions", kind = "array", counted_by = "members", element = "group_position", evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "world_zone_ids", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+  { name = "flags", kind = "array", counted_by = "members", element = "unsigned", element_bits = 32, evidence = "opcode.0x469", named_by = "0x140426bc0" },
+]
+
 [[message]]
 id = 0x078E
 name = "title_show_request"

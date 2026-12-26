@@ -2475,6 +2475,11 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile."
 name = "StartWorldSession"
 
+["0x1403e2c86"]
+statement = "Each world session starts with both of the player's own phase words at 1 (bit 0 alone): the two that GroupLib.GetMemberVisibility tests a group member's words against (record 0x140744860). The game object is built anew for every message 0xad, so words set by an earlier 0x171 do not carry over. Until a 0x171 arrives, a member's two phase words of message 0x466 must both hold bit 0 for bCanISee and bCanSeeMe to be true."
+proof = "Values: 0x1403e29eb mov ecx, 1; 0x1403e2a06 mov esi, ecx (ecx not written between); 0x1403e2c86 mov dword ptr [rbx + 0x674c], esi; 0x1403e2c8c mov qword ptr [rbx + 0x6750], rsi, a 64-bit store: 1 at 0x6750 and 0 at 0x6754, message 0x172's first word. Path: every instruction from 0x1403e2a06 to 0x1403e2c86 read (llvm-objdump): no branch, no other write of rsi, and no direct jump in the client lands inside. Its calls 0x1403b55e0 (saves rsi 0x1403b55e5, restores 0x1403b5722) and 0x140008410 (saves 0x140008424, restores 0x14000846b) keep rsi; 0x1407e4830 is memset. Run: `emulate` 0x1403e29eb to 0x1403e2c93, those three calls answered by stand-ins, the object filled with ff, rsi 7 and then ffffffffffffffff at the start: both runs leave 01000000 01000000 00000000 from 0x674c. Later in the constructor nothing stores to either word by offset. Lifetime: 0x1400343bc in StartWorldSession 0x140034330 is the constructor's only call, on a fresh 0x8020-byte block; its only caller is HandleMessage00AD 0x140022510 (record 0x140034330). Tests of the words: 0x140744926 and 0x140744a09."
+grade = "sure"
+
 ["0x1400360f0"]
 statement = "Shows the loading screen for a world: loads the loading screen's font, shader, cursor, progress bar and tip textures, then the world's own loading picture and model (the World row's screenPath and screenModelPath), or UI_CRB_WorldID51_LoadScreen and PRP_Loading_Temp_000 when the row or the file is missing."
 proof = "Decompiled: the texts UI_CRB_LoadingProgress.tex and UI_CRB_LoadingTipBack.tex; 0x14024acc0 with the world id; the row's words 0x18 and 0x20 as text offsets (World.tbl columns screenPath and screenModelPath); defaults UI_CRB_WorldID51_LoadScreen.tex and PRP_Loading_Temp_000.m3."
@@ -23520,6 +23525,16 @@ statement = "Message 0x936's body read by the client: unit id 4097 and group id 
 proof = "The client's own reader 0x140098280 run through scripts/client_oracle.py check 0x936 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 96, total_bits 96. test/data/message/group_message_vector_test.gleam asserts them."
 grade = "sure"
 
+["vector.opcode.0x466.body"]
+statement = "Message 0x466's body read by the client: group id 11259375, the identity realm 7 character 153, level 12, effective level 13, group finder mask 5, the half float field's bits 9, the five stat entries (100, 1) to (104, 5), the half floats 1000, 1200, 300, 400, 2, 3, 50, 60, 500, 1000, 7 and 8, the phase words 3 and 5 and path 2, are the 568 bits efcdab00 00000000 07402600 00000000 0000a351 00200180 0c20a00c 40c00c60 e00c8000 0da0007a 0c960c96 0bc80b00 08400848 0a700afa 0b7a0ce0 08006900 0000a000 000040 (71 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083d30 run through scripts/client_oracle.py check 0x466 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 568, total_bits 568. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x469.body"]
+statement = "Message 0x469's body read by the client: group id 11259375, World id 870, the count 2, the identities realm 7 characters 153 and 154, the positions (1.5, -2.25, 3.0) and (100.0, 200.0, -300.5), the WorldZone ids 1417 and 35 and the flags words 2 and 0, are the 587 bits efcdab00 00000000 66030100 00800320 13000000 000000e0 00d00400 00000000 00000000 fe010080 00060000 02020040 16020040 1a0200b2 1c4e2c00 00180100 00100000 00000000 0000 (74 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084030 run through scripts/client_oracle.py check 0x469 on these bytes (2026-12-25): result 'ACCEPTED whole', bits_read 587, total_bits 592. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them. The reader cannot tell the two 32-bit lists apart (record 0x140426bc0)."
+grade = "sure"
+
 ["vector.opcode.0x42d.body"]
 statement = "Message 0x42d's body read by the client: group id 11259375 and the reason 3 (Left), are the 68 bits efcdab00 00000000 03 (9 bytes), which the reader takes back whole."
 proof = "The client's own reader 0x140084570 run through scripts/client_oracle.py check 1069 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 68, total_bits 72. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
@@ -26703,10 +26718,9 @@ proof = "0x140602c49 mov edx, dword ptr [rdx + 0x10]; 0x140602c4c call SetGroupM
 grade = "sure"
 
 ["opcode.0x469"]
-statement = "Message 0x469, world server to client: the positions of group members, for the map. Body: group id (64 bits); World id (15 bits); a 32-bit count; then four lists of that length, one after another: identities (14-bit realm id, 64-bit character id), positions (three floats), flags (32 bits: bit 0 in PvP combat, bit 1 in PvE combat), WorldZone ids (32 bits). One message covers one world."
-proof = "Entry for 0x469 in the case table at 0x1403f1344 gives 0x1403f0723. Reader 0x140084030: 0x140084069 group id; 0x14008407a 15 bits; 0x140084094 count; 0x1400840de call ReadRealmCharacterId; 0x14008412f call 0x1400a8a30; 0x14008416d and 0x1400841ab lists of 32-bit values. Meanings: record 0x140426bc0."
-grade = "fairly sure"
-gap = "Not run in the client's own reader. The client holds no send rate; the rate is the server's own marked guess (bezgelor sends each second, its own choice)."
+statement = "Message 0x469, world server to client: the positions of group members, for the map. Body: group id (64 bits); World id (15 bits); a 32-bit count; then four lists of that length, one after another: identities (14-bit realm id, 64-bit character id), positions (three floats), WorldZone ids (32 bits), flags (32 bits: bit 0 in PvP combat, bit 1 in PvE combat). One message covers one world. No send rate was found in the client."
+proof = "Entry for 0x469 in the case table at 0x1403f1344 gives 0x1403f0723. Reader 0x140084030: 0x140084069 group id; 0x14008407a 15 bits; 0x140084094 count; 0x1400840de call ReadRealmCharacterId; 0x14008412f call 0x1400a8a30; 0x14008416d the first 32-bit list, kept at record +0x20; 0x1400841ab the second, kept at +0x28. Case 0x1403f0723: 0x1403f0760 mov rax, [rdi+0x20] goes to [rsp+0x28] (argument 6); 0x1403f0769 mov rax, [rdi+0x28] goes to [rsp+0x20] (argument 5). Handler 0x140426bc0: argument 5 is tested with 1 (0x140426f54, bInCombatPvp) and 2 (0x140427051, bInCombatPve), so the second list is the flags; argument 6 is read at 0x140427263 as the zone passed to 0x14043edc0, so the first list is the WorldZone ids."
+grade = "sure"
 
 ["0x140426bc0"]
 name = "HandleGroupPositions"

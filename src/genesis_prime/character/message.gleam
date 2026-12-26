@@ -12,6 +12,7 @@
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
+//// unit ─ MemberReport(from, values) ─▶ character ─ Report ─▶ groups service
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
@@ -274,6 +275,9 @@ pub type Message {
   Answered(outcome: Outcome)
   /// The unit `from` answers `ReportNow(request)` with its place and health.
   Reported(from: UnitAddress, request: Int, report: Report)
+  /// The unit `from` gives the values its group's other members are shown: the character
+  /// passes them to the groups service.
+  MemberReport(from: UnitAddress, values: groups_rule.MemberValues)
   /// The report period passed with no answer to `ReportNow(request)`.
   ReportLate(request: Int)
   /// The unit `from` camped: its last report. The character saves it and goes on with the

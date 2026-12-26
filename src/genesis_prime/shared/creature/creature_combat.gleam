@@ -186,6 +186,15 @@ pub type Combat {
   )
 }
 
+/// The property-44 value an armor stands for: -1 is infinite, 0 none, else its points.
+pub fn interrupt_armor_points(armor armor: InterruptArmor) -> Int {
+  case armor {
+    Armor(points:) -> points
+    InfiniteArmor -> -1
+    NoArmor -> 0
+  }
+}
+
 /// The armor a property-44 value of a creature means: below 0 is infinite, 0 none,
 /// else its points rounded.
 pub fn interrupt_armor_of(maximum maximum: Float) -> InterruptArmor {
