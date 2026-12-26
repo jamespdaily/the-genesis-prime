@@ -20,7 +20,6 @@ import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
-import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
@@ -37,6 +36,7 @@ import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }

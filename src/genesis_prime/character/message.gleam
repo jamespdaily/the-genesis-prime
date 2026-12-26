@@ -65,8 +65,8 @@ import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
-import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/platform/who_table.{type LookedUp}
+import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/harvest_node

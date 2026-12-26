@@ -78,7 +78,6 @@ import gleam/result
 /// The service's name in its rule and its log lines.
 const rule_name = "guilds"
 
-
 /// How long the service waits, in milliseconds: for the store's answer, before it settles
 /// again, and at most between a connection sending a request and the service taking it.
 /// `roster_part` is the most members one `RosterPart` carries. All are guesses the server
@@ -1280,7 +1279,10 @@ fn offline(
       let record =
         Member(
           row: GuildMemberRow(..row, level:),
-          last_online_days: last_online.offline_days(last_saved_ms: now_ms, now_ms:),
+          last_online_days: last_online.offline_days(
+            last_saved_ms: now_ms,
+            now_ms:,
+          ),
         )
       let members = online_members(state, guild)
       #(
