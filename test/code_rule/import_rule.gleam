@@ -545,6 +545,10 @@ pub const character_id_makers = [
     "reads a guild's member rows",
   ),
   #(
+    "src/genesis_prime/platform/store/market_requests.gleam",
+    "reads the owners of the order rows",
+  ),
+  #(
     "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
@@ -668,6 +672,7 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
   list.append(unit_fact_features, [
     #("character/trade/trade", messages_of(client_route.Trade)),
     #("character/residence/decor", messages_of(client_route.HousingDecor)),
+    #("character/market/commodity", messages_of(client_route.Market)),
   ])
 }
 

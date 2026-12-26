@@ -3408,6 +3408,28 @@ WorldZone	4128	the zone of event 549	content_load_test (the content load checks 
 WorldZone	4100	the zone of event 551	content_load_test (the content load checks every event record)
 WorldZone	4116	the zone of event 553	content_load_test (the content load checks every event record)
 WorldZone	4062	the zone of event 569	content_load_test (the content load checks every event record)
+Item2	3908	a commodity that stacks to 250	commodity_table_test
+Item2	4685	a commodity that stacks to 100 and holds one charge	commodity_rule_test
+Item2	23309	a commodity that does not stack	commodity_table_test
+Item2	50536	a commodity of five charges	commodity_rule_test
+Item2	78089	a commodity the supply satchel holds	commodity_rule_test
+Item2	11539	bound on pickup, so no commodity	commodity_table_test
+Item2	1175	its joined flags lack 0x8000, so no commodity	commodity_table_test
+Item2	6964	a proxy whose type, category and family would make a commodity	commodity_table_test
+Creature2	25209	Commodities Broker Rastius	commodity_rule_test
+Creature2	45060	the commodity broker of world 51	commodity_rule_test
+Creature2	35104	a commodity broker	commodity_table_test
+Creature2	35219	a commodity broker	commodity_table_test
+Creature2	35220	a commodity broker	commodity_table_test
+Creature2	45062	a commodity broker	commodity_table_test
+Creature2	45338	a commodity broker	commodity_table_test
+Creature2	58576	a commodity broker	commodity_table_test
+Creature2	58577	a commodity broker	commodity_table_test
+Creature2	58578	a commodity broker	commodity_table_test
+Creature2	59285	a commodity broker	commodity_table_test
+Creature2	59287	a commodity broker	commodity_table_test
+Creature2	59451	a commodity broker	commodity_table_test
+Creature2	71193	a commodity broker	commodity_table_test
 Creature2	33049	Darkwitch Gurka, which migration 0115 stands in the Ruins of Kel Voreth	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37281	Grond's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37282	Grond's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database

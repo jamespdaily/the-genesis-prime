@@ -246,12 +246,6 @@ fn rows() -> List(Row) {
         _ -> False
       }
     }),
-    recorded(message_id: 0x03EC, report: fn(report) {
-      case report {
-        dropped.OwnCommodityOrders(..) -> True
-        _ -> False
-      }
-    }),
     recorded(message_id: 0x0269, report: fn(report) {
       case report {
         dropped.CreddExchange(..) -> True

@@ -752,11 +752,6 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x269",
       ),
       Missing(
-        type_number: 0x03EC,
-        reason: "the reply 0x64C is not sent, so the player's commodity order list stays empty",
-        fact_key: "opcode.0x3ec",
-      ),
-      Missing(
         type_number: 0x03ED,
         reason: "the reply 0x64D is not sent, so the player's auction list stays empty",
         fact_key: "opcode.0x3ed",
