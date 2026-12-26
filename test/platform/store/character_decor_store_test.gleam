@@ -1,4 +1,4 @@
-//// The character's crate decor on the real store, against a migrated database of the test's own
+//// The character's decor, crate and placed, on the real store, against a migrated database of the test's own
 //// (`test/support/database_support.gleam`). Expected values come from these places.
 //// - `priv/migrations/0113_residence_decor.sql`: one row for each decor, its id from 2^40 up,
 ////   deleted with the residence.
@@ -12,10 +12,11 @@
 
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/platform/store/store.{
-  type AccountId, CharacterDeleted, CharacterLoaded, CurrencyChange, Decor,
-  DecorNotSaved, DecorSaved, DeleteCharacter, Deleted, ForDecor, ForResidence,
-  ForSelect, HeldDecor, NewDecor, ResidenceSettled, SaveDecor, Select,
-  SettleCharacter,
+  type AccountId, type HeldDecor, type Placement, CharacterDeleted,
+  CharacterLoaded, CurrencyChange, Decor, DecorNotSaved, DecorPosition,
+  DecorRotation, DecorSaved, DeleteCharacter, Deleted, ForDecor, ForResidence,
+  ForSelect, FreeDecor, HeldDecor, LandscapeDecor, MannequinDecor, NewDecor,
+  Placement, ResidenceSettled, SaveDecor, Select, SettleCharacter,
 }
 import gleam/dynamic/decode
 import gleam/int
@@ -25,6 +26,7 @@ import platform/store/account_store_support.{type Store}
 import platform/store/craft_store_support
 import pog
 import support/database_support
+import support/decor_rule_support
 import tools/owned_test
 
 const the_property = 35
@@ -43,11 +45,13 @@ type Owner {
     account: AccountId,
     character_id: store.CharacterId,
     residence_id: Int,
+    /// The account's other character, which holds no residence.
+    other: Int,
   )
 }
 
 fn owner_in(store store: Store) -> Owner {
-  let #(account, mine, _) =
+  let #(account, mine, other) =
     account_store_support.two_characters(store:, class_id: 4)
   let character_id = store.character_id(mine)
   let epoch = account_store_support.login_epoch(store:, account:, character_id:)
@@ -62,7 +66,13 @@ fn owner_in(store store: Store) -> Owner {
       )),
     )
   let owner =
-    Owner(store:, account:, character_id:, residence_id: residence.residence_id)
+    Owner(
+      store:,
+      account:,
+      character_id:,
+      residence_id: residence.residence_id,
+      other:,
+    )
   craft_store_support.seed(
     pool: store.pool,
     sql: "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 100000) on conflict (character_id, currency_type_id) do update set amount = 100000",
@@ -140,6 +150,7 @@ fn new_decor(info info: Int, colour colour: Int) -> store.NewDecor {
   NewDecor(
     housing_decor_info_id: HousingDecorInfoId(info),
     color_shift_id: colour,
+    placed: None,
   )
 }
 
@@ -157,6 +168,7 @@ fn purchase(
     session_epoch: epoch,
     residence_id: owner.residence_id,
     added: [new_decor(27, 2), new_decor(50, 0)],
+    changed: [],
     removed: [],
     currencies: [
       CurrencyChange(
@@ -198,6 +210,7 @@ pub fn a_purchase_is_whole_or_not_at_all_test() {
       decor_id: first.decor_id,
       housing_decor_info_id: HousingDecorInfoId(27),
       color_shift_id: 2,
+      placed: None,
     )
   assert second.housing_decor_info_id == HousingDecorInfoId(50)
     && second.color_shift_id == 0
@@ -302,6 +315,7 @@ pub fn a_stale_epoch_changes_no_decor_test() {
       session_epoch: epoch,
       residence_id: owner.residence_id,
       added: [new_decor(1897, 0)],
+      changed: [],
       removed: [],
       currencies: [],
       account_currencies: [],
@@ -320,6 +334,7 @@ pub fn a_stale_epoch_changes_no_decor_test() {
       session_epoch: epoch,
       residence_id: owner.residence_id,
       added: [],
+      changed: [],
       removed: [made.decor_id],
       currencies: [],
       account_currencies: [],
@@ -375,5 +390,315 @@ pub fn decor_goes_with_its_character_and_its_ids_miss_every_door_test() {
     )
   assert answer == CharacterDeleted
   assert decor_rows(owner) == [] as "the decor went with the residence"
+  account_store_support.stop(owner.store)
+}
+
+/// Where a decor stands: at this x, on the ground, with no turn and scale 1.
+fn standing(x x: Float) -> Placement {
+  decor_rule_support.placement(placed_type: FreeDecor, x:, y: 0.0)
+}
+
+fn placed_new(
+  info info: Int,
+  placement placement: Placement,
+) -> store.NewDecor {
+  NewDecor(..new_decor(info, 0), placed: Some(placement))
+}
+
+/// A save of the owner's decor under `epoch` that moves no money.
+fn save(
+  owner owner: Owner,
+  epoch epoch: store.SessionEpoch,
+  added added: List(store.NewDecor),
+  changed changed: List(HeldDecor),
+  removed removed: List(Int),
+) -> store.DecorRequest {
+  paying(owner:, epoch:, added:, changed:, removed:, currencies: [], tokens: [])
+}
+
+/// A save of the owner's decor under `epoch` that sets these currencies.
+fn paying(
+  owner owner: Owner,
+  epoch epoch: store.SessionEpoch,
+  added added: List(store.NewDecor),
+  changed changed: List(HeldDecor),
+  removed removed: List(Int),
+  currencies currencies: List(store.CurrencyChange),
+  tokens tokens: List(store.CurrencyChange),
+) -> store.DecorRequest {
+  SaveDecor(
+    account_id: owner.account,
+    character_id: owner.character_id,
+    session_epoch: epoch,
+    residence_id: owner.residence_id,
+    added:,
+    changed:,
+    removed:,
+    currencies:,
+    account_currencies: tokens,
+  )
+}
+
+/// The decor the next login loads. A load is a login, which takes the epoch.
+fn loaded(owner owner: Owner) -> List(HeldDecor) {
+  let assert CharacterLoaded(decor:, ..) =
+    account_store_support.load_character(
+      store: owner.store,
+      account: owner.account,
+      character_id: owner.character_id,
+    )
+    as "the character loads"
+  decor
+}
+
+/// `decor` standing at this x.
+fn moved(decor decor: HeldDecor, x x: Float) -> HeldDecor {
+  HeldDecor(..decor, placed: Some(standing(x:)))
+}
+
+/// Adds a decor 27 for each x and answers the rows as they were made.
+fn standing_at(owner owner: Owner, xs xs: List(Float)) -> List(HeldDecor) {
+  let new = list.map(xs, fn(x) { placed_new(27, standing(x:)) })
+  let assert DecorSaved(added:) =
+    ask(owner, save(owner, epoch_now(owner), new, [], []))
+    as "the decor is placed"
+  added
+}
+
+pub fn a_change_of_many_decor_is_whole_or_not_at_all_test() {
+  use <- owned_test.run(60_000)
+  let owner = owner_in(account_store_support.start_store(pool_size: 2))
+  let held = standing_at(owner, [1.0, 2.0, 3.0])
+  let moves = fn(by) {
+    list.index_map(held, fn(decor, index) {
+      moved(decor, by +. int.to_float(index))
+    })
+  }
+  assert ask(owner, save(owner, epoch_now(owner), [], moves(10.0), []))
+    == DecorSaved(added: [])
+  assert loaded(owner) == moves(10.0) as "all three stand where they were sent"
+
+  let assert [first, ..] = held as "a decor to take away"
+  assert ask(owner, save(owner, epoch_now(owner), [], [], [first.decor_id]))
+    == DecorSaved(added: [])
+    as "a placed decor is destroyed"
+  let left = list.drop(moves(10.0), 1)
+  assert ask(owner, save(owner, epoch_now(owner), [], moves(20.0), []))
+    == DecorNotSaved
+    as "one of the three is no longer held"
+  assert loaded(owner) == left as "so none of the three moved"
+  account_store_support.stop(owner.store)
+}
+
+pub fn a_colour_on_an_owned_decor_is_paid_with_its_change_test() {
+  use <- owned_test.run(60_000)
+  let owner = owner_in(account_store_support.start_store(pool_size: 2))
+  let assert [decor] = standing_at(owner, [1.0]) as "one decor"
+  let red = HeldDecor(..moved(decor, 2.0), color_shift_id: 2)
+  let colouring = fn(credits_held, tokens) {
+    let epoch = epoch_now(owner)
+    paying(
+      owner:,
+      epoch:,
+      added: [],
+      changed: [red],
+      removed: [],
+      currencies: spent(credits_held),
+      tokens:,
+    )
+  }
+  let token = fn(held) {
+    [
+      CurrencyChange(currency_type_id: service_token, held:, after: held - 1),
+    ]
+  }
+  assert ask(owner, colouring(99_999, [])) == DecorNotSaved
+    as "the credits are not as held"
+  assert ask(owner, colouring(100_000, token(3))) == DecorNotSaved
+    as "the tokens are not as held"
+  assert loaded(owner) == [decor] as "no colour and no move"
+  assert credits_held(owner) == [100_000]
+  assert ask(owner, colouring(100_000, token(2))) == DecorSaved(added: [])
+  assert loaded(owner) == [red] as "coloured and moved"
+  assert credits_held(owner) == [0] as "and paid"
+  assert tokens_held(owner) == [1]
+  account_store_support.stop(owner.store)
+}
+
+/// The change that takes the character's credits from `held` to 0.
+fn spent(held held: Int) -> List(store.CurrencyChange) {
+  [CurrencyChange(currency_type_id: credits, held:, after: 0)]
+}
+
+/// A save that changes `changed` and takes the character's 100,000 credits.
+fn save_paid(
+  owner owner: Owner,
+  epoch epoch: store.SessionEpoch,
+  changed changed: List(HeldDecor),
+) -> store.DecorRequest {
+  paying(
+    owner:,
+    epoch:,
+    added: [],
+    changed:,
+    removed: [],
+    currencies: spent(100_000),
+    tokens: [],
+  )
+}
+
+pub fn a_placed_plot_loads_after_the_store_restarts_test() {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let owner =
+    owner_in(account_store_support.start_store_in(database:, pool_size: 2))
+  // The bounds, a turn of length 1 as 32-bit floats hold it, and signed zeros.
+  let low =
+    Placement(
+      placed_type: LandscapeDecor,
+      mannequin_word: 0,
+      plot_index: 6,
+      scale: 8.0,
+      position: DecorPosition(x: -1024.0, y: -300.0, z: 1024.0),
+      rotation: DecorRotation(
+        x: 0.6000000238418579,
+        y: -0.0,
+        z: 0.800000011920929,
+        w: 0.0,
+      ),
+      parent_decor_id: None,
+    )
+  let high =
+    Placement(
+      placed_type: MannequinDecor,
+      mannequin_word: 0xFFFFFFFF,
+      plot_index: 0x7fffffff,
+      scale: 0.20000000298023224,
+      position: DecorPosition(x: -0.0, y: 100.0, z: -0.0),
+      rotation: DecorRotation(x: 0.0, y: 0.0, z: 0.0, w: -1.0),
+      parent_decor_id: None,
+    )
+  let assert DecorSaved(added: [table, figure]) =
+    ask(
+      owner,
+      save(
+        owner,
+        epoch_now(owner),
+        [placed_new(109, low), placed_new(726, high)],
+        [],
+        [],
+      ),
+    )
+  let linked =
+    HeldDecor(
+      ..figure,
+      placed: Some(Placement(..high, parent_decor_id: Some(table.decor_id))),
+    )
+  assert ask(owner, save(owner, epoch_now(owner), [], [linked], []))
+    == DecorSaved(added: [])
+  // Bought straight onto the plot: its payment and its place in one save.
+  let chair =
+    placed_new(
+      27,
+      Placement(..standing(x: 5.0), parent_decor_id: Some(table.decor_id)),
+    )
+  let assert DecorSaved(added: [bought]) =
+    ask(
+      owner,
+      paying(
+        owner:,
+        epoch: epoch_now(owner),
+        added: [chair],
+        changed: [],
+        removed: [],
+        currencies: spent(100_000),
+        tokens: [],
+      ),
+    )
+  account_store_support.stop(owner.store)
+  let again =
+    Owner(
+      ..owner,
+      store: account_store_support.start_store_in(database:, pool_size: 2),
+    )
+  assert table.placed == Some(low)
+  assert loaded(again) == [table, linked, bought]
+    as "every float to the bit, and the links"
+  assert credits_held(again) == [0]
+  assert ask(again, save(again, epoch_now(again), [], [], [bought.decor_id]))
+    == DecorSaved(added: [])
+  assert loaded(again) == [table, linked]
+  account_store_support.stop(again.store)
+}
+
+pub fn the_database_refuses_a_place_no_decor_can_have_test() {
+  use <- owned_test.run(60_000)
+  let owner = owner_in(account_store_support.start_store(pool_size: 2))
+  let assert [decor] = standing_at(owner, [1.0]) as "one decor"
+  assert loaded(owner) == [decor]
+  assert decor.placed == Some(standing(x: 1.0)) as "stored placed"
+  craft_store_support.seed(
+    pool: owner.store.pool,
+    sql: "insert into residence (character_id, housing_property_info_id) values ($1, 35)",
+    params: [owner.other],
+  )
+  let assert Ok(returned) =
+    pog.query(
+      "insert into residence_decor (residence_id, housing_decor_info_id) select residence_id, 27 from residence where character_id = $1 returning decor_id",
+    )
+    |> pog.parameter(pog.int(owner.other))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(owner.store.pool)
+  let assert [theirs] = returned.rows as "another residence's decor"
+  let numbers = "residence_decor_numbers_are_finite"
+  let crate = "residence_decor_in_the_crate_has_no_place"
+  [
+    #("scale = 'NaN'", numbers),
+    #("position_x = 'NaN'", numbers),
+    #("position_y = 'Infinity'", numbers),
+    #("rotation_w = '-Infinity'", numbers),
+    #("decor_type = 0", crate),
+    #(
+      "parent_decor_id = " <> int.to_string(theirs),
+      "residence_decor_parent_in_same_residence",
+    ),
+    #("parent_decor_id = decor_id", "residence_decor_is_not_its_own_parent"),
+  ]
+  |> list.each(fn(row) {
+    let #(assignment, constraint) = row
+    let answer =
+      pog.query(
+        "update residence_decor set "
+        <> assignment
+        <> " where decor_id = "
+        <> int.to_string(decor.decor_id),
+      )
+      |> pog.execute(owner.store.pool)
+    let assert Error(pog.ConstraintViolated(constraint: refused, ..)) = answer
+      as assignment
+    assert refused == constraint as assignment
+  })
+  account_store_support.stop(owner.store)
+}
+
+pub fn an_old_logins_decor_change_is_refused_after_a_relog_test() {
+  use <- owned_test.run(60_000)
+  let owner = owner_in(account_store_support.start_store(pool_size: 2))
+  let assert [decor] = standing_at(owner, [1.0]) as "one decor"
+
+  // The new login first: the old one's save changes neither the place nor the money.
+  let old = epoch_now(owner)
+  let _new = epoch_now(owner)
+  assert ask(owner, save_paid(owner:, epoch: old, changed: [moved(decor, 2.0)]))
+    == DecorNotSaved
+  assert loaded(owner) == [decor]
+  assert credits_held(owner) == [100_000]
+
+  // The old save lands before the new login: the login finds both.
+  let old = epoch_now(owner)
+  assert ask(owner, save_paid(owner:, epoch: old, changed: [moved(decor, 2.0)]))
+    == DecorSaved(added: [])
+  assert loaded(owner) == [moved(decor, 2.0)]
+  assert credits_held(owner) == [0]
   account_store_support.stop(owner.store)
 }
