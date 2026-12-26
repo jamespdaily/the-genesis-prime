@@ -8803,9 +8803,9 @@ fn field_given(
   }
 }
 
-/// The player `unit_id` died: each field that holds something on it takes its whole node, so
-/// a later look gives the change again to the unit that is alive and inside.
-pub fn ally_died(
+/// The player `unit_id` died or left sight: each field that holds something on it takes its
+/// whole node, so a later look gives the change again to the unit that is alive and inside.
+pub fn fields_let_go(
   cast cast: State,
   unit_id unit_id: Int,
   now_ms now_ms: Int,
@@ -8830,6 +8830,20 @@ pub fn ally_died(
       }
     })
   cast_proc.apply_removals(cast:, removals:, now_ms:)
+}
+
+/// The unit `unit_id` left the client of the caster: each field lets go of it at once, and its
+/// nodes are dropped (genesis_prime/unit/cast/proc `unit_removed`). A change told while the two
+/// leave each other's sight reaches nobody, so a unit that is back before the field's next look
+/// is given the change again by that look.
+pub fn unit_lost(
+  cast cast: State,
+  unit_id unit_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, left) = fields_let_go(cast:, unit_id:, now_ms:)
+  let #(cast, removed) = cast_proc.unit_removed(cast:, unit_id:, now_ms:)
+  #(cast, list.append(left, removed))
 }
 
 /// What a lasting cast does not hold.

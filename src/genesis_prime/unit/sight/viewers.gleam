@@ -236,7 +236,6 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
-import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/combat_log_options
@@ -931,7 +930,7 @@ pub fn viewer_takes(
           entered:,
           unit_settings:,
           now:,
-          taken: cast.ally_died(
+          taken: cast.fields_let_go(
             cast: entered.cast,
             unit_id:,
             now_ms: now.monotonic_ms,
@@ -2170,7 +2169,7 @@ fn unit_forgotten(
 }
 
 /// The player's casts told that a unit its client no longer shows is gone, so
-/// their nodes on it end (genesis_prime/unit/cast/proc `unit_removed`).
+/// their nodes on it end and its fields let go of it (`cast.unit_lost`).
 fn cast_loses_unit(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -2181,7 +2180,7 @@ fn cast_loses_unit(
     entered:,
     unit_settings:,
     now:,
-    taken: cast_proc.unit_removed(
+    taken: cast.unit_lost(
       cast: entered.cast,
       unit_id:,
       now_ms: now.monotonic_ms,

@@ -170,7 +170,9 @@ pub fn is_beneficial(flags flags: Int) -> Bool {
 }
 
 /// Whether the caster of a spell whose target mechanic holds these flags is one of the units
-/// its area counts: flags bit 0x20 (`0x140545760`).
+/// its area counts: flags bit 0x20. The client reads the bit for its area missiles alone
+/// (`Spell4TargetMechanics.flags.0x20`); that the server counts the caster by it is this
+/// project's reading of the rows, a guess the texts of Triage and Defense Grid bear out.
 pub fn counts_caster(flags flags: Int) -> Bool {
   int.bitwise_and(flags, 0x20) != 0
 }

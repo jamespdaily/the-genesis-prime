@@ -477,7 +477,7 @@ fn party_only(areas: spell_area.Areas) -> spell_area.Areas {
 }
 
 /// `areas` with Emission's target mechanic counting its caster (flags bit 0x20,
-/// `0x140545760`), which its own row does not: the shape of Triage and of Voidspring's field.
+/// `target_mechanic.counts_caster`), which its own row does not: the shape of Triage and of Voidspring's field.
 fn counting_the_caster(areas: spell_area.Areas) -> spell_area.Areas {
   let assert Ok(emission) = dict.get(areas, 58_841)
     as "Emission is in the areas"
@@ -906,7 +906,7 @@ type CasterRow {
 }
 
 /// The caster is one of the candidates of an area whose spell's target mechanic counts it
-/// (flags bit 0x20, `0x140545760`), whatever its heal rows name, at distance 0 from its centre
+/// (flags bit 0x20, `target_mechanic.counts_caster`), whatever its heal rows name, at distance 0 from its centre
 /// and with no shape test (the server's choice; the text 195454 of Triage reads "yourself or an
 /// ally based on who has the lowest health", and Spell4 27972 "ST smart heal"), ranked by the
 /// health it misses from the vitals it holds, as an ally is. Emission's own row does not count
@@ -3049,7 +3049,7 @@ fn unit_ids_of(selection selection: Selection) -> List(Int) {
 
 /// A go of Voidspring's field selects the 10 units holding the least health inside the
 /// 10 m, the one holding the least first, its caster among them (its target mechanic counts
-/// it, flags bit 0x20, `0x140545760`): of the 12 allies of `twelve_allies`, the ally 40
+/// it, flags bit 0x20, `target_mechanic.counts_caster`): of the 12 allies of `twelve_allies`, the ally 40
 /// (10 m, 4000 health) is first after the caster, the ally 31 (1 m, 4900 health, and the most
 /// missing) finds no place left, and the allies 41 and 42 are outside the range. The area row 653 holds targetCount 10 and targetSelection 4,
 /// LowestAbsoluteHealth; Voidspring's text 317805 says "most injured allies"; the client
@@ -3262,10 +3262,10 @@ pub fn a_party_only_area_picks_group_players_in_range_test() -> Nil {
   )
 }
 
-/// Flag 0x20 of a spell's target mechanics (`Spell4TargetMechanics.flags`, client
-/// `0x140545760`): the client passes over the caster at an area missile unless it is set,
-/// so the caster is one of the area's units exactly when it is (the gadgets' texts, 681917
-/// for Domain of Clout's: "your Assault Rating").
+/// Flag 0x20 of a spell's target mechanics (`Spell4TargetMechanics.flags.0x20`): the client
+/// passes over the caster at an area missile unless it is set. That the caster is one of the
+/// area's units exactly when it is set is the server's reading of the rows, a guess that the
+/// gadgets' texts bear out (681917 for Domain of Clout's: "your Assault Rating").
 pub fn an_area_counts_its_caster_by_flag_0x20_of_its_mechanics_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())

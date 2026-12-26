@@ -9,7 +9,7 @@
 ////     holds and is inside        ─▶ keeps its place, nothing is told
 ////     inside, a place is free    ─▶ the followed rows, and a 0x7f4 that names it
 ////     holds and is not found     ─▶ `left`: the followed rows end, and a 0x811
-//// an ally's death news ─▶ its whole node goes (`cast.ally_died`)
+//// an ally's death news, or its unit leaves sight ─▶ its whole node goes (`cast.fields_let_go`)
 //// the aura's end, or any end of the cast ─▶ `over`
 //// ```
 ////

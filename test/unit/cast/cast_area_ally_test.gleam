@@ -5,11 +5,10 @@
 //// - `opcode.0x7f4.instance_count`: a later 0x7f4 of a cast adds a unit that had no node,
 ////   and restarts the buff's time of a unit that had one.
 //// - `opcode.0x811`: the client takes a cast off the units it names.
-//// - `0x140545760`: flag 0x20 of `Spell4TargetMechanics.flags` makes the caster one of
-////   the area's units.
-//// - The server's guesses: a field is looked at every 500 ms, a unit inside keeps its
-////   place, and of two fields of one caster and one stack a unit keeps the one of higher
-////   stackPriority, then the later one.
+//// - The server's guesses: flag 0x20 of `Spell4TargetMechanics.flags` makes the caster one
+////   of the area's units (`target_mechanic.counts_caster`), a field is looked at every 500
+////   ms, a unit inside keeps its place, and of two fields of one caster and one stack a unit
+////   keeps the one of higher stackPriority, then the later one.
 //// The spells are planted in the shape of the client's rows named beside each. The caster
 //// is unit 7 and the allies are players 40 to 43. Every press is at 1000, and a field lasts
 //// 10 000 ms.
@@ -744,7 +743,8 @@ pub fn a_field_leaves_out_the_dead_the_unseen_and_the_other_faction_test() -> Ni
       struck: found([me, 40]),
       at: 1000,
     )
-  let #(state, died) = cast.ally_died(cast: state, unit_id: 40, now_ms: 1200)
+  let #(state, died) =
+    cast.fields_let_go(cast: state, unit_id: 40, now_ms: 1200)
   assert ends(effects: died) == [40] as "its death ends the field's hold on it"
   assert taken_off(effects: died) == [40] as "with a 0x811"
   let #(_, effects) =
@@ -757,6 +757,32 @@ pub fn a_field_leaves_out_the_dead_the_unseen_and_the_other_faction_test() -> Ni
       at: 1500,
     )
   assert starts(effects:) == [40] as "it holds the buff after the next look"
+}
+
+/// An ally leaves the caster's sight and is back before the field's next look. A buff told while
+/// the two leave each other's sight reaches nobody, so the field lets go of the ally at once and
+/// the look tells it the buff again.
+pub fn a_field_gives_its_change_again_to_an_ally_back_in_sight_before_the_next_look_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, cast_id, _) =
+    cast_at(
+      state: cast_state.new(),
+      spell: grid(),
+      struck: found([me, 40]),
+      at: 1000,
+    )
+  let #(state, lost) = cast.unit_lost(cast: state, unit_id: 40, now_ms: 1200)
+  assert ends(effects: lost) == [40] as "the hold ends with the sight"
+  let #(_, effects) =
+    look(
+      state:,
+      cast_id:,
+      caster: caster(),
+      inside: [me, 40],
+      places: 10,
+      at: 1500,
+    )
+  assert starts(effects:) == [40] as "the ally is told the buff again"
 }
 
 type End {

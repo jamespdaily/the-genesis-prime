@@ -282,8 +282,8 @@ fn limits() -> List(Limit) {
     Limit(
       connection_landing.gaps(),
       "Casting",
-      ["among its viewers", "is dropped", "field's look"],
-      "a change told to a player that does not yet count the caster among its viewers is dropped, and a field's look does not tell it again",
+      ["leave each other's sight", "is dropped", "any other cast does not"],
+      "a change told to a player while the two leave each other's sight is dropped, and only a field tells it again",
     ),
     Limit(
       cast.gaps(),
