@@ -376,6 +376,18 @@ pub type Retry {
   )
 }
 
+/// Whether a camp's save is held: the player has given up the stay and leaves after it, so no
+/// frame of the client is taken and no periodic save is made meanwhile.
+pub fn camp_held(retry retry: Option(Retry)) -> Bool {
+  case retry {
+    Some(Retry(then: after_save.Camped, ..)) -> True
+    Some(Retry(then: after_save.Playing, ..))
+    | Some(Retry(then: after_save.Leaving(..), ..))
+    | Some(Retry(then: after_save.Rejoining(..), ..))
+    | None -> False
+  }
+}
+
 /// A probe the character sent the unit for `trigger`, numbered `probe`.
 pub type Probing {
   Probing(probe: Int, trigger: character_message.Trigger)
