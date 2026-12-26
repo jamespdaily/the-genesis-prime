@@ -6,7 +6,8 @@
 //// - `opcode.0x1b3`: the Holocrypt goes to the dungeon's start.
 //// - The issue's decisions: a login enters the copy it was saved in while the copy is in use,
 ////   and stands at the return place at any other end; a countdown keeps its moment through a
-////   new map of the same copy, and ends with a camp.
+////   new map of the same copy, and ends with a camp. An answer that comes late never reaches
+////   the rule: the shell drops it by its tag (genesis_prime/platform/step/asking).
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
@@ -128,15 +129,6 @@ pub fn a_login_enters_the_saved_copy_in_use_or_stands_outside_test() -> Nil {
       let entering = answered(asking, outcome)
       assert #(why, join_asked(entering.1))
         == #(why, #(outside, return_place()))
-      // An answer that comes after is dropped.
-      let #(_, late) =
-        support.answer(
-          state: entering.0,
-          taken: asking.1,
-          outcome: from_map(CopyUse(in_use: True)),
-        )
-      assert rule_support.asked(late) == None as why
-      assert support.written(taken: late) == [] as why
     },
   )
   assert join_asked(login(None).1) == #(outside, return_place())

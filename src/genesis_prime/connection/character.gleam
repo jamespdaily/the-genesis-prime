@@ -1277,8 +1277,13 @@ fn group_effect(
       OwnEffect(StartTimer(timer: connection_state.group_retry_timer, after_ms:))
     group.CancelsRetry ->
       OwnEffect(CancelTimer(timer: connection_state.group_retry_timer))
-    group.StartsRemoval(..) | group.CancelsRemoval(..) ->
-      panic as "the removal's timer is not built"
+    group.StartsRemoval(number:, after_ms:) ->
+      OwnEffect(StartTimer(
+        timer: connection_state.removal_timer(number:),
+        after_ms:,
+      ))
+    group.CancelsRemoval(number:) ->
+      OwnEffect(CancelTimer(timer: connection_state.removal_timer(number:)))
   }
 }
 

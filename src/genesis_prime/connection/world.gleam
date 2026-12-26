@@ -106,6 +106,7 @@ import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
@@ -131,6 +132,7 @@ import genesis_prime/unit/exchange.{
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
+import gleam/bool
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
@@ -961,47 +963,28 @@ pub fn entry_answered(
   from from: EntryFrom,
   outcome outcome: Outcome(Answer),
 ) -> exchange.Handled(Session) {
+  use <- bool.lazy_guard(
+    when: world_entry.awaiting(entry) == world_entry.AwaitingCopy,
+    return: fn() {
+      saved_copy_answered(session:, now:, holder:, entry:, from:, outcome:)
+    },
+  )
   case outcome {
-    step.Answer(FromStore(store.ForWorld(answer))) -> {
-      case
-        world_entry.loaded(
-          entry,
-          answer:,
-          connection: client_connection.connection(session.link),
-          tables: session.settings.tables,
-          visibility: session.settings.visibility,
-          spawns: session.settings.loaded_spawns,
-          invite_numbers: session.invite_numbers,
-          next_group_watch: session.next_group_watch,
-          next_guild_invite: session.next_guild_invite,
-          origin: origin_of(session:, now:),
-          now:,
-        )
-      {
-        Ok(world_entry.Join(state:, effects:))
-        | Ok(world_entry.Fill(state:, effects:)) ->
-          connection_entry.entering_world(
-            session:,
-            now:,
-            holder:,
-            entry: state,
-            from:,
-            effects:,
-            written: [],
-          )
-        Ok(world_entry.Refused(character_id:, warning:)) ->
-          refused(session:, character_id:, warning:)
-        Ok(world_entry.Fault(text:)) ->
-          connection_state.told(
-            session:,
-            now:,
-            reason: LostUserServer,
-            level: step.LogError,
-            text:,
-          )
-        Error(Nil) -> entry_unasked(session, now)
-      }
-    }
+    step.Answer(FromStore(store.ForWorld(answer))) ->
+      world_entry.loaded(
+        entry,
+        answer:,
+        connection: client_connection.connection(session.link),
+        tables: session.settings.tables,
+        visibility: session.settings.visibility,
+        spawns: session.settings.loaded_spawns,
+        invite_numbers: session.invite_numbers,
+        next_group_watch: session.next_group_watch,
+        next_guild_invite: session.next_guild_invite,
+        origin: origin_of(session:, now:),
+        now:,
+      )
+      |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
     step.Answer(FromGame(FromMap(answer))) ->
       case
         world_entry.joined(
@@ -1139,6 +1122,63 @@ fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
   )
 }
 
+/// What world entry made of the store's answer, or of the answer about the saved copy,
+/// carried out: the join goes on, or the play is refused.
+fn entry_taken_on(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  from from: EntryFrom,
+  loaded loaded: Result(world_entry.Loaded, Nil),
+) -> exchange.Handled(Session) {
+  case loaded {
+    Ok(world_entry.Join(state:, effects:))
+    | Ok(world_entry.Fill(state:, effects:)) ->
+      connection_entry.entering_world(
+        session:,
+        now:,
+        holder:,
+        entry: state,
+        from:,
+        effects:,
+        written: [],
+      )
+    Ok(world_entry.Refused(character_id:, warning:)) ->
+      refused(session:, character_id:, warning:)
+    Ok(world_entry.Fault(text:)) ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogError,
+        text:,
+      )
+    Error(Nil) -> entry_unasked(session, now)
+  }
+}
+
+/// The outcome of the ask about the saved copy of a dungeon: only the map's word that it is in
+/// use takes the character back into it. A server that is stopping goes on with nothing.
+fn saved_copy_answered(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entry entry: world_entry.State,
+  from from: EntryFrom,
+  outcome outcome: Outcome(Answer),
+) -> exchange.Handled(Session) {
+  case outcome {
+    step.StoppedWaiting -> connection_state.stopped(session, now)
+    _ -> {
+      let in_use =
+        outcome
+        == step.Answer(FromGame(FromMap(map_message.CopyUse(in_use: True))))
+      world_entry.copy_answered(entry, in_use:)
+      |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
+    }
+  }
+}
+
 /// An outcome of world entry's ask that is none of its own answers: the ask table says what
 /// it is (genesis_prime/character/character_ask `Loading` and `Joining`, by the ask that is out).
 fn entry_not_answered(
@@ -1150,6 +1190,8 @@ fn entry_not_answered(
   let kind = case world_entry.awaiting(entry) {
     world_entry.AwaitingStore -> character_ask.Loading
     world_entry.AwaitingMap -> character_ask.Joining
+    world_entry.AwaitingCopy ->
+      panic as "the saved copy's answer is read before any other"
   }
   case
     character_ask.next(

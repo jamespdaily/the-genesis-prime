@@ -31,6 +31,21 @@
 //// - A lost service also expires the join request the player waits on and the one shown.
 ////
 //// ```
+//// in the copy of the group g, not in g ──▶ 0x689, a timer of 30 s ──▶ the timer, or 0x57c
+//// ──▶ MovesOut
+//// back in g, or a move out of the copy ──▶ 0x688, the timer is void
+//// ```
+////
+//// - Who may stay in a built dungeon's copy (`residence_map.stand`) is judged at the first
+////   answer to `Present` of an entry, at `Joined` and at `Left`: the countdown runs in another
+////   group's copy, and in a group's copy with no group. The player's own copy never counts it
+////   out.
+//// - A restart of the groups service counts nobody out (a marked guess): the end of its watch
+////   and its answers to the watch after do not judge, except a `Joined`.
+//// - A map change and a map crash keep the countdown and its moment; one that passed between
+////   two maps moves the player as it arrives. A camp drops it.
+////
+//// ```
 //// unit ── MemberReport ──▶ Report(request) ──▶ groups ── ReportTaken(request) ──▶ the next
 //// groups ── MemberNews ──▶ one 0x466 a member, then one 0x469 a world
 //// ```
@@ -44,6 +59,7 @@
 
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/chat
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{NotInGroup, Throttled}
@@ -66,10 +82,12 @@ import genesis_prime/data/message/group_member.{type GroupMember, GroupMember}
 import genesis_prime/data/message/group_member_flags_changed.{
   GroupMemberFlagsChanged,
 }
+import genesis_prime/data/message/group_member_place.{GroupMemberPlace}
 import genesis_prime/data/message/group_member_positions.{GroupMemberPositions}
 import genesis_prime/data/message/group_member_promoted.{GroupMemberPromoted}
 import genesis_prime/data/message/group_member_stats.{GroupMemberStats}
 import genesis_prime/data/message/group_operation_result.{GroupOperationResult}
+import genesis_prime/data/message/group_place.{GroupPlace}
 import genesis_prime/data/message/group_position.{GroupPosition}
 import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_remove.{GroupRemove}
@@ -80,6 +98,8 @@ import genesis_prime/data/message/group_request_result.{GroupRequestResult}
 import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/data/message/group_stat.{GroupStat}
 import genesis_prime/data/message/half_float
+import genesis_prime/data/message/pending_removal_cancel.{PendingRemovalCancel}
+import genesis_prime/data/message/pending_removal_start.{PendingRemovalStart}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/groups/groups_rule.{
@@ -105,6 +125,13 @@ const first_watch = 500_000_000
 
 /// How long after the service is lost the connection watches it again, a guess the server makes.
 const retry_ms = 5000
+
+/// How long a player that may not stay in its copy has before it is moved out
+/// (`GameFormula 1123`).
+const removal_ms = 30_000
+
+/// The reason of the removal window (0x689): 0 opens the window with the count. A marked guess.
+const removal_reason = 0
 
 /// The group flags of an ordinary party: bit 0 set, bit 1 (a raid) clear (`GroupFlags.bits`).
 const party_flags = 1
@@ -163,9 +190,9 @@ pub type Reporting {
 }
 
 /// The countdown after which the player is moved out of the dungeon copy it stands in: the
-/// copy, the group it was in as it began, the monotonic time it is due and its number.
+/// copy, the monotonic time it is due and its number.
 pub type Removal {
-  Removal(copy: MapId, group: Int, due_ms: Int, number: Int)
+  Removal(copy: MapId, due_ms: Int, number: Int)
 }
 
 /// The group the client shows, the invite it shows, the watch on the service, the tells to
@@ -285,18 +312,162 @@ pub fn starting(next_watch next_watch: Int) -> State {
   State(..new(), next_watch:)
 }
 
-/// The character of `card` entered the world, or arrived in a map after a map change: the
-/// service is watched and told, unless it was told before.
+/// The character of `card` entered the world in `map`, or arrived in it after a map change: the
+/// service is watched and told, unless it was told before. An arrival in another map than the
+/// countdown's copy ends the countdown, one past its moment moves the player, and a player in
+/// a group is sent the record of its own place.
 pub fn entered(
   group group: State,
   connection connection: ConnectionId,
   card card: Card,
-  map _map: MapId,
-  now_ms _now_ms: Int,
+  map map: MapId,
+  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  let stands = State(..group, stands: Some(map))
   case group.service {
-    Unwatched -> present(group:, connection:, card:)
-    Up(..) | Down(..) -> #(group, [])
+    Unwatched ->
+      present(
+        group: State(..stands, awaiting_entry: True),
+        connection:,
+        card:,
+      )
+    Up(..) | Down(..) -> {
+      let #(stands, over) = case stands.removal {
+        Some(removal) if removal.copy != map -> countdown_ended(group: stands)
+        Some(removal) if now_ms >= removal.due_ms -> #(stands, [MovesOut])
+        Some(_) | None -> #(stands, [])
+      }
+      #(stands, list.append(over, own_place(stands)))
+    }
+  }
+}
+
+/// The player leaves the copy it stands in: the countdown, if one runs, is void.
+pub fn departs(group group: State) -> #(State, List(Effect)) {
+  countdown_ended(group: State(..group, stands: None))
+}
+
+/// The timer of the countdown numbered `number` ran out: the player is moved out, unless that
+/// countdown is over.
+pub fn removal_due(
+  group group: State,
+  number number: Int,
+) -> #(State, List(Effect)) {
+  case group.removal {
+    Some(removal) if removal.number == number -> #(group, [MovesOut])
+    Some(_) | None -> #(group, [])
+  }
+}
+
+/// 0x57c: the player asks to be removed now, which the client sends only while the countdown
+/// runs.
+pub fn leave_asked(group group: State) -> #(State, List(Effect)) {
+  case group.removal {
+    Some(_) -> #(group, [MovesOut])
+    None -> #(group, [
+      Log(LogWarning, "a request to be removed with no countdown running"),
+    ])
+  }
+}
+
+/// Whether the player may reset its owner's copy: alone, or the group's leader.
+pub fn leads(group group: State) -> Bool {
+  case group.group, group.service {
+    None, _ -> True
+    Some(_), Up(me:, ..) | Some(_), Down(me:) -> group.leader == Some(me)
+    Some(_), Unwatched -> False
+  }
+}
+
+fn countdown_ended(group group: State) -> #(State, List(Effect)) {
+  case group.removal {
+    Some(removal) -> #(State(..group, removal: None), [
+      sent(
+        pending_removal_cancel.message_id,
+        PendingRemovalCancel,
+        pending_removal_cancel.encode,
+      ),
+      Shell(CancelsRemoval(number: removal.number)),
+    ])
+    None -> #(group, [])
+  }
+}
+
+/// Whether the player may stay where it stands: the countdown begins in the copy of a group it
+/// is not in, goes on if it already runs for that copy, and ends anywhere it may stay. Between
+/// two maps nothing is judged.
+fn judged(group group: State, now_ms now_ms: Int) -> #(State, List(Effect)) {
+  use map <- unless_between_maps(group)
+  case residence_map.stand(map:) {
+    residence_map.GroupCopy(group_id:) ->
+      case group_id == held_id(group:), group.removal {
+        True, _ -> countdown_ended(group:)
+        False, Some(removal) if removal.copy == map -> #(group, [])
+        False, _ -> countdown_began(group:, map:, now_ms:)
+      }
+    residence_map.OwnCopy | residence_map.NoDungeonCopy ->
+      countdown_ended(group:)
+  }
+}
+
+fn unless_between_maps(
+  group: State,
+  then: fn(MapId) -> #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  case group.stands {
+    Some(map) -> then(map)
+    None -> #(group, [])
+  }
+}
+
+fn countdown_began(
+  group group: State,
+  map map: MapId,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let number = group.removals + 1
+  let removal = Removal(copy: map, due_ms: now_ms + removal_ms, number:)
+  #(State(..group, removal: Some(removal), removals: number), [
+    sent(
+      pending_removal_start.message_id,
+      PendingRemovalStart(reason: removal_reason),
+      pending_removal_start.encode,
+    ),
+    Shell(StartsRemoval(number:, after_ms: removal_ms)),
+  ])
+}
+
+/// The record of the player's own place (0x467) of a player in a group, which the client's
+/// Sync to Group button shows by: it is out of the group's instance only in a dungeon copy that
+/// is not the group's.
+fn own_place(group: State) -> List(Effect) {
+  case group.group, group.service, group.stands {
+    Some(groups_rule.GroupId(group_id)), Up(me:, ..), Some(map) -> {
+      let in_instance = case residence_map.stand(map:) {
+        residence_map.OwnCopy -> 0
+        residence_map.GroupCopy(group_id: held) if held != group_id -> 0
+        residence_map.GroupCopy(..) | residence_map.NoDungeonCopy -> 1
+      }
+      [
+        sent(
+          group_member_place.message_id,
+          GroupMemberPlace(
+            group_id:,
+            realm_id: me.realm_id,
+            character_id: me.character_id,
+            place: GroupPlace(
+              realm_id: me.realm_id,
+              world_id: map.world_id,
+              map_id: 0,
+              phase_id: 0,
+            ),
+            in_instance:,
+          ),
+          group_member_place.encode,
+        ),
+      ]
+    }
+    _, _, _ -> []
   }
 }
 
@@ -320,30 +491,17 @@ pub fn left(
     Up(watch: WatchId(number), ..) if number + 1 == group.next_watch -> number
     Up(..) | Down(..) | Unwatched -> group.next_watch
   }
-  #(starting(next_watch:), list.append(service, told))
-}
-
-/// The player leaves the copy it stands in.
-pub fn departs(group group: State) -> #(State, List(Effect)) {
-  #(group, [])
-}
-
-/// The countdown's timer numbered `number` ran out.
-pub fn removal_due(
-  group group: State,
-  number _number: Int,
-) -> #(State, List(Effect)) {
-  #(group, [])
-}
-
-/// The removal window's leave button (0x057C).
-pub fn leave_asked(group group: State) -> #(State, List(Effect)) {
-  #(group, [])
-}
-
-/// Whether the player may reset the instances of its copy: alone, or the group's leader.
-pub fn leads(group _group: State) -> Bool {
-  False
+  let #(_, countdown) = countdown_ended(group:)
+  let timers =
+    list.filter(countdown, fn(effect) {
+      case effect {
+        Shell(CancelsRemoval(..)) -> True
+        _ -> False
+      }
+    })
+  // The countdowns' numbers go on, so no timer of an earlier stay names a new one.
+  let fresh = State(..starting(next_watch:), removals: group.removals)
+  #(fresh, list.flatten([service, told, timers]))
 }
 
 /// The client asked something of its group.
@@ -583,11 +741,11 @@ pub fn held_id(group group: State) -> Int {
 pub fn delivered(
   group group: State,
   addressed addressed: Addressed,
-  now_ms _now_ms: Int,
+  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case group.service {
     Up(me:, ..) if me == addressed.to ->
-      deliver(group:, me:, delivery: addressed.delivery)
+      delivery_judged(group:, me:, delivery: addressed.delivery, now_ms:)
     Up(..) | Down(..) | Unwatched -> #(group, [])
   }
 }
@@ -724,6 +882,8 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
       ..group,
       service: Down(me:),
       group: None,
+      leader: None,
+      awaiting_entry: False,
       invite: None,
       asked_to_join: None,
       request_shown: None,
@@ -943,6 +1103,30 @@ fn heard(
 }
 
 /// The frame of one delivery, and what the feature keeps of it.
+/// `deliver`, then who may stay: the first answer to an entry's `Present`, a join and a leave
+/// change it. A join also sends the record of the player's own place.
+fn delivery_judged(
+  group group: State,
+  me me: Identity,
+  delivery delivery: groups_rule.Delivery,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let asks = case delivery {
+    groups_rule.NoGroup -> group.awaiting_entry
+    groups_rule.Joined(..) | groups_rule.Left(..) -> True
+    _ -> False
+  }
+  let #(group, effects) = deliver(group:, me:, delivery:)
+  use <- bool.guard(when: !asks, return: #(group, effects))
+  let group = State(..group, awaiting_entry: False)
+  let place = case delivery {
+    groups_rule.Joined(..) -> own_place(group)
+    _ -> []
+  }
+  let #(group, countdown) = judged(group:, now_ms:)
+  #(group, list.flatten([effects, place, countdown]))
+}
+
 fn deliver(
   group group: State,
   me me: Identity,
@@ -1024,7 +1208,8 @@ fn deliver(
     }
     groups_rule.Joined(roster:) -> {
       let groups_rule.GroupId(number) = roster.group
-      #(State(..group, group: Some(roster.group), invite: None), [
+      let leader = Some(roster.leader)
+      #(State(..group, group: Some(roster.group), leader:, invite: None), [
         sent(
           group_join.message_id,
           GroupJoin(
@@ -1082,12 +1267,16 @@ fn deliver(
         ),
       ])
     }
-    groups_rule.Left(group: id, reason:) -> #(State(..group, group: None), [
-      left_frame(group: id, reason:),
-      CopiesToUnit(group_id: 0),
-    ])
+    groups_rule.Left(group: id, reason:) -> #(
+      State(..group, group: None, leader: None),
+      [left_frame(group: id, reason:), CopiesToUnit(group_id: 0)],
+    )
     groups_rule.Promoted(group: id, leader:) -> {
       let groups_rule.GroupId(number) = id
+      let group = case group.group == Some(id) {
+        True -> State(..group, leader: Some(leader))
+        False -> group
+      }
       #(group, [
         sent(
           group_member_promoted.message_id,

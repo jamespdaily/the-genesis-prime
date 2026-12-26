@@ -414,6 +414,24 @@ pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
   }
 }
 
+/// The first timer number of the countdowns to a removal from a dungeon copy, below the held
+/// guild invites': a connection counts its countdowns from 1.
+const removal_timer_base = 400_000_000
+
+/// The timer of the removal countdown numbered `number`.
+pub fn removal_timer(number number: Int) -> TimerId {
+  TimerId(removal_timer_base + number)
+}
+
+/// The countdown a removal timer is for, when `timer` is one.
+pub fn removal_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
+  let TimerId(number) = timer
+  case number >= removal_timer_base && number < guild_invite_timer_base {
+    True -> Ok(number - removal_timer_base)
+    False -> Error(Nil)
+  }
+}
+
 /// The first timer number of the held guild invites, below the friend invites'. The host reads
 /// one before it asks the unit's cast families, whose range may cover these numbers too.
 const guild_invite_timer_base = 500_000_000
