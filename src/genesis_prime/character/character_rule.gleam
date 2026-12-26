@@ -79,6 +79,9 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
+//// - **A won public event's pay** is owed here (`State.events_won`, from the unit's
+////   `EventEnded`) and taken at the end of an input after the quests, one event an ask, saved and
+////   told as a turn-in's rewards are (genesis_prime/character/public_event_pay).
 //// - **The achievements of a kill, a zone, a use and a level** are owed here too, and no process
 ////   waits for them: the creature a kill's credit names (as a creature and as the unit a
 ////   TargetGroup holds), the zone a report names with the zones above it (`top_zone.chain`),
@@ -178,6 +181,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
+import genesis_prime/character/public_event_pay
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/objective.{type ScriptRows}
@@ -6377,6 +6381,16 @@ fn event_taken(
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
       }
+    character_message.EventEnded(event_id:, won: True, reward:) -> #(
+      State(
+        ..state,
+        events_won: list.append(state.events_won, [
+          character.Won(event_id:, reward:),
+        ]),
+      ),
+      [],
+    )
+    character_message.EventEnded(won: False, ..) -> #(state, [])
     character_message.MapAnswered(answer:) ->
       case answer {
         map_answer.ChairClaimed(chair_unit_id:) ->
@@ -7131,17 +7145,60 @@ fn completing(
       }
     }
     [], None, None ->
-      case character.owes_home(state:) {
-        True ->
-          settle_asked(
-            state: State(..state, home_asked: True),
+      case state.events_won {
+        [won, ..rest] ->
+          event_paid(
+            state: State(..state, events_won: rest),
             rules:,
-            asker: character_ask.HousingQuest,
+            now:,
+            won:,
+            facts:,
           )
-        False -> titles_reconciled(state:, rules:, now:, facts:)
+        [] ->
+          case character.owes_home(state:) {
+            True ->
+              settle_asked(
+                state: State(..state, home_asked: True),
+                rules:,
+                asker: character_ask.HousingQuest,
+              )
+            False -> titles_reconciled(state:, rules:, now:, facts:)
+          }
       }
     _, _, _ -> #(state, [])
   }
+}
+
+/// The pay of a won public event asked of the store as a turn-in is: one transaction, so the
+/// character is paid it whole or not at all, and once, since it has left the queue. A pay the
+/// store does not save is not asked again.
+fn event_paid(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  won won: character.Won,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  start_turn_in(
+    state:,
+    rules:,
+    now:,
+    turn_in: public_event_pay.turn_in(
+      event_id: won.event_id,
+      reward: won.reward,
+      log: state.quests,
+      progress: Progress(
+        experience: state.experience,
+        level: state.loaded.level,
+        rest_experience: state.rest_experience,
+      ),
+      currencies: state.currencies,
+      tables: rules.tables,
+    ),
+    effects: [],
+    facts:,
+    seq: None,
+  )
 }
 
 /// The titles the character is owed (`State.titles_owed`: those the load found missing and those
@@ -8814,9 +8871,12 @@ fn achievements_earned(
   achievement_earn.earned_by(
     tables: rules.tables,
     held: state.achievements,
-    subjects: [
-      achievement_earn.Quest(quest_id: turn_in.quest_id),
-      ..list.flatten([
+    subjects: list.append(
+      case turn_in.source {
+        quest_turn_in.OfQuest(quest_id:) -> [achievement_earn.Quest(quest_id:)]
+        quest_turn_in.OfEvent(..) -> []
+      },
+      list.flatten([
         reached,
         standings,
         achievement_stands.tiers_reached(
@@ -8825,8 +8885,8 @@ fn achievements_earned(
           tables: rules.tables,
         ),
         judged_again(state: after, rules:),
-      ])
-    ],
+      ]),
+    ),
     asker: asker_of(state: after, rules:, place: facts.place),
     now_filetime: now.filetime,
   )
@@ -9034,9 +9094,12 @@ fn next_tutorial_quest(
   turn_in turn_in: quest_turn_in.TurnIn,
 ) -> #(State, List(Frame)) {
   let chain = rules.quests.tutorial_chain
-  let granted = case
-    tutorial.is_chain_quest(chain:, quest_id: turn_in.quest_id)
-  {
+  let chained = case turn_in.source {
+    quest_turn_in.OfQuest(quest_id:) ->
+      tutorial.is_chain_quest(chain:, quest_id:)
+    quest_turn_in.OfEvent(..) -> False
+  }
+  let granted = case chained {
     True ->
       tutorial.grant(
         chain:,

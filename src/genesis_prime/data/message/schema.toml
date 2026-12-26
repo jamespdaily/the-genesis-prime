@@ -7471,7 +7471,7 @@ evidence = "opcode.0xd6"
 summary = "a public event the client takes part in ends: why, the stats, each objective's last status and the reward earned"
 fields = [
   { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
-  { name = "end_reason", kind = "unsigned", bits = 32, evidence = "0x14007bb80", open = "Which number does the client read as each way an event ends? The reason names are not proved; the leave reasons of 0x113 fit (opcode.0xd6)." },
+  { name = "end_reason", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "lua.PublicEventTracker.OnPublicEventEnd" },
   { name = "elapsed_ms", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
   { name = "own_stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0xd6" },
   { name = "teams", kind = "array", count_bits = 32, element = "public_event_team_stats", evidence = "0x14007bb80", named_by = "opcode.0xd6" },

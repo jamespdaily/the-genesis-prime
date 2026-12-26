@@ -21,7 +21,7 @@ import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import support/player_state_support
 import tools/owned_test
 
@@ -58,11 +58,15 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
     #("changed", ObjectiveChanged(objective)),
     #(
       "ended",
-      Ended(
-        End(event_id:, won: True, elapsed_ms: 5000, objectives: [
+      Ended(End(
+        event_id:,
+        won: True,
+        elapsed_ms: 5000,
+        objectives: [
           #(PublicEventObjectiveId(1665), Succeeded),
-        ]),
-      ),
+        ],
+        standing: None,
+      )),
     ),
   ]
   |> list.each(fn(row) {

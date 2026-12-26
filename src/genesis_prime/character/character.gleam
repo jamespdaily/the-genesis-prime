@@ -46,7 +46,8 @@ import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
-import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/table/id.{type Item2Id, type PublicEventId}
+import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -220,6 +221,10 @@ pub type State {
     market: commodity.State,
     buttons: Set(objective.Button),
     completing: List(Int),
+    /// The public events the player won that it is still owed the pay of, in the order they
+    /// ended. The end of an input starts the first, after the quests, when no ask is out and no
+    /// draw is being answered (`Completing`).
+    events_won: List(Won),
     gear: Gear,
     chat: chat.Chat,
     saves: Saves,
@@ -422,26 +427,32 @@ pub type Stands {
   StandsJudged
 }
 
+/// A public event the player was in when it was won, with what it rewards the player with.
+pub type Won {
+  Won(event_id: PublicEventId, reward: Reward)
+}
+
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, a home a housing quest owes, a title or a reward recipe the character lacks, the
-/// judging of the saved state a play owes, what it owes achievement credit for, the kills and
-/// uses not yet counted for the path missions, or an item a kill owes. The connection fires the
-/// completion only when this holds, so the facts are built only then.
+/// owes, the pay of a won public event, a home a housing quest owes, a title or a reward recipe
+/// the character lacks, the judging of the saved state a play owes, what it owes achievement
+/// credit for, the kills and uses not yet counted for the path missions, or an item a kill owes.
+/// The connection fires the completion only when this holds, so the facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
+    state.events_won,
     state.titles_owed,
     state.recipes_owed,
     state.achievements_owed,
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [], [] ->
+    [], [], [], [], [], [], [] ->
       case state.stands {
         StandsOwed(..) -> True
         StandsAsked(..) | StandsJudged -> owes_home(state:)
       }
-    _, _, _, _, _, _ -> True
+    _, _, _, _, _, _, _ -> True
   }
 }
 

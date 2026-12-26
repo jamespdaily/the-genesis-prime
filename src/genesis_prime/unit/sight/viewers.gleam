@@ -280,6 +280,34 @@ fn map_answered(
   ))
 }
 
+/// The character told how an open-world event ended for its player, which it pays for. A
+/// dungeon's end holds no standing and pays nothing, so the character is told of none.
+fn event_ended(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  end end: public_event_news.End,
+) -> List(Out) {
+  case end.standing {
+    None -> []
+    Some(standing) -> [
+      out.ToCharacter(message: character_message.Event(
+        from: entered.address,
+        facts: unit_state.event_facts_of(
+          entered:,
+          tables: unit_settings.tables,
+          now:,
+        ),
+        event: character_message.EventEnded(
+          event_id: end.event_id,
+          won: end.won,
+          reward: standing.reward,
+        ),
+      )),
+    ]
+  }
+}
+
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
 /// (`SeenBy`, `UnseenBy`), a unit whose owner ended (`Gone`), and the static
 /// objects its player sees (`ObjectsSeen`) and stops seeing (`ObjectsUnseen`),
@@ -445,6 +473,13 @@ pub fn map_sent(
         shown: dict.has_key(entered.shown, unit_id),
         frame: fn() { public_event_frame.of(news) },
       )
+    map_message.PublicEvent(news: public_event_news.Ended(end:) as news) -> #(
+      entered,
+      [
+        out.Write(public_event_frame.of(news)),
+        ..event_ended(entered:, unit_settings:, now:, end:)
+      ],
+    )
     map_message.PublicEvent(news:) -> #(entered, [
       out.Write(public_event_frame.of(news)),
     ])

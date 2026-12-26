@@ -1823,7 +1823,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     quest_log.from_rows(rows: [], tables: character_tables.shared())
   let turn_in =
     quest_turn_in.TurnIn(
-      quest_id: 10_520,
+      source: quest_turn_in.OfQuest(10_520),
       log:,
       credited:,
       credits_held: 0,
