@@ -86,7 +86,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import qcheck
-import simplifile
+import support/committed_schema
 import support/fact_file
 import support/message_support
 import support/number_support
@@ -292,10 +292,7 @@ pub fn the_fact_records_name_each_login_message_it_sends_test() -> Nil {
     assert fact_record.has_record(facts: fact_file.records(), key:)
       as { "the fact file holds " <> key }
   })
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let fields =
     list.flatten([
       list.filter(schema.messages, fn(message) {
@@ -1095,10 +1092,7 @@ pub fn friendship_invites_seen_message_vector_test() -> Nil {
     as "a byte after the list is left unread"
   // The schema holds the message as client to server with every field's evidence in the fact
   // file, and the routing table takes it inside the world's message for the friendship rule.
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let assert [message] =
     list.filter(schema.messages, fn(message) { message.id == 0x03BD })
     as "the schema has one entry for 0x03BD"
