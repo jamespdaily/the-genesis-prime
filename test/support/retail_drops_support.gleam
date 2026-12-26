@@ -25,8 +25,22 @@ pub type Table {
   Table(version: Option(String), rows: List(Drop))
 }
 
+/// What a Sells row's "Cost" cell holds: copper, a text such as another currency's, or an
+/// item given in barter.
+pub type Cost {
+  Coin(copper: Int)
+  Written(text: String)
+  Barter(item: Int)
+}
+
+/// One row of a Sells tab.
+pub type Sold {
+  Sold(item: Int, cost: Cost)
+}
+
 /// A page of the file. `drops` is `None` for a page with no Drops tab; `abilities` is
-/// `True` for a page with an Abilities tab holding one spell.
+/// `True` for a page with an Abilities tab holding one spell; a page with no `sells` row has
+/// no Sells tab.
 pub type Page {
   Page(
     zone: Int,
@@ -38,6 +52,7 @@ pub type Page {
     eliteness: Option(String),
     drops: Option(List(Table)),
     abilities: Bool,
+    sells: List(Sold),
   )
 }
 
@@ -55,6 +70,7 @@ pub fn page(name name: String) -> Page {
     eliteness: Some("Solo"),
     drops: None,
     abilities: False,
+    sells: [],
   )
 }
 
@@ -122,6 +138,34 @@ fn table_json(table: Table) -> Json {
   )
 }
 
+fn sold_json(sold: Sold) -> Json {
+  json.object([
+    #(
+      "Name",
+      json.object([
+        #("name", json.string("an item")),
+        #("section", json.string("items")),
+        #("id", json.int(sold.item)),
+      ]),
+    ),
+    #("Family", json.string("Miscellaneous")),
+    #("Cost", case sold.cost {
+      Coin(copper:) ->
+        json.object([
+          #("text", json.string("1c")),
+          #("copper", json.int(copper)),
+        ])
+      Written(text:) -> json.string(text)
+      Barter(item:) ->
+        json.object([
+          #("name", json.string("a fragment")),
+          #("section", json.string("items")),
+          #("id", json.int(item)),
+        ])
+    }),
+  ])
+}
+
 /// The page as one line of the file.
 pub fn line(page: Page) -> String {
   let ability =
@@ -157,6 +201,21 @@ pub fn line(page: Page) -> String {
       case page.abilities {
         True -> [#("Abilities", json.array([ability], fn(table) { table }))]
         False -> []
+      },
+      case page.sells {
+        [] -> []
+        rows -> [
+          #(
+            "Sells",
+            json.array([rows], fn(rows) {
+              json.object([
+                #("columns", json.array(["Name", "Cost"], json.string)),
+                #("rows", json.array(rows, sold_json)),
+                #("version", json.string("launch")),
+              ])
+            }),
+          ),
+        ]
       },
     ])
   json.object([
