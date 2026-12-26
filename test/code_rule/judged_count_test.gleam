@@ -9,7 +9,9 @@
 //// (nowait), and the friendship run's adds answered, with its condition that the longest answer was
 //// read within the limit, and the groups run's groups formed, with its condition that the
 //// service was found in every sample, and the guilds run's standings held after a restart and
-//// its requests answered, with its condition that the service was found in every sample.
+//// its requests answered, with its condition that the service was found in every sample, and
+//// the channels run's lists sent, requests answered, deliveries to the full channel and who
+//// answers, with the same condition.
 //// Each must be judged through `load/load_judged` (a `Judged(event: ...)` naming
 //// it, inside the `judged:` of a `load_judged.judge` whose verdict is given to
 //// `load_judged.require`), a condition inside its `conditions:`, and no string of the tools
@@ -39,6 +41,8 @@ const friendship_path = "dev/load/load_friendship.gleam"
 const groups_path = "dev/load/load_groups.gleam"
 
 const guilds_path = "dev/load/load_guilds.gleam"
+
+const channels_path = "dev/load/load_channels.gleam"
 
 /// Where each gate event is judged, by the variant's name, and which of `load_judged`'s
 /// conditions the file passes to the judge: the fight run's events and its conditions that no
@@ -82,6 +86,16 @@ const gates = [
   #(guilds_path, ["GuildStandingsHeld", "GuildRequestsAnswered"], [
     "processes_found_in_every_sample",
   ]),
+  #(
+    channels_path,
+    [
+      "ChannelListsSent",
+      "ChannelRequestsAnswered",
+      "RoomDeliveries",
+      "WhoAnswers",
+    ],
+    ["processes_found_in_every_sample"],
+  ),
 ]
 
 /// The printed name of each event, read from the shared function.

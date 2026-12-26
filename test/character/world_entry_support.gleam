@@ -51,6 +51,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
@@ -80,6 +81,7 @@ import support/place_support
 import support/quest_plan_support
 import support/unit_support
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// The system time every entry of the tests is made at, as a FILETIME.
@@ -2289,6 +2291,7 @@ pub fn unit_settings() -> UnitSettings {
     tables: character_tables.shared(),
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
+    cave_pads: pad_support.none(),
     plot_arrival: skyplot_place(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
@@ -2388,4 +2391,32 @@ pub fn origin() -> world_entry.Origin {
     ordinal: 1,
     stamp: now(),
   )
+}
+
+/// The place and the plugs of the one join the effects ask the map for.
+fn joined(
+  effects: List(world_entry.Effect),
+) -> #(Place, List(static_object.Plug)) {
+  let assert [join] =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        world_entry.AskMap(message: map_message.Join(place:, plugs:, ..), ..) ->
+          Ok(#(place, plugs))
+        _ -> Error(Nil)
+      }
+    })
+    as "one join is asked"
+  join
+}
+
+/// The place of the one join the effects ask the map for.
+pub fn joined_place(effects: List(world_entry.Effect)) -> Place {
+  joined(effects).0
+}
+
+/// The plugs of the one join the effects ask the map for.
+pub fn joined_plugs(
+  effects: List(world_entry.Effect),
+) -> List(static_object.Plug) {
+  joined(effects).1
 }

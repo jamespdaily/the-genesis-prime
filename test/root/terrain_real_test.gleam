@@ -31,8 +31,8 @@ import gleam/result
 import gleam/set
 import gleam/string
 import gleam_community/maths
-import simplifile
 import shared/creature/spawn_support
+import simplifile
 import support/client_tables
 import support/content_support
 import support/database_support
@@ -86,8 +86,8 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
     ground
   }
   landing_area_of_world_426(ground_of(426), creatures)
-  assert no_layer_by_world(ground_of:, creatures:) == [#(3460, 17)]
-    as "the creatures in a chunk with no layer 0 are 17, all in World 3460 (the worlds with none are left out)"
+  assert no_layer_by_world(ground_of:, creatures:) == [#(382, 31), #(3460, 17)]
+    as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382) and 17 in World 3460 (the worlds with none are left out)"
   list.each([22, 51], fn(world_id) {
     chunk_borders_agree(ground_of(world_id), samples: 100)
   })
@@ -346,8 +346,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
   ])
   let RealPlacement(rows:, stands:, checklist:, grounds:, stored:, ..) =
     placed_over_the_real_ground()
-  let stored_worlds =
-    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
+  let stored_worlds = spawn_support.creature_worlds(rows: stored)
   let has_no_read = fn(row: Row) {
     let assert Ok(ground) = dict.get(grounds, row.world_id)
       as "a placed row's world has a ground"
@@ -390,11 +389,11 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
   assert list.length(no_file_in_the_index) == 46
     as "the extractor's state.json names 46 circle centre squares the client's index holds no area file for"
   assert list.all(squares_without_file, fn(place) {
-      let #(world_id, square) = place
-      let assert Ok(#(row, column)) = square
-        as "a placed row is in a ground square"
-      list.contains(no_file_in_the_index, #(world_id, row, column))
-    })
+    let #(world_id, square) = place
+    let assert Ok(#(row, column)) = square
+      as "a placed row is in a ground square"
+    list.contains(no_file_in_the_index, #(world_id, row, column))
+  })
     as "each stand with no area file in the folder is in a circle square the client's index holds no area file for, so the folder is not missing a file the index has"
   assert [
       list.length(rows),
@@ -413,7 +412,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3668, 295, 871, 104, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
+    == [3670, 296, 872, 105, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
 }
 
@@ -589,8 +588,7 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
   let held =
     list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
     |> set.from_list
-  let stored_worlds =
-    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
+  let stored_worlds = spawn_support.creature_worlds(rows: stored)
   let by_place =
     list.group(asks, fn(ask: Ask) { #(ask.marker_id, ask.creature_id) })
   let wrong =
@@ -670,9 +668,9 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
         as "a row of five columns"
       let assert Ok(world_id) = int.parse(world_id) as "an integer"
       let assert Ok(creature_id) = int.parse(creature_id) as "an integer"
-      let assert Ok(x) = float.parse(x) as "a float"
-      let assert Ok(y) = float.parse(y) as "a float"
-      let assert Ok(z) = float.parse(z) as "a float"
+      let assert [Ok(x), Ok(y), Ok(z)] =
+        list.map([x, y, z], import_world_data.number)
+        as "three numbers, a whole one without a point"
       #(world_id, x, y, z, creature_id)
     })
   assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27

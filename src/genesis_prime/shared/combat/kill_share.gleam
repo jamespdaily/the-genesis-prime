@@ -1,12 +1,15 @@
-//// Who a kill is owed to, and what each is owed. Jim's decisions: each member of the party
-//// within 100 units is paid as the killer is, the kill of a first-hit creature
-//// (`genesis_prime/shared/creature/first_hit`) is its first hitter's party's, everyone who
-//// fights any other creature is paid, and in a dungeon every member gets the quest credit.
+//// Who a kill is owed to, and what each is owed. Jim's decisions:
+//// - each member of the party within 100 units is paid as the killer is;
+//// - the kill of a first-hit creature (`genesis_prime/shared/creature/first_hit`) is its first
+////   hitter's party's, and everyone who fights any other creature is paid;
+//// - a member that hit a first-hit creature is paid near or far, dead or alive;
+//// - a first hitter that is dead, with no living member of its party within the same 100 units,
+////   gives the kill to the next hitter;
+//// - in a dungeon every member gets the quest credit.
 //// Guesses of this server:
 //// - a member that did not hit the creature must be alive to be paid (bezgelor);
-//// - a member that hit it is paid near or far, dead or alive, as every paid hitter is;
-//// - a first hitter that is dead, with no living member of its party within the same 100 units,
-////   gives the kill to the next hitter, and keeps it when no later hitter can take it;
+//// - a hitter of any other creature is paid near or far, dead or alive, too;
+//// - a dead first hitter keeps the kill when no later hitter can take it;
 //// - everyone else in a dungeon copy gets the quest credit, also just after its party ended.
 
 import genesis_prime/data/world/start_place.{type Place}

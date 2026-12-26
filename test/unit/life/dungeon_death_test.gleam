@@ -33,6 +33,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import root/unit_take_support
+import support/house_door_support
 import support/place_support
 import support/quest_plan_support
 import tools/owned_test
@@ -190,4 +191,29 @@ pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
     as "the join is at full health"
   assert place == quest_plan_support.place_of(location_id: 24_997)
   assert !list.any(outs, tells_life) as "the leave follows at once"
+}
+
+/// A dead player on its plot (World 1229) whose body lies at `body`, in a stay that began at
+/// `began`.
+fn dead_on_a_plot(body body: Place, began began: Place) -> unit_state.State {
+  unit_state.State(..dead_at(place: body), entered_at: began)
+}
+
+/// HousingPropertyInfo 35's place is the arrival place of the plot. Inside places are far below
+/// the plot's ground, -715, and a house replaced since the stay began is no longer there.
+pub fn the_holocrypt_on_a_plot_goes_to_the_arrival_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let arrival = world_entry_support.skyplot_place()
+  let door = house_door_support.house_295().inside
+  let at = fn(y) { start_place.moved(place: arrival, x: door.x, y:, z: door.z) }
+  [
+    #(at(-814.75), at(-814.75), "died inside"),
+    #(at(-708.95), at(-867.7), "died after a replace"),
+  ]
+  |> list.each(fn(row) {
+    let #(body, began, reason) = row
+    let #(_, outs) =
+      chose(unit: dead_on_a_plot(body:, began:), choice: holocrypt)
+    assert moved_to(outs) == arrival as reason
+  })
 }

@@ -163,6 +163,8 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
     client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
+    client_request.HousingPlug(asked:) ->
+      ByCharacter(character.HousingPlug(asked:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->
@@ -441,6 +443,48 @@ fn taken(message message: ClientMessage) -> Taken {
         character.Channel(asked: channel_rule.ListMembers(
           channel_type: message.channel_type,
           channel_id: message.channel_id,
+        )),
+      )
+    client_request.ChatChannelKickRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.Kick(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+        )),
+      )
+    client_request.ChatChannelOwnerRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.PassOwner(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+        )),
+      )
+    client_request.ChatChannelModeratorRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.SetModerator(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+          on: message.moderator == 1,
+        )),
+      )
+    client_request.ChatChannelMuteRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.SetMute(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          name: message.character_name,
+          on: message.muted == 1,
+        )),
+      )
+    client_request.ChatChannelPasswordRequest(message:) ->
+      ByCharacter(
+        character.Channel(asked: channel_rule.SetPassword(
+          channel_type: message.channel_type,
+          channel_id: message.channel_id,
+          password: message.password,
         )),
       )
     client_request.GuildInviteResponse(message:) ->
