@@ -6,8 +6,9 @@
 //// ```
 //// text ─▶ pages with locations (tools/jabbithole_location)
 //// spawn rows not written by an import ─▶ the stored creatures
-//// the load's placement over them (`objective_spawn.place`, the `circles` callback), and over
-//// them with a row in each world a stand may be in ─▶ what the circles place
+//// the load's placement (`objective_spawn.place`, the `circles` callback) ─▶ asked over those
+////     rows with a row of no creature in each world a stand may be in, then over them with the
+////     planned rows, until every circle the plan yields to still stands
 //// the client's tables ─▶ quests with a creature giver, each quest's receivers and targets,
 ////                         zones above each zone, creatures, names, looks, factions
 //// the client's MapZone names and MapZoneWorldJoin rows ─▶ the worlds each map joins
@@ -390,8 +391,9 @@ fn grounds_of(
 }
 
 /// The rule's inputs over a context, the stored rows, the placement over them and the pages:
-/// the ground is read of the worlds the rule says a stand may be in, and the placement is asked
-/// about the stored rows alone, then with a row in each of those worlds.
+/// the ground is read of the worlds the rule says a stand may be in, and the rule asks the
+/// placement about the stored rows with the rows it hands over
+/// (`retail_giver_spawn.with_standing_circles`).
 pub fn inputs(
   context context: Context,
   stored stored: List(spawn.Row),

@@ -9,6 +9,9 @@
 ////   `Need` of a quest: its receivers (questIdReceive00 to 24) and the creatures of each kill
 ////   (QuestObjective types 2, 8 and 16), talk (3) and use (12) objective
 ////
+//// circled: the (world, creature) pairs the client's circles place, cut until every one still
+////   stands once the plan's rows are written (`with_standing_circles`)
+////
 //// giver ─▶ a giver has a stored row, of any unit type, in any world ─▶ out of scope, no outcome
 //// need  ─▶ a creature of it has such a row, or a client circle places one of its creatures,
 ////          in any world                                           ─▶ the same
@@ -30,12 +33,11 @@
 ////   server's choices, marked as every retail row is.
 //// - **A client circle beats a retail page**, because a stored row of a creature in a world
 ////   takes the place of the units the circles place there. What the circles place is the
-////   server's own placement (`objective_spawn.place`), given to the rule as two sets of (world,
-////   creature): the ones that stand beside the stored rows, and the ones that stand when a
-////   world holds a row. A circle of the second set counts in a world that holds a stored row
-////   or a candidate row no circle would make yield (`active_circles`). A giver yields to a
-////   circle of its creature in its page's world only; a receiver or target is served by a
-////   circle of any of its creatures in any world.
+////   server's own placement (`objective_spawn.place`), asked over the stored rows and the
+////   plan's own, since a written row can take another creature's circle unit: a giver or need
+////   yields only to a circle that stands beside the written rows. A giver yields to a circle
+////   of its creature in its page's world only; a receiver or target is served by a circle of
+////   any of its creatures in any world.
 //// - **The ground that is missing is listed** (`ground_list`) for the extractor.
 //// - **A name and a map join a creature to a page.** The creature's name text, trimmed and lower-cased,
 ////   equals a plain page's name, and the page's place (`jabbithole_location.position`, the first
@@ -291,14 +293,41 @@ fn judged_needs(inputs inputs: Inputs) -> List(Need) {
   |> list.filter(fn(need) { !is_among(creatures: stored, quest: need.quest) })
 }
 
-/// `inputs` with `circled` set to what `placed` says the circles place, over the stored rows
-/// and the rows given to it: a row of no creature in each world of `worlds`.
+/// `inputs` with `circled` set to the circles that still place their unit once the rows of its
+/// plan are written. `placed` gives the (world, creature) pairs the circles place over the
+/// stored rows and the rows handed to it.
+///
+/// A written row can take another creature's circle unit (a quest has one receiver stand, and a
+/// stored row of any of its receivers takes it), so what stands before the rows exist does not
+/// settle who yields. The first set is what stands with a row of no creature in each world of
+/// `worlds`, which serves every world a stand may be in and takes no unit away. Then the rows
+/// of the set's plan are placed over, and the pairs of the set that no longer stand are taken
+/// out, until none is lost. The set only shrinks, so this ends. The plan writes no row for a
+/// pair it holds (a giver yields to it, and a need with its creature is served), so a lost
+/// pair is a creature with no unit in that world. A world whose every candidate yields gets no
+/// row, so its circles are lost and its candidates stand.
 pub fn with_standing_circles(
   inputs inputs: Inputs,
   placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
 ) -> Result(Inputs, failure) {
-  use circled <- result.map(placed(list.map(worlds(inputs:), inert_row)))
-  Inputs(..inputs, circled:)
+  use circled <- result.try(placed(list.map(worlds(inputs:), inert_row)))
+  without_lost_circles(inputs: Inputs(..inputs, circled:), placed:)
+}
+
+/// `inputs` with the pairs of `circled` that the rows of its plan take away left out, asked
+/// again until none is.
+fn without_lost_circles(
+  inputs inputs: Inputs,
+  placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
+) -> Result(Inputs, failure) {
+  let rows = list.map(plan(inputs:).stands, fn(stand) { stand.row })
+  use standing <- result.try(placed(rows))
+  let held = set.intersection(inputs.circled, standing)
+  case set.size(held) == set.size(inputs.circled) {
+    True -> Ok(inputs)
+    False ->
+      without_lost_circles(inputs: Inputs(..inputs, circled: held), placed:)
+  }
 }
 
 /// A spawn row of no creature (Creature2 holds no id 0), which stands nothing and serves no
