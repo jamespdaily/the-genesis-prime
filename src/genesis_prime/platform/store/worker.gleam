@@ -2662,8 +2662,7 @@ fn change_answer(
     )
   case action {
     Kicked -> store.ChatKicked(target:, new_owner:)
-    PassOwner ->
-      store.ChatPassed(target:, asker_muted: row.asker_is_muted)
+    PassOwner -> store.ChatPassed(target:, asker_muted: row.asker_is_muted)
     AddModerator | RemoveModerator | Muted | Unmuted ->
       store.ChatMemberChanged(target:)
     AddPassword | RemovePassword -> store.ChatDone
@@ -3607,6 +3606,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       tradeskills:,
       achievements:,
       track_points:,
+      wear:,
     ) ->
       turn_in_quest(
         pool:,
@@ -3634,6 +3634,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         tradeskills:,
         achievements:,
         track_points:,
+        wear:,
       )
   }
 }
@@ -3678,6 +3679,7 @@ fn turn_in_quest(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   track_points track_points: Option(store.RewardTrackPoints),
+  wear wear: List(store.DurabilityChange),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -3697,7 +3699,7 @@ fn turn_in_quest(
       quests:,
       action_sets:,
       daily_login: store.no_daily_login,
-      wear: [],
+      wear:,
     )
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)

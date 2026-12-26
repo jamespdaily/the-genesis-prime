@@ -4,11 +4,12 @@
 ////
 //// ```
 //// Died ─▶ taken ─▶ death: the items at their new loss, 0x1A7 per item, the 0x247 of the loss
-//// a place save ─▶ to_save: the loss of every item worn or in the bags ─▶ save_place.sql
+//// a place save, a turn-in ─▶ to_save: the loss of every item worn or in the bags
+////                            ─▶ save_place.sql
 //// ```
 ////
 //// A death asks the store nothing: the character holds the wear at once and the next place
-//// save writes it.
+//// save writes it, a turn-in's own too.
 
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
 import genesis_prime/data/gap
@@ -165,7 +166,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Gear durability",
-      missing: "A connection that crashes after a death and before the next place save, at most 60 seconds later while the store answers, loses that death's wear, as it loses the experience of that time. So does a camp or a rejoin whose save gets no answer, because that save is not asked again.",
+      missing: "A connection that crashes after a death and before the next place save, at most 60 seconds later while the store answers, loses that death's wear, as it loses the experience of that time. So does a camp whose save gets no answer five times, and a camp or an end when the death comes after the database stored the save or a turn-in's but before the save, asked again, is answered: the store then holds that number and writes nothing. That save's health and place are lost with it.",
     ),
   ]
 }

@@ -3,6 +3,7 @@
 //// repair that takes the money, and the wear that stays on an item through every move. The
 //// expected values are the ones the test itself saves.
 
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type HeldItem, DurabilityChange, ForItems, ForMove, HeldItem, ItemWords,
@@ -185,6 +186,50 @@ pub fn a_place_save_writes_the_wear_of_worn_and_carried_items_of_the_current_log
   assert version(cast:, item: worn) != before as "a written row is told apart"
   assert save(current, 4, [change(item: worn, lost: 9)]) == NothingSaved
     as "an older save writes nothing"
+  assert lost(cast:, item: worn) == 3
+}
+
+pub fn a_turn_ins_place_save_writes_the_wear_or_does_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = emptied()
+  let worn = holding(cast:, location: equipped, bag_index: 0, lost: 1)
+  db.set_credits(store: cast.store, character_id: cast.mine, amount: 500)
+  let session_epoch = stack_store_support.epoch(cast:, character_id: cast.mine)
+  let turned_in = fn(credits_held) {
+    let assert store.Items(store.TurnInQuest(..) as turn_in) =
+      account_store_support.turn_in_request(
+        account: cast.account,
+        character_id: character(cast:),
+        epoch: store.session_epoch_number(session_epoch),
+        sequence: 5,
+        quests: [],
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        credits_held:,
+        credits_after: 500,
+        currencies: [],
+        placed: [],
+        reputations: [],
+        account_currencies: [],
+        tradeskills: [],
+        achievements: [],
+        path_experience: character_support.no_path_experience,
+      )
+      as "a turn-in is an ask about items"
+    asked(
+      cast:,
+      request: store.TurnInQuest(..turn_in, wear: [change(item: worn, lost: 3)]),
+    )
+  }
+  assert turned_in(400) == ItemsNotSaved as "the purse holds another amount"
+  assert lost(cast:, item: worn) == 1 as "a turn-in not saved writes no wear"
+  let assert store.TurnedIn(..) = turned_in(500)
+    as "the purse holds this amount"
+  assert lost(cast:, item: worn) == 3
+  assert place_saved(cast:, session_epoch:, sequence: 4, wear: [
+      change(item: worn, lost: 2),
+    ])
+    == NothingSaved
+    as "the save the turn-in overtook writes nothing"
   assert lost(cast:, item: worn) == 3
 }
 

@@ -11,11 +11,13 @@
 //// - A camp's save that got no answer is asked again as a periodic one is, five asks in all, and
 ////   the player is held in the stay: only an end replaces it (the step's failure table).
 
+import character/event_pay_support as pay
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/vendor/vendor_repair
+import genesis_prime/data/world/event_medal.{Gold, Speed}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
@@ -470,9 +472,11 @@ pub fn a_save_asked_again_holds_the_wear_the_character_has_now_test() -> Nil {
   }
   let #(periodic, first, _) = periodic_wait(player:, rules:, at: 1000)
   let #(ending, ending_rules, last) = end_wait(player:, rules:)
+  let #(camping, camped, _) = camp_wait(player:, rules:)
   list.each(
     [
       #("a periodic save", periodic, rules, first),
+      #("a camp's save", camping, rules, camped),
       #("an end's save", ending, ending_rules, last),
     ],
     fn(save) {
@@ -505,6 +509,42 @@ pub fn a_save_asked_again_holds_the_wear_the_character_has_now_test() -> Nil {
       )
     },
   )
+}
+
+/// A turn-in saves the place under a higher number, so the save that waits then writes nothing
+/// (`save_place.sql`): a camp leaves with that answer, and the turn-in's own save is the last
+/// that can write what a death took before it.
+pub fn a_turn_in_paid_while_a_camps_save_waits_holds_the_wear_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = pay.a_player(level: 10)
+  // An armor of 25 points at the most, 3 of them lost before the camp.
+  let player =
+    driver.Player(
+      ..player,
+      character: character.State(..player.character, items: [
+        durability_support.item(
+          guid: 1,
+          item2_id: 13_154,
+          location: 0,
+          bag_index: 0,
+          lost: 3,
+        ),
+      ]),
+    )
+  let #(waiting, _, _) = camp_wait(player:, rules:)
+  let #(died, _) =
+    driver.steps_at(state: waiting, rules:, ms: 1500, messages: [
+      character_message.Event(
+        from: player.unit.address,
+        facts: facts_support.none(),
+        event: character_message.Died,
+      ),
+    ])
+  let #(_, request) =
+    pay.paid(state: died, rules:, unit: player.unit, kind: Speed, tier: Gold)
+  let assert store.TurnInQuest(wear:, ..) = request as "the pay is a turn-in"
+  assert wear == [store.DurabilityChange(item_guid: 1, lost: 4)]
+    as "the 3 points lost before the camp and the 1 the death took in its wait"
 }
 
 /// A camp's save that got no answer at 1000 ms.

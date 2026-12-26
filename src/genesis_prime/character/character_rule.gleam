@@ -8702,6 +8702,7 @@ fn ask_turn_in(
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
+      wear: wear.to_save(tables: rules.tables, items: state.items),
     )
   let kind = character_ask.TurningIn(turn_in:, facts:, seq:)
   let #(logs, logged) = achievements_unread(state:, earned:)

@@ -2352,8 +2352,8 @@ pub type ItemsRequest {
     after: Int,
   )
   /// A quest turned in, all or none: the place, experience, rested pool, path experience,
-  /// level, quest rows and action
-  /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
+  /// level, quest rows, action sets and wear saved as `SavePlace` saves them (the quest log
+  /// then holds the quest Completed, and
   /// the action sets are the whole held list, as a place save's), and then
   /// the credits set to `credits_after` only while the character holds exactly
   /// `credits_held` of them (a missing row reads as 0) and each stack of `placed` raised and
@@ -2394,6 +2394,7 @@ pub type ItemsRequest {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     track_points: Option(RewardTrackPoints),
+    wear: List(DurabilityChange),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's
   /// row lock: only while the login is the character's current one and the account's
