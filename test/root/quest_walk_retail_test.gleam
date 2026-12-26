@@ -1,6 +1,7 @@
-//// The quest walker on a quest whose giver stands only by the retail record: the server over
-//// the world database's spawn rows and the rows the retail giver import writes over them, on
-//// the client's tables and the real ground.
+//// The quest walker on a quest whose giver stands only because of the retail record: the server
+//// over the world database's spawn rows and the rows the retail giver import writes over them, on
+//// the client's tables and the real ground. The quest's world (1421) holds no row of the world
+//// database, so its giver's circle places a unit only once the import's rows are there.
 
 import bots/quest_walk
 import data/world/terrain_support

@@ -69,7 +69,10 @@ fn run() -> Result(String, Failure) {
   let arguments = argv.load().arguments
   let list_all = list.contains(arguments, "--list")
   let dry_run = list.contains(arguments, "--dry-run")
-  use missing_ground <- result.try(missing_ground_file(arguments:))
+  use missing_ground <- result.try(
+    missing_ground_file(arguments:)
+    |> result.replace_error(NoMissingGroundFile),
+  )
   let mode = case dry_run {
     True -> DryRun
     False ->
@@ -122,14 +125,15 @@ fn run() -> Result(String, Failure) {
   retail_giver_import.report(done:, list_all:, dry_run:)
 }
 
-/// The file `--missing-ground` names, none when the flag is not given.
-fn missing_ground_file(
+/// The file `--missing-ground` names, none when the flag is not given. Another flag is no file
+/// name.
+pub fn missing_ground_file(
   arguments arguments: List(String),
-) -> Result(Option(String), Failure) {
+) -> Result(Option(String), Nil) {
   case list.drop_while(arguments, fn(one) { one != "--missing-ground" }) {
     [] -> Ok(None)
+    [_] | [_, "--" <> _, ..] -> Error(Nil)
     [_, file, ..] -> Ok(Some(file))
-    [_] -> Error(NoMissingGroundFile)
   }
 }
 

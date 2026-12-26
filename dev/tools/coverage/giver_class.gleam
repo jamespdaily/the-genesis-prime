@@ -3,8 +3,9 @@
 //// (`tools/retail_giver_spawn`).
 ////
 //// A giver with a stored row, and a receiver or target a stored row or a client circle serves,
-//// is not counted; every other one stands or is left out for the first reason that holds, in the
-//// order of `retail_giver_spawn`'s diagram.
+//// is not counted. A giver a client circle places in its page's world is counted on a line of
+//// its own. Every other one stands or is left out for the first reason that holds, in the order
+//// of `retail_giver_spawn`'s diagram.
 ////
 //// The measure asks the import's rule (`retail_giver_spawn.plan`), so it cannot disagree with
 //// what the import writes. The standing quests are split by the stands' marks: a stand at the

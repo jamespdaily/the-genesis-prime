@@ -6,6 +6,8 @@
 //// ```
 //// text ─▶ pages with locations (tools/jabbithole_location)
 //// spawn rows not written by an import ─▶ the stored creatures
+//// the load's placement over them (`objective_spawn.place`, the `circles` callback), and over
+//// them with a row in each world a stand may be in ─▶ what the circles place
 //// the client's tables ─▶ quests with a creature giver, each quest's receivers and targets,
 ////                         zones above each zone, creatures, names, looks, factions
 //// the client's MapZone names and MapZoneWorldJoin rows ─▶ the worlds each map joins
@@ -42,6 +44,9 @@
 //// - **A refused file writes nothing:** a line that is not JSON, lacks a field or fails the
 ////   reader's checks.
 
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/loader/store
@@ -50,12 +55,17 @@ import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/objective_spawn
 import genesis_prime/platform/digest
+import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
+import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction.{type Factions}
-import genesis_prime/shared/creature/spawn.{type Looks, type Row}
+import genesis_prime/shared/creature/spawn.{type Looks}
 import genesis_prime/shared/player/top_zone
 import gleam/bit_array
 import gleam/bool
@@ -73,6 +83,7 @@ import tools/coverage/giver_class
 import tools/dev_database
 import tools/jabbithole_location.{type Page}
 import tools/jabbithole_page
+import tools/play_creature_kinds
 import tools/read_size
 import tools/retail_giver_import/sql
 import tools/retail_giver_spawn.{
@@ -89,10 +100,15 @@ pub type Mode {
   DryRun
 }
 
+/// The (world, creature) pairs the content load's circles place beside these stored spawn
+/// rows.
+pub type Circles =
+  fn(List(spawn.Row)) -> Result(Set(#(Int, Int)), Failure)
+
 /// What the run reads of the client's tables and the ground: the quests with a creature giver,
 /// the receivers and targets of every quest, every Creature2 row with its name text, the looks
-/// and chosen factions, and the ground of the worlds given (`grounds` is asked once, with the
-/// worlds a stand may be in).
+/// and chosen factions, the ground of the worlds given (`grounds` is asked once, with the
+/// worlds a stand may be in), and the load's placement over the play database (`circles`).
 pub type Context {
   Context(
     quests: List(Quest),
@@ -103,6 +119,7 @@ pub type Context {
     looks: Looks,
     factions: Factions,
     grounds: fn(List(Int)) -> Dict(Int, Ground),
+    circles: fn(pog.Connection) -> Result(Circles, Failure),
   )
 }
 
@@ -128,6 +145,9 @@ pub type Failure {
   /// The spawn table gave no row the import did not write, so every quest giver would look
   /// unserved and be written beside the one the world database stands.
   NoStoredSpawns
+  /// The content load would refuse rows of this database, so what its circles place cannot be
+  /// known.
+  ContentRefused(refusals: List(Refusal))
   /// The import would write fewer rows than `read_size.smallest_read_percent` of the active rows.
   ReadTooSmall(writing: Int, active: Int)
   /// The database refused a row, naming the constraint (`dev_database.Refused`), or failed
@@ -156,7 +176,7 @@ const same_place = 0.01
 /// stand at the first of several locations (`location_guess_of`: how many the page lists).
 type Incoming {
   Incoming(
-    row: Row,
+    row: spawn.Row,
     page_url: String,
     captured: String,
     location_guess_of: Option(Int),
@@ -248,7 +268,74 @@ pub fn read_context(
     // holds its Creature2 row's own.
     factions: creature_faction.none(),
     grounds: grounds_of(tables:, folder:),
+    circles: circles_of(tables:, names:),
   )
+}
+
+/// The placement the content load makes (`objective_spawn.place`) over the play database: its
+/// objective tables, chosen factions and creature kinds are read once, and the kinds are
+/// selected over the stored rows asked about, as the load selects them over the rows it places
+/// beside. No ground is read: it moves a unit's height, never which units stand.
+fn circles_of(
+  tables tables: store.Tables,
+  names names: Dict(Int, String),
+) -> fn(pog.Connection) -> Result(Circles, Failure) {
+  fn(db) {
+    use objective_rows <- result.try(
+      objective_set.rows(db) |> result.map_error(stopped),
+    )
+    let objectives = objective_set.check(rows: objective_rows, tables:)
+    use _checked <- result.try(case objective_set.refusals(objectives) {
+      [] -> Ok(Nil)
+      refusals -> Error(ContentRefused(refusals))
+    })
+    use faction_rows <- result.try(
+      content_creature_faction.rows(db) |> result.map_error(stopped),
+    )
+    use factions <- result.try(
+      creature_faction.select(rows: faction_rows, tables:)
+      |> result.map_error(ContentRefused),
+    )
+    use selected <- result.try(
+      play_creature_kinds.rows(db) |> result.map_error(stopped),
+    )
+    use rows <- result.map(selected |> result.map_error(ContentRefused))
+    let kills =
+      objective_set.accepted(checked: objectives, table: kill_objective.table)
+    let clicks =
+      objective_set.accepted(checked: objectives, table: click_objective.table)
+    fn(stored) {
+      let #(selected_kinds, _guessed) =
+        play_creature_kinds.kinds_of_rows(
+          tables:,
+          kind_rows: rows.kind,
+          special_rows: rows.special,
+          auto_attack_rows: rows.auto_attack,
+          retail_rows: rows.retail,
+          boss_rows: rows.boss,
+          spawn_rows: stored,
+          kills:,
+          clicks:,
+          factions:,
+          names:,
+        )
+      use kinds <- result.map(
+        selected_kinds |> result.map_error(ContentRefused),
+      )
+      objective_spawn.place(
+        tables:,
+        stored:,
+        factions:,
+        kinds:,
+        kills:,
+        clicks:,
+        grounds: dict.new(),
+      )
+      |> objective_spawn.rows_of
+      |> list.map(fn(row) { #(row.world_id, row.creature_id) })
+      |> set.from_list
+    }
+  }
 }
 
 /// The text each WorldZone id has in the language file: empty for a zone with none, which no
@@ -300,20 +387,22 @@ fn grounds_of(
   }
 }
 
-/// The rule's inputs over a context, the stored rows and the pages: the ground is read of the
-/// worlds the rule says a stand may be in.
+/// The rule's inputs over a context, the stored rows, the placement over them and the pages:
+/// the ground is read of the worlds the rule says a stand may be in, and the placement is asked
+/// about the stored rows alone, then with a row in each of those worlds.
 pub fn inputs(
   context context: Context,
-  stored stored: List(Stored),
+  stored stored: List(spawn.Row),
+  circles circles: Circles,
   pages pages: List(Page),
-) -> Inputs {
+) -> Result(Inputs, Failure) {
   let bare =
     Inputs(
       quests: context.quests,
       needs: context.needs,
       creatures: context.creatures,
       names: context.names,
-      stored:,
+      stored: list.map(stored, stored_of),
       map_worlds: context.map_worlds,
       pages:,
       grounds: dict.new(),
@@ -322,9 +411,48 @@ pub fn inputs(
       standing: set.new(),
       openable: set.new(),
     )
-  Inputs(
-    ..bare,
-    grounds: context.grounds(retail_giver_spawn.worlds(inputs: bare)),
+  let worlds = retail_giver_spawn.worlds(inputs: bare)
+  use standing <- result.try(circles(stored))
+  use openable <- result.map(
+    circles(list.append(stored, list.map(worlds, inert_row))),
+  )
+  Inputs(..bare, grounds: context.grounds(worlds), standing:, openable:)
+}
+
+/// A stored spawn row as the rule reads it.
+fn stored_of(row: spawn.Row) -> Stored {
+  retail_giver_spawn.Stored(
+    creature_id: row.creature_id,
+    entity_type: row.entity_type,
+    world_id: row.world_id,
+    x: row.x,
+    z: row.z,
+  )
+}
+
+/// A stored row of no creature (Creature2 holds no id 0), which stands nothing and serves no
+/// quest: it makes its world one the placement serves.
+fn inert_row(world_id: Int) -> spawn.Row {
+  spawn.Row(
+    id: SpawnId(0),
+    entity_type: 0,
+    creature_id: 0,
+    world_id:,
+    area_id: 0,
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+    rotation_x: 0.0,
+    rotation_y: 0.0,
+    rotation_z: 0.0,
+    display_info_id: 0,
+    outfit_info_id: 0,
+    faction_id: 0,
+    base_faction_id: 0,
+    world_object_id: 0,
+    world_socket_id: 0,
+    health: None,
+    level: None,
   )
 }
 
@@ -341,8 +469,9 @@ pub fn run(
   use pages <- result.try(
     jabbithole_location.read(text:) |> result.map_error(RecordRefused),
   )
+  use circles <- result.try(context.circles(db))
   use stored <- result.try(read_stored(db:))
-  let inputs = inputs(context:, stored:, pages:)
+  use inputs <- result.try(inputs(context:, stored:, circles:, pages:))
   let plan = retail_giver_spawn.plan(inputs:)
   let namesakes = retail_giver_spawn.namesakes(inputs:, plan:)
   let read = bit_array.byte_size(bit_array.from_string(text))
@@ -366,23 +495,17 @@ pub fn size_of(file file: String) -> Result(Int, simplifile.FileError) {
   |> result.map(fn(info) { info.size })
 }
 
-/// The rows no import wrote, as the rule reads them, or `NoStoredSpawns`.
-fn read_stored(db db: pog.Connection) -> Result(List(Stored), Failure) {
-  use returned <- result.try(sql.stored_rows(db) |> result.map_error(stopped))
-  case returned.rows {
+/// The spawn rows the load reads that the import does not own, or `NoStoredSpawns`.
+fn read_stored(db db: pog.Connection) -> Result(List(spawn.Row), Failure) {
+  use rows <- result.try(
+    content_spawn.rows(db)
+    |> result.map_error(fn(failure) { stopped(failure.error) }),
+  )
+  use active <- result.try(sql.active_rows(db) |> result.map_error(stopped))
+  let owned = set.from_list(list.map(active.rows, fn(row) { SpawnId(row.id) }))
+  case list.filter(rows, fn(row) { !set.contains(owned, row.id) }) {
     [] -> Error(NoStoredSpawns)
-    rows ->
-      Ok(
-        list.map(rows, fn(row) {
-          retail_giver_spawn.Stored(
-            creature_id: row.creature_id,
-            entity_type: row.entity_type,
-            world_id: row.world_id,
-            x: row.x,
-            z: row.z,
-          )
-        }),
-      )
+    stored -> Ok(stored)
   }
 }
 
@@ -609,6 +732,10 @@ pub fn describe(failure failure: Failure) -> String {
       <> ": nothing was written"
     NoStoredSpawns ->
       "the spawn table holds no row the import did not write, so every quest giver would look unserved and be written beside the one the world database stands: run tools/import_world_data first; nothing was written"
+    ContentRefused(refusals:) ->
+      "the content load would refuse rows of this database, so what its circles place cannot be known: "
+      <> string.join(list.map(refusals, refusal.describe), "; ")
+      <> ": nothing was written"
     ReadTooSmall(writing:, active:) ->
       "the import would write "
       <> int.to_string(writing)

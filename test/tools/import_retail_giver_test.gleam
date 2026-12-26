@@ -52,13 +52,14 @@ import support/content_support
 import support/retail_giver_support as support
 import support/world_content_support
 import tools/coverage/giver_class
+import tools/import_retail_giver
 import tools/jabbithole_location.{Location, Page}
 import tools/owned_test
 import tools/retail_giver_import.{Counts, DryRun, Write}
 import tools/retail_giver_spawn.{
   type Inputs, type Why, AtItsCircle, Crowd, Inputs, LeftOut,
   MapNotTiedToOneWorld, Need, NoGroundRead, Plan, Quest, Receiver, Stacked,
-  Standing, Stands, Stored, TwoGiverCreatures, TwoPositions,
+  Standing, Stands, Stored, Talk, TwoGiverCreatures, TwoPositions, Use,
 }
 import unitest
 
@@ -686,6 +687,23 @@ pub fn the_import_report_counts_the_marked_and_the_unmarked_stands_of_a_done_run
     as "and gives no marked stand"
 }
 
+// ---------------------------------------------------------------- the command
+
+pub fn missing_ground_names_a_file_and_never_another_flag_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(the arguments, what `--missing-ground` names)
+  let rows = [
+    #(["--list"], Ok(None)),
+    #(["--missing-ground", "places.csv", "--list"], Ok(Some("places.csv"))),
+    #(["--missing-ground"], Error(Nil)),
+    #(["--missing-ground", "--list"], Error(Nil)),
+  ]
+  list.each(rows, fn(row) {
+    assert import_retail_giver.missing_ground_file(arguments: row.0) == row.1
+      as { string.join(row.0, " ") }
+  })
+}
+
 // ---------------------------------------------------------------- the writer
 
 pub fn a_written_row_states_source_retail_record_the_page_url_the_capture_and_the_guessed_facing_test() -> Nil {
@@ -831,7 +849,6 @@ pub fn an_import_run_twice_writes_the_same_rows_test() -> Nil {
               support.second_anchor,
             ],
           ),
-          circle_worlds: [],
         ),
       ],
       pages: [
@@ -868,15 +885,24 @@ pub fn real_givers_of_farside_and_whitevale_stand_test() -> Nil {
   use <- unitest.guard(world_content_support.present())
   use <- unitest.guard(support.jabbithole_present())
   // Farside's quests are in zones 1412 and 1413, whose parent the retail maps name; Whitevale's
-  // sub-zone quests are the same case; their ground is extracted for the listed places
+  // sub-zone quests are the same case; their ground is extracted for the listed places. Each
+  // giver stands after the import: at a row written from its page, or at a client circle.
   let outcomes = support.real().plan.outcomes
+  let after = content_support.stored_spawns(database: support.real_written())
+  let units = list.append(after, placed_units(after))
   list.each([6149, 6156, 6160, 3930, 3939], fn(quest_id) {
-    assert list.any(outcomes, fn(outcome) {
-      case outcome {
-        Stands(quest_id: stands, ..) -> stands == quest_id
-        AtItsCircle(..) | LeftOut(..) -> False
-      }
-    })
+    let assert Ok(creature_id) =
+      list.find_map(outcomes, fn(outcome) {
+        case outcome {
+          Stands(quest_id: found, creature_id:)
+            | AtItsCircle(quest_id: found, creature_id:)
+            if found == quest_id
+          -> Ok(creature_id)
+          _ -> Error(Nil)
+        }
+      })
+      as { "the giver of quest " <> int.to_string(quest_id) <> " is placed" }
+    assert list.any(units, fn(unit) { unit.creature_id == creature_id })
       as { "the giver of quest " <> int.to_string(quest_id) <> " stands" }
   })
 }
@@ -1338,6 +1364,7 @@ pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test(
   list.each(
     [
       #(giver_class.standing_label(mark: None), counts.standing),
+      #(giver_class.at_its_circle_label, counts.at_its_circle),
       #(
         giver_class.reason_label(why: MapNotTiedToOneWorld),
         counts.map_not_tied,
@@ -1352,6 +1379,57 @@ pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test(
         as { "the coverage prints " <> entry.0 <> " with the counted quests" }
     },
   )
+}
+
+pub fn a_need_a_click_kill_or_checklist_circle_serves_gets_no_retail_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  let context = support.real_context()
+  let database = world_content_support.imported_database()
+  let assert Ok(circles) = context.circles(content_support.connect(database:))
+    as "the content rows of the placement read"
+  let assert Ok(standing) = circles(content_support.stored_spawns(database:))
+    as "the placement is made"
+  // #(what, Quest2 id, the part, a creature of the part that the circle places). No part is
+  // served by a choice or a collect circle alone over these tables.
+  let rows = [
+    #("a click circle (Creature2 22115)", 4828, Use(7778), 22_115),
+    #("a kill circle (Creature2 51440)", 6591, Talk(10_523), 51_440),
+    #("a checklist circle (Creature2 42142)", 8247, Use(15_023), 42_142),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, quest_id, role, creature_id) = row
+    let assert Ok(need) =
+      list.find(context.needs, fn(need) {
+        need.quest.id == quest_id && need.role == role
+      })
+      as { what <> ": the tables give the need" }
+    assert list.contains(need.quest.creatures, creature_id)
+      as { what <> ": it names the creature" }
+    let quest =
+      Quest(
+        id: quest_id,
+        zone_id: support.zone,
+        zone_name: support.zone_name,
+        parent_names: [],
+        creatures: [creature_id],
+      )
+    let scene =
+      Inputs(
+        ..support.inputs(),
+        quests: [],
+        needs: [Need(role:, quest:)],
+        creatures: context.creatures,
+        names: dict.from_list([#(creature_id, "Hollow Warden")]),
+        looks: context.looks,
+      )
+    assert list.length(plan_of(inputs: scene).stands) == 1
+      as { what <> ": with no circle the page stands it" }
+    assert plan_of(inputs: Inputs(..scene, standing:)).needs == []
+      as { what <> ": the circle serves it, so it gets no row" }
+  })
 }
 
 pub fn the_namesake_list_counts_the_creatures_and_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
@@ -1369,12 +1447,12 @@ pub fn the_namesake_list_counts_the_creatures_and_quests_standing_within_25_unit
   assert list.length(namesakes.stored.quests)
     == support.first_position_namesake_quests
     as "and they give the counted quests"
-  // the two the issue names: creature 48079 stands beside 48069, and 37872 beside a creature of
-  // its name
+  // the two the issue names: creature 48079 stands beside 48069; 37872, whose page's place is
+  // beside a creature of its name, stands at its circle
   assert list.contains(namesakes.stored.creatures, 48_079)
     as "creature 48079, whose twin 48069 gives and receives no quest, is listed"
-  assert list.contains(namesakes.stored.creatures, 37_872)
-    as "creature 37872 is listed"
+  assert !list.contains(namesakes.stored.creatures, 37_872)
+    as "creature 37872, which a circle of World 1061 places, gets no row and is not listed"
 }
 
 pub fn the_stacks_count_the_places_of_one_name_and_of_other_names_and_the_vetting_list_test() -> Nil {
@@ -1530,6 +1608,30 @@ pub fn the_real_record_marks_the_counted_quests_and_leaves_the_rest_unmarked_tes
     as "and the median of the marks is the counted one"
 }
 
+/// The units the load's placement stands beside these stored rows. No ground is read: it moves
+/// a unit's height, never its id.
+fn placed_units(stored: List(spawn.Row)) -> List(spawn.Row) {
+  objective_spawn.place(
+    tables: client_tables.with_content_tables(),
+    stored:,
+    factions: creature_faction.none(),
+    kinds: spawn_support.turret_kinds(),
+    kills: content_support.objective_ids(table: kill_objective.table),
+    clicks: content_support.objective_ids(table: click_objective.table),
+    grounds: dict.new(),
+  )
+  |> objective_spawn.rows_of
+}
+
+/// `placed_units` by id, as the world and creature of each.
+fn units_by_id(
+  stored: List(spawn.Row),
+) -> dict.Dict(spawn_id.SpawnId, #(Int, Int)) {
+  placed_units(stored)
+  |> list.map(fn(row) { #(row.id, #(row.world_id, row.creature_id)) })
+  |> dict.from_list
+}
+
 pub fn the_written_rows_displace_only_two_turn_in_units_and_fill_the_worlds_they_open_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -1541,28 +1643,24 @@ pub fn the_written_rows_displace_only_two_turn_in_units_and_fill_the_worlds_they
   let after = content_support.stored_spawns(database:)
   let #(givers, before) =
     list.partition(after, fn(row) { set.contains(written, row.id) })
-  // The units the placement stands, by id: the ground moves a unit's height, never its id.
-  let placed = fn(stored: List(spawn.Row)) {
-    objective_spawn.place(
-      tables: client_tables.with_content_tables(),
-      stored:,
-      factions: creature_faction.none(),
-      kinds: spawn_support.turret_kinds(),
-      kills: content_support.objective_ids(table: kill_objective.table),
-      clicks: content_support.objective_ids(table: click_objective.table),
-      grounds: dict.new(),
-    )
-    |> objective_spawn.rows_of
-    |> list.map(fn(row) { #(row.id, #(row.world_id, row.creature_id)) })
-    |> dict.from_list
-  }
-  let placed_before = placed(before)
-  let placed_after = placed(after)
-  // What leaves and what comes are counted apart: a creature a client circle places gets no row,
-  // so no written row takes a circle's unit, and a written row opens a world no stored spawn was
-  // in to the units the placement stands only beside a stored one.
+  let placed_before = units_by_id(before)
+  let placed_after = units_by_id(after)
+  // What the circles would place in the worlds the rows open, with no row of the import's: a
+  // row of no creature in each serves the world and stands nothing.
+  let assert [any, ..] = before as "the world database stands rows"
+  let without =
+    units_by_id(list.append(
+      before,
+      list.map(support.first_position_opened_worlds, fn(world_id) {
+        spawn.Row(..any, id: SpawnId(0), creature_id: 0, world_id:)
+      }),
+    ))
+  // What leaves and what comes are counted apart. A creature a client circle places gets no row,
+  // so a written row takes a circle's unit only where the two creatures receive the same quest;
+  // and a written row opens a world no stored spawn was in to the units the placement stands
+  // only beside a stored one.
   let displaced =
-    dict.drop(placed_before, dict.keys(placed_after))
+    dict.drop(without, dict.keys(placed_after))
     |> dict.values
     |> list.sort(fn(one, other) {
       int.compare(one.0, other.0)

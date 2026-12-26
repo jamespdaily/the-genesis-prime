@@ -340,19 +340,6 @@ pub fn is_the_ground_height(found found: Float) -> Bool {
   )
 }
 
-/// The stored creature rows these spawn rows are, as the rule reads them.
-pub fn stored_of(rows rows: List(spawn.Row)) -> List(Stored) {
-  list.map(rows, fn(row) {
-    Stored(
-      creature_id: row.creature_id,
-      entity_type: row.entity_type,
-      world_id: row.world_id,
-      x: row.x,
-      z: row.z,
-    )
-  })
-}
-
 /// The context the writer takes for these inputs: the same quests, creatures, names and ground.
 pub fn context(inputs inputs: Inputs) -> retail_giver_import.Context {
   retail_giver_import.Context(
@@ -364,6 +351,8 @@ pub fn context(inputs inputs: Inputs) -> retail_giver_import.Context {
     looks: inputs.looks,
     factions: inputs.factions,
     grounds: fn(_worlds) { inputs.grounds },
+    // the scene's creatures stand at no circle
+    circles: fn(_db) { Ok(fn(_stored) { Ok(set.new()) }) },
   )
 }
 
@@ -463,16 +452,18 @@ pub fn planted() -> String {
 // What the join counts over the real record while a page's place is its first listed location
 // (`jabbithole_location.position`): the one place these numbers live, so a change of that choice
 // is a change here and in `position`. The quests with a creature giver and no giver with a stored
-// row are the sum of the counts, 1,538. A stand is a giver's, or a receiver's or target's
+// row are the sum of the counts, 1,538. A giver a client circle places in its page's world gets
+// no row (`at_its_circle`). A stand is a giver's, or a receiver's or target's
 // (`Need`). The counts follow the ground files: they are read with the squares the import lists
 // as missing taken (`terrain_extract.py --also`), and World 22 and World 1537 each hold one
 // listed place where the client's own file has no height.
 
-/// The quests of each outcome: how many stand and how many are left out for each reason.
+/// The quests of each outcome: how many stand, how many are at a client circle and how many are
+/// left out for each reason.
 pub const first_position_counts =
   retail_giver_spawn.Counts(
-    standing: 608,
-    at_its_circle: 0,
+    standing: 192,
+    at_its_circle: 416,
     no_zone_name: 362,
     no_page_on_the_map: 513,
     two_giver_creatures: 40,
@@ -482,22 +473,21 @@ pub const first_position_counts =
   )
 
 /// The giver creatures of the standing quests.
-pub const first_position_creatures = 312
+pub const first_position_creatures = 131
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 366
+pub const first_position_stands = 184
 
-/// The stands of the real record by world, in world order: the seven worlds the stored namesakes
+/// The stands of the real record by world, in world order, of the worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
 pub const first_position_stands_by_world = [
-  #(22, 97),
-  #(51, 101),
-  #(426, 1),
-  #(870, 7),
-  #(990, 6),
-  #(1061, 54),
-  #(1387, 7),
+  #(22, 62),
+  #(51, 55),
+  #(870, 5),
+  #(990, 2),
+  #(1061, 26),
+  #(1387, 4),
 ]
 
 /// The giver quests that stand, or wait for ground, in a world no stored namesake tied a map to,
@@ -505,10 +495,10 @@ pub const first_position_stands_by_world = [
 pub const newly_tied_quests_by_world = [
   #(1271, 2),
   #(1336, 2),
-  #(1421, 128),
-  #(1658, 40),
-  #(2979, 16),
-  #(2997, 40),
+  #(1421, 17),
+  #(1658, 8),
+  #(2979, 7),
+  #(2997, 2),
   #(3045, 2),
 ]
 
@@ -517,23 +507,24 @@ pub const newly_tied_quests_by_world = [
 pub const newly_tied_stands_by_world = [
   #(1271, 1),
   #(1336, 3),
-  #(1421, 45),
-  #(1658, 13),
-  #(2979, 8),
-  #(2997, 21),
+  #(1421, 14),
+  #(1658, 3),
+  #(2979, 4),
+  #(2997, 3),
   #(3045, 2),
 ]
 
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 260
+pub const first_position_stands_in_read_squares = 145
 
-pub const first_position_stands_in_added_squares = 106
+pub const first_position_stands_in_added_squares = 39
 
-/// The units `objective_spawn.place` stands before the import and not after it, as (world,
-/// creature), over the pinned spawn file: the turn-in units of Creature2 29951 and 29953 in World
-/// 1421, a world only the written rows open, so no circle there places them before the import.
+/// The units `objective_spawn.place` would stand in the worlds the import opens and does not
+/// stand beside its rows, as (world, creature), over the pinned spawn file: the turn-in units of
+/// Creature2 29951 and 29953 in World 1421. Quest2 6433 and 7946 are received by 29951 or 44222,
+/// 6443 and 8012 by 29953 or 44223, and the written rows of 44222 and 44223 serve those quests.
 pub const first_position_displaced_units = [#(1421, 29_951), #(1421, 29_953)]
 
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
@@ -543,52 +534,51 @@ pub const first_position_opened_worlds = [1271, 1421, 1658, 2979, 2997, 3045]
 
 /// The units placed after the import and not before it: the kill, click, collect and receiver
 /// units of the opened worlds, and those of World 22 the written rows now open a circle to.
-pub const first_position_opened_units = 558
+pub const first_position_opened_units = 620
 
 /// The giver creatures that stand within 25 units of a stored row of a creature of their name,
 /// and the quests they give.
-pub const first_position_namesake_creatures = 59
+pub const first_position_namesake_creatures = 41
 
-pub const first_position_namesake_quests = 83
+pub const first_position_namesake_quests = 52
 
 /// The places where this run writes two or more creatures of one name at one place, those
 /// creatures and the quests they give there.
-pub const first_position_same_name_places = 59
+pub const first_position_same_name_places = 22
 
-pub const first_position_same_name_creatures = 136
+pub const first_position_same_name_creatures = 42
 
-pub const first_position_same_name_quests = 289
+pub const first_position_same_name_quests = 72
 
 /// The places where this run writes two or more creatures of different names at one place, those
 /// creatures and the quests they give there.
-pub const first_position_other_name_places = 4
+pub const first_position_other_name_places = 3
 
-pub const first_position_other_name_creatures = 8
+pub const first_position_other_name_creatures = 6
 
-pub const first_position_other_name_quests = 8
+pub const first_position_other_name_quests = 6
 
 /// The creatures and quests of the vetting list: the stored namesakes and the same-name stacks,
 /// each counted once.
-pub const first_position_vetting_creatures = 179
+pub const first_position_vetting_creatures = 75
 
-pub const first_position_vetting_quests = 350
+pub const first_position_vetting_quests = 118
 
-/// Of the 608 standing giver quests, the ones whose stand is marked (a page that lists two or
-/// more locations) and the ones that are not (a page of one), the giver creatures of each (one
-/// creature stands at both kinds, so the two counts add to one more than the creatures), the
+/// Of the standing giver quests, the ones whose stand is marked (a page that lists two or more
+/// locations) and the ones that are not (a page of one), the giver creatures of each, the
 /// marked and unmarked stands (givers', receivers' and targets'), and the least, the most and
 /// the median of the locations of the marked stands.
-pub const first_position_marked_quests = 393
+pub const first_position_marked_quests = 120
 
-pub const first_position_unmarked_quests = 215
+pub const first_position_unmarked_quests = 72
 
-pub const first_position_marked_creatures = 202
+pub const first_position_marked_creatures = 79
 
-pub const first_position_unmarked_creatures = 111
+pub const first_position_unmarked_creatures = 52
 
-pub const first_position_marked_stands = 236
+pub const first_position_marked_stands = 113
 
-pub const first_position_unmarked_stands = 130
+pub const first_position_unmarked_stands = 71
 
 pub const first_position_least_locations = 2
 
@@ -644,16 +634,14 @@ pub fn real() -> Real {
   database_support.once("retail_giver_real", fn() {
     let assert Ok(pages) = jabbithole_location.read(text: jabbithole_text())
       as "npcs.jsonl is read"
-    let stored =
-      content_support.stored_spawns(
-        database: world_content_support.imported_database(),
-      )
-    let inputs =
-      retail_giver_import.inputs(
-        context: real_context(),
-        stored: stored_of(rows: stored),
-        pages:,
-      )
+    let database = world_content_support.imported_database()
+    let stored = content_support.stored_spawns(database:)
+    let context = real_context()
+    let assert Ok(circles) = context.circles(content_support.connect(database:))
+      as "the content rows of the placement read"
+    let assert Ok(inputs) =
+      retail_giver_import.inputs(context:, stored:, circles:, pages:)
+      as "the placement is made"
     Real(inputs:, plan: retail_giver_spawn.plan(inputs:), stored:)
   })
 }
