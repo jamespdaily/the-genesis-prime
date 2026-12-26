@@ -12,11 +12,13 @@
 
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import simplifile
 import support/character_tables
 import support/content_support
 import support/database_support
+import support/recording_support
 import support/store_catalog_support as support
 import tools/import_store_catalog.{DryRun, Write}
 import tools/owned_test
@@ -36,34 +38,22 @@ fn offer(id: Int, thing: Int) -> String {
   <> ",2]]}"
 }
 
-fn file(text: String) -> String {
-  let path =
-    "/tmp/genesis_store_list_"
-    <> int.to_string(int.random(1_000_000_000))
-    <> ".json"
-  let assert Ok(Nil) = simplifile.write(to: path, contents: text)
-    as "the made-up list was written"
-  path
-}
-
 fn run(
   database database: String,
   text text: String,
   mode mode: import_store_catalog.Mode,
 ) -> Result(Int, import_store_catalog.Failure) {
-  let path = file(text)
-  let result =
-    import_store_catalog.run(
-      file: Ok(path),
-      tables: fn() { Ok(character_tables.content_tables()) },
-      db: fn() { Ok(content_support.connect(database:)) },
-      mode:,
-    )
-  let assert Ok(Nil) = simplifile.delete(path) as "the made-up list was removed"
-  case result {
-    Ok(catalog) -> Ok(catalog.listed)
-    Error(failure) -> Error(failure)
-  }
+  use folder <- recording_support.in_folder
+  let path = folder <> "/store_list.json"
+  let assert Ok(Nil) = simplifile.write(to: path, contents: text)
+    as "the made-up list was written"
+  import_store_catalog.run(
+    file: Ok(path),
+    tables: fn() { Ok(character_tables.content_tables()) },
+    db: fn() { Ok(content_support.connect(database:)) },
+    mode:,
+  )
+  |> result.map(fn(catalog) { catalog.listed })
 }
 
 /// The offers in the database as `id:price:list` of OmniBits and Protobucks, in order.

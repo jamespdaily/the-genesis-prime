@@ -50,7 +50,7 @@ import gleam/result
 import gleam/set
 
 /// The most bytes the body of one 0x98B holds.
-pub const part_bytes = 16_000
+const part_bytes = 16_000
 
 /// The bytes of a part's count of tiles.
 const count_bytes = 4

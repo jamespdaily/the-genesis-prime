@@ -1,6 +1,5 @@
 //// Made-up rows for the item store's tests: none is from the offer list the store sells.
-//// The things the offers hold are rows of the client's AccountItem table, and the
-//// display is a row of its StoreDisplayInfo table.
+//// The things the offers hold are rows of the client's AccountItem table.
 
 import genesis_prime/character/item_store/store_catalog.{
   type CategoryRow, type CostRow, type GroupRow, type OfferRow, type Rows,
@@ -25,9 +24,6 @@ pub const instant_thing = 5
 pub const counted_currency_thing = 22
 
 pub const nothing_thing = 170
-
-/// A StoreDisplayInfo row.
-pub const display_info = 159
 
 /// A category under `parent`; 26 is the store's root.
 pub fn category(id id: Int, parent parent: Int) -> CategoryRow {

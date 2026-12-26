@@ -4813,17 +4813,21 @@ fn item_store_asked(
       requests: state.store_requests,
       now:,
     )
-  let state = State(..state, store_requests:)
-  let #(logs, frames, carried) =
+  let #(logs, frames, _) =
     sorted(effects:, by: fn(effect) {
       case effect {
         item_store.Log(level:, text:) -> AsLine(level:, text:)
         item_store.Send(frame:) -> AsFrame(frame:)
       }
     })
-  let #(state, outs) =
-    intent_settled(state:, seq:, before: logs, frames:, told: quiet, copied: [])
-  #(state, list.append(outs, carried))
+  intent_settled(
+    state: State(..state, store_requests:),
+    seq:,
+    before: logs,
+    frames:,
+    told: quiet,
+    copied: [],
+  )
 }
 
 /// What the client asks of the house plot's plug and its house: the plug list, a press of one

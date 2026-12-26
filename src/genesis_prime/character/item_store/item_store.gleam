@@ -70,26 +70,24 @@ pub fn asked(
   now now: Now,
 ) -> #(Option(Allowance), List(Effect)) {
   case asked {
-    item_store_asked.StoreCatalogRequest(..) -> {
-      let left =
-        option.lazy_unwrap(requests, fn() {
-          client_connection.fixed_allowance(
-            burst: request_burst,
-            per_second: requests_a_second,
-            now_ms: now.monotonic_ms,
-          )
-        })
-      case client_connection.spend(allowance: left, now_ms: now.monotonic_ms) {
+    item_store_asked.StoreCatalogRequest(..) ->
+      case
+        client_connection.spend_fixed(
+          left: requests,
+          burst: request_burst,
+          per_second: requests_a_second,
+          now_ms: now.monotonic_ms,
+        )
+      {
         Ok(left) -> #(
           Some(left),
           list.map(answer(catalog:, until: now.filetime + offers_last), Send),
         )
-        Error(Nil) -> #(Some(left), [
+        Error(Nil) -> #(requests, [
           Log(level: LogDebug, text: "store catalog asked for too often"),
           Send(unavailable()),
         ])
       }
-    }
     item_store_asked.StorePurchase(..)
     | item_store_asked.StorePurchaseForCharacter(..) -> #(requests, [
       Log(level: LogWarning, text: purchase_refusal.text),
@@ -100,12 +98,10 @@ pub fn asked(
 
 /// The store error that says the catalog is unavailable.
 fn unavailable() -> Frame {
-  Frame(
-    message_id: store_error.message_id,
-    body: bit_stream.must(
-      StoreError(error: store_error_code.CatalogUnavailable),
-      store_error.encode,
-    ),
+  frame_of(
+    store_error.message_id,
+    StoreError(error: store_error_code.CatalogUnavailable),
+    store_error.encode,
   )
 }
 
@@ -116,38 +112,40 @@ fn answer(catalog catalog: Catalog, until until: Int) -> List(Frame) {
     [] -> [unavailable()]
     parts -> {
       let begin =
-        Frame(
-          message_id: store_catalog_begin.message_id,
-          body: bit_stream.must(
-            StoreCatalogBegin(
-              categories: catalog.categories,
-              real_currency: 0,
-              coin_packages: [],
-            ),
-            store_catalog_begin.encode,
+        frame_of(
+          store_catalog_begin.message_id,
+          StoreCatalogBegin(
+            categories: catalog.categories,
+            real_currency: 0,
+            coin_packages: [],
           ),
+          store_catalog_begin.encode,
         )
       let offers =
         list.map(parts, fn(part) {
-          Frame(
-            message_id: store_catalog_offers.message_id,
-            body: bit_stream.must(
-              StoreCatalogOffers(groups: list.map(part, ending(_, until))),
-              store_catalog_offers.encode,
-            ),
+          frame_of(
+            store_catalog_offers.message_id,
+            StoreCatalogOffers(groups: list.map(part, ending(_, until))),
+            store_catalog_offers.encode,
           )
         })
       let end =
-        Frame(
-          message_id: store_catalog_end.message_id,
-          body: bit_stream.must(
-            store_catalog_end.StoreCatalogEnd,
-            store_catalog_end.encode,
-          ),
+        frame_of(
+          store_catalog_end.message_id,
+          store_catalog_end.StoreCatalogEnd,
+          store_catalog_end.encode,
         )
       list.flatten([[begin], offers, [end]])
     }
   }
+}
+
+fn frame_of(
+  message_id: Int,
+  message: message,
+  encode: fn(message) -> Result(BitArray, bit_stream.EncodeError),
+) -> Frame {
+  Frame(message_id:, body: bit_stream.must(message, encode))
 }
 
 /// The tile with each of its offers and prices ending at `until`.

@@ -2387,14 +2387,10 @@ pub fn the_store_tables_refuse_a_broken_row_test() -> Nil {
   ]
   |> list.each(fn(row) {
     let #(name, sql, constraint) = row
-    let assert Error(database_support.CommandFailed(output:)) =
-      database_support.psql(
-        with: database_support.settings(),
-        database:,
-        arguments: ["-c", sql],
-      )
-      as { name <> " is refused" }
-    assert string.contains(output, constraint)
+    assert string.contains(
+      content_support.refused(database:, statement: sql),
+      constraint,
+    )
       as { name <> ": the refusal names the constraint " <> constraint }
   })
 }

@@ -344,7 +344,7 @@ fn failed(error error: pog.QueryError) -> Failure {
 }
 
 fn report(catalog catalog: store_catalog.Catalog, mode mode: Mode) -> String {
-  let listed = list.flatten(catalog.parts)
+  let tiles = list.flatten(catalog.parts)
   let left_out =
     list.map(catalog.left_out, fn(one) {
       "  offer "
@@ -362,7 +362,7 @@ fn report(catalog catalog: store_catalog.Catalog, mode mode: Mode) -> String {
       "Listed: "
         <> int.to_string(catalog.listed)
         <> " offers in "
-        <> int.to_string(list.length(listed))
+        <> int.to_string(list.length(tiles))
         <> " tiles, sent in "
         <> int.to_string(list.length(catalog.parts))
         <> " parts",

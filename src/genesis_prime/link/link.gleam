@@ -454,15 +454,12 @@ fn carried_at_select(
   state state: State,
   whole whole: Frame,
 ) -> #(State, List(Out)) {
-  let purchase =
-    whole.message_id == store_purchase.message_id
-    || whole.message_id == store_purchase_for_character.message_id
-  case purchase {
-    False -> unhandled(state:, message_id: whole.message_id)
-    True ->
-      case
-        intent.for_character(message_id: whole.message_id, body: whole.body)
-      {
+  case whole.message_id {
+    message_id
+      if message_id == store_purchase.message_id
+      || message_id == store_purchase_for_character.message_id
+    ->
+      case intent.for_character(message_id:, body: whole.body) {
         Error(refusal) ->
           end_for(state:, text: intent_reader.describe(refusal:))
         Ok(_) -> #(state, [
@@ -470,6 +467,7 @@ fn carried_at_select(
           write(state:, frame: purchase_refusal.frame()),
         ])
       }
+    message_id -> unhandled(state:, message_id:)
   }
 }
 
