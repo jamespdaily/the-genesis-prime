@@ -326,3 +326,109 @@ pub fn a_creature_that_fails_to_start_is_no_summon_test() -> Nil {
     as "one line for the creature and one for the run"
   assert spawns.dormant(state, -1)
 }
+
+/// Event 262 using the two stored beasts that stand 5 and 10 metres east.
+fn stored_cave() -> Record {
+  let record = cave(near())
+  records.record(
+    event_id: 262,
+    start: record.start,
+    goals: record.goals,
+    units: list.map(record.units, fn(unit) {
+      UnitRecord(..unit, origin: Stored)
+    }),
+  )
+}
+
+pub fn a_slain_stored_creature_that_stands_again_is_not_marked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = [
+    spawn_support.battle_beast(number: 1, x: 5.0),
+    spawn_support.battle_beast(number: 2, x: 10.0),
+  ]
+  use state <- on_event(record: stored_cave(), stored:)
+  let #(state, joined) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let assert [first, _] = spawns.starts(joined) as "both stored beasts start"
+  let #(state, _) = spawns.ready(state:, at_ms: 6000, connection: 1)
+  let #(state, pictured_first) = pictured(state, 6100, 1, 1)
+  assert marks(pictured_first, state, 1) == [unit_of(state, 1)]
+  // The player kills the first, which counts, and its spawn's creature comes back while
+  // the run goes on: it is no target.
+  let #(state, _) =
+    news_of.relay_kill(
+      state:,
+      at_ms: 7000,
+      spawn: 1,
+      connection: 1,
+      creature_id: beast,
+      faction_id: 219,
+    )
+  let #(state, _) = spawns.slay(state:, at_ms: 7000, spawn: 1)
+  let #(state, waiting) =
+    spawns.creature_ended(state:, at_ms: 8000, watch: first.0)
+  let assert [#(timer, _)] = spawns.timers(waiting) as "the respawn is set"
+  let #(state, _) =
+    spawns.feed(
+      state:,
+      at_ms: 68_000,
+      event: OwnEvent(ServiceTimerFired(timer: TimerId(timer))),
+    )
+  let #(state, again) = pictured(state, 68_100, 1, 1)
+  assert marks(again, state, 1) == []
+}
+
+pub fn a_run_with_a_refused_first_creature_keeps_none_and_no_join_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Three brought units, the first of a creature no Creature2 row holds.
+  let record =
+    records.record(
+      event_id: 262,
+      start: near(),
+      goals: [records.goal(1020, step: 1)],
+      units: list.append(
+        records.brought(1020, creature: 999_999, from: 1, count: 1),
+        records.brought(1020, creature: beast, from: 2, count: 2),
+      ),
+    )
+  use state <- on_event(record:, stored: [])
+  let #(state, taken) =
+    spawns.arrive(state:, at_ms: 6000, connection: 1, x: 0.0)
+  assert list.length(spawns.starts(taken)) == list.length(retired(taken))
+    as "no creature of the run stays"
+  let joins =
+    list.filter(news_of.noticed_to(taken, state, 1), fn(news) {
+      case news {
+        Joined(..) -> True
+        _ -> False
+      }
+    })
+  assert joins == [] as "nobody is told it takes part"
+}
+
+pub fn a_stored_creature_that_fails_to_start_is_down_for_its_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = spawn_support.battle_beast(number: 1, x: 5.0)
+  use state <- on_event(record: ascendant(), stored: [stored])
+  let #(state, joined) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let assert [first] = spawns.starts(joined) as "the stored beast starts"
+  let #(state, _) = spawns.ready(state:, at_ms: 6000, connection: 1)
+  let #(state, refused) =
+    spawns.creature_not_started(
+      state:,
+      at_ms: 6100,
+      watch: first.0,
+      reason: "no room",
+    )
+  // After the event's rest the player still stands there, and no run starts: it could
+  // not be won.
+  let assert [#(timer, _)] =
+    list.filter(spawns.timers(refused), fn(timer) { timer.1 == 300_000 })
+    as "the event rests"
+  let #(state, rested) =
+    spawns.feed(
+      state:,
+      at_ms: 306_100,
+      event: OwnEvent(ServiceTimerFired(timer: TimerId(timer))),
+    )
+  assert news_of.noticed_to(rested, state, 1) == []
+}
