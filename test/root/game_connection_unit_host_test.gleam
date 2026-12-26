@@ -135,6 +135,7 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
     address:,
     incarnation:,
     clock_origin_ms:,
+    buildings:,
   ) = answer
     as "the map took the player"
   let #(_, hosted) =
@@ -158,6 +159,7 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
         unit:,
         loadout:,
         clock_origin_ms:,
+        buildings:,
       ),
       link: joiner,
       ordinal:,
@@ -421,6 +423,7 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
     address:,
     incarnation:,
     clock_origin_ms:,
+    buildings:,
   ) = answer
     as "the map took the player"
   let #(joined, hosted) =
@@ -450,6 +453,7 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
         unit:,
         loadout:,
         clock_origin_ms:,
+        buildings:,
       ),
       link: joiner,
       ordinal:,
@@ -998,6 +1002,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
     address:,
     incarnation:,
     clock_origin_ms:,
+    buildings:,
   ) = answer
     as "the map took the player"
   let #(joined, joined_step) =
@@ -1039,6 +1044,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
           unit:,
           loadout:,
           clock_origin_ms:,
+          buildings:,
         ),
         link: joiner,
         ordinal:,

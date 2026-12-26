@@ -91,6 +91,7 @@ fn answer_of(
     address:,
     incarnation:,
     clock_origin_ms: 0,
+    buildings: [],
   )
 }
 
@@ -134,6 +135,7 @@ fn join_unstarted(
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
         writer: None,
+        plugs: [],
       ),
     )),
   )
@@ -523,6 +525,7 @@ pub fn a_tell_sent_as_an_ask_and_an_ask_sent_as_a_tell_panic_test() -> Nil {
       ordinal: 1,
       stamp: step.Now(monotonic_ms: 0, filetime: 0),
       writer: None,
+      plugs: [],
     )
   let rows = [
     #("Asked(Tells)", OwnEvent(Asked(caller: CallerId(1), message: tell))),

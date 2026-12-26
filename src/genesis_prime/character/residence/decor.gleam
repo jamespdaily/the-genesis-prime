@@ -267,14 +267,23 @@ pub fn requirements() -> List(table_store.Requirement) {
   })
 }
 
-/// What the client can ask of decor that the server does not do.
+/// What the client can ask of decor that the server does not do. The client sends one entry
+/// for each decor whose colour it shows changed, a linked one too (`0x1404b8110`), which is
+/// why the server cannot tell the two colour cases from a paid change.
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "the client's tests that a place overlaps nothing and lies on the property's ground (0x1404c2a60): they need its models, and the server takes any place within its bounds",
       "the plot a decor stands on: it is taken as the client sends it, since where the house stands is not known; a wrong index misplaces only the player's own decor",
       "the lowest a decor stands (-300) and the farthest sideways from the plot's middle (1,024): marked guesses",
-      "the unit of a decor's active prop: 3,196 of the 6,930 decor a vendor sells name one, the server spawns none, and a report of a prop's or a door's place (0x04E6) changes nothing",
+      "the unit of a house door: none stands for the 51 decor whose active prop is one, and a report of a door's place (0x04E6) changes nothing, so the house is not entered by it",
+      "the unit of a prop whose creature is locked to a path: none stands for those 35 decor",
+      "the unit of a prop with another activate spell of its own than 1817: none stands for those 5 decor",
+      "the unit of a mannequin: none stands for those 2 decor",
+      "the unit of a target dummy, a prop the player may attack: none stands for those 5 decor",
+      "the visibility prerequisite of 17 decor's prop creatures: a residence's world holds no index of them, so each of those units stands for every player",
+      "a use of a prop on another player's plot counts for no quest objective, so the quests that ask for it (9732, 9772, 10459, 10460) can not be done by it",
+      "what the value 63 of a plot building's 0x0262 means: it is bezgelor's, sent as it is",
       "the buffs a decor gives the inside of a house: none is given",
       "an unlock prerequisite with a condition the server does not read (datacubes for 37 of the decor sold, login days for 6): the decor is refused with HousingResult 25 although the client lists it once the condition is met",
       "what retail answered for a colour with no ColorShift row, a use of an item with no decor and an operation above 2: the server sends HousingResult 24, 31 and 1, marked guesses",
@@ -725,15 +734,16 @@ fn placement_of(
   )
 }
 
-/// The float of an entry's 32 bits, refused when it is infinite or no number.
-fn finite(bits: Int) -> Result(Float, Int) {
+/// The float of 32 bits a client sent, refused when it is infinite or no number.
+pub fn finite(bits: Int) -> Result(Float, Int) {
   float32.bits(number: bits)
   |> result.try(float32.value)
   |> result.replace_error(bad_place)
 }
 
-/// The turn at length 1, each part rounded to the 32-bit float it is held and sent as.
-fn normalised(
+/// The turn at length 1, each part rounded to the 32-bit float it is held and sent as, refused
+/// when it has no length.
+pub fn normalised(
   x: Float,
   y: Float,
   z: Float,

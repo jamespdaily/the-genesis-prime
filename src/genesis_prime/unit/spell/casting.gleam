@@ -81,6 +81,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
@@ -680,13 +681,27 @@ fn used_unit(
 
 /// The shown unit `unit_id` as the quest log remembers a use of it: by the spawn the
 /// picture holds for it (`shown.spawn_of`), with the unit id the release names.
-/// `Error(Nil)` for another player's.
+/// `Error(Nil)` for another player's, and for an object the map made for this run only, which
+/// is a decor's prop. The check refuses a use of any prop, since the picture does not hold a
+/// prop's owner; only a residence's owner is on its map. A use of one's own prop counts for
+/// no objective (marked guess): quests 9732 and 9772 (objectives 18639 and 18729,
+/// TargetGroup 11100, creature 66088 the Candy Bowl; texts 623391 and 631199) say "Collect
+/// candy from ... on different housing sky plots", and quests 10459 and 10460 (texts 735351
+/// and 735385) "Sing jingles at ... on different housing sky plots". 72513, the creature of
+/// the last two, is locked to a path, so it has no unit.
 pub fn spawned_unit(
   shown one: shown.Shown,
   unit_id unit_id: Int,
 ) -> Result(objective_event.SpawnedUnit, Nil) {
-  use spawn_id <- result.map(shown.spawn_of(shown: one))
-  objective_event.SpawnedUnit(unit_id:, spawn_id:)
+  use spawn_id <- result.try(shown.spawn_of(shown: one))
+  let prop = case one {
+    shown.ShownObject(..) -> spawn_source.is_run_only_id(id: spawn_id)
+    shown.ShownPlayer(..) | shown.ShownCreature(..) -> False
+  }
+  case prop {
+    True -> Error(Nil)
+    False -> Ok(objective_event.SpawnedUnit(unit_id:, spawn_id:))
+  }
 }
 
 fn used_unit_at(

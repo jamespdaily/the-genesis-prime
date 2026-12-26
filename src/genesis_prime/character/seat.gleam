@@ -28,6 +28,7 @@ import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/unit_seat_set.{UnitSeatSet}
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -47,6 +48,11 @@ pub type Seat {
 
 /// The Creature2 activationFlags bit the client's chair click needs (`opcode.0x14e`).
 const chair_flag = 0x200000
+
+/// Whether the client offers its chair click on a creature of the row (`opcode.0x14e`).
+pub fn is_chair(row: creature2.Creature2) -> Bool {
+  int.bitwise_and(row.activation_flags, chair_flag) != 0
+}
 
 /// The first and the last of the emotes the client plays when it sits, by the height of the
 /// chair (SetUnitSeat 0x14047fc40).
@@ -138,7 +144,7 @@ pub fn take_sit(
       own: fn(talkable) {
         let creature_id = talkable.creature_id
         let row = spawn.row_of_spawned(tables:, creature_id:)
-        case int.bitwise_and(row.activation_flags, chair_flag) != 0 {
+        case is_chair(row) {
           True -> Ok(Nil)
           False -> Error(NotAChair(unit_id:, creature_id:))
         }
