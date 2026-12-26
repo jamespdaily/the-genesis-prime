@@ -2588,8 +2588,8 @@ pub fn type_10_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() 
     assert string.contains(gap.reason, int.to_string(objective_id))
       as { "the gap names objective " <> int.to_string(objective_id) }
   })
-  assert string.contains(gap.reason, "a respawn of that unit sets a second bit")
-    as "and the open question of the one-unit objective 16438: is the spawn data incomplete, or does a respawn set a second bit"
+  assert string.contains(gap.reason, "the world database's spawns for them")
+    as "and the open question: is the spawn data incomplete"
   assert coverage_support.has_record(
     facts: coverage_support.fact_file(),
     key: gap.fact_key,

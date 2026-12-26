@@ -679,6 +679,8 @@ fn read(
         unread_links: [],
         stand_rows: [],
         stand_skipped: [],
+        checklist_rows: [],
+        checklist_skipped: [],
       )
   }
   let spawn_rows = list.append(rows, objective_spawn.rows_of(placed))

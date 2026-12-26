@@ -92,6 +92,7 @@ import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/tool_link
@@ -1565,7 +1566,7 @@ fn tool_press(
 
 /// The action of a checklist slot over the units of a TargetGroup (type 14, or type 10 with
 /// data): the visit of the first place not counted when the server counts a visit for the
-/// objective (`place_objective.is_place_counted`, type 14 only); else the press of the group's
+/// objective (`place_count.is_place_counted`, type 14 only); else the press of the group's
 /// creatures the server counts a press of, or the stop naming why the group has none
 /// (`press_or_stop`).
 pub fn checklist_action(
@@ -1581,7 +1582,7 @@ pub fn checklist_action(
       id: QuestObjectiveId(objective.objective_id),
     ))
     use group <- result.try(objective_kind.used_checklist_group(objective.kind))
-    case place_objective.is_place_counted(tables:, objective: row) {
+    case place_count.is_place_counted(tables:, objective: row) {
       True ->
         uncounted_place(
           tables:,
@@ -1750,7 +1751,7 @@ fn uncounted_place(
     tables:,
     id: QuestObjectiveId(objective_id),
   ))
-  place_objective.places(tables:, objective: row)
+  place_count.places(tables:, objective: row)
   |> list.drop(counted)
   |> list.first
   |> result.try(fn(location) { start_place.of_row(row: location) })
