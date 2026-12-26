@@ -53,8 +53,8 @@ import support/path_unlock_support
 import support/visit_support
 import tools/owned_test
 
-/// A decor of HousingDecorInfo 49 standing on plot 0 of the visited home, and what the real
-/// client reported for a prop stored so.
+/// A decor of HousingDecorInfo 49 standing on plot 0 of the visited home, stored as the chair
+/// whose report `decor_entry_support.chair_report` is.
 fn a_prop() -> HeldDecor {
   HeldDecor(
     decor_id: 1_099_511_627_776,
@@ -75,25 +75,15 @@ fn prop_report(
   x x: Float,
 ) -> HousingDecorPropReport {
   HousingDecorPropReport(
-    ..decor_entry_support.prop_report(
+    ..decor_entry_support.chair_report(
       realm: 1,
       residence_id:,
       decor_id: a_prop().decor_id,
-      info: 49,
       state:,
     ),
     position_x: float32.to_bits(x),
-    position_y: float32.to_bits(-715.3342895507812),
-    position_z: float32.to_bits(1429.9998779296875),
-    rotation_x: float32.to_bits(0.0),
-    rotation_y: float32.to_bits(0.7071065902709961),
-    rotation_z: float32.to_bits(0.0),
-    rotation_w: float32.to_bits(0.70710688829422),
   )
 }
-
-/// Where the client reports the prop stored at x 10.
-const reported_x = 1491.9940185546875
 
 fn entry_of_the_home(
   rules: Rules,
@@ -426,7 +416,12 @@ pub fn a_visitors_reports_stand_the_visited_homes_props_and_doors_test() -> Nil 
     })
   }
   let assert Some(placement) = a_prop().placed
-  let loaded = prop_report(residence_id: visited, state: 0, x: reported_x)
+  let loaded =
+    prop_report(
+      residence_id: visited,
+      state: 0,
+      x: decor_entry_support.chair_at.0,
+    )
   let #(standing, outs) = report(state, loaded)
   assert stands(outs) == [map_message.StoredAt(placement:)]
     as "the visited home's decor stands"
@@ -436,7 +431,11 @@ pub fn a_visitors_reports_stand_the_visited_homes_props_and_doors_test() -> Nil 
   let #(_, outs) =
     report(
       state,
-      prop_report(residence_id: visit_support.own_id, state: 0, x: reported_x),
+      prop_report(
+        residence_id: visit_support.own_id,
+        state: 0,
+        x: decor_entry_support.chair_at.0,
+      ),
     )
   assert decor_rule_support.told(outs) == []
     as "the visitor's own home is not the one stood on"
@@ -444,7 +443,11 @@ pub fn a_visitors_reports_stand_the_visited_homes_props_and_doors_test() -> Nil 
   let #(removed, outs) =
     report(
       standing,
-      prop_report(residence_id: visited, state: 2, x: reported_x),
+      prop_report(
+        residence_id: visited,
+        state: 2,
+        x: decor_entry_support.chair_at.0,
+      ),
     )
   assert decor_rule_support.told(outs) == []
   assert driver.logs(outs:) == []
@@ -457,7 +460,11 @@ pub fn a_visitors_reports_stand_the_visited_homes_props_and_doors_test() -> Nil 
     let #(_, outs) =
       report(
         home_again,
-        prop_report(residence_id: visited, state: prop_state, x: reported_x),
+        prop_report(
+          residence_id: visited,
+          state: prop_state,
+          x: decor_entry_support.chair_at.0,
+        ),
       )
     assert decor_rule_support.told(outs) == []
     assert driver.logs(outs:) == []

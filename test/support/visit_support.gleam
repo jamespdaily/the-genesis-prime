@@ -13,7 +13,9 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
-import genesis_prime/data/message/visit_home_request.{VisitHomeRequest}
+import genesis_prime/data/message/visit_home_request.{
+  type VisitHomeRequest, VisitHomeRequest,
+}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -114,8 +116,9 @@ pub fn shown(
   )
 }
 
-pub fn by_name(name name: String) -> HousingVisitAsked {
-  housing_visit_asked.VisitHomeRequest(message: VisitHomeRequest(
+/// The 0x0531 body whose one target is this character name.
+pub fn naming(name name: String) -> VisitHomeRequest {
+  VisitHomeRequest(
     unused: 0,
     character_realm: 0,
     character_id: 0,
@@ -123,7 +126,11 @@ pub fn by_name(name name: String) -> HousingVisitAsked {
     community_realm: 0,
     community_id: 0,
     community_name: "",
-  ))
+  )
+}
+
+pub fn by_name(name name: String) -> HousingVisitAsked {
+  housing_visit_asked.VisitHomeRequest(message: naming(name))
 }
 
 pub fn take_me_home() -> HousingVisitAsked {
@@ -253,16 +260,7 @@ pub fn a_connection_joining_a_visit() -> #(
   let #(state, joining) = dev_support.left_the_map(state:, leaving:)
   let #(state, _) =
     departures_support.joined_in_map(state:, joining:, map: map_of(own_id))
-  let assert Ok(body) =
-    visit_home_request.encode(VisitHomeRequest(
-      unused: 0,
-      character_realm: 0,
-      character_id: 0,
-      character_name: "Bea Owner",
-      community_realm: 0,
-      community_id: 0,
-      community_name: "",
-    ))
+  let assert Ok(body) = visit_home_request.encode(naming("Bea Owner"))
   let #(state, asking) =
     connection_support.read(
       state,

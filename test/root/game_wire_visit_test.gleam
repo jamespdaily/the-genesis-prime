@@ -15,20 +15,16 @@ import bots/bot_frames
 import bots/game_client.{type Game}
 import character/world_entry_support
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
-import genesis_prime/data/message/float32
-import genesis_prime/data/message/housing_decor_prop_report.{
-  HousingDecorPropReport,
-}
+import genesis_prime/data/message/housing_decor_prop_report
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_seat_set.{UnitSeatSet}
-import genesis_prime/data/message/visit_home_request.{VisitHomeRequest}
+import genesis_prime/data/message/visit_home_request
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
-import gleam/result
 import platform/store/craft_store_support
 import pog
 import support/character_support
@@ -36,14 +32,12 @@ import support/character_tables
 import support/decor_entry_support
 import support/driven_time
 import support/game_wire_support.{
-  await_settled, destroyed_units, read_settled, send_play,
+  await_settled, creates, destroyed_units, read_settled, send_play,
 }
 import support/login_support
+import support/visit_support
 import tools/owned_test
 import unit/cast/cast_support
-
-/// Where the client reported the chair's prop, beside which the visitor stands to sit.
-const chair_at = #(1491.9940185546875, -715.3342895507812, 1429.9998779296875)
 
 /// A new player of the server saved on its own plot, holding a residence: the connection, the
 /// character and the residence id.
@@ -91,13 +85,7 @@ fn residences_of(frames frames: List(Frame)) -> List(Int) {
 
 /// The unit ids of the chairs the frames create.
 fn chairs_of(frames frames: List(Frame)) -> List(Int) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x0262 ->
-        unit_create_static.decode(frame.body) |> result.replace_error(Nil)
-      _ -> Error(Nil)
-    }
-  })
+  creates(frames:, decode: unit_create_static.decode)
   |> list.filter(fn(created) { created.creature_id == 65_812 })
   |> list.map(fn(created) { created.unit_id })
 }
@@ -108,22 +96,13 @@ fn reports_chair(
   residence_id residence_id: Int,
   decor_id decor_id: Int,
 ) -> Nil {
-  let report =
-    HousingDecorPropReport(
-      ..decor_entry_support.prop_report(
-        realm: 1,
-        residence_id:,
-        decor_id:,
-        info: 49,
-        state: 0,
-      ),
-      position_x: float32.to_bits(chair_at.0),
-      position_y: float32.to_bits(chair_at.1),
-      position_z: float32.to_bits(chair_at.2),
-      rotation_y: float32.to_bits(0.7071065902709961),
-      rotation_w: float32.to_bits(0.70710688829422),
-    )
-  let assert Ok(body) = housing_decor_prop_report.encode(report)
+  let assert Ok(body) =
+    housing_decor_prop_report.encode(decor_entry_support.chair_report(
+      realm: 1,
+      residence_id:,
+      decor_id:,
+      state: 0,
+    ))
   game_client.send_world(
     game:,
     message_id: housing_decor_prop_report.message_id,
@@ -147,10 +126,10 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
     on_its_plot(started:, pool:, number: 1, name: "Bea Owner")
   let #(visitor, visiting_character, own_home) =
     on_its_plot(started:, pool:, number: 2, name: "Zed Qu")
-  craft_store_support.seed(
+  character_support.place_decor(
     pool:,
-    sql: "insert into residence_decor (residence_id, housing_decor_info_id, decor_type, plot_index, scale, position_x, position_y, position_z) select residence_id, $2, 4, 0, 1, 10, 0.5, 20 from residence where residence_id = $1",
-    params: [owners_home, 49],
+    character_id: owner_character,
+    housing_decor_info_id: 49,
   )
   let assert [#(chair_decor, _)] =
     craft_store_support.pairs(
@@ -192,15 +171,7 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
     as "the visitor starts on its own plot"
 
   let assert Ok(visit) =
-    visit_home_request.encode(VisitHomeRequest(
-      unused: 0,
-      character_realm: 0,
-      character_id: 0,
-      character_name: "bea owner",
-      community_realm: 0,
-      community_id: 0,
-      community_name: "",
-    ))
+    visit_home_request.encode(visit_support.naming("bea owner"))
   game_client.send_world(
     game: visitor,
     message_id: visit_home_request.message_id,
@@ -248,9 +219,9 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
   game_client.move_to(
     game: visitor,
     clock: 1000,
-    x: chair_at.0 +. 1.0,
-    y: chair_at.1,
-    z: chair_at.2,
+    x: decor_entry_support.chair_at.0 +. 1.0,
+    y: decor_entry_support.chair_at.1,
+    z: decor_entry_support.chair_at.2,
   )
   let #(_, have) = read_settled(time:, game: visitor, have:)
   let assert Ok(sit) =

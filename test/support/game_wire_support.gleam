@@ -2106,3 +2106,16 @@ pub fn on_rows_with_turrets_that_never_deflect(
 pub fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
   list.count(frames, fn(frame) { frame.message_id == message_id })
 }
+
+/// Every message of the frames that this reader takes: several layouts share 0x0262.
+pub fn creates(
+  frames frames: List(Frame),
+  decode decode: fn(BitArray) -> Result(a, e),
+) -> List(a) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x0262 -> decode(frame.body) |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+  })
+}
