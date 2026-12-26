@@ -172,8 +172,10 @@
 //// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run, or until a dungeon's
 ////                                 copy is fresh (after a respawn's removal too: the viewers saw it
 ////                                 removed and see no new unit)
-//// Slain(u, w) of the creature that runs
-////                              ─▶ the event that uses the unit is told it was slain. In a
+//// Slain(u, w, shared) of the creature that runs
+////                              ─▶ not shared (no player hit it): the event that uses the unit is
+////                                 told it was slain; shared: the events take the kill from the
+////                                 `KillShared` that follows. In a
 ////                                 dungeon's copy (genesis_prime/map/dungeon_copy) no start above
 ////                                 happens for the spawn until the copy has stood empty for its
 ////                                 reset time; the events are told the copy's dead
@@ -846,6 +848,7 @@ import genesis_prime/data/table/id.{
   Faction2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
@@ -887,11 +890,14 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/chat/chat_tell.{type Said as ChatSaid}
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/creature/first_hit
 import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/creature/spawn_cell
@@ -1097,8 +1103,8 @@ pub type RelationState {
 /// visibility prerequisites that fail for it, as its join or its connection last
 /// told (`Join`, `VisibilityChanged`): a static object or a spawn whose creature's
 /// visibility prerequisite is in `hidden` is in neither `objects` nor `seen`.
-/// `group_id` is the group its unit last told (`GroupChanged`), 0 for none; no rule of
-/// the map reads it: a kill's credit goes to no group.
+/// `group_id` is the group its unit last told (`GroupChanged`), 0 for none, which a creature's
+/// death reads to pick who the kill is owed to.
 /// `buildings` are the unit ids of its plot's buildings, the player's alone to see: its
 /// join's plugs, or those it last told (`StandPlugs`).
 type Player {
@@ -1425,10 +1431,12 @@ fn told_by(
     Broadcast(unit_id:, life:, news:) ->
       broadcast(state:, unit_id:, life:, news:)
     Relay(unit_id:, life:, to:, payload:) ->
-      relayed(state:, unit_id:, life:, to:, payload:, now_ms:)
+      relayed(state:, unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
-    map_message.Slain(unit_id:, life:) ->
-      killed(state:, unit_id:, life:, now_ms:)
+    map_message.Slain(unit_id:, life:, shared:) ->
+      killed(state:, unit_id:, life:, shared:, now_ms:)
+    map_message.KillShared(life:, credit:, hits:, fights:) ->
+      kill_shared(state:, life:, credit:, hits:, fights:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
       told_creature(state:, from:, unit_id:, life:, payload:)
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
@@ -1686,10 +1694,15 @@ fn news_relayed(
   to to: UnitAddress,
   news news: PeerNews,
 ) -> Effect(ServiceEffect(Outgoing)) {
-  OwnEffect(Send(
-    to: Unit(to),
-    message: Relayed(delivered: map_message.News(news:)),
-  ))
+  delivered_to(to:, delivered: map_message.News(news:))
+}
+
+/// What the map relays, sent to the unit of one player.
+fn delivered_to(
+  to to: UnitAddress,
+  delivered delivered: map_message.Delivered,
+) -> Effect(ServiceEffect(Outgoing)) {
+  OwnEffect(Send(to: Unit(to), message: Relayed(delivered:)))
 }
 
 /// An owner's snapshot of a sight of its unit: relayed to the viewer's unit, each item as
@@ -1841,10 +1854,7 @@ fn landing_told(
     True -> #(
       state,
       Effects([
-        OwnEffect(Send(
-          to: Unit(to),
-          message: Relayed(delivered: map_message.Landed(landing:)),
-        )),
+        delivered_to(to:, delivered: map_message.Landed(landing:)),
       ]),
     )
     False -> #(state, Effects([]))
@@ -1868,10 +1878,7 @@ fn line_said(
           state,
           Effects(
             list.map(relaying_viewers(state:, from:, owner:), fn(viewer) {
-              OwnEffect(Send(
-                to: Unit(viewer),
-                message: Relayed(delivered: map_message.Said(said:)),
-              ))
+              delivered_to(to: viewer, delivered: map_message.Said(said:))
             }),
           ),
         )
@@ -1994,51 +2001,105 @@ fn broadcast(
 
 /// A creature's tell to one player: sent as `Relayed(Tell(payload))` to `Unit(to)` when
 /// `admitted` finds the creature running and `to` a unit of this run, and dropped otherwise.
-/// A kill's credit that is sent is also told to the map's events.
 fn relayed(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
   to to: UnitAddress,
   payload payload: Payload,
-  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case admitted(state:, unit_id:, life:, to:, payload:) {
-    Ok(payload) -> {
-      let sent =
-        OwnEffect(Send(
-          to: Unit(to),
-          message: Relayed(delivered: map_message.Tell(payload:)),
-        ))
-      let #(state, told) = case payload {
-        map_message.KillCredit(credit:) -> {
-          use <- bool.guard(
-            when: public_event.is_empty(state.events),
-            return: #(state, []),
-          )
-          events_step(
-            state:,
-            input: public_event.Killed(
-              by: to,
-              unit: target_unit(
-                settings: state.settings,
-                creature_id: credit.creature_id,
-                faction_id: credit.faction_id,
-              ),
-              key: event_key(state:, unit_id:, life:),
-            ),
-            now_ms:,
-          )
-        }
-        map_message.Struck(..)
-        | map_message.Fight(..)
-        | map_message.PushedOff(..)
-        | map_message.Gathered(..) -> #(state, [])
-      }
-      #(state, Effects([sent, ..told]))
-    }
+    Ok(payload) -> #(
+      state,
+      Effects([delivered_to(to:, delivered: map_message.Tell(payload:))]),
+    )
     Error(CreatureEnded) | Error(DestinationRefused) -> #(state, Effects([]))
   }
+}
+
+/// A creature's death with the players that hit it: each player the kill is owed to
+/// (genesis_prime/shared/combat/kill_share) is sent its credit, then the map's events take
+/// the kill once, by every hitter still in the map and every player paid in full, and owed to
+/// those paid in full. Dropped for a creature the map no longer runs.
+fn kill_shared(
+  state state: State,
+  life life: Int,
+  credit credit: Credit,
+  hits hits: List(Hit),
+  fights fights: Bool,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let unit_id = credit.unit_id
+  use <- bool.guard(
+    when: result.is_error(running(state:, unit_id:, life:)),
+    return: #(state, Effects([])),
+  )
+  let members =
+    dict.values(state.players)
+    |> list.map(fn(player) {
+      kill_share.Member(
+        address: player.address,
+        place: player_unit.place(player.unit),
+        alive: player.life == Alive,
+        group_id: player.group_id,
+      )
+    })
+  // A creature that does not fight has no first hitter to belong to.
+  let rule = case fights {
+    True ->
+      first_hit.rule_of(
+        tables: state.settings.tables,
+        creature_id: credit.creature_id,
+      )
+    False -> first_hit.OpenToAll
+  }
+  let owed =
+    kill_share.recipients(
+      hits:,
+      members:,
+      corpse: credit.place,
+      rule:,
+      dungeon: dungeon.is_dungeon(
+        tables: state.settings.tables,
+        world_id: state.settings.map.world_id,
+      ),
+    )
+  let sent =
+    list.map(owed, fn(one) {
+      let #(to, share) = one
+      let payload = map_message.KillCredit(credit: Credit(..credit, share:))
+      delivered_to(to:, delivered: map_message.Tell(payload:))
+    })
+  use <- bool.guard(when: public_event.is_empty(state.events), return: #(
+    state,
+    Effects(sent),
+  ))
+  let strikers =
+    list.map(hits, fn(hit) { hit.address })
+    |> list.filter(in_run(state:, address: _))
+  let paid =
+    list.filter_map(owed, fn(one) {
+      case one.1 {
+        kill_credit.Full -> Ok(one.0)
+        kill_credit.QuestOnly -> Error(Nil)
+      }
+    })
+  let #(state, told) =
+    events_step(
+      state:,
+      input: public_event.Killed(
+        by: list.unique(list.append(strikers, paid)),
+        owed: paid,
+        unit: target_unit(
+          settings: state.settings,
+          creature_id: credit.creature_id,
+          faction_id: credit.faction_id,
+        ),
+        key: event_key(state:, unit_id:, life:),
+      ),
+      now_ms:,
+    )
+  #(state, Effects(list.append(sent, told)))
 }
 
 /// The unit a creature of the faction is to the events' TargetGroups.
@@ -2836,11 +2897,13 @@ fn expired(
 
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
 /// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
-/// step. A `Slain` of another life changes nothing.
+/// step. With no `KillShared` to follow (not `shared`), the event that uses the unit is told
+/// it was slain. A `Slain` of another life changes nothing.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
+  shared shared: Bool,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case running(state:, unit_id:, life:) {
@@ -2848,10 +2911,10 @@ fn killed(
       let state =
         State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
       let #(state, told) = dead_told(state:, now_ms:)
-      let #(state, slain) = case dict.get(state.event_keys, spawn) {
-        Ok(key) ->
+      let #(state, slain) = case shared, dict.get(state.event_keys, spawn) {
+        False, Ok(key) ->
           events_step(state:, input: public_event.UnitSlain(key:), now_ms:)
-        Error(Nil) -> #(state, [])
+        False, Error(Nil) | True, _ -> #(state, [])
       }
       let state = stored_noted(state:, spawn:, down: True)
       #(state, Effects(list.append(told, slain)))
@@ -4664,6 +4727,13 @@ fn ready(
               player: unit,
               place: player_unit.place(player.unit),
               faction:,
+              who: public_event_news.Who(
+                unit_id: player_unit.unit_id(player.unit),
+                realm_id: state.settings.realm_id,
+                character_id: player_unit.character_number(player.unit),
+                class_id: player_unit.class_id(player.unit),
+                path_id: player_unit.path(player.unit),
+              ),
             ),
             now_ms:,
           )

@@ -506,6 +506,7 @@ type Entry {
   PlayEntry(character_state: Frame, reward_tracks: Frame)
   InWorldEntry(
     completing: List(Int),
+    events_won: List(character.Won),
     titles_owed: List(Int),
     recipes_owed: List(Int),
     stands: character.Stands,
@@ -2002,6 +2003,7 @@ pub fn joined(
               market: commodity.new(),
               buttons:,
               completing:,
+              events_won: events_won_at(entry:),
               gear: worn,
               chat: chat.new(
                 speaker: chat_tell.Speaker(
@@ -2377,6 +2379,14 @@ fn quest_log_sent(
         ),
       )
     }
+  }
+}
+
+/// The won events still owed their pay, which a join from inside the world keeps.
+fn events_won_at(entry entry: Entry) -> List(character.Won) {
+  case entry {
+    PlayEntry(..) -> []
+    InWorldEntry(events_won:, ..) -> events_won
   }
 }
 
@@ -2756,6 +2766,7 @@ pub fn rejoining(
     connection:,
     entry: InWorldEntry(
       completing: character.completing,
+      events_won: character.events_won,
       titles_owed: character.titles_owed,
       recipes_owed: character.recipes_owed,
       stands: character.stands,
