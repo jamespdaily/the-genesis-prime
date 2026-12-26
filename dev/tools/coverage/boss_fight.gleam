@@ -62,7 +62,7 @@ fn row(
 }
 
 /// The lines of the measure for these kits and stored spawns.
-fn report(
+pub fn report(
   tables tables: store.Tables,
   kits kits: List(boss_ability.Row),
   spawns spawns: List(spawn.Row),

@@ -492,9 +492,25 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     )
   let #(asking, outs) = steps(alone, [command])
   assert copy_asks(outs) == [#(own_copy(alone), map_message.ResetCopy)]
-    as "each built dungeon"
+    as "the first built dungeon"
   list.each([True, False], fn(reset) {
-    let #(_, outs) = steps(asking, [mapped(map_message.CopyReset(reset:))])
+    // Each built dungeon is asked when the one before has answered; the line follows the last.
+    let answer = mapped(map_message.CopyReset(reset:))
+    let asked = fn(world_id) {
+      [
+        #(
+          MapId(world_id:, instance: own_copy(alone).instance),
+          map_message.ResetCopy,
+        ),
+      ]
+    }
+    let #(second, outs) = steps(asking, [answer])
+    assert copy_asks(outs) == asked(382)
+    assert lines(outs) == 0
+    let #(third, outs) = steps(second, [answer])
+    assert copy_asks(outs) == asked(1271)
+    assert lines(outs) == 0
+    let #(_, outs) = steps(third, [answer])
     assert list.map(driver.settled_frames(outs), fn(frame) { frame.message_id })
       == [chat_line.message_id]
       as "one system line, and neither 0x154 nor 0x155"
