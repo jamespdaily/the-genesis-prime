@@ -13,6 +13,7 @@ import character/world_entry_support as support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/housing_residence.{type HousingResidence}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{type HeldResidence}
@@ -22,6 +23,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/character_tables
 import support/decor_rule_support
+import support/house_door_support
 import tools/owned_test
 
 fn player() {
@@ -147,5 +149,42 @@ pub fn the_join_names_the_stored_plug_of_each_plot_test() {
       assert support.joined_plugs(effects) == building
         as { reason <> ": " <> how }
     })
+  })
+}
+
+/// The place the join of a play asks for, of a character saved at `saved`.
+fn entered_at(
+  residence residence: HeldResidence,
+  saved saved: start_place.Place,
+) -> start_place.Place {
+  let #(_, loaded) =
+    support.loaded_residing(
+      tables: character_tables.shared(),
+      character: player(),
+      place: saved,
+      residence: Some(residence),
+    )
+  let assert world_entry.Join(effects:, ..) = loaded as "the play asks a join"
+  support.joined_place(effects)
+}
+
+pub fn a_character_saved_inside_enters_inside_the_house_test() {
+  use <- owned_test.run(60_000)
+  let arrival = support.skyplot_place()
+  let door = house_door_support.house_295().inside
+  let inside =
+    start_place.moved(place: arrival, x: door.x, y: door.y, z: door.z)
+  // Below every house: the lowest inside place is at -985.7.
+  let fallen =
+    start_place.moved(place: arrival, x: door.x, y: -1100.0, z: door.z)
+  let house = decor_rule_support.housed(295)
+  [
+    #(house, inside, inside, "with a house"),
+    #(decor_rule_support.yard(), inside, arrival, "with no house"),
+    #(house, fallen, arrival, "below every house"),
+  ]
+  |> list.each(fn(row) {
+    let #(residence, saved, expected, reason) = row
+    assert entered_at(residence:, saved:) == expected as reason
   })
 }

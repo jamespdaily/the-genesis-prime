@@ -9,7 +9,7 @@
 ////   leave takes only its own props.
 //// - Creature2 65812 is the chair of decor 49.
 
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
@@ -66,6 +66,23 @@ fn stands(
   at_ms at_ms: Int,
   connection connection: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  stands_as(
+    state:,
+    at_ms:,
+    connection:,
+    decor_id:,
+    creature_id: Creature2Id(65_812),
+  )
+}
+
+/// `stands` for a prop of this decor id and creature.
+fn stands_as(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  decor_id decor_id: Int,
+  creature_id creature_id: Creature2Id,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   tells(
     state:,
     at_ms:,
@@ -73,7 +90,7 @@ fn stands(
       unit: map_support.unit(state:, connection:),
       prop: map_message.Prop(
         decor_id:,
-        creature_id: Creature2Id(65_812),
+        creature_id:,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: spawn_support.warfare_woods,
@@ -219,4 +236,40 @@ pub fn a_chair_prop_that_goes_frees_its_claim_test() {
     as "the unit goes"
   assert map.chair_holder(state:, chair_unit_id: unit_id) == Error(Nil)
     as "and its claim with it"
+}
+
+pub fn an_old_logins_late_leave_keeps_the_new_logins_doors_test() {
+  use <- owned_test.run(5000)
+  // The two ids of residence 9's doors.
+  let doors = [9, 0x8000000000000009]
+  let stand_both = fn(state, at_ms, connection) {
+    list.map_fold(doors, state, fn(state, door_id) {
+      // Creature2 72338, "Housing Door".
+      let #(state, taken) =
+        stands_as(
+          state:,
+          at_ms:,
+          connection:,
+          decor_id: door_id,
+          creature_id: Creature2Id(72_338),
+        )
+      #(state, stood_as(taken))
+    })
+  }
+  let state = started()
+  let #(state, _) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let #(state, old) = stand_both(state, 7000, 1)
+  let #(state, _) = spawns.join(state:, at_ms: 8000, connection: 2, x: 0.0)
+  let #(state, new) = stand_both(state, 9000, 2)
+  let #(state, left) = spawns.leave(state:, at_ms: 10_000, connection: 1)
+  assert list.sort(prop_sends(left), by_text)
+    == list.sort(list.map(old, fn(unit) { #(2, unseen(unit)) }), by_text)
+    as "the old login's leave takes its two doors and no other"
+  let #(_, joined) = spawns.join(state:, at_ms: 11_000, connection: 3, x: 0.0)
+  let seen_by_third =
+    list.filter(prop_sends(joined), fn(sent) { sent.0 == 3 })
+    |> list.flat_map(fn(sent) { string.split(sent.1, " ") |> list.drop(2) })
+    |> list.filter_map(int.parse)
+  assert list.sort(seen_by_third, int.compare) == list.sort(new, int.compare)
+    as "the new login's doors stand"
 }
