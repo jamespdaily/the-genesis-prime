@@ -399,19 +399,12 @@ pub fn step_outcomes(
         ))
       Error(Nil), Error(Nil) -> Error(Nil)
       Error(Nil), Ok(_) ->
-        Ok(case quest_row.marker_ids(objective:), objective_skips {
-          [], _ -> StepWithoutCircle
-          _, [first, ..] -> step_group_of(why: first.why)
-          _, [] ->
-            case own_pairs {
-              [] -> StepNoRule
-              _ ->
-                case list.all(own_pairs, held_there) {
-                  True -> StepServed
-                  False -> StepPlaced
-                }
-            }
-        })
+        Ok(pairs_outcome(
+          objective:,
+          skips: objective_skips,
+          pairs: own_pairs,
+          held_there:,
+        ))
     }
     result.map(group, fn(group) {
       StepOutcome(
@@ -422,6 +415,27 @@ pub fn step_outcomes(
     })
   })
   |> list.sort(fn(a, b) { int.compare(a.objective_id, b.objective_id) })
+}
+
+/// The group of a talk, use or choice objective: no circle, else the reason of its first skip,
+/// else no rule when it has no pair, served when a stored row of its creature is in the circle's
+/// world of every pair (`held_there`), and else placed.
+fn pairs_outcome(
+  objective objective: QuestObjective,
+  skips skips: List(Skipped),
+  pairs pairs: List(TalkPair),
+  held_there held_there: fn(TalkPair) -> Bool,
+) -> StepGroup {
+  case quest_row.marker_ids(objective:), skips, pairs {
+    [], _, _ -> StepWithoutCircle
+    _, [first, ..], _ -> step_group_of(why: first.why)
+    _, [], [] -> StepNoRule
+    _, [], _ ->
+      case list.all(pairs, held_there) {
+        True -> StepServed
+        False -> StepPlaced
+      }
+  }
 }
 
 /// The group of a checklist objective by what `checklist_plan` makes of it: served, placed

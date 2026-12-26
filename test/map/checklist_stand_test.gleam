@@ -248,7 +248,10 @@ fn placement_of(real: Real) -> Placed {
   collect.placed_over(tables: real.tables, stored: real.stored)
 }
 
-fn group_of(real real: Real, objective_id objective_id: Int) {
+fn group_of(
+  real real: Real,
+  objective_id objective_id: Int,
+) -> objective_spawn.StepGroup {
   let assert Ok(outcome) =
     list.find(real.outcomes, fn(one) { one.objective_id == objective_id })
     as "the checklist objective has an outcome"
