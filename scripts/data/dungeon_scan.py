@@ -19,8 +19,12 @@ The props are those of the map's area files ('PROp' records, a row's parent rows
 layout a prop places (the file '<layout>.<n>.dgn'), whose active prop id is (row id << 32) | the layout prop's id.
 Guess: that layout format and id, read from the files' bytes and the world database's ids, not from the client.
 
-The floors are the heights of the triangles, no steeper than FLOOR_SLOPE allows, over the place: of the area
-files' ground, of the structures and layouts the props place, and of each model prop's first collision shape.
+The floors are the surfaces over the place that a body can stand on: of the area files' ground, of the structures
+and layouts the props place, and of each model prop's first collision shape. A floor is no steeper than FLOOR_SLOPE
+allows and faces up; the next surface above it, if any, faces down, a ceiling. Under one that faces up, the ground
+too, the place is inside a solid body: rock, a slab or a stair. A surface that faces both ways at one height, a leaf
+or a cloth, bounds no body. Guess: a triangle's winding gives the way it faces, as it does for the ground and the
+floors under the client's own places in the built dungeons. Whether a walk reaches a floor is not told.
 
 The script refuses a model, layout or structure it cannot read, naming it, and writes no list.
 """
@@ -58,6 +62,7 @@ STRUCTURE_COUNTS_AT = 0x38
 STRUCTURE_DATA_AT = 0x1B0
 NOT_COLLIDING = 8  # a structure triangle's flags low byte the floors leave out, a marked guess
 FLOOR_SLOPE = 0.6  # the least share of a triangle's normal that points up for it to be a floor, a marked guess
+SHEET = 0.05  # two surfaces that face opposite ways within this height are one thin sheet, a marked guess
 
 
 class Transform(NamedTuple):
@@ -196,11 +201,20 @@ def placed(vertices: list[tuple[float, float, float]], chain: tuple[Transform, .
     return vertices
 
 
-def floor_heights(mesh: Mesh, x: float, z: float) -> list[float]:
-    """The heights at (x, z) of the mesh's triangles that are floors, each height once, lowest first: a place on
-    the edge of two triangles is in both."""
+class Surface(NamedTuple):
+    """A surface over a place: its height, whether it faces up, whether it is level enough to stand on, and the
+    file it is of ('ground' for the area files')."""
+
+    height: float
+    up: bool
+    level: bool
+    model: str
+
+
+def surfaces_of(mesh: Mesh, model: str, x: float, z: float) -> list[Surface]:
+    """The mesh's surfaces at (x, z), each once: a place on the edge of two triangles is in both."""
     vertices, indices = mesh
-    found = []
+    found = set()
     for at in range(0, len(indices) - 2, 3):
         a, b, c = (vertices[indices[at + i]] for i in range(3))
         det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2])
@@ -213,10 +227,24 @@ def floor_heights(mesh: Mesh, x: float, z: float) -> list[float]:
         u = [b[i] - a[i] for i in range(3)]
         v = [c[i] - a[i] for i in range(3)]
         normal = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-        if abs(normal[1]) < FLOOR_SLOPE * math.hypot(*normal):
-            continue
-        found.append(round(first * a[1] + second * b[1] + (1 - first - second) * c[1], 3))
-    return sorted(set(found))
+        level = abs(normal[1]) >= FLOOR_SLOPE * math.hypot(*normal)
+        height = round(first * a[1] + second * b[1] + (1 - first - second) * c[1], 3)
+        found.add(Surface(height, normal[1] > 0, level, model))
+    return list(found)
+
+
+def standable(surfaces: list[Surface]) -> list[tuple[float, str]]:
+    """The floors among the surfaces over one place (the module doc), as height and file, lowest first."""
+    solid = [
+        one
+        for one in sorted(surfaces)
+        if not any(other.up != one.up and abs(other.height - one.height) < SHEET for other in surfaces)
+    ]
+    return [
+        (one.height, one.model)
+        for number, one in enumerate(solid)
+        if one.up and one.level and all(not above.up for above in solid[number + 1 : number + 2])
+    ]
 
 
 def ground_height(heights: bytes, x: float, z: float) -> float | None:
@@ -353,18 +381,18 @@ class Scene:
         return None if heights is None else ground_height(heights, x, z)
 
     def floors(self, x: float, z: float) -> list[tuple[float, str]]:
-        """Each floor at (x, z) as its height and the file it is of ('ground' for the area files'), lowest
-        first."""
+        """Each floor at (x, z) that a body can stand on (the module doc) as its height and the file it is of
+        ('ground' for the area files'), lowest first."""
         found = [
-            (height, model)
+            surface
             for model, mesh, (low_x, high_x, low_z, high_z) in self.meshes
             if low_x <= x <= high_x and low_z <= z <= high_z
-            for height in floor_heights(mesh, x, z)
+            for surface in surfaces_of(mesh, model, x, z)
         ]
         ground = self.ground_at(x, z)
         if ground is not None:
-            found.append((ground, "ground"))
-        return sorted(found)
+            found.append(Surface(ground, True, True, "ground"))
+        return standable(found)
 
 
 def client_of(env) -> tuple[Client, dict[int, str]]:

@@ -128,6 +128,22 @@ class DungeonScan(unittest.TestCase):
         self.assertEqual(scene.floors(109.5, 108.0), [])
         self.assertEqual(scene.floors(10.0, 20.0), [(1.0, "art/door.m3")])
 
+    def test_a_floor_inside_a_solid_body_or_on_an_underside_is_no_floor(self):
+        def surface(height, up, model="slab"):
+            return dungeon_scan.Surface(height, up, True, model)
+
+        ground = surface(10.0, True, "ground")
+        slab = [surface(4.0, False), surface(6.0, True)]
+        leaf = [surface(30.0, True, "leaf"), surface(30.0, False, "leaf")]
+        for name, surfaces, floors in [
+            ("a slab sunk in the ground", slab + [ground], [(10.0, "ground")]),
+            ("the ground inside a stair", [surface(8.0, False), ground, surface(12.0, True)], [(12.0, "slab")]),
+            ("a bridge over the ground", [ground, surface(14.0, False), surface(15.0, True)], [(10.0, "ground"), (15.0, "slab")]),
+            ("a leaf over the ground", [ground] + leaf, [(10.0, "ground")]),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(dungeon_scan.standable(surfaces), floors)
+
 
 if __name__ == "__main__":
     unittest.main()
