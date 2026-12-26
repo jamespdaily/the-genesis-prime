@@ -11419,16 +11419,24 @@ fn settle_answered(
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
 /// player's own delete is, with the reason Expired. A firing before the earliest moment, or
 /// after the item left, only starts the timer again. A paused player is asked nothing, as the
-/// claim made again starts the timer, and neither is one who is leaving with a save held: the
-/// next entry's load deletes the item (`delete_expired_character_items.sql`).
+/// claim made again starts the timer, and neither is one who camps or leaves, from the pull of the
+/// unit's report on: the delete would take its time from the end's, and the next entry's load
+/// deletes the item (`delete_expired_character_items.sql`).
 fn expiring(
   state state: State,
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  let pulls_to_leave = case state.pulling {
+    Some(character.Pulling(then: after_save.Camped, ..))
+    | Some(character.Pulling(then: after_save.Leaving(..), ..)) -> True
+    Some(character.Pulling(then: after_save.Playing, ..))
+    | Some(character.Pulling(then: after_save.Rejoining(..), ..))
+    | None -> False
+  }
   use <- bool.guard(
-    when: state.paused || save_held(state:),
+    when: state.paused || pulls_to_leave || save_held(state:),
     return: #(state, []),
   )
   case

@@ -737,6 +737,38 @@ pub fn a_camp_save_that_waits_holds_the_clients_frames_test() -> Nil {
   assert ask.request != request && !support.stops(leaving.1)
 }
 
+pub fn a_unit_lost_in_a_camps_wait_begins_an_end_whose_save_replaces_the_camps_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let camping =
+    from_the_unit(
+      state: game.in_world(),
+      ms: 1000,
+      message: character_message.Save(then: after_save.Camped),
+    )
+  let request = game.ask_request(camping.1)
+  let waiting = answered_at(from: camping, ms: 1000, outcome: unavailable())
+  let ending =
+    from_the_unit(
+      state: waiting.0,
+      ms: 1500,
+      message: character_message.UnitLost(from: game.own_address()),
+    )
+  assert game.ask_request(ending.1) != request as "a save of its own number"
+  assert list.contains(
+    support.timers_cancelled(ending.1),
+    connection_state.save_retry_timer,
+  )
+    as "the camp's wait is over"
+  assert list.contains(
+    support.timers_started(ending.1),
+    connection_state.end_deadline_timer,
+  )
+    as "the end has its deadline"
+  let done = answered_at(from: ending, ms: 1500, outcome: game.place_saved())
+  assert game.disconnect(done.1, game.keyed()) == LostUserServer
+    as "the notice follows the save"
+}
+
 // ---- the save of an end the unit's last message brings ----
 
 fn the_units_last_message() -> Taken {

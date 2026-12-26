@@ -22,10 +22,11 @@
 //// | `Saved`, `NothingSaved` | `Done` | `Done` |
 //// | the five refusals | `GiveUp`, never asked again | `GiveUp` |
 //// | `Unavailable`, `NotRunning`, `EndedBeforeAnswer`, `NoAnswerInTime` | `Retry` while more than `retry_wait_ms` is left | `Retry` while `tries` is below `periodic_tries` |
-//// | `StoppedWaiting` | `Retry` while more than `retry_wait_ms` is left | `Done`: the stop follows and saves fresh (a camp's character also stops its wait) |
+//// | `StoppedWaiting` | `Retry` while more than `retry_wait_ms` is left | `Done`: the stop follows and saves fresh; a camp's ends the connection with no other save |
 ////
-//// While a camp's save waits the player is held in the stay: the client's frames wait and only
-//// an end replaces the save.
+//// While a camp's save waits the player is held in the stay: the client's frames wait, and only
+//// an end drops the save. A quest the server owes can still be turned in then, which saves the
+//// place with a higher number: the camp's repeat answers `NothingSaved` and the camp goes on.
 ////
 //// A passed deadline: an end's budget spent (in an ask or in the wait) is a `GiveUp`, and an
 //// end's retry timer that fires with no time left asks nothing. A dead process: the connection's

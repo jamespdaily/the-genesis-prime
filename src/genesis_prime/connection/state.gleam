@@ -1280,8 +1280,8 @@ pub fn end_retry_out_of_time(session session: Session, now now: Now) -> Bool {
 }
 
 /// The warning of a periodic or a camp's save whose ask got no answer in time and is waiting to
-/// be asked again, when the end that begins makes no save: the store may have committed it, so the line
-/// says it is unknown whether the place was saved.
+/// be asked again, when the end that begins makes no save: the store may have committed it, so
+/// the line says it is unknown whether the place was saved.
 fn unknown_before_the_end(
   session session: Session,
   character character: character.State,

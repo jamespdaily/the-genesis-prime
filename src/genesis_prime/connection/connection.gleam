@@ -116,9 +116,9 @@ pub opaque type State {
 /// that is not running gets, `claim_retries` of `claim_wait_ms`. A rate's burst
 /// must hold what a client sends at its rate through that
 /// (`genesis_prime/platform/client_connection.bucket`). One hold is not counted: a camp's save
-/// that is asked again holds the frames up to 29 s in an outage. A client that sends more in it
-/// than the burst or `client_connection.held_limit` holds is ended, and that end saves the place
-/// as any end does.
+/// that is asked again holds the frames up to 29 s in an outage, and longer by any other ask made
+/// in its waits. A client that sends more in it than the burst or `client_connection.held_limit`
+/// holds is ended, and that end saves the place as any end does.
 pub fn longest_wait_ms(ask_deadline_ms ask_deadline_ms: Int) -> Int {
   2 * ask_deadline_ms + game_link.claim_wait_ms * game_link.claim_retries
 }

@@ -19,7 +19,7 @@
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
 ////   AskCopy(map, message, kind) ─▶ the connection waits for the answer of the map of a dungeon's
 ////                          copy (Visiting, Resetting)
-////   CancelsStayTimers   ─▶ the character's five timers cancelled
+////   CancelsStayTimers   ─▶ the stay's timers cancelled (`state.stay_timers_cancelled`)
 ////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
 ////   Goes(destination, facts, residence) ─▶ handed back (`connection_chat.Went`) for the dev commands' module
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller

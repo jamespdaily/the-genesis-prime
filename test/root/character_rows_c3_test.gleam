@@ -63,6 +63,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
@@ -1142,6 +1143,27 @@ pub fn item_expiry_rows_1_test() -> Nil {
     as "and starts the timer again for g101"
   let asking_for_101 =
     at(state: settled, rules:, after_ms: 60_000, message: firing).0
+  // A player who camps or leaves is asked no delete while the unit's report is still out: it
+  // would take its time from the end's, and the next entry's load deletes the item.
+  list.each(
+    [
+      #("a camp", after_save.Camped),
+      #("an end", after_save.Leaving(notice: None)),
+    ],
+    fn(row) {
+      let #(name, then) = row
+      let leaving =
+        at(
+          state: settled,
+          rules:,
+          after_ms: 60_000,
+          message: character_message.Save(then:),
+        ).0
+      let #(_, outs) =
+        at(state: leaving, rules:, after_ms: 60_000, message: firing)
+      assert !list.any(outs, is_ask) as { name <> " asks no delete" }
+    },
+  )
   // No row was deleted: the item leaves the client as it does when the store deleted it.
   let #(_, outs) = answered(asking_for_101, store.ItemsNotSaved, 60_000)
   assert removed_in(outs:) == [#(101, 26)]

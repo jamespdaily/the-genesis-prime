@@ -1673,9 +1673,9 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
 /// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`,
 /// the delete of an item that ran out is left to the item timer, the listing of the mail after
 /// the entry's to the mail timer, and a save the next play owes again to that play
-/// (`owed_at_a_play`). Any other is lost,
-/// with the player's place saved by the connection's end unless the ask's own request saved it
-/// (a turn-in's, an AMP reset's), for the store may be committing it.
+/// (`owed_at_a_play`). Any other is lost, with the player's place saved by the connection's end
+/// unless the ask's own request saved it (a turn-in's, an AMP reset's), for the store may be
+/// committing it.
 fn without_answer(
   kind kind: Kind,
   why why: String,
