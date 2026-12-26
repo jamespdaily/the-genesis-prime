@@ -46,7 +46,16 @@ pub fn subjects(
         achievement_earn.Achievement(achievement_id:) ->
           set.contains(achieved, achievement_id)
         achievement_earn.ItemGained(item2_id:) -> set.contains(held, item2_id)
-        _ -> False
+        // A level, a standing and a tier are read from the state below; the rest are events.
+        achievement_earn.Creature(..)
+        | achievement_earn.Zone(..)
+        | achievement_earn.UsedCreature(..)
+        | achievement_earn.KilledUnit(..)
+        | achievement_earn.LevelReached(..)
+        | achievement_earn.ReputationLevel(..)
+        | achievement_earn.ItemUsed(..)
+        | achievement_earn.ItemCrafted(..)
+        | achievement_earn.TierReached(..) -> False
       }
     })
   let standings =
