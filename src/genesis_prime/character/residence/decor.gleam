@@ -18,13 +18,15 @@
 //// - **A price** is the row's cost in its own CurrencyType. A colour costs what GameFormula
 ////   2369 names on top (`0x1404b8680`): dataint0 credits, or dataint01 service tokens (account
 ////   currency 9) when the entry's token bit is set. A decor held is charged for a colour that
-////   is not 0 and not the stored one (`opcode.0x50b.colour`).
+////   is not 0 and not the stored one, by an entry that states a colour: one that crates or
+////   links the decor or poses a mannequin carries whatever colour the player was looking at,
+////   and keeps the stored one (`opcode.0x50b.colour`).
 //// - **A place** is measured from the plot and kept as sent (`0x1404c63d0`), the turn at length
 ////   1. Its height is at most GameFormula 976's and at least GameFormula 1099's datafloat01, and
 ////   inside is below that row's datafloat0, -60 (`0x1404c19c0`). A new height on -60 and a
 ////   placed decor's change of side are refused (`0x1404c2a60`). The scale is in the row's range
-////   (`0x1404c2a60`; a mannequin's is 1), and the plot index is one of the property's plots or
-////   none.
+////   (HousingDecorInfo.minScale and maxScale; a mannequin's is 1), and the plot index is one of
+////   the property's plots or none.
 //// - **A link** is a place of its own with a parent's id: the parent is another placed decor,
 ////   the links close no ring (`0x1404ca3f0`), and only a decor of hookTypeId 12 or 22 gets one
 ////   (`0x1404b84d0`). Crating or destroying a parent clears its children's links
@@ -277,6 +279,8 @@ pub fn gaps() -> List(gap.Entry) {
       "an unlock prerequisite with a condition the server does not read (datacubes for 37 of the decor sold, login days for 6): the decor is refused with HousingResult 25 although the client lists it once the condition is met",
       "what retail answered for a colour with no ColorShift row, a use of an item with no decor and an operation above 2: the server sends HousingResult 24, 31 and 1, marked guesses",
       "how many decor one 0x04DE carries: 100, a marked guess",
+      "a colour for a decor with others linked to it: the client shows the price once and sends an entry for each of them, and the server charges each one",
+      "a colour the player only looked at on linked decor: when the decor they are linked to already has it and is placed, the client sends theirs as it sends a paid colour, and the server charges it",
     ],
     fn(missing) { gap.Entry(area: "Housing decor", missing:) },
   )
@@ -307,16 +311,15 @@ pub fn placed_limits(
   )
 }
 
-/// The player's residence when a message names it, or the code of the refusal.
+/// The player's residence `held` when a message names it, or the code of the refusal.
 pub fn own_residence(
-  at at: At,
+  held held: Option(HeldResidence),
+  realm_id realm_id: Int,
   residence_realm residence_realm: Int,
   residence_id residence_id: Int,
 ) -> Result(HeldResidence, Int) {
-  use residence <- result.try(option.to_result(at.residence, no_home))
-  case
-    residence_id == residence.residence_id && residence_realm == at.realm_id
-  {
+  use residence <- result.try(option.to_result(held, no_home))
+  case residence_id == residence.residence_id && residence_realm == realm_id {
     True -> Ok(residence)
     False -> Error(another_residence)
   }
@@ -328,7 +331,12 @@ fn on_own_plot(
   residence_realm residence_realm: Int,
   residence_id residence_id: Int,
 ) -> Result(Nil, Int) {
-  use _ <- result.try(own_residence(at:, residence_realm:, residence_id:))
+  use _ <- result.try(own_residence(
+    held: at.residence,
+    realm_id: at.realm_id,
+    residence_realm:,
+    residence_id:,
+  ))
   case at.on_plot {
     True -> Ok(Nil)
     False -> Error(off_the_plot)
@@ -503,7 +511,7 @@ fn unlinked(
 }
 
 /// A held decor as the entry states it: stood on the plot, or in the crate for decor type 0,
-/// which clears its place and every link to it; in the entry's colour.
+/// which clears its place and every link to it; in the entry's colour when it states one.
 fn restated(
   tables tables: table_store.Tables,
   at at: At,
@@ -534,7 +542,10 @@ fn restated(
     after: placed,
   ))
   use _ <- result.try(stays(tables:, before: held.placed, after: placed))
-  let colour = entry.color_shift_id
+  let colour = case states_colour(at:, decor_id: held.decor_id, after: placed) {
+    True -> entry.color_shift_id
+    False -> held.color_shift_id
+  }
   use running <- result.map(case colour == held.color_shift_id {
     True -> Ok(running)
     False -> {
@@ -554,6 +565,29 @@ fn restated(
     Some(_) -> decor
   }
   Running(..running, decor:)
+}
+
+/// Whether an entry that leaves the decor at `after` states its colour: only Decor:Place and the
+/// paid button do, and neither crates the decor, changes its link nor poses a mannequin on the
+/// plot (`opcode.0x50b.colour`). `after` is compared with the decor as the message found it, not
+/// as the entries before left it: a parent crated in the same message has already cleared the
+/// link that its child's own entry asks to clear.
+fn states_colour(
+  at at: At,
+  decor_id decor_id: Int,
+  after after: Option(Placement),
+) -> Bool {
+  let before =
+    list.find(at.decor, fn(held) { held.decor_id == decor_id })
+    |> option.from_result
+    |> option.then(fn(held) { held.placed })
+  case before, after {
+    _, None -> False
+    None, Some(after) -> after.parent_decor_id == None
+    Some(before), Some(after) ->
+      after.parent_decor_id == before.parent_decor_id
+      && after.mannequin_word == before.mannequin_word
+  }
 }
 
 /// A purchase, into the crate or straight onto the plot, or the code of its refusal.

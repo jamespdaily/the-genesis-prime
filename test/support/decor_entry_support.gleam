@@ -99,6 +99,7 @@ pub fn held_entry(
         )
       DecorEntry(
         ..stood,
+        mannequin_word: placement.mannequin_word,
         parent_decor_id: option.unwrap(placement.parent_decor_id, 0),
       )
     }

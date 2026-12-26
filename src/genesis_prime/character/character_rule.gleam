@@ -4314,7 +4314,8 @@ fn decor_asked(
     housing_decor_asked.HousingEditMode(message:) -> {
       let logs = case
         decor.own_residence(
-          at: at(),
+          held: state.residence,
+          realm_id: rules.realm_id,
           residence_realm: message.residence_realm,
           residence_id: message.residence_id,
         )

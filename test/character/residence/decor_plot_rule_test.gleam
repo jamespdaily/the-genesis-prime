@@ -866,6 +866,66 @@ pub fn a_new_colour_on_an_owned_decor_is_charged_once_test() {
   assert changes(two) == [red]
 }
 
+/// The client writes the colour the player is only looking at into every entry, and only
+/// Decor:Place refuses to send it: Crate, Link, Unlink and SetMannequinPose send it unpaid.
+pub fn a_colour_only_previewed_is_neither_paid_nor_stored_test() {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let parent = placed(number: 1, info: table, y: 0.0)
+  let child =
+    linked(placed(number: 2, info: table, y: 1.0), to: Some(parent.decor_id))
+  let alone = placed(number: 3, info: table, y: 0.0)
+  let red = coloured(placed(number: 4, info: table, y: 0.0), 2)
+  let dressed = placed(number: 5, info: mannequin, y: 0.0)
+  let owner = holding(tables:, decor: [parent, child, alone, red, dressed])
+  let previewed = fn(entry, colour) {
+    DecorEntry(..entry, color_shift_id: colour)
+  }
+  let message = fn(entries) {
+    decor_rule_support.judged(tables:, at: owner, operation: change, entries:)
+  }
+  assert message([previewed(crating(alone), 2)])
+    == accepted([HeldDecor(..alone, placed: None)])
+    as "crated"
+  assert message([previewed(crating(red), 0)])
+    == accepted([HeldDecor(..red, placed: None)])
+    as "a paid colour is not lost by crating"
+  assert message([previewed(link_to(alone, parent.decor_id), 2)])
+    == accepted([linked(alone, to: Some(parent.decor_id))])
+    as "linked"
+  assert message([previewed(link_to(child, 0), 2)])
+    == accepted([linked(child, to: None)])
+    as "unlinked"
+  // Crating a parent previews its colour on the children too, and sends the unlink of each.
+  assert message([
+      previewed(crating(parent), 2),
+      previewed(link_to(child, 0), 2),
+    ])
+    == accepted([HeldDecor(..parent, placed: None), linked(child, to: None)])
+    as "a parent crated with its child's unlink"
+  let assert Some(standing) = dressed.placed as "a mannequin on the plot"
+  let posed =
+    HeldDecor(
+      ..dressed,
+      placed: Some(Placement(..standing, mannequin_word: 0x3_0000)),
+    )
+  assert message([previewed(entry_of(posed), 2)]) == accepted([posed])
+    as "a mannequin's new pose"
+  let penniless =
+    At(
+      ..owner,
+      currencies: currency.from_held(held: []),
+      account_currencies: account_currency.from_held(held: []),
+    )
+  assert refusal_code(
+      tables:,
+      at: penniless,
+      entry: previewed(crating(alone), 2),
+    )
+    == 0
+    as "crated with no money"
+}
+
 pub fn a_decor_is_bought_straight_onto_the_plot_test() {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
