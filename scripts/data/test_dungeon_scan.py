@@ -60,8 +60,8 @@ def square(half: float, height: float) -> tuple[list[tuple[float, float, float]]
     return corners, [0, 2, 1, 0, 3, 2]
 
 
-def model_file(shapes: list[tuple[list[tuple[float, float, float]], list[int]]]) -> bytes:
-    """A model file holding the collision shapes."""
+def model_file(shapes: list[tuple[list[tuple[float, float, float]], list[int]]], idle: int | None = None) -> bytes:
+    """A model file holding the collision shapes, and the number of the idle animation's shape when one is given."""
     rows = b""
     data = b""
     for vertices, indices in shapes:
@@ -75,7 +75,9 @@ def model_file(shapes: list[tuple[list[tuple[float, float, float]], list[int]]])
     header = bytearray(0x630)
     header[:4] = b"LDOM"
     struct.pack_into("<QQ", header, 0x490, len(shapes), 0)
-    return bytes(header) + rows + data
+    names = b"" if idle is None else struct.pack("<HH", 1118, idle)
+    struct.pack_into("<QQ", header, 0x4A0, len(names) // 4, len(rows + data))
+    return bytes(header) + rows + data + names
 
 
 def client_of(files: dict[str, bytes]) -> dungeon_scan.Client:
@@ -127,6 +129,17 @@ class DungeonScan(unittest.TestCase):
         self.assertEqual(scene.floors(108.5, 108.0), [(10.0, "art/vine.m3")])
         self.assertEqual(scene.floors(109.5, 108.0), [])
         self.assertEqual(scene.floors(10.0, 20.0), [(1.0, "art/door.m3")])
+        self.assertEqual(scene.floors(30.0, 20.0), [(2.0, "art/rock.m3")])
+
+        other = files()
+        other["art/door.m3"] = model_file([square(2.0, 1.0), square(2.0, 4.0)], idle=1)
+        passable = bytearray(other["map/test/test.4040.area"])
+        # The rock's row is the second: the file's 16 bytes, the count and one row before it, its flags at byte 68.
+        struct.pack_into("<I", passable, 16 + 4 + 104 + 68, 0x40)
+        other["map/test/test.4040.area"] = bytes(passable)
+        scene = dungeon_scan.Scene(client_of(other), "Map\\Test")
+        self.assertEqual(scene.floors(10.0, 20.0), [(4.0, "art/door.m3")], "the shape the model names for idle")
+        self.assertEqual(scene.floors(30.0, 20.0), [], "a passable prop is no floor")
 
     def test_a_floor_inside_a_solid_body_or_on_an_underside_is_no_floor(self):
         def surface(height, up, model="slab"):

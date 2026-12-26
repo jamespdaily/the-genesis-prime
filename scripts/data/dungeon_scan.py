@@ -12,19 +12,20 @@ the world, the prop's active prop id, the model's file name and the prop's place
 and id order. Whether a model is a door is a person's call, kept by test/data/world/dungeon_event_test.gleam,
 which fails on a model the list holds and nobody sorted.
 
-Guess: a model with more than one shape can open or change, and a door's first shape is shut. It is read from the
-files; the client's reader of the shapes is not.
+A model with more than one shape can open or change: it names the shape of each animation (`model.m3.collision_states`).
 
 The props are those of the map's area files ('PROp' records, a row's parent rows placing it) and those of each
-layout a prop places (the file '<layout>.<n>.dgn'), whose active prop id is (row id << 32) | the layout prop's id.
-Guess: that layout format and id, read from the files' bytes and the world database's ids, not from the client.
+layout a prop places (the file '<layout>.<n>.dgn'), whose active prop id is (row id << 32) | the layout prop's id
+(`layout_file.props`).
 
 The floors are the surfaces over the place that a body can stand on: of the area files' ground, of the structures
-and layouts the props place, and of each model prop's first collision shape. A floor is no steeper than FLOOR_SLOPE
-allows and faces up; the next surface above it, if any, faces down, a ceiling. Under one that faces up, the ground
-too, the place is inside a solid body: rock, a slab or a stair. A surface that faces both ways at one height, a leaf
-or a cloth, bounds no body. Guess: a triangle's winding gives the way it faces, as it does for the ground and the
-floors under the client's own places in the built dungeons. Whether a walk reaches a floor is not told.
+and layouts the props place, and of each solid model prop's shape in its idle animation, a door's shut one. A prop
+whose row marks it passable (`0x1403757e0`) has none. A floor is no steeper than FLOOR_SLOPE allows and faces up; the
+next surface above it, if any, faces down, a ceiling. Under one that faces up, the ground too, the place is inside a
+solid body: rock, a slab or a stair. A surface that faces both ways at one height, a leaf or a cloth, bounds no body.
+Guess: a triangle's winding gives the way it faces, as it does for the ground and the floors under the client's own
+places in the built dungeons. Whether a walk reaches a floor is not told, and a prop whose row names another start
+animation is read in its idle one.
 
 The script refuses a model, layout or structure it cannot read, naming it, and writes no list.
 """
@@ -54,6 +55,9 @@ LAYOUT_ROWS_AT = 48
 LAYOUT_ROW = 128
 MODEL_MAGIC = b"LDOM"
 SHAPES_AT = 0x490
+SHAPE_NAMES_AT = 0x4A0  # which shape each animation takes
+IDLE = 1118  # the ModelSequence a prop starts in, AP_State0_Idle: a door's shut pose
+PASSABLE = 0x40  # the bit of a prop row's flags word that lets a player through
 MODEL_DATA_AT = 0x630
 SHAPE_ROW = 64
 STRUCTURE_MAGIC = b"FEDS"
@@ -74,13 +78,14 @@ class Transform(NamedTuple):
 
 
 class Prop(NamedTuple):
-    """A prop: its id, the model's path (lower case, forward slashes), the layout number of a layout's row, and
-    the transforms that place it, its own first and then each parent's."""
+    """A prop: its id, the model's path (lower case, forward slashes), the layout number of a layout's row, the
+    transforms that place it, its own first and then each parent's, and whether a player passes through it."""
 
     id: int
     model: str
     layout: int
     chain: tuple[Transform, ...]
+    passable: bool
 
 
 def _text(data: bytes, at: int, name: str) -> str:
@@ -115,12 +120,13 @@ def area_props(name: str, data: bytes) -> list[Prop]:
                     chain.append(Transform(scale, tuple(rest[:4]), tuple(rest[4:])))  # type: ignore[arg-type]
                     parent = rows.get(struct.unpack_from("<I", body, parent + 4)[0])
                 prop_id, layout = struct.unpack_from("<II", body, row + 92)
-                found.append(Prop(prop_id, _text(body, model_at, name), layout, tuple(chain)))
+                (flags,) = struct.unpack_from("<I", body, row + 68)
+                found.append(Prop(prop_id, _text(body, model_at, name), layout, tuple(chain), bool(flags & PASSABLE)))
     return found
 
 
 def layout_props(name: str, data: bytes, placed_by: Prop) -> list[Prop]:
-    """The props of a layout file (the module doc's guess at its format), placed by the prop `placed_by`."""
+    """The props of a layout file (`layout_file.props`), placed by the prop `placed_by`."""
     (count,) = struct.unpack_from("<I", data, 8)
     names_at = LAYOUT_ROWS_AT + count * LAYOUT_ROW
     if names_at > len(data):
@@ -128,14 +134,14 @@ def layout_props(name: str, data: bytes, placed_by: Prop) -> list[Prop]:
     found = []
     for number in range(count):
         row = LAYOUT_ROWS_AT + number * LAYOUT_ROW
-        (row_id,) = struct.unpack_from("<I", data, row)
+        row_id, flags = struct.unpack_from("<II", data, row)
         (name_at,) = struct.unpack_from("<Q", data, row + 16)
         (scale,) = struct.unpack_from("<f", data, row + 48)
         place = struct.unpack_from("<3f", data, row + 64)
         rotation = struct.unpack_from("<4f", data, row + 80)
         own = Transform(scale or 1.0, rotation, place)
         model = _text(data, names_at + name_at, name)
-        found.append(Prop((row_id << 32) | placed_by.id, model, 0, (own,) + placed_by.chain))
+        found.append(Prop((row_id << 32) | placed_by.id, model, 0, (own,) + placed_by.chain, bool(flags & PASSABLE)))
     return found
 
 
@@ -164,6 +170,14 @@ def collision_shapes(name: str, data: bytes) -> list[Mesh]:
         indices = list(struct.unpack_from("<%dI" % index_count, data, data_at + index_at))
         shapes.append((vertices, indices))
     return shapes
+
+
+def idle_shape(name: str, data: bytes) -> int:
+    """Which of a model file's collision shapes a prop takes in its idle animation: the first when it names none."""
+    count, _, offset = struct.unpack_from("<IIQ", data, SHAPE_NAMES_AT)
+    if MODEL_DATA_AT + offset + 4 * count > len(data):
+        raise extract_tables.Corrupt(name, "its %d animations' shapes run past the end" % count)
+    return dict(struct.iter_unpack("<HH", data[MODEL_DATA_AT + offset :][: 4 * count])).get(IDLE, 0)
 
 
 def structure_mesh(name: str, data: bytes) -> Mesh:
@@ -355,8 +369,9 @@ class Scene:
         structures = {path: structure_mesh(path, data) for path, data in files.items()}
         for prop in props:
             if prop.model.endswith(".m3"):
-                if shapes[prop.model]:
-                    self._add(prop.model, shapes[prop.model][0], prop.chain)
+                if shapes[prop.model] and not prop.passable:
+                    shape = idle_shape(prop.model, client.fetch([prop.model])[prop.model])
+                    self._add(prop.model, shapes[prop.model][shape], prop.chain)
                 continue
             for path in drawn[prop.model]:
                 self._add(path, structures[path], prop.chain)
