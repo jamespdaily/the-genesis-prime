@@ -1009,7 +1009,9 @@ fn items_in_order(session: Session) -> List(Item) {
 /// same connection, but for lines that need no other shell of the player, which are the
 /// connection's pong to a read of one ping and a message of a service to it; and such a message
 /// before such a read. A pong to a read that holds more waits for what came before the ping in it,
-/// which may need the unit.
+/// which may need the unit. A message line names no sender, but it is never the unit's: a unit's
+/// message to its connection carries a stamp (`stamped_by_the_unit`, genesis_prime/root/server),
+/// and the shell records no line for a stamped message.
 fn early_inputs(session: Session) -> List(#(String, Int)) {
   list.fold(
     items_in_order(session),
