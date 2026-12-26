@@ -440,7 +440,7 @@ pub fn a_giver_with_a_stored_row_of_any_type_is_not_written_test() -> Nil {
   // a row of the giver in any world, at any place, of any unit type serves its quests
   list.each([0, 2, 13], fn(entity_type) {
     let stored = [
-      Stored(support.giver, entity_type, 99, 5.0, 5.0),
+      Stored(SpawnId(2), support.giver, entity_type, 99, 5.0, 0.0, 5.0),
       ..scene.stored
     ]
     assert plan_of(inputs: Inputs(..scene, stored:))
@@ -532,6 +532,84 @@ pub fn a_written_row_takes_display_outfit_and_faction_from_the_creature_row_test
       level: None,
     )
     as "the row is what any creature the server stands is"
+}
+
+pub fn a_written_row_takes_the_unit_type_the_circle_placement_gives_its_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = support.inputs()
+  let assert Ok(creature) = dict.get(scene.creatures, support.giver)
+    as "the fixture holds the creature"
+  // #(Creature2 CreationTypeEnum, the unit type the world database stores for such a creature:
+  // its 10s as 10, its 11s as 11 and its 20s as 32)
+  list.each([#(0, 0), #(10, 10), #(11, 11), #(20, 32)], fn(row) {
+    let #(creation_type_enum, unit_type) = row
+    let planted = creature2.Creature2(..creature, creation_type_enum:)
+    let inputs =
+      Inputs(
+        ..scene,
+        creatures: dict.insert(scene.creatures, support.giver, planted),
+      )
+    let assert [planned] = plan_of(inputs:).stands as "the giver stands"
+    assert planned.row.entity_type == unit_type
+      as { "a creature of creation type " <> int.to_string(creation_type_enum) }
+  })
+}
+
+pub fn every_written_row_of_the_real_import_has_its_creatures_unit_type_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let database = support.real_written()
+  let written = support.written_ids(database:)
+  let rows =
+    content_support.stored_spawns(database:)
+    |> list.filter(fn(row) { set.contains(written, row.id) })
+  assert list.length(rows) == support.first_position_stands
+    as "the real import wrote the counted stands"
+  let tables = client_tables.with_content_tables()
+  let wrong =
+    list.filter_map(rows, fn(row) {
+      let assert Ok(creature) =
+        creature2.get(tables:, id: Creature2Id(row.creature_id))
+        as "the client holds the creature of a written row"
+      // the world database stores a creature's CreationTypeEnum as its unit type, but 18 as
+      // 19 and 20 as 32
+      let unit_type = case creature.creation_type_enum {
+        18 -> 19
+        20 -> 32
+        number -> number
+      }
+      case row.entity_type == unit_type {
+        True -> Error(Nil)
+        False -> Ok(#(row.creature_id, row.entity_type, unit_type))
+      }
+    })
+  assert wrong == []
+    as "each written row has the unit type of its creature: #(creature, written, wanted)"
+}
+
+pub fn a_stand_of_the_real_record_beside_a_stored_namesake_stands_at_its_height_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  // Creature2 71073 and 71301 "Professor Rhoda Wellspring": the page's first location is
+  // (3757, -1251) in World 51, 1.2 units from the world database's row of her namesake
+  // 61412, which stands at height -1108.519, 379 units under the terrain
+  list.each([71_073, 71_301], fn(creature_id) {
+    let assert [stand] =
+      list.filter(real.plan.stands, fn(stand) {
+        stand.row.creature_id == creature_id
+      })
+      as "she stands at one place"
+    assert float.loosely_equals(stand.row.y, -1108.519, 0.01)
+      as { "creature " <> int.to_string(creature_id) <> " at her height" }
+    assert stand.at_namesake_height
+  })
 }
 
 pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_lists_more_than_one_test() -> Nil {
@@ -1389,9 +1467,10 @@ pub fn a_need_a_click_or_kill_circle_serves_gets_no_retail_row_test() -> Nil {
   use <- unitest.guard(world_content_support.present())
   let context = support.real_context()
   let database = world_content_support.imported_database()
-  let assert Ok(circles) = context.circles(content_support.connect(database:))
+  let assert Ok(load) = context.load(content_support.connect(database:))
     as "the content rows of the placement read"
-  let assert Ok(circled) = circles(content_support.stored_spawns(database:))
+  let assert Ok(circled) =
+    load.circles(content_support.stored_spawns(database:))
     as "the placement is made"
   // #(what, Quest2 id, the part, a creature of the part that this kind of circle alone places).
   // No part is served by a checklist, choice or collect circle alone over these tables.

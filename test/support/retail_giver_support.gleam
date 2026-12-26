@@ -229,6 +229,22 @@ pub fn left_out(why why: retail_giver_spawn.Why) -> retail_giver_spawn.Plan {
   Plan(outcomes: [LeftOut(quest_id:, why:)], needs: [], stands: [])
 }
 
+/// A server that starts the creature of every row.
+pub fn every_one(rows rows: List(spawn.Row)) -> Result(Set(Int), failure) {
+  Ok(set.from_list(list.map(rows, fn(row) { row.creature_id })))
+}
+
+/// A stored row of the scene: a creature as a NonPlayer at (x, z) of a world, at height 0.
+pub fn stored_row(
+  row_id row_id: Int,
+  creature creature: Int,
+  world_id world_id: Int,
+  x x: Float,
+  z z: Float,
+) -> Stored {
+  Stored(SpawnId(row_id), creature, 0, world_id, x, 0.0, z)
+}
+
 /// The scene, the rule's inputs.
 pub fn inputs() -> Inputs {
   let tables = tables()
@@ -242,12 +258,13 @@ pub fn inputs() -> Inputs {
       #(namesake, "Hollow Warden"),
       #(second_anchor, "Second Man"),
     ]),
-    stored: [Stored(anchor, 0, world, 100.0, 100.0)],
+    stored: [stored_row(1, anchor, world, 100.0, 100.0)],
     map_worlds: joined(maps: [#("alderwood", [world])]),
     pages: [giver_page()],
     grounds: dict.from_list([#(world, ground())]),
     looks: spawn.looks(tables:),
     factions: creature_faction.none(),
+    unstarted: set.new(),
     circled: set.new(),
   )
 }
@@ -350,8 +367,13 @@ pub fn context(inputs inputs: Inputs) -> retail_giver_import.Context {
     looks: inputs.looks,
     factions: inputs.factions,
     grounds: fn(_worlds) { inputs.grounds },
-    // the scene's creatures stand at no circle
-    circles: fn(_db) { Ok(fn(_stored) { Ok(set.new()) }) },
+    // the scene's creatures stand at no circle, and the server starts every one
+    load: fn(_db) {
+      Ok(retail_giver_import.Load(
+        circles: fn(_stored) { Ok(set.new()) },
+        started: every_one,
+      ))
+    },
   )
 }
 
@@ -469,6 +491,7 @@ pub const first_position_counts =
     two_positions: 13,
     map_not_tied: 2,
     no_ground_read: 0,
+    not_started: 0,
   )
 
 /// The giver creatures of the standing quests.
@@ -630,10 +653,10 @@ pub fn real() -> Real {
     let database = world_content_support.imported_database()
     let stored = content_support.stored_spawns(database:)
     let context = real_context()
-    let assert Ok(circles) = context.circles(content_support.connect(database:))
-      as "the content rows of the placement read"
+    let assert Ok(load) = context.load(content_support.connect(database:))
+      as "the content rows of the load read"
     let assert Ok(#(inputs, plan)) =
-      retail_giver_import.planned(context:, stored:, circles:, pages:)
+      retail_giver_import.planned(context:, stored:, load:, pages:)
       as "the placement is made"
     Real(inputs:, plan:, stored:)
   })

@@ -64,7 +64,7 @@ import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
-import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
@@ -119,17 +119,25 @@ pub type NeedOutcome {
   NeedOutcome(role: Role, outcome: Outcome)
 }
 
-/// A stored spawn row, as far as the rule reads it: the unit type of the row, its creature, its
-/// world and its place on the ground.
+/// A stored spawn row, as far as the rule reads it: its id, the unit type of the row, its
+/// creature, its world, its place on the ground and its height.
 pub type Stored {
-  Stored(creature_id: Int, entity_type: Int, world_id: Int, x: Float, z: Float)
+  Stored(
+    spawn_id: SpawnId,
+    creature_id: Int,
+    entity_type: Int,
+    world_id: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+  )
 }
 
 /// What the rule reads: the quests with a creature giver, every Creature2 row with the name
 /// text of its creature, the needs of each quest, the stored rows the importer did not write, the
 /// plain pages with locations, the ground of each world a stand may be in and the tables' looks
-/// and factions, and `circled`, the (world, creature) pairs the client's circles place
-/// (`plan_with_standing_circles` sets it).
+/// and factions, `unstarted`, the creatures the server would not start, and `circled`, the
+/// (world, creature) pairs the client's circles place (`plan_with_standing_circles` sets both).
 pub type Inputs {
   Inputs(
     quests: List(Quest),
@@ -142,6 +150,7 @@ pub type Inputs {
     grounds: Dict(Int, Ground),
     looks: Looks,
     factions: Factions,
+    unstarted: Set(Int),
     circled: Set(#(Int, Int)),
   )
 }
@@ -154,6 +163,9 @@ pub type Why {
   TwoPositions
   MapNotTiedToOneWorld
   NoGroundRead(world_id: Int, x: Float, z: Float)
+  /// The content load would neither start the creature (`creature_id`) nor send it as a static
+  /// object, so a row would stand nobody.
+  NotStarted(creature_id: Int)
 }
 
 /// What the rule did for an entry (a quest's giver, or a need of it) nothing else serves.
@@ -178,6 +190,7 @@ pub type Stand {
     page: Page,
     location: Location,
     mark: Option(Int),
+    at_namesake_height: Bool,
     row: Row,
   )
 }
@@ -319,6 +332,7 @@ fn judged_needs(inputs inputs: Inputs) -> List(Need) {
 pub fn plan_with_standing_circles(
   inputs inputs: Inputs,
   placed placed: fn(List(Row)) -> Result(Set(#(Int, Int)), failure),
+  started _started: fn(List(Row)) -> Result(Set(Int), failure),
 ) -> Result(#(Inputs, Plan), failure) {
   use circled <- result.try(placed(list.map(worlds(inputs:), inert_row)))
   without_lost_circles(
@@ -661,6 +675,7 @@ fn stand_of(
     page: first.hit.page,
     location: first.hit.location,
     mark: location_mark(locations: list.length(first.hit.page.locations)),
+    at_namesake_height: False,
     row: spawn.creature_row(
       looks: inputs.looks,
       factions: inputs.factions,
@@ -861,12 +876,13 @@ pub type Counts {
     two_positions: Int,
     map_not_tied: Int,
     no_ground_read: Int,
+    not_started: Int,
   )
 }
 
 /// The counts of these outcomes.
 pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
-  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
+  list.fold(outcomes, Counts(0, 0, 0, 0, 0, 0, 0, 0, 0), fn(counts, outcome) {
     case outcome {
       Stands(..) -> Counts(..counts, standing: counts.standing + 1)
       AtItsCircle(..) ->
@@ -883,6 +899,8 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
         Counts(..counts, map_not_tied: counts.map_not_tied + 1)
       LeftOut(why: NoGroundRead(..), ..) ->
         Counts(..counts, no_ground_read: counts.no_ground_read + 1)
+      LeftOut(why: NotStarted(..), ..) ->
+        Counts(..counts, not_started: counts.not_started + 1)
     }
   })
 }

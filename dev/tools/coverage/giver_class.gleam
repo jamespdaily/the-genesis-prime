@@ -20,7 +20,7 @@ import gleam/string
 import tools/retail_giver_spawn.{
   type Crowd, type Namesakes, type Outcome, type Plan, type Stacked, type Stand,
   type Standing, type Why, MapNotTiedToOneWorld, NoGroundRead, NoPageOnTheMap,
-  NoZoneName, TwoGiverCreatures, TwoPositions,
+  NoZoneName, NotStarted, TwoGiverCreatures, TwoPositions,
 }
 
 /// The label of the quests whose giver stands at the retail position, with the guess a mark
@@ -53,6 +53,7 @@ pub fn reason_label(why why: Why) -> String {
     TwoPositions -> "the matching pages' first locations are two or more places"
     MapNotTiedToOneWorld -> "the map is not tied to one world"
     NoGroundRead(..) -> "the ground has no height at the place"
+    NotStarted(..) -> "the server would not start the creature"
   }
 }
 

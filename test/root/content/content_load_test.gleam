@@ -1420,7 +1420,17 @@ pub fn the_load_holds_every_row_the_giver_import_wrote_test() -> Nil {
     written,
     of: content_spawn.loaded_spawns(key: after.key).ids,
   )
-    as "the load holds every written row, started or not"
+    as "the load holds every written row"
+  let without_a_unit =
+    content_support.stored_spawns(database: after.database)
+    |> list.filter(fn(row) { set.contains(written, row.id) })
+    |> list.filter(fn(row) {
+      let world = content_spawn.world(key: after.key, world_id: row.world_id)
+      !dict.has_key(world.by_id, row.id) && !dict.has_key(world.objects, row.id)
+    })
+    |> list.map(fn(row) { #(row.world_id, row.creature_id) })
+  assert without_a_unit == []
+    as "the load starts every written row or sends it as a static object: #(world, creature)"
 }
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {

@@ -68,6 +68,7 @@ import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction.{type Factions}
+import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/spawn.{type Looks}
 import genesis_prime/shared/player/top_zone
 import gleam/bit_array
@@ -108,10 +109,20 @@ pub type Mode {
 pub type Circles =
   fn(List(spawn.Row)) -> Result(Set(#(Int, Int)), Failure)
 
+/// The creature ids of these spawn rows, one row of each creature with an id of its own, that
+/// the content load starts or sends as static objects.
+pub type Started =
+  fn(List(spawn.Row)) -> Result(Set(Int), Failure)
+
+/// What the content load makes of spawn rows over the play database.
+pub type Load {
+  Load(circles: Circles, started: Started)
+}
+
 /// What the run reads of the client's tables and the ground: the quests with a creature giver,
 /// the receivers and targets of every quest, every Creature2 row with its name text, the looks
 /// and chosen factions, the ground of the worlds given (`grounds` is asked once, with the
-/// worlds a stand may be in), and the load's placement over the play database (`circles`).
+/// worlds a stand may be in), and the content load over the play database (`load`).
 pub type Context {
   Context(
     quests: List(Quest),
@@ -122,7 +133,7 @@ pub type Context {
     looks: Looks,
     factions: Factions,
     grounds: fn(List(Int)) -> Dict(Int, Ground),
-    circles: fn(pog.Connection) -> Result(Circles, Failure),
+    load: fn(pog.Connection) -> Result(Load, Failure),
   )
 }
 
@@ -271,7 +282,7 @@ pub fn read_context(
     // holds its Creature2 row's own.
     factions: creature_faction.none(),
     grounds: grounds_of(tables:, folder:),
-    circles: circles_of(tables:, names:),
+    load: load_of(tables:, names:),
   )
 }
 
@@ -279,10 +290,10 @@ pub fn read_context(
 /// objective tables, chosen factions and creature kinds are read once, and the kinds are
 /// selected over the stored rows asked about, as the load selects them over the rows it places
 /// beside. No ground is read: it moves a unit's height, never which units stand.
-fn circles_of(
+fn load_of(
   tables tables: store.Tables,
   names names: Dict(Int, String),
-) -> fn(pog.Connection) -> Result(Circles, Failure) {
+) -> fn(pog.Connection) -> Result(Load, Failure) {
   fn(db) {
     use objective_rows <- result.try(
       objective_set.rows(db) |> result.map_error(stopped),
@@ -307,7 +318,7 @@ fn circles_of(
       objective_set.accepted(checked: objectives, table: kill_objective.table)
     let clicks =
       objective_set.accepted(checked: objectives, table: click_objective.table)
-    fn(stored) {
+    let kinds_over = fn(spawn_rows) {
       let #(selected_kinds, _guessed) =
         play_creature_kinds.kinds_of_rows(
           tables:,
@@ -316,15 +327,16 @@ fn circles_of(
           auto_attack_rows: rows.auto_attack,
           retail_rows: rows.retail,
           boss_rows: rows.boss,
-          spawn_rows: stored,
+          spawn_rows:,
           kills:,
           clicks:,
           factions:,
           names:,
         )
-      use kinds <- result.map(
-        selected_kinds |> result.map_error(ContentRefused),
-      )
+      selected_kinds |> result.map_error(ContentRefused)
+    }
+    let circles = fn(stored) {
+      use kinds <- result.map(kinds_over(stored))
       objective_spawn.place(
         tables:,
         stored:,
@@ -338,7 +350,23 @@ fn circles_of(
       |> list.map(fn(row) { #(row.world_id, row.creature_id) })
       |> set.from_list
     }
+    let started = fn(asked: List(spawn.Row)) {
+      use kinds <- result.map(kinds_over(asked))
+      started_by_the_load(rows: asked, tables:, kills:, kinds:, factions:)
+    }
+    Load(circles:, started:)
   }
+}
+
+/// The creatures of these spawn rows that the content load starts or sends as static objects.
+pub fn started_by_the_load(
+  rows rows: List(spawn.Row),
+  tables _tables: store.Tables,
+  kills _kills: Set(Int),
+  kinds _kinds: creature_kind.Kinds,
+  factions _factions: Factions,
+) -> Set(Int) {
+  set.from_list(list.map(rows, fn(row) { row.creature_id }))
 }
 
 /// The text each WorldZone id has in the language file: empty for a zone with none, which no
@@ -397,7 +425,7 @@ fn grounds_of(
 pub fn planned(
   context context: Context,
   stored stored: List(spawn.Row),
-  circles circles: Circles,
+  load load: Load,
   pages pages: List(Page),
 ) -> Result(#(Inputs, Plan), Failure) {
   let bare =
@@ -412,22 +440,26 @@ pub fn planned(
       grounds: dict.new(),
       looks: context.looks,
       factions: context.factions,
+      unstarted: set.new(),
       circled: set.new(),
     )
   let grounds = context.grounds(retail_giver_spawn.worlds(inputs: bare))
   retail_giver_spawn.plan_with_standing_circles(
     inputs: Inputs(..bare, grounds:),
-    placed: fn(rows) { circles(list.append(stored, rows)) },
+    placed: fn(rows) { load.circles(list.append(stored, rows)) },
+    started: load.started,
   )
 }
 
 /// A stored spawn row as the rule reads it.
 fn stored_of(row: spawn.Row) -> Stored {
   retail_giver_spawn.Stored(
+    spawn_id: row.id,
     creature_id: row.creature_id,
     entity_type: row.entity_type,
     world_id: row.world_id,
     x: row.x,
+    y: row.y,
     z: row.z,
   )
 }
@@ -445,9 +477,9 @@ pub fn run(
   use pages <- result.try(
     jabbithole_location.read(text:) |> result.map_error(RecordRefused),
   )
-  use circles <- result.try(context.circles(db))
+  use load <- result.try(context.load(db))
   use stored <- result.try(read_stored(db:))
-  use #(inputs, plan) <- result.try(planned(context:, stored:, circles:, pages:))
+  use #(inputs, plan) <- result.try(planned(context:, stored:, load:, pages:))
   let namesakes = retail_giver_spawn.namesakes(inputs:, plan:)
   let read = bit_array.byte_size(bit_array.from_string(text))
   use now <- result.try(

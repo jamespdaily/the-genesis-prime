@@ -13,18 +13,25 @@
 ////   spawn rows: a circle counts only if it still stands once the plan's rows are written. The
 ////   tests model the placement as circles that a spawn row takes away.
 
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/set.{type Set}
+import gleam/string
+import shared/creature/spawn_support
 import support/retail_giver_support as support
 import tools/owned_test
+import tools/retail_giver_import
 import tools/retail_giver_spawn.{
   type Inputs, type Need, type Role, AtItsCircle, Inputs, Kill, LeftOut, Need,
-  NeedOutcome, NoGroundRead, Plan, Quest, Receiver, Stands, Stored, Talk,
-  TwoGiverCreatures, TwoPositions, Use,
+  NeedOutcome, NoGroundRead, NotStarted, Plan, Quest, Receiver, Stands, Stored,
+  Talk, TwoGiverCreatures, TwoPositions, Use,
 }
 
 fn plan_of(inputs inputs: Inputs) -> retail_giver_spawn.Plan {
@@ -205,7 +212,7 @@ type Circle {
 fn placement(
   scene scene: Inputs,
   circles circles: List(Circle),
-) -> fn(List(spawn.Row)) -> Result(Set(#(Int, Int)), Nil) {
+) -> fn(List(spawn.Row)) -> Result(Set(#(Int, Int)), failure) {
   fn(rows: List(spawn.Row)) {
     let spawns =
       list.append(
@@ -230,13 +237,272 @@ fn settled_plan(
   scene scene: Inputs,
   circles circles: List(Circle),
 ) -> retail_giver_spawn.Plan {
+  settled_plan_starting(scene:, circles:, started: support.every_one)
+}
+
+/// The plan of the scene over the model placement, where the server starts what `started`
+/// says of the rows it is asked about.
+fn settled_plan_starting(
+  scene scene: Inputs,
+  circles circles: List(Circle),
+  started started: fn(List(spawn.Row)) -> Result(Set(Int), Nil),
+) -> retail_giver_spawn.Plan {
   let assert Ok(#(_, plan)) =
     retail_giver_spawn.plan_with_standing_circles(
       inputs: scene,
       placed: placement(scene:, circles:),
+      started:,
     )
     as "the model placement answers"
   plan
+}
+
+/// The load's own answer for the rows asked about, over the fixture's tables.
+fn started_by_the_fixture_load(
+  rows rows: List(spawn.Row),
+) -> Result(Set(Int), Nil) {
+  Ok(retail_giver_import.started_by_the_load(
+    rows:,
+    tables: support.tables(),
+    kills: set.new(),
+    kinds: spawn_support.kinds(),
+    factions: creature_faction.none(),
+  ))
+}
+
+// ---------------------------------------------------------------- creatures the server does not start
+
+/// The Virtual Battle Beast, Creature2 73464, which gives and receives no quest.
+const beast = 73_464
+
+/// The scene with a talk need of a third quest on the Beast, which has the giver's name and so
+/// its page; `changed` edits one creature's Creature2 row.
+fn with_the_beast(
+  creature_id creature_id: Int,
+  changed changed: fn(creature2.Creature2) -> creature2.Creature2,
+) -> Inputs {
+  let scene = support.two_maps(first: 1, second: 1)
+  let third =
+    Quest(..support.quest(), id: support.third_quest_id, creatures: [beast])
+  let assert Ok(creature) = dict.get(scene.creatures, beast)
+    as "the fixture holds the Beast"
+  // the Beast as a creature hostile to the players (Faction2 1441)
+  let creatures =
+    dict.insert(
+      scene.creatures,
+      beast,
+      creature2.Creature2(..creature, faction_id: 1441),
+    )
+  let assert Ok(edited) = dict.get(creatures, creature_id)
+    as "the fixture holds the creature to change"
+  Inputs(
+    ..scene,
+    needs: [Need(role: Talk(1), quest: third)],
+    names: dict.insert(scene.names, beast, "Hollow Warden"),
+    creatures: dict.insert(creatures, creature_id, changed(edited)),
+  )
+}
+
+pub fn a_creature_the_server_would_not_start_gets_no_retail_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let same = fn(creature) { creature }
+  let friendly_to_both = fn(creature) {
+    creature2.Creature2(..creature, faction_id: 219)
+  }
+  let unit_type_three = fn(creature) {
+    creature2.Creature2(..creature, creation_type_enum: 3)
+  }
+  let given = [
+    Stands(quest_id: support.quest_id, creature_id: support.giver),
+    Stands(quest_id: support.second_quest_id, creature_id: support.giver),
+  ]
+  let talk = fn(outcome) { [NeedOutcome(role: Talk(1), outcome:)] }
+  let beast_stands =
+    talk(Stands(quest_id: support.third_quest_id, creature_id: beast))
+  let not_started = fn(quest_id, creature_id) {
+    LeftOut(quest_id:, why: NotStarted(creature_id))
+  }
+  // #(what, the scene, each giver's outcome, each need's, the creatures that stand)
+  let rows = [
+    #(
+      "a hostile Beast and a giver of unit type 0 start",
+      with_the_beast(beast, same),
+      given,
+      beast_stands,
+      [support.giver, support.giver, beast],
+    ),
+    #(
+      "a creature Friendly to both factions (Faction2 219) with no quest is left out by the load",
+      with_the_beast(beast, friendly_to_both),
+      given,
+      talk(not_started(support.third_quest_id, beast)),
+      [support.giver, support.giver],
+    ),
+    #(
+      "the server starts no unit of type 3",
+      with_the_beast(support.giver, unit_type_three),
+      [
+        not_started(support.quest_id, support.giver),
+        not_started(support.second_quest_id, support.giver),
+      ],
+      beast_stands,
+      [beast],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, scene, givers, needs, standing) = row
+    let plan =
+      settled_plan_starting(
+        scene:,
+        circles: [],
+        started: started_by_the_fixture_load,
+      )
+    assert plan.outcomes == givers as what
+    assert plan.needs == needs as what
+    assert list.map(plan.stands, fn(stand) { stand.row.creature_id })
+      == standing
+      as { what <> ": a row is written for the ones that start alone" }
+  })
+  // the list names the creature the server would not start
+  let scene = with_the_beast(support.giver, unit_type_three)
+  let report =
+    retail_giver_import.report(
+      done: support.done_of(
+        inputs: Inputs(..scene, unstarted: set.from_list([support.giver])),
+      ),
+      list_all: True,
+      dry_run: True,
+    )
+  assert list.contains(
+    string.split(report, "\n"),
+    "quest 3170: left out, the server would not start the creature (creature 9611)",
+  )
+    as "the list has the line of a giver that does not start"
+}
+
+pub fn a_giver_the_server_would_not_start_opens_no_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // the giver gives a quest in world 8 too, which holds no stored row; a circle there places
+  // "Second Man", who receives a quest and has no page on either map
+  let receiver =
+    Quest(..support.quest(), id: support.third_quest_id, creatures: [
+      support.second_anchor,
+    ])
+  let scene =
+    Inputs(..support.two_maps(first: 1, second: 1), needs: [
+      Need(role: Receiver, quest: receiver),
+    ])
+  let circle =
+    Circle(
+      world: support.second_world,
+      creature: support.second_anchor,
+      also_taken_by: [],
+    )
+  assert settled_plan(scene:, circles: [circle]).needs == []
+    as "the giver's row in world 8 serves that world's circle"
+  let plan =
+    settled_plan_starting(scene:, circles: [circle], started: fn(_rows) {
+      Ok(set.new())
+    })
+  assert plan.stands == [] as "no row for a giver that does not start"
+  assert plan.needs
+    == [
+      NeedOutcome(
+        role: Receiver,
+        outcome: LeftOut(
+          quest_id: support.third_quest_id,
+          why: retail_giver_spawn.NoPageOnTheMap,
+        ),
+      ),
+    ]
+    as "so world 8 stays without a row and its circle places nobody"
+}
+
+// ---------------------------------------------------------------- the height
+
+pub fn a_stand_beside_a_stored_namesake_takes_its_height_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // the giver's page is at (300, 400) of world 7, on ground 120 units high; Creature2 9612
+  // has the giver's name and 4989 ("Anchor Man") another
+  let scene = support.inputs()
+  let at = fn(row_id, creature, x, y) {
+    Stored(SpawnId(row_id), creature, 0, support.world, x, y, support.page_z)
+  }
+  let near = fn(row_id, away, y) {
+    at(row_id, support.namesake, support.page_x +. away, y)
+  }
+  // #(what, the stored rows beside the scene's, the height a namesake gives, or the ground's)
+  let rows = [
+    #("a namesake 5 units away", [near(2, 5.0, 42.0)], Some(42.0)),
+    #("a namesake 6 units away", [near(2, 6.0, 42.0)], None),
+    #(
+      "a creature of another name 3 units away",
+      [at(2, support.anchor, support.page_x +. 3.0, 42.0)],
+      None,
+    ),
+    #(
+      "the nearer of two namesakes",
+      [near(2, 4.0, 42.0), near(3, 2.0, 43.0)],
+      Some(43.0),
+    ),
+    #(
+      "the lower row id of two namesakes as near",
+      [near(3, 3.0, 43.0), near(2, -3.0, 42.0)],
+      Some(42.0),
+    ),
+    #(
+      "a namesake of another world",
+      [
+        Stored(
+          SpawnId(2),
+          support.namesake,
+          0,
+          support.second_world,
+          support.page_x,
+          42.0,
+          support.page_z,
+        ),
+      ],
+      None,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, beside, namesake_height) = row
+    let inputs = Inputs(..scene, stored: list.append(scene.stored, beside))
+    let assert [stand] = plan_of(inputs:).stands as { what <> ": it stands" }
+    case namesake_height {
+      Some(height) -> {
+        assert stand.row.y == height as what
+      }
+      None -> {
+        assert support.is_the_ground_height(found: stand.row.y) as what
+      }
+    }
+    assert stand.at_namesake_height == option.is_some(namesake_height) as what
+    assert stand.row.x == support.page_x && stand.row.z == support.page_z
+      as { what <> ": the place stays the page's" }
+  })
+  // a place with such a namesake needs no ground
+  let unread =
+    Inputs(
+      ..scene,
+      stored: list.append(scene.stored, [near(2, 1.0, 42.0)]),
+      grounds: dict.new(),
+    )
+  let assert [stand] = plan_of(inputs: unread).stands
+    as "the giver stands where no ground is read"
+  assert stand.row.y == 42.0
+  let report =
+    retail_giver_import.report(
+      done: support.done_of(inputs: unread),
+      list_all: False,
+      dry_run: True,
+    )
+  assert list.contains(
+    string.split(report, "\n"),
+    "Namesake heights: 1 stands take the height of a stored row of a creature of the same name within 5 units in x and z, the others the ground's",
+  )
+    as "the report counts the stands at a namesake's height"
 }
 
 /// The scene's first quest, given by the giver (9611), and a second, given by "Second Man"
@@ -504,7 +770,10 @@ pub fn a_receiver_the_world_database_or_a_circle_serves_gets_no_retail_row_test(
   let namesake_stored =
     Inputs(
       ..scene,
-      stored: [Stored(support.namesake, 0, 99, 5.0, 5.0), ..scene.stored],
+      stored: [
+        support.stored_row(2, support.namesake, 99, 5.0, 5.0),
+        ..scene.stored
+      ],
       needs: [Need(role: Receiver, quest: both)],
     )
   assert plan_of(inputs: namesake_stored) == nothing
@@ -528,6 +797,15 @@ pub fn a_receiver_the_world_database_or_a_circle_serves_gets_no_retail_row_test(
     )
     == nothing
     as "a circle of any creature that fills the part serves it"
+  // the pages of a receiver give two creatures, one of which a giver's row of the plan stands
+  let given =
+    plan_of(
+      inputs: Inputs(..support.inputs(), needs: [
+        Need(role: Receiver, quest: both),
+      ]),
+    )
+  assert list.length(given.stands) == 1 && given.needs == []
+    as "a creature that stands by a giver's row serves the part: it is not left out"
   let elsewhere = Quest(..support.quest(), id: support.second_quest_id)
   assert plan_of(
       inputs: Inputs(..scene, circled: giver_in_seven, needs: [

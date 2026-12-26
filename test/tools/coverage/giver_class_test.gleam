@@ -20,8 +20,8 @@ import tools/owned_test
 import tools/retail_giver_import
 import tools/retail_giver_spawn.{
   AtItsCircle, Counts, Crowd, LeftOut, MapNotTiedToOneWorld, Namesakes,
-  NoGroundRead, NoPageOnTheMap, NoZoneName, Stacked, Standing, Stands,
-  TwoGiverCreatures, TwoPositions,
+  NoGroundRead, NoPageOnTheMap, NoZoneName, NotStarted, Stacked, Standing,
+  Stands, TwoGiverCreatures, TwoPositions,
 }
 
 fn outcomes() -> List(retail_giver_spawn.Outcome) {
@@ -53,6 +53,9 @@ fn outcomes() -> List(retail_giver_spawn.Outcome) {
       LeftOut(quest_id: 12, why: NoGroundRead(0, 0.0, 0.0)),
       LeftOut(quest_id: 13, why: NoGroundRead(0, 0.0, 0.0)),
     ],
+    list.map([18, 19, 20, 21, 22], fn(quest_id) {
+      LeftOut(quest_id:, why: NotStarted(9611))
+    }),
   ])
 }
 
@@ -69,6 +72,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
       two_positions: 3,
       map_not_tied: 1,
       no_ground_read: 3,
+      not_started: 5,
     )
     as "each outcome is counted once, under its reason"
   let rendered =
@@ -84,6 +88,7 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     #(giver_class.reason_label(why: TwoPositions), 3),
     #(giver_class.reason_label(why: MapNotTiedToOneWorld), 1),
     #(giver_class.reason_label(why: NoGroundRead(0, 0.0, 0.0)), 3),
+    #(giver_class.reason_label(why: NotStarted(0)), 5),
   ]
   list.each(expected, fn(entry) {
     assert string.contains(
@@ -92,11 +97,11 @@ pub fn the_coverage_run_lists_the_giver_counts_by_reason_test() -> Nil {
     )
       as { "the print names " <> entry.0 <> " with its count" }
   })
-  assert string.contains(rendered, "17 quests a creature gives")
+  assert string.contains(rendered, "22 quests a creature gives")
     as "and the total of the quests it counts"
   assert list.unique(list.map(expected, fn(entry) { entry.0 }))
     |> list.length
-    == 8
+    == 9
     as "each reason has a label of its own"
 }
 
@@ -238,6 +243,30 @@ pub fn the_list_prints_location_1_of_n_after_a_marked_quest_and_stand_and_nothin
   assert list.count(lines, string.contains(_, "[server guess: location 1 of 4]"))
     == 3 + 2
     as "the marks are on the 3 marked quests' lines and the 2 marked stands' lines, and on no other"
+  // a part's line carries the mark of the stand that serves it: here quest 3172, whose giver
+  // stands unmarked, talks to the creature of four locations
+  let talk =
+    retail_giver_spawn.Need(
+      role: retail_giver_spawn.Talk(1),
+      quest: retail_giver_spawn.Quest(
+        ..support.quest(),
+        id: support.third_quest_id,
+        creatures: [support.giver],
+      ),
+    )
+  let with_need =
+    retail_giver_import.report(
+      done: support.done_of(
+        inputs: retail_giver_spawn.Inputs(..support.mixed(), needs: [talk]),
+      ),
+      list_all: True,
+      dry_run: True,
+    )
+  assert list.contains(
+    string.split(with_need, "\n"),
+    "quest 3172 talk objective 1: stands [server guess: location 1 of 4] (creature 9611)",
+  )
+    as "a need's line names the guess as a giver's does"
 }
 
 pub fn the_coverage_run_counts_marked_and_unmarked_stands_in_its_giver_line_test() -> Nil {
