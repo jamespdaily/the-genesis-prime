@@ -24,6 +24,7 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/group_report
+import genesis_prime/unit/readiness
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
 import gleam/list
@@ -116,5 +117,6 @@ fn member_values(
     y: start_place.y(place),
     z: start_place.z(place),
     in_combat: player_life.in_combat(life:),
+    terrain_loaded: readiness.told_ready(readiness: entered.readiness),
   )
 }

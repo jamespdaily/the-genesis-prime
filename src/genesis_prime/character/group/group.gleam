@@ -587,7 +587,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "A member's values (0x0466) send 0 for the group finder mask, the half float after it and the five stat entries, whose meanings are open, and for the healing absorb and its maximum, which no effect builds; the effective level is the level, as mentoring is not built.",
+      missing: "A member's values (0x0466) send 0 for the group finder mask, the half float after it and the five stat entries, whose meanings are open, and for the healing absorb and its maximum, which no effect builds; the effective level is the level, as mentoring is not built. A member's place (0x0469) never has the PvP combat bit, as no PvP combat is built.",
     ),
     gap.Entry(
       area: "Groups",

@@ -29,7 +29,8 @@
 ////
 //// The service holds the values each member in the world last reported. A report, a join, a
 //// return or a removal marks the members whose values are news and starts one timer, which
-//// sends each member what is marked, read from the groups as they are then.
+//// sends each member what is marked, read from the groups as they are then. A report from another
+//// place marks the whole group.
 ////
 //// What fails, and what a client sees:
 //// - **The service restarts**, every group lost: each member's connection sends itself out with
@@ -175,6 +176,9 @@ pub type MemberValues {
     y: Float,
     z: Float,
     in_combat: Bool,
+    /// Whether the member's own client has loaded its terrain in this stay and said the zone it
+    /// stands in (`opcode.0xf2`). No other member is sent it.
+    terrain_loaded: Bool,
   )
 }
 
@@ -1340,7 +1344,9 @@ fn cancel_group_requests(state: State, group: GroupId) -> Done {
 // ---- the members' values ----
 
 /// A member's report: taken at once, so its connection sends the next, and held and marked if
-/// the character is in a group.
+/// the character is in a group. One from another place marks the whole group: the client gives a
+/// marker its place only as a 0x469 arrives, and only when its own zone is of the member's zone
+/// family then (0x140426bc0), so the reporter needs the others' again.
 fn reported(
   state state: State,
   from from: Identity,
@@ -1348,14 +1354,28 @@ fn reported(
   values values: MemberValues,
 ) -> Done {
   let taken = send(state:, to: from, delivery: ReportTaken(request:))
-  case dict.has_key(state.member_of, from) {
-    False -> #(state, taken)
-    True -> {
+  case dict.get(state.member_of, from) {
+    Error(Nil) -> #(state, taken)
+    Ok(group) -> {
+      let same_place = case dict.get(state.values, from) {
+        Ok(last) -> place_of(last) == place_of(values)
+        Error(Nil) -> False
+      }
       let values = dict.insert(state.values, from, values)
       #(State(..state, values:), taken)
-      |> then(mark(_, [from]))
+      |> then(fn(state) {
+        case same_place {
+          True -> mark(state, [from])
+          False -> mark_group(state, group)
+        }
+      })
     }
   }
+}
+
+/// What of a member's values decides which others its client can place on its map.
+fn place_of(values: MemberValues) -> #(Int, Int, Bool) {
+  #(values.world_id, values.world_zone_id, values.terrain_loaded)
 }
 
 fn mark_group(state: State, group: GroupId) -> Done {

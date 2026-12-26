@@ -22,6 +22,9 @@
 ////   line. Those rates are this project's guess.
 //// - A send of the news is the news that reaches stand-ins with under 100 ms between one and
 ////   the next; its time is from the first to the last.
+//// - One process sends every report, one after the other, while real ones come from every
+////   connection at once. So the mailbox printed can be shorter than the worst, which is one
+////   report from each member.
 //// - The run prints and judges nothing: the bound on the service's mailbox is set from what it
 ////   prints.
 
@@ -351,6 +354,7 @@ fn values(health health: Int) -> groups_rule.MemberValues {
     y: 2.0,
     z: 3.0,
     in_combat: False,
+    terrain_loaded: True,
   )
 }
 

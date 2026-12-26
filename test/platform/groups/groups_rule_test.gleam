@@ -15,7 +15,7 @@ import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule.{
   type Delivery, type GroupId, type State, ActionResult, Added, Card,
   FlagsChanged, GroupId, InviteResult, Invited, JoinRequested, Joined, Member,
-  Promoted, Removed, RequestResult, Roster, Token,
+  MemberValues, Promoted, Removed, RequestResult, Roster, Token,
 }
 import genesis_prime/platform/step/step.{
   CancelServiceTimer, Connection, ConnectionId, LogWarning, OwnEffect, Watch,
@@ -1686,6 +1686,47 @@ pub fn a_membership_change_sends_every_members_values_and_places_test() -> Nil {
   assert groups.news(done: sent, number: 1) == [[#(3, 300)]]
   assert groups.news(done: sent, number: 3) == [[#(1, 100)]]
   assert groups.news(done: sent, number: 2) == [] as "the one removed gets none"
+}
+
+pub fn a_member_in_a_new_place_is_sent_the_others_again_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client gives a marker its place only as a 0x469 arrives, and only when its own zone is of
+  // the member's zone family then (0x140426bc0), so one who arrives needs the others' again.
+  let at_first = groups.values(number: 1, health: 100)
+  let reported = fn(state, values) {
+    groups.told(
+      state:,
+      connection: 1,
+      command: groups_rule.Report(from: groups.id(1), request: 9, values:),
+    )
+  }
+  let #(state, _) = groups.group(size: 3)
+  let #(state, first) = groups.report(state:, number: 2, health: 200)
+  let #(state, _) = flushed(state:, done: first)
+
+  let #(state, entered) = reported(state, at_first)
+  let #(state, sent) = flushed(state:, done: entered)
+  assert groups.news(done: sent, number: 1) == [[#(2, 200)]]
+    as "the first values of a stay"
+
+  let told_the_others = fn(values) {
+    let #(state, changed) = reported(state, values)
+    let #(_, sent) = flushed(state:, done: changed)
+    let assert [[#(1, 100), ..]] = groups.news(done: sent, number: 3)
+      as "the others are sent the one that changed"
+    groups.news(done: sent, number: 1)
+  }
+  assert told_the_others(MemberValues(..at_first, x: 50.0)) == []
+    as "a step inside the zone brings no news of the others"
+  assert told_the_others(MemberValues(..at_first, world_zone_id: 35))
+    == [[#(2, 200)]]
+    as "another zone"
+  assert told_the_others(MemberValues(..at_first, world_id: 1387))
+    == [[#(2, 200)]]
+    as "another world"
+  assert told_the_others(MemberValues(..at_first, terrain_loaded: False))
+    == [[#(2, 200)]]
+    as "a new stay in the same place, whose client loads"
 }
 
 pub fn a_report_that_comes_too_late_sends_nothing_test() -> Nil {

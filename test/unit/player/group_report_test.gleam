@@ -21,6 +21,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/group_report
+import genesis_prime/unit/readiness
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option
@@ -274,4 +275,14 @@ pub fn each_value_a_party_frame_shows_makes_a_report_test() -> Nil {
       unit_state.State(..unit, life:)
     })
   assert !before.in_combat && after.in_combat as "combat"
+
+  let #(before, after) =
+    reported_after(fn(unit) {
+      unit_state.State(
+        ..unit,
+        readiness: readiness.terrain_loaded(readiness: unit.readiness),
+      )
+    })
+  assert !before.terrain_loaded && after.terrain_loaded
+    as "the client's terrain is loaded"
 }

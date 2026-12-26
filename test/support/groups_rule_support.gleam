@@ -309,6 +309,7 @@ pub fn values(
     y: 0.0,
     z: 0.0,
     in_combat: False,
+    terrain_loaded: True,
   )
 }
 

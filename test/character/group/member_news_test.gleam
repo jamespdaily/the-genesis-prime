@@ -84,6 +84,7 @@ fn values(number: Int, world_id: Int, in_combat: Bool) -> MemberValues {
     y: 2.0,
     z: 3.0,
     in_combat:,
+    terrain_loaded: True,
   )
 }
 
