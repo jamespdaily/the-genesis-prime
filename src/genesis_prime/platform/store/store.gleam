@@ -4,8 +4,8 @@
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{
-  type CharacterCustomizationLabelId, type ClassId, type Item2Id, type RaceId,
-  CharacterCustomizationLabelId,
+  type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
+  type Item2Id, type RaceId, CharacterCustomizationLabelId,
 }
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
@@ -614,6 +614,22 @@ pub type HeldResidence {
   HeldResidence(residence_id: Int, housing_property_info_id: Int)
 }
 
+/// One decor in a character's crate (`residence_decor`): its decor id, which is its identity for
+/// every later message and is never used again, its HousingDecorInfo id and its colour shift id,
+/// 0 for none.
+pub type HeldDecor {
+  HeldDecor(
+    decor_id: Int,
+    housing_decor_info_id: HousingDecorInfoId,
+    color_shift_id: Int,
+  )
+}
+
+/// A decor before the store gives it an id.
+pub type NewDecor {
+  NewDecor(housing_decor_info_id: HousingDecorInfoId, color_shift_id: Int)
+}
+
 /// A character's experience on each of the four paths, in the order of the client's 0x6BC
 /// (`opcode.0x6bc`): Soldier, Settler, Scientist, Explorer. Each is a total the client keeps in
 /// a 32-bit word, and the server holds 0 to 2,147,483,647, the most that word holds when read
@@ -665,7 +681,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -688,6 +704,7 @@ pub type Request {
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+  Decor(request: DecorRequest)
   Guilds(request: GuildsRequest)
 }
 
@@ -1235,6 +1252,38 @@ pub type ResidenceRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     housing_property_info_id: Int,
+  )
+}
+
+/// What the player's decor asks the store. Each request is one transaction on the character's row
+/// lock that changes rows only while the character's `session_epoch` is still `session_epoch`,
+/// and changes everything it names or nothing. Both are answered by `ForDecor`.
+pub type DecorRequest {
+  /// Adds the decor `added` to the crate of the residence `residence_id` and destroys the crate
+  /// decor `removed` of it, and sets each currency of the character (`currencies`) and each
+  /// account currency (`account_currencies`, whose `currency_type_id` is the AccountCurrencyType
+  /// id) from the total held to the total after.
+  SaveDecor(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    residence_id: Int,
+    added: List(NewDecor),
+    removed: List(Int),
+    currencies: List(CurrencyChange),
+    account_currencies: List(CurrencyChange),
+  )
+  /// Takes one of the stack of the bag item `item`, as the character holds it, and adds the decor
+  /// `decor` to the crate of the residence `residence_id`: the stack is lowered to `stack_count`,
+  /// or the item is deleted when there is none.
+  CrateDecorItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    residence_id: Int,
+    item: HeldItem,
+    stack_count: Option(Int),
+    decor: NewDecor,
   )
 }
 
@@ -2212,6 +2261,7 @@ pub type Answer {
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
+  ForDecor(answer: DecorAnswer)
   ForGuilds(answer: GuildsAnswer)
 }
 
@@ -2254,6 +2304,18 @@ pub type MailAnswer {
   /// The answer to a delete: the ids the request named that the character held and the
   /// statement deleted.
   MailRemoved(mail_ids: List(Int))
+}
+
+/// What the store answers a `DecorRequest`.
+pub type DecorAnswer {
+  /// Everything the request named is stored; `added` are the new decor rows, in the request's
+  /// order.
+  DecorSaved(added: List(HeldDecor))
+  /// Nothing was changed: a later login raised the character's `session_epoch` past the
+  /// request's, or the residence, the purse, the item or a decor is not as the request names it.
+  DecorNotSaved
+  /// The database refused the write for the constraint of this name, so nothing was stored.
+  DecorRefused(constraint: String)
 }
 
 /// What the store answers a key bindings request.
@@ -2538,7 +2600,8 @@ pub type WorldAnswer {
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
   /// (`account_entitlements`, in id order) and the residence it holds (`residence`; `None` for
-  /// a character that holds none)
+  /// a character that holds none) and the decor in that residence's crate (`decor`, in decor id
+  /// order)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
   /// 0 on every path for a character with none saved) and the paths it has unlocked
@@ -2580,6 +2643,7 @@ pub type WorldAnswer {
     account_entitlements: List(HeldAccountEntitlement),
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
+    decor: List(HeldDecor),
     rest_experience: Int,
     path_experience: PathExperience,
     unlocked_paths: Int,

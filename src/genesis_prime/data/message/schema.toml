@@ -5306,6 +5306,74 @@ fields = [
   { name = "build_start_time", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client do with the build start time? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
 ]
 
+[[record]]
+name = "decor_entry"
+evidence = "opcode.0x4de.decor_entry"
+summary = "one decor in the client's wire order, the same 700 bits in 0x04DE and 0x050B: the residence realm and id, the decor id, the decor type (0 crate, 4 and 6 free placed, 8 mannequin), the mannequin word, the two hook words, the plot index (0x7fffffff for none), the scale, the position, the rotation quaternion, the HousingDecorInfo id (0 removes the decor), the unit id of its active prop, the parent decor id and the colour shift id (opcode.0x4de.decor_entry)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "decor_type", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "mannequin_word", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "hook_index", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "second_hook_choice", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "plot_index", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "scale", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_x", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_y", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_z", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_x", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_y", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_z", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_w", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "housing_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "active_prop_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "parent_decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "color_shift_id", kind = "unsigned", bits = 14, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+]
+
+[[message]]
+id = 0x04DE
+name = "housing_decor"
+direction = "server_to_client"
+evidence = "opcode.0x4de"
+summary = "decor of one residence: a 32-bit count, the number of messages that follow with more, then the decor; a remaining above 0 holds the loading screen, and a count of 0 must not be sent (opcode.0x4de.count_zero)"
+fields = [
+  { name = "decor_count", kind = "unsigned", bits = 32, evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+  { name = "messages_remaining", kind = "unsigned", bits = 32, evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+  { name = "decor", kind = "array", count_field = "decor_count", element = "decor_entry", evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+]
+
+[[message]]
+id = 0x050B
+name = "housing_decor_update"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x50b"
+summary = "every change of decor the player makes: the operation (0 buys, 1 changes, 2 destroys), a 32-bit count, the decor, then one bit for each that says whether a colour is paid with service tokens (opcode.0x50b)"
+fields = [
+  { name = "operation", kind = "unsigned", bits = 3, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "entry_count", kind = "unsigned", bits = 32, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "entries", kind = "array", count_field = "entry_count", element = "decor_entry", evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "pay_with_tokens", kind = "array", counted_by = "entries", element = "unsigned", element_bits = 1, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+]
+
+[[message]]
+id = 0x04E7
+name = "housing_decor_item_use"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x4e7"
+summary = "the player used a decor item from the bags, to turn it into decor in the crate: the item's GUID (opcode.0x4e7)"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x4e7", named_by = "opcode.0x4e7" },
+]
+
 [[message]]
 id = 0x0536
 name = "housing_result"

@@ -51,6 +51,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
+import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
@@ -157,6 +158,7 @@ pub fn registry() -> List(Entry) {
     rotation_essence_reward.gaps(),
     reward_rotation.gaps(),
     currency.gaps(),
+    decor.gaps(),
     flight_purchase.gaps(),
     rapid_transport.gaps(),
     seat.gaps(),
