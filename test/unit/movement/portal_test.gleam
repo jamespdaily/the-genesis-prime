@@ -383,17 +383,7 @@ fn pressed_at(
       creature_id: creature,
       place: portal_support.along_x(unit: start, metres: 3.0),
     )
-  let #(casting, outs) =
-    unit_take_support.take_at(
-      state: unit,
-      input: unit_input.Intended(
-        intent: intent_unit.Activating(press: CastActivate(
-          client_cast_id: 9,
-          target_unit_id: portal_support.portal_unit,
-        )),
-      ),
-      monotonic_ms: at_ms,
-    )
+  let #(casting, outs) = right_clicked(unit:, at_ms:)
   let assert [timer] =
     list.filter_map(outs, fn(out) {
       case out {
@@ -408,6 +398,23 @@ fn pressed_at(
     })
   let assert Ok(confirmed) = spell_cast_confirmed.decode(confirmed.body)
   #(casting, timer, confirmed.server_cast_id)
+}
+
+/// The unit's right-click of the object shown to it, when its monotonic clock reads `at_ms`.
+fn right_clicked(
+  unit unit: unit_state.State,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_at(
+    state: unit,
+    input: unit_input.Intended(
+      intent: intent_unit.Activating(press: CastActivate(
+        client_cast_id: 9,
+        target_unit_id: portal_support.portal_unit,
+      )),
+    ),
+    monotonic_ms: at_ms,
+  )
 }
 
 /// The player's right-click of the exit portal, whose cast lasts 2,000 ms.
@@ -564,20 +571,7 @@ pub fn a_teleport_pad_moves_its_user_inside_the_copy_test() -> Nil {
     out.StartTimer(timer: departures.timer, after_ms: 0),
   )
 
-  let #(cancelled, _) =
-    unit_take_support.take(
-      state: casting,
-      input: unit_input.Intended(
-        intent: intent_unit.Casting(
-          cast: intent_unit.Cancelled(cancel: CancelCast(
-            cast_id: server_cast_id,
-            reason: cast_result.SpellCancelled,
-            cancelled: 1,
-          )),
-        ),
-      ),
-    )
-  let #(after, _) = fired(unit: cancelled, timer:)
+  let #(after, _) = broken(unit: casting, server_cast_id:, timer:)
   assert after.departing == None as "a broken cast moves nobody"
 }
 
@@ -671,20 +665,7 @@ pub fn the_exit_portals_finished_cast_returns_the_player_beside_the_entrance_tes
     == []
 
   let #(casting, timer, server_cast_id) = pressed_exit()
-  let #(cancelled, _) =
-    unit_take_support.take(
-      state: casting,
-      input: unit_input.Intended(
-        intent: intent_unit.Casting(
-          cast: intent_unit.Cancelled(cancel: CancelCast(
-            cast_id: server_cast_id,
-            reason: cast_result.SpellCancelled,
-            cancelled: 1,
-          )),
-        ),
-      ),
-    )
-  let #(after, _) = fired(unit: cancelled, timer:)
+  let #(after, _) = broken(unit: casting, server_cast_id:, timer:)
   assert after.departing == None as "an interrupted cast moves nobody"
 }
 
@@ -897,16 +878,7 @@ pub fn a_clicked_entrance_asks_after_its_cast_test() -> Nil {
       creature_id: boat_creature,
       place: portal_support.along_x(unit: player, metres: 3.0),
     )
-  let #(after, outs) =
-    unit_take_support.take(
-      state: low,
-      input: unit_input.Intended(
-        intent: intent_unit.Activating(press: CastActivate(
-          client_cast_id: 9,
-          target_unit_id: portal_support.portal_unit,
-        )),
-      ),
-    )
+  let #(after, outs) = right_clicked(unit: low, at_ms: 0)
   assert list.map(out.frames(outs:), fn(frame) { frame.message_id })
     == [spell_cast_refused.message_id]
     as "level 31 is below the boat's 32: the click is refused"
@@ -1018,16 +990,7 @@ pub fn a_clicked_entrance_is_entered_from_the_clicks_reach_test() -> Nil {
         creature_id: boat_creature,
         place: portal_support.along_x(unit: player, metres:),
       )
-    let #(_, outs) =
-      unit_take_support.take(
-        state: unit,
-        input: unit_input.Intended(
-          intent: intent_unit.Activating(press: CastActivate(
-            client_cast_id: 9,
-            target_unit_id: portal_support.portal_unit,
-          )),
-        ),
-      )
+    let #(_, outs) = right_clicked(unit:, at_ms: 0)
     assert list.contains(
         out.frames(outs:) |> list.map(fn(frame) { frame.message_id }),
         spell_cast_confirmed.message_id,
