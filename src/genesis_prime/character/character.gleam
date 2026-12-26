@@ -285,9 +285,9 @@ pub type State {
     titles_owed: List(Int),
     /// The recipes the character's completed achievements reward that it has not learned yet.
     recipes_owed: List(Int),
-    /// Whether what the saved state already proves to the achievements is still to be judged:
-    /// set at a play, cleared by the judging (`achievement_stands`).
-    stands_owed: Bool,
+    /// How far the judging of what the saved state proves to the achievements is
+    /// (`achievement_stands`).
+    stands: Stands,
     /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
@@ -389,6 +389,18 @@ pub type Waiting {
   WaitingRoll(realm: Int, range: roll.Range)
 }
 
+/// How far a play's judging of the saved state is, which a join from inside the world carries.
+pub type Stands {
+  /// A play owes it: the end of the first input judges.
+  StandsOwed
+  /// Its save was asked and no answer has come. Should none come, the next event's batch judges
+  /// again: a save replaces a row whole, so the event's alone could take away what the store holds
+  /// of the lost one.
+  StandsAsked
+  /// It is done for this play.
+  StandsJudged
+}
+
 /// Whether the end of an input has something to complete for the character: a quest the server
 /// owes, a home a housing quest owes, a title or a reward recipe the character lacks, the
 /// judging of the saved state a play owes, what it owes achievement credit for, the kills and
@@ -403,7 +415,7 @@ pub fn owes_completion(state state: State) -> Bool {
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [], [] -> state.stands_owed || owes_home(state:)
+    [], [], [], [], [], [] -> state.stands == StandsOwed || owes_home(state:)
     _, _, _, _, _, _ -> True
   }
 }

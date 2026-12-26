@@ -838,7 +838,13 @@ fn taken(
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a learn")
-        True -> learn_taken(state:, rules:, tradeskill_schematic2_id:)
+        True ->
+          learn_taken(
+            state:,
+            rules:,
+            tradeskill_schematic2_id:,
+            asking: character_ask.Learning,
+          )
       }
     character_message.Bind(from:, bind_point_id:) ->
       case from == state.unit {
@@ -1664,6 +1670,7 @@ fn answered(
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
           mail_told(state:, effects: mail.unlisted(text:))
+        character_ask.OwedAgain(text:) -> owed_again(state:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -1684,6 +1691,15 @@ fn answered(
       }
     }
   }
+}
+
+/// A save of the server's own that the next play owes again got no answer: one warning, and the
+/// titles and recipes still owed wait for that play too, so a store that is away is not asked at
+/// each input.
+fn owed_again(state state: State, text text: String) -> #(State, List(Out)) {
+  #(State(..state, titles_owed: [], recipes_owed: []), [
+    Log(level: LogWarning, text: text <> "; the next play owes it again"),
+  ])
 }
 
 /// The store's answer to the swap this side asked for, or `Error(Nil)` when none says what
@@ -2921,6 +2937,7 @@ fn read_map(
     | character_ask.PayingFare(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
+    | character_ask.LearningReward(..)
     | character_ask.Tradeskilling(..)
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
@@ -2934,6 +2951,7 @@ fn read_map(
     | character_ask.Gathering(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
+    | character_ask.JudgingAchievements(..)
     | character_ask.SavingPathMissions(..)
     | character_ask.SavingTitle(..)
     | character_ask.SavingTaxiNode(..)
@@ -3237,7 +3255,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.OwedAgain(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3272,7 +3291,8 @@ fn ended_without_a_save(
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.MailUnlisted(..) ->
+    | character_ask.MailUnlisted(..)
+    | character_ask.OwedAgain(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -5656,6 +5676,7 @@ fn recipes_reconciled(
           state: State(..state, recipes_owed: rest),
           rules:,
           tradeskill_schematic2_id: recipe,
+          asking: character_ask.LearningReward,
         )
       case state.asking {
         Some(_) -> #(state, outs)
@@ -5687,57 +5708,102 @@ fn recipes_queued(
   )
 }
 
-/// The achievements the kills of the input ticked, taken after the quests and before the drops:
-/// one batch for every creature owed, asked of the store as one save, so the answer sends one
-/// 0x00AF. The first batch of a play also judges what the saved state proves
-/// (`achievement_stands`). A batch that changes nothing goes on to the path missions in the same
-/// step, and the owed creatures are dropped from the queue either way, since the next kill owes
-/// its own.
+/// What a play's saved state proves to the achievements, judged once at the first boundary
+/// (`achievement_stands`) in a save of its own, then what the events of the input ticked, taken
+/// after the quests and before the drops: one batch for every subject owed, asked of the store as
+/// one save, so the answer sends one 0x00AF. A batch that changes nothing goes on in the same step.
 fn achievements_started(
   state state: State,
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let proved = case state.stands_owed {
-    True -> achievement_stands.subjects(state:, tables: rules.tables)
-    False -> []
+  let proved = fn() {
+    achievement_stands.subjects(state:, tables: rules.tables)
   }
-  let state = State(..state, stands_owed: False)
-  case list.append(proved, state.achievements_owed) {
-    [] -> path_missions_started(state:, rules:, now:, facts:)
-    subjects -> {
-      let earned =
-        achievement_earn.earned_by(
-          tables: rules.tables,
-          held: state.achievements,
-          subjects:,
-          asker: asker_of(state:, rules:, place: facts.place),
-          now_filetime: now.filetime,
+  case state.stands, state.achievements_owed {
+    character.StandsOwed, _ -> {
+      let judged = State(..state, stands: character.StandsJudged)
+      let #(judged, outs) =
+        achievements_asked(
+          state: judged,
+          rules:,
+          now:,
+          facts:,
+          subjects: proved(),
+          kind: character_ask.JudgingAchievements,
         )
-      let #(logs, logged) = achievements_unread(state:, earned:)
-      let state = State(..state, achievements_owed: [], logged:)
-      case earned.changes {
-        [] -> {
-          let #(state, started) =
-            path_missions_started(state:, rules:, now:, facts:)
-          #(state, list.append(logs, started))
-        }
-        changes -> {
-          let #(state, asked) =
-            asks_store(
-              state:,
-              request: store.Achievements(store.SaveAchievements(
-                account_id: rules.account_id,
-                character_id: state.character_id,
-                session_epoch: state.saves.session_epoch,
-                changes:,
-              )),
-              kind: character_ask.SavingAchievements(changes:),
-            )
-          #(state, list.append(logs, asked))
+      case judged.asking {
+        Some(_) -> #(State(..judged, stands: character.StandsAsked), outs)
+        None -> {
+          let #(state, more) =
+            achievements_started(state: judged, rules:, now:, facts:)
+          #(state, list.append(outs, more))
         }
       }
+    }
+    _, [] -> path_missions_started(state:, rules:, now:, facts:)
+    stands, owed -> {
+      let subjects = case stands {
+        character.StandsAsked -> list.append(proved(), owed)
+        character.StandsOwed | character.StandsJudged -> owed
+      }
+      let #(state, outs) =
+        achievements_asked(
+          state: State(..state, achievements_owed: []),
+          rules:,
+          now:,
+          facts:,
+          subjects:,
+          kind: character_ask.SavingAchievements,
+        )
+      case state.asking {
+        Some(_) -> #(state, outs)
+        None -> {
+          let #(state, started) =
+            path_missions_started(state:, rules:, now:, facts:)
+          #(state, list.append(outs, started))
+        }
+      }
+    }
+  }
+}
+
+/// The save of the entries these subjects change, as the ask `kind` makes, or none when they
+/// change nothing.
+fn achievements_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  subjects subjects: List(achievement_earn.Subject),
+  kind kind: fn(List(store.HeldAchievement)) -> character_ask.Kind,
+) -> #(State, List(Out)) {
+  let earned =
+    achievement_earn.earned_by(
+      tables: rules.tables,
+      held: state.achievements,
+      subjects:,
+      asker: asker_of(state:, rules:, place: facts.place),
+      now_filetime: now.filetime,
+    )
+  let #(logs, logged) = achievements_unread(state:, earned:)
+  let state = State(..state, logged:)
+  case earned.changes {
+    [] -> #(state, logs)
+    changes -> {
+      let #(state, asked) =
+        asks_store(
+          state:,
+          request: store.Achievements(store.SaveAchievements(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            changes:,
+          )),
+          kind: kind(changes),
+        )
+      #(state, list.append(logs, asked))
     }
   }
 }
@@ -5794,6 +5860,7 @@ fn achievements_answered(
   changes changes: List(store.HeldAchievement),
   answer answer: store.AchievementsAnswer,
 ) -> #(State, List(Out)) {
+  let state = State(..state, stands: character.StandsJudged)
   let named = achievement_book.save_named(changes:)
   let told = fn(logs) {
     let #(state, written) =
@@ -7897,13 +7964,15 @@ fn sold(
   }
 }
 
-/// The unit teaches the character a recipe: one the table has no row for or the character holds
+/// The character is taught a recipe, by its unit or as an achievement's reward (`kind` makes the
+/// ask of either): one the table has no row for or the character holds
 /// asks nothing and writes nothing, any other is saved by the store first and told on its answer
 /// (`learn_answered`).
 fn learn_taken(
   state state: State,
   rules rules: Rules,
   tradeskill_schematic2_id tradeskill_schematic2_id: Int,
+  asking kind: fn(schematic_learned.SchematicLearned) -> character_ask.Kind,
 ) -> #(State, List(Out)) {
   let taught =
     schematic_book.taught(
@@ -7922,7 +7991,7 @@ fn learn_taken(
           session_epoch: state.saves.session_epoch,
           tradeskill_schematic2_id:,
         )),
-        kind: character_ask.Learning(message:),
+        kind: kind(message),
       )
     [], [_, ..] -> #(state, [
       Log(

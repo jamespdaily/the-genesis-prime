@@ -162,6 +162,7 @@ fn outside_the_world(
         | option.Some(character_ask.PayingFare(..))
         | option.Some(character_ask.Spending(..))
         | option.Some(character_ask.Learning(..))
+        | option.Some(character_ask.LearningReward(..))
         | option.Some(character_ask.Tradeskilling(..))
         | option.Some(character_ask.Unlocking(..))
         | option.Some(character_ask.ClaimingDailyLogin(..))
@@ -175,6 +176,7 @@ fn outside_the_world(
         | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
+        | option.Some(character_ask.JudgingAchievements(..))
         | option.Some(character_ask.SavingPathMissions(..))
         | option.Some(character_ask.SavingTitle(..))
         | option.Some(character_ask.SavingTaxiNode(..))
@@ -1179,6 +1181,7 @@ fn entry_not_answered(
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
+    | character_ask.OwedAgain(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
