@@ -166,6 +166,17 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
 fn loaded(
   rows: Result(fixture_tables.Rows, fixture_tables.Refusal),
 ) -> Result(store.Tables, store.LoadError) {
+  held_to(
+    rows,
+    list.append(dungeon_event.requirements(), dungeon.requirements()),
+  )
+}
+
+/// The fixture's rows as edited, loaded with `requirements`.
+fn held_to(
+  rows: Result(fixture_tables.Rows, fixture_tables.Refusal),
+  requirements: List(store.Requirement),
+) -> Result(store.Tables, store.LoadError) {
   let assert Ok(rows) = rows as "the edited row is the fixture's"
   fixture_tables.edited(
     rows:,
@@ -174,10 +185,7 @@ fn loaded(
       creature2.entry(),
       world_location2.entry(),
     ],
-    requirements: list.append(
-      dungeon_event.requirements(),
-      dungeon.requirements(),
-    ),
+    requirements:,
     derivations: [],
   )
 }
@@ -222,6 +230,15 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
       }
     },
   )
+  // The events' requirements name the goal's row too, so the dungeons' are held alone.
+  assert held_to(removed(323), dungeon.requirements())
+    == Error(store.RowMissing(
+      from_table: "dungeons",
+      column: "PublicEventObjective id",
+      to_table: "PublicEventObjective",
+      id: 323,
+    ))
+    as "the goal the lift waits for is missing"
 }
 
 /// What a model of the scan's list is: a door a unit claims or that is named as shut, or

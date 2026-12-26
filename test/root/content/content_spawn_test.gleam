@@ -49,8 +49,8 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 463
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 90 rows of Skullcano, and nothing else"
+  assert list.length(rows) == 462
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, and nothing else"
   let #(cave_pads, rows) =
     list.partition(rows, fn(row) { row.creature_id == 37_865 })
   assert list.length(cave_pads) == 44
@@ -66,7 +66,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
   assert list.length(sanctuary) == 156 as "156 of them are in world 1271"
   let #(skullcano, others) =
     list.partition(others, fn(row) { row.world_id == 1263 })
-  assert list.length(skullcano) == 90 as "90 of them are in world 1263"
+  assert list.length(skullcano) == 89 as "89 of them are in world 1263"
   let #(xenobreeders, others) =
     list.partition(others, fn(row) { row.creature_id == 36_884 })
   let #(pads, daguns) =
@@ -111,7 +111,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
       ids(195, 221),
       ids(338, 341),
       [SpawnId(369), SpawnId(28), SpawnId(125)],
-      ids(374, 463),
+      ids(374, 462),
       ids(186, 194),
       ids(222, 337),
       ids(342, 368),

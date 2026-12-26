@@ -397,11 +397,11 @@ const skullcano =
     gaps: [
       "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
       "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
-      "a player who enters Skullcano after Mordechai has died is told nothing of its event, so the lift's console moves them nowhere",
       "which creature each door of Skullcano is, and when it opens, are this project's guesses",
       "1 of the 80 places of Skullcano where retail players saw creatures, a Redmoon Gold Hoarder's, is on no floor that a walk reaches, so no creature stands there",
+      "where Skullcano's lift sets a player down is this project's guess, so the Redmoon Furyspitter retail players saw beside that place is not placed",
+      "four quests of Skullcano cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9344, 9847 and 9848 count Mordechai's, and 9364 counts Octog's",
       "the client's message 0x07EA of kind 36, sent when the dialog of Skullcano's boat opens, is logged and left unanswered",
-      "how far from the boat to Skullcano a click and Enter are taken is this project's guess",
       "that Skullcano's exit stands at WorldLocation2 51101 and returns a player to WorldLocation2 45623 is this project's guess",
       "Skullcano's optional bosses Tugga and Gruh'ar strike with the creatures' guessed attack and cast nothing",
       "Skullcano's bosses do not cast the spells with an effect a creature's special does not apply, Thunderfoot's Pulverize and Thunder Pound, Octog's Harpoon and Mordechai's Pin among them",

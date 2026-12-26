@@ -18,7 +18,9 @@
 -- with 5 sightings or more has one creature, of the name seen most there, at the sighting of
 -- that name's most seen page nearest the place's middle. Its row is the level 35 Creature2
 -- row of that name that is no veteran's and no holdout's. Boss helpers (and Razooki, the
--- Redmoon Chaingun and the Feralclaw Cub of a Wilderrun quest) are left out.
+-- Redmoon Chaingun and the Feralclaw Cub of a Wilderrun quest) are left out, as is the one
+-- Redmoon Furyspitter at (-1243, -522): it stands 0.6 from where the lift sets a player down,
+-- WorldLocation2 18120, which is a guess.
 --
 -- y is the client's floor at the place (ground, structures, layouts and props) that a walk
 -- from the dungeon's start, or from the lift's landing, comes near. The walk, on a grid of
@@ -86,7 +88,6 @@ values
   ('retail_record', 0, 24579, 1263, 1272, -1250, -704.96, -466, 0, 0, 0, 32730, 0, 390, 390, 0, 0, 'http://www.jabbithole.com/npcs/redmoon-sniper-20', '20170915213956', true),
   ('retail_record', 0, 24579, 1263, 1272, -1197, -708.33, -544, 0, 0, 0, 32730, 0, 390, 390, 0, 0, 'http://www.jabbithole.com/npcs/redmoon-sniper-20-veteran', '20170915210322', true),
   ('retail_record', 0, 24579, 1263, 1220, -1122, -693.61, -353, 0, 0, 0, 32730, 0, 390, 390, 0, 0, 'http://www.jabbithole.com/npcs/redmoon-sniper-73', '20170915073921', true),
-  ('retail_record', 0, 24580, 1263, 1272, -1243, -705.9, -522, 0, 0, 0, 32740, 0, 390, 390, 0, 0, 'http://www.jabbithole.com/npcs/redmoon-furyspitter-20', '20170915070520', true),
   ('retail_record', 0, 24580, 1263, 1272, -1230, -707.33, -534, 0, 0, 0, 32740, 0, 390, 390, 0, 0, 'http://www.jabbithole.com:80/npcs/redmoon-furyspitter-20-veteran', '20181114200136', true),
   ('retail_record', 0, 24580, 1263, 1272, -1216, -714.9, -721, 0, 0, 0, 32740, 0, 390, 390, 0, 0, 'http://www.jabbithole.com:80/npcs/redmoon-furyspitter-20-veteran', '20181114200136', true),
   ('retail_record', 0, 24580, 1263, 1272, -1206, -691.4, -361, 0, 0, 0, 32740, 0, 390, 390, 0, 0, 'http://www.jabbithole.com/npcs/redmoon-furyspitter-20', '20170915070520', true),
