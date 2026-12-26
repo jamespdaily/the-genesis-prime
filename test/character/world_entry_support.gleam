@@ -80,6 +80,7 @@ import support/place_support
 import support/quest_plan_support
 import support/unit_support
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// The system time every entry of the tests is made at, as a FILETIME.
@@ -2289,6 +2290,7 @@ pub fn unit_settings() -> UnitSettings {
     tables: character_tables.shared(),
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
+    cave_pads: pad_support.none(),
     plot_arrival: skyplot_place(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),

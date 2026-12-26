@@ -346,8 +346,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
   ])
   let RealPlacement(rows:, stands:, checklist:, grounds:, stored:, ..) =
     placed_over_the_real_ground()
-  let stored_worlds =
-    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
+  let stored_worlds = spawn_support.creature_worlds(rows: stored)
   let has_no_read = fn(row: Row) {
     let assert Ok(ground) = dict.get(grounds, row.world_id)
       as "a placed row's world has a ground"

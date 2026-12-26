@@ -1887,7 +1887,7 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
   let placed = placed_by_the_load(tables:, stored:, factions:)
   // The world of the plots holds the plot's exit pad and no objective's creature.
   let worlds =
-    set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+    spawn_support.creature_worlds(rows: stored)
     |> set.delete(start_place.skyplot_world)
   // The Veteran Selene (Creature2 28736) of World 1271 counts for the goal of the stored
   // Normal one, who stands for both.
@@ -3076,7 +3076,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
   }
   assert list.map([0, 8, 10, 11, 14, 32], placed_as) == [109, 145, 77, 4, 2, 23]
     as "the rows placed as each unit type"
-  let worlds = set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+  let worlds = spawn_support.creature_worlds(rows: stored)
   assert list.all(placed.click_rows, fn(row: Row) {
     set.contains(worlds, row.world_id)
   })
@@ -4271,8 +4271,7 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
       stored:,
       factions: spawn_support.the_boss_is_given_233(tables:),
     )
-  let held_worlds =
-    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
+  let held_worlds = spawn_support.creature_worlds(rows: stored)
   let held =
     list.map(stored, fn(row: Row) { #(row.world_id, row.creature_id) })
     |> set.from_list

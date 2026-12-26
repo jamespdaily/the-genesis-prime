@@ -120,9 +120,45 @@ fn entrance(
 }
 
 fn inside(entrance entrance: Entrance, place place: Place) -> Bool {
-  let dy = start_place.y(place) -. start_place.y(entrance.place)
+  in_circle(
+    circle: entrance.circle,
+    centre: entrance.place,
+    place:,
+    half_height:,
+  )
+}
+
+/// Whether `place` is within `radius` of `centre` on the ground and within `half_height`
+/// above or below it.
+pub fn within(
+  centre centre: Place,
+  place place: Place,
+  radius radius: Float,
+  half_height half_height: Float,
+) -> Bool {
+  in_circle(
+    circle: public_event.Circle(
+      x: start_place.x(centre),
+      z: start_place.z(centre),
+      radius:,
+    ),
+    centre:,
+    place:,
+    half_height:,
+  )
+}
+
+/// Whether `place` is in `circle` on the ground and within `half_height` above or below
+/// `centre`.
+fn in_circle(
+  circle circle: public_event.Circle,
+  centre centre: Place,
+  place place: Place,
+  half_height half_height: Float,
+) -> Bool {
+  let dy = start_place.y(place) -. start_place.y(centre)
   public_event.inside(
-    entrance.circle,
+    circle,
     x: start_place.x(place),
     z: start_place.z(place),
     radii: 1.0,
