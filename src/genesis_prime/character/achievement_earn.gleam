@@ -32,6 +32,9 @@
 ////   used or a recipe learned. The tables number the five apart, so a creature numbered as a quest
 ////   names no type 6 slot, nor the quest a type 5 slot, a creature killed names no type 16 slot,
 ////   nor a creature used a type 5 slot, and a recipe numbered as a creature names no type 5 slot.
+//// - **A play** judges what the saved state already proves (`achievement_stands`), so a row
+////   whose need the character met before the server counted it, or whose save was lost, is
+////   earned then.
 //// - **A meta** (type 7) lists achievements. An achievement that completes ticks the slot of each
 ////   meta that lists it, in the same batch: the changes of one round are the events of the next
 ////   (`earned_by`), so a meta that completes ticks the meta that lists it, and the order of the
@@ -39,12 +42,12 @@
 ////   its meta, and that it does so in the batch that completes it, are guesses of this server: the
 ////   client holds no rule for what raises a checklist's progress. A meta that lists a guild
 ////   achievement never ticks that slot, as a guild row is refused; a meta of a character who
-////   completed a listed achievement before the server earned it does not hold its bit (the
-////   completed entries are not read when a meta is ticked).
+////   completed a listed achievement before the server counted the meta ticks its bit at the
+////   next play.
 //// - **A checklist of items** (type 9 gained, type 80 used up) is ticked by `ItemGained` and
 ////   `ItemUsed`. The caller owes a gain to an Item2 whose held stacks grew in a step and a use to an
-////   item a spend or a generic unlock took; an item the character already held at world entry owes
-////   nothing, and a craft owes its made item as any gain (the stacks of the Item2 held add up to more
+////   item a spend or a generic unlock took; an item the character holds at a play is judged as a
+////   gain, and a craft owes its made item as any gain (the stacks of the Item2 held add up to more
 ////   than before the step) and owes nothing for the materials it takes. That a gain ticks type 9 and
 ////   a use ticks type 80 are guesses of this server (the texts are the lead).
 //// - **That a kill ticks a type 5 slot, that entering a zone ticks a type 8 slot, that using a
