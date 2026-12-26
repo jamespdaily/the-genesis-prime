@@ -99,6 +99,7 @@ import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_route
@@ -216,6 +217,7 @@ pub fn registry() -> List(Entry) {
     creature_fight.gaps(),
     creature_attack_guess.gaps(),
     creature_special.gaps(),
+    boss_ability.gaps(),
     creature_drop.gaps(),
     creature_route.gaps(),
     spawn_ground.gaps(),

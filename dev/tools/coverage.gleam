@@ -114,6 +114,7 @@ import genesis_prime/data/table/spell_level
 import genesis_prime/data/world/combatant
 import genesis_prime/map/objective_spawn
 import genesis_prime/platform/store/worker
+import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -125,6 +126,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/bind_creature
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_faction
@@ -150,6 +152,7 @@ import gleam/string
 import pog
 import simplifile
 import tools/coverage/account_item
+import tools/coverage/boss_fight
 import tools/coverage/checklist
 import tools/coverage/collect_class
 import tools/coverage/creature_set_reach
@@ -264,6 +267,8 @@ pub fn main() -> Nil {
       io.println(route.report(pool:))
       io.println("")
       io.println(creature_set_reach.measure(tables:, pool:))
+      io.println("")
+      io.println(boss_fight.measure(tables:, pool:))
       let found = case named {
         Ok(_) -> breaches(measurements)
         Error(why) ->
@@ -688,6 +693,7 @@ fn kinds_selected(
     Ok(kind_rows) -> {
       use special_rows <- result.try(content_creature_special.rows(db))
       use auto_attack_rows <- result.try(content_creature_auto_attack.rows(db))
+      use boss_rows <- result.try(content_boss_ability.rows(db))
       use retail_rows <- result.try(content_creature_auto_attack.retail_rows(db))
       use by_name_rows <- result.try(content_creature_auto_attack.by_name_rows(
         db,
@@ -701,6 +707,7 @@ fn kinds_selected(
           special_rows:,
           auto_attack_rows:,
           retail_rows:,
+          boss_rows:,
           spawn_rows:,
           kills:,
           clicks: objective_set.accepted(
@@ -717,7 +724,10 @@ fn kinds_selected(
           tables:,
           kills:,
           kind_rows:,
-          special_rows:,
+          special_rows: list.append(
+            special_rows,
+            boss_ability.armed_rows(rows: boss_rows),
+          ),
           auto_attack_rows:,
           rows: spawn_rows,
           factions:,
@@ -736,6 +746,7 @@ pub fn kinds_of_rows(
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
   retail_rows retail_rows: List(creature_auto_attack.Row),
+  boss_rows boss_rows: List(boss_ability.Row),
   spawn_rows spawn_rows: List(spawn.Row),
   kills kills: Set(Int),
   clicks clicks: Set(Int),
@@ -751,7 +762,10 @@ pub fn kinds_of_rows(
       tables:,
       kills:,
       kind_rows:,
-      special_rows:,
+      special_rows: list.append(
+        special_rows,
+        boss_ability.armed_rows(rows: boss_rows),
+      ),
       auto_attack_rows:,
       retail_rows:,
       spawn_rows:,
@@ -765,7 +779,7 @@ pub fn kinds_of_rows(
     )
   #(
     creature_kind.select(
-      boss_rows: [],
+      boss_rows:,
       rows: kind_rows,
       special_rows:,
       auto_attack_rows: creature_attack_guess.attack_rows(

@@ -1058,6 +1058,29 @@ pub fn of_difficulty(difficulty difficulty: Int) -> Subject {
   Subject(..bare_subject(), difficulty: Some(compared_difficulty(difficulty:)))
 }
 
+/// A subject that holds only the world difficulty the server tells: a creature spell's row
+/// behind a type 143 condition is checked against it at the load
+/// (genesis_prime/shared/creature/creature_attack).
+pub fn of_world() -> Subject {
+  Subject(
+    ..bare_subject(),
+    checker: Some(Checker(
+      items: [],
+      materials: [],
+      book: [],
+      world_difficulty:,
+      in_duel: False,
+      healthy_gaming_state: 0,
+      tradeskill_tiers: dict.new(),
+      bar: None,
+      achievements: None,
+      generic_unlocks: None,
+      amps: None,
+      entitlements: None,
+    )),
+  )
+}
+
 /// A subject that is a player about to wear an item: its factions and the player's
 /// facts, under no cast, out of combat, with no vital and no roll. The equip
 /// check's prerequisites (genesis_prime/character/item/equip_requirement) are checked

@@ -23,6 +23,8 @@
 ////     (genesis_prime/shared/creature/creature_special `refusal_of`)
 ////   a creature_auto_attack row the client's tables refuse ─▶ Refusal naming the auto-attack's Spell4
 ////     (genesis_prime/shared/creature/creature_auto_attack `refusal_of`)
+////   a boss_ability row the load cannot take               ─▶ Refusal naming the row's Spell4
+////     (genesis_prime/shared/creature/boss_ability `refusals`)
 ////   otherwise ─▶ Kinds ─▶ kind_of(kinds, creature2 id)    a map's and a creature's reading
 //// ```
 ////
@@ -58,6 +60,9 @@
 ////   besides its attack, in the order the creature tries them. A creature with specials and no
 ////   row of its own takes the default row's fields and its own specials, so `by_creature`
 ////   holds the creatures of both tables. `taken` keeps the specials the load takes.
+//// - **A boss's kit** (genesis_prime/shared/creature/boss_ability): a creature with a
+////   boss_ability row takes its auto-attacks and specials from that table alone, over its own
+////   kind row's other fields or the default's.
 //// - **The auto-attacks** (genesis_prime/shared/creature/creature_auto_attack) are the spells a creature
 ////   strikes with in turn. A creature with some and no row of its own takes the default row's
 ////   fields, its first auto-attack as `attack_spell4_id` and the rest as `alternate_spell4_ids`;
@@ -144,12 +149,13 @@ pub type Kinds {
 /// `prerequisiteIdCasterCast` holds a condition of a type other than 15, and a table
 /// with no default row. `special_rows` are the creature_special rows and
 /// `auto_attack_rows` the creature_auto_attack rows: each `creature_special.refusal_of` and
-/// `creature_auto_attack.refusal_of` refuses is collected with the rest.
+/// `creature_auto_attack.refusal_of` refuses is collected with the rest, as is each
+/// boss_ability row (`boss_rows`) `boss_ability.refusals` names.
 pub fn select(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
-  boss_rows _boss_rows: List(boss_ability.Row),
+  boss_rows boss_rows: List(boss_ability.Row),
   no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, List(Refusal)) {
@@ -197,6 +203,13 @@ pub fn select(
         fn(refused) { #({ refused.0 }.creature_id, refused.1) },
       ),
     )
+  let boss_refused =
+    refusals_of(
+      table: boss_ability.table,
+      refused: list.map(boss_refusals(rows:, boss_rows:, tables:), fn(refused) {
+        #({ refused.0 }.creature_id, refused.1)
+      }),
+    )
   case
     list.flatten([
       missing_default,
@@ -204,11 +217,19 @@ pub fn select(
       no_strike_refused,
       special_refused,
       auto_attack_refused,
+      boss_refused,
     ])
   {
     [] -> {
       let assert Ok(kinds) =
-        kinds_of(rows:, special_rows:, auto_attack_rows:, no_strike:, tables:)
+        kinds_of(
+          rows:,
+          special_rows:,
+          auto_attack_rows:,
+          boss_rows:,
+          no_strike:,
+          tables:,
+        )
         as "no refusal means the default row is there and every guard holds"
       Ok(kinds)
     }
@@ -247,10 +268,11 @@ pub fn taken(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
-  boss_rows _boss_rows: List(boss_ability.Row),
+  boss_rows boss_rows: List(boss_ability.Row),
   no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, Nil) {
+  let refused_boss_rows = boss_refusals(rows:, boss_rows:, tables:)
   let refused_specials = special_refusals(special_rows:, tables:)
   let refused_auto_attacks =
     auto_attack_refusals(rows:, auto_attack_rows:, tables:)
@@ -264,6 +286,9 @@ pub fn taken(
     auto_attack_rows: list.filter(auto_attack_rows, fn(row) {
       !list.any(refused_auto_attacks, fn(refused) { refused.0 == row })
     }),
+    boss_rows: list.filter(boss_rows, fn(row) {
+      !list.any(refused_boss_rows, fn(refused) { refused.0 == row })
+    }),
     no_strike: set.drop(no_strike, without_row(ids: no_strike, tables:)),
     tables:,
   )
@@ -276,12 +301,29 @@ fn auto_attack_refusals(
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
   tables tables: table_store.Tables,
 ) -> List(#(creature_auto_attack.Row, String)) {
-  let kind_creature_ids =
-    set.from_list(list.map(rows, fn(row) { row.creature_id }))
+  let kind_creature_ids = creature_ids_of(rows:)
   list.filter_map(auto_attack_rows, fn(row) {
     creature_auto_attack.refusal_of(row:, tables:, kind_creature_ids:)
     |> result.map(fn(rule) { #(row, rule) })
   })
+}
+
+/// The Creature2 ids of the creature_kind rows.
+fn creature_ids_of(rows rows: List(Row)) -> Set(Int) {
+  set.from_list(list.map(rows, fn(row) { row.creature_id }))
+}
+
+/// Each boss_ability row the check refuses, with its sentence.
+fn boss_refusals(
+  rows rows: List(Row),
+  boss_rows boss_rows: List(boss_ability.Row),
+  tables tables: table_store.Tables,
+) -> List(#(boss_ability.Row, String)) {
+  boss_ability.refusals(
+    rows: boss_rows,
+    kind_creature_ids: creature_ids_of(rows:),
+    tables:,
+  )
 }
 
 /// Each special row the check refuses, with its sentence. The plan's rows are grouped once,
@@ -309,11 +351,13 @@ fn special_refusals(
 
 /// The kinds of the rows, or `Error(Nil)` with no default row among them or a row whose
 /// guard the client's tables do not hold. A creature with
-/// specials and no row of its own takes the default's fields and its own specials.
+/// specials and no row of its own takes the default's fields and its own specials. A
+/// creature with a kit takes its attacks from it alone.
 fn kinds_of(
   rows rows: List(Row),
   special_rows special_rows: List(creature_special.Row),
   auto_attack_rows auto_attack_rows: List(creature_auto_attack.Row),
+  boss_rows boss_rows: List(boss_ability.Row),
   no_strike no_strike: Set(Int),
   tables tables: table_store.Tables,
 ) -> Result(Kinds, Nil) {
@@ -328,20 +372,23 @@ fn kinds_of(
   let creature_ids =
     list.append(
       list.map(rows, fn(row) { row.creature_id }),
-      list.append(
+      list.flatten([
         list.map(special_rows, fn(row) { row.creature_id }),
         list.map(auto_attack_rows, fn(row) { row.creature_id }),
-      ),
+        boss_ability.creature_ids(rows: boss_rows),
+      ]),
     )
     |> list.unique
     |> list.filter(fn(creature_id) { creature_id != 0 })
   use by_creature <- result.map(
     list.try_map(creature_ids, fn(creature_id) {
-      case list.find(rows, fn(row) { row.creature_id == creature_id }) {
-        Ok(row) ->
+      let kit =
+        list.filter(boss_rows, fn(row) { row.creature_id == creature_id })
+      case list.find(rows, fn(row) { row.creature_id == creature_id }), kit {
+        Ok(row), _ ->
           kind_of_row(row:, special_rows:, tables:)
           |> result.map(fn(kind) { #(creature_id, kind) })
-        Error(Nil) ->
+        Error(Nil), [] ->
           Ok(#(
             creature_id,
             with_auto_attacks(
@@ -356,7 +403,11 @@ fn kinds_of(
               creature_id:,
             ),
           ))
+        Error(Nil), _ -> Ok(#(creature_id, default))
       }
+      |> result.map(fn(found) {
+        #(found.0, with_kit(kind: found.1, kit:, creature_id:))
+      })
     }),
   )
   Kinds(default:, by_creature: dict.from_list(by_creature), no_strike:)
@@ -487,6 +538,27 @@ fn with_auto_attacks(
     [] -> kind
     [lead, ..alternates] ->
       Kind(..kind, attack_spell4_id: lead, alternate_spell4_ids: alternates)
+  }
+}
+
+/// The kind with the creature's attacks from its kit alone, when it has one: the kit's specials,
+/// and its auto-attacks when it holds any.
+fn with_kit(
+  kind kind: Kind,
+  kit kit: List(boss_ability.Row),
+  creature_id creature_id: Int,
+) -> Kind {
+  case kit {
+    [] -> kind
+    _ ->
+      with_auto_attacks(
+        kind: Kind(
+          ..kind,
+          specials: boss_ability.specials_of(rows: kit, creature_id:),
+        ),
+        auto_attack_rows: boss_ability.auto_attack_rows(rows: kit),
+        creature_id:,
+      )
   }
 }
 

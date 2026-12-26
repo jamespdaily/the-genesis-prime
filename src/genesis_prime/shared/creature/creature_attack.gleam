@@ -5,6 +5,8 @@
 ////
 //// ```
 //// Spell4Effects of the spell, type 8 (Damage), in order
+////   a caster or target prerequisite of type 143 (the world difficulty) that fails
+////                                                ─▶ left out; one that passes reads as none
 ////   no caster prerequisite                       ─▶ applies
 ////   a prerequisite of type 179 (the difficulty)  ─▶ applies when the creature's difficulty passes it
 ////   a prerequisite of any other type             ─▶ the load refuses the spell (`unevaluated`)
@@ -21,6 +23,14 @@
 ////   unsigned: 1 equal, 2 not equal, 3 above, 4 at least, 5 below, 6 at most
 ////   (`0x14049eeb0`, decoded and checked by genesis_prime/shared/quest/prerequisite). A
 ////   creature's difficulty is its Creature2 row's (`0x14045ba40`).
+//// - **Type 143** compares the world difficulty the client was told, which the server tells as
+////   Normal (`0x14049ef70`, `prerequisite.world_difficulty`). Dungeon bosses' spells pair a
+////   Normal row with a Veteran row in either apply column (`Spell4Effects.88849`, `.186649`), so
+////   it is read in both, on damage rows and on state rows. A target prerequisite of any other
+////   type on a damage row is not read: the row strikes every target.
+//// - **A boss's kit** (`BossKit`) casts its spell without the rows the server has no meaning
+////   for yet (`left_out`): RavelSignal, FacilityModification (71) and SpellForceRemove rows,
+////   and a state row with a durationTime of 0. An ordinary creature's special is refused for them.
 //// - **One condition is read.** Prerequisite rows hold three; a row that keeps
 ////   a second condition (the client keeps those before the first of type 0,
 ////   `0x1404a5190`) is not evaluated, and the load refuses it as an unevaluated type.
@@ -65,6 +75,12 @@ import gleam/string
 
 /// The prerequisite type of the unit's difficulty (`0x14049eeb0`).
 const difficulty_type = 179
+
+/// The prerequisite type of the world difficulty (`0x14049ef70`).
+const world_difficulty_type = 143
+
+/// The effect type of a FacilityModification row, which `effect_kind` does not name.
+const facility_modification_type = 71
 
 /// The most metres of a move measured from the caster that is taken as no move, rounded as
 /// the row holds it: Spell4Effects 124849 and 124862 (Spell4 52719) and 137398 (Spell4 57585)
@@ -339,7 +355,7 @@ pub fn evaluated(
 ) -> Result(Nil, Unevaluated) {
   use Nil <- result.try(spends_nothing(tables:, spell4_id:))
   use Nil <- result.try(answers_its_cast_prerequisite(tables:, spell4_id:))
-  damage_effects(tables:, spell4_id:)
+  damage_effects_here(tables:, spell4_id:)
   |> list.try_each(fn(effect) {
     use Nil <- result.try(strikes_once(effect:))
     condition(tables:, effect:) |> result.replace(Nil)
@@ -357,13 +373,13 @@ pub fn evaluated(
 /// of each go read (`spell_area.hit_shapes_by_go`), one of its strike gos having a hit shape;
 /// each move of the creature itself one the fight carries out (`move_named`); and each delay
 /// row aims at the caster alone with a duration, names the cast's last go alone and sits behind
-/// no prerequisite. `sources` are the plan's rows (`spell_plan.sources_of`), grouped once by
-/// the load.
+/// no prerequisite. The rows the `reading` leaves out (`cast_rows`) are not checked.
+/// `sources` are the plan's rows (`spell_plan.sources_of`), grouped once by the load.
 pub fn special_checked(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
-  reading _reading: Reading,
+  reading reading: Reading,
 ) -> Result(Nil, Unevaluated) {
   use row <- result.try(
     spell4.get(tables:, id: Spell4Id(spell4_id))
@@ -395,18 +411,14 @@ pub fn special_checked(
   let times_ms = spell_plan.go_times_ms(spell:)
   use Nil <- result.try(gos_rise(spell4_id:, times_ms:))
   use Nil <- result.try(channel_carried(spell4_id:, spell:, times_ms:))
-  let effects = spell_plan.effects_of(sources:, spell4_id:)
+  let effects =
+    cast_rows(effects: spell_plan.effects_of(sources:, spell4_id:), reading:)
   let go_count = list.length(times_ms)
   use Nil <- result.try(strike_gos_named(spell4_id:, effects:, go_count:))
   use Nil <- result.try(only_strike_and_delay(effects:))
   use Nil <- result.try(
     list.try_each(spell_plan.go_numbers(go_count:), fn(go) {
-      use _ <- result.try(states_named(
-        tables:,
-        spell4_id:,
-        go:,
-        reading: Ordinary,
-      ))
+      use _ <- result.try(states_named(tables:, spell4_id:, go:, reading:))
       move_named(tables:, spell4_id:, go:) |> result.replace(Nil)
     }),
   )
@@ -586,11 +598,104 @@ fn only_strike_and_delay(
 /// The ids of the spell's effect rows the reading leaves out of a cast, in the order they take
 /// effect.
 pub fn left_out(
-  tables _tables: table_store.Tables,
-  spell4_id _spell4_id: Int,
-  reading _reading: Reading,
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  reading reading: Reading,
 ) -> List(Int) {
-  []
+  spell_plan.effects_by_spell(tables:)
+  |> dict.get(spell4_id)
+  |> result.unwrap([])
+  |> list.filter(fn(effect) { omitted(effect:, reading:) })
+  |> list.map(fn(effect) { effect.id })
+}
+
+/// The effect rows of a spell a creature casts by the reading: all of them but the omitted.
+pub fn cast_rows(
+  effects effects: List(Spell4Effects),
+  reading reading: Reading,
+) -> List(Spell4Effects) {
+  list.filter(effects, fn(effect) { !omitted(effect:, reading:) })
+}
+
+/// Whether a boss's cast goes without the row: a row the server has no meaning for yet, or a
+/// state the client would hold until the server ended it.
+fn omitted(effect effect: Spell4Effects, reading reading: Reading) -> Bool {
+  let kind = effect_kind.kind_of(effect.effect_type)
+  reading == BossKit
+  && {
+    kind == effect_kind.RavelSignal
+    || kind == effect_kind.ForceRemove
+    || effect.effect_type == facility_modification_type
+    || { kind == effect_kind.CrowdControl && effect.duration_time == 0 }
+  }
+}
+
+/// The row as a creature of a Normal world reads it: `None` when a type 143 condition of its
+/// caster or target apply column fails for the world difficulty the server tells, else the row
+/// with each such column that passes read as naming none. A column of another type stays.
+fn in_this_world(
+  tables tables: table_store.Tables,
+  effect effect: Spell4Effects,
+) -> Option(Spell4Effects) {
+  let caster =
+    world_gate(tables:, prerequisite_id: effect.prerequisite_id_caster_apply)
+  let target =
+    world_gate(tables:, prerequisite_id: effect.prerequisite_id_target_apply)
+  use <- bool.guard(
+    when: caster == Some(False) || target == Some(False),
+    return: None,
+  )
+  Some(
+    spell4_effects.Spell4Effects(
+      ..effect,
+      prerequisite_id_caster_apply: case caster {
+        Some(_) -> 0
+        None -> effect.prerequisite_id_caster_apply
+      },
+      prerequisite_id_target_apply: case target {
+        Some(_) -> 0
+        None -> effect.prerequisite_id_target_apply
+      },
+    ),
+  )
+}
+
+/// Whether a Normal world passes the prerequisite, when its one kept condition is of type 143;
+/// `None` for any other row.
+fn world_gate(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+) -> Option(Bool) {
+  let id = PrerequisiteId(prerequisite_id)
+  use row <- option.then(option.from_result(prerequisite.get(tables, id)))
+  use <- bool.guard(
+    when: game_prerequisite.condition_types(row:) != [world_difficulty_type],
+    return: None,
+  )
+  use found <- option.then(
+    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
+    |> option.from_result,
+  )
+  case
+    game_prerequisite.check(
+      prerequisite: found,
+      subject: game_prerequisite.of_world(),
+    )
+  {
+    game_prerequisite.Passes -> Some(True)
+    game_prerequisite.Fails -> Some(False)
+    game_prerequisite.NotRead(..) -> None
+  }
+}
+
+/// The damage effects of the spell, without those a Veteran world's gate keeps.
+fn damage_effects_here(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> List(Spell4Effects) {
+  damage_effects(tables:, spell4_id:)
+  |> list.map(fn(effect) { in_this_world(tables:, effect:) })
+  |> option.values
 }
 
 /// The crowd-control state rows (type 4) and forced-move rows (type 3) of the spell's effects
@@ -601,19 +706,29 @@ pub fn left_out(
 /// creature itself (`move_named` reads it). A move aimed at the caster and others, or one at a
 /// foe behind a prerequisite or a delay, is refused. A state row aimed by a targetFlags the
 /// plan reads (1 to 7) and not at the caster, with no delay, no prerequisite and a duration, of
-/// a state the client's rules are read for, is carried (`Spell4Effects.effectType.4`). The
-/// first row the load does not carry is the refusal (`StateRowRefused`).
+/// a state the client's rules are read for, is carried (`Spell4Effects.effectType.4`). A state
+/// row's type 143 prerequisite is read first: a row it fails is left out, and one it passes is no
+/// prerequisite. The first row the load does not carry is the refusal (`StateRowRefused`). The
+/// rows the `reading` leaves out are passed over.
 pub fn states_named(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   go go: Int,
-  reading _reading: Reading,
+  reading reading: Reading,
 ) -> Result(List(creature_combat.GoState), Unevaluated) {
   strike_effects(tables:, spell4_id:)
+  |> cast_rows(reading:)
   |> list.filter(fn(effect) {
     effect_kind.kind_of(effect.effect_type) != effect_kind.Damage
     && spell_effect.names_phase(phase_flags: effect.phase_flags, phase: go)
   })
+  |> list.map(fn(effect) {
+    case effect_kind.kind_of(effect.effect_type) == effect_kind.CrowdControl {
+      True -> in_this_world(tables:, effect:)
+      False -> Some(effect)
+    }
+  })
+  |> option.values
   |> list.try_fold([], fn(states, effect) {
     use state <- result.map(state_carried(effect:))
     case state {
@@ -943,7 +1058,7 @@ fn applying(
   spell4_id spell4_id: Int,
   difficulty difficulty: Int,
 ) -> Result(List(Spell4Effects), Unevaluated) {
-  damage_effects(tables:, spell4_id:)
+  damage_effects_here(tables:, spell4_id:)
   |> list.try_fold([], fn(applying, effect) {
     use Nil <- result.try(strikes_once(effect:))
     use found <- result.try(condition(tables:, effect:))
