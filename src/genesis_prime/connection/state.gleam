@@ -412,9 +412,9 @@ pub const channel_retry_timer = TimerId(26)
 pub const market_timer = TimerId(27)
 
 /// The timer that reads the home the player visits: at the stay's start, and 500 ms after its
-/// owner's first change since the last read (genesis_prime/character/residence/visit). Its
-/// number is the next free one after `market_timer`.
-pub const visit_timer = TimerId(28)
+/// owner's first change since the last read (genesis_prime/character/residence/visit). 28 and
+/// 29 are left free for the friend status and the auction house.
+pub const visit_timer = TimerId(30)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline

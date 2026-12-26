@@ -121,7 +121,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       OwnEffect(CancelTimer(TimerId(23))),
       OwnEffect(CancelTimer(TimerId(25))),
       OwnEffect(CancelTimer(TimerId(27))),
-      OwnEffect(CancelTimer(TimerId(28))),
+      OwnEffect(CancelTimer(TimerId(30))),
       game_connection_support.groups_told(
         groups_rule.Absent(game_connection_support.groups_identity()),
       ),

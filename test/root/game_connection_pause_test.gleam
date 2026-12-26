@@ -88,7 +88,7 @@ fn not_playing() -> Session {
 
 /// The timers of the stay, the save timer first. The save retry's timer (19) is no stay timer:
 /// the character's rule cancels a periodic wait and keeps an end's.
-const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25, 27, 28]
+const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25, 27, 30]
 
 /// A timer of the connection that is no timer of the stay: a cast's, a strike's.
 const another_timer = 1000
