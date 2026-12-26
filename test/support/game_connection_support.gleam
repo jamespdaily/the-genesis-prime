@@ -4059,6 +4059,23 @@ pub fn without_the_wear(frames frames: List(Frame)) -> List(Frame) {
   })
 }
 
+/// Whether the step cancels the timer and then starts it for `after_ms`: the shell ends a
+/// connection that starts a timer id already running, so the start follows a cancel.
+pub fn restarts_timer(
+  taken taken: ConnectionStep(Request),
+  timer timer: step.TimerId,
+  after_ms after_ms: Int,
+) -> Bool {
+  let cancel = OwnEffect(step.CancelTimer(timer:))
+  let start = OwnEffect(step.StartTimer(timer:, after_ms:))
+  let effects = support.effects_of(taken)
+  list.contains(effects, start)
+  && list.contains(
+    list.take_while(effects, fn(effect) { effect != start }),
+    cancel,
+  )
+}
+
 /// The tests' player in the world, seen by connection 2, struck dead.
 pub fn dead_in_world() -> #(game_connection.State, ConnectionStep(Request)) {
   killed(watched_by(state: in_world(), viewers: [2]))

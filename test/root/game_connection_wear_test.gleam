@@ -13,7 +13,7 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step.{
-  type ConnectionStep, CancelTimer, LogInfo, OwnEffect, StartTimer,
+  type ConnectionStep, LogInfo, OwnEffect, StartTimer,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/strike_tell
@@ -256,23 +256,6 @@ fn wear_saved(taken taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
   |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
 }
 
-/// The effects that replace the running save timer with one of `after_ms`: the cancel, then
-/// the start, since a shell ends a connection that starts a timer already running.
-fn restarts_the_save_timer(
-  taken taken: ConnectionStep(Request),
-  after_ms after_ms: Int,
-) -> Bool {
-  let cancel = OwnEffect(CancelTimer(timer: connection_state.save_timer))
-  let start =
-    OwnEffect(StartTimer(timer: connection_state.save_timer, after_ms:))
-  let effects = support.effects_of(taken)
-  list.contains(effects, start)
-  && list.contains(
-    list.take_while(effects, fn(effect) { effect != start }),
-    cancel,
-  )
-}
-
 /// A death is one step: the client is told of it and of the wear, and the store is asked
 /// nothing. The wear is saved by the place save, which the death brings forward to 1000 ms,
 /// the server's guess; the firing starts the ordinary period of 60 s again.
@@ -288,7 +271,11 @@ pub fn a_death_is_told_whole_with_its_wear_and_asks_the_store_nothing_test() -> 
     == [0x0262, 0x01B3, 0x0636]
     as "the ghost, the resurrection window and the control change are in the death's own step"
   assert list.count(ids, fn(id) { id == 0x01A7 }) == 2
-  assert restarts_the_save_timer(taken: death, after_ms: 1000)
+  assert connection_support.restarts_timer(
+    taken: death,
+    timer: connection_state.save_timer,
+    after_ms: 1000,
+  )
     as "the save timer is brought forward"
   let #(_, fired) = save_timer_fired(state:)
   assert wear_saved(taken: fired) == [#(1, 1), #(2, 4), #(3, 0)]
