@@ -78,6 +78,86 @@ order by creature_id, slot, order_index;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_cave_entrances` query
+/// defined in `./src/genesis_prime/root/content/sql/load_cave_entrances.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCaveEntrancesRow {
+  LoadCaveEntrancesRow(
+    public_event_id: Int,
+    arrival_world_location2_id: Int,
+    surface_spawn_id: Int,
+    surface_world_id: Int,
+    surface_zone_id: Int,
+    surface_x: Float,
+    surface_y: Float,
+    surface_z: Float,
+    cave_spawn_id: Int,
+    cave_world_id: Int,
+  )
+}
+
+/// Every row of the cave_entrance table with the places of its two pads, in event order: the
+/// one query the load makes of the table at start (genesis_prime/root/content/cave_entrance).
+/// The checks run on these rows, not in SQL.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_cave_entrances(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadCaveEntrancesRow), pog.QueryError) {
+  let decoder = {
+    use public_event_id <- decode.field(0, decode.int)
+    use arrival_world_location2_id <- decode.field(1, decode.int)
+    use surface_spawn_id <- decode.field(2, decode.int)
+    use surface_world_id <- decode.field(3, decode.int)
+    use surface_zone_id <- decode.field(4, decode.int)
+    use surface_x <- decode.field(5, decode.float)
+    use surface_y <- decode.field(6, decode.float)
+    use surface_z <- decode.field(7, decode.float)
+    use cave_spawn_id <- decode.field(8, decode.int)
+    use cave_world_id <- decode.field(9, decode.int)
+    decode.success(LoadCaveEntrancesRow(
+      public_event_id:,
+      arrival_world_location2_id:,
+      surface_spawn_id:,
+      surface_world_id:,
+      surface_zone_id:,
+      surface_x:,
+      surface_y:,
+      surface_z:,
+      cave_spawn_id:,
+      cave_world_id:,
+    ))
+  }
+
+  "-- Every row of the cave_entrance table with the places of its two pads, in event order: the
+-- one query the load makes of the table at start (genesis_prime/root/content/cave_entrance).
+-- The checks run on these rows, not in SQL.
+select
+  cave_entrance.public_event_id,
+  cave_entrance.arrival_world_location2_id,
+  surface.id as surface_spawn_id,
+  surface.world_id as surface_world_id,
+  surface.area_id as surface_zone_id,
+  surface.x as surface_x,
+  surface.y as surface_y,
+  surface.z as surface_z,
+  cave.id as cave_spawn_id,
+  cave.world_id as cave_world_id
+from cave_entrance
+join spawn as surface on surface.id = cave_entrance.surface_spawn_id
+join spawn as cave on cave.id = cave_entrance.cave_spawn_id
+order by cave_entrance.public_event_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_class_resources` query
 /// defined in `./src/genesis_prime/root/content/sql/load_class_resources.sql`.
 ///

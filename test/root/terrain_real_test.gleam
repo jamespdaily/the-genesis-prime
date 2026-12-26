@@ -618,9 +618,9 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
         as "a row of five columns"
       let assert Ok(world_id) = int.parse(world_id) as "an integer"
       let assert Ok(creature_id) = int.parse(creature_id) as "an integer"
-      let assert Ok(x) = float.parse(x) as "a float"
-      let assert Ok(y) = float.parse(y) as "a float"
-      let assert Ok(z) = float.parse(z) as "a float"
+      let assert Ok(x) = import_world_data.number(x) as "a float"
+      let assert Ok(y) = import_world_data.number(y) as "a float"
+      let assert Ok(z) = import_world_data.number(z) as "a float"
       #(world_id, x, y, z, creature_id)
     })
   assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27

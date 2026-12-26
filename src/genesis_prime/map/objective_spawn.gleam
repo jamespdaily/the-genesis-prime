@@ -2051,9 +2051,12 @@ fn partitioned(results results: List(Result(a, e))) -> #(List(a), List(e)) {
 }
 
 /// The worlds that hold a stored row, but for the Skyplot (`off_the_plots`): the ones an
-/// objective's creatures are placed in, the beyond stands aside (`beyond_worlds`).
+/// objective's creatures are placed in, the beyond stands aside (`beyond_worlds`). A hidden
+/// cave's pad is a way between two places and not a creature of its world, so it makes no
+/// world served.
 fn served_worlds(stored stored: List(Row)) -> Set(Int) {
-  list.map(stored, fn(row) { row.world_id })
+  list.filter(stored, fn(row) { row.creature_id != spawn.cave_pad_creature })
+  |> list.map(fn(row) { row.world_id })
   |> set.from_list
   |> off_the_plots
 }

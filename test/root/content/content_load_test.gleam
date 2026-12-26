@@ -164,8 +164,8 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
     )
     == [64 * 128 + 63, 64 * 128 + 64]
     as "migration 0008's 27 stored spawns stand at x -9.0 to 84.8 and z 252.1 to 328.7: area row 64, columns 63 and 64 (area_file.cell), the two squares the ground holds"
-  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 3
-    as "a World row with no stored spawn holds the ground squares of the circles the talk, use and choice stands name in it, though none of those stands starts"
+  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 10
+    as "World 22 holds the 3 ground squares of the circles the talk, use and choice stands name in it, though none of those stands starts, and 7 more for the 16 cave pads migration 0124 stores in it"
 }
 
 pub fn the_boss_starts_with_its_chosen_faction_test() -> Nil {

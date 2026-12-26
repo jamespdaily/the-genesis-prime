@@ -32,7 +32,7 @@ import gleam/option.{None, Some}
 import root/unit_take_support
 import tools/owned_test
 import unit/life/player_life_support
-import unit/movement/pad_support.{off}
+import unit/movement/pad_support
 
 /// A ready level 22 player standing at `place`.
 fn player_at(place: Place) -> unit_state.State {
@@ -153,7 +153,7 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
       creature_id: pad_support.pad_creature,
       place: pad,
     )
-  let at = fn(x, y) { off(place: pad, x:, y:, z: 0.0) }
+  let at = fn(x, y) { pad_support.off(place: pad, x:, y:, z: 0.0) }
   // #(case, unit, from, to, where it is moved)
   let rows = [
     #("from outside", unit, at(6.0, 0.0), at(1.0, 0.0), Some(arrival)),
@@ -196,8 +196,18 @@ pub fn landing_on_the_other_pad_moves_nobody_test() -> Nil {
   let cave = pad_support.marker(29_370)
   // #(case, where the step starts, the pad stepped on, the floor the player falls to)
   let rows = [
-    #("in", off(place: surface, x: 6.0, y: 0.0, z: 0.0), surface, cave),
-    #("out", off(place: cave, x: 6.0, y: 0.0, z: 0.0), cave, surface),
+    #(
+      "in",
+      pad_support.off(place: surface, x: 6.0, y: 0.0, z: 0.0),
+      surface,
+      cave,
+    ),
+    #(
+      "out",
+      pad_support.off(place: cave, x: 6.0, y: 0.0, z: 0.0),
+      cave,
+      surface,
+    ),
   ]
   list.each(rows, fn(row) {
     let #(name, from, stepped_on, floor) = row
@@ -217,7 +227,7 @@ pub fn landing_on_the_other_pad_moves_nobody_test() -> Nil {
 pub fn a_pad_stops_the_cast_before_it_moves_test() -> Nil {
   use <- owned_test.run(30_000)
   let surface = pad_support.surface_place()
-  let from = off(place: surface, x: 6.0, y: 0.0, z: 0.0)
+  let from = pad_support.off(place: surface, x: 6.0, y: 0.0, z: 0.0)
   // Creature2 40771, a portal whose activate spell casts for 2,000 ms.
   let unit =
     player_at(from)
@@ -226,7 +236,7 @@ pub fn a_pad_stops_the_cast_before_it_moves_test() -> Nil {
       unit_id: 9,
       spawn: 9,
       creature_id: 40_771,
-      place: off(place: from, x: 3.0, y: 0.0, z: 0.0),
+      place: pad_support.off(place: from, x: 3.0, y: 0.0, z: 0.0),
     )
   let #(casting, _) =
     take(

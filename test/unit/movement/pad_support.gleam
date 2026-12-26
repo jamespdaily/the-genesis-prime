@@ -4,8 +4,9 @@
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/cave_pads.{type Pads}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/unit/movement/pad.{type Pads}
+import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
 import gleam/list
 import support/character_tables

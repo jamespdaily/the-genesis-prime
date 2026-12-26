@@ -8,6 +8,7 @@
 //// settings (genesis_prime/connection/state `unit_settings`); nothing here changes in a stay.
 
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -22,7 +23,6 @@ import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
-import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/projector
 import genesis_prime/unit/spell/level_up
 import genesis_prime/unit/spell/shortcut_spell
@@ -41,7 +41,7 @@ pub type UnitSettings {
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
     /// Where each pad of a hidden cave leads (genesis_prime/unit/movement/pad).
-    cave_pads: pad.Pads,
+    cave_pads: cave_pads.Pads,
     /// Where a player arrives on a plot of the Skyplot, and where Escape House puts them back:
     /// the property's own arrival place (genesis_prime/character/residence/skyplot_property).
     plot_arrival: Place,

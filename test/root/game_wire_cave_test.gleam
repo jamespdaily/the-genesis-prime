@@ -56,8 +56,7 @@ fn stepped_through(
   #(placed, have)
 }
 
-// Whole server: the step's move in the unit, the client's echo, its zone report and the map's
-// event cross the unit, the client and the map, which no rule test joins
+// Whole server: the step's move, the echo, the zone report and the map's event cross three parts
 pub fn a_walk_through_a_pad_starts_the_cave_event_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

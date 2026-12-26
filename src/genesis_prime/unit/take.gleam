@@ -54,7 +54,9 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
+import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
@@ -429,7 +431,7 @@ fn arrived(
   }
 }
 
-/// The player placed at `place` by a development command's `!go`: the current cast stopped as the
+/// The player placed at `place` by a development command's `!go` or a pad: the current cast stopped as the
 /// client's 0x83c stops it, then the placement's frames and tells.
 fn placed(
   state state: unit_state.State,
@@ -496,7 +498,18 @@ fn intended(
           )
         None -> #(raised, [])
       }
-      #(sprinting, list.flatten([outs, procs, sprint_outs]))
+      let #(stepped, pad_outs) = case
+        pad.walked(
+          entered: sprinting,
+          pads: unit_settings.cave_pads,
+          from: movement.place(state: state.movement),
+          to: movement.place(state: moved.movement),
+        )
+      {
+        Some(place) -> placed(state: sprinting, unit_settings:, now:, place:)
+        None -> #(sprinting, [])
+      }
+      #(stepped, list.flatten([outs, procs, sprint_outs, pad_outs]))
     }
     intent_unit.Camping(camp:) -> camped(state:, unit_settings:, asked: camp)
     intent_unit.Casting(cast:) ->
