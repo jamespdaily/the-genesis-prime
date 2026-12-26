@@ -27,9 +27,13 @@ import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_money_changed
 import genesis_prime/data/message/trade_result
+import genesis_prime/data/message/unit_movement
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/erlang/process.{type Subject}
+import gleam/function
 import gleam/list
+import gleam/string
 import pog
 import root/ask_support
 import support/character_support
@@ -39,6 +43,7 @@ import support/game_wire_support
 import support/login_support
 import support/mail_store_support
 import support/mail_support
+import tools/open_wait
 import tools/owned_test
 
 /// The person's and the bot's names.
@@ -150,7 +155,7 @@ fn with_partner(
 
 /// Waits for the bot to print `line`, passing the lines before it.
 fn printed(pair: Pair, line: String) -> Nil {
-  case process.receive_forever(pair.lines) {
+  case open_wait.received(pair.lines, "the bot to print " <> line) {
     found if found == line -> Nil
     _ -> printed(pair, line)
   }
@@ -256,11 +261,7 @@ pub fn a_partner_joins_a_persons_party_guild_and_channel_test() -> Nil {
     with_partner(started:, time:, game:, have:, seen:, seeded: fn(_) { Nil })
 
   // The channels service answers a player whose terrain is loaded.
-  game_client.send_encoded(
-    game: pair.game,
-    message_id: terrain_loaded.message_id,
-    encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id: 2546)),
-  )
+  report_terrain(pair.game, 2546)
 
   // The party: the person invites, the bot accepts, and speaks in it.
   group_bot.invite(game: pair.game, name: bot, realm_name: "")
@@ -477,6 +478,115 @@ pub fn a_partner_trades_and_mails_with_a_person_test() -> Nil {
     mail_to_person(pair, fn(mail) { mail.gift_amount == 25 })
   assert returned.cash_on_delivery_amount == 0
   finish(started, pair)
+}
+
+// Whole server: the server drops the bot's moves after it places the bot until the bot echoes the 0x0636, and after a change of world until it reports the terrain, which the unit, the connection and the tool's loop hold between them
+pub fn a_partner_walks_with_the_person_after_each_map_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_over_content_with(
+      folder: mailbox_folder,
+      content: character_tables.content_tables(),
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+      numbers: function.identity,
+      game: fn(game) { game_settings.GameSettings(..game, dev_commands: True) },
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: person,
+      class_id: 4,
+      level: 10,
+    )
+  exile_at(pool:, character:, world_zone_id: 2545, position: beside_the_mailbox)
+  game_wire_support.send_play(game:, character_id: character)
+  let #(entry, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
+  let seen = list.append(entry, settled)
+  report_terrain(game, 2545)
+  let pair =
+    with_partner(started:, time:, game:, have:, seen:, seeded: fn(_) { Nil })
+  let #(unit_id, pair) = bot_shown(pair)
+
+  // The person walks, and is sent the bot's moves to the same place.
+  let pair = walks(pair, unit_id, #(3790.0, -844.0, -2015.0), 1000)
+
+  // The bot is placed elsewhere in the world, and walks again. World 51, area 2545.
+  let pair = tell(pair, "!go 51 2545 3810 -844 -2015")
+  let pair = sees_at(pair, unit_id, #(3810.0, -844.0, -2015.0))
+  printed(pair, "!go: moved to world 51, zone 2545, (3810.0, -844.0, -2015.0)")
+  let pair = walks(pair, unit_id, #(3795.0, -844.0, -2015.0), 2000)
+
+  // Both go to another world: WorldZone 1227 of World 870 (WorldLocation2 8300).
+  let there = "!go 870 1227 -7700 -941 -659"
+  game_client.say(game: pair.game, text: there, chat_message_id: 100)
+  let #(_, have) =
+    game_wire_support.read_settled(time:, game: pair.game, have: pair.have)
+  report_terrain(pair.game, 1227)
+  let pair = tell(Pair(..pair, have:), there)
+  printed(pair, "!go: moved to world 870, zone 1227, (-7700.0, -941.0, -659.0)")
+  driven_time.advance(time, ms: 1)
+  let #(unit_id, pair) = bot_shown(pair)
+  let pair = walks(pair, unit_id, #(-7695.0, -941.0, -659.0), 3000)
+  finish(started, pair)
+}
+
+/// The person's client reports the terrain of the zone loaded.
+fn report_terrain(game: Game, world_zone_id: Int) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: terrain_loaded.message_id,
+    encoded: terrain_loaded.encode(TerrainLoaded(world_zone_id:)),
+  )
+}
+
+/// Reads until the person is shown the bot's unit, and gives its id.
+fn bot_shown(pair: Pair) -> #(Int, Pair) {
+  read_for(pair, fn(frame) {
+    case frame.message_id {
+      0x0262 ->
+        case game_client.created_unit(body: frame.body) {
+          Ok(game_client.PlayerCreated(unit:)) if unit.name == bot ->
+            Ok(unit.unit_id)
+          _ -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Reads until the person is sent a 0x0638 that puts the unit at the place.
+fn sees_at(pair: Pair, unit_id: Int, place: #(Float, Float, Float)) -> Pair {
+  use <- open_wait.named("the bot's move to " <> string.inspect(place))
+  let #(_, pair) =
+    message(pair, unit_movement.message_id, unit_movement.decode, fn(moved) {
+      moved.unit_id == unit_id
+      && list.fold(moved.commands, #(0.0, 0.0, 0.0), game_client.last_position)
+      == place
+    })
+  pair
+}
+
+/// The person walks to the place at its client's time `clock`, and is sent the bot's move there.
+fn walks(
+  pair: Pair,
+  unit_id: Int,
+  place: #(Float, Float, Float),
+  clock: Int,
+) -> Pair {
+  game_client.move_to(
+    game: pair.game,
+    clock:,
+    x: place.0,
+    y: place.1,
+    z: place.2,
+  )
+  sees_at(pair, unit_id, place)
 }
 
 /// Reads until the person's inbox is told of a mail `wanted` takes.
