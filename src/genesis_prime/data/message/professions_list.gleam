@@ -107,7 +107,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Tradeskill login list",
-      missing: "the discovered entries and the relearn time: the server sends no discovered entry and a time of 0, since the store holds neither",
+      missing: "the relearn time: the server sends a time of 0, since the store holds none",
     ),
     gap.Entry(
       area: "Tradeskill login list",

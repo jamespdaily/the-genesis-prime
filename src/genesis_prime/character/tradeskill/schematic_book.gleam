@@ -20,15 +20,11 @@
 ////   a 0x0860 tier change in `0x1405e52f0`), the ones the entry loaded and the ones told. A recipe
 ////   the set holds is told nothing, and the client's list appends with no check for a duplicate
 ////   (0x140003460), so a second frame would double its entry.
-//// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and the row's vectorX and
-////   vectorY. The client stores the two floats with the recipe in the discovered list of the
-////   tradeskill (0x1403b6760). The one reader found, 0x14059e9a0 (line 392), first sets a pair of
-////   floats from the row's own vectorX and vectorY (words 0x14 and 0x15), and then (line 514), for
-////   a row whose flag word 8 has bit 2 set and whose id is in the list the caller passes, replaces
-////   that pair with the stored entry's two floats when 0x1405e5f20 finds one. So the frame's floats
-////   stand where the row's vectorX and vectorY would. What that function does with the pair
-////   afterwards is open: its saved C reads it nowhere after line 514.
+//// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and the centre of its
+////   circle (`discovery.floats`): the client reads the two floats back for a discoverable variant
+////   and uses the row's vectorX and vectorY for any other recipe (`opcode.0x85f.floats`).
 
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
@@ -75,6 +71,7 @@ pub fn learn(
   known known: Set(Int),
   tables tables: table_store.Tables,
   schematic schematic: Int,
+  places places: discovery.Places,
 ) -> Learn {
   case
     tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic))
@@ -83,13 +80,15 @@ pub fn learn(
     Ok(row) ->
       case set.contains(known, schematic) {
         True -> AlreadyKnown
-        False ->
+        False -> {
+          let #(x, y) = discovery.floats(places:, schematic: row)
           Learned(message: SchematicLearned(
             tradeskill_id: row.trade_skill_id,
             tradeskill_schematic2_id: schematic,
-            field_3: float32.to_bits(row.vector_x),
-            field_4: float32.to_bits(row.vector_y),
+            centre_x: float32.to_bits(x),
+            centre_y: float32.to_bits(y),
           ))
+        }
       }
   }
 }
@@ -100,13 +99,14 @@ pub fn taught(
   known known: Set(Int),
   tables tables: table_store.Tables,
   recipes recipes: List(Int),
+  places places: discovery.Places,
 ) -> Taught {
   let so_far =
     list.fold(
       recipes,
       Taught(known:, told: [], dropped: []),
       fn(so_far, schematic) {
-        case learn(known: so_far.known, tables:, schematic:) {
+        case learn(known: so_far.known, tables:, schematic:, places:) {
           Learned(message:) ->
             Taught(..so_far, known: set.insert(so_far.known, schematic), told: [
               message,
@@ -176,10 +176,6 @@ pub fn frame(message message: SchematicLearned) -> Frame {
 /// What the server leaves undone about learned recipes.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Crafting recipes",
-      missing: "what the client does with the two floats of the learned-recipe message (0x85F): the server writes the schematic row's vectorX and vectorY, because 0x14059e9a0 takes the row's pair first and replaces it with the stored pair (line 514, via 0x1405e5f20) for a row with bit 2 of its flag word 8 and an id in the list its caller passes; where that pair goes after line 514 is not traced",
-    ),
     gap.Entry(
       area: "Crafting recipes",
       missing: "a GiveSchematic row (Spell4Effects type 38) of a spell no item casts, or of a child spell of an item's: an objective's or an ability's cast leaves it unread, and the recipe is not taught",

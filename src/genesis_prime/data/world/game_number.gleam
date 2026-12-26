@@ -137,6 +137,11 @@ pub type GameNumbers {
     /// How long a stack bought from a vendor can be sold back at the price paid, in whole
     /// milliseconds (migration 0083).
     refund_window_ms: Int,
+    /// How near the edge of a hidden recipe's circle a craft's marker is told hot, in the
+    /// grid's units.
+    craft_hot_distance: Float,
+    /// How near it is told warm, in the grid's units.
+    craft_warm_distance: Float,
   )
 }
 
@@ -173,6 +178,8 @@ fn expected() -> List(String) {
       "loot_items_per_kill",
       "loot_stack_count",
       "refund_window_ms",
+      "craft_hot_distance",
+      "craft_warm_distance",
     ],
     kill_experience_multiplier_names,
   )
@@ -238,6 +245,8 @@ fn ranges_checked(
       loot_items_per_kill: float.round(value("loot_items_per_kill")),
       loot_stack_count: float.round(value("loot_stack_count")),
       refund_window_ms: float.round(value("refund_window_ms")),
+      craft_hot_distance: value("craft_hot_distance"),
+      craft_warm_distance: value("craft_warm_distance"),
     )
   let checks = [
     #(
@@ -255,6 +264,14 @@ fn ranges_checked(
         <> float.to_string(numbers.aggro_range)
         <> " is not below the sight range of "
         <> float.to_string(sight_range),
+    ),
+    #(
+      numbers.craft_warm_distance <=. numbers.craft_hot_distance,
+      "craft_warm_distance",
+      "a warm distance of "
+        <> float.to_string(numbers.craft_warm_distance)
+        <> " is not above the hot distance of "
+        <> float.to_string(numbers.craft_hot_distance),
     ),
     #(
       !whole_seconds(milliseconds: value("daily_quest_reset_ms")),

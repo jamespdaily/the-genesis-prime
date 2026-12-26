@@ -94,11 +94,14 @@ pub fn mail_rule_inbox_lists_every_due_row_test() -> Nil {
   assert outs
     == [
       Ask(
-        request: store.Mail(request: store.SettleMail(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-        )),
+        request: store.Mail(
+          request: store.SettleMail(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            held: [],
+          ),
+        ),
         kind: listing,
       ),
     ]
@@ -108,11 +111,7 @@ pub fn mail_rule_inbox_lists_every_due_row_test() -> Nil {
   // Three rows, a read one among them: one frame, the new-mail flag clear, each row's read flag.
   let few = rows(count: 3)
   let #(done, outs) =
-    support.mail_answered(
-      state: held,
-      rules:,
-      answer: store.DueMail(mails: few),
-    )
+    support.mail_answered(state: held, rules:, answer: support.due(mails: few))
   assert done.asking == None as "the read is answered"
   assert support.asks_nothing(outs:) as "nothing more is asked"
   let assert [inbox] = support.inboxes_of(outs:)
@@ -123,11 +122,7 @@ pub fn mail_rule_inbox_lists_every_due_row_test() -> Nil {
   // Forty-five rows: frames of at most 20, in order, the flag clear in each.
   let many = rows(count: 45)
   let #(_, outs) =
-    support.mail_answered(
-      state: held,
-      rules:,
-      answer: store.DueMail(mails: many),
-    )
+    support.mail_answered(state: held, rules:, answer: support.due(mails: many))
   let inboxes = support.inboxes_of(outs:)
   assert list.map(inboxes, fn(inbox) { list.length(inbox.mails) })
     == [20, 20, 5]
@@ -138,7 +133,7 @@ pub fn mail_rule_inbox_lists_every_due_row_test() -> Nil {
     as "the frames hold every row once, in the order the store listed them"
   // No row: nothing is sent.
   let #(_, outs) =
-    support.mail_answered(state: held, rules:, answer: store.DueMail(mails: []))
+    support.mail_answered(state: held, rules:, answer: support.due(mails: []))
   assert support.written(outs:) == [] as "an empty inbox sends no frame"
 }
 
@@ -244,7 +239,7 @@ pub fn mail_rule_delete_unread_mail_is_allowed_test() -> Nil {
     support.mail_answered(
       state: held,
       rules:,
-      answer: store.DueMail(mails: [unread]),
+      answer: support.due(mails: [unread]),
     )
   let assert [inbox] = support.inboxes_of(outs:)
   let assert [entry] = inbox.mails
@@ -274,7 +269,7 @@ pub fn mail_rule_notice_sends_one_5a3_with_the_new_flag_test() -> Nil {
   // The entry's read found no mail, so the client lacks the one saved after it.
   let #(held, _) = entered(state:, rules:)
   let #(listed, _) =
-    support.mail_answered(state: held, rules:, answer: store.DueMail(mails: []))
+    support.mail_answered(state: held, rules:, answer: support.due(mails: []))
   let told = fn(state) {
     character_rule.step(
       state:,
@@ -284,7 +279,7 @@ pub fn mail_rule_notice_sends_one_5a3_with_the_new_flag_test() -> Nil {
     )
   }
   let due =
-    store.DueMail(mails: [
+    support.due(mails: [
       support.stored(
         mail_id: 9,
         sender: 77,
@@ -322,16 +317,10 @@ pub fn mail_rule_gaps_list_what_is_not_built_test() -> Nil {
   let entries = mail.gaps()
   assert entries != [] as "the plain mail states what it does not carry"
   let text = string.join(list.map(entries, fn(entry) { entry.missing }), "\n")
-  list.each(
-    [
-      "cash on delivery", "return", "expir", "cap", "ignore", "faction", "sort",
-      "timed", "every attachment", "time limit",
-    ],
-    fn(words) {
-      assert string.contains(text, words)
-        as { "the gaps name " <> words <> ": " <> text }
-    },
-  )
+  list.each(["expir", "ignore", "faction", "sort", "time limit"], fn(words) {
+    assert string.contains(text, words)
+      as { "the gaps name " <> words <> ": " <> text }
+  })
   assert gaps.breaches(entries:) == []
     as "no sentence holds a change-log word and every entry is whole"
   // The coverage measure prints each entry.

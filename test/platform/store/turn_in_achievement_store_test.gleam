@@ -196,7 +196,7 @@ pub fn a_stale_epoch_rolls_back_the_quest_and_the_achievement_test() -> Nil {
       pool: store.pool,
       character_id: mine,
     )
-    == []
+    == [account_store_support.cooking]
     as "no tradeskill row was written either: it is rolled back with the rest"
   assert stored(store:, account:, character_id: mine) == #([], [])
     as "and no quest row: the quest and the entries stand or fall together"
@@ -222,7 +222,7 @@ pub fn a_stale_epoch_rolls_back_the_quest_and_the_achievement_test() -> Nil {
       pool: store.pool,
       character_id: mine,
     )
-    == [an_entry]
+    == [an_entry, account_store_support.cooking]
     as "and the tradeskill row"
   account_store_support.stop(store)
 }
@@ -303,7 +303,7 @@ pub fn a_replayed_turn_in_changes_no_row_test() -> Nil {
       pool: store.pool,
       character_id: mine,
     )
-    == [an_entry]
+    == [an_entry, account_store_support.cooking]
     as "and no tradeskill row: the entry is as the first turn-in wrote it"
   assert stored(store:, account:, character_id: mine)
     == #([CompletedRow(quest_id:, at: 1_700_000_000)], entries)

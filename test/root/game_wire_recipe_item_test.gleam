@@ -80,8 +80,8 @@ pub fn a_recipe_item_teaches_through_the_whole_server_test() -> Nil {
     bot_frames.decoded(first, 0x085F, schematic_learned.decode)
     as "one 0x085F"
   assert learned.tradeskill_schematic2_id == recipe
-    && learned.field_3 == 0
-    && learned.field_4 == 0
+    && learned.centre_x == 0
+    && learned.centre_y == 0
     as "for the recipe, with the base row's vectors"
   assert item_charge_support.bag_slots_of(
       pool:,

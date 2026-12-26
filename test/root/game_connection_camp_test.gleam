@@ -119,6 +119,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       OwnEffect(CancelTimer(connection_state.challenge_timer)),
       OwnEffect(CancelTimer(TimerId(18))),
       OwnEffect(CancelTimer(TimerId(23))),
+      OwnEffect(CancelTimer(TimerId(25))),
       game_connection_support.groups_told(
         groups_rule.Absent(game_connection_support.groups_identity()),
       ),
@@ -136,7 +137,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       )),
       OwnEffect(CancelTimer(connection_state.report_deadline_timer(request: 1))),
     ]
-    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer, the item expiry timer, the loot holder timer, the challenge timer and the who list's resend timer are cancelled before the save, so none fires while the player leaves; the groups, guilds and channels services are told in that order that the character is gone and each watch is dropped; the pull of the unit's report starts its deadline, and the unit's report cancels it"
+    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer, the item expiry timer, the loot holder timer, the challenge timer, the who list's resend timer and the mail timer are cancelled before the save, so none fires while the player leaves; the groups, guilds and channels services are told in that order that the character is gone and each watch is dropped; the pull of the unit's report starts its deadline, and the unit's report cancels it"
   assert game_connection_support.ask_request(taken)
     == game_connection_support.save_asked(
       1,
@@ -253,6 +254,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             account_currencies: [],
             tradeskills: [],
             current_craft: None,
+            hidden_centres: [],
             achievements: [],
             path_missions: [],
             titles: [],
@@ -264,6 +266,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             account_entitlements: [],
             friendships: [],
             residence: None,
+            decor: [],
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
             unlocked_paths: character_support.only_its_own_path(
@@ -286,7 +289,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
     )
-    == game_client.world_entry_written_ids()
+    == game_connection_support.entry_ids_with_no_tradeskill()
     as "the same messages as at the first entry"
   assert game_connection_support.player_in(taken).unit_id != first_unit
     && game_connection_support.player_in(taken).unit_id == 6

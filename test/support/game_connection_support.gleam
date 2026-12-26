@@ -43,6 +43,7 @@ import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_health
+import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
@@ -979,6 +980,7 @@ pub fn joining_holding_rested(
           account_currencies:,
           tradeskills: [],
           current_craft: None,
+          hidden_centres: [],
           achievements: [],
           path_missions: [],
           titles: [],
@@ -990,6 +992,7 @@ pub fn joining_holding_rested(
           account_entitlements: [],
           friendships:,
           residence:,
+          decor: [],
           rest_experience:,
           path_experience: character_support.no_path_experience,
           unlocked_paths: character_support.only_its_own_path(character:),
@@ -1567,6 +1570,7 @@ pub fn entered_stocking_with_quests(
             account_currencies: [],
             tradeskills: [],
             current_craft: None,
+            hidden_centres: [],
             achievements: [],
             path_missions: [],
             titles: [],
@@ -1578,6 +1582,7 @@ pub fn entered_stocking_with_quests(
             account_entitlements: [],
             friendships: [],
             residence: None,
+            decor: [],
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
             unlocked_paths: character_support.only_its_own_path(character:),
@@ -2170,6 +2175,14 @@ pub fn refusal_results(
     spell_cast_refused.decode,
   )
   |> list.map(fn(refused) { refused.result })
+}
+
+/// A play entry's ids for a character the tests' store answers with no tradeskill: no 0x856. The
+/// real store's load always holds Cooking, so its entry is `game_client.world_entry_written_ids`.
+pub fn entry_ids_with_no_tradeskill() -> List(Int) {
+  list.filter(game_client.world_entry_written_ids(), fn(id) {
+    id != professions_list.message_id
+  })
 }
 
 /// The messages the step writes, as the client reads them.
@@ -2984,6 +2997,7 @@ pub fn entered_with_dev_commands(
             account_currencies: [],
             tradeskills: [],
             current_craft: None,
+            hidden_centres: [],
             achievements: [],
             path_missions: [],
             titles: [],
@@ -2995,6 +3009,7 @@ pub fn entered_with_dev_commands(
             account_entitlements: [],
             friendships: [],
             residence: None,
+            decor: [],
             rest_experience: 0,
             path_experience: character_support.no_path_experience,
             unlocked_paths: character_support.only_its_own_path(character:),

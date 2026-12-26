@@ -24,8 +24,8 @@ pub fn a_0x85f_frame_reads_as_a_learned_recipe_and_a_malformed_body_ends_the_rea
       SchematicLearned(
         tradeskill_id: tradeskill,
         tradeskill_schematic2_id: schematic,
-        field_3: 0,
-        field_4: 0,
+        centre_x: 0,
+        centre_y: 0,
       ),
     ]
     as "the frame reads with its two ids"

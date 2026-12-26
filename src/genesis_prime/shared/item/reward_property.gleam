@@ -216,6 +216,19 @@ pub fn contract_slots(
 /// The reward property whose value is the contract slots.
 const contract_slots_property = 37
 
+/// The points of reward property 31, which add to the decor a residence owns
+/// (`0x1406aa5a0`), 0 when no row gives one.
+pub fn owned_decor_reward(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Int {
+  value_of(tables:, system:, tier:, property_id: owned_decor_property)
+}
+
+/// The reward property of the decor a residence owns.
+const owned_decor_property = 31
+
 /// The sum of the tier's values of one property, 0 when no row gives one.
 fn value_of(
   tables tables: table_store.Tables,
@@ -295,10 +308,6 @@ pub fn gaps() -> List(gap.Entry) {
       gap.Entry(
         area:,
         missing: "MoneyTradeLimit, which the client reads for the money a trade may hold, has no Hybrid row and so is not sent",
-      ),
-      gap.Entry(
-        area:,
-        missing: "the premium tier of the 0x262 player block is 0 while 0x097F sends 1; the client reads that 0x262 field in ChallengeLog and CraftingGrid (lua.AccountItemLib.GetPremiumTier.users), and what they do at tier 0 was not traced",
       ),
     ],
   ])

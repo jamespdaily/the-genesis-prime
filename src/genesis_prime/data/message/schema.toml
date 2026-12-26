@@ -4631,8 +4631,8 @@ summary = "a crafting recipe the character has learned: the client looks the rec
 fields = [
   { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
   { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x85f", named_by = "opcode.0x85f" },
-  { name = "field_3", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the two floats of a recipe an item taught for? It stores them beside the recipe in the tradeskill's discovered list (0x1403b6760 at +0x58) and no reader of them was traced. The server writes the TradeskillSchematic2 row's vectorX: the client's Lua documentation of a schematic names vectorX and vectorY the schematic's position on the crafting map, only useful for a variant, and the table holds non-zero values on exactly the 507 rows with tradeskillSchematic2IdParent not 0 and 0.0 on every base row; the use of the value by the client is not read." },
-  { name = "field_4", kind = "float32", evidence = "opcode.0x85f", open = "What does the client use the second float of a recipe an item taught for? Stored with the first (see field_3); the server writes the row's vectorY; no reader of it was traced." },
+  { name = "centre_x", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
+  { name = "centre_y", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
 ]
 
 [[message]]
@@ -4661,11 +4661,11 @@ fields = [
 [[record]]
 name = "discovered_schematic"
 evidence = "opcode.0x856"
-summary = "one discovered recipe of the login list 0x0856: a TradeskillSchematic2 id and two floats (read by 0x140081df0); the server sends none"
+summary = "one discovered recipe of the login list 0x0856: a TradeskillSchematic2 id and the centre of its circle (read by 0x140081df0)"
 fields = [
   { name = "tradeskill_schematic2_id", kind = "unsigned", bits = 32, evidence = "opcode.0x856", named_by = "opcode.0x856" },
-  { name = "field_2", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's first float for in the client? The reader 0x140081df0 reads it; 0x085F stores the row's vectorX in the same place and no reader of it was traced. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
-  { name = "field_3", kind = "float32", evidence = "opcode.0x856", open = "What is the entry's second float for in the client? Read and stored with the first (see field_2), no reader traced; 0x085F stores the row's vectorY there. The server sends no entry (opcode.0x856).", safe_by = "opcode.0x856" },
+  { name = "centre_x", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
+  { name = "centre_y", kind = "float32", evidence = "opcode.0x85f.floats", named_by = "opcode.0x85f.floats" },
 ]
 
 [[message]]
@@ -4675,7 +4675,7 @@ direction = "server_to_client"
 evidence = "opcode.0x856"
 summary = "the character's tradeskills at login, replacing the whole list the client held: for each profession record the client makes an entry (id, experience, the active flag, and the tier it measures from the experience, 0x1405e4cd0) and learns for itself every recipe of that tradeskill with flags bit 0 and a tier up to the measured one, active or not; it then appends each listed learned id (an id with no TradeskillSchematic2 row is skipped, and an id it already learned is listed twice), takes the discovered entries and the bit array, and sets its relearn timer to the last value in seconds, or clears it at 0"
 gaps = [
-  { area = "Tradeskill login list", missing = "the discovered entries and the relearn time: the server sends no discovered entry and a time of 0, since the store holds neither" },
+  { area = "Tradeskill login list", missing = "the relearn time: the server sends a time of 0, since the store holds none" },
   { area = "Tradeskill login list", missing = "the bit array: what a set bit marks for the player is not read; the client reads one word of it for each 32 listed learned ids with no check of its length (0x1405e4cd0.flag_words), so the server sends ceil(m / 32) zero words for m listed ids" },
   { area = "Tradeskill login list", missing = "the client's failure on a body shorter than its reader expects: its own run of the reader, which read the 164-byte body back to every value, had 72 zero bytes after the stream and never reached that path" },
 ]
@@ -5072,6 +5072,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0936
+name = "unit_group_changed"
+direction = "server_to_client"
+evidence = "opcode.0x936"
+summary = "a unit's group changed: the client sets the unit's group id and raises UnitGroupChanged; a unit it does not know is ignored (opcode.0x936)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098280", named_by = "opcode.0x936" },
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140098280", named_by = "opcode.0x936" },
+]
+
+[[message]]
 id = 0x078E
 name = "title_show_request"
 direction = "client_to_server"
@@ -5322,6 +5333,74 @@ fields = [
   { name = "build_stage", kind = "unsigned", bits = 32, evidence = "opcode.0x4e1", named_by = "0x1405a9a00" },
   { name = "build_bonus", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client do with the build bonus? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
   { name = "build_start_time", kind = "float32", evidence = "opcode.0x4e1", open = "What does the client do with the build start time? The reader reads and stores it and its display was not traced (opcode.0x4e1)." },
+]
+
+[[record]]
+name = "decor_entry"
+evidence = "opcode.0x4de.decor_entry"
+summary = "one decor in the client's wire order, the same 700 bits in 0x04DE and 0x050B: the residence realm and id, the decor id, the decor type (0 crate, 4 and 6 free placed, 8 mannequin), the mannequin word, the two hook words, the plot index (0x7fffffff for none), the scale, the position, the rotation quaternion, the HousingDecorInfo id (0 removes the decor), the unit id of its active prop, the parent decor id and the colour shift id (opcode.0x4de.decor_entry)"
+fields = [
+  { name = "residence_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "residence_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "decor_type", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "mannequin_word", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "hook_index", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "second_hook_choice", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "plot_index", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "scale", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_x", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_y", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "position_z", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_x", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_y", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_z", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "rotation_w", kind = "float32", evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "housing_decor_info_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "active_prop_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "parent_decor_id", kind = "unsigned", bits = 64, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+  { name = "color_shift_id", kind = "unsigned", bits = 14, evidence = "opcode.0x4de.decor_entry", named_by = "opcode.0x4de.decor_entry" },
+]
+
+[[message]]
+id = 0x04DE
+name = "housing_decor"
+direction = "server_to_client"
+evidence = "opcode.0x4de"
+summary = "decor of one residence: a 32-bit count, the number of messages that follow with more, then the decor; a remaining above 0 holds the loading screen, and a count of 0 must not be sent (opcode.0x4de.count_zero)"
+fields = [
+  { name = "decor_count", kind = "unsigned", bits = 32, evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+  { name = "messages_remaining", kind = "unsigned", bits = 32, evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+  { name = "decor", kind = "array", count_field = "decor_count", element = "decor_entry", evidence = "opcode.0x4de", named_by = "opcode.0x4de" },
+]
+
+[[message]]
+id = 0x050B
+name = "housing_decor_update"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x50b"
+summary = "every change of decor the player makes: the operation (0 buys, 1 changes, 2 destroys), a 32-bit count, the decor, then one bit for each that says whether a colour is paid with service tokens (opcode.0x50b)"
+fields = [
+  { name = "operation", kind = "unsigned", bits = 3, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "entry_count", kind = "unsigned", bits = 32, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "entries", kind = "array", count_field = "entry_count", element = "decor_entry", evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+  { name = "pay_with_tokens", kind = "array", counted_by = "entries", element = "unsigned", element_bits = 1, evidence = "opcode.0x50b", named_by = "opcode.0x50b" },
+]
+
+[[message]]
+id = 0x04E7
+name = "housing_decor_item_use"
+direction = "client_to_server"
+feature = "housing_decor"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x4e7"
+summary = "the player used a decor item from the bags, to turn it into decor in the crate: the item's GUID (opcode.0x4e7)"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x4e7", named_by = "opcode.0x4e7" },
 ]
 
 [[message]]
@@ -6433,6 +6512,38 @@ fields = [
   { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]
+
+[[message]]
+id = 0x0123
+name = "mail_pay_cod"
+direction = "client_to_server"
+evidence = "opcode.0x123"
+summary = "the client pays the cash on delivery of a mail: the mail id and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x140082d90", named_by = "opcode.0x123" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140082d90", named_by = "opcode.0x123" },
+]
+
+[[message]]
+id = 0x0124
+name = "mail_return"
+direction = "client_to_server"
+evidence = "opcode.0x124"
+summary = "the client returns a mail to its sender: the mail id"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14007d840", named_by = "opcode.0x124" },
+]
+
+[[message]]
+id = 0x0125
+name = "mail_take_all"
+direction = "client_to_server"
+evidence = "opcode.0x125"
+summary = "the client takes everything from the mails it names: the ids of the mail and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "opcode.0x125", named_by = "opcode.0x125" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x125", named_by = "opcode.0x125" },
 ]
 
 [[message]]

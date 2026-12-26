@@ -16,7 +16,7 @@
 //// Joined(unit record, loadout, run)
 ////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0xAE (a play only), 0x3BE and 0x3A6 (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
 ////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC, 0x6B4, then 0x6B5 and 0x6BF (a zone with a path episode only),
-////                                                 then the housing messages of a character that holds a residence: 0x10E, and in the Skyplot 0x4DF and 0x4E1, then 0x16C for every character there (`housing_sent`);
+////                                                 then the housing messages of a character that holds a residence: 0x10E, and in the Skyplot 0x4DF, 0x4E1 and the 0x4DE of its decor, then 0x16C for every character there (`housing_sent`);
 ////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
 ////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
 ////                                                 (genesis_prime/unit/entry `begin`; a player saved dead: the ghost's
@@ -200,6 +200,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/reward/contract_track.{
@@ -210,6 +211,7 @@ import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -232,6 +234,7 @@ import genesis_prime/data/message/reward_properties
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -354,8 +357,12 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
+    /// The crate decor of that residence, as the store held it.
+    decor: List(store.HeldDecor),
     /// The grid craft the store holds, as it held it: the character keeps it.
     current_craft: Option(store.CurrentCraft),
+    /// The centres the store holds of hidden variants, by TradeskillSchematic2 id.
+    hidden_centres: Dict(Int, GridPoint),
     /// The BindPoint id the store holds, as it held it: the join judges it once
     /// (genesis_prime/character/bind_point_held).
     bind_point_id: Int,
@@ -450,9 +457,13 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
+    /// The crate decor of that residence, as the store held it.
+    decor: List(store.HeldDecor),
     /// The grid craft the character holds, as the store held it; a map change keeps
     /// the stay's own.
     current_craft: Option(store.CurrentCraft),
+    /// The centres the store holds of hidden variants, by TradeskillSchematic2 id.
+    hidden_centres: Dict(Int, GridPoint),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
@@ -563,6 +574,7 @@ fn start_or_fault(
       bind_point_id:,
       entry:,
       hidden:,
+      group:,
       ..,
     ) -> {
       use loadout <- result.try(
@@ -609,6 +621,7 @@ fn start_or_fault(
         generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
         tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
+        group_id: group.held_id(group:),
         origin:,
       ))
     }
@@ -663,6 +676,7 @@ fn unit_start_of(
   generic_unlocks generic_unlocks: Set(Int),
   worn worn: gear.Gear,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
+  group_id group_id: Int,
   origin origin: Origin,
 ) -> UnitStart {
   UnitStart(
@@ -687,6 +701,7 @@ fn unit_start_of(
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
+    group_id:,
     revisions:,
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
@@ -879,6 +894,7 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         current_craft:,
+        hidden_centres:,
         achievements:,
         path_missions:,
         titles:,
@@ -890,6 +906,7 @@ pub fn loaded(
         account_entitlements:,
         taxi_nodes:,
         residence:,
+        decor:,
         rest_experience: saved_rest_experience,
         path_experience:,
         unlocked_paths:,
@@ -900,6 +917,7 @@ pub fn loaded(
     -> {
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
+      let hidden_centres = discovery.stored_centres(held: hidden_centres)
       // The time away is counted on the recorded clock the caller holds: a saved time after
       // it gives a negative number, which is under the grace and earns nothing.
       let rest_experience =
@@ -967,7 +985,9 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    decor:,
                     current_craft:,
+                    hidden_centres:,
                     bind_point_id:,
                     connection:,
                     tables:,
@@ -1015,7 +1035,9 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    decor:,
                     current_craft:,
+                    hidden_centres:,
                     bind_point_id:,
                     tables:,
                   )
@@ -1054,7 +1076,9 @@ pub fn loaded(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      decor:,
       current_craft:,
+      hidden_centres:,
       bind_point_id:,
       ..,
     ),
@@ -1095,7 +1119,9 @@ pub fn loaded(
             account_entitlements:,
             taxi_nodes:,
             residence:,
+            decor:,
             current_craft:,
+            hidden_centres:,
             bind_point_id:,
             connection:,
             tables:,
@@ -1202,7 +1228,9 @@ fn charges_asked(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
@@ -1253,7 +1281,9 @@ fn charges_asked(
           account_entitlements:,
           taxi_nodes:,
           residence:,
+          decor:,
           current_craft:,
+          hidden_centres:,
           bind_point_id:,
         ),
         effects: list.append(
@@ -1344,7 +1374,9 @@ fn joining_a_play(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
@@ -1464,7 +1496,9 @@ fn joining_a_play(
               account_entitlements:,
               taxi_nodes:,
               residence:,
+              decor:,
               current_craft:,
+              hidden_centres:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
               loot_holder: loot_holder.empty(),
@@ -1582,7 +1616,9 @@ pub fn joined(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      decor:,
       current_craft:,
+      hidden_centres:,
       bind_point_id:,
       buyback:,
       loot_holder:,
@@ -1683,6 +1719,7 @@ pub fn joined(
                 book: tradeskills,
                 tables:,
               ),
+              group_id: group.held_id(group:),
               origin:,
             )
           // The path episode of the zone the character enters. The 0x6B4 before it empties the
@@ -1756,9 +1793,11 @@ pub fn joined(
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(
                 entry:,
+                character_id: store.character_id_number(character.character_id),
                 tradeskills:,
                 schematics:,
                 current_craft:,
+                hidden_centres:,
                 tables:,
               ),
               quest_effects,
@@ -1801,6 +1840,7 @@ pub fn joined(
                 realm_id:,
                 place:,
                 residence:,
+                decor:,
                 tables:,
               ),
             ])
@@ -1832,6 +1872,7 @@ pub fn joined(
                 current: current_craft,
                 finishing: None,
               ),
+              hidden_centres:,
               friendships:,
               invites:,
               group:,
@@ -1847,6 +1888,7 @@ pub fn joined(
               taxi_nodes:,
               daily_login_told: False,
               residence:,
+              decor:,
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
@@ -2477,9 +2519,11 @@ fn titles_left_out_warned(
 /// none after a new login, and nothing else gives it one (`opcode.0x854.resume`).
 fn professions_sent(
   entry entry: Entry,
+  character_id character_id: Int,
   tradeskills tradeskills: List(store.HeldTradeskill),
   schematics schematics: Set(Int),
   current_craft current_craft: Option(store.CurrentCraft),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
   use <- at_a_play(entry)
@@ -2487,7 +2531,12 @@ fn professions_sent(
     Some(_) -> [grid_craft.frame(current: current_craft)]
     None -> []
   }
-  tradeskill_book.login_list(book: tradeskills, learned: schematics, tables:)
+  tradeskill_book.login_list(
+    book: tradeskills,
+    learned: schematics,
+    tables:,
+    places: discovery.Places(character_id:, stored: hidden_centres),
+  )
   |> list.append(resumed)
   |> list.map(Send)
 }
@@ -2546,7 +2595,9 @@ pub fn rejoining(
     account_entitlements: character.account_entitlements,
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
+    decor: character.decor,
     current_craft: character.grid_craft.current,
+    hidden_centres: character.hidden_centres,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     loot_holder: loot_holder.cleared(holder: character.loot_holder),
@@ -2604,7 +2655,9 @@ fn joining(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
+  hidden_centres hidden_centres: Dict(Int, GridPoint),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   loot_holder loot_holder: Holder,
@@ -2671,7 +2724,9 @@ fn joining(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      decor:,
       current_craft:,
+      hidden_centres:,
       bind_point_id:,
       buyback:,
       loot_holder:,
@@ -2739,7 +2794,8 @@ const housing_shortcut_set = 1553
 /// for, for a character that holds a residence, then the housing bar of an entry onto a plot.
 /// A holder is sent 0x010E at every entry, and for an entry into the Skyplot the 0x04DF list
 /// with the residence and the 0x04E1 list of its plots, in that order, after the 0x00AD that
-/// wipes the client's residences (`housing.entry_order`).
+/// wipes the client's residences (`housing.entry_order`). The 0x04DE frames of its decor
+/// follow, none for a residence with no decor (`opcode.0x4de.count_zero`).
 /// - 0x016C puts the housing bar up at every entry into the Skyplot, for a visitor too: its
 ///   Escape button puts a player back at the plot's arrival place, a visitor as an owner
 ///   (`opcode.0x16c`, `ActionBarShortcutSet.1553.send`). The 0x00AD of the next world change
@@ -2761,9 +2817,10 @@ fn housing_sent(
   realm_id realm_id: Int,
   place place: Place,
   residence residence: Option(store.HeldResidence),
+  decor crate: List(store.HeldDecor),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
-  let on_a_plot = start_place.world_id(place) == residence_map.skyplot_world_id
+  let on_a_plot = residence_map.on_a_plot(place:)
   let bar = case on_a_plot {
     True -> [Send(housing_bar_frame())]
     False -> []
@@ -2774,52 +2831,58 @@ fn housing_sent(
       let basics = Send(housing_basics_frame(held))
       case on_a_plot {
         False -> [basics]
-        True -> [
-          basics,
-          Send(Frame(
-            message_id: housing_residences.message_id,
-            body: bit_stream.must(
-              HousingResidences(residences: [
-                HousingResidence(
+        True -> {
+          let listed =
+            decor.entry_frames(realm_id:, residence: held, decor: crate)
+            |> list.map(Send)
+          [
+            basics,
+            Send(Frame(
+              message_id: housing_residences.message_id,
+              body: bit_stream.must(
+                HousingResidences(residences: [
+                  HousingResidence(
+                    realm: realm_id,
+                    residence_id: held.residence_id,
+                    field_3: 0,
+                    owner_character_id: owner,
+                    community_owner_id: 0,
+                    residence_type: residence_map.own_residence_type,
+                    tile: 0,
+                    name: "",
+                    property_info_id: held.housing_property_info_id,
+                    field_10: 0,
+                    field_11: 0,
+                    field_12: 0,
+                    field_13: 0,
+                    field_14: 0,
+                    field_15: 0,
+                    field_16: 0,
+                    field_17: 0,
+                    field_18: 0,
+                    field_19: 0,
+                    field_20: 0,
+                    field_21: <<0:size(512)>>,
+                    remove: 0,
+                  ),
+                ]),
+                housing_residences.encode,
+              ),
+            )),
+            Send(Frame(
+              message_id: housing_plots.message_id,
+              body: bit_stream.must(
+                HousingPlots(
                   realm: realm_id,
                   residence_id: held.residence_id,
-                  field_3: 0,
-                  owner_character_id: owner,
-                  community_owner_id: 0,
-                  residence_type: residence_map.own_residence_type,
-                  tile: 0,
-                  name: "",
-                  property_info_id: held.housing_property_info_id,
-                  field_10: 0,
-                  field_11: 0,
-                  field_12: 0,
-                  field_13: 0,
-                  field_14: 0,
-                  field_15: 0,
-                  field_16: 0,
-                  field_17: 0,
-                  field_18: 0,
-                  field_19: 0,
-                  field_20: 0,
-                  field_21: <<0:size(512)>>,
-                  remove: 0,
+                  plots: list.map(skyplot_plots.plots(tables:), plot_sent),
                 ),
-              ]),
-              housing_residences.encode,
-            ),
-          )),
-          Send(Frame(
-            message_id: housing_plots.message_id,
-            body: bit_stream.must(
-              HousingPlots(
-                realm: realm_id,
-                residence_id: held.residence_id,
-                plots: list.map(skyplot_plots.plots(tables:), plot_sent),
+                housing_plots.encode,
               ),
-              housing_plots.encode,
-            ),
-          )),
-        ]
+            )),
+            ..listed
+          ]
+        }
       }
     }
   }
@@ -3007,7 +3070,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the house plot's own plug, decor and build progress: the server stores none, so every house plot is sent as plug 531, build state 4 and stage 0",
+      missing: "the house plot's own plug and build progress: the server stores neither, so every house plot is sent as plug 531, build state 4 and stage 0",
     ),
     gap.Entry(
       area: "Housing entry",
@@ -3061,6 +3124,7 @@ fn attachment(
         title: 0,
         guild: 0,
         tradeskills: 0,
+        group: 0,
       )),
     )
   }

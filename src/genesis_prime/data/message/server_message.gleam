@@ -154,6 +154,7 @@ import genesis_prime/data/message/guild_roster.{type GuildRoster}
 import genesis_prime/data/message/guild_unit_ids.{type GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
+import genesis_prime/data/message/housing_decor.{type HousingDecor}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
@@ -304,6 +305,7 @@ import genesis_prime/data/message/unit_dialog_open.{type UnitDialogOpen}
 import genesis_prime/data/message/unit_float_stat_changed.{
   type UnitFloatStatChanged,
 }
+import genesis_prime/data/message/unit_group_changed.{type UnitGroupChanged}
 import genesis_prime/data/message/unit_health.{type UnitHealth}
 import genesis_prime/data/message/unit_in_use_set.{type UnitInUseSet}
 import genesis_prime/data/message/unit_is_player.{type UnitIsPlayer}
@@ -489,6 +491,7 @@ pub type ServerMessage {
   OwnedTitleUpdate(message: OwnedTitleUpdate)
   SupplySatchelUpdate(message: SupplySatchelUpdate)
   UnitTitle(message: UnitTitle)
+  UnitGroupChanged(message: UnitGroupChanged)
   RewardTracksReload(message: RewardTracksReload)
   RewardTrackUpdate(message: RewardTrackUpdate)
   RewardTrackProgress(message: RewardTrackProgress)
@@ -500,6 +503,7 @@ pub type ServerMessage {
   HousingResidences(message: HousingResidences)
   HousingPlots(message: HousingPlots)
   ActionBarShortcuts(message: ActionBarShortcuts)
+  HousingDecor(message: HousingDecor)
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
@@ -1005,6 +1009,8 @@ pub fn decode(
         SupplySatchelUpdate,
       )
     0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
+    0x0936 ->
+      decoded(body, message_id, unit_group_changed.decode, UnitGroupChanged)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
     0x07CD ->
@@ -1038,6 +1044,7 @@ pub fn decode(
     0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
     0x016C ->
       decoded(body, message_id, action_bar_shortcuts.decode, ActionBarShortcuts)
+    0x04DE -> decoded(body, message_id, housing_decor.decode, HousingDecor)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
@@ -1353,6 +1360,7 @@ pub fn name(message: ServerMessage) -> String {
     OwnedTitleUpdate(..) -> "owned_title_update"
     SupplySatchelUpdate(..) -> "supply_satchel_update"
     UnitTitle(..) -> "unit_title"
+    UnitGroupChanged(..) -> "unit_group_changed"
     RewardTracksReload(..) -> "reward_tracks_reload"
     RewardTrackUpdate(..) -> "reward_track_update"
     RewardTrackProgress(..) -> "reward_track_progress"
@@ -1364,6 +1372,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingResidences(..) -> "housing_residences"
     HousingPlots(..) -> "housing_plots"
     ActionBarShortcuts(..) -> "action_bar_shortcuts"
+    HousingDecor(..) -> "housing_decor"
     HousingResult(..) -> "housing_result"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"

@@ -392,8 +392,14 @@ pub const who_resend_timer = TimerId(23)
 /// The timer a connection waits on before it watches the guilds service again.
 pub const guild_retry_timer = TimerId(24)
 
-/// The timer a connection waits on before it watches the channels service again.
-pub const channel_retry_timer = TimerId(25)
+/// The timer that fires at the next moment a mail of the player is due or one to or from them
+/// runs out, while the player is in the world (genesis_prime/character/mail/mail). Its number is
+/// the next free one after `guild_retry_timer`.
+pub const mail_timer = TimerId(25)
+
+/// The timer a connection waits on before it watches the channels service again. Its number is
+/// the next free one after `mail_timer`.
+pub const channel_retry_timer = TimerId(26)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
@@ -477,6 +483,7 @@ const stay_timers = [
   challenge_timer,
   daily_login_timer,
   who_resend_timer,
+  mail_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -486,6 +493,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfItems -> item_expiry_timer
     character_rule.OfLoot -> loot_holder_timer
     character_rule.OfChallenge -> challenge_timer
+    character_rule.OfMail -> mail_timer
   }
 }
 
@@ -498,6 +506,7 @@ pub fn deadline_of(
     _ if timer == item_expiry_timer -> Ok(character_rule.OfItems)
     _ if timer == loot_holder_timer -> Ok(character_rule.OfLoot)
     _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
+    _ if timer == mail_timer -> Ok(character_rule.OfMail)
     _ -> Error(Nil)
   }
 }
@@ -758,6 +767,7 @@ pub fn character_rules(
     loadout: character.loadout,
     account_id: holder.account_id,
     realm_name: session.settings.realm_name,
+    realm_id: session.settings.realm_id,
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
     given_entitlements: account_entitlement.given(

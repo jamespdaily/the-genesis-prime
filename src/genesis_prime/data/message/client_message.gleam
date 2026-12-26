@@ -128,6 +128,10 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/housing_decor_item_use.{
+  type HousingDecorItemUse,
+}
+import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -149,7 +153,10 @@ import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/mail_delete.{type MailDelete}
 import genesis_prime/data/message/mail_open.{type MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{type MailPayCod}
+import genesis_prime/data/message/mail_return.{type MailReturn}
 import genesis_prime/data/message/mail_send.{type MailSend}
+import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
@@ -361,6 +368,8 @@ pub type ClientMessage {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  HousingDecorUpdate(message: HousingDecorUpdate)
+  HousingDecorItemUse(message: HousingDecorItemUse)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -381,6 +390,9 @@ pub type ClientMessage {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  MailPayCod(message: MailPayCod)
+  MailReturn(message: MailReturn)
+  MailTakeAll(message: MailTakeAll)
   MailTakeItem(message: MailTakeItem)
   MailTakeCredits(message: MailTakeCredits)
   BugReport(message: BugReport)
@@ -735,6 +747,15 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x050B ->
+      decoded(body, message_id, housing_decor_update.decode, HousingDecorUpdate)
+    0x04E7 ->
+      decoded(
+        body,
+        message_id,
+        housing_decor_item_use.decode,
+        HousingDecorItemUse,
+      )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -800,6 +821,9 @@ pub fn decode(
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
+    0x0123 -> decoded(body, message_id, mail_pay_cod.decode, MailPayCod)
+    0x0124 -> decoded(body, message_id, mail_return.decode, MailReturn)
+    0x0125 -> decoded(body, message_id, mail_take_all.decode, MailTakeAll)
     0x0126 -> decoded(body, message_id, mail_take_item.decode, MailTakeItem)
     0x0127 ->
       decoded(body, message_id, mail_take_credits.decode, MailTakeCredits)
@@ -976,6 +1000,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
+    HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -999,6 +1025,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
+    MailPayCod(message:) -> mail_pay_cod.encode(message)
+    MailReturn(message:) -> mail_return.encode(message)
+    MailTakeAll(message:) -> mail_take_all.encode(message)
     MailTakeItem(message:) -> mail_take_item.encode(message)
     MailTakeCredits(message:) -> mail_take_credits.encode(message)
     BugReport(message:) -> bug_report.encode(message)
@@ -1136,6 +1165,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    HousingDecorUpdate(..) -> housing_decor_update.message_id
+    HousingDecorItemUse(..) -> housing_decor_item_use.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1156,6 +1187,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
+    MailPayCod(..) -> mail_pay_cod.message_id
+    MailReturn(..) -> mail_return.message_id
+    MailTakeAll(..) -> mail_take_all.message_id
     MailTakeItem(..) -> mail_take_item.message_id
     MailTakeCredits(..) -> mail_take_credits.message_id
     BugReport(..) -> bug_report.message_id
@@ -1293,6 +1327,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
     | CharacterInfoRequest(..)
+    | HousingDecorUpdate(..)
+    | HousingDecorItemUse(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1313,6 +1349,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | MailSend(..)
     | MailOpen(..)
     | MailDelete(..)
+    | MailPayCod(..)
+    | MailReturn(..)
+    | MailTakeAll(..)
     | MailTakeItem(..)
     | MailTakeCredits(..)
     | BugReport(..)
@@ -1450,6 +1489,8 @@ pub fn name(message: ClientMessage) -> String {
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    HousingDecorUpdate(..) -> "housing_decor_update"
+    HousingDecorItemUse(..) -> "housing_decor_item_use"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
@@ -1470,6 +1511,9 @@ pub fn name(message: ClientMessage) -> String {
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
+    MailPayCod(..) -> "mail_pay_cod"
+    MailReturn(..) -> "mail_return"
+    MailTakeAll(..) -> "mail_take_all"
     MailTakeItem(..) -> "mail_take_item"
     MailTakeCredits(..) -> "mail_take_credits"
     BugReport(..) -> "bug_report"
