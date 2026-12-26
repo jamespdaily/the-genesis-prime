@@ -511,10 +511,12 @@ pub const first_position_stands_in_read_squares = 75
 
 pub const first_position_stands_in_added_squares = 51
 
-/// The stands (`objective_spawn.place`) placed before the import and no longer after it, counted
-/// over the pinned spawn file: a written row serves the quests of a receiver stand, so the row
-/// stands in its place. 38 are in the worlds of `first_position_stands_by_world`, 4 in World 1421
-/// and 1 in World 2997.
+/// The stands (`objective_spawn.place`) placed before the import and not after it, counted
+/// over the pinned spawn file: a written row serves each, so the row stands in its place. 38
+/// are receivers' stands in the worlds of `first_position_stands_by_world`. 4 in World 1421
+/// and 1 in World 2997 are the talk and use stands of type 3 and 12 objectives (14320, 14182,
+/// 14181, 14512 and 13537): those worlds hold no stored spawn before the import, so no
+/// receiver stands there before it.
 pub const first_position_served_stands = 43
 
 /// The worlds no stored spawn is in before the import and a written row is in after it. The
