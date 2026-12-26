@@ -7,7 +7,8 @@
 ////   is not returnable, 119; a returned mail leaves the inbox by 0x05A7.
 //// - `opcode.0x125`, `opcode.0x5a8`: one 0x05A8 removes one item and the later ones move down,
 ////   so each item of a take of everything is at position 0 when it goes.
-//// - `GameFormula` 1115: the most credits, 500,000.
+//// - `0x1403b59f0`: the most credits a character with entitlement 14 holds is
+////   9,223,372,036,854,775,807.
 //// - The action numbers 2 (credits taken), 3 (payment, bezgelor's value) and 4 (return) of the
 ////   0x05A2 are the server's guesses: the client reads any result that is not 0.
 
@@ -15,6 +16,7 @@ import bots/bot_frames
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
 import genesis_prime/character/chat/chat
+import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
 import genesis_prime/character/mail/mail
 import genesis_prime/data/message/item_added
@@ -165,7 +167,13 @@ pub fn a_cod_the_client_would_not_send_is_refused_test() -> Nil {
     [
       #("with a gift", 100, 100, [501], 93),
       #("no item", 0, 100, [], 66),
-      #("above what a character can hold", 0, 500_001, [501], 54),
+      #(
+        "above what a character can hold",
+        0,
+        9_223_372_036_854_775_808,
+        [501],
+        54,
+      ),
     ],
     fn(row) {
       let #(what, gift, cod, guids, refusal) = row
@@ -175,9 +183,10 @@ pub fn a_cod_the_client_would_not_send_is_refused_test() -> Nil {
       assert requests(outs:) == [] as what
     },
   )
-  let #(_, outs) = send(0, 500_000, [501])
-  let assert [store.SendMail(cod_credits: 500_000, gift_credits: 0, ..)] =
-    requests(outs:)
+  let #(_, outs) = send(0, 9_223_372_036_854_775_807, [501])
+  let assert [
+    store.SendMail(cod_credits: 9_223_372_036_854_775_807, gift_credits: 0, ..),
+  ] = requests(outs:)
     as "the most a character can hold is asked"
   Nil
 }
@@ -378,7 +387,7 @@ pub fn take_all_takes_what_fits_and_says_the_bag_is_full_test() -> Nil {
   assert rest.gift_credits == 0 && rest.items == third.items
   // Money that would pass what a character can hold stays in its mail.
   let #(state, rules) =
-    support.a_receiver(credits: 499_990, items: [], mails: [
+    support.a_receiver(credits: currency.no_cap - 10, items: [], mails: [
       support.held(mail_id: 1, gift_credits: 40, items: []),
       support.held(mail_id: 2, gift_credits: 10, items: []),
     ])

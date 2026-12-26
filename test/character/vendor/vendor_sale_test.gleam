@@ -17,7 +17,8 @@
 //// - `0x1403d6a10`, `item.bags_sellable`: a bag in the bags sells whatever it holds.
 //// - `lua.Item.CodeEnumItem2Category` (Junk is 94), `opcode.0x167`, Vendor.lua l.520 to 537:
 ////   sell junk sells every junk stack that sells, whole.
-//// - `GetCurrencyCap.entitlement_14`: the credits cap is GameFormula 1115's dataint0, 500,000.
+//// - `GetCurrencyCap.entitlement_14`: a currency's cap is its CurrencyType row's capAmount, where
+////   0 is no cap; Prestige stops at 12,000 and credits have none.
 //// - `opcode.0x919`, `Item.CodeEnumItemUpdateReason` (7 Vendor makes the client show
 ////   "Sold <item>"), `opcode.0xba.price`: the answer is a 0x919 of kind 0 with the new
 ////   total, then for each stack a 0x148 (whole) or 0x17F (part) and a 0xBA that adds the
@@ -789,74 +790,6 @@ pub fn a_sell_to_a_vendor_gone_dead_far_or_hostile_is_refused_test() -> Nil {
     as "each reason is logged once as a warning, then as a debug line"
 }
 
-pub fn a_sale_past_the_credit_cap_stops_credits_at_the_cap_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let assert Ok(cap_row) =
-    game_formula.get(
-      tables: character_tables.shared(),
-      id: id.GameFormulaId(1115),
-    )
-    as "the client's table holds GameFormula 1115"
-  assert cap_row.dataint0 == 500_000
-    as "GetCurrencyCap.entitlement_14: the credits cap is GameFormula 1115's dataint0"
-  // 3 of 14838 pay 3 x 10 = 30 on 499,990: 10 over the cap.
-  let items = [in_bag(guid: 11, item2_id: 14_838, index: 0, count: 3)]
-  let scene =
-    Scene(
-      ..sell(items:, index: 0, quantity: 3),
-      credits: vendor_support.credits(total: 499_990),
-    )
-  let sale = asked(scene:)
-  assert sale.first.paid == 30 as "the sale pays 30"
-  assert sale.held == 499_990
-  assert sale.after == 500_000 as "the total stops at the cap"
-}
-
-pub fn a_sale_at_the_credit_cap_still_sells_and_its_entry_keeps_the_full_price_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let items = [in_bag(guid: 11, item2_id: 14_838, index: 0, count: 3)]
-  let scene =
-    Scene(
-      ..sell(items:, index: 0, quantity: 3),
-      credits: vendor_support.credits(total: 500_000),
-    )
-  let sale = asked(scene:)
-  assert sale.after == 500_000 as "the credits stay at the cap"
-  let #(left, held_credits, buyback, effects) =
-    vendor_sale.answered(
-      tables: character_tables.shared(),
-      sale:,
-      items:,
-      currencies: scene.credits,
-      buyback: Buyback(next_id: 1, entries: []),
-      answer: store.Sold(amount: 500_000, words: [
-        store.SoldWord(item_guid: 11, words: store.plain_words),
-      ]),
-    )
-  assert left == [] as "the item still leaves"
-  assert currency.credits(currencies: held_credits) == 500_000
-  let assert [total, removed, added] = vendor_support.frames(effects:)
-  assert_total(frame: total, total: 500_000)
-  assert_removed(frame: removed, guid: 11)
-  assert_entry(
-    frame: added,
-    entry: entry(buyback_id: 1, item_id: 14_838, quantity: 3, paid: 30),
-  )
-  assert buyback.entries
-    == [
-      buyback.BuybackEntry(
-        buyback_id: 1,
-        item2_id: Item2Id(14_838),
-        item_guid: 11,
-        quantity: 3,
-        currency_type_id: 1,
-        amount: 30,
-        words: store.plain_words,
-      ),
-    ]
-    as "lua.Vendor.buyback_price: the entry holds the price the sale paid for the stack, before the cap"
-}
-
 /// The bags of the junk tests: the junk that sells is 175 at index 0, 176 at 3 and 177 at 5;
 /// 14838 is no junk, 6141 is a junk proxy item that does not sell (`item_property_test`)
 /// and 74201 is junk with a sell price of 0; a junk stack in the bank stays.
@@ -1020,47 +953,34 @@ pub fn a_sale_the_store_did_not_save_answers_db_failure_and_keeps_items_and_cred
   })
 }
 
-pub fn a_table_set_without_the_credit_cap_or_the_sell_fraction_row_fails_the_load_test() -> Nil {
+pub fn a_table_set_without_the_sell_fraction_row_fails_the_load_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert list.append(vendor_sale.requirements(), currency.requirements())
+  assert vendor_sale.requirements()
     |> list.flat_map(fn(requirement) {
       requirement.missing(fixture_tables.shared())
     })
     == []
-    as "the client's GameFormula holds rows 1115, 1116 and 1026"
-  list.each(
-    [
-      #(1115, "the server's credit cap"),
-      #(1116, "the server's Renown cap"),
-      #(1026, "the server's sell price fraction"),
-    ],
-    fn(row_and_name) {
-      let #(row, from_table) = row_and_name
-      let assert Ok(rows) =
-        fixture_tables.remove(
-          rows: fixture_tables.rows(),
-          table: "GameFormula",
-          id: row,
-        )
-        as "the client's table holds the row"
-      assert fixture_tables.edited(
-          rows:,
-          entries: [game_formula.entry()],
-          requirements: list.append(
-            vendor_sale.requirements(),
-            currency.requirements(),
-          ),
-          derivations: [],
-        )
-        == Error(table_store.RowMissing(
-          from_table:,
-          column: "GameFormula id",
-          to_table: "GameFormula",
-          id: row,
-        ))
-        as "GetCurrencyCap.entitlement_14 and 0x14040bfb0: the cap and the sell fraction are read from GameFormula rows 1115, 1116 and 1026, so a load without one fails"
-    },
-  )
+    as "the client's GameFormula holds row 1026"
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "GameFormula",
+      id: 1026,
+    )
+    as "the client's table holds the row"
+  assert fixture_tables.edited(
+      rows:,
+      entries: [game_formula.entry()],
+      requirements: vendor_sale.requirements(),
+      derivations: [],
+    )
+    == Error(table_store.RowMissing(
+      from_table: "the server's sell price fraction",
+      column: "GameFormula id",
+      to_table: "GameFormula",
+      id: 1026,
+    ))
+    as "0x14040bfb0: the sell fraction is read from GameFormula row 1026, so a load without it fails"
 }
 
 pub fn selling_a_worn_item_removes_it_with_0x148_reason_vendor_and_adds_a_buyback_entry_test() -> Nil {
@@ -1220,57 +1140,75 @@ pub fn selling_an_item_priced_in_glory_pays_its_row_amount_in_glory_and_its_entr
 
 pub fn a_sale_past_a_currency_cap_stops_that_currency_at_its_cap_and_its_entry_keeps_the_full_price_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The fixture holds no Item2 row priced in Renown (CurrencyType 2, capped by GameFormula
-  // 1116 at 5,000), so Item2 16053 is edited to the 2,500 Renown that Item2 16069 sells for
-  // in the client's own table.
+  // The fixture holds no Item2 row priced in Prestige (CurrencyType 5, capAmount 12,000), so
+  // Item2 16053 is edited to 2,500 of it.
   use tables <- fixture_tables.changed(table: "Item2", id: 16_053, with: [
-    #("currencyTypeId0SellToVendor", Integer(2)),
+    #("currencyTypeId0SellToVendor", Integer(5)),
     #("currencyAmount0SellToVendor", Integer(2500)),
   ])
   let items = [in_bag(guid: 21, item2_id: 16_053, index: 0, count: 1)]
-  let renown =
+  let prestige = fn(total) {
     currency.with_amount(
       currencies: vendor_support.credits(total: 100),
-      currency_type_id: 2,
-      total: 4000,
+      currency_type_id: 5,
+      total:,
     )
-  let scene =
-    Scene(..sell(items:, index: 0, quantity: 1), credits: renown, tables:)
-  let sale = asked(scene:)
-  assert sale.currency_type_id == 2 as "the item sells for Renown"
-  assert sale.first.paid == 2500
-  assert sale.held == 4000
-  assert sale.after == 5000
-    as "GetCurrencyCap.entitlement_14: Renown stops at GameFormula 1116's 5,000, not 6,500"
-  let #(_, held_currencies, buyback, effects) =
+  }
+  let answered = fn(scene: Scene, sale: vendor_sale.Sale) {
     vendor_sale.answered(
       tables: character_tables.shared(),
       sale:,
       items:,
       currencies: scene.credits,
       buyback: Buyback(next_id: 1, entries: []),
-      answer: store.Sold(amount: 5000, words: [
+      answer: store.Sold(amount: 12_000, words: [
         store.SoldWord(item_guid: 21, words: store.plain_words),
       ]),
     )
-  assert currency.held(currencies: held_currencies, currency_type_id: 2) == 5000
-  assert currency.credits(currencies: held_currencies) == 100
-  let assert [total, gain, _, added] = vendor_support.frames(effects:)
-  assert_total_of(frame: total, kind: 1, total: 5000)
-  // opcode.0xdd: what Renown gained after the cap, the 5,000 less the 4,000 held, not the 2,500 the item pays
-  assert_gain(frame: gain, currency_type_id: 2, amount: 1000)
-  assert_entry(
-    frame: added,
-    entry: entry_in(
+  }
+  let full_price =
+    entry_in(
       buyback_id: 1,
       item_id: 16_053,
       quantity: 1,
       paid: 2500,
-      currency_type: 2,
-    ),
-  )
+      currency_type: 5,
+    )
+  let scene =
+    Scene(
+      ..sell(items:, index: 0, quantity: 1),
+      credits: prestige(11_000),
+      tables:,
+    )
+  let sale = asked(scene:)
+  assert sale.currency_type_id == 5 as "the item sells for Prestige"
+  assert sale.first.paid == 2500
+  assert sale.held == 11_000
+  assert sale.after == 12_000
+    as "GetCurrencyCap.entitlement_14: Prestige stops at its capAmount 12,000, not 13,500"
+  let #(_, held_currencies, buyback, effects) = answered(scene, sale)
+  assert currency.held(currencies: held_currencies, currency_type_id: 5)
+    == 12_000
+  assert currency.credits(currencies: held_currencies) == 100
+  let assert [total, gain, _, added] = vendor_support.frames(effects:)
+  assert_total_of(frame: total, kind: 4, total: 12_000)
+  // opcode.0xdd: what Prestige gained after the cap, the 12,000 less the 11,000 held, not the 2,500 the item pays
+  assert_gain(frame: gain, currency_type_id: 5, amount: 1000)
+  assert_entry(frame: added, entry: full_price)
   assert list.map(buyback.entries, fn(entry) { entry.amount }) == [2500]
     as "lua.Vendor.buyback_price: the entry keeps the 2,500 the sale paid, before the cap"
+  // At the cap the item still sells, and nothing is gained.
+  let scene = Scene(..scene, credits: prestige(12_000))
+  let sale = asked(scene:)
+  assert sale.after == 12_000 as "the total stays at the cap"
+  let #(left, _, buyback, effects) = answered(scene, sale)
+  assert left == [] as "the item still leaves"
+  let assert [total, removed, added] = vendor_support.frames(effects:)
+  assert_total_of(frame: total, kind: 4, total: 12_000)
+  assert_removed(frame: removed, guid: 21)
+  assert_entry(frame: added, entry: full_price)
+  assert list.map(buyback.entries, fn(entry) { entry.amount }) == [2500]
+    as "lua.Vendor.buyback_price: the entry holds the price before the cap"
 }
 
 /// A sold item's random-stat word goes to the buyback entry, which the client is sent in the

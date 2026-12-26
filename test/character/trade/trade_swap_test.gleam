@@ -5,11 +5,13 @@
 //// - `P2PTrading.P2PTradeResultCode`: 2 PlayerCanceled, 6 to 9 the commits and their taking
 ////   back, 11 FinishedSuccess, 13 DbFailed, and the end flag (`opcode.0x196`). [client]
 //// - `Item.CodeEnumItemUpdateReason` 23 Trade, on 0x148 and 0x111; item error 27, no room
-////   (0x56A); the bags hold 16 slots with no bag worn (`opcode.0x182`); credits cap at
-////   GameFormula 1115, 500,000. [client]
+////   (0x56A); the bags hold 16 slots with no bag worn (`opcode.0x182`); a character holds
+////   entitlement 14, so credits have no cap below 9,223,372,036,854,775,807 (`0x1403b59f0`).
+////   [client]
 //// - The server's own design: a swap is asked of the store once, by the inviter's connection,
 ////   while the invited player's waits; no answer ends a connection (reason 8). [repo]
 
+import genesis_prime/character/item/currency
 import genesis_prime/data/message/trade_asked as asked
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
 import genesis_prime/data/message/trade_commit.{TradeCommit}
@@ -115,7 +117,9 @@ pub fn a_ready_that_differs_from_the_shown_offer_is_not_swapped_test() -> Nil {
     #(
       "a purse the credits would take past its cap",
       bo,
-      fn(person: desk.Person) { Person(..person, credits: 499_901) },
+      fn(person: desk.Person) {
+        Person(..person, credits: currency.no_cap - 99)
+      },
     ),
   ]
   list.each(cases, fn(row) {
@@ -143,12 +147,12 @@ pub fn a_ready_that_differs_from_the_shown_offer_is_not_swapped_test() -> Nil {
   let played =
     offered()
     |> desk.with_person(number: bo, change: fn(person) {
-      Person(..person, credits: 499_900)
+      Person(..person, credits: currency.no_cap - 100)
     })
     |> committed
   let assert Ok(StoreAsk(swap:, ..)) = desk.store_ask(played, ann)
   assert swap.inviter.credits_given == 100
-  assert swap.invited.most_credits == 500_000
+  assert swap.invited.most_credits == currency.no_cap
   // Each stack goes to the lowest slot the other side has free, its own offered one among
   // them.
   assert moves(swap.inviter.gives) == [#(11, 0)]

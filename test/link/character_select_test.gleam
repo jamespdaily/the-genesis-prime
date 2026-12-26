@@ -982,11 +982,15 @@ pub fn a_list_is_sent_after_the_premium_tier_and_the_entitlements_in_that_order_
     as "lua.AccountItemLib.GetPremiumTier.users: tier 1 is Signature, which the client shows today (255 counts as Signature); tier 0 would show Basic and its upsells"
 }
 
-/// The entitlements sent: BaseCharacterSlots (12) with `extra_slots`, and the realm bank's
-/// unlock (74) that every account is given.
+/// The entitlements sent: BaseCharacterSlots (12) with `extra_slots`, and what every account is
+/// given: the two that lift a trial account's caps (10 and 14, `AccountItem.trial_entitlements`),
+/// EconomyParticipation (15) and the realm bank's unlock (74). The client adds this list to the
+/// character's own (`0x1403d2140`).
 fn the_entitlements(extra_slots extra_slots: Int) -> List(HeldEntitlement) {
   [
+    held_entitlement.HeldEntitlement(entitlement_id: 10, count: 1),
     held_entitlement.HeldEntitlement(entitlement_id: 12, count: extra_slots),
+    held_entitlement.HeldEntitlement(entitlement_id: 14, count: 1),
     held_entitlement.HeldEntitlement(entitlement_id: 15, count: 1),
     held_entitlement.HeldEntitlement(entitlement_id: 74, count: 1),
   ]

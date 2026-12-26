@@ -28,9 +28,8 @@ import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{CurrencyGained}
-import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/id.{CurrencyTypeId, GameFormulaId}
+import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -39,7 +38,6 @@ import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, Some}
 import gleam/result
 
 /// The amounts held, by currency type (1 to 15); a type with no row is 0.
@@ -112,23 +110,15 @@ pub fn credits_cap(tables tables: table_store.Tables) -> Int {
   formula_cap(tables:, formula: credit_cap_formula)
 }
 
-/// The most a character holds of a currency type (the client's GetCurrencyCap), or None
-/// when the type has no cap.
+/// Stub.
+pub const no_cap = 9_223_372_036_854_775_807
+
+/// Stub.
 pub fn cap(
-  tables tables: table_store.Tables,
-  currency_type_id currency_type_id: Int,
-) -> Option(Int) {
-  case currency_kind.kind_of(number: currency_type_id) {
-    currency_kind.Credits -> Some(credits_cap(tables:))
-    // Renown's cap is its own GameFormula row (`GetCurrencyCap.entitlement_14`).
-    currency_kind.Renown ->
-      Some(formula_cap(tables:, formula: renown_cap_formula))
-    currency_kind.NoCurrency | currency_kind.Other(_) ->
-      case currency_type.get(tables:, id: CurrencyTypeId(currency_type_id)) {
-        Ok(row) if row.cap_amount > 0 -> Some(row.cap_amount)
-        Ok(_) | Error(Nil) -> option.None
-      }
-  }
+  tables _tables: table_store.Tables,
+  currency_type_id _currency_type_id: Int,
+) -> Int {
+  0
 }
 
 fn formula_cap(tables tables: table_store.Tables, formula formula: Int) -> Int {
@@ -137,13 +127,9 @@ fn formula_cap(tables tables: table_store.Tables, formula formula: Int) -> Int {
   row.dataint0
 }
 
-/// The total held after `paid` is added to `held` under `cap`: it stops at the cap, and a
-/// total already at the cap stays.
-pub fn added(held held: Int, paid paid: Int, cap cap: Option(Int)) -> Int {
-  case cap {
-    option.None -> held + paid
-    option.Some(cap) -> int.max(held, int.min(cap, held + paid))
-  }
+/// Stub.
+pub fn added(held held: Int, paid _paid: Int, cap _cap: Int) -> Int {
+  held
 }
 
 /// The 15 amounts of 0x025E, 8 bytes each, little-endian, type 1 first.

@@ -890,10 +890,7 @@ fn take_or_refusal(
 
 /// Whether a character cannot hold that many credits.
 fn passes_cap(tables tables: table_store.Tables, credits credits: Int) -> Bool {
-  case currency.cap(tables:, currency_type_id: currency.credits_type) {
-    Some(cap) -> credits > cap
-    None -> False
-  }
+  credits > currency.credits_cap(tables:)
 }
 
 /// A payment of a cash on delivery: the client checks nothing of it (`opcode.0x123`).
