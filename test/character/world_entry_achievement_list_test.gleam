@@ -293,8 +293,8 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
       "Achievements 2619 and 6958",
     ),
     #(
-      "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes",
-      "the server has no crafting",
+      "type 80 progress of an item given away, sold or deleted",
+      "the pairing of a use with consuming is a marked guess",
     ),
     #(
       "type 9 progress of an item gained and gone",
@@ -314,6 +314,10 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
     string.contains(entry.missing, "not backfilled")
   })
     as "no line says that what a character did earlier is never counted"
+  assert !list.any(entered, fn(entry) {
+    string.contains(entry.missing, "has no crafting")
+  })
+    as "no line says that the server lacks crafting"
   list.each(rows, fn(row) {
     let #(subject, reason) = row
     let assert Ok(entry) =

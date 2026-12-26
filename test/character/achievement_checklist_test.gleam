@@ -822,7 +822,7 @@ pub fn every_real_type_9_and_80_checklist_row_is_ticked_by_an_event_or_in_the_ga
     [
       "type 9 progress of the 1 row that names no Item2 row",
       "type 80 progress of the 4 rows of objectId 0",
-      "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes",
+      "type 80 progress of an item given away, sold or deleted",
       "type 9 and type 80 slots that the client's item cache leaves out",
       "for the 358 checklist rows that name an Item2 row (183 of type 9, 175 of type 80)",
     ],

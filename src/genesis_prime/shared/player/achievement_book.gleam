@@ -227,7 +227,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes (of the 175 rows that name an Item2 row): the server has no crafting, so it cannot make these items, and a character holds one only if it comes from another source; a slot ticks only when the character uses the item up (a spend of its charge or a generic unlock), and the pairing of a use with consuming is a marked guess",
+      missing: "type 80 progress of an item given away, sold or deleted: a slot ticks only when the character uses the item up (a spend of its charge or a generic unlock), and the pairing of a use with consuming is a marked guess, as no retail record pairs a message with the type",
     ),
     gap.Entry(
       area: "Achievements",
