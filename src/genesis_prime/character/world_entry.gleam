@@ -371,7 +371,7 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
-    /// The crate decor of that residence, as the store held it.
+    /// The decor of that residence, placed or in the crate, as the store held it.
     decor: List(store.HeldDecor),
     /// The grid craft the store holds, as it held it: the character keeps it.
     current_craft: Option(store.CurrentCraft),
@@ -471,7 +471,7 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
-    /// The crate decor of that residence, as the store held it.
+    /// The decor of that residence, placed or in the crate, as the store held it.
     decor: List(store.HeldDecor),
     /// The grid craft the character holds, as the store held it; a map change keeps
     /// the stay's own.
@@ -2915,7 +2915,7 @@ fn housing_sent(
   realm_id realm_id: Int,
   place place: Place,
   residence residence: Option(store.HeldResidence),
-  decor crate: List(store.HeldDecor),
+  decor held_decor: List(store.HeldDecor),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
   let on_a_plot = residence_map.on_a_plot(place:)
@@ -2931,7 +2931,7 @@ fn housing_sent(
         False -> [basics]
         True -> {
           let listed =
-            decor.entry_frames(realm_id:, residence: held, decor: crate)
+            decor.entry_frames(realm_id:, residence: held, decor: held_decor)
             |> list.map(Send)
           [
             basics,

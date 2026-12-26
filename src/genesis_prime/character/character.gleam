@@ -195,7 +195,7 @@ pub type State {
     /// it; `None` before one is settled (the client's `HousingLib.IsResidenceOwner` is true once
     /// the residence id it holds is not 0).
     residence: Option(store.HeldResidence),
-    /// The decor in the residence's crate, as the store held it at login and as each saved
+    /// The residence's decor, placed or in the crate, as the store held it at login and as each saved
     /// change left it.
     decor: List(store.HeldDecor),
     /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
