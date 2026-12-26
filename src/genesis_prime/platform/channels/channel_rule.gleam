@@ -6,10 +6,8 @@
 import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/data/text_rule
-import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store.{type CharacterId, type ChatAnswer}
 import gleam/bool
-import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -28,6 +26,11 @@ pub type Request {
   Join(channel_type: Int, name: String, password: String, number: Int)
   Leave(channel_type: Int, channel_id: Int)
   ListMembers(channel_type: Int, channel_id: Int)
+  Kick(channel_type: Int, channel_id: Int, name: String)
+  PassOwner(channel_type: Int, channel_id: Int, name: String)
+  SetModerator(channel_type: Int, channel_id: Int, name: String, on: Bool)
+  SetMute(channel_type: Int, channel_id: Int, name: String, on: Bool)
+  SetPassword(channel_type: Int, channel_id: Int, password: String)
 }
 
 /// What the rule does with a request.
@@ -46,6 +49,17 @@ pub type Wait {
   Joining(name: String)
   Leaving(channel_id: Int)
   Listing(channel_id: Int)
+  Changing(channel_id: Int, change: Change)
+}
+
+/// A change of a channel or of one of its members, with the member's name as typed. A password
+/// change keeps only whether it removes the password, never the password.
+pub type Change {
+  Kicking(name: String)
+  Passing(name: String)
+  Moderating(name: String, on: Bool)
+  Muting(name: String, on: Bool)
+  Passwording(removes: Bool)
 }
 
 /// One member as the list shows it.
@@ -61,13 +75,17 @@ pub type Message {
   Action(channel_id: Int, actor: String, acted_on: String, action: Int)
   Flag(channel_id: Int, flags: Int)
   Members(channel_id: Int, members: List(Listed), trailing_bit: Int)
+  /// The asker's change is stored.
+  Changed
+  ChangeRefused(channel_id: Int, result: Int)
 }
 
 /// Who is told.
 pub type Recipient {
   ToAsker
   ChannelGroup(channel_type: Int, channel_id: Int)
-  ToConnection(connection: ConnectionId)
+  /// The character, when it is in the world.
+  ToCharacter(character: CharacterId)
 }
 
 pub type Tell {
@@ -106,6 +124,9 @@ const result_too_many = 23
 /// The reason of a left message the client reads as neither kicked nor banned.
 pub const left_plainly = 0
 
+/// The reason of a left message the client reads as kicked.
+pub const left_kicked = 1
+
 /// The action of a chat action message that the client reads as a passed ownership
 /// (`lua.ChatSystemLib.ChatChannelAction`, PassOwner).
 const action_pass_owner = 1
@@ -134,6 +155,22 @@ pub fn request(
   request request: Request,
   epoch epoch: Int,
 ) -> Planned {
+  case request {
+    Kick(..)
+    | PassOwner(..)
+    | SetModerator(..)
+    | SetMute(..)
+    | SetPassword(..) -> Refuse(tells: [])
+    Join(..) | Leave(..) | ListMembers(..) ->
+      plan_membership(asker:, request:, epoch:)
+  }
+}
+
+fn plan_membership(
+  asker asker: Asker,
+  request request: Request,
+  epoch epoch: Int,
+) -> Planned {
   use <- bool.guard(
     when: request.channel_type != custom_channel_type,
     return: Unhandled(request.channel_type),
@@ -155,6 +192,11 @@ pub fn request(
         request: store.ListChatMembers(channel_id:, asker: asker.character_id),
         pending: Pending(asker:, wait: Listing(channel_id:)),
       )
+    Kick(..)
+    | PassOwner(..)
+    | SetModerator(..)
+    | SetMute(..)
+    | SetPassword(..) -> Refuse(tells: [])
   }
 }
 
@@ -213,17 +255,17 @@ fn fits_rule_13(password password: String) -> Bool {
 }
 
 /// Turns the store's answer into the tells and, for an answer the request cannot get, the error
-/// the shell logs. `online` holds the connection of each character that is in the world.
+/// the shell logs.
 pub fn settle(
   answer answer: ChatAnswer,
   pending pending: Pending,
-  online online: Dict(CharacterId, ConnectionId),
 ) -> Settled {
   let Pending(asker:, wait:) = pending
   case wait {
     Joining(name: typed) -> settle_join(answer:, typed:)
-    Leaving(channel_id:) -> settle_leave(answer:, asker:, channel_id:, online:)
+    Leaving(channel_id:) -> settle_leave(answer:, asker:, channel_id:)
     Listing(channel_id:) -> settle_list(answer:, asker:, channel_id:)
+    Changing(..) -> Settled(tells: [], error: None)
   }
 }
 
@@ -253,6 +295,9 @@ fn answer_kind(answer answer: ChatAnswer) -> String {
     store.ChatJoined(..) -> "ChatJoined"
     store.ChatDone -> "ChatDone"
     store.ChatLeft(..) -> "ChatLeft"
+    store.ChatKicked(..) -> "ChatKicked"
+    store.ChatPassed(..) -> "ChatPassed"
+    store.ChatMemberChanged(..) -> "ChatMemberChanged"
     store.ChatRefused(refusal:) -> "ChatRefused " <> refusal_name(refusal:)
     store.ChatConstraintRefused(constraint:) ->
       "ChatConstraintRefused " <> constraint
@@ -307,6 +352,9 @@ fn settle_join(answer answer: ChatAnswer, typed typed: String) -> Settled {
         _ -> unexpected(request: "join", answer:)
       }
     store.ChatDone
+    | store.ChatKicked(..)
+    | store.ChatPassed(..)
+    | store.ChatMemberChanged(..)
     | store.ChatLeft(..)
     | store.ChatMemberships(..)
     | store.ChatMembers(..)
@@ -319,7 +367,6 @@ fn settle_leave(
   answer answer: ChatAnswer,
   asker asker: Asker,
   channel_id channel_id: Int,
-  online online: Dict(CharacterId, ConnectionId),
 ) -> Settled {
   let left = Tell(ToAsker, Left(channel_id:, reason: left_plainly))
   case answer {
@@ -335,16 +382,12 @@ fn settle_leave(
             action: action_pass_owner,
           ),
         )
-      let flags = case dict.get(online, owner.character_id) {
-        Ok(connection) -> [
-          Tell(
-            ToConnection(connection:),
-            Flag(channel_id:, flags: member_flags(owner)),
-          ),
-        ]
-        Error(Nil) -> []
-      }
-      Settled(tells: [left, passed, ..flags], error: None)
+      let flags =
+        Tell(
+          ToCharacter(owner.character_id),
+          Flag(channel_id:, flags: member_flags(owner)),
+        )
+      Settled(tells: [left, passed, flags], error: None)
     }
     store.ChatRefused(refusal:) ->
       case refusal {
@@ -357,6 +400,9 @@ fn settle_leave(
         | store.TooManyChatChannels -> unexpected(request: "leave", answer:)
       }
     store.ChatDone
+    | store.ChatKicked(..)
+    | store.ChatPassed(..)
+    | store.ChatMemberChanged(..)
     | store.ChatJoined(..)
     | store.ChatConstraintRefused(..)
     | store.ChatMemberships(..)
@@ -392,6 +438,9 @@ fn settle_list(
       }
     store.ChatJoined(..)
     | store.ChatDone
+    | store.ChatKicked(..)
+    | store.ChatPassed(..)
+    | store.ChatMemberChanged(..)
     | store.ChatLeft(..)
     | store.ChatRefused(..)
     | store.ChatConstraintRefused(..)

@@ -78,6 +78,7 @@ pub type Wait {
   JoinWait(name: String)
   LeaveWait
   ListWait
+  ChangeWait(channel_id: Int)
 }
 
 pub type State {
@@ -213,6 +214,11 @@ pub fn asked(
     channel_rule.Join(name:, ..) -> JoinWait(name)
     channel_rule.Leave(..) -> LeaveWait
     channel_rule.ListMembers(..) -> ListWait
+    channel_rule.Kick(channel_id:, ..)
+    | channel_rule.PassOwner(channel_id:, ..)
+    | channel_rule.SetModerator(channel_id:, ..)
+    | channel_rule.SetMute(channel_id:, ..)
+    | channel_rule.SetPassword(channel_id:, ..) -> ChangeWait(channel_id)
   }
   let taken = case state.service {
     Up(again: False) ->
@@ -268,7 +274,7 @@ fn spent(
 fn not_now(wait: Wait) -> Effect {
   case wait {
     JoinWait(name:) -> join_failed(name, Throttled)
-    LeaveWait | ListWait ->
+    LeaveWait | ListWait | ChangeWait(..) ->
       Log(LogInfo, "a leave or a member list of a channel was not run")
   }
 }
@@ -358,6 +364,7 @@ fn deliver(
           )
       }
     channels_rule.FullList(channels:) -> listed(state, channels)
+    channels_rule.Kicked(..) -> #(state, [])
     channels_rule.Flags(channel_id:, flags:) ->
       case held(state, channel_id) {
         Ok(channel) if channel.flags != flags -> #(
@@ -411,9 +418,11 @@ fn ended(state: State, wait: Wait, outcome: Outcome) -> #(State, List(Effect)) {
     channels_rule.Uncertain ->
       case wait {
         JoinWait(name:) -> #(state, unless_held(state, name))
-        LeaveWait | ListWait -> #(state, [])
+        LeaveWait | ListWait | ChangeWait(..) -> #(state, [])
       }
-    channels_rule.Unhandled -> #(state, [])
+    channels_rule.Unhandled
+    | channels_rule.Changed
+    | channels_rule.ChangeRefused(..) -> #(state, [])
   }
 }
 
@@ -599,7 +608,7 @@ pub fn watch_ended(
             |> list.filter_map(fn(wait) {
               case wait {
                 JoinWait(name:) -> Ok(name)
-                LeaveWait | ListWait -> Error(Nil)
+                LeaveWait | ListWait | ChangeWait(..) -> Error(Nil)
               }
             })
           let state =

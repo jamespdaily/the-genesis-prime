@@ -419,7 +419,12 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_request.CreateCharacter(..)
     | client_request.ChooseRealm(..)
     | client_request.PremiumLockboxKeyRequest(..)
-    | client_request.TakeMeHomeRequest(..) -> Outside
+    | client_request.TakeMeHomeRequest(..)
+    | client_request.ChatChannelKickRequest(..)
+    | client_request.ChatChannelModeratorRequest(..)
+    | client_request.ChatChannelMuteRequest(..)
+    | client_request.ChatChannelOwnerRequest(..)
+    | client_request.ChatChannelPasswordRequest(..) -> Outside
     client_request.ChatChannelJoinRequest(message:) ->
       ByCharacter(
         character.Channel(asked: channel_rule.Join(

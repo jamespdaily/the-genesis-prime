@@ -1307,42 +1307,48 @@ pub type ChatRequest {
   /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the
   /// type; the client's action 6, Kicked). Nothing bans it, so it may
   /// join again at once. A moderator may kick the owner, and the owner rule above then runs.
-  /// Answered with `ChatDone` or `ChatRefused`.
+  /// `target` is the member's name, whatever its case. Answered with `ChatKicked`,
+  /// `ChatRefused` or `ChatStale`.
   KickChatMember(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
   )
   /// The owner makes the target the owner and becomes a plain member (the client's action 1,
-  /// PassOwner; only the owner, bezgelor's lead). Answered with `ChatDone`
-  /// or `ChatRefused`.
+  /// PassOwner; only the owner, bezgelor's lead). Answered with `ChatPassed`, `ChatRefused`
+  /// or `ChatStale`.
   PassChatOwner(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
   )
   /// The owner makes the target a moderator (`moderator` True) or a plain member again (the
-  /// client's actions 2 and 3; only the owner, bezgelor's lead). Answered
-  /// with `ChatDone` or `ChatRefused`.
+  /// client's actions 2 and 3; only the owner, bezgelor's lead). Answered with
+  /// `ChatMemberChanged`, `ChatRefused` or `ChatStale`.
   SetChatModerator(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
     moderator: Bool,
   )
   /// The owner or a moderator mutes the target (`muted` True) or lets it speak again (the
-  /// client's actions 4 and 5; bezgelor's lead). Answered
-  /// with `ChatDone` or `ChatRefused`.
+  /// client's actions 4 and 5; bezgelor's lead). Answered with `ChatMemberChanged`,
+  /// `ChatRefused` or `ChatStale`.
   SetChatMute(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
-    target_id: CharacterId,
+    target: String,
     muted: Bool,
   )
   /// The owner gives the channel a password, or with an empty or no `password` removes it (the
-  /// client's actions 8 and 9; only the owner, bezgelor's lead). Answered with `ChatDone` or
-  /// `ChatRefused`.
+  /// client's actions 8 and 9; only the owner, bezgelor's lead). Answered with `ChatDone`,
+  /// `ChatRefused`, `ChatConstraintRefused` or `ChatStale`.
   SetChatPassword(
+    epoch: Int,
     character_id: CharacterId,
     channel_id: Int,
     password: Option(String),
@@ -2605,8 +2611,16 @@ pub type SupportAnswer {
 pub type ChatAnswer {
   /// The character is in the channel, which the join made when the character is its owner.
   ChatJoined(membership: ChatMembership)
-  /// The leave, kick, pass, moderator, mute or password change is stored.
+  /// The password change is stored.
   ChatDone
+  /// The kick is stored. `target` is the member removed. `new_owner` is the member the
+  /// channel's ownership passed to when the target was the owner and a member remains.
+  ChatKicked(target: ChatMember, new_owner: Option(ChatMember))
+  /// The ownership has passed to `target`, as it stands now. The asker is a plain member,
+  /// muted or not as `asker_muted` says.
+  ChatPassed(target: ChatMember, asker_muted: Bool)
+  /// The moderator or mute change is stored; `target` is the member as it stands now.
+  ChatMemberChanged(target: ChatMember)
   /// The leave is stored. `new_owner` is the member the channel's ownership passed to when the
   /// leaver was the owner and a member remains, as the channel's members list shows it; none
   /// when the leaver was not the owner or the channel was deleted.

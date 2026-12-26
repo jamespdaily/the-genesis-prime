@@ -2289,60 +2289,11 @@ fn chat(
     }
     store.LeaveChatChannel(epoch:, character_id:, channel_id:) ->
       leaving_channel(pool, epoch, character_id, channel_id)
-    store.KickChatMember(character_id:, channel_id:, target_id:) ->
-      changing_channel(pool, character_id, channel_id, target_id, Kicked, "")
-    store.SetChatModerator(character_id:, channel_id:, target_id:, moderator:) ->
-      changing_channel(
-        pool,
-        character_id,
-        channel_id,
-        target_id,
-        case moderator {
-          True -> AddModerator
-          False -> RemoveModerator
-        },
-        "",
-      )
-    store.SetChatMute(character_id:, channel_id:, target_id:, muted:) ->
-      changing_channel(
-        pool,
-        character_id,
-        channel_id,
-        target_id,
-        case muted {
-          True -> Muted
-          False -> Unmuted
-        },
-        "",
-      )
-    store.PassChatOwner(character_id:, channel_id:, target_id:) ->
-      channel_unit(
-        pool,
-        channel_id,
-        pass_chat_owner(_, character_id, channel_id, target_id),
-        fn(row) { row.result },
-      )
-    store.SetChatPassword(character_id:, channel_id:, password:) ->
-      case password {
-        Some(password) if password != "" ->
-          changing_channel(
-            pool,
-            character_id,
-            channel_id,
-            character_id,
-            AddPassword,
-            password,
-          )
-        Some(_) | None ->
-          changing_channel(
-            pool,
-            character_id,
-            channel_id,
-            character_id,
-            RemovePassword,
-            "",
-          )
-      }
+    store.KickChatMember(..)
+    | store.SetChatModerator(..)
+    | store.SetChatMute(..)
+    | store.PassChatOwner(..)
+    | store.SetChatPassword(..) -> Ok(store.ChatDone)
     store.LoadChatMemberships(character_ids:) -> {
       use rows <- result.map(
         unit_of_work.query(fn() {

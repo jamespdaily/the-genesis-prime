@@ -1477,3 +1477,50 @@ pub fn roll_malformed_request_ends_connection_test() -> Nil {
   )
     as "0x071B with no body is refused under its own id"
 }
+
+pub fn the_channel_moderation_requests_are_read_as_the_client_writes_them_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Each body in the widths and order of the client's writers: the type (14 bits), the channel
+  // id (64), a text and, for two of them, 1 bit (`opcode.0x1bd`, `opcode.0x1cd`,
+  // `opcode.0x1ce`, `opcode.0x1cf`, `opcode.0x1d0`).
+  let name = "Abe Cd"
+  let body = fn(text, bits) {
+    message_support.packed(
+      list.flatten([[#(14, 18), #(64, 77)], text_bits(text:), bits]),
+    )
+  }
+  let moderator = fn(on) {
+    channel_rule.SetModerator(channel_type: 18, channel_id: 77, name:, on:)
+  }
+  let mute = fn(name, on) {
+    channel_rule.SetMute(channel_type: 18, channel_id: 77, name:, on:)
+  }
+  let password = fn(password) {
+    channel_rule.SetPassword(channel_type: 18, channel_id: 77, password:)
+  }
+  [
+    #(
+      "kick",
+      0x01BD,
+      body(name, []),
+      channel_rule.Kick(channel_type: 18, channel_id: 77, name:),
+    ),
+    #("moderator", 0x01CD, body(name, [#(1, 1)]), moderator(True)),
+    #("no moderator", 0x01CD, body(name, [#(1, 0)]), moderator(False)),
+    #("mute", 0x01CE, body(name, [#(1, 1)]), mute(name, True)),
+    #("unmute the channel", 0x01CE, body("", [#(1, 0)]), mute("", False)),
+    #(
+      "owner",
+      0x01CF,
+      body(name, []),
+      channel_rule.PassOwner(channel_type: 18, channel_id: 77, name:),
+    ),
+    #("password", 0x01D0, body("pw", []), password("pw")),
+    #("no password", 0x01D0, body("", []), password("")),
+  ]
+  |> list.each(fn(row) {
+    let #(case_name, message_id, body, request) = row
+    assert #(case_name, intent.for_character(message_id:, body:))
+      == #(case_name, Ok(character.Channel(asked: request)))
+  })
+}

@@ -4,14 +4,15 @@
 ////   word and the command number asked for; Zone, ZonePvP, Trade and Nexus are given neither.
 //// - "opcode.0x1bf", "opcode.0x1b7" and "opcode.0x1c0": the left, flag and member list
 ////   messages; flags 4 and 8 stop a send ("opcode.0x1b7").
-//// - "opcode.0x1d3" and `ChatLog.lua`: results 1 DoesntExist, 5 Muted, 6 Throttled.
+//// - "opcode.0x1d3" and `ChatLog.lua`: results 1 DoesntExist, 5 Muted, 6 Throttled; a refused
+////   change is 0x1d3 with its result and line id 0, and its bytes are the ones the client's own
+////   reader took whole (the proof of `0x140403850` and `0x140403c80`).
 //// - "chat.zone_join_trigger" (a guess) and "0x140402cf0": the client takes channels once its
 ////   world is loaded and keeps them over a map change.
 //// - Ten requests or lines at once and then one a second are guesses the server makes.
 
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels.{type Effect, type State}
-import genesis_prime/data/message/chat_channel_flags
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_channel_members
 import genesis_prime/data/message/chat_channel_result.{
@@ -19,18 +20,20 @@ import genesis_prime/data/message/chat_channel_result.{
 }
 import genesis_prime/data/message/chat_line
 import genesis_prime/platform/channels/channels_rule.{
-  type Channel, type Delivery, Channel, Done, FullList, Joined, Left, Members,
-  NotRun, ToEntry,
+  type Channel, type Delivery, ChangeRefused, Changed, Channel, Done, FullList,
+  Joined, Kicked, Left, Members, NotRun, ToEntry,
 }
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step
-
+import genesis_prime/platform/store/store
 import genesis_prime/platform/channels/channel_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import gleam/list
+import gleam/option.{None}
 import support/channels_rule_support
 import support/chat_support
+import support/message_support
 import support/number_support
 import tools/owned_test
 
@@ -113,15 +116,8 @@ fn groups(effects: List(Effect)) -> List(#(String, Int)) {
   })
 }
 
-fn flags_frame(channel_id: Int, flags: Int) -> Frame {
-  let assert Ok(body) =
-    chat_channel_flags.encode(chat_channel_flags.ChatChannelFlags(
-      channel_type: 18,
-      channel_id:,
-      flags:,
-    ))
-    as "the message encodes"
-  Frame(message_id: 0x01B7, body:)
+fn kick(channel_id: Int) -> channel_rule.Request {
+  channel_rule.Kick(channel_type: 18, channel_id:, name: "Abe Cd")
 }
 
 pub fn a_reply_of_an_older_entry_is_dropped_test() -> Nil {
@@ -228,6 +224,27 @@ pub fn each_end_of_a_request_frees_its_place_test() -> Nil {
   let #(entered, _) =
     delivered(state: entered, number: 2, delivery: FullList(channels: []))
   assert sent_of_ten(state: entered, now_ms: 20_000) == 10
+
+  // A change that was not run is told as throttled; one whose service ended is told nothing.
+  let #(changing, _) =
+    asked(
+      state: holding(channels: [channel(10, "Ten", flags: 1)]),
+      request: kick(10),
+      now_ms: 0,
+    )
+  let #(_, not_run) =
+    delivered(state: changing, number: 1, delivery: Done(1, NotRun))
+  assert channels_rule_support.frames(not_run)
+    == [channels_rule_support.result_frame(10, 6)]
+  let assert Ok(#(_, lost)) =
+    custom_channels.watch_ended(
+      state: changing,
+      player: player(),
+      watch: custom_channels.service_watch,
+      end: step.Crashed,
+    )
+    as "the watch is the feature's"
+  assert channels_rule_support.frames(lost) == []
 }
 
 pub fn replies_out_of_step_each_end_their_own_request_test() -> Nil {
@@ -283,6 +300,23 @@ pub fn replies_out_of_step_each_end_their_own_request_test() -> Nil {
   assert #(groups(gone), channels_rule_support.frames(gone))
     == #([#("leave", 10)], [channels_rule_support.left_frame(10)])
 
+  // A change that is done writes nothing, and one that is refused its number.
+  let #(state, fourth) = asked(state:, request: kick(11), now_ms: 0)
+  let #(state, fifth) = asked(state:, request: kick(11), now_ms: 0)
+  assert [told_numbers(fourth), told_numbers(fifth)] == [[4], [5]]
+  let #(state, refused) =
+    delivered(
+      state:,
+      number: 1,
+      delivery: Done(5, ChangeRefused(channel_id: 11, result: 14)),
+    )
+  assert channels_rule_support.frames(refused)
+    == [channels_rule_support.result_frame(11, 14)]
+  let #(state, changed) =
+    delivered(state:, number: 1, delivery: Done(4, Changed))
+  assert channels_rule_support.frames(changed) == []
+  assert logged(changed) == []
+
   // A number that waits for nothing, never given or already ended, writes nothing.
   [
     Done(9, NotRun),
@@ -311,7 +345,7 @@ pub fn a_full_list_brings_the_client_up_to_it_test() -> Nil {
       channels_rule_support.joined_frame(twelve),
     ]),
     #("changed flags", [channel(10, "Ten", flags: 1), eleven], [], [
-      flags_frame(10, 1),
+      channels_rule_support.flags_frame(10, 1),
     ]),
     #("equal", [ten, eleven], [], []),
   ]
@@ -495,6 +529,7 @@ pub fn too_many_channel_requests_are_held_back_test() -> Nil {
     ),
     #("leave", channels_rule_support.leave_request(10), [], 1),
     #("list", list_members(10), [], 1),
+    #("change", kick(10), [channels_rule_support.result_frame(10, 6)], 0),
   ]
   |> list.each(fn(row) {
     let #(case_name, request, written, logs) = row
@@ -512,4 +547,138 @@ pub fn too_many_channel_requests_are_held_back_test() -> Nil {
       now_ms: 1000,
     )
   assert told_numbers(effects) == [11]
+}
+
+pub fn a_refused_moderation_is_written_as_the_client_reads_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let held = holding(channels: [channel(77, "Prime", flags: 1)])
+  // Type 18, channel 77, the result and line 0.
+  [
+    #(1, "12 40 13 00 00 00 00 00 00 40 00 00 00"),
+    #(3, "12 40 13 00 00 00 00 00 00 c0 00 00 00"),
+    #(6, "12 40 13 00 00 00 00 00 00 80 01 00 00"),
+    #(14, "12 40 13 00 00 00 00 00 00 80 03 00 00"),
+    #(18, "12 40 13 00 00 00 00 00 00 80 04 00 00"),
+    #(20, "12 40 13 00 00 00 00 00 00 00 05 00 00"),
+  ]
+  |> list.each(fn(row) {
+    let #(result, body) = row
+    let #(state, _) =
+      asked(state: held, request: kick(77), now_ms: 0)
+    // 6 is a change that was not run.
+    let outcome = case result {
+      6 -> NotRun
+      _ -> ChangeRefused(channel_id: 77, result:)
+    }
+    let #(_, effects) =
+      delivered(state:, number: 1, delivery: Done(1, outcome))
+    assert #(result, channels_rule_support.frames(effects))
+      == #(result, [Frame(message_id: 0x01D3, body: message_support.hex(body))])
+  })
+  // 0x1bf with reason 1, kicked.
+  let #(_, effects) =
+    delivered(state: held, number: 1, delivery: Kicked(channel_id: 77))
+  assert channels_rule_support.frames(effects)
+    == [
+      Frame(
+        message_id: 0x01BF,
+        body: message_support.hex("12 40 13 00 00 00 00 00 00 40"),
+      ),
+    ]
+}
+
+/// The service's world of characters 1 and 2, and the feature of character 2 holding the
+/// channels 10 and 11.
+fn two_characters() -> #(channels_rule.State, State) {
+  #(
+    channels_rule_support.world(characters: [1, 2], memberships: []),
+    channels_rule_support.holding(character: 2, channels: [
+      channel(10, "Ten", flags: 0),
+      channel(11, "Eleven", flags: 0),
+    ]),
+  )
+}
+
+fn abe(muted muted: Bool) -> store.ChatMember {
+  store.ChatMember(
+    ..channels_rule_support.member(2, owner: False),
+    is_muted: muted,
+  )
+}
+
+pub fn a_kicked_player_leaves_the_channel_and_hears_no_more_lines_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(world, held) = two_characters()
+  let #(asked_of_store, sent) =
+    channels_rule_support.changed(
+      state: world,
+      character: 1,
+      request: kick(10),
+      answer: store.ChatKicked(target: abe(False), new_owner: None),
+    )
+  let assert store.KickChatMember(..) = asked_of_store as "the kick is asked"
+  let #(kicked, effects) =
+    channels_rule_support.took(state: held, character: 2, sent:)
+  // The kick's line, while the channel is held, then the kick.
+  assert channels_rule_support.frames(effects)
+    == [
+      channels_rule_support.action_frame(10, "Zed Qu", "Abe Cd", 6),
+      Frame(
+        message_id: 0x01BF,
+        body: message_support.hex("12 80 02 00 00 00 00 00 00 40"),
+      ),
+    ]
+  assert groups(effects) == [#("leave", 10)]
+  assert custom_channels.may_say(state: kicked, channel_id: 10, now_ms: 0).1
+    == Error(DoesntExist)
+  assert custom_channels.may_say(state: kicked, channel_id: 11, now_ms: 0).1
+    == Ok(Nil)
+
+  // A kick from a channel that is not held does nothing.
+  let #(after, effects) =
+    custom_channels.delivered(
+      state: kicked,
+      player: channels_rule_support.player(2),
+      addressed: ToEntry(
+        entry: channels_rule_support.own(2),
+        delivery: Kicked(channel_id: 10),
+      ),
+    )
+  assert #(after, effects) == #(kicked, [])
+}
+
+pub fn a_mute_silences_a_player_until_it_is_lifted_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(world, held) = two_characters()
+  let mute = fn(on) {
+    channel_rule.SetMute(channel_type: 18, channel_id: 10, name: "Abe Cd", on:)
+  }
+  let after = fn(state, on) {
+    let #(_, sent) =
+      channels_rule_support.changed(
+        state: world,
+        character: 1,
+        request: mute(on),
+        answer: store.ChatMemberChanged(target: abe(on)),
+      )
+    channels_rule_support.took(state:, character: 2, sent:)
+  }
+  let said = fn(state, channel_id) {
+    custom_channels.may_say(state:, channel_id:, now_ms: 0).1
+  }
+  let #(muted, effects) = after(held, True)
+  assert channels_rule_support.frames(effects)
+    == [
+      channels_rule_support.action_frame(10, "Zed Qu", "Abe Cd", 4),
+      channels_rule_support.flags_frame(10, 4),
+    ]
+  assert said(muted, 10) == Error(Muted)
+  assert said(muted, 11) == Ok(Nil) as "another channel is not touched"
+  let #(heard, effects) = after(muted, False)
+  assert channels_rule_support.frames(effects)
+    == [
+      channels_rule_support.action_frame(10, "Zed Qu", "Abe Cd", 5),
+      channels_rule_support.flags_frame(10, 0),
+    ]
+  assert said(heard, 10) == Ok(Nil)
 }

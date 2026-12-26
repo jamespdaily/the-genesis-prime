@@ -266,14 +266,14 @@ pub fn game_connection_chat_bad_bytes_test() -> Nil {
     )
   assert support.stops(taken)
     as "the last good place is saved and the connection ends"
-  // A chat frame the server does not know yet (a kick from a custom channel, 0x1bd) is
-  // logged as unhandled and the connection goes on.
+  // A frame the server does not know yet (the commit of an action set's AMPs, `opcode.0x1a2`)
+  // is logged as unhandled and the connection goes on.
   let #(_, unknown) =
     game_connection_support.read(
       game_connection_support.in_world(),
-      game_connection_support.world_message(0x01BD, <<0x00>>),
+      game_connection_support.world_message(0x01A2, <<0x00>>),
     )
-  assert support.unhandled_ids(unknown) == [Some(#("unhandled", 0x01BD))]
+  assert support.unhandled_ids(unknown) == [Some(#("unhandled", 0x01A2))]
     as "a whole frame the server does not know is logged as unhandled"
   assert !support.stops(unknown) && support.writes(unknown) == []
     as "and the connection goes on"

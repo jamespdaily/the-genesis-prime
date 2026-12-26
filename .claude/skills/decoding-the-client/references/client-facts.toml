@@ -27950,3 +27950,27 @@ proof = "Its two callers (client_trace.py): the game teardown 0x1403e3350, at 0x
 grade = "fairly sure"
 gap = "The callers were searched in the saved C only. A live map change with a custom channel held, then a line typed with /1, settles it."
 name = "FreeChatObject"
+
+["0x140403850"]
+name = "OnChatResultMessage"
+statement = "Handles message 0x1d3. For a channel the client holds whose row lacks flag 0x100 it raises ChatResult with the result; in every case it then frees the line kept under the message's id."
+proof = "0x140403867 call 0x140407590; 0x140403888 and 0x140403894 compare type and id; 0x1404038a7 test dword [rcx+0x34], 0x100; 0x1404038d6 call 0x1400ea3e0; 0x14040394e movzx edx, word [rdi+0x14] and 0x140403955 call 0x140405e00. client_oracle.py check 0x1d3 takes results 1, 3, 6, 14, 18 and 20 whole, 99 of 104 bits: 12401300000000000040000000, 124013000000000000c0000000, 12401300000000000080010000, 12401300000000000080030000, 12401300000000000080040000, 12401300000000000000050000 (type 18, id 77, line 0)."
+grade = "sure"
+
+["0x1404037d0"]
+name = "OnChatFlagMessage"
+statement = "Handles message 0x1b7. For a channel the client holds it replaces the player's flag word on it and raises ChatFlag; for another it does nothing."
+proof = "0x1404037e7 call 0x140407590; 0x1404037ff and 0x140403807 compare type and id; 0x140403823 mov [r9], eax; 0x140403834 call 0x1400ea3e0 with 'ChatFlag' (0x140afb380)."
+grade = "sure"
+
+["0x140403e00"]
+name = "OnChatActionMessage"
+statement = "Handles message 0x1b5. For a channel the client holds it raises ChatAction with the action, the actor's name and the acted-on name; for another it does nothing. A kicked player is therefore shown the kick's line only when it comes before the message that removes the channel."
+proof = "0x140403e17 call 0x140407590; 0x140403e2f and 0x140403e37 compare type and id; 0x140403e77 call 0x1400ea3e0 with 'ChatAction' (0x140afb350). It changes no other state."
+grade = "sure"
+
+["0x140403c80"]
+name = "OnChatLeaveMessage"
+statement = "Handles message 0x1bf. For a channel the client holds whose row has flag 0x80 it raises ChatLeave with kicked (reason 1) and banned (reason 2), and removes the channel; for another it does nothing."
+proof = "0x140403c9c call 0x140407590; 0x140403ccf test byte [r8+0x34], 0x80; 0x140403ce0 cmp [rsi+0x10], 2 and 0x140403cee sete; 0x140403cf1 cmp [rsi+0x10], 1 and 0x140403d00 sete; 0x140403d13 call 0x1400ea3e0; 0x140403d1e call 0x140408580. client_oracle.py check 0x1bf 12401300000000000040 (reason 1) is taken whole, 80 of 80 bits."
+grade = "sure"
