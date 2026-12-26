@@ -5557,13 +5557,13 @@ fn completing(
   }
 }
 
-/// The titles the load found missing (`State.titles_owed`), taken once in a login after the
-/// quests: the first is asked of the store as an earn's title is, with the same epoch fence, and
-/// the others follow its answers. The server's choice: the title is repaired at the next play,
+/// The titles the character is owed (`State.titles_owed`: those the load found missing and those
+/// a turn-in's achievements name), taken after the quests: the first is asked of the store as an
+/// earn's title is, with the same epoch fence, and the others follow its answers. The server's choice: the title is repaired at the next play,
 /// not saved in the transaction of the achievement, so that a title lost between the two saves
 /// (a lost answer, a crash, a logout) is granted when its achievement is next loaded. A title
 /// the character owns by then, or whose row is gone, is skipped; when none is asked the input
-/// goes on to the achievements.
+/// goes on to the reward recipes.
 fn titles_reconciled(
   state state: State,
   rules rules: Rules,
@@ -5571,7 +5571,7 @@ fn titles_reconciled(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.titles_owed {
-    [] -> achievements_started(state:, rules:, now:, facts:)
+    [] -> recipes_reconciled(state:, rules:, now:, facts:)
     owed -> {
       let #(state, asked) =
         titles_asked(
@@ -5581,11 +5581,63 @@ fn titles_reconciled(
           received_unix_seconds: step.unix_seconds_of(now:),
         )
       case asked {
-        [] -> achievements_started(state:, rules:, now:, facts:)
+        [] -> recipes_reconciled(state:, rules:, now:, facts:)
         _ -> #(state, asked)
       }
     }
   }
+}
+
+/// The recipes completed achievements reward that the character has not learned
+/// (`State.recipes_owed`), taken one at a time after the titles: each is taken off the queue and
+/// tried once, as a unit's teaching is (`learn_taken`), so one the character holds or that has no
+/// row asks nothing and the next is taken, and one the database refuses waits for the next play.
+/// The entry of the achievement is saved before its recipe, so a recipe lost between the two is
+/// owed again at the next play (`world_entry`). When none is asked the input goes on to the
+/// achievements.
+fn recipes_reconciled(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.recipes_owed {
+    [] -> achievements_started(state:, rules:, now:, facts:)
+    [recipe, ..rest] -> {
+      let #(state, outs) =
+        learn_taken(
+          state: State(..state, recipes_owed: rest),
+          rules:,
+          tradeskill_schematic2_id: recipe,
+        )
+      case state.asking {
+        Some(_) -> #(state, outs)
+        None -> {
+          let #(state, more) = recipes_reconciled(state:, rules:, now:, facts:)
+          #(state, list.append(outs, more))
+        }
+      }
+    }
+  }
+}
+
+/// The state with the recipes that the completed achievements among `changes` reward and the
+/// character lacks added to those it is owed, each once.
+fn recipes_queued(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldAchievement),
+) -> State {
+  let rewarded =
+    achievement_earn.rewards_of(
+      tables: rules.tables,
+      known: state.schematics,
+      changes:,
+    )
+  State(
+    ..state,
+    recipes_owed: list.unique(list.append(state.recipes_owed, rewarded)),
+  )
 }
 
 /// The achievements the kills of the input ticked, taken after the quests and before the drops:
@@ -5680,7 +5732,7 @@ fn refused_log(
 /// refused, changes nothing and tells nothing, and play goes on. The entries told that complete an
 /// achievement naming a title the character does not own ask the store for it
 /// (`achievement_earn.titles_of`, `titles_answered`); one that names a title with no row is
-/// logged, once for the title.
+/// logged, once for the title. The recipes they reward are owed (`recipes_reconciled`).
 fn achievements_answered(
   state state: State,
   rules rules: Rules,
@@ -5692,12 +5744,16 @@ fn achievements_answered(
   let told = fn(logs) {
     let #(state, written) =
       writing(
-        state: State(
-          ..state,
-          achievements: achievement_earn.applied(
-            held: state.achievements,
-            changes:,
+        state: recipes_queued(
+          state: State(
+            ..state,
+            achievements: achievement_earn.applied(
+              held: state.achievements,
+              changes:,
+            ),
           ),
+          rules:,
+          changes:,
         ),
         frames: achievement_book.update_frames(changes:),
       )
@@ -7058,11 +7114,12 @@ fn ask_turn_in(
   )
 }
 
-/// The achievements the turn-in's completion ticks: the type 6 slots of the quest, the type 54 rows
-/// of a level it raises to, and the type 42 rows of each standing it gains, for the character as
-/// the turn-in leaves it: the log with the quest Completed and the level the experience reaches,
-/// which a prerequisite of an achievement reads (the character's other facts are those it asked
-/// with).
+/// The achievements the turn-in's completion ticks and counts: the type 6 slots of the quest, the
+/// quest counts of types 3 and 45, the type 54 rows of a level it raises to, the type 42 rows of
+/// each standing it gains and the type 37 rows of the tiers its tradeskill experience reaches,
+/// for the character as the turn-in leaves it: the log with the quest Completed, the level the
+/// experience reaches and the tradeskills, which a count or a prerequisite of an achievement
+/// reads (the character's other facts are those it asked with).
 fn achievements_earned(
   state state: State,
   rules rules: Rules,
@@ -7077,6 +7134,10 @@ fn achievements_earned(
       loaded: store.Character(
         ..state.loaded,
         level: turn_in.credited.progress.level,
+      ),
+      tradeskills: tradeskill_book.applied(
+        book: state.tradeskills,
+        changes: turn_in.tradeskills,
       ),
     )
   let level = turn_in.credited.progress.level
@@ -7096,7 +7157,15 @@ fn achievements_earned(
     held: state.achievements,
     subjects: [
       achievement_earn.Quest(quest_id: turn_in.quest_id),
-      ..list.append(reached, standings)
+      ..list.flatten([
+        reached,
+        standings,
+        tiers_reached(
+          book: after.tradeskills,
+          changes: turn_in.tradeskills,
+          tables: rules.tables,
+        ),
+      ])
     ],
     asker: asker_of(state: after, rules:, place: facts.place),
     now_filetime: now.filetime,
@@ -7218,6 +7287,22 @@ fn turn_in_answered(
         [] -> #(state, False)
         _ -> auto_recipes_joined(state:, rules:)
       }
+      // The turn-in saved its achievements, so what they name is owed: the titles and the
+      // recipes are asked of the store at the end of the input.
+      let titled =
+        achievement_earn.titles_of(
+          tables: rules.tables,
+          owned: state.titles,
+          changes: turn_in.achievements,
+        )
+      let state =
+        State(
+          ..recipes_queued(state:, rules:, changes: turn_in.achievements),
+          titles_owed: list.unique(list.append(
+            state.titles_owed,
+            list.map(titled.grants, fn(source) { source.title_id }),
+          )),
+        )
       let #(state, items_out, items_wait) = case
         items != held_before || joined
       {
@@ -7257,6 +7342,7 @@ fn turn_in_answered(
       #(
         state,
         list.flatten([
+          missing_title_logs(titled:),
           items_out,
           reward_logs,
           rewarded,
@@ -7853,7 +7939,8 @@ fn learn_answered(
           earlier: "the character learned it before, and the answer was not seen",
         ),
       ])
-    store.NotHeld -> #(state, [
+    // A later login refuses every save that follows, so no other reward recipe is asked.
+    store.NotHeld -> #(State(..state, recipes_owed: []), [
       not_held_log(named: "the learn of " <> named, holder: "a later login"),
     ])
     store.SchematicRefused(constraint:) -> #(state, [
@@ -7986,6 +8073,7 @@ fn tradeskill_answered(
       True -> items_copied(state:, items: state.items, before: [])
       False -> #(state, [], [])
     }
+    let state = tiers_owed(state:, rules:, changes:)
     let #(state, settled) = settled_by(state:, rules:, now:, facts:)
     intent_settled(
       state:,
@@ -12190,6 +12278,15 @@ fn craft_saved(
       ),
       made,
     )
+  let state =
+    achievements_owed_by(
+      state:,
+      rules:,
+      subjects: list.repeat(
+        achievement_earn.ItemCrafted(item2_id: placed.item2_id.value),
+        crafted.crafts,
+      ),
+    )
   let #(state, joined, experience_told) =
     earned(
       state:,
@@ -12236,8 +12333,9 @@ fn craft_saved(
   )
 }
 
-/// What a saved craft or gather does to the satchel and the book: the state, whether the tier
-/// it reached joined a recipe, and the 0x860 when the experience moved.
+/// What a saved craft or gather does to the satchel and the book: the state, which owes the tier
+/// the experience reached to the achievements, whether that tier joined a recipe, and the 0x860
+/// when the experience moved.
 fn earned(
   state state: State,
   rules rules: Rules,
@@ -12255,11 +12353,48 @@ fn earned(
       ]),
     )
   let #(state, joined) = auto_recipes_joined(state:, rules:)
-  let told = case experience_after == entry.experience {
-    True -> []
-    False -> [tradeskill_book.frame(entry: gained)]
+  case experience_after == entry.experience {
+    True -> #(state, joined, [])
+    False -> #(
+      tiers_owed(state:, rules:, changes: [gained]),
+      joined,
+      [tradeskill_book.frame(entry: gained)],
+    )
   }
-  #(state, joined, told)
+}
+
+/// The tier each tradeskill of `changes` holds in the book, when it is active there, as the
+/// achievements read it.
+fn tiers_reached(
+  book book: List(store.HeldTradeskill),
+  changes changes: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+) -> List(achievement_earn.Subject) {
+  let tiers = tradeskill_book.tiers(book:, tables:)
+  list.filter_map(changes, fn(entry) {
+    dict.get(tiers, entry.tradeskill_id)
+    |> result.map(achievement_earn.TierReached(
+      trade_skill_id: entry.tradeskill_id,
+      tier: _,
+    ))
+  })
+}
+
+/// The state that owes the achievements the tiers the tradeskills of `changes` hold.
+fn tiers_owed(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldTradeskill),
+) -> State {
+  achievements_owed_by(
+    state:,
+    rules:,
+    subjects: tiers_reached(
+      book: state.tradeskills,
+      changes:,
+      tables: rules.tables,
+    ),
+  )
 }
 
 /// What a saved craft or gather leaves: the unit writes the frames once it holds the items

@@ -28,7 +28,7 @@
 
 import character/character_loot_support as loot
 import character/world_entry_support
-import genesis_prime/character/achievement_earn.{ItemGained}
+import genesis_prime/character/achievement_earn.{ItemGained, TierReached}
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
@@ -541,8 +541,9 @@ pub fn a_craft_counts_the_type_33_objective_and_the_item_gained_tick_test() -> N
     as "the output's held count tells the objective's progress"
   assert list.contains(loot.ids(outs: saved), 0x035C)
     as "and the quest is done at its count"
-  assert after.achievements_owed == [ItemGained(weapon_output)]
-    as "the made item is owed to the checklist that lists it"
+  assert after.achievements_owed
+    == [TierReached(trade_skill_id: 16, tier: 1), ItemGained(weapon_output)]
+    as "the made item is owed to the checklist that lists it, and the tier the experience reaches to the row of that tier"
   let #(_, drained) =
     driver.steps(state: after, rules: bench.rules, messages: [
       loot.end_of_input(),
