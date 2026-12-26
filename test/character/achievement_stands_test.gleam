@@ -1,21 +1,27 @@
 //// A play judges the achievements the saved state already proves, once, at its first idle
 //// boundary (`achievement_stands`, `character_rule.achievements_started`): a level, a reputation,
 //// a tier, a recipe, a quest, a completed achievement and a held item. An event that left no
-//// state (a kill, a craft, a use) is not judged. That the server judges at a play is its own
+//// state (a kill, a craft, a use) is not judged. The judging, a reward recipe and an earned title
+//// are saves no player asked for, so one that gets no answer lets the player play on: the next play
+//// owes each again. That the server judges at a play is its own
 //// choice: the client holds no rule for what raises an achievement's progress.
 
 import character/character_loot_support as loot
 import character/world_entry_support
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_ask.{SavingAchievements}
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, Ask}
+import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
+import gleam/option
 import gleam/set
 import support/achievement_support
 import support/character_rule_driver_support as driver
@@ -76,7 +82,7 @@ fn with_rows(body: fn(table_store.Tables) -> Nil) -> Nil {
 fn saves(outs outs: List(Out)) -> List(List(store.HeldAchievement)) {
   list.filter_map(outs, fn(out) {
     case out {
-      Ask(kind: SavingAchievements(changes:), ..) ->
+      Ask(request: store.Achievements(store.SaveAchievements(changes:, ..)), ..) ->
         Ok(
           list.filter(changes, fn(change) {
             list.contains(read, change.achievement_id)
@@ -167,4 +173,70 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
   let #(_, after_join) = end(state: joined, rules:)
   assert saves(outs: after_join) == []
     as "a join from inside the world judges nothing"
+}
+
+/// Every way the store gives the character's ask no answer.
+fn no_answers() -> List(#(String, character_ask.Outcome)) {
+  [
+    #("unavailable", character_ask.Answered(answer: store.Unavailable)),
+    #("not running", character_ask.NotRunning),
+    #("ended before it answered", character_ask.EndedBeforeAnswer),
+    #("no answer in time", character_ask.NoAnswerInTime),
+  ]
+}
+
+pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_rows
+  let #(owing, rules, _) = played(tables:)
+  let idle = world_entry_support.judged(owing)
+  let asks = [
+    #("the judging of a play", owing),
+    #("a reward recipe", State(..idle, recipes_owed: [2954, 1256])),
+    #("an earned title", State(..idle, titles_owed: [1], recipes_owed: [2954])),
+  ]
+  list.each(asks, fn(ask) {
+    let #(which, state) = ask
+    list.each(no_answers(), fn(row) {
+      let #(how, outcome) = row
+      let what = which <> ", " <> how
+      let #(asking, asked) = end(state:, rules:)
+      assert driver.asks_or_ends(asked) as { what <> ": the store is asked" }
+      let #(after, outs) =
+        driver.steps(state: asking, rules:, messages: [
+          character_message.Answered(outcome:),
+        ])
+      let assert [character_rule.Log(level: LogWarning, ..)] = outs
+        as { what <> ": one warning, and the connection goes on" }
+      assert after.asking == option.None as { what <> ": the ask is free" }
+      assert !character.owes_completion(state: after)
+        as { what <> ": nothing more is asked of a store that is away" }
+    })
+  })
+}
+
+pub fn a_judging_with_no_answer_is_judged_again_with_the_next_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_rows
+  let #(state, rules, _) = played(tables:)
+  let #(asking, first) = end(state:, rules:)
+  let assert [proved] = saves(outs: first) as "the play judges"
+  let #(lost, _) =
+    driver.steps(state: asking, rules:, messages: [
+      character_message.Answered(outcome: character_ask.NoAnswerInTime),
+    ])
+  // The store may hold the judged rows, and a save replaces a row whole, so a save of the event
+  // alone could take away what the lost one stored.
+  let event = achievement_earn.LevelReached(level: 10)
+  let #(again, outs) =
+    end(state: State(..lost, achievements_owed: [event]), rules:)
+  assert saves(outs:) == [proved]
+    as "the next event's save holds the judged rows too"
+  let #(answered, _) =
+    driver.steps(state: again, rules:, messages: [
+      driver.an_achievements_answer(answer: store.AchievementsSaved),
+    ])
+  let #(_, outs) =
+    end(state: State(..answered, achievements_owed: [event]), rules:)
+  assert saves(outs:) == [] as "and once it is answered nothing is judged again"
 }
