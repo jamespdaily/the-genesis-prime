@@ -32,6 +32,7 @@ import argv
 import genesis_prime
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/who_list
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/who_request.{type WhoRequest, WhoRequest}
 import genesis_prime/data/message/who_response
 import genesis_prime/data/table/loader/store.{type Tables} as _
@@ -67,15 +68,15 @@ import load/load_group_news
 import load/load_guilds
 import load/load_judged.{type Condition, Condition, Judged}
 import load/load_queue
+import load/load_sample
 import load/load_step
 import load/load_wait_lock
 import pog
 import tools/add_account
+import tools/log_capture
+import tools/pad_characters
 
 const players = 5000
-
-/// The code point of the letter a.
-const first_letter = 97
 
 /// The channels each player is in, the one of everyone among them.
 const channels_each = 20
@@ -115,10 +116,7 @@ const hold_at_ms = 30_000
 
 const hold_ms = 8000
 
-/// The age at which the service does not run a request (`channels_rule.rule`), and what a
-/// request taken just inside it may still take.
-const age_limit_ms = 5000
-
+/// What a request taken just inside the service's age limit may still take.
 const late_slack_ms = 1000
 
 const mailbox_recovered = 10
@@ -165,7 +163,7 @@ type Event {
   Ready(number: Int, commands: Subject(Command))
   /// A list reached the player `waited_ms` after it entered.
   Listed(at_ms: Int, waited_ms: Int, channels: Int)
-  Answered(outcome: channels_rule.Outcome, sent_ms: Int, at_ms: Int)
+  Answered(outcome: channels_rule.Outcome, waited_ms: Int)
   /// The line of a change of the channel `channel_id` reached a member.
   Noticed(channel_id: Int, at_ms: Int)
   /// A line said on a channel reached a member.
@@ -282,6 +280,8 @@ pub fn held_conditions(
   series series: List(#(Int, Int)),
   released_ms released_ms: Int,
 ) -> List(Condition) {
+  // The age at which the service does not run a request.
+  let age_limit_ms = channels_rule.rule().settings.request_ms
   let aged = list.count(refused_ms, fn(ms) { ms > age_limit_ms })
   [
     all_within(
@@ -386,7 +386,7 @@ fn all_settled(unsettled: Int) -> Condition {
 /// Every player enters at the storm's rate.
 fn storm(world: World) -> Nil {
   let settle = settle_ms(world)
-  let unsettled = count_lines(<<"could not settle">>)
+  let logged = capture_log()
   let events = process.new_subject()
   let stands = stand_ins(world:, events:)
   let sampling = start_sampling(world.settings)
@@ -395,29 +395,22 @@ fn storm(world: World) -> Nil {
   process.sleep(2000)
   let sampled = stop_sampling(sampling)
   let waits = list.map(listed, fn(one) { one.1 })
-  report_counts(world)
-  report_times("from entry to a list, ms", waits)
-  report_service(settle:, sampled:)
-  let verdict =
-    load_judged.judge(
-      judged: [
-        Judged(
-          event: load_judged.ChannelListsSent,
-          count: complete(listed),
-          minimum: players,
-        ),
-      ],
-      conditions: [
-        load_judged.processes_found_in_every_sample(
-          kind: sampled.mailboxes.kind,
-          fewest: fewest_found(sampled),
-          needed: 1,
-        ),
-        ..storm_conditions(waits, unsettled: lines(unsettled))
-      ],
-    )
-  list.each(verdict.lines, io.println)
-  load_judged.require(verdict: verdict)
+  report_lists(
+    world:,
+    timed: "from entry to a list, ms",
+    waits:,
+    listed:,
+    settle:,
+    sampled:,
+    conditions: [
+      load_judged.processes_found_in_every_sample(
+        kind: sampled.mailboxes.kind,
+        fewest: fewest_found(sampled),
+        needed: 1,
+      ),
+      ..storm_conditions(waits, unsettled: unsettled(logged))
+    ],
+  )
 }
 
 /// The service is killed with every player in, and each enters again.
@@ -427,7 +420,7 @@ fn restart(world: World) -> Nil {
   let stands = stand_ins(world:, events:)
   enter_all(stands)
   let _first = lists(events:, left: players, found: [])
-  let unsettled = count_lines(<<"could not settle">>)
+  let logged = capture_log()
   let sampling = start_sampling(world.settings)
   let killed_ms = runtime.monotonic_ms()
   process.kill(service_pid(world.settings))
@@ -435,8 +428,30 @@ fn restart(world: World) -> Nil {
   process.sleep(2000)
   let sampled = stop_sampling(sampling)
   let after = list.map(listed, fn(one) { one.0 - killed_ms })
+  report_lists(
+    world:,
+    timed: "from the kill to a list, ms",
+    waits: after,
+    listed:,
+    settle:,
+    sampled:,
+    conditions: restart_conditions(after, unsettled: unsettled(logged)),
+  )
+}
+
+/// Prints and judges a case that waits for every player's list: the waits, which `timed`
+/// names, the service's samples and the conditions.
+fn report_lists(
+  world world: World,
+  timed timed: String,
+  waits waits: List(Int),
+  listed listed: List(#(Int, Int, Int)),
+  settle settle: Int,
+  sampled sampled: Sampled,
+  conditions conditions: List(Condition),
+) -> Nil {
   report_counts(world)
-  report_times("from the kill to a list, ms", after)
+  report_times(timed, waits)
   report_service(settle:, sampled:)
   let verdict =
     load_judged.judge(
@@ -447,17 +462,32 @@ fn restart(world: World) -> Nil {
           minimum: players,
         ),
       ],
-      conditions: restart_conditions(after, unsettled: lines(unsettled)),
+      conditions:,
     )
   list.each(verdict.lines, io.println)
   load_judged.require(verdict: verdict)
 }
 
+/// Every line the node logs from here on, sent to the subject this gives.
+fn capture_log() -> Subject(#(String, String, List(#(String, String)))) {
+  let logged = process.new_subject()
+  let _capture = log_capture.start_all(into: logged)
+  logged
+}
+
+/// The service's warnings of a settle with no certain answer among the captured lines.
+fn unsettled(
+  logged: Subject(#(String, String, List(#(String, String)))),
+) -> Int {
+  load_queue.drain(logged, [])
+  |> list.count(fn(line) {
+    string.contains(line.1, channels_rule.settle_failed)
+  })
+}
+
 /// What the driver of the `held` window does at one time of it.
 type Action {
   Request(player: Int, request: channel_rule.Request)
-  /// The kick on the full channel, whose sending is timed.
-  Kick(player: Int, request: channel_rule.Request)
   SayInRoom
   Hold
 }
@@ -482,7 +512,6 @@ fn stalled(world: World) -> Nil {
       released:,
       actions: actions(world),
       begin_ms: sampled_from_ms,
-      sent: #(0, 0),
     )
   process.sleep(int.max(
     0,
@@ -499,8 +528,8 @@ fn stalled(world: World) -> Nil {
   let answers =
     list.filter_map(heard, fn(event) {
       case event {
-        Answered(outcome:, sent_ms:, at_ms:) -> Ok(#(outcome, at_ms - sent_ms))
-        Ready(..) | Listed(..) | Noticed(..) | Heard(..) -> Error(Nil)
+        Answered(outcome:, waited_ms:) -> Ok(#(outcome, waited_ms))
+        _ -> Error(Nil)
       }
     })
   let carried =
@@ -521,14 +550,7 @@ fn stalled(world: World) -> Nil {
     list.filter_map(answers, fn(answer) {
       case answer.0 {
         channels_rule.NotRun -> Ok(answer.1)
-        channels_rule.Changed
-        | channels_rule.ChangeRefused(..)
-        | channels_rule.Members(..)
-        | channels_rule.Left(..)
-        | channels_rule.Uncertain
-        | channels_rule.Unhandled
-        | channels_rule.Joined(..)
-        | channels_rule.JoinRefused(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   let room_lists =
@@ -544,7 +566,7 @@ fn stalled(world: World) -> Nil {
     list.filter_map(heard, fn(event) {
       case event {
         Heard(at_ms:) -> Ok(at_ms - line_ms)
-        Ready(..) | Listed(..) | Answered(..) | Noticed(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   let notices =
@@ -552,8 +574,7 @@ fn stalled(world: World) -> Nil {
       case event {
         Noticed(channel_id:, at_ms:) if channel_id == world.room ->
           Ok(at_ms - kick_ms)
-        Ready(..) | Listed(..) | Answered(..) | Noticed(..) | Heard(..) ->
-          Error(Nil)
+        _ -> Error(Nil)
       }
     })
   report_counts(world)
@@ -628,12 +649,12 @@ fn actions(world: World) -> List(#(Int, Action)) {
     #(line_at_ms, SayInRoom),
     #(
       kick_at_ms,
-      Kick(
+      Request(
         player: room_owner,
         request: channel_rule.Kick(
-          channel_type: custom(),
+          channel_type: channel_rule.custom_channel_type,
           channel_id: world.room,
-          name: name_of(2),
+          name: pad_characters.name(2),
         ),
       ),
     ),
@@ -642,7 +663,7 @@ fn actions(world: World) -> List(#(Int, Action)) {
       Request(
         player: room_owner,
         request: channel_rule.ListMembers(
-          channel_type: custom(),
+          channel_type: channel_rule.custom_channel_type,
           channel_id: world.room,
         ),
       ),
@@ -660,13 +681,24 @@ fn change(world: World, n: Int) -> Action {
   let block = n % blocks
   let owner = block * small_members + 1
   let channel_id = small_channel(world, block, 0)
-  let name = name_of(owner + 1)
+  let name = pad_characters.name(owner + 1)
   let round = n / blocks
   let on = round % 4 < 2
   let request = case round % 2 {
     0 ->
-      channel_rule.SetModerator(channel_type: custom(), channel_id:, name:, on:)
-    _ -> channel_rule.SetMute(channel_type: custom(), channel_id:, name:, on:)
+      channel_rule.SetModerator(
+        channel_type: channel_rule.custom_channel_type,
+        channel_id:,
+        name:,
+        on:,
+      )
+    _ ->
+      channel_rule.SetMute(
+        channel_type: channel_rule.custom_channel_type,
+        channel_id:,
+        name:,
+        on:,
+      )
   }
   Request(player: owner, request:)
 }
@@ -679,7 +711,10 @@ fn members(world: World, n: Int) -> Action {
   let channel_id = small_channel(world, block, n % { channels_each - 1 })
   Request(
     player:,
-    request: channel_rule.ListMembers(channel_type: custom(), channel_id:),
+    request: channel_rule.ListMembers(
+      channel_type: channel_rule.custom_channel_type,
+      channel_id:,
+    ),
   )
 }
 
@@ -691,39 +726,32 @@ fn small_channel(world: World, block: Int, place: Int) -> Int {
 }
 
 /// Carries out the actions at their times, and gives when the full channel's line and its kick
-/// were sent.
+/// were sent. The window's one kick is the full channel's.
 fn play(
   world world: World,
   stands stands: Dict(Int, Subject(Command)),
   released released: Subject(Int),
   actions actions: List(#(Int, Action)),
   begin_ms begin_ms: Int,
-  sent sent: #(Int, Int),
 ) -> #(Int, Int) {
-  case actions {
-    [] -> sent
-    [#(at_ms, action), ..rest] -> {
-      process.sleep(int.max(0, begin_ms + at_ms - runtime.monotonic_ms()))
-      let now = runtime.monotonic_ms()
-      let sent = case action {
-        SayInRoom -> {
-          say(world)
-          #(now, sent.1)
-        }
-        Hold -> {
-          hold_writes(world.pool, released)
-          sent
-        }
-        Request(player:, request:) -> {
-          tell(stands, player, Ask(request:))
-          sent
-        }
-        Kick(player:, request:) -> {
-          tell(stands, player, Ask(request:))
-          #(sent.0, now)
-        }
+  use sent, #(at_ms, action) <- list.fold(actions, #(0, 0))
+  process.sleep(int.max(0, begin_ms + at_ms - runtime.monotonic_ms()))
+  let now = runtime.monotonic_ms()
+  case action {
+    SayInRoom -> {
+      say(world)
+      #(now, sent.1)
+    }
+    Hold -> {
+      hold_writes(world.pool, released)
+      sent
+    }
+    Request(player:, request:) -> {
+      tell(stands, player, Ask(request:))
+      case request {
+        channel_rule.Kick(..) -> #(sent.0, now)
+        _ -> sent
       }
-      play(world:, stands:, released:, actions: rest, begin_ms:, sent:)
     }
   }
 }
@@ -734,7 +762,7 @@ fn say(world: World) -> Nil {
     chat_tell.Speaker(
       realm_id: 1,
       character_id: load_wait_lock.expect(list.first(world.ids), "a player"),
-      name: name_of(1),
+      name: pad_characters.name(1),
       faction_id: 166,
       unit_id: 1,
       map: MapId(world_id: 1387, instance: 0),
@@ -744,8 +772,7 @@ fn say(world: World) -> Nil {
     chat_tell.Line(
       channel_type: chat_channel.Custom,
       channel_id: world.room,
-      text: string.to_utf_codepoints("To everyone on the channel")
-        |> list.map(string.utf_codepoint_to_int),
+      text: bit_stream.utf16_units("To everyone on the channel"),
       formats: [],
     )
   load_wait_lock.expect(
@@ -860,7 +887,7 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
     <> " microseconds of CPU for each answer; the table holds "
     <> megabytes(table_bytes(settings.who.table))
     <> " MB; longest mailbox "
-    <> int.to_string(peak(sampled))
+    <> int.to_string(load_queue.ages(mailboxes: sampled).longest_queue)
     <> " messages",
   )
   let verdict =
@@ -899,7 +926,7 @@ fn table_rows(
 fn who_row(number: Int) -> who.WhoPlayer {
   who.WhoPlayer(
     character_id: number,
-    name: name_of(number),
+    name: pad_characters.name(number),
     realm_name: "Genesis",
     guild_name: Some("Load Guild"),
     level: 1 + number % 50,
@@ -919,13 +946,13 @@ fn read_who(
   asker asker: who.WhoPlayer,
   request request: WhoRequest,
 ) -> #(Int, Int) {
-  let started = monotonic_us()
+  let started = load_sample.microseconds()
   let found =
     who_table.select(table, who.conditions(tables:, asker:, request:))
     |> result.replace_error(Nil)
   let #(_state, effects) =
     who_list.found(state: who_list.new(), tables:, asker:, request:, found:)
-  let took = monotonic_us() - started
+  let took = load_sample.microseconds() - started
   let frame = case effects {
     [who_list.Send(frame)] -> frame
     _ -> panic as "a read is answered with one frame"
@@ -1002,20 +1029,7 @@ fn seeded(settings: server.Settings) -> World {
   World(settings:, pool:, ids:, room: room.0, small:)
 }
 
-/// The name `seed` gives the player `number`: its four digits as the letters a to j, since a
-/// character's name holds no digit.
-fn name_of(number: Int) -> String {
-  let letters =
-    list.map([1000, 100, 10, 1], fn(place) {
-      load_wait_lock.expect(
-        string.utf_codepoint(first_letter + number / place % 10),
-        "a letter",
-      )
-    })
-  "Pad " <> string.from_utf_codepoints(letters)
-}
-
-/// One account, the players as its characters, named as `name_of` names them, each in the
+/// One account, the players as its characters, named by `pad_characters.name`, each in the
 /// channel of everyone and in the 19 channels of its hundred. Player 1 owns the first.
 fn seed(pool: pog.Connection) -> Nil {
   let #(_game_account_id, insert) =
@@ -1034,11 +1048,10 @@ fn seed(pool: pog.Connection) -> Nil {
   let small = channels_each - 1
   run(
     pool,
-    "insert into \"character\".\"character\" (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) select "
-      <> int.to_string(account.account_id)
-      <> ", 'Pad ' || translate(lpad(n::text, 4, '0'), '0123456789', 'abcdefghij'), 1, 3, 1, 166, 9, 2, 1387, 1100, 1.5, 2.5, 3.5, 4 from generate_series(1, "
-      <> int.to_string(players)
-      <> ") as n order by n",
+    pad_characters.insert_statement(
+      account_id: account.account_id,
+      count: players,
+    ),
   )
   run(
     pool,
@@ -1136,16 +1149,17 @@ fn stand_ins(
   world world: World,
   events events: Subject(Event),
 ) -> Dict(Int, Subject(Command)) {
+  // A process is given a copy of all its closure holds, so not the world.
+  let settings = world.settings
   list.index_map(world.ids, fn(id, index) {
     let number = index + 1
     let player =
       custom_channels.Player(
         connection: ConnectionId(number),
         character_id: store.character_id(id),
-        name: name_of(number),
+        name: pad_characters.name(number),
       )
-    let _stand =
-      process.spawn(fn() { start_stand(world.settings, player, events) })
+    let _stand = process.spawn(fn() { start_stand(settings, player, events) })
     Nil
   })
   |> list.length
@@ -1170,8 +1184,7 @@ fn ready(
         left: left - 1,
         found: dict.insert(found, number, commands),
       )
-    Listed(..) | Answered(..) | Noticed(..) | Heard(..) ->
-      ready(events:, left:, found:)
+    _ -> ready(events:, left:, found:)
   }
 }
 
@@ -1216,8 +1229,7 @@ fn lists(
         #(at_ms, waited_ms, channels),
         ..found
       ])
-    Ok(Ready(..)) | Ok(Answered(..)) | Ok(Noticed(..)) | Ok(Heard(..)) ->
-      lists(events:, left:, found:)
+    Ok(_) -> lists(events:, left:, found:)
     Error(Nil) -> found
   }
 }
@@ -1326,7 +1338,10 @@ fn noted(one: Stand, addressed: channels_rule.Addressed) -> Nil {
     channels_rule.ToEntry(delivery: channels_rule.Done(number:, outcome:), ..) ->
       case dict.get(one.sent, number) {
         Ok(sent_ms) ->
-          process.send(one.events, Answered(outcome:, sent_ms:, at_ms:))
+          process.send(
+            one.events,
+            Answered(outcome:, waited_ms: at_ms - sent_ms),
+          )
         Error(Nil) -> Nil
       }
     channels_rule.ToEntry(delivery: channels_rule.Flags(..), ..)
@@ -1404,10 +1419,6 @@ fn shell(one: Stand, effect: custom_channels.ShellEffect) -> Stand {
   }
 }
 
-fn custom() -> Int {
-  chat_channel.id(chat_channel.Custom)
-}
-
 // The samples and the report.
 
 type Sampling {
@@ -1461,14 +1472,6 @@ fn stop_sampling(sampling: Sampling) -> Sampled {
   )
 }
 
-/// The most messages a sample found waiting.
-fn peak(mailboxes: load_queue.Mailboxes) -> Int {
-  case load_queue.peak(series: load_queue.queued_series(mailboxes:)) {
-    Ok(load_queue.Second(longest:, ..)) -> longest
-    Error(Nil) -> panic as "the sampler took a sample"
-  }
-}
-
 /// The fewest processes a sample of the service found.
 fn fewest_found(sampled: Sampled) -> Int {
   load_queue.ages(mailboxes: sampled.mailboxes).fewest_found
@@ -1504,7 +1507,9 @@ fn report_service(settle settle: Int, sampled sampled: Sampled) -> Nil {
     "one settle of every player by itself: "
     <> int.to_string(settle)
     <> " ms; the service's longest mailbox "
-    <> int.to_string(peak(sampled.mailboxes))
+    <> int.to_string(
+      load_queue.ages(mailboxes: sampled.mailboxes).longest_queue,
+    )
     <> " messages; its memory at most "
     <> megabytes(sampled.bytes)
     <> " MB",
@@ -1517,26 +1522,16 @@ fn megabytes(bytes: Int) -> String {
   <> int.to_string(bytes % 1_000_000 / 100_000)
 }
 
-@external(erlang, "load_channels_ffi", "monotonic_us")
-fn monotonic_us() -> Int
-
-@external(erlang, "load_channels_ffi", "cpu_ms")
+@external(erlang, "load_health_pair_ffi", "cpu_ms")
 fn cpu_ms() -> Int
 
-@external(erlang, "load_channels_ffi", "words")
+/// The words a copy of the term takes on a heap: what a read of a table copies to its caller.
+@external(erlang, "erts_debug", "flat_size")
 fn words(term: a) -> Int
 
-@external(erlang, "load_channels_ffi", "process_bytes")
+/// The bytes a process holds, 0 for one that is gone.
+@external(erlang, "load_walk_ffi", "memory")
 fn process_bytes(pid: Pid) -> Int
 
 @external(erlang, "load_channels_ffi", "table_bytes")
 fn table_bytes(name: Name(a)) -> Int
-
-/// A count of the log lines that hold a text.
-type Counter
-
-@external(erlang, "load_channels_ffi", "count_lines")
-fn count_lines(text: BitArray) -> Counter
-
-@external(erlang, "load_channels_ffi", "lines")
-fn lines(counter: Counter) -> Int
