@@ -53,6 +53,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/character_rule_driver_support as driver
 import support/decor_rule_support
+import support/path_unlock_support
 import tools/owned_test
 
 const residence_id = 9
@@ -173,16 +174,6 @@ fn paid(held held: Int, after after: Int) -> List(store.CurrencyChange) {
   [CurrencyChange(currency_type_id: credits, held:, after:)]
 }
 
-/// The requests the outs ask of the store.
-fn requests(outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      character_rule.Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// What the outs tell the map about plugs.
 fn plugs_told(outs: List(Out)) -> List(List(static_object.Plug)) {
   list.filter_map(outs, fn(out) {
@@ -273,7 +264,7 @@ pub fn the_plug_list_names_the_listed_house_designs_test() {
         ),
       ]
       as reason
-    assert requests(outs) == [] as reason
+    assert path_unlock_support.asked(outs:) == [] as reason
   })
 }
 
@@ -285,7 +276,7 @@ pub fn choosing_a_design_charges_its_price_and_stands_it_test() {
     let #(state, rules) =
       owning(residence: yard(), credits_held: purse, decor: [])
     let #(asking, outs) = sends(state:, rules:, order: order(plug:, price:))
-    assert requests(outs)
+    assert path_unlock_support.asked(outs:)
       == [
         save_of(
           state:,
@@ -412,7 +403,7 @@ pub fn a_plug_change_the_server_cannot_take_is_refused_with_its_code_test() {
         place:,
       )
     assert driver.all_frames(outs) == [decor.result_frame(code:)] as reason
-    assert requests(outs) == [] as reason
+    assert path_unlock_support.asked(outs:) == [] as reason
     assert plugs_told(outs) == [] as reason
     assert after.residence == Some(residence) && after.asking == None as reason
   })
@@ -427,7 +418,7 @@ pub fn a_second_order_of_the_standing_design_charges_nothing_test() {
     decor_rule_support.answered(state: asking, rules:, outcome: saved())
   let #(after, outs) =
     sends(state: stood, rules:, order: order(plug: 295, price: 1))
-  assert requests(outs) == []
+  assert path_unlock_support.asked(outs:) == []
   assert driver.all_frames(outs) == [decor.result_frame(code: 35)]
   assert currency.held(currencies: after.currencies, currency_type_id: credits)
     == purse - 1
@@ -484,7 +475,7 @@ pub fn replacing_a_house_crates_the_decor_of_the_house_plot_test() {
   let changed = [crated(outside), crated(inside), unlinked(child)]
   let #(asking, outs) =
     sends(state:, rules:, order: order(plug: 367, price: 2500))
-  assert requests(outs)
+  assert path_unlock_support.asked(outs:)
     == [
       save_of(
         state:,
@@ -526,7 +517,7 @@ pub fn removing_the_house_puts_the_construction_yard_back_test() {
   let #(state, rules) =
     owning(residence: housed(295), credits_held: purse, decor: [lamp])
   let #(asking, outs) = sends(state:, rules:, order: removal())
-  assert requests(outs)
+  assert path_unlock_support.asked(outs:)
     == [
       save_of(
         state:,
