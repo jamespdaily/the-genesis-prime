@@ -1997,7 +1997,7 @@ id = 0x01CE
 name = "chat_channel_mute_request"
 direction = "client_to_server"
 evidence = "opcode.0x1ce"
-summary = "the client asks to mute (1) or unmute (0) a member of a chat channel it holds; an empty name asks it of the whole channel"
+summary = "the client asks to mute (1) or unmute (0) a member of a chat channel it holds; the name is empty when /chmutechannel asks (0x1404072b0)"
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1ce", named_by = "opcode.0x1ce" },

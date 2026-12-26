@@ -132,7 +132,7 @@ const trailing_bit = 0
 /// password that text rule 13 refuses (more than 20 UTF-16 units, or a refused unit) as an
 /// invalid password text, neither asked of the store. A change that names a member by a name
 /// text rule 0 refuses is told as an invalid character name and not asked: the client sends none
-/// but an empty one, which mutes the whole channel and which the server does not build. Every
+/// but the empty one of /chmutechannel (`0x1404072b0`), which the server does not build. Every
 /// write names the writer `epoch` of the service that asks.
 pub fn request(
   asker asker: Asker,
@@ -756,7 +756,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The client's join form also applies its Strict word filter to a channel name, and the server applies only text rule 10, so a name the filter would refuse is made, which is a guess.",
     ),
     channel(
-      "A character's joins, leaves, member lists and changes of a channel are limited to ten at once, ten unanswered joins and then one a second: a join or a change over that, or one the channels service cannot take or takes too late, is refused as Throttled, which the client prints as its undefined-message line since it has no text for that result, and a leave or a list over it does nothing. The client states no rate, so the limit is a guess.",
+      "A character's joins, leaves, member lists and changes of a channel are limited to ten at once, ten unanswered joins and then one a second: a join or a change over that, or one the channels service cannot take or takes too late, is refused as Throttled, and a leave or a list over it does nothing. The client prints a refused change as too many messages sent, and a refused join as its undefined-message line since it has no join text for that result. The client states no rate, so the limit is a guess.",
     ),
     channel(
       "A character's lines on its custom channels are limited to ten at once and then one a second over all of them, and one more is refused as Throttled: the client states no rate, so the limit is a guess.",
@@ -777,7 +777,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The client may give a channel another command number than the one the server asks for, when an add-on holds that command, and it reports no number back.",
     ),
     channel(
-      "The server answers a join, leave or member list of a channel type other than 18 with nothing and logs it as unhandled, so a leave of a zone, trade or nexus channel and a /join Trade do nothing.",
+      "The server answers a join, leave, member list or change of a channel type other than 18 with nothing and logs it as unhandled, so a leave of a zone, trade or nexus channel and a /join Trade do nothing.",
     ),
     channel(
       "The client does not say what a refused leave or list is answered with, so the server tells the asker it left the channel, as a plain leave (reason 0), which is a guess.",
@@ -792,7 +792,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The client stops a send for the flag bits 4 and 8 alike and does not say which of them the player's own word in the joined message (0x1bc) and the flag message (0x1b7) means as muted, so the server sends 4 there, which is a guess; the member list (0x1c0) states 4.",
     ),
     channel(
-      "The client's /chmutechannel, which asks to silence a whole channel, is answered with the client's invalid character name result and changes nothing: the client does not say who may still speak then, so it is not built.",
+      "The client's /chmutechannel, which by its name silences or frees a whole channel (0x1404072b0), is answered with the client's invalid character name result and changes nothing: the client does not say who may still speak then, so it is not built.",
     ),
     channel(
       "Who may kick, silence, make a moderator, pass the ownership or set a password is not in the client, so the server takes bezgelor's rules as a guess: a moderator may kick or silence the channel's owner.",
@@ -804,7 +804,7 @@ pub fn gaps() -> List(gap.Entry) {
       "An owner who was silenced stays silenced, and since no one may change their own place only a moderator can lift it, which is a guess.",
     ),
     channel(
-      "A change that names the asker, or no character, is answered with the client's invalid character name result: the client states no result for either, so it is a guess.",
+      "A change that names the asker, or whose name is empty or not one a character can have, is answered with the client's invalid character name result: the client states no result for either, so it is a guess.",
     ),
   ]
 }
