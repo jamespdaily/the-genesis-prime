@@ -572,6 +572,7 @@ pub fn a_refused_kind_row_does_not_hide_a_refused_spawn_test() -> Nil {
     )
   let assert Ok(taken) =
     creature_kind.taken(
+      boss_rows: [],
       rows: [
         default_row,
         creature_kind.Row(..default_row, creature_id: 200_001),

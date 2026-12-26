@@ -1,4 +1,4 @@
-//// The three messages of the decor crate against the client's readers and writers. Expected
+//// The messages of housing decor against the client's readers and writers. Expected
 //// values come from these places.
 //// - `opcode.0x4de.decor_entry`: one decor in wire order, 700 bits: the realm in 14 bits, the
 ////   residence id and the decor id in 64 each, the decor type, the mannequin word, the two hook
@@ -8,13 +8,22 @@
 //// - `opcode.0x4de`: a 32-bit count, a 32-bit count of the messages that follow, the decor.
 //// - `opcode.0x50b`: the operation in 3 bits, a 32-bit count, the decor, then one bit for each.
 //// - `opcode.0x4e7`: the item's GUID in 64 bits.
+//// - `opcode.0x53c`: the residence realm in 14 bits, its id in 64, then 1 bit for on.
+//// - `opcode.0x4ec`: the residence realm in 14 bits, its id in 64.
+//// - `opcode.0x4e6`: the realm in 14 bits, the residence id and the decor id in 64 each, the
+////   HousingDecorInfo id in 32, the state in 3 and seven floats.
 //// A float is held as its 32 bits, so the values below are IEEE 754 single patterns.
 
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
 import genesis_prime/data/message/housing_decor.{HousingDecor}
+import genesis_prime/data/message/housing_decor_crate_all.{HousingDecorCrateAll}
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
+import genesis_prime/data/message/housing_decor_prop_report.{
+  HousingDecorPropReport,
+}
 import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
+import genesis_prime/data/message/housing_edit_mode.{HousingEditMode}
 import gleam/list
 import support/message_support
 import tools/owned_test
@@ -159,4 +168,80 @@ pub fn a_count_larger_than_the_frame_is_refused_test() {
       ),
     )
     as "the server's own message is held to the same"
+}
+
+pub fn the_edit_mode_crate_all_and_prop_report_messages_read_test() {
+  use <- owned_test.run(10_000)
+  list.each([0, 1], fn(on) {
+    message_support.assert_codec(
+      name: "0x053c",
+      body: message_support.packed([
+        #(14, 16_001),
+        #(64, 0x8000000000000009),
+        #(1, on),
+      ]),
+      value: HousingEditMode(
+        residence_realm: 16_001,
+        residence_id: 0x8000000000000009,
+        enabled: on,
+      ),
+      encode: housing_edit_mode.encode,
+      decode: housing_edit_mode.decode,
+    )
+  })
+  message_support.assert_codec(
+    name: "0x04ec",
+    body: message_support.packed([#(14, 3), #(64, 0x0123456789ABCDEF)]),
+    value: HousingDecorCrateAll(
+      residence_realm: 3,
+      residence_id: 0x0123456789ABCDEF,
+    ),
+    encode: housing_decor_crate_all.encode,
+    decode: housing_decor_crate_all.decode,
+  )
+  let report = [
+    #(14, 3),
+    #(64, 9),
+    #(64, 0x8000000000000009),
+    #(32, 27),
+    #(3, 2),
+    #(32, 0x3F800000),
+    #(32, 0x40000000),
+    #(32, 0x40400000),
+    #(32, 0x40800000),
+    #(32, 0x40A00000),
+    #(32, 0x40C00000),
+    #(32, 0x40E00000),
+  ]
+  message_support.assert_codec(
+    name: "0x04e6",
+    body: message_support.packed(report),
+    value: HousingDecorPropReport(
+      residence_realm: 3,
+      residence_id: 9,
+      decor_id: 0x8000000000000009,
+      housing_decor_info_id: 27,
+      state: 2,
+      position_x: 0x3F800000,
+      position_y: 0x40000000,
+      position_z: 0x40400000,
+      rotation_x: 0x40800000,
+      rotation_y: 0x40A00000,
+      rotation_z: 0x40C00000,
+      rotation_w: 0x40E00000,
+    ),
+    encode: housing_decor_prop_report.encode,
+    decode: housing_decor_prop_report.decode,
+  )
+  let assert Ok(_) =
+    client_message.decode(
+      message_id: housing_decor_prop_report.message_id,
+      body: message_support.packed(report),
+    )
+  let assert Error(_) =
+    client_message.decode(
+      message_id: housing_decor_prop_report.message_id,
+      body: message_support.packed(list.take(report, 11)),
+    )
+    as "a report cut short"
 }

@@ -9,7 +9,8 @@
 ////   (Creature2 36884, faction 463 = Creature2.factionId, display 24656 = the one entry of
 ////   Creature2DisplayGroupEntry group 27243, no stats), in world 426.
 //// - Migration 0102 (`priv/migrations/0102_kel_voreth_spawns.sql`): the 96 rows of
-////   the Ruins of Kel Voreth, world 1336, and migration 0107 its 11 doors. The query reads in world and id order, so
+////   the Ruins of Kel Voreth, world 1336, migration 0107 its 11 doors and migration 0115
+////   Darkwitch Gurka. The query reads in world and id order, so
 ////   world 426 comes before world 1336, and world 1336 before world 3460.
 //// - The design of the world spawns (its section 1):
 ////   a selection's spawns are put once, one term for each world, and read by the
@@ -42,11 +43,11 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 136
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102 and 0107 the 96 rows and the 11 doors of the Ruins of Kel Voreth and migration 0103 the plot's exit pad, and nothing else"
+  assert list.length(rows) == 137
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth and migration 0103 the plot's exit pad, and nothing else"
   let #(kel_voreth, others) =
     list.partition(rows, fn(row) { row.world_id == 1336 })
-  assert list.length(kel_voreth) == 107 as "107 of them are in world 1336"
+  assert list.length(kel_voreth) == 108 as "108 of them are in world 1336"
   let #(xenobreeders, others) =
     list.partition(others, fn(row) { row.creature_id == 36_884 })
   let #(pads, daguns) =
@@ -89,10 +90,10 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
     == list.flatten([
       [SpawnId(28), SpawnId(125)],
       ids(29, 124),
-      ids(126, 136),
+      ids(126, 137),
       ids(1, 27),
     ])
-    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 125, the rows of world 1336 from 29 and its doors from 126, then the Daguns of world 3460 from 1"
+    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 125, the rows of world 1336 from 29, its doors from 126 and Gurka as 137, then the Daguns of world 3460 from 1"
 }
 
 pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_gets_its_empty_term_test() -> Nil {

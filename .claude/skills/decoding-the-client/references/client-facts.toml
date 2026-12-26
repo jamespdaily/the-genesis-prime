@@ -16837,10 +16837,9 @@ grade = "fairly sure"
 gap = "none"
 
 ["Prerequisite.prerequisiteTypeId.143"]
-statement = "Prerequisite type 143 ('Difficulty requirement not met', text 206225): the world difficulty the client was told compared with value: comparison 1 equal, 2 different, any other fails. 113 conditions: (1, 1) Veteran on 74, (1, 0) Normal on 39. It gates 391 target-apply rows of handled effect types, all creature and dungeon spells."
-proof = "Saved C 0x14049ef70.c reads game +0x6424, which opcode.0xf1.fields sets. Counts: Prerequisite and Spell4Effects dumps (scratch ta.py). Test: a_world_difficulty_condition_compares_the_checkers_difficulty_test."
-grade = "fairly sure"
-gap = "Comparisons other than 1 are used by no row; the server's equal and different reading of 2 is from the shared comparison tail and was not read in this function."
+statement = "Prerequisite type 143 ('Difficulty requirement not met', text 206225) compares the world difficulty the client was told (the first value of message 0xf1) with value: comparison 1 passes when equal, 2 when different, any other comparison fails. 113 conditions: (1, 1) Veteran on 74, (1, 0) Normal on 39. It gates creature and dungeon spell rows, among them the damage rows of dungeon bosses' spells: rows 10742, 14409 and 23170 (Normal) and 14893 (Veteran)."
+proof = "0x14049ef79 cmp dword ptr [rax + 0x6424], r8d; 0x14049ef83 sete r9b; 0x14049ef87 dec edx and 0x14049ef89 je return that; 0x14049ef8b dec edx and 0x14049ef8d jne return 0; 0x14049ef92 sete cl returns the opposite. 0x1403b6817 mov dword ptr [rcx + 0x6424], eax stores message 0xf1's first value. Counts: Prerequisite and Spell4Effects dumps. Test: a_world_difficulty_condition_compares_the_checkers_difficulty_test."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.130"]
 statement = "Prerequisite type 130: whether the first unit carries a cast by the second unit whose spell is in spell group objectId: comparison 1 has, 2 has not, any other fails. A missing second unit makes comparison 2 pass and 1 fail; a missing first unit fails. Group 0 matches no spell. 55 conditions. It gates 132 type 80 target-apply rows, 114 of them in class spells; objectId is not the row's dataBits01."
@@ -16906,9 +16905,8 @@ name = "HasAbilityBookTier"
 
 ["0x14049ef70"]
 statement = "Prerequisite type 143's test. See Prerequisite.prerequisiteTypeId.143."
-proof = "As Prerequisite.prerequisiteTypeId.143."
-grade = "fairly sure"
-gap = "As Prerequisite.prerequisiteTypeId.143."
+proof = "0x14049ef79 cmp dword ptr [rax + 0x6424], r8d; the rest as Prerequisite.prerequisiteTypeId.143."
+grade = "sure"
 name = "PrerequisiteWorldDifficulty"
 
 ["0x140469a70"]
@@ -27437,10 +27435,10 @@ gap = "Which place the box stands on was not proven (the row it reads is reached
 name = "DecorMayStandHere"
 
 ["opcode.0x50b.colour"]
-statement = "When 0x50b operation 1 carries a colour. Decor:Place refuses to send a changed colour other than 0, so a new colour goes out only from the paid confirm button, with the token bit the player chose. A change to colour 0 goes out with a plain Place and costs nothing. So the server charges an operation 1 entry exactly when its colour is not 0 and is not the stored one, and the entry may move the decor at the same time."
-proof = "Decor:Place 0x1406af9f0: 0x1406afa50 mov eax, dword ptr [rax + 0x2a0]; 0x1406afa5a cmp eax, dword ptr [rbx + 0x2a4]; 0x1406afa69 mov edx, 0x67; 0x1406afa6e call 0x1403cc530. The confirm sends every selected decor with the bit: saved C 0x1404b8110.c (73a2c399c3faf4ef) calls 0x1404b92a0 with its third argument, and 0x1404b958d lea rcx, [r14 + 0x2f8] and 0x1404b959c call 0x140003460 queue it. HousingDecorate.lua 2697-2706 (remove: SetColor(0), Place) and 2744, 2766 (DecorColorShift with false or true)."
+statement = "When 0x50b operation 1 carries a colour. Every entry carries the colour the decor is shown in, which may be one the player only looks at. Decor:Place refuses to send a changed colour other than 0, so by Place and the paid confirm button a new colour is a paid one, with the token bit the player chose; a change to colour 0 goes out with a plain Place and costs nothing. Decor:Crate, Link, Unlink and SetMannequinPose test nothing and send the shown colour unpaid. So the server charges an operation 1 entry when its colour is not 0 and is not the stored one, unless the entry crates the decor, changes its parent or changes a placed mannequin's word; such an entry leaves the stored colour as it is. An entry that states a colour may move the decor at the same time. A selected decor is shown in the colour together with every decor linked to it: the confirm sends one entry for each whose colour differs, and crating it sends an unlink entry for each. Place tests the selected decor alone, so its children go out in a colour only looked at when the decor itself already has that colour."
+proof = "Decor:Place 0x1406af9f0: 0x1406afa50 mov eax, dword ptr [rax + 0x2a0]; 0x1406afa5a cmp eax, dword ptr [rbx + 0x2a4]; 0x1406afa69 mov edx, 0x67; 0x1406afa6e call 0x1403cc530. The confirm sends every selected decor with the bit: saved C 0x1404b8110.c (73a2c399c3faf4ef) calls 0x1404b92a0 with its third argument, and 0x1404b958d lea rcx, [r14 + 0x2f8] and 0x1404b959c call 0x140003460 queue it. Unpaid senders, all through the entry filler 0x1404b89a0.c (8eb22adb6de47956), which copies the shown colour (0xf8), not the saved one (0x2a4): Crate 0x1406afe60.c calls 0x1404b92a0 with its crate argument 1, which passes over the test of the place and colour; Link 0x1404b84d0.c; Unlink 0x1404b8280.c, for each child by 0x1404b8440.c; SetMannequinPose 0x1404b8870.c. HousingDecorate.lua 1137-1147, 1188-1196 and 2333 call Crate, Unlink and Link with no RevertDecorColor (0x1406b09a0.c) before. The selection: 0x1404bea60.c adds the children by 0x1404bfee0.c, and 0x1404bf1d0.c sets the colour of each. Place loops over the children, 0x1406b0f90.c, and queues those whose colour differs. HousingDecorate.lua 2697-2706 (remove: SetColor(0), Place) and 2744, 2766 (DecorColorShift with false or true)."
 grade = "fairly sure"
-gap = "Read from the code, not from a recorded purchase of a colour."
+gap = "Read from the code, not from a recorded purchase of a colour. What the retail server did with a colour sent unpaid, and whether it charged each linked decor or one price for all, is not known: the window shows the price once (0x1404b8680)."
 
 ["0x1405aaeb0"]
 statement = "What the client does with a selected decor when a housing result refuses a decor change: it drops the selection, clears the preview and refreshes the residence. It does not ask the server for the decor's old place."
