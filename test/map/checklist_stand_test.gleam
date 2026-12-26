@@ -6,10 +6,11 @@
 ////   index of 32 or more as never counted, so a count of N needs N units with N indexes.
 //// - `QuestObjective.worldLocationsIdIndicator`: the client reads an objective's circle for
 ////   display only, so the places in it are the server's marked guess.
-//// - The fixture's rows: 21294 (quest 10520) and 21307 (quest 10523) are type 14 of TargetGroup
-////   14425 (type 1: Creature2 73500), count 3; neither names a circle, so these tests give them
-////   one. WorldLocation2 51744 (World 3460, radius 27), 51740 (3460, radius 38), 52902 (3460,
-////   radius 1), 19369 (1387) and 29526 (426).
+//// - The fixture's rows: 21294 (quest 10520) and 21307 (quest 10523) are type 14 of
+////   TargetGroup 14425 (type 1: Creature2 73500), count 3; neither names a circle, so these
+////   tests give them one, and take away their QuestDirection, by which the server counts them
+////   at its places and would stand their units there. WorldLocation2 51744 (World 3460,
+////   radius 27), 51740 (3460, radius 38), 52902 (3460, radius 1), 19369 (1387) and 29526 (426).
 //// - TargetGroup 1 holds Creature2 1 ("Generic Creature - Test Unit"), 1972 and 1974 ("[PH]"
 ////   placeholders) and 1955, which has no row (`table_rows -- TargetGroup 1`).
 ////
@@ -77,6 +78,7 @@ fn marked(
   ]
   #("QuestObjective", objective, [
     #("count", Integer(count)),
+    #("questDirectionId", Integer(0)),
     ..list.map(list.zip(columns, circles), fn(pair) {
       #(pair.0, Integer(pair.1))
     })
@@ -619,7 +621,9 @@ pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
   use <- whole_data.sweep(needs: needs())
   use real <- whole
   // A click needs an activate spell on the creature (the client casts it) or a quest link
-  // (the client offers Interact): `QuestObjective.type.14`. Rows: types 14 and 10.
+  // (the client offers Interact): `QuestObjective.type.14`. Rows: types 14 and 10. A
+  // place-counted objective needs none: a unit counts when the player reaches its place
+  // (record QuestObjective.21294.places).
   let unclickable =
     placement_of(real).checklist_rows
     |> list.filter_map(fn(row: Row) {
@@ -641,6 +645,7 @@ pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
     |> list.filter(fn(pair) {
       let #(row, group) = pair
       row.type_ != 18
+      && !place_count.is_place_counted(tables: real.tables, objective: row)
       && group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
       && list.any(
         target_group.creatures_of(tables: real.tables, group:),
@@ -649,21 +654,17 @@ pub fn a_placed_unit_with_no_usable_click_is_a_stated_gap_test() -> Nil {
     })
     |> list.map(fn(pair) { { pair.0 }.id })
     |> list.sort(int.compare)
-  assert cases
-    == [
-      6540,
-      7038,
-      9730,
-      10_099,
-      14_176,
-      16_337,
-      16_476,
-      19_132,
-    ]
+  assert cases == [6540, 7038, 14_176, 16_337, 16_476, 19_132]
   list.each(cases, fn(objective_id) {
     assert a_gap_names([int.to_string(objective_id), "click"])
       as { "a gap names objective " <> int.to_string(objective_id) }
   })
+  // Record ActionBarShortcutSet.quest_sets: the spells of the two type 14 cases.
+  assert a_gap_names(["6540", "320", "36177", "14176", "365", "41003"])
+    as "a gap names the action bar sets 6540 and 14176 wait for"
+  // QuestDirection 2489 names seven places for a count of five.
+  assert a_gap_names(["9730", "10099", "52825", "52826"])
+    as "a gap names the places of 9730 and 10099 that hold no unit"
 }
 
 pub fn the_coverage_lists_the_checklist_placement_numbers_test() -> Nil {

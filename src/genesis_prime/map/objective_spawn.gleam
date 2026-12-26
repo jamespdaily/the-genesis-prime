@@ -60,6 +60,9 @@
 ////   QuestObjective.worldLocationsIdIndicator), so the places are the server's marked guess:
 ////   the marker's ring, whose radius is at most 50 m (`widest_checklist_ring`). Their rank
 ////   block follows the beyond stands'.
+//// - The circles of a place-counted checklist objective (`place_count`) are its
+////   QuestDirection's places, not its indicator circles: the server counts only a unit
+////   standing in a place the player reached (record QuestObjective.21294.places).
 //// - Receiver stands, in every world that holds a stored spawn but the Skyplot
 ////   (`served_worlds`): the creature that receives a
 ////   quest (Creature2 `questIdReceive`) stands once at the centre of the quest's Quest2
@@ -103,6 +106,7 @@ import genesis_prime/shared/creature/creature_unit_type.{
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import gleam/bool
@@ -1141,7 +1145,8 @@ fn checklist_sizes(
   |> list.fold(dict.new(), fn(sizes, pair) {
     let #(objective, group) = pair
     let creatures = target_group.creatures_of(tables:, group:)
-    list.fold(quest_row.marker_ids(objective:), sizes, fn(sizes, marker_id) {
+    let circle_ids = checklist_circle_ids(tables:, objective:)
+    list.fold(circle_ids, sizes, fn(sizes, marker_id) {
       list.fold(creatures, sizes, fn(sizes, creature) {
         at_least(
           sizes,
@@ -1185,6 +1190,24 @@ fn creature_ids(held held: Set(#(Int, Int))) -> Set(Int) {
 /// placed (QuestObjective 16257 names it).
 const test_creature_group = 1
 
+/// The WorldLocation2 circles a checklist objective's units are dealt to: the places of its
+/// QuestDirection, in entry order, when the server counts it by presence (`place_count`),
+/// else its indicator circles. An objective with no indicator circle has none, whatever
+/// its places.
+fn checklist_circle_ids(
+  tables tables: table_store.Tables,
+  objective objective: QuestObjective,
+) -> List(Int) {
+  let marker_ids = quest_row.marker_ids(objective:)
+  use <- bool.guard(marker_ids == [], [])
+  case place_count.is_place_counted(tables:, objective:) {
+    True ->
+      place_count.places(tables:, objective:)
+      |> list.map(fn(place) { place.id })
+    False -> marker_ids
+  }
+}
+
 /// What a checklist objective stands, in the worlds `worlds`, when no creature its group lists
 /// is in `held` (the creatures a stored row holds, in any world): the units of each circle and
 /// the things left out, or `Error(Nil)` when a stored row serves it. A count over the mask's
@@ -1203,8 +1226,8 @@ fn checklist_plan(
   use <- bool.lazy_guard(objective.count > quest_row.mask_bits, fn() {
     left_out(CountOverIndexes(count: objective.count))
   })
-  let marker_ids = quest_row.marker_ids(objective:)
-  use <- bool.guard(marker_ids == [], Ok(#([], [])))
+  let circle_ids = checklist_circle_ids(tables:, objective:)
+  use <- bool.guard(circle_ids == [], Ok(#([], [])))
   use <- bool.lazy_guard(group == test_creature_group, fn() {
     left_out(TestGroup(group_id: group))
   })
@@ -1224,7 +1247,7 @@ fn checklist_plan(
     |> partitioned
   let #(started, unstarted) = list.partition(found, is_started)
   let #(markers, marker_skips) =
-    list.map(marker_ids, fn(marker_id) {
+    list.map(circle_ids, fn(marker_id) {
       marker_of(tables:, worlds:, marker_id:)
     })
     |> partitioned
@@ -1267,7 +1290,7 @@ fn checklist_stands(
       let #(objective, group) = pair
       use <- bool.guard(
         !dict.has_key(quests, objective.id)
-          || quest_row.marker_ids(objective:) == [],
+          || checklist_circle_ids(tables:, objective:) == [],
         Error(Nil),
       )
       use #(stands, whys) <- result.map(checklist_plan(
@@ -2837,7 +2860,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the units of the checklist steps (types 14, 18 and 10 with a group) that name no circle: 47 type 14 objectives with a creature-list group and no stored spawn of it have no circle, and 10 more have circles only through their QuestDirection, which the placement does not read; nothing is placed for them",
+      missing: "the units of the checklist steps (types 14, 18 and 10 with a group) that name no circle: 47 type 14 objectives with a creature-list group and no stored spawn of it have no circle, and 10 more have circles only through their QuestDirection and no indicator circle of their own; nothing is placed for them",
     ),
     gap.Entry(
       area: "Objective creature placement",
@@ -2849,11 +2872,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "a click on a placed checklist unit whose creature has no activate spell and no quest link, so the client offers none and sends nothing: objectives 6540, 9730, 10099 and 14176 (type 14) and 7038, 16337, 16476 and 19132 (type 10); which spell or item of the client credits them is unknown",
+      missing: "a click on a placed checklist unit whose creature has no activate spell and no quest link, so the client offers none and sends nothing: objectives 6540 and 14176 (type 14) wait for the action bar sets 320 (spell 36177) and 365 (spell 41003), which the server does not send (record ActionBarShortcutSet.quest_sets), and which spell or item of the client credits 7038, 16337, 16476 and 19132 (type 10) is unknown",
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 701 units of 157 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units",
+      missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 701 units of 157 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: five units for a count of five, one at the centre of each of the first five of seven places (WorldLocation2 52820 to 52824), so places 52825 and 52826 hold no unit and count nothing (a guess: which places stood a unit in retail is unknown)",
     ),
     gap.Entry(
       area: "Objective creature placement",
