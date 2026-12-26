@@ -21,7 +21,6 @@ import tools/jabbithole_vendors.{
   type Page, InCredits, NoCost, OtherCost, Page, Row,
 }
 import tools/owned_test
-import tools/retail_creature_drops.{Spawned}
 import tools/retail_creature_vendor.{
   type Mark, Crafting, Creature, DifferentLists, EmptyShop, NoBuyLot,
   NoPageInTheZones, NoPageOfTheName, NoPrice, NotAVendor, OneCurrency,
@@ -37,13 +36,6 @@ fn page(name name: String, url url: String, items items: List(Int)) -> Page {
     captured: "20170902095552",
     rows: list.map(items, Row(item2_id: _, cost: InCredits)),
   )
-}
-
-fn spawn(
-  creature_id creature_id: Int,
-  area area: Int,
-) -> retail_creature_drops.Spawned {
-  Spawned(entity_type: 0, creature_id:, world_id: 1, area_id: area, spawns: 1)
 }
 
 fn inputs(
@@ -69,7 +61,7 @@ fn outcome(
   let assert Ok([outcome]) =
     retail_creature_vendor.plan(
       inputs: inputs(creatures: [#(1, name, Shop)], pages:),
-      spawned: list.map(areas, spawn(creature_id: 1, area: _)),
+      spawned: list.map(areas, support.spawn(creature_id: 1, area: _)),
     )
     as "one spawned creature gives one outcome"
   outcome
@@ -190,7 +182,7 @@ pub fn a_row_the_vendor_load_would_refuse_is_left_out_and_counted_by_reason_test
         ..inputs(creatures: [#(1, "Ann", NotAVendor)], pages: [listed]),
         tables:,
       ),
-      spawned: [spawn(creature_id: 1, area: 100)],
+      spawned: [support.spawn(creature_id: 1, area: 100)],
     )
     as "a creature with a list sells, whatever its mark"
   assert stock == [Stock(position: 1, item2_id: 12_044, deprecated: False)]
@@ -248,7 +240,7 @@ pub fn a_marked_vendor_without_a_list_gets_an_empty_vendor_unless_its_marker_is_
         ],
         pages: [],
       ),
-      spawned: list.map([1, 2, 3], spawn(creature_id: _, area: 100)),
+      spawned: list.map([1, 2, 3], support.spawn(creature_id: _, area: 100)),
     )
   assert outcomes
     == [

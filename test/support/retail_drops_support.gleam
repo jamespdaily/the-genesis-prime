@@ -1,7 +1,7 @@
-//// What the tests of the retail drop records share: lines of Jabbithole's `npcs.jsonl` as
-//// the file writes them (one page to a line, its Drops tab one table to each game version
-//// and each row's "Drop chance" a text with the share, the drops and the kills), and the
-//// planted places, creatures and spawns the join reads.
+//// What the tests of the retail drop and vendor records share: lines of Jabbithole's
+//// `npcs.jsonl` as the file writes them (one page to a line, its Drops tab one table to each
+//// game version and each row's "Drop chance" a text with the share, the drops and the kills,
+//// and its Sells tab), and the planted places, creatures and spawns the join reads.
 
 import genesis_prime/data/table/creature2_difficulty
 import gleam/int
@@ -165,6 +165,20 @@ fn sold_json(sold: Sold) -> Json {
         ])
     }),
   ])
+}
+
+/// One spawn row of a fighting unit type in world 1.
+pub fn spawn(
+  creature_id creature_id: Int,
+  area area: Int,
+) -> retail_creature_drops.Spawned {
+  retail_creature_drops.Spawned(
+    entity_type: 0,
+    creature_id:,
+    world_id: 1,
+    area_id: area,
+    spawns: 1,
+  )
 }
 
 /// The page as one line of the file.

@@ -39,7 +39,6 @@ import simplifile
 import tools/dev_database
 import tools/import_retail_record/sql as spawn_sql
 import tools/retail_creature_drops
-import tools/retail_creature_spell
 import tools/retail_drop_import.{DryRun, Write}
 import tools/retail_zone_match
 import tools/table_folder
@@ -105,7 +104,7 @@ fn run() -> Result(String, Failure) {
   retail_drop_import.report(
     done:,
     names: dict.map_values(names, fn(_, text) {
-      retail_creature_spell.without_plural_marks(text:)
+      retail_zone_match.without_plural_marks(text:)
     }),
     list_all:,
     dry_run:,

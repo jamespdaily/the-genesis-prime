@@ -1,6 +1,7 @@
-//// Which spawned creatures a page of the retail record is about: the rule every retail
-//// importer that reads a page by creature name shares (`tools/retail_creature_drops`,
-//// `tools/retail_creature_vendor`), pure.
+//// Which spawned creatures a page of the retail record is about: the rule of the drop and
+//// vendor imports (`tools/retail_creature_drops`, `tools/retail_creature_vendor`), pure. It
+//// also holds the client's places and the reading of a name text, which the retail-record
+//// import (`tools/retail_creature_spell`) reads by its own match.
 ////
 //// - **Name and zone match a page to a creature,** the server's choice: no client table
 ////   links a creature to a page. A Jabbithole zone is a MapZone id; the client's
@@ -13,12 +14,13 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/map_zone
 import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/world_zone
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tools/map_zone_worlds
-import tools/retail_creature_spell
 
 /// The client's places: the worlds of a MapZone, the WorldZone of a MapZone and the parent
 /// of a WorldZone.
@@ -58,10 +60,23 @@ pub fn from_tables(tables tables: store.Tables) -> Geography {
   )
 }
 
+/// The text of a creature's name as the client shows it: the plural mark `{p:..}` is the
+/// text for a stack of the thing, which a creature's name does not use.
+pub fn without_plural_marks(text text: String) -> String {
+  case string.split_once(text, "{p:") {
+    Error(Nil) -> text
+    Ok(#(before, rest)) ->
+      case string.split_once(rest, "}") {
+        Error(Nil) -> text
+        Ok(#(_, after)) -> without_plural_marks(text: before <> after)
+      }
+  }
+}
+
 /// The name a creature's text gives: the plural marks `{p:..}`, a ` <title>` suffix and the
 /// spaces around the text are not part of it (eight creature names end in a space).
 pub fn plain_name(text text: String) -> String {
-  let name = retail_creature_spell.without_plural_marks(text:) |> string.trim
+  let name = without_plural_marks(text:) |> string.trim
   case string.ends_with(name, ">") {
     False -> name
     True ->
@@ -89,7 +104,7 @@ pub fn holds(
     True, Ok(0) -> dict.size(zones_of_world) == 1
     True, Ok(world_zone) ->
       set.contains(
-        retail_creature_spell.inside(
+        inside(
           parents: geography.parents,
           area: area_id,
           areas: set.new(),
@@ -99,4 +114,24 @@ pub fn holds(
       )
     _, _ -> False
   }
+}
+
+/// Every WorldZone an area is or sits inside, added to `areas`: the area, then its parents
+/// by `parents` (a WorldZone's parentZoneId), at most `steps` of them.
+pub fn inside(
+  parents parents: Dict(Int, Int),
+  area area: Int,
+  areas areas: Set(Int),
+  steps steps: Int,
+) -> Set(Int) {
+  use <- bool.guard(
+    when: area == 0 || steps == 0 || set.contains(areas, area),
+    return: areas,
+  )
+  inside(
+    parents:,
+    area: result.unwrap(dict.get(parents, area), 0),
+    areas: set.insert(areas, area),
+    steps: steps - 1,
+  )
 }

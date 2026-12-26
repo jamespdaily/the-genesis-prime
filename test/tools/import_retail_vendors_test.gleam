@@ -3,7 +3,7 @@
 //// - The import replaces the rows it owns in one transaction, as `tools/import_loot_bags`
 ////   does: `vendor_item` rows of `retail_record`, and `vendor` rows of `retail_record` (a
 ////   retail list) and `client` (a marked vendor with no list). A refused read, a refused
-////   file and a dry run write nothing (`tools/retail_drop_import`'s header).
+////   file and a dry run write nothing (`tools/retail_vendor_import`'s header).
 //// - The migrated database holds seven vendors of source `server_choice` with their retail
 ////   items (`priv/migrations/0023_vendor.sql`).
 //// - The creatures and items are rows of the client's committed tables; 12078 is deprecated
@@ -103,12 +103,8 @@ fn tables_of(database database: String) -> #(String, String) {
   )
 }
 
-fn rows(database database: String, sql sql: String) -> String {
-  content_support.psql(database:, sql:)
-}
-
 fn items_of(database database: String, creature_id creature_id: Int) -> String {
-  rows(
+  content_support.psql(
     database:,
     sql: "select position || ':' || item_id || ':' || source from vendor_item where creature_id = "
       <> int.to_string(creature_id)
@@ -120,7 +116,7 @@ fn source_of(
   database database: String,
   creature_id creature_id: Int,
 ) -> String {
-  rows(
+  content_support.psql(
     database:,
     sql: "select source from vendor where creature_id = "
       <> int.to_string(creature_id),

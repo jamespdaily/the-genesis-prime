@@ -111,7 +111,7 @@ pub fn run(
   ))
   Done(
     outcomes:,
-    pages: retail_creature_vendor.page_counts(inputs:, spawned:, outcomes:),
+    pages: retail_creature_vendor.page_counts(inputs:, outcomes:),
     vendors: list.length(sellers),
     items: list.length(items),
     vendors_before:,
@@ -181,11 +181,8 @@ fn read_is_large_enough(
   active active: Int,
 ) -> Result(Nil, Failure) {
   case writing, read_size.check(active:, writing:) {
-    0, _ -> Error(ReadTooSmall(writing:, active:))
-    _, checked ->
-      result.map_error(checked, fn(sizes) {
-        ReadTooSmall(writing: sizes.0, active: sizes.1)
-      })
+    0, _ | _, Error(_) -> Error(ReadTooSmall(writing:, active:))
+    _, Ok(Nil) -> Ok(Nil)
   }
 }
 
@@ -253,6 +250,12 @@ pub fn report(
 ) -> String {
   let counts = retail_creature_vendor.counts(outcomes: done.outcomes)
   let pages = done.pages
+  let left_out =
+    counts.one_currency
+    + counts.two_currencies
+    + counts.record_priced_otherwise
+    + counts.no_buy_lot
+    + counts.no_price
   let line = fn(label: String, count: Int) {
     "  " <> label <> ": " <> int.to_string(count)
   }
@@ -273,11 +276,15 @@ pub fn report(
         line("  of those, with the client's mark", counts.with_a_list_marked),
         line("  of those, sell something", counts.sell_something),
         line("the largest stock", counts.largest_stock),
-        line("marked, spawned, no list", counts.marked_without_a_list),
+        line(
+          "marked, spawned, no list",
+          counts.crafting_without_a_list + counts.empty_shops,
+        ),
         line("  of those, crafting", counts.crafting_without_a_list),
         line("  of those, an empty window", counts.empty_shops),
         line("vendors in all", counts.with_a_list + counts.empty_shops),
-        "rows of the lists taken: " <> int.to_string(counts.rows),
+        "rows of the lists taken: "
+          <> int.to_string(counts.stocked + counts.deprecated + left_out),
         line("credits, loads today", counts.stocked),
         line("deprecated item (written, not stocked)", counts.deprecated),
         line("left out, the client row names a currency", counts.one_currency),

@@ -37,7 +37,6 @@ import gleam/list
 import gleam/result
 import simplifile
 import tools/dev_database
-import tools/retail_creature_spell
 import tools/retail_creature_vendor.{
   type Creature, type Inputs, Creature, Inputs,
 }
@@ -105,7 +104,7 @@ fn run() -> Result(String, Failure) {
     names: list.map(context.creatures, fn(creature) {
       #(
         creature.id,
-        retail_creature_spell.without_plural_marks(text: creature.name),
+        retail_zone_match.without_plural_marks(text: creature.name),
       )
     })
       |> dict.from_list,

@@ -35,7 +35,6 @@ import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
-import genesis_prime/unit/sight/frames
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -141,9 +140,7 @@ pub type Counts {
     sell_something: Int,
     largest_stock: Int,
     empty_shops: Int,
-    marked_without_a_list: Int,
     crafting_without_a_list: Int,
-    rows: Int,
     stocked: Int,
     deprecated: Int,
     one_currency: Int,
@@ -172,13 +169,10 @@ pub fn plan(
   let spawns_of = list.group(spawned, fn(row) { row.creature_id })
   let pages_by_name = list.group(inputs.pages, fn(page) { page.name })
   inputs.creatures
+  |> list.filter(fn(creature) { dict.has_key(spawns_of, creature.id) })
   |> list.sort(fn(first, second) { int.compare(first.id, second.id) })
-  |> list.filter_map(fn(creature) {
-    dict.get(spawns_of, creature.id)
-    |> result.map(fn(spawns) { #(creature, spawns) })
-  })
-  |> list.try_map(fn(entry) {
-    let #(creature, spawns) = entry
+  |> list.try_map(fn(creature) {
+    let spawns = result.unwrap(dict.get(spawns_of, creature.id), [])
     let named =
       dict.get(pages_by_name, retail_zone_match.plain_name(text: creature.name))
       |> result.unwrap([])
@@ -243,15 +237,15 @@ fn sells(
   taken taken: Page,
 ) -> Result(Outcome, Refusal) {
   use checked <- result.map(
-    list.index_map(taken.rows, fn(row, index) { #(index + 1, row) })
-    |> list.try_map(fn(entry) {
+    list.index_map(taken.rows, fn(row, index) {
       check_row(
         tables: inputs.tables,
-        position: entry.0,
-        row: entry.1,
+        position: index + 1,
+        row:,
         url: taken.url,
       )
-    }),
+    })
+    |> result.all,
   )
   let #(stock, left_out) = result.partition(checked)
   Sells(
@@ -309,7 +303,6 @@ fn currencies_of(
 /// How each page with a Sells tab stood: taken by a creature, or why by none.
 pub fn page_counts(
   inputs inputs: Inputs,
-  spawned spawned: List(Spawned),
   outcomes outcomes: List(Outcome),
 ) -> PageCounts {
   let used =
@@ -329,8 +322,9 @@ pub fn page_counts(
       }
     })
     |> set.from_list
+  // `plan` gives an outcome for each creature with a spawn and a Creature2 row
   let with_spawns =
-    set.from_list(list.map(spawned, fn(row) { row.creature_id }))
+    set.from_list(list.map(outcomes, fn(outcome) { outcome.creature_id }))
   let names = names_of(inputs.creatures)
   let spawned_names =
     names_of(
@@ -376,55 +370,47 @@ fn names_of(creatures: List(Creature)) -> Set(String) {
 
 /// How the creatures and the rows of their lists stood.
 pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
-  let zero = Counts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-  list.fold(outcomes, zero, fn(counts, outcome) {
-    case outcome {
-      Sells(mark:, stock:, left_out:, ..) ->
-        counted_list(counts:, mark:, stock:, left_out:)
-      EmptyShop(..) ->
-        Counts(
-          ..counts,
-          empty_shops: counts.empty_shops + 1,
-          marked_without_a_list: counts.marked_without_a_list + 1,
-        )
-      Unsold(mark: Crafting, ..) ->
-        Counts(
-          ..counts,
-          marked_without_a_list: counts.marked_without_a_list + 1,
-          crafting_without_a_list: counts.crafting_without_a_list + 1,
-        )
-      Unsold(mark: NotAVendor, ..) | Unsold(mark: Shop, ..) -> counts
-    }
-  })
-}
-
-/// The counts with one more creature that takes a list, and its rows.
-fn counted_list(
-  counts counts: Counts,
-  mark mark: Mark,
-  stock stock: List(Stock),
-  left_out left_out: List(RowReason),
-) -> Counts {
-  let sold = list.count(stock, fn(row) { !row.deprecated })
+  let lists =
+    list.filter_map(outcomes, fn(outcome) {
+      case outcome {
+        Sells(mark:, stock:, left_out:, ..) -> Ok(#(mark, stock, left_out))
+        EmptyShop(..) | Unsold(..) -> Error(Nil)
+      }
+    })
+  let rows = list.flat_map(lists, fn(taken) { taken.1 })
+  let left_out = list.flat_map(lists, fn(taken) { taken.2 })
+  let sold =
+    list.map(lists, fn(taken) {
+      list.count(taken.1, fn(row) { !row.deprecated })
+    })
+  let stocked = int.sum(sold)
   let reason = fn(wanted) {
     list.count(left_out, fn(found) { found == wanted })
   }
   Counts(
-    ..counts,
-    with_a_list: counts.with_a_list + 1,
-    with_a_list_marked: counts.with_a_list_marked
-      + frames.bit(mark != NotAVendor),
-    sell_something: counts.sell_something + frames.bit(sold > 0),
-    largest_stock: int.max(counts.largest_stock, sold),
-    rows: counts.rows + list.length(stock) + list.length(left_out),
-    stocked: counts.stocked + sold,
-    deprecated: counts.deprecated + list.length(stock) - sold,
-    one_currency: counts.one_currency + reason(OneCurrency),
-    two_currencies: counts.two_currencies + reason(TwoCurrencies),
-    record_priced_otherwise: counts.record_priced_otherwise
-      + reason(RecordPricedOtherwise),
-    no_buy_lot: counts.no_buy_lot + reason(NoBuyLot),
-    no_price: counts.no_price + reason(NoPrice),
+    with_a_list: list.length(lists),
+    with_a_list_marked: list.count(lists, fn(taken) { taken.0 != NotAVendor }),
+    sell_something: list.count(sold, fn(count) { count > 0 }),
+    largest_stock: list.fold(sold, 0, int.max),
+    empty_shops: list.count(outcomes, fn(outcome) {
+      case outcome {
+        EmptyShop(..) -> True
+        Sells(..) | Unsold(..) -> False
+      }
+    }),
+    crafting_without_a_list: list.count(outcomes, fn(outcome) {
+      case outcome {
+        Unsold(mark: Crafting, ..) -> True
+        Sells(..) | EmptyShop(..) | Unsold(..) -> False
+      }
+    }),
+    stocked:,
+    deprecated: list.length(rows) - stocked,
+    one_currency: reason(OneCurrency),
+    two_currencies: reason(TwoCurrencies),
+    record_priced_otherwise: reason(RecordPricedOtherwise),
+    no_buy_lot: reason(NoBuyLot),
+    no_price: reason(NoPrice),
   )
 }
 

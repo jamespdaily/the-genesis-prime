@@ -48,6 +48,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 
 /// One row of the vendor table as the load reads it.
 pub type VendorRow {
@@ -109,7 +110,7 @@ pub fn select(
           ))
       }
     })
-  let known = list.map(vendors, fn(row) { row.creature_id })
+  let known = set.from_list(list.map(vendors, fn(row) { row.creature_id }))
   let #(priced, item_refusals) =
     result.partition(
       list.map(items, fn(row) {
@@ -124,7 +125,7 @@ pub fn select(
             rule:,
           )
         }
-        case list.contains(known, row.creature_id) {
+        case set.contains(known, row.creature_id) {
           False ->
             Error(refused(
               "creature "
@@ -140,8 +141,13 @@ pub fn select(
         }
       }),
     )
-  let priced = option.values(priced)
-  let stocks = list.map(vendors, fn(row) { #(row, stock_of(priced, row)) })
+  let priced =
+    list.group(option.values(priced), fn(entry) { { entry.0 }.creature_id })
+  let stocks =
+    list.map(vendors, fn(row) {
+      let own = result.unwrap(dict.get(priced, row.creature_id), [])
+      #(row, stock_of(own, row))
+    })
   let cap = stock_cap()
   let crowded =
     list.filter_map(stocks, fn(stock) {
@@ -196,7 +202,7 @@ pub type ItemRefusal {
 
 /// What the load does with one item a vendor lists: `Some` of its buy price in credits stocks
 /// it, `None` leaves it out as a deprecated item. The load and the vendor import both ask here,
-/// so the import writes only rows the load takes.
+/// so both decide one item the same way.
 pub fn check_item(
   tables tables: table_store.Tables,
   item_id item_id: Int,
@@ -279,7 +285,6 @@ fn stock_cap() -> Int {
 /// its buy price.
 fn stock_of(priced: List(#(ItemRow, Int)), vendor: VendorRow) -> List(Stocked) {
   priced
-  |> list.filter(fn(entry) { { entry.0 }.creature_id == vendor.creature_id })
   |> list.sort(fn(left, right) {
     int.compare({ left.0 }.position, { right.0 }.position)
   })
