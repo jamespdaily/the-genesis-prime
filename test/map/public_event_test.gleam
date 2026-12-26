@@ -54,16 +54,6 @@ fn at(east: Float) -> Place {
   )
 }
 
-/// A zombie of faction 874.
-fn zombie() -> target_group.Unit {
-  target_group.Unit(
-    creature_id: Creature2Id(24_039),
-    faction_id: Faction2Id(874),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  )
-}
-
 /// A creature the group does not hold.
 fn bystander() -> target_group.Unit {
   target_group.Unit(
@@ -89,7 +79,7 @@ fn whitevale() -> State {
     tables: fixture_tables.shared(),
     events: [zombie_invasion()],
     records: [records.zombie_invasion()],
-    stored: news_of.stored([zombie(), bystander()]),
+    stored: news_of.stored([news_of.zombie(), bystander()]),
     found: set.new(),
   )
 }
@@ -108,7 +98,7 @@ fn moved(number: Int, east: Float) -> Input {
 }
 
 fn kill(number: Int) -> Input {
-  Killed(by: records.address(number), unit: zombie(), key: None)
+  Killed(by: records.address(number), unit: news_of.zombie(), key: None)
 }
 
 /// `count` kills by the player, all at `at_ms`.

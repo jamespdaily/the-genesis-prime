@@ -2,9 +2,7 @@
 //// rows and run from start to win.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
-import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, UnitRaceId,
-}
+import genesis_prime/data/table/id.{Faction2Id, PublicEventId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective
@@ -14,7 +12,6 @@ import genesis_prime/data/world/public_event.{
 }
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
-import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
   type Effect, type Input, type Key, type State, Began, Due, Killed, Loaded,
   SpawnUnit, Tell, UnitSlain, UseStored,
@@ -40,6 +37,7 @@ import support/event_record_support as record_of
 import support/fixture_tables
 import support/place_support
 import support/planted_table
+import support/public_event_support as news_of
 import support/whole_data
 import support/world_content_support
 import tools/owned_test
@@ -358,7 +356,7 @@ fn play(
         Some(at_ms) -> #(Due([#(record_of.address(1), stands(record))]), at_ms)
         // Event 401's goal counts the zombies of the world.
         None -> #(
-          Killed(by: record_of.address(1), unit: zombie(), key: None),
+          Killed(by: record_of.address(1), unit: news_of.zombie(), key: None),
           now_ms,
         )
       }
@@ -371,23 +369,13 @@ fn play(
 /// What a player and the unit's creature do with a unit the run asks for.
 fn kills(effect: Effect) -> List(Input) {
   let struck = fn(key: Key) {
-    Killed(by: record_of.address(1), unit: zombie(), key: Some(key))
+    Killed(by: record_of.address(1), unit: news_of.zombie(), key: Some(key))
   }
   case effect {
     SpawnUnit(key:, ..) -> [UnitSlain(key)]
     UseStored(key:) -> [UnitSlain(key), struck(key)]
     _ -> []
   }
-}
-
-/// A zombie of faction 874, which event 401's TargetGroup holds.
-fn zombie() -> target_group.Unit {
-  target_group.Unit(
-    creature_id: Creature2Id(24_039),
-    faction_id: Faction2Id(874),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  )
 }
 
 pub fn every_recorded_event_can_be_won_test() -> Nil {

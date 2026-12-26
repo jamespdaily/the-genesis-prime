@@ -292,3 +292,13 @@ pub fn told(effects: List(events.Effect)) -> List(#(UnitAddress, News)) {
     }
   })
 }
+
+/// A zombie of faction 874, which event 401's TargetGroup holds.
+pub fn zombie() -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(24_039),
+    faction_id: Faction2Id(874),
+    unit_race_id: UnitRaceId(0),
+    set_id: 0,
+  )
+}
