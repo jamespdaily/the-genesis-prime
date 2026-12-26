@@ -34,7 +34,7 @@ pub type VisitHomeRequest {
 pub fn encode(message: VisitHomeRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("unused", message.unused, 64)
-  |> bit_stream.write_unsigned("character_realm", message.character_realm, 16)
+  |> bit_stream.write_unsigned("character_realm", message.character_realm, 14)
   |> bit_stream.write_unsigned("character_id", message.character_id, 64)
   |> bit_stream.write_wide_text("character_name", message.character_name)
   |> bit_stream.write_unsigned("community_realm", message.community_realm, 14)
@@ -49,7 +49,7 @@ pub fn decode(body: BitArray) -> Result(VisitHomeRequest, DecodeError) {
   use #(unused, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(character_realm, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    16,
+    14,
   ))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(character_name, reader) <- result.try(bit_stream.read_wide_text(reader))

@@ -254,6 +254,7 @@ pub fn generated_codecs_are_current_and_every_housing_field_is_named_or_open_tes
     #(0x010E, "housing_basics", message_schema.ServerToClient),
     #(0x04DF, "housing_residences", message_schema.ServerToClient),
     #(0x04E1, "housing_plots", message_schema.ServerToClient),
+    #(0x0531, "visit_home_request", message_schema.ClientToServer),
     #(0x0536, "housing_result", message_schema.ServerToClient),
   ])
   assert_empty_body_codec_current_and_facts_named(#(
