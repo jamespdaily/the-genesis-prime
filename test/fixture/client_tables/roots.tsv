@@ -2658,6 +2658,25 @@ HousingPlotInfo	169	plot 4 of property 35, plot type 1	skyplot_plots_test
 HousingPlotInfo	170	plot 5 of property 35, plot type 1	skyplot_plots_test
 HousingPlotInfo	554	plot 6 of property 35, plot type 2	skyplot_plots_test
 HousingPlugItem	531	Construction Yard: the plug of the house plot, HousingBuild 3	skyplot_plots_test
+HousingPlugItem	80	a listed house design	house_rule_test
+HousingPlugItem	83	a listed house design	house_rule_test
+HousingPlugItem	86	a listed house design	house_rule_test
+HousingPlugItem	125	a house plug with no HousingBuild row, not listed	house_rule_test
+HousingPlugItem	291	a listed house design	house_rule_test
+HousingPlugItem	292	a listed house design	house_rule_test
+HousingPlugItem	293	a listed house design	house_rule_test
+HousingPlugItem	294	a listed house design	house_rule_test
+HousingPlugItem	295	a listed house design	house_rule_test
+HousingPlugItem	296	a listed house design	house_rule_test
+HousingPlugItem	297	a listed house design	house_rule_test
+HousingPlugItem	298	a listed house design	house_rule_test
+HousingPlugItem	299	a listed house design	house_rule_test
+HousingPlugItem	367	a listed house design	house_rule_test
+HousingPlugItem	530	a listed house design, door only	house_rule_test
+HousingPlugItem	534	a listed house design, door only	house_rule_test
+HousingPlugItem	543	a listed house design	house_rule_test
+HousingPlugItem	554	a listed house design	house_rule_test
+HousingPlugItem	557	a listed house design	house_rule_test
 HousingBuild	3	Private 2x2 Generic: the build of plug 531	skyplot_plots_test
 Quest2	4639	the quest completed before quest 4645, which a path change test completes so the quest behind the Explorer path is offered	character_path_change_rule_test
 Item2	5607	quest-start item of quest 2577, Exile only (questPlayerFactionEnum 0)	quest_start_item_test

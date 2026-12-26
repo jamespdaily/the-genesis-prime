@@ -163,6 +163,8 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
     client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
+    client_request.HousingPlug(asked:) ->
+      ByCharacter(character.HousingPlug(asked:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->

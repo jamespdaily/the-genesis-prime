@@ -457,8 +457,9 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
   let of_off_plot = report_of(off_plot, status: 0)
   let nan = 0x7FC00000
   let infinite = 0x7F800000
-  // The distance of the first: 5.5 along x and 0.834 along y, the building's move on plot 0.
-  let off_on_plot_0 = Some(wrong_place <> "5.56 units off on plot index 0")
+  // The distance of the first, along x alone: 1497.5 less the yard's frame at 1471.994 and the
+  // decor's stored z of 20.
+  let off_on_plot_0 = Some(wrong_place <> "5.51 units off on plot index 0")
   let off_off_plot =
     Some(wrong_place <> "0.02 units off on plot index 2147483647")
   let mannequin = Some(unserved <> "mannequin")
@@ -595,7 +596,7 @@ pub fn a_refusal_is_logged_once_for_each_reason_in_a_stay_test() {
       housing_decor_info_id: info,
     )
   }
-  let off_first = Some(wrong_place <> "5.56 units off on plot index 0")
+  let off_first = Some(wrong_place <> "5.51 units off on plot index 0")
   let #(state, rules) = on_plot(decor:)
   let state =
     [
