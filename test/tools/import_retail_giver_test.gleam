@@ -1521,7 +1521,9 @@ pub fn every_marked_stand_of_the_real_record_carries_its_pages_location_count_te
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
   use <- unitest.guard(support.jabbithole_present())
-  let real = support.real()
+  let assert Ok(pages) =
+    jabbithole_location.read(text: support.jabbithole_text())
+    as "the record is read"
   let database = support.real_written()
   let rows =
     content_support.psql(
@@ -1534,8 +1536,7 @@ pub fn every_marked_stand_of_the_real_record_carries_its_pages_location_count_te
     as "the real import wrote the counted stands"
   list.each(rows, fn(row) {
     let assert [url, stored] = string.split(row, "|") as "the row has two parts"
-    let assert Ok(page) =
-      list.find(real.inputs.pages, fn(page) { page.url == url })
+    let assert Ok(page) = list.find(pages, fn(page) { page.url == url })
       as { "the row's page " <> url <> " is in the record" }
     let wanted = case
       retail_giver_spawn.location_mark(locations: list.length(page.locations))
