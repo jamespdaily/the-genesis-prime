@@ -88,17 +88,16 @@ fn unavailable() -> character_message.Message {
   ))
 }
 
-/// A periodic save of the player's place that got no answer at `ms`: the state the character is
-/// in while the wait runs, the request it asked and the outs of the answer.
-fn periodic_wait(
+/// The save `started` begins at `ms`, its pull answered by the unit's report: the state with the
+/// ask out and the request asked.
+fn saving_after(
   player player: driver.Player,
   rules rules: Rules,
   at ms: Int,
-) -> #(State, store.Request, List(Out)) {
+  started started: character_message.Message,
+) -> #(State, store.Request) {
   let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, ms:, messages: [
-      character_message.Timer(timer: character_message.SaveTimer),
-    ])
+    driver.steps_at(state: player.character, rules:, ms:, messages: [started])
   let assert Some(character.Pulling(request:, ..)) = pulling.pulling
   let #(saving, outs) =
     driver.steps_at(state: pulling, rules:, ms:, messages: [
@@ -108,10 +107,35 @@ fn periodic_wait(
         report: the_report(player:, revision: 1),
       ),
     ])
-  let asked = asked_request(outs:)
+  #(saving, asked_request(outs:))
+}
+
+/// The save `started` begins at `ms` and that got no answer: the state the character is in while
+/// the wait runs, the request it asked and the outs of the answer.
+fn wait_after(
+  player player: driver.Player,
+  rules rules: Rules,
+  at ms: Int,
+  started started: character_message.Message,
+) -> #(State, store.Request, List(Out)) {
+  let #(saving, asked) = saving_after(player:, rules:, at: ms, started:)
   let #(waiting, outs) =
     driver.steps_at(state: saving, rules:, ms:, messages: [unavailable()])
   #(waiting, asked, outs)
+}
+
+/// A periodic save of the player's place that got no answer at `ms`.
+fn periodic_wait(
+  player player: driver.Player,
+  rules rules: Rules,
+  at ms: Int,
+) -> #(State, store.Request, List(Out)) {
+  wait_after(
+    player:,
+    rules:,
+    at: ms,
+    started: character_message.Timer(timer: character_message.SaveTimer),
+  )
 }
 
 /// An end's save that got no answer at 1000 ms, with the unit still alive: the pull answered, the
@@ -121,22 +145,13 @@ fn end_wait(
   rules rules: Rules,
 ) -> #(State, Rules, store.Request) {
   let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
-  let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
-      character_message.Save(then: after_save.Leaving(notice: None)),
-    ])
-  let assert Some(character.Pulling(request:, ..)) = pulling.pulling
-  let #(saving, outs) =
-    driver.steps_at(state: pulling, rules:, ms: 1000, messages: [
-      character_message.Reported(
-        from: player.unit.address,
-        request:,
-        report: the_report(player:, revision: 1),
-      ),
-    ])
-  let asked = asked_request(outs:)
-  let #(waiting, outs) =
-    driver.steps_at(state: saving, rules:, ms: 1000, messages: [unavailable()])
+  let #(waiting, asked, outs) =
+    wait_after(
+      player:,
+      rules:,
+      at: 1000,
+      started: character_message.Save(then: after_save.Leaving(notice: None)),
+    )
   assert starts_a_wait(outs:)
     && !list.any(outs, fn(out) {
       case out {
@@ -376,29 +391,17 @@ pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_
   })
 }
 
-/// A camp's save that got no answer at 1000 ms: the state the character is in while the wait
-/// runs, the request it asked and the outs of the answer.
+/// A camp's save that got no answer at 1000 ms.
 fn camp_wait(
   player player: driver.Player,
   rules rules: Rules,
 ) -> #(State, store.Request, List(Out)) {
-  let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
-      character_message.Save(then: after_save.Camped),
-    ])
-  let assert Some(character.Pulling(request:, ..)) = pulling.pulling
-  let #(saving, outs) =
-    driver.steps_at(state: pulling, rules:, ms: 1000, messages: [
-      character_message.Reported(
-        from: player.unit.address,
-        request:,
-        report: the_report(player:, revision: 1),
-      ),
-    ])
-  let asked = asked_request(outs:)
-  let #(waiting, outs) =
-    driver.steps_at(state: saving, rules:, ms: 1000, messages: [unavailable()])
-  #(waiting, asked, outs)
+  wait_after(
+    player:,
+    rules:,
+    at: 1000,
+    started: character_message.Save(then: after_save.Camped),
+  )
 }
 
 fn leaves_the_map(outs outs: List(Out)) -> Bool {
@@ -427,20 +430,13 @@ pub fn a_camp_save_with_no_answer_is_asked_again_and_the_leave_follows_its_answe
   let #(player, rules) = driver.a_player_with(quests: [])
   list.each(driver.no_answers(), fn(row) {
     let #(name, outcome) = row
-    let #(pulling, _) =
-      driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
-        character_message.Save(then: after_save.Camped),
-      ])
-    let assert Some(character.Pulling(request:, ..)) = pulling.pulling
-    let #(saving, outs) =
-      driver.steps_at(state: pulling, rules:, ms: 1000, messages: [
-        character_message.Reported(
-          from: player.unit.address,
-          request:,
-          report: the_report(player:, revision: 1),
-        ),
-      ])
-    let request = asked_request(outs:)
+    let #(saving, request) =
+      saving_after(
+        player:,
+        rules:,
+        at: 1000,
+        started: character_message.Save(then: after_save.Camped),
+      )
     let #(waiting, outs) =
       driver.steps_at(state: saving, rules:, ms: 1000, messages: [
         character_message.Answered(outcome:),
