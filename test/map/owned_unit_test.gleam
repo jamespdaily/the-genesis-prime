@@ -35,7 +35,7 @@ const level = 50
 
 const artillery = 27_002
 
-const repair = 26_998
+const diminisher = 27_021
 
 /// The unit id of the player of this connection.
 fn unit_of(world: scene.Scene, connection: Int) -> Int {
@@ -324,7 +324,7 @@ pub fn viewers_get_one_removal_for_each_bot_however_its_owner_goes_test() -> Nil
     |> summons(base: artillery, id: 1)
     |> scene.fire_timers(within_ms: 3000)
     |> scene.settle
-    |> summons(base: repair, id: 2)
+    |> summons(base: diminisher, id: 2)
   let bots = [bot(world, 0), bot(world, 1)]
   list.each(bots, fn(one) {
     assert written(world, 2, one) == ["0x262"]

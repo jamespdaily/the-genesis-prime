@@ -6,7 +6,9 @@
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
-import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/id.{
+  EldanAugmentationId, Spell4EffectsId, Spell4Id,
+}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
@@ -20,12 +22,14 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_kind.{Kind}
 import genesis_prime/shared/creature/first_hit
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature.{Settings}
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/dict.{type Dict}
@@ -46,6 +50,9 @@ const artillery = #(27_002, 68_333)
 const repair = #(26_998, 119_023)
 
 const diminisher = #(27_021, 68_022)
+
+/// The AMP that unlocks the Repairbot's ability.
+const repair_amp = 552
 
 /// The creature the Engineer holds and that fights them: its unit id and life.
 const foe_unit = 40
@@ -78,10 +85,20 @@ fn fight(
       ..plain,
       hostile_to: Hostile(exile: True, dominion: True),
     )
+  // The Repairbot's ability is locked until its AMP is held (SpellLevel 1231,
+  // Prerequisite 24298).
   let seeing =
     unit_driver.with_unit(state: entered, change: fn(unit) {
+      let bars =
+        copy.Bars(..unit.copies.bars, held_amps: [
+          EldanAugmentationId(repair_amp),
+        ])
       prepare(
-        unit_state.State(..unit, shown: dict.from_list([#(foe_unit, creature)])),
+        unit_state.State(
+          ..unit,
+          copies: copies.Copies(..unit.copies, bars:),
+          shown: dict.from_list([#(foe_unit, creature)]),
+        ),
       )
     })
   let #(state, _) =

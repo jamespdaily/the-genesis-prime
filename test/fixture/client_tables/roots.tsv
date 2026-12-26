@@ -3858,3 +3858,5 @@ Creature2	59845	Repairbot of the Dominion	summon_test
 Creature2	59846	Artillerybot of the Dominion	summon_test
 Creature2	59847	Diminisherbot of the Dominion	summon_test
 Creature2	59848	Bruiserbot of the Dominion	summon_test
+SpellLevel	1229	Engineer Diminisherbot, level 22 (class 2)	bot_fight_test, owned_unit_test
+SpellLevel	1230	Engineer Artillerybot, level 4 (class 2)	bot_fight_test, owned_unit_test
