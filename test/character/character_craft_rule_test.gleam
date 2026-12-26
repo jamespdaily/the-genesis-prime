@@ -1222,18 +1222,22 @@ pub fn a_craft_saves_the_craft_then_the_achievement_then_the_recipe_test() -> Ni
   let #(learning, outs) = end(saved)
   assert path_unlock_support.asked(outs:)
     == [
-      store.Schematics(store.LearnSchematic(
-        account_id: bench.rules.account_id,
-        character_id: bench.state.character_id,
-        session_epoch: bench.state.saves.session_epoch,
-        tradeskill_schematic2_ids: [2954],
-      )),
+      store.Schematics(
+        store.LearnSchematic(
+          account_id: bench.rules.account_id,
+          character_id: bench.state.character_id,
+          session_epoch: bench.state.saves.session_epoch,
+          tradeskill_schematic2_ids: [2954],
+        ),
+      ),
     ]
     as "then the next boundary asks to learn the reward recipe"
   let #(_, recipe_told) =
     driver.steps(state: learning, rules: bench.rules, messages: [
       character_message.Answered(
-        outcome: character_ask.Answered(store.ForSchematics(store.Learned(added: [2954]))),
+        outcome: character_ask.Answered(
+          store.ForSchematics(store.Learned(added: [2954])),
+        ),
       ),
     ])
   assert driver.written_ids(recipe_told) == [opcode_schematic_learned]

@@ -1069,7 +1069,8 @@ pub fn indexed(
 }
 
 /// The number a subject holds in its kind: the quest, creature, WorldZone or TradeskillSchematic2
-/// row it names. A subject of a unit, a level or a standing is no slot's, so it holds none.
+/// row it names, or a path total's completed missions. A subject of a unit, a level or a standing
+/// is no slot's, so it holds none.
 fn number_of(subject: Subject) -> Result(Int, Nil) {
   case subject {
     Quest(quest_id:) -> Ok(quest_id)
@@ -1091,9 +1092,9 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     | GuildJoined
     | GroupJoined
     | FriendAdded
-    | PathMissionsCompleted(..)
-    | MissionKindCompleted(..)
     | EmotedAt(..) -> Error(Nil)
+    PathMissionsCompleted(completed:) | MissionKindCompleted(completed:, ..) ->
+      Ok(completed)
     TaxiNodeOpen(taxi_node_id:) -> Ok(taxi_node_id)
   }
 }
@@ -1578,20 +1579,16 @@ fn tick_counted(
   }
 }
 
-/// The greatest total the subjects that meet a need carry: a path's or a mission type's completed
-/// missions. Other subjects carry none.
+/// The greatest number the subjects that meet a need hold. It is read for a counter of path
+/// missions alone (`measured`), whose subjects carry the completed total.
 fn carried_total(
   need need: Need,
   subjects subjects: List(Subject),
 ) -> option.Option(Int) {
-  list.fold(subjects, option.None, fn(carried, subject) {
-    case meets(need:, subject:), subject {
-      True, PathMissionsCompleted(completed:)
-      | True, MissionKindCompleted(completed:, ..)
-      -> option.Some(int.max(completed, option.unwrap(carried, 0)))
-      _, _ -> carried
-    }
-  })
+  list.filter(subjects, fn(subject) { meets(need:, subject:) })
+  |> list.filter_map(number_of)
+  |> list.reduce(int.max)
+  |> option.from_result
 }
 
 /// How far the state is toward a need it holds whole, so that no event is counted twice and a

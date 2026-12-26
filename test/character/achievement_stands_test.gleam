@@ -184,10 +184,6 @@ fn played(tables tables: table_store.Tables) {
   )
 }
 
-fn end(state state: State, rules rules: character_rule.Rules) {
-  driver.steps(state:, rules:, messages: [loot.end_of_input()])
-}
-
 pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_rows
@@ -223,7 +219,11 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
       ),
     ]
     as "one save holds the level, standing, tier, recipe, quest, meta, held item, quest count, path total, friend and open taxi rows, and not the rows already complete"
-  let #(_, again) = end(state: State(..judged, asking: state.asking), rules:)
+  let #(_, again) =
+    achievement_support.end_of_input_taken(
+      state: State(..judged, asking: state.asking),
+      rules:,
+    )
   assert saves(outs: again) == [] as "a later boundary judges nothing"
 
   let #(joined, _, _) =
@@ -231,7 +231,8 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
       character: State(..judged, asking: state.asking),
       entered:,
     )
-  let #(_, after_join) = end(state: joined, rules:)
+  let #(_, after_join) =
+    achievement_support.end_of_input_taken(state: joined, rules:)
   assert saves(outs: after_join) == []
     as "a join from inside the world judges nothing"
 }
@@ -251,7 +252,8 @@ pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_te
     list.each(driver.no_answers(), fn(row) {
       let #(how, outcome) = row
       let what = which <> ", " <> how
-      let #(asking, asked) = end(state:, rules:)
+      let #(asking, asked) =
+        achievement_support.end_of_input_taken(state:, rules:)
       assert driver.asks_or_ends(asked) as { what <> ": the store is asked" }
       let #(after, outs) =
         driver.steps(state: asking, rules:, messages: [
@@ -297,7 +299,7 @@ fn lost_judging(
   tables tables: table_store.Tables,
 ) -> #(State, character_rule.Rules, List(store.HeldAchievement)) {
   let #(state, rules, _) = played(tables:)
-  let #(asking, first) = end(state:, rules:)
+  let #(asking, first) = achievement_support.end_of_input_taken(state:, rules:)
   let assert [proved] = driver.achievement_changes(outs: first)
     as "the play judges"
   let #(lost, _) = unanswered(state: asking, rules:)
@@ -325,7 +327,7 @@ pub fn a_lost_judging_is_asked_again_alone_with_the_next_event_test() -> Nil {
     as "no answer again: one warning, and the player plays on"
   assert !character.owes_completion(state: silent)
     as "nothing more is asked until another event"
-  let #(_, outs) = end(state: silent, rules:)
+  let #(_, outs) = achievement_support.end_of_input_taken(state: silent, rules:)
   assert driver.achievement_changes(outs:) == []
     as "the event owed to the lost ask is dropped"
 }
@@ -334,11 +336,16 @@ pub fn an_answered_second_judging_tells_its_rows_then_saves_the_event_test() -> 
   use <- owned_test.run(60_000)
   use tables <- with_rows
   let #(lost, rules, proved) = lost_judging(tables:)
-  let #(again, _) = end(state: State(..lost, achievements_owed: [used]), rules:)
+  let #(again, _) =
+    achievement_support.end_of_input_taken(
+      state: State(..lost, achievements_owed: [used]),
+      rules:,
+    )
   let #(judged, outs) = saved(state: again, rules:)
   assert told(outs:) == [achievement_support.update_of(proved)]
     as "the judged rows are told in one 0x00AF"
-  let #(saving, outs) = end(state: judged, rules:)
+  let #(saving, outs) =
+    achievement_support.end_of_input_taken(state: judged, rules:)
   let event = [achievement_support.met(id: 20_012)]
   assert driver.achievement_saves(outs:)
     == [driver.achievement_ask_for(state: saving, rules:, changes: event)]
@@ -351,11 +358,11 @@ pub fn an_event_owed_when_the_judging_fails_makes_no_second_ask_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_rows
   let #(state, rules, _) = played(tables:)
-  let #(asking, _) = end(state:, rules:)
+  let #(asking, _) = achievement_support.end_of_input_taken(state:, rules:)
   // The event comes while the judging's save is out, so it is owed when no answer comes.
   let #(failed, _) =
     unanswered(state: State(..asking, achievements_owed: [used]), rules:)
-  let #(_, outs) = end(state: failed, rules:)
+  let #(_, outs) = achievement_support.end_of_input_taken(state: failed, rules:)
   assert driver.achievement_changes(outs:) == []
     as "the boundary after the failure asks nothing of a store that is away"
 }
@@ -366,7 +373,10 @@ pub fn a_store_that_never_answers_never_ends_the_connection_test() -> Nil {
   let #(lost, rules, _) = lost_judging(tables:)
   list.fold([1, 2, 3, 4, 5], lost, fn(state, _event) {
     let #(asking, outs) =
-      end(state: State(..state, achievements_owed: [used]), rules:)
+      achievement_support.end_of_input_taken(
+        state: State(..state, achievements_owed: [used]),
+        rules:,
+      )
     assert list.length(driver.achievement_changes(outs:)) == 1
       as "one ask for the event"
     let #(state, outs) = unanswered(state: asking, rules:)

@@ -26,6 +26,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
+import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
@@ -938,7 +939,7 @@ const realm = 1
 
 const residence_id = 9
 
-fn decor_entry(info info: Int) {
+fn decor_entry(info info: Int) -> DecorEntry {
   decor_entry_support.crate_entry(
     realm:,
     residence_id:,
