@@ -267,7 +267,6 @@ import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/int
-import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// Who asked for a reset: the dialog of the visit `visit`, or the command `/resetinstances`,
@@ -1514,11 +1513,7 @@ fn what(kind kind: Kind) -> String {
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
     Learning(messages:) | LearningReward(messages:) ->
       "the learn of "
-      <> schematic_book.named(
-        recipes: list.map(messages, fn(message) {
-          message.tradeskill_schematic2_id
-        }),
-      )
+      <> schematic_book.named(recipes: schematic_book.ids(messages:))
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)

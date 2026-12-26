@@ -156,14 +156,11 @@ fn played(tables tables: table_store.Tables) {
       loaded: store.Character(..played.loaded, path: 0),
       // PathMission 1790 (Soldier, type 4) and 1792 (Soldier, type 7), both completed.
       path_book: path_mission.Book(
-        rows: list.map([1790, 1792], fn(mission) {
-          store.HeldPathMission(
-            path_mission_id: mission,
-            completed: True,
-            objective_word: 1,
-            state_word: 0,
-          )
-        }),
+        rows: list.map([1790, 1792], achievement_support.mission_row(
+          mission: _,
+          completed: True,
+          word: 1,
+        )),
         held: set.from_list([253]),
         current: option.None,
         owed: [],
@@ -206,11 +203,10 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
           achievement_support.met,
         ),
         [
-          store.HeldAchievement(
-            achievement_id: 20_013,
+          achievement_support.held(
+            id: 20_013,
             word_a: 2,
-            word_b: 0,
-            completed_filetime: world_entry_support.filetime,
+            completed: world_entry_support.filetime,
           ),
           achievement_support.ticked(id: 20_014, word_a: 1),
           achievement_support.met(id: 20_015),
@@ -278,16 +274,6 @@ fn unanswered(
   ])
 }
 
-/// The character after the store saved the ask that is out, and what the rule did then.
-fn saved(
-  state state: State,
-  rules rules: character_rule.Rules,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    driver.an_achievements_answer(answer: store.AchievementsSaved),
-  ])
-}
-
 /// The 0x00AF messages the outs send.
 fn told(outs outs: List(Out)) {
   world_entry_support.achievement_updates(frames: driver.link_frames(outs:))
@@ -341,7 +327,7 @@ pub fn an_answered_second_judging_tells_its_rows_then_saves_the_event_test() -> 
       state: State(..lost, achievements_owed: [used]),
       rules:,
     )
-  let #(judged, outs) = saved(state: again, rules:)
+  let #(judged, outs) = achievement_support.saved(state: again, rules:)
   assert told(outs:) == [achievement_support.update_of(proved)]
     as "the judged rows are told in one 0x00AF"
   let #(saving, outs) =
@@ -350,7 +336,7 @@ pub fn an_answered_second_judging_tells_its_rows_then_saves_the_event_test() -> 
   assert driver.achievement_saves(outs:)
     == [driver.achievement_ask_for(state: saving, rules:, changes: event)]
     as "then the event is saved in a save of its own, as the player's"
-  let #(_, outs) = saved(state: saving, rules:)
+  let #(_, outs) = achievement_support.saved(state: saving, rules:)
   assert told(outs:) == [achievement_support.update_of(event)] as "and told"
 }
 

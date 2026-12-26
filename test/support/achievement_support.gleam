@@ -687,3 +687,24 @@ pub fn end_of_input_taken(
 ) -> #(State, List(Out)) {
   driver.steps(state:, rules:, messages: [loot.end_of_input()])
 }
+
+/// The character after the store saved the achievements asked of it, and what the rule did then.
+pub fn saved(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    driver.an_achievements_answer(answer: store.AchievementsSaved),
+  ])
+}
+
+/// A held path mission of this objective word.
+pub fn mission_row(
+  mission mission: Int,
+  completed completed: Bool,
+  word word: Int,
+) -> store.HeldPathMission {
+  store.HeldPathMission(
+    path_mission_id: mission,
+    completed:,
+    objective_word: word,
+    state_word: 0,
+  )
+}

@@ -128,22 +128,21 @@ fn saves(
 ) -> List(List(store.HeldAchievement)) {
   driver.achievement_changes(outs:)
   |> list.filter_map(fn(changes) {
-    case
-      list.filter(changes, fn(change) {
-        list.contains(of, change.achievement_id)
-      })
-    {
+    case entries_of(achievements: changes, of:) {
       [] -> Error(Nil)
       found -> Ok(found)
     }
   })
 }
 
-/// The state after the store saved what the outs asked, the character holding the entries.
-fn saved(state state: State, rules rules: Rules) -> State {
-  driver.steps(state:, rules:, messages: [
-    driver.an_achievements_answer(answer: store.AchievementsSaved),
-  ]).0
+/// The entries of the achievements `of` among these.
+fn entries_of(
+  achievements achievements: List(store.HeldAchievement),
+  of of: List(Int),
+) -> List(store.HeldAchievement) {
+  list.filter(achievements, fn(entry) {
+    list.contains(of, entry.achievement_id)
+  })
 }
 
 /// What the end of the input after `messages` saves of the achievements `of`, and the state the
@@ -158,7 +157,7 @@ fn then_saves(
   let #(asking, outs) = achievement_support.end_of_input_taken(state:, rules:)
   let asked = driver.achievement_changes(outs:) != []
   let state = case asked {
-    True -> saved(state: asking, rules:)
+    True -> achievement_support.saved(state: asking, rules:).0
     False -> asking
   }
   #(state, saves(outs:, of:))
@@ -255,19 +254,6 @@ const copies_of_type_7 = [
   90_111, 90_112, 90_113, 90_114, 90_115,
 ]
 
-fn mission_row(
-  mission mission: Int,
-  completed completed: Bool,
-  word word: Int,
-) -> store.HeldPathMission {
-  store.HeldPathMission(
-    path_mission_id: mission,
-    completed:,
-    objective_word: word,
-    state_word: 0,
-  )
-}
-
 fn with_path_rows(
   listed listed: List(Listed),
   body body: fn(table_store.Tables) -> Nil,
@@ -336,7 +322,9 @@ pub fn a_path_total_counts_each_mission_once_and_only_for_its_path_test() -> Nil
   let done =
     list.map(
       list.flatten([copies_of_type_4, copies_of_type_7, [322, 829, 876]]),
-      fn(id) { mission_row(mission: id, completed: True, word: 1) },
+      fn(id) {
+        achievement_support.mission_row(mission: id, completed: True, word: 1)
+      },
     )
   let state =
     State(
@@ -345,7 +333,11 @@ pub fn a_path_total_counts_each_mission_once_and_only_for_its_path_test() -> Nil
       achievements: [achievement_support.ticked(id: 4618, word_a: 20)],
       path_book: path_mission.Book(
         rows: [
-          mission_row(mission: soldier_group_kill, completed: False, word: 7),
+          achievement_support.mission_row(
+            mission: soldier_group_kill,
+            completed: False,
+            word: 7,
+          ),
           ..done
         ],
         held: set.from_list([253]),
@@ -417,9 +409,26 @@ fn turn_in_entries(
     ),
   ] = outs
     as "the turn-in asks the store once"
-  list.filter(achievements, fn(entry) {
-    list.contains(of, entry.achievement_id)
-  })
+  entries_of(achievements:, of:)
+}
+
+/// What is saved of the achievements `of` once the store saves the turn-in the outs ask.
+fn turned_in(
+  asking asking: State,
+  outs outs: List(Out),
+  rules rules: Rules,
+  of of: List(Int),
+) -> List(List(store.HeldAchievement)) {
+  let assert [
+    character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
+  ] = outs
+    as "the turn-in asks the store once"
+  then_saves(
+    state: asking,
+    rules:,
+    messages: [dorian_support.saved(turn_in:)],
+    of:,
+  ).1
 }
 
 pub fn a_contract_turn_in_saves_its_achievements_with_the_quest_test() -> Nil {
@@ -579,7 +588,7 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
         asking: Some(
           character_ask.Listing(change: friendship.Add(
             request: friendship_support.request("Yan", mark, ""),
-            other: driver_character(42),
+            other: store.character_id(number: 42),
           )),
         ),
       )
@@ -594,10 +603,6 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
       )
     assert marked == [] as "an ignore or a rival is no friend"
   })
-}
-
-fn driver_character(number: Int) -> store.CharacterId {
-  store.character_id(number:)
 }
 
 const taxi_row = 4714
@@ -667,17 +672,7 @@ pub fn a_taxi_slot_is_set_when_the_client_would_show_the_node_open_test() -> Nil
     )
   let #(asking, outs) =
     dorian_support.turn_in_asked(entered: turning, rules: dorian_rules, facts:)
-  let assert [
-    character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
-  ] = outs
-    as "the turn-in asks the store once"
-  let #(_, turned) =
-    then_saves(
-      state: asking,
-      rules: dorian_rules,
-      messages: [dorian_support.saved(turn_in:)],
-      of:,
-    )
+  let turned = turned_in(asking:, outs:, rules: dorian_rules, of:)
   assert turned == ticked(1) as "a turn-in that raises the level opens it too"
   // A node above the level, unlocked: its slot and the open ones below the level.
   let unlocking =
@@ -724,25 +719,14 @@ pub fn a_taxi_slot_is_set_when_the_client_would_show_the_node_open_test() -> Nil
       rules: dorian_rules,
       facts:,
     )
-  let assert [
-    character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
-  ] = outs
-    as "the turn-in asks the store once"
-  let #(_, completed) =
-    then_saves(
-      state: high,
-      rules: dorian_rules,
-      messages: [dorian_support.saved(turn_in:)],
-      of:,
-    )
+  let completed = turned_in(asking: high, outs:, rules: dorian_rules, of:)
   assert completed
     == [
       [
-        store.HeldAchievement(
-          achievement_id: taxi_row,
+        achievement_support.held(
+          id: taxi_row,
           word_a: 7,
-          word_b: 0,
-          completed_filetime: world_entry_support.filetime,
+          completed: world_entry_support.filetime,
         ),
       ],
     ]
@@ -820,10 +804,7 @@ pub fn a_won_event_saves_its_achievement_with_its_pay_test() -> Nil {
     )
   let assert store.TurnInQuest(achievements:, ..) = request
     as "the pay is saved as a turn-in's rewards are"
-  assert list.filter(achievements, fn(entry) {
-      list.contains(of, entry.achievement_id)
-    })
-    == [achievement_support.met(id: 4199)]
+  assert entries_of(achievements:, of:) == [achievement_support.met(id: 4199)]
     as "the won event 262 is saved with its pay, and no row of another event"
   let #(_, lost) =
     then_saves(

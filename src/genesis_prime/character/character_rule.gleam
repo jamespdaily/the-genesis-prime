@@ -7328,6 +7328,8 @@ fn achievements_owed_by(
     list.filter(subjects, fn(subject) {
       achievement_earn.names(tables: rules.tables, subject:)
     })
+  // Every step passes here, most with nothing to owe.
+  use <- bool.guard(when: list.is_empty(named), return: state)
   State(..state, achievements_owed: list.append(state.achievements_owed, named))
 }
 
@@ -9380,9 +9382,7 @@ fn learn_taken(
             account_id: rules.account_id,
             character_id: state.character_id,
             session_epoch: state.saves.session_epoch,
-            tradeskill_schematic2_ids: list.map(taught.told, fn(message) {
-              message.tradeskill_schematic2_id
-            }),
+            tradeskill_schematic2_ids: schematic_book.ids(messages: taught.told),
           )),
           kind: kind(taught.told),
         )
@@ -9434,12 +9434,7 @@ fn learn_answered(
   by by: Teacher,
   answer answer: store.SchematicsAnswer,
 ) -> #(State, List(Out)) {
-  let named =
-    schematic_book.named(
-      recipes: list.map(messages, fn(message) {
-        message.tradeskill_schematic2_id
-      }),
-    )
+  let named = schematic_book.named(recipes: schematic_book.ids(messages:))
   case answer {
     store.Learned(added:) -> {
       let #(told, logs) = case by, added {
@@ -9479,7 +9474,7 @@ fn recipes_told(
   logs logs: List(Out),
 ) -> #(State, List(Out)) {
   use <- bool.guard(when: list.is_empty(messages), return: #(state, logs))
-  let ids = list.map(messages, fn(message) { message.tradeskill_schematic2_id })
+  let ids = schematic_book.ids(messages:)
   let subjects =
     list.filter(ids, fn(id) { !set.contains(state.schematics, id) })
     |> list.map(achievement_earn.Schematic)
@@ -13000,44 +12995,31 @@ fn faced(
   probe probe: Int,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  let answered =
+    State(
+      ..state,
+      probing: list.filter(state.probing, fn(out) { out.probe != probe }),
+    )
   case
     from == state.unit,
     list.find(state.probing, fn(out) { out.probe == probe })
   {
     True,
       Ok(character.Probing(trigger: character_message.Went(destination:), ..))
-    -> #(
-      State(
-        ..state,
-        probing: list.filter(state.probing, fn(out) { out.probe != probe }),
-      ),
-      [Goes(destination:, facts:, residence: state.residence)],
-    )
+    -> #(answered, [Goes(destination:, facts:, residence: state.residence)])
     True,
       Ok(character.Probing(
         trigger: character_message.EmoteAt(emote_id:, target_unit_id:),
         ..,
       ))
     -> #(
-      emoted_at(
-        state: State(
-          ..state,
-          probing: list.filter(state.probing, fn(out) { out.probe != probe }),
-        ),
-        rules:,
-        facts:,
-        emote_id:,
-        target_unit_id:,
-      ),
+      emoted_at(state: answered, rules:, facts:, emote_id:, target_unit_id:),
       [],
     )
     True, Ok(character.Probing(trigger: character_message.Placed(text:), ..)) -> {
       let #(state, outs) =
         taken(
-          state: State(
-            ..state,
-            probing: list.filter(state.probing, fn(out) { out.probe != probe }),
-          ),
+          state: answered,
           rules:,
           now:,
           message: character_message.HeldChanged(facts:),
@@ -13048,15 +13030,7 @@ fn faced(
       ])
     }
     True, Ok(character.Probing(trigger:, ..)) ->
-      taken(
-        state: State(
-          ..state,
-          probing: list.filter(state.probing, fn(out) { out.probe != probe }),
-        ),
-        rules:,
-        now:,
-        message: input_of(trigger:, facts:),
-      )
+      taken(state: answered, rules:, now:, message: input_of(trigger:, facts:))
     False, _ | True, Error(Nil) ->
       unwanted(
         state:,

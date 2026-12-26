@@ -376,7 +376,6 @@ type Need {
   LastingQuests
   /// One subject that names nothing but itself, counted each time.
   Occurs(subject: Subject)
-  WinOf(public_event_id: Int)
   /// A contract of the quality and the side named; `None` asks nothing of it.
   ContractOf(quality: option.Option(Int), contract_type: option.Option(Int))
   MissionsDone
@@ -518,7 +517,6 @@ fn build(tables tables: table_store.Tables) -> Index {
         | QuestsAmong(..)
         | LastingQuests
         | Occurs(..)
-        | WinOf(..)
         | ContractOf(..)
         | MissionsDone
         | MissionsDoneOfKind(..) -> False
@@ -540,34 +538,12 @@ fn build(tables tables: table_store.Tables) -> Index {
       }),
     )
       |> list.unique,
-    emotes: list.fold(dict.keys(by_subject), set.new(), fn(emotes, subject) {
-      case subject {
-        EmotedAt(emote_id:, ..) -> set.insert(emotes, emote_id)
-        Quest(..)
-        | Creature(..)
-        | Zone(..)
-        | UsedCreature(..)
-        | Schematic(..)
-        | KilledUnit(..)
-        | LevelReached(..)
-        | ReputationLevel(..)
-        | Achievement(..)
-        | ItemGained(..)
-        | ItemUsed(..)
-        | ItemCrafted(..)
-        | TierReached(..)
-        | ContractCompleted(..)
-        | ChallengeCompleted
-        | EventWon(..)
-        | DecorBought
-        | GuildJoined
-        | GroupJoined
-        | FriendAdded
-        | PathMissionsCompleted(..)
-        | MissionKindCompleted(..)
-        | TaxiNodeOpen(..) -> emotes
-      }
-    }),
+    emotes: in_order
+      |> list.filter(fn(found) {
+        dict.get(types, found.0.achievement_id) == Ok(emote_checklist_type)
+      })
+      |> list.map(fn(found) { found.0.object_id_alt })
+      |> set.from_list,
     rewards: rewarded(tables:),
   )
 }
@@ -617,7 +593,6 @@ fn keys_of(need: Need) -> List(Key) {
     QuestsAmong(quest_ids:) ->
       list.map(set.to_list(quest_ids), fn(id) { Named(Quest(id)) })
     Occurs(subject:) -> [Named(subject)]
-    WinOf(public_event_id:) -> [Named(EventWon(public_event_id))]
     ContractOf(..) -> [AnyContract]
     MissionsDone -> [AnyMissionTotal]
     MissionsDoneOfKind(mission_type:) -> [AnyKindTotal(mission_type:)]
@@ -772,7 +747,7 @@ fn need_of(
         when: event.public_event_type_enum == dungeon_event_type,
         return: Error(Nil),
       )
-      Ok(#(count, WinOf(row.object_id)))
+      Ok(#(count, Occurs(EventWon(row.object_id))))
     }
     PathTotal -> Ok(#(count, MissionsDone))
     KindTotal -> Ok(#(count, MissionsDoneOfKind(row.object_id)))
@@ -797,7 +772,8 @@ fn need_of(
 
 /// Whether an event that names this subject meets what a counted row waits for.
 fn meets(need need: Need, subject subject: Subject) -> Bool {
-  case subject, need {
+  need == Occurs(subject:)
+  || case subject, need {
     KilledUnit(unit:), InGroup(tree:) -> target_group.holds(tree:, unit:)
     Creature(creature_id: killed), KillOf(creature_id:) -> killed == creature_id
     LevelReached(level: reached), LevelAtLeast(level:) -> reached >= level
@@ -814,8 +790,6 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
       set.contains(quest_ids, quest_id)
     // Whether the quest is one that cannot be taken again, `measured` reads.
     Quest(..), LastingQuests -> True
-    EventWon(public_event_id: won), WinOf(public_event_id:) ->
-      won == public_event_id
     ContractCompleted(quality:, contract_type:),
       ContractOf(quality: wanted_quality, contract_type: wanted_type)
     ->
@@ -825,12 +799,6 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     MissionKindCompleted(mission_type: done, ..),
       MissionsDoneOfKind(mission_type:)
     -> done == mission_type
-    ChallengeCompleted, Occurs(subject: awaited)
-    | DecorBought, Occurs(subject: awaited)
-    | GuildJoined, Occurs(subject: awaited)
-    | GroupJoined, Occurs(subject: awaited)
-    | FriendAdded, Occurs(subject: awaited)
-    -> subject == awaited
     Quest(..), _
     | Creature(..), _
     | Zone(..), _
@@ -1262,7 +1230,7 @@ fn earned_round(
         row:,
         met: result.unwrap(dict.get(met, row.achievement_id), 0),
         lasting:,
-        carried: carried_total(need: row.need, subjects:),
+        subjects:,
         entry: entry_of(entries:, achievement_id: row.achievement_id),
         asker:,
         now_filetime:,
@@ -1542,7 +1510,7 @@ fn tick_counted(
   row row: Counted,
   met met: Int,
   lasting lasting: Int,
-  carried carried: option.Option(Int),
+  subjects subjects: List(Subject),
   entry entry: store.HeldAchievement,
   asker asker: quest.Asker,
   now_filetime now_filetime: Int,
@@ -1557,7 +1525,7 @@ fn tick_counted(
         return: Ticked(change: option.None, unread: []),
       )
       use <- past_gate(tables:, achievement:, entry:, asker:, now_filetime:)
-      let word_a = case measured(need: row.need, asker:, lasting:, carried:) {
+      let word_a = case measured(need: row.need, asker:, lasting:, subjects:) {
         option.Some(done) -> int.max(entry.word_a, int.min(done, row.count))
         option.None -> int.min(entry.word_a + met, row.count)
       }
@@ -1602,7 +1570,7 @@ fn measured(
   need need: Need,
   asker asker: quest.Asker,
   lasting lasting: Int,
-  carried carried: option.Option(Int),
+  subjects subjects: List(Subject),
 ) -> option.Option(Int) {
   case need {
     QuestsAmong(quest_ids:) ->
@@ -1614,7 +1582,7 @@ fn measured(
         ),
       )
     LastingQuests -> option.Some(lasting)
-    MissionsDone | MissionsDoneOfKind(..) -> carried
+    MissionsDone | MissionsDoneOfKind(..) -> carried_total(need:, subjects:)
     KillOf(..)
     | InGroup(..)
     | LevelAtLeast(..)
@@ -1623,7 +1591,6 @@ fn measured(
     | UseOf(..)
     | TierAtLeast(..)
     | Occurs(..)
-    | WinOf(..)
     | ContractOf(..) -> option.None
   }
 }

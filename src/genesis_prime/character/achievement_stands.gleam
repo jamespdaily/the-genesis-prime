@@ -127,11 +127,12 @@ pub fn gained(
     _, _ -> []
   }
   let guilded = case
-    guild.nameplate(state: before.guild),
-    guild.nameplate(state: after.guild)
+    before.guild != after.guild
+    && option.is_none(guild.nameplate(state: before.guild))
+    && option.is_some(guild.nameplate(state: after.guild))
   {
-    option.None, option.Some(_) -> [achievement_earn.GuildJoined]
-    option.None, option.None | option.Some(_), _ -> []
+    True -> [achievement_earn.GuildJoined]
+    False -> []
   }
   let befriended = case
     before.friendships != after.friendships
@@ -155,7 +156,9 @@ pub fn gained(
     True -> open_taxis(state: after, tables:)
     False -> []
   }
-  let challenges = case before.challenges == after.challenges {
+  let challenges = case
+    before.challenges.completions == after.challenges.completions
+  {
     True -> []
     False ->
       list.repeat(

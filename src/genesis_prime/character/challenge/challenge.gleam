@@ -419,6 +419,15 @@ fn completed(book book: Book, challenge_id challenge_id: Int) -> Int {
   dict.get(book.completions, challenge_id) |> result.unwrap(0)
 }
 
+/// The book with one more completion of the challenge counted.
+fn with_completion(book book: Book, challenge_id challenge_id: Int) -> Book {
+  let completions = completed(book:, challenge_id:) + 1
+  Book(
+    ..book,
+    completions: dict.insert(book.completions, challenge_id, completions),
+  )
+}
+
 /// How many times a challenge of `after` completed that `before` did not count: a count that
 /// fell, as a new stay's book starts, is none.
 pub fn completed_since(before before: Book, after after: Book) -> Int {
@@ -597,16 +606,16 @@ fn ended(
   }
   // An end by time or by leaving the area after a tier is a completion: the client shows it as
   // one (`0x14048e2b0`). That leaving is one too is a marked guess.
-  let held = completed(book:, challenge_id: row.id)
-  let #(completions, completions_by_id) = case tiers > 0 {
-    True -> #(held + 1, dict.insert(book.completions, row.id, held + 1))
-    False -> #(held, book.completions)
+  let book = Book(..book, active: None)
+  let book = case tiers > 0 {
+    True -> with_completion(book:, challenge_id: row.id)
+    False -> book
   }
+  let completions = completed(book:, challenge_id: row.id)
   let shown = case kind == kind_abandoned {
     True -> Idle(completions:)
     False -> Ended(count: active.count, tiers:, completions:)
   }
-  let book = Book(..book, active: None, completions: completions_by_id)
   let #(book, reward, unsent) = rewarded(tables:, book:, owner:, row:, tiers:)
   Step(
     book:,
@@ -681,13 +690,9 @@ fn counted(
       ])
     }
     True -> {
-      let completions = completions + 1
       let book =
-        Book(
-          ..book,
-          active: None,
-          completions: dict.insert(book.completions, row.id, completions),
-        )
+        with_completion(book: Book(..book, active: None), challenge_id: row.id)
+      let completions = completed(book:, challenge_id: row.id)
       let #(book, reward, unsent) =
         rewarded(tables:, book:, owner:, row:, tiers:)
       Step(

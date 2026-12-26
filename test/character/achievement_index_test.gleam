@@ -292,7 +292,7 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
       1, 2, 3, 5, 6, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 45, 54, 57, 62, 63, 72,
       76, 80, 82, 101, 104, 106, 107, 108, 113, 130, 131, 133,
     ]
-    as "the 20 types counted before, and 57, 62, 63, 72, 101, 104, 106, 107, 108, 113, 130, 131 and 133"
+    as "the types the rules count"
   let earnable = fn(type_id) {
     listed(tables:, type_id:)
     |> list.filter(fn(row) {
@@ -306,24 +306,24 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
       earnable,
     )
     == [59, 12, 47, 4, 2, 12, 1, 1, 1, 4, 2, 2, 7]
-    as "the rows of each new type that can be earned: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out"
+    as "the rows of each of these types that can be earned: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out"
   assert list.all(listed(tables:, type_id: 57), fn(row) {
     !achievement_earn.is_counted(tables:, achievement_id: row.id)
     || result.is_ok(public_event.get(tables:, id: PublicEventId(row.object_id)))
   })
     as "each counted type 57 row names a PublicEvent"
-  let new_slots = fn(type_id) {
+  let slots_of_type = fn(type_id) {
     let lists = checklists(tables:)
     listed(tables:, type_id:)
     |> list.flat_map(fn(row) { result.unwrap(dict.get(lists, row.id), []) })
   }
-  assert list.all(new_slots(101), fn(slot) {
+  assert list.all(slots_of_type(101), fn(slot) {
     result.is_ok(taxi_node.get(tables:, id: TaxiNodeId(slot.object_id)))
   })
     as "each type 101 slot names a TaxiNode"
   // No rule of the server reads the Emotes table, so the server's tables do not hold it.
   let every = client_tables.every_table()
-  assert list.all(new_slots(104), fn(slot) {
+  assert list.all(slots_of_type(104), fn(slot) {
     result.is_ok(creature2.get(tables:, id: Creature2Id(slot.object_id)))
     && result.is_ok(emotes.get(tables: every, id: EmotesId(slot.object_id_alt)))
   })
